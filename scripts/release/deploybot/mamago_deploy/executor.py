@@ -209,7 +209,11 @@ def resolve_target(env: Environment, ref: str) -> dict:
         sha = meta.get("revision", "")
         if not COMMIT.fullmatch(sha) or meta.get("BUILD_ID") != value:
             raise Refused("image does not carry the SHA and Build ID of this tag")
-        return {"id": value, "mode": "standard", "image_digest": digest, "ref_tag": value, "source_sha": sha,
+        config_digest = pinned_config_digest(env, digest)
+        if not config_digest:
+            raise Refused("cannot resolve linux/amd64 image configuration to a digest")
+        return {"id": value, "mode": "standard", "image_digest": digest, "config_digest": config_digest,
+                "ref_tag": value, "source_sha": sha,
                 "build_id": value, "migrations": None, "expected_pending": None, "seed": False,
                 "rollback_compatible": None, "raw": digest.encode()}
     raise Refused("unknown target reference")
