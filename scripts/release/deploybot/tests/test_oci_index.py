@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mamago_deploy.executor import Report, check_registry, pinned_config_digest
+from mamago_deploy.executor import Report, check_registry, pinned_config_digest, resolve_target
 
 INDEX = "sha256:" + "1" * 64
 CHILD = "sha256:" + "2" * 64
@@ -73,6 +73,13 @@ class OciIndexTests(unittest.TestCase):
                 self.parent = {"manifests": manifests}
                 with patch("mamago_deploy.executor.sh", self.sh):
                     self.assertEqual(pinned_config_digest(self.env, INDEX), "")
+
+    def test_dev_tag_records_platform_config_digest(self):
+        env = SimpleNamespace(repo=REPO, name="dev", cfg={"tag_deploy": True})
+        with patch("mamago_deploy.executor.sh", self.sh):
+            target = resolve_target(env, "tag:dev-1340")
+        self.assertEqual(target["image_digest"], INDEX)
+        self.assertEqual(target["config_digest"], CONFIG)
 
     def test_registry_accepts_exact_config_and_refuses_drift(self):
         target = {
