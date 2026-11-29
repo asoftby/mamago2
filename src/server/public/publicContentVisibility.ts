@@ -206,7 +206,11 @@ export function getReleaseScopedPublicOfferWhere(
 
   const permitted = ["PLACE_VISIT"];
   if (isDeferredPublicFeatureEnabled("classes")) {
-    permitted.push("ONE_TIME_ACTIVITY", "REGULAR_ACTIVITY", "CAMP");
+    permitted.push("ONE_TIME_ACTIVITY", "REGULAR_ACTIVITY");
+  }
+  // Camps follow their own release flag, independent of «Занятия» (LX-05).
+  if (isDeferredPublicFeatureEnabled("camps")) {
+    permitted.push("CAMP");
   }
   if (isDeferredPublicFeatureEnabled("birthday")) {
     permitted.push("PARTY_SERVICE", "PARTY_PACKAGE");

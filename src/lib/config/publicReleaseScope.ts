@@ -3,6 +3,7 @@ export type PublicReleaseEnvironment = {
   ENABLE_PUBLIC_CLASSES?: string;
   ENABLE_PUBLIC_BIRTHDAY?: string;
   ENABLE_PUBLIC_PLACES_CATALOG?: string;
+  ENABLE_PUBLIC_CAMPS?: string;
 };
 
 export type DeferredPublicFeature =
@@ -26,6 +27,7 @@ function currentPublicReleaseEnvironment(): PublicReleaseEnvironment {
     ENABLE_PUBLIC_CLASSES: process.env.ENABLE_PUBLIC_CLASSES,
     ENABLE_PUBLIC_BIRTHDAY: process.env.ENABLE_PUBLIC_BIRTHDAY,
     ENABLE_PUBLIC_PLACES_CATALOG: process.env.ENABLE_PUBLIC_PLACES_CATALOG,
+    ENABLE_PUBLIC_CAMPS: process.env.ENABLE_PUBLIC_CAMPS,
   };
 }
 
@@ -41,9 +43,13 @@ export function isDeferredPublicFeatureEnabled(
   env: PublicReleaseEnvironment = currentPublicReleaseEnvironment(),
 ): boolean {
   if (hasFullPublicReleaseScope(env)) return true;
+  // Camps have their own policy (AUDIT LX-05): switching «Занятия» off must
+  // not hide camps, and switching them on must not publish camps.
   const flag = feature === "birthday" || feature === "birthdayBuilder"
     ? env.ENABLE_PUBLIC_BIRTHDAY
-    : env.ENABLE_PUBLIC_CLASSES;
+    : feature === "camps"
+      ? env.ENABLE_PUBLIC_CAMPS
+      : env.ENABLE_PUBLIC_CLASSES;
   return flag?.trim().toLowerCase() === "true";
 }
 
@@ -56,9 +62,11 @@ export function isOfferTypeInPublicReleaseScope(
   if (productType === "PARTY_SERVICE" || productType === "PARTY_PACKAGE") {
     return isDeferredPublicFeatureEnabled("birthday", env);
   }
-  if (productType === "ONE_TIME_ACTIVITY" || productType === "REGULAR_ACTIVITY" || productType === "CAMP") {
+  if (productType === "CAMP") return isDeferredPublicFeatureEnabled("camps", env);
+  if (productType === "ONE_TIME_ACTIVITY" || productType === "REGULAR_ACTIVITY") {
     return isDeferredPublicFeatureEnabled("classes", env);
   }
+  // Offers without a confirmed productType stay out of PROD until typed (LX-05).
   return false;
 }
 
