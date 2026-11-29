@@ -5942,6 +5942,12 @@ enum PartyOrderStatus {
   NEEDS_ALTERNATIVE
   ANCHOR_CONFIRMED
   CANCELLED
+  /// The parent confirmed the final plan; every requested service is confirmed.
+  AGREED
+  /// Reserved for change requests after AGREED (wave 4); not produced yet.
+  CHANGE_PENDING
+  /// The party date has passed for an agreed or confirmed order.
+  COMPLETED
 }
 enum PartyOrderEntry {
   FULL
