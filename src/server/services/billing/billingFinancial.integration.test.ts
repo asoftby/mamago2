@@ -219,6 +219,55 @@ test("Boost uses server price and atomically links one debit", async () => {
   assert.equal(await prisma.boost.count({ where: { offerId } }), 1);
 });
 
+test("LX-03: paid Offer Boost is refused without a debit while «Занятия» are not public", async () => {
+  await resetFinancialState("100.00");
+  const previous = { APP_ENV: process.env.APP_ENV, ENABLE_PUBLIC_CLASSES: process.env.ENABLE_PUBLIC_CLASSES };
+  process.env.APP_ENV = "production";
+  delete process.env.ENABLE_PUBLIC_CLASSES;
+  try {
+    for (const actorUserId of [userId, managerId]) {
+      await assert.rejects(
+        purchaseOfferBoost({ businessId, actorUserId, offerId, optionId: "BOOST_1_DAY", requestKey: `${prefix}:no-surface:${actorUserId}` }),
+        BoostPurchaseNotAllowedError,
+      );
+    }
+    assert.equal(await prisma.boost.count({ where: { offerId } }), 0);
+    assert.equal(await prisma.billingTransaction.count({ where: { billingAccountId: accountId, type: "FEATURE_CHARGE" } }), 0);
+    assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: accountId } })).depositBalance.toFixed(2), "100.00");
+
+    // Explicitly enabled «Занятия» on PROD restore the paid Boost.
+    process.env.ENABLE_PUBLIC_CLASSES = "true";
+    const enabled = await purchaseOfferBoost({ businessId, actorUserId: userId, offerId, optionId: "BOOST_1_DAY", requestKey: `${prefix}:surface-on` });
+    assert.equal(enabled.transaction?.amount.toFixed(2), "-5.00");
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("LX-03: a replay of an earlier paid Boost stays idempotent after «Занятия» are hidden", async () => {
+  await resetFinancialState("100.00");
+  const key = `${prefix}:replay-after-hide`;
+  const created = await purchaseOfferBoost({ businessId, actorUserId: userId, offerId, optionId: "BOOST_1_DAY", requestKey: key });
+  const previous = { APP_ENV: process.env.APP_ENV, ENABLE_PUBLIC_CLASSES: process.env.ENABLE_PUBLIC_CLASSES };
+  process.env.APP_ENV = "production";
+  delete process.env.ENABLE_PUBLIC_CLASSES;
+  try {
+    const replay = await purchaseOfferBoost({ businessId, actorUserId: userId, offerId, optionId: "BOOST_1_DAY", requestKey: key });
+    assert.equal(replay.idempotentReplay, true);
+    assert.equal(replay.boost.id, created.boost.id);
+    assert.equal(await prisma.billingTransaction.count({ where: { billingAccountId: accountId, type: "FEATURE_CHARGE" } }), 1);
+    assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: accountId } })).depositBalance.toFixed(2), "95.00");
+  } finally {
+    for (const [key2, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key2];
+      else process.env[key2] = value;
+    }
+  }
+});
+
 test("Boost pricing rejects unsupported options and fails closed on missing or invalid config", async () => {
   await resetFinancialState("100.00");
   await assert.rejects(

@@ -8,6 +8,7 @@ import { BusinessSectionHeader } from "@/components/business/sections/BusinessSe
 import { getPerformanceMetricsByEntity } from "@/server/services/business/businessWorkspace.service";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { getFreeBoostDialogState } from "@/server/services/promotion/dailyFreeBoost.service";
+import { isOfferBoostSurfacePublic } from "@/server/services/promotion/boostEligibility";
 
 interface SearchParams {
   view?: "active" | "archived";
@@ -147,7 +148,7 @@ export default async function OffersPage({
         description="Предложения помогают быстро превращать интерес в обращение. Здесь важно видеть, какие предложения реально сохраняют и открывают."
       />
 
-      <OffersList offers={offersWithMetrics} currentView={view} />
+      <OffersList offers={offersWithMetrics} currentView={view} offerBoostAvailable={isOfferBoostSurfacePublic()} />
     </div>
   );
 }
