@@ -26,6 +26,10 @@ import { reconcileBillingAccounts } from "./billingReconciliation.service";
 import { PaidBoostMembershipRequiredError } from "./paidBoostAuthorization";
 import { registerPromotionActionFromUserEvent } from "../promotion/promotion.service";
 
+// Offer Boost is only sold while «Занятия» are public (LX-03). The billing CI job
+// runs without APP_ENV, which is fail-closed, so enable the surface by default;
+// the LX-03 cases switch it off explicitly.
+process.env.ENABLE_PUBLIC_CLASSES = "true";
 const prefix = `task13-${Date.now()}`;
 let userId = "";
 let businessId = "";
