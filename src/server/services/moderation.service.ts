@@ -549,6 +549,7 @@ export async function submitOfferForModeration(
 export async function approveOffer(
   offerId: string,
   reviewedByUserId: string,
+  reviewerRole = "MODERATOR",
 ): Promise<void> {
   const timer = createPublishTimer("publish:offer");
   const offer = await prisma.offer.findUnique({
@@ -592,6 +593,14 @@ export async function approveOffer(
     data: { status: "PUBLISHED", publishedAt: new Date() },
   });
   timer.mark("status");
+
+  // Successful moderation of a party Offer approves its requested
+  // «Праздники» placement, with an audit entry (LX-01).
+  {
+    const { approveRequestedBirthdayPlacementInTx } = await import("@/server/offers/birthdayPlacementModeration");
+    await prismaBase.$transaction((tx) =>
+      approveRequestedBirthdayPlacementInTx(tx, offerId, { id: reviewedByUserId, role: reviewerRole }, "offer.approve"));
+  }
 
   const { ensurePublishedOfferHasSlug } = await import("@/lib/slug/publishSlugGuards");
   await ensurePublishedOfferHasSlug(offerId);
