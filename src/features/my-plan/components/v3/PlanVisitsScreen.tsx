@@ -37,12 +37,14 @@ function RateBox({
   busy,
   onCancel,
   onSave,
+  lockSentiment,
 }: {
   initial: PlanSentiment | null;
   initialComment: string;
   busy: boolean;
   onCancel: () => void;
   onSave: (sentiment: PlanSentiment, comment: string) => void;
+  lockSentiment: boolean;
 }) {
   const [picked, setPicked] = useState<PlanSentiment | null>(initial);
   const [text, setText] = useState(initialComment);
@@ -53,6 +55,7 @@ function RateBox({
           <button
             key={face.sentiment}
             type="button"
+            disabled={lockSentiment && picked !== face.sentiment}
             aria-pressed={picked === face.sentiment}
             onClick={() => setPicked(face.sentiment)}
             className={cn(
@@ -104,6 +107,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
   const [onlySuper, setOnlySuper] = useState(false);
   const [busy, setBusy] = useState(false);
   const [phoneFor, setPhoneFor] = useState<{ id: string; sentiment: PlanSentiment; comment: string } | null>(null);
+  const [feedbackV1Enabled, setFeedbackV1Enabled] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -116,6 +120,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
         return;
       }
       setFailed(false);
+      setFeedbackV1Enabled(feed.feedbackV1Enabled === true);
       setVisits(feed.visits);
     });
     return () => {
@@ -228,12 +233,20 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
                       busy={busy}
                       onCancel={() => setOpenId(null)}
                       onSave={(sentiment, comment) => void rate(visit.id, sentiment, comment)}
+                      lockSentiment={Boolean(visit.feedbackSentiment) && !feedbackV1Enabled}
                     />
                   ) : visit.feedbackSentiment ? (
-                    /* Отправленный отзыв не редактируется: API отвечает 409 на изменённую оценку. */
                     visit.feedbackComment ? (
                       <p className="mp-font-display m-0 mt-1.5 text-[14px] italic leading-[1.45] text-[var(--mp-tx)]">«{visit.feedbackComment}»</p>
-                    ) : null
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(visit.id)}
+                        className="mt-2 inline-flex min-h-10 items-center rounded-full bg-[var(--mp-ac-soft)] px-3.5 text-[13.5px] font-bold text-[var(--mp-ac-dark)] transition-colors hover:bg-brand-soft-hover"
+                      >
+                        Добавить комментарий
+                      </button>
+                    )
                   ) : (
                     <button
                       type="button"
