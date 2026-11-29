@@ -35,7 +35,7 @@ const feedbackSource = readFileSync(new URL("./PlanFeedbackCard.tsx", import.met
 const planSource = readFileSync(new URL("../PlanMainContent.tsx", import.meta.url), "utf8");
 const apiSource = readFileSync(new URL("./planExperienceApi.ts", import.meta.url), "utf8");
 const visitsSource = readFileSync(new URL("./PlanVisitsScreen.tsx", import.meta.url), "utf8");
-const feedbackRoute = readFileSync(new URL("../../../app/api/plan/experiences/[id]/feedback/route.ts", import.meta.url), "utf8");
+const feedbackRoute = readFileSync(new URL("../../../../app/api/plan/experiences/[id]/feedback/route.ts", import.meta.url), "utf8");
 assert.match(feedbackSource, /if \(cards\.length === 0\) return null;/,
   "hide the entire carousel, including Все визиты, when no actionable cards remain");
 assert.match(feedbackSource, /patchExperienceAttendanceCorrection/);
