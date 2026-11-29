@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma";
 import { PartyApiError, partyStartAt } from "./partyDraft.validation";
 import { partyResponseDeadline } from "./partyResponseDeadline";
 import { assertPartyConfirmationEnabled } from "./partyConfirmationFlag";
+import { partyRespondStatuses } from "./partyParallelAddons";
 
 /**
  * Parent accepts a particular quote/version, NOT a reservation.
@@ -54,7 +55,7 @@ async function decidePartyQuote(input: QuoteDecisionInput, rejecting: boolean) {
     const item = request.partyOrderItem;
     const order = item?.partyOrder;
     if (!item || !order || !order.eventDate || !order.timeFrom ||
-        (order.status !== PartyOrderStatus.ANCHOR_PENDING && order.status !== PartyOrderStatus.ANCHOR_CONFIRMED)) {
+        !partyRespondStatuses(item.role === "ANCHOR").includes(order.status)) {
       throw new PartyApiError(409, "Праздник больше не принимает предложения");
     }
     if (request.partyStage !== "QUOTED" || request.status !== BookingStatus.NEW ||
@@ -100,7 +101,7 @@ async function decidePartyQuote(input: QuoteDecisionInput, rejecting: boolean) {
     }
     const updatedOrder = await tx.partyOrder.updateMany({
       where: { id: orderId, ownerUserId: userId,
-        status: { in: [PartyOrderStatus.ANCHOR_PENDING, PartyOrderStatus.ANCHOR_CONFIRMED] } },
+        status: { in: partyRespondStatuses(item.role === "ANCHOR") } },
       data: { version: { increment: 1 },
         ...(rejecting && !alternativesRemain && item.role === "ANCHOR" ? { status: PartyOrderStatus.NEEDS_ALTERNATIVE } : {}) },
     });

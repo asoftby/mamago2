@@ -5,6 +5,8 @@ import prisma from "@/lib/prisma";
 import { PartyApiError, partyStartAt, validateSubmissionWindow } from "./partyDraft.validation";
 import { verifyPartyOffers } from "./partyDraft.service";
 import { partyAnchorProblem, partyRequirementsProblem } from "./partySelection";
+import { isParallelAddonCategory, isPartyParallelAddonsEnabled } from "./partyParallelAddons";
+import { dispatchPlannedAddons } from "./partyAddonFanout";
 
 /**
  * Submit only the anchor. No other service receives a request before
@@ -178,6 +180,19 @@ export async function submitPartyAnchor(
         },
       },
     });
+    // Wave 3.2: independent add-ons go out together with the main service (flag, off by default).
+    if (isPartyParallelAddonsEnabled()) {
+      const parallel = party.items.filter(item => item.role === "STANDALONE" && item.status === "PLANNED" &&
+        isParallelAddonCategory(item.category));
+      if (parallel.length > 0) {
+        await dispatchPlannedAddons(tx, {
+          order: { id: partyId, ownerUserId, citySlug: party.citySlug, eventDate, timeFrom: partyTimeFrom,
+            childrenCount, adultsCount, childAge: party.childAge },
+          addons: parallel.map(item => ({ id: item.id, offerId: item.offerId, businessId: item.businessId })),
+          now, trigger: { parallelWithAnchor: request.id },
+        });
+      }
+    }
     return { partyId, request, alreadySubmitted: false };
   });
 }
