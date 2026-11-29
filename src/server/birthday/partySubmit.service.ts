@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma";
 import { PartyApiError, partyStartAt, validateSubmissionWindow } from "./partyDraft.validation";
 import { verifyPartyOffers } from "./partyDraft.service";
 import { partyAnchorProblem, partyRequirementsProblem } from "./partySelection";
+import { redactPartyContacts } from "./partyPrivacy";
 
 /**
  * Submit only the anchor. No other service receives a request before
@@ -141,7 +142,8 @@ export async function submitPartyAnchor(
         adultsCount: adultsCount,
         childrenCount: childrenCount,
         childAge: party.childAge,
-        customerComment: anchor.note,
+        // Parent contacts stay hidden until confirmation, also inside free-text wishes.
+        customerComment: redactPartyContacts(anchor.note),
         ...(scope ? { bookingPriceSnapshot: scope as unknown as Prisma.InputJsonValue } : {}),
         responseDueAt,
       },

@@ -335,6 +335,13 @@ export async function updatePartyDraft(
         if (remainingItems.length > 0) await tx.partyOrderItem.createMany({ data: remainingItems });
       }
     }
+    // Wishes can also be saved without re-sending the composition (kept package changes).
+    if (!selectionChange && anchorNote !== undefined) {
+      await tx.partyOrderItem.updateMany({
+        where: { partyOrderId: partyId, role: "ANCHOR" },
+        data: { note: anchorNote?.trim() || null },
+      });
+    }
     const updated = await tx.partyOrder.findUniqueOrThrow({
       where: { id: partyId },
       include: { items: { orderBy: { position: "asc" }, include: { offer: { select: draftOfferSelect } } } },
