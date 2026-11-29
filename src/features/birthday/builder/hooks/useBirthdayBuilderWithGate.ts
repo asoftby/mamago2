@@ -16,7 +16,6 @@ import {
   clearBirthdayBuilderDraft,
 } from "../lib/birthdayBuilderDraftStorage";
 import {
-  setPendingBirthdayBuilderAction,
   clearPendingBirthdayBuilderAction,
   consumePendingBirthdayBuilderAction,
 } from "../lib/pendingBirthdayBuilderAction";
@@ -29,8 +28,9 @@ import { PARTY_BUILDER_BASE_PARAM } from "@/lib/birthday/partyOfferCta";
 import { PARTY_BUILDER_DRAFT_PARAM } from "../lib/partyDraftRestore";
 
 /**
- * Конструктор: без логина — черновик в localStorage; gate на добавление услуг,
- * переход к подтверждению и отправку заявок.
+ * Конструктор: гость собирает праздник без входа (черновик в localStorage),
+ * вход нужен только перед отправкой заявки (UX-10). Черновик вошедшего
+ * пользователя тоже в localStorage, чтобы не терялся при закрытии вкладки (UX-19).
  */
 export function useBirthdayBuilderWithGate(citySlug: string) {
   const router = useRouter();
@@ -76,7 +76,7 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
       setRestoredRecipient(null);
       if (searchParams.get("bbAuth") !== "1") {
         try {
-          const draft = JSON.parse(sessionStorage.getItem(sessionDraftKey) ?? "null");
+          const draft = JSON.parse(localStorage.getItem(sessionDraftKey) ?? "null");
           if (draft?.quiz && draft?.selection && draft?.ui && draft?.partyPlanning) {
             replaceState(draft);
             if (draft.recipient?.name === true || draft.recipient?.age === true) {
@@ -100,7 +100,7 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
         age: person.recipientType !== "adult" && Boolean(person.birthDateIso ||
           (person.statedAgeYears != null && person.statedAgeYears <= 20)),
       } : restoredRecipient;
-      sessionStorage.setItem(sessionDraftKey, JSON.stringify({
+      localStorage.setItem(sessionDraftKey, JSON.stringify({
         ...state, recipient, quiz: { ...quiz, partyForChild: null, ageSource: "manual", interestsSource: "manual" },
       }));
     }
@@ -110,7 +110,7 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
   const clearSessionDraft = useCallback(() => {
     if (!sessionDraftKey) return;
     completedSessionKey.current = sessionDraftKey;
-    try { sessionStorage.removeItem(sessionDraftKey); } catch { /* Storage is optional. */ }
+    try { localStorage.removeItem(sessionDraftKey); } catch { /* Storage is optional. */ }
   }, [sessionDraftKey]);
 
   /** Гость: восстановить черновик один раз */
@@ -255,53 +255,29 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
     return () => window.clearTimeout(t);
   }, [builder.state, isLoading, isAuthenticated]);
 
+  // Выбор основы и услуг доступен гостю: вход спрашиваем только перед отправкой.
   const selectBase = useCallback(
     (offerId: string) => {
       if (isLoading) return;
-      const cur = builder.state.selection.selectedBaseId;
-      if (cur === offerId) {
-        builder.selectBase(offerId);
-        return;
-      }
-      if (!isAuthenticated) {
-        setPendingBirthdayBuilderAction({ type: "selectBase", offerId });
-        openAuthModal();
-        return;
-      }
       builder.selectBase(offerId);
     },
-    [builder, isAuthenticated, isLoading, openAuthModal],
+    [builder, isLoading],
   );
 
   const replaceBase = useCallback(
     (newOfferId: string) => {
       if (isLoading) return;
-      if (!isAuthenticated) {
-        setPendingBirthdayBuilderAction({ type: "selectBase", offerId: newOfferId });
-        openAuthModal();
-        return;
-      }
       builder.replaceBase(newOfferId);
     },
-    [builder, isAuthenticated, isLoading, openAuthModal],
+    [builder, isLoading],
   );
 
   const toggleAddon = useCallback(
     (offerId: string) => {
       if (isLoading) return;
-      const isSelected = builder.state.selection.selectedAddonIds.includes(offerId);
-      if (isSelected) {
-        builder.toggleAddon(offerId);
-        return;
-      }
-      if (!isAuthenticated) {
-        setPendingBirthdayBuilderAction({ type: "toggleAddon", offerId });
-        openAuthModal();
-        return;
-      }
       builder.toggleAddon(offerId);
     },
-    [builder, isAuthenticated, isLoading, openAuthModal],
+    [builder, isLoading],
   );
 
   const nextStep = useCallback(() => {
