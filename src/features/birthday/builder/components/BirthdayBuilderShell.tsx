@@ -17,7 +17,7 @@ import { useRealBirthdayCatalog } from "../hooks/useRealBirthdayCatalog";
 import { matchesBirthdayRequirements } from "../lib/realCatalog";
 import {
   catalogPriceSummary, compatibleCatalogSelection, eligibleAddons, hasValidCatalogAnchor,
-  isLocationCompatible, selectedCatalogOffers,
+  isLocationCompatible, placeTypeForBase, selectedCatalogOffers,
 } from "../lib/catalogSelection";
 import { ageMonthsOnDate, calendarDateKeyToIso } from "../lib/partyDate";
 import { budgetMaxByn } from "../lib/budgetRanges";
@@ -139,6 +139,16 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
     );
   }, [visibleOffers, state.selection.selectedBaseId, state.selection.selectedAddonIds, state.quiz.placeType, validBase]);
 
+  // «Заказать праздник» on an offer page: preselect it as the base after the saved draft is restored.
+  const { requestedBaseId, clearRequestedBase, draftHydrated, preselectBase } = builder;
+  useEffect(() => {
+    if (!requestedBaseId || !draftHydrated || catalog.status !== "ready") return;
+    const offer = catalog.offers.find((item) => item.id === requestedBaseId);
+    const placeType = offer ? placeTypeForBase(offer) : null;
+    if (offer && placeType) preselectBase(offer.id, placeType);
+    clearRequestedBase();
+  }, [requestedBaseId, draftHydrated, catalog.status, catalog.offers, preselectBase, clearRequestedBase]);
+
   // Persisted selections must be pruned when a party format or base changes.
   const { pruneCatalogSelection } = builder;
   useEffect(() => {
@@ -153,6 +163,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
   }, [catalog.status, currentStep, visibleOffers, state.selection.selectedBaseId,
     state.selection.selectedAddonIds, state.quiz.placeType, pruneCatalogSelection]);
 
+  const chosenBase = catalog.offers.find((offer) => offer.id === state.selection.selectedBaseId) ?? null;
   const prices = catalogPriceSummary(selectedOffers);
   const totalPrice = prices.minimumByn;
   const reviewLocked = compositionSaved && validBase;
@@ -255,6 +266,11 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
             padding: "36px 28px 48px",
           }}
         >
+          {chosenBase && (currentStep === "when" || currentStep === "who" || currentStep === "format") && (
+            <p role="status" className="mb-6 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-stone-800">
+              Вы выбрали «{chosenBase.title}». Уточните дату, гостей и формат, и перейдём к оформлению заявки.
+            </p>
+          )}
           {currentStep === "when" && <StepWhen builder={builder} />}
           {currentStep === "who" && <StepWho builder={builder} ageSignals={ageSignals} />}
           {currentStep === "format" && <StepFormat builder={builder} />}

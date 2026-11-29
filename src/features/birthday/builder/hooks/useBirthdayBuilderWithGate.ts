@@ -25,6 +25,7 @@ import {
   profileChildAgeYears,
   profileChildCanApplyDirectly,
 } from "../lib/profileChildSelection";
+import { PARTY_BUILDER_BASE_PARAM } from "@/lib/birthday/partyOfferCta";
 
 /**
  * Конструктор: без логина — черновик в localStorage; gate на добавление услуг,
@@ -64,6 +65,8 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
   const [restoredSessionKey, setRestoredSessionKey] = useState<string | null>(null);
   const [restoredRecipient, setRestoredRecipient] = useState<{ name: boolean; age: boolean } | null>(null);
   const completedSessionKey = useRef<string | null>(null);
+  const [guestDraftHydrated, setGuestDraftHydrated] = useState(false);
+  const requestedBaseId = searchParams.get(PARTY_BUILDER_BASE_PARAM);
 
   useEffect(() => {
     if (isLoading || !sessionDraftKey || restoredSessionKey === sessionDraftKey) return;
@@ -117,7 +120,18 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
     if (draft) {
       replaceState(draft);
     }
+    const task = window.setTimeout(() => setGuestDraftHydrated(true), 0);
+    return () => window.clearTimeout(task);
   }, [isLoading, isAuthenticated, replaceState]);
+
+  /** Drop the offer-page deep link once applied, so a reload does not re-apply it. */
+  const clearRequestedBase = useCallback(() => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (!params.has(PARTY_BUILDER_BASE_PARAM)) return;
+    params.delete(PARTY_BUILDER_BASE_PARAM);
+    const q = params.toString();
+    router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+  }, [pathname, router, searchParams]);
 
   /** После входа (bbAuth): черновик + отложенное действие + опционально выбор ребёнка из профиля */
   useEffect(() => {
@@ -312,6 +326,12 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
     nextStep,
     resetBuilder,
     isAuthenticated,
+    requestedBaseId,
+    clearRequestedBase,
+    /** Saved draft (guest or session) has been restored; deep links apply after it. */
+    draftHydrated: !isLoading && !searchParams.has("bbAuth") && (isAuthenticated
+      ? sessionDraftKey !== null && restoredSessionKey === sessionDraftKey
+      : guestDraftHydrated),
     submissionOwnerId: user?.id ?? null,
     restoredRecipient: restoredSessionKey === sessionDraftKey ? restoredRecipient : null,
     clearSessionDraft,
