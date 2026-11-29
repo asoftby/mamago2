@@ -18,6 +18,11 @@ import { getEventSeatPolicy, calculateEventSeatAvailability, getEventSeatError }
 import { eventBookingSlotKey, getEventBookingSchedule } from "@/lib/event/eventBookingSchedule";
 import { formatHHMM } from "@/lib/formatters/date";
 import { reserveSlot, SlotReservationError } from "@/server/offers/reserveSlot";
+import {
+  assertGuestSeatLimit,
+  classHoldMinutes,
+  consumeGuestClassHoldQuota,
+} from "./guestClassHoldPolicy";
 import { isResourceWindowAvailable } from "@/server/offers/slotAvailability";
 import {
   expireBookingUnitHolds, isAllocationOverlapError, lockBookingUnits,
@@ -391,8 +396,12 @@ export async function createPublicClassSlotBooking(input: {
   userId?: string | null;
   planItemId?: string | null;
   childId?: string | null;
+  /** Trusted client IP (getTrustedClientIp) for guest hold quotas; never stored. */
+  trustedIp?: string | null;
 }): Promise<{ bookingId: string; holdUntil: Date; status: BookingStatus }> {
   const { customerName, customerPhone } = validateBookingCustomer(input);
+  const isGuest = !input.userId;
+  assertGuestSeatLimit(isGuest, input.seats);
   const offer = await prisma.offer.findFirst({
     where: {
       id: input.offerId,
@@ -444,6 +453,19 @@ export async function createPublicClassSlotBooking(input: {
     throw new BookingValidationError("planItemId", "Запись плана недоступна");
   }
 
+  if (isGuest) {
+    // A network retry of the same submission is a replay, not a new hold.
+    const replay = input.idempotencyKey
+      ? await prisma.bookingRequest.findFirst({
+          where: { slotIdempotencyKey: input.idempotencyKey, offerId: offer.id },
+          select: { id: true },
+        })
+      : null;
+    if (!replay) {
+      await consumeGuestClassHoldQuota({ phone: customerPhone, trustedIp: input.trustedIp ?? null });
+    }
+  }
+
   const result = await reserveSlot({
     offerId: offer.id,
     classGroupId: input.classGroupId,
@@ -460,7 +482,7 @@ export async function createPublicClassSlotBooking(input: {
     customerComment: input.customerComment,
     userId: input.userId,
     planItemId: planLink.planItemId,
-    holdMinutes: 120,
+    holdMinutes: classHoldMinutes(isGuest),
     childName: child?.name?.trim() || null,
     childAge,
   });
