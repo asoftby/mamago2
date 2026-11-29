@@ -154,3 +154,34 @@ test("a party with a confirmed service is not cancelled by this action", async (
   assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: request.id } })).partyStage, "CONFIRMED");
   assert.equal((await db.partyOrderItem.findUniqueOrThrow({ where: { id: addon.id } })).status, "PLANNED");
 });
+
+test("a stranger is rejected without taking or waiting for the order locks (LX-14)", async () => {
+  const ctx = await fixture();
+  const { order, request } = await ctx.party("SENT");
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  let locked!: () => void;
+  const isLocked = new Promise<void>((resolve) => { locked = resolve; });
+  // Another session holds the order and its request rows, as a concurrent cancel would.
+  const holder = db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "BookingRequest" WHERE "id" = ${request.id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT "id" FROM "PartyOrder" WHERE "id" = ${order.id} FOR UPDATE`;
+    locked();
+    await released;
+  }, { timeout: 20_000 });
+  await isLocked;
+  try {
+    const startedAt = Date.now();
+    const outcome = await Promise.race([
+      cancelPartyBeforeConfirmation(ctx.stranger.id, order.id, order.version).then(
+        () => "resolved", (error) => (isPartyError(404)(error) ? "404" : String(error))),
+      new Promise((resolve) => setTimeout(() => resolve("blocked"), 3_000)),
+    ]);
+    assert.equal(outcome, "404", "a stranger must get 404 without waiting on the owner's locks");
+    assert.ok(Date.now() - startedAt < 3_000);
+  } finally {
+    release();
+    await holder;
+  }
+  assert.equal((await db.partyOrder.findUniqueOrThrow({ where: { id: order.id } })).status, "ANCHOR_PENDING");
+});
