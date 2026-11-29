@@ -1,3 +1,4 @@
+import { canCompleteLegacyPlanComment } from "@/lib/feedback/planFeedbackPolicy";
 import {
   ExperienceAttendance,
   ExperienceSentiment,
@@ -548,13 +549,14 @@ export async function submitExperienceFeedback(input: {
     throw new ExperienceDomainError("feedback_not_allowed", "Feedback requires attended experience");
   }
   const nextComment = input.allowEditing && !comment ? existing.feedbackComment : comment;
-  const canCompleteComment = Boolean(
-    input.allowCommentCompletion &&
-    existing.userId === input.userId &&
-    existing.feedbackSentiment === input.sentiment &&
-    !existing.feedbackComment &&
-    comment,
-  );
+  const canCompleteComment = Boolean(input.allowCommentCompletion && canCompleteLegacyPlanComment({
+    requesterId: input.userId,
+    ownerId: existing.userId,
+    savedSentiment: existing.feedbackSentiment,
+    newSentiment: input.sentiment,
+    savedComment: existing.feedbackComment,
+    newComment: comment,
+  }));
   const canEdit = input.allowEditing || canCompleteComment;
   if (existing.feedbackSentiment && !isSameExperienceFeedback(existing, { sentiment: input.sentiment, comment: nextComment }) && !canEdit) {
     throw new ExperienceDomainError("feedback_conflict", "Feedback has already been submitted");
