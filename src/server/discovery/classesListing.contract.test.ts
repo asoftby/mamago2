@@ -15,6 +15,7 @@ test("classes listing preserves full ordered candidate IDs, bounded page hydrati
 
 test("classes query is not capped for the selected page and honors exactly selected IDs", () => {
   const feed = readFileSync("src/server/discovery/classesDiscoveryFeed.ts", "utf8");
-  assert.match(feed, /onlyIds \? \{ AND: \[where, \{ id: \{ in: onlyIds \} \} \] \} : where/);
+  // The page query must AND the public classes `where` with exactly the selected IDs.
+  assert.match(feed, /where: \{ AND: \[where, \.\.\.\(onlyIds \? \[\{ id: \{ in: onlyIds \} \}\] : \[\]\)/);
   assert.match(feed, /take: onlyIds \? onlyIds\.length/);
 });

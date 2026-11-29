@@ -170,6 +170,31 @@ jobs:
           pnpm exec tsx src/server/services/planActivityCountsQuery.test.ts
           pnpm exec tsx src/server/services/booking/businessInboxScan.test.ts
 
+      - name: Birthday and classes section contracts (LX-09)
+        run: |
+          pnpm exec tsx src/components/business/wizard/offer/birthdayOfferTerms.contract.test.ts
+          pnpm exec tsx src/components/business/wizard/offer/campShift.test.ts
+          pnpm exec tsx src/components/offers/classBookingAction.contract.test.ts
+          pnpm exec tsx src/features/birthday/builder/__tests__/stepDoneSubmitLabel.contract.test.ts
+          pnpm exec tsx src/features/birthday/builder/components/PartyForChildSection.refinement.contract.test.ts
+          pnpm exec tsx src/features/birthday/builder/lib/partyDate.test.ts
+          pnpm exec tsx src/features/birthday/builder/lib/partySubmitFlow.test.ts
+          pnpm exec tsx src/features/birthday/builder/lib/persistProfileChild.test.ts
+          pnpm exec tsx src/features/birthday/builder/lib/profileChildSelection.test.ts
+          pnpm exec tsx src/features/city-home/lib/homeBirthdayPreview.test.ts
+          pnpm exec tsx src/lib/article/collectionPartyLead.test.ts
+          pnpm exec tsx src/lib/mobile/bottomSlot.test.ts
+          pnpm exec tsx src/server/birthday/partyAnchorConfirmation.contract.test.ts
+          pnpm exec tsx src/server/birthday/partyConfirmationFlag.contract.test.ts
+          pnpm exec tsx src/server/birthday/partyDeliveryHealth.contract.test.ts
+          pnpm exec tsx src/server/birthday/partyDeliveryReconcile.contract.test.ts
+          pnpm exec tsx src/server/birthday/partyPackageChange.test.ts
+          pnpm exec tsx src/server/birthday/partySchema.contract.test.ts
+          pnpm exec tsx src/server/discovery/birthdayDiscoveryFeed.contract.test.ts
+          pnpm exec tsx src/server/discovery/classesDiscoveryFeed.test.ts
+          pnpm exec tsx src/server/discovery/classesDiscoveryWhere.contract.test.ts
+          pnpm exec tsx src/server/discovery/classesListing.contract.test.ts
+
       - name: Classes schedule and capacity regressions
         run: |
           pnpm exec tsx src/lib/discovery/filterPopulatedClassChips.test.ts
@@ -528,6 +553,11 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx src/server/public/publicReleaseScope.integration.test.ts
+
+      - name: Honest birthday builder contract (LX-09, needs PostgreSQL)
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+        run: pnpm exec tsx src/features/birthday/builder/__tests__/honestBuilder.contract.test.tsx
 
       - name: Business identity and payer PostgreSQL regressions
         env:
