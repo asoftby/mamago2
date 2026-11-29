@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { readPartyOrder } from "@/server/birthday/partyDraft.service";
 import { PartyApiError } from "@/server/birthday/partyDraft.validation";
 import { partyCancelBlocker } from "@/server/birthday/partyCancelRules";
+import { partyPlanAgreeBlocker } from "@/server/birthday/partyPlanStatus";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
 import { wishlistEnabled } from "@/server/wishlist/wishlistPure";
 import { partyGiftsHref } from "@/features/wishlist/lib/wishlistView";
@@ -30,6 +31,8 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     status: party.status,
     version: party.version,
     cancelBlocker: partyCancelBlocker(party),
+    // The plan summary is shown once the main service is confirmed (wave 3.3).
+    planBlocker: party.status === "ANCHOR_CONFIRMED" ? partyPlanAgreeBlocker(party) : null,
     date: party.eventDate?.toISOString().slice(0, 10) ?? null,
     time: party.timeFrom && party.timeTo ? `${party.timeFrom}–${party.timeTo}` : party.timeFrom,
     giftsHref: wishlistEnabled()
