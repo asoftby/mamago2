@@ -75,16 +75,28 @@ export function ForgotPasswordForm() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm leading-5 text-green-800">
-          Ссылка действует 1 час. Если письма нет во входящих, проверьте папку «Спам».
+        <div className="space-y-2 text-sm leading-6 text-neutral-500">
+          <p>Письмо может прийти в папку «Спам». Ссылка для восстановления действует 1 час.</p>
+          <p>
+            Не получили письмо? Проверьте правильность email. Если вы ещё не зарегистрированы в mamaGo,
+            создайте аккаунт.
+          </p>
         </div>
 
-        <Link
-          href="/login"
-          className="flex h-12 w-full items-center justify-center rounded-xl bg-[#EF8759] font-medium text-white transition-colors hover:bg-primary-hover"
-        >
-          Вернуться ко входу
-        </Link>
+        <div className="space-y-3">
+          <a
+            href="/forgot-password"
+            className="flex h-12 w-full items-center justify-center rounded-xl border border-neutral-200 font-medium text-neutral-800 transition-colors hover:bg-neutral-50"
+          >
+            Попробовать другой email
+          </a>
+          <Link
+            href="/register"
+            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#EF8759] font-medium text-white transition-colors hover:bg-primary-hover"
+          >
+            Зарегистрироваться
+          </Link>
+        </div>
 
         <form action={formAction} className="text-center text-sm text-neutral-500">
           <input type="hidden" name="email" value={state.email} />
