@@ -238,7 +238,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
                   ) : visit.feedbackSentiment ? (
                     visit.feedbackComment ? (
                       <p className="mp-font-display m-0 mt-1.5 text-[14px] italic leading-[1.45] text-[var(--mp-tx)]">«{visit.feedbackComment}»</p>
-                    ) : (
+                    ) : visit.canCorrectAttendance !== false ? (
                       <button
                         type="button"
                         onClick={() => setOpenId(visit.id)}
