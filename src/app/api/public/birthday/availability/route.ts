@@ -2,6 +2,8 @@ import { releaseScopeApiGuard } from "@/server/release/releaseScopeApi";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { checkRateLimit } from "@/lib/security/rateLimit";
+import { getTrustedClientIp } from "@/lib/security/clientIp";
+import { publicReadRateLimit } from "@/lib/security/publicReadRateLimit";
 import { getPublicPartySlotPreview } from "@/server/birthday/partyPublicSlots.service";
 
 export const runtime = "nodejs";
@@ -16,7 +18,7 @@ const schema = z.object({
 export async function GET(request: NextRequest) {
   const outOfScope = releaseScopeApiGuard("birthday");
   if (outOfScope) return outOfScope;
-  const limit = await checkRateLimit("party_slots:" + (request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anonymous"), 30, 60000);
+  const limit = await checkRateLimit(...publicReadRateLimit("party_slots", getTrustedClientIp(request)));
   if (!limit.allowed) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   const parsed = schema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return NextResponse.json({ error: "Invalid input" }, { status: 422 });

@@ -412,6 +412,8 @@ jobs:
           pnpm test:jsonld-safety
           pnpm test:instagram-reels-ssrf
           pnpm test:import-html-ssrf
+          pnpm exec tsx src/lib/security/clientIp.test.ts
+          pnpm exec tsx src/lib/security/publicReadRateLimit.test.ts
 
       - name: Telegram plan notification regressions
         run: |
