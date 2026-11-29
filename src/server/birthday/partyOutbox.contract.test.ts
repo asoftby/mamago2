@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   heldPartyOutboxEventTypes, isBusinessPartyEvent, isPartyOutboxEventType, partyNotificationId,
-  partyOutboxBackoff, partyOutboxCopy,
+  partyDateLabel, partyOutboxBackoff, partyOutboxCopy,
 } from "./partyOutbox.logic";
 import { authorizeCronRequest } from "@/server/cron/authorizeCron";
 
@@ -70,3 +70,14 @@ for (const type of heldPartyOutboxEventTypes({})) {
   assert.ok(partyOutboxCopy({ type, offerTitle: "x", dateLabel: "y" }).actionUrl.startsWith("/business/bookings"));
 }
 console.log("partyOutbox.contract.test.ts: OK");
+
+// A declined quote is not a cancelled party: the business must not read it as one.
+{
+  const rejected = partyOutboxCopy({ type: "PARTY_REQUEST_CANCELLED", offerTitle: "Квест", dateLabel: "5 декабря 2026", quoteRejected: true });
+  assert.equal(rejected.audience, "BUSINESS");
+  assert.equal(rejected.title, "Клиент выбрал другой вариант");
+  assert.doesNotMatch(rejected.body, /отменил/);
+  assert.match(partyOutboxCopy({ type: "PARTY_REQUEST_CANCELLED", offerTitle: "Квест", dateLabel: "x" }).title, /отменил праздник/);
+  assert.equal(partyDateLabel(new Date("2026-12-05T00:00:00Z")), "5 декабря 2026");
+  assert.equal(partyDateLabel(null), "указанную дату");
+}

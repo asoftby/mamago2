@@ -106,7 +106,7 @@ export function StepWho({ builder, ageSignals }: Props) {
             marginBottom: 12,
           }}
         >
-          Сколько гостей придёт
+          Сколько детей придёт
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           {GUESTS_OPTIONS.map((guestOption) => (
@@ -115,7 +115,7 @@ export function StepWho({ builder, ageSignals }: Props) {
               active={guestsGroup === guestOption.value}
               onClick={() => setBasics({ guestsGroup: guestOption.value })}
             >
-              {guestOption.label} гостей
+              {guestOption.label} детей
             </Chip>
           ))}
         </div>
