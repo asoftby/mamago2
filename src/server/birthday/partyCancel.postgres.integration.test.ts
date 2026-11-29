@@ -14,6 +14,7 @@ import { PrismaClient } from "@prisma/client";
 import { PartyApiError } from "./partyDraft.validation";
 import { cancelPartyBeforeConfirmation } from "./partyCancel.service";
 import { replyToPartyRequest } from "./partyBusiness.service";
+import { markPartyPrepaid } from "./partyPrepaid.service";
 import { bookingBucket } from "@/server/services/booking/bookingBucket";
 
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
@@ -184,4 +185,31 @@ test("a stranger is rejected without taking or waiting for the order locks (LX-1
     await holder;
   }
   assert.equal((await db.partyOrder.findUniqueOrThrow({ where: { id: order.id } })).status, "ANCHOR_PENDING");
+});
+
+test("another business cannot lock a confirmed request through prepaid (LX-14)", async () => {
+  const ctx = await fixture();
+  const { request } = await ctx.party("CONFIRMED");
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  let locked!: () => void;
+  const isLocked = new Promise<void>((resolve) => { locked = resolve; });
+  const holder = db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "BookingRequest" WHERE "id" = ${request.id} FOR UPDATE`;
+    locked();
+    await released;
+  }, { timeout: 20_000 });
+  await isLocked;
+  try {
+    const outcome = await Promise.race([
+      markPartyPrepaid({ businessId: "foreign-business-" + randomUUID(), actorUserId: ctx.stranger.id,
+        requestId: request.id, idempotencyKey: randomUUID() }).then(
+        () => "resolved", (error) => (isPartyError(404)(error) ? "404" : String(error))),
+      new Promise((resolve) => setTimeout(() => resolve("blocked"), 3_000)),
+    ]);
+    assert.equal(outcome, "404", "a foreign business must get 404 without waiting on the row lock");
+  } finally {
+    release();
+    await holder;
+  }
 });
