@@ -452,6 +452,7 @@ jobs:
           pnpm exec tsx src/lib/seo/globalNoindex.test.ts
           pnpm exec tsx src/app/robots.test.ts
           pnpm exec tsx src/lib/seo/indexingPolicy.test.ts
+          pnpm exec tsx src/lib/seo/releaseSectionSeo.test.ts
           pnpm test:public-release-scope
           pnpm exec tsx --test src/lib/release/publicReleaseScope.test.ts
           pnpm exec tsx --test src/lib/seo/publicNotFoundStatus.contract.test.ts

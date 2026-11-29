@@ -23,6 +23,7 @@ import { listDiscoveryClassChips } from "@/server/discovery/classChips";
 import { countPublicClassesCategory } from "@/server/discovery/classesCategoryCount";
 import { shouldIndexTagPage } from "@/lib/seo/discoveryTagIndexing";
 import { isPublicReleaseFeatureEnabled } from "@/lib/release/publicReleaseScope";
+import { releaseSectionSitemapEntries } from "@/lib/seo/releaseSectionSeo";
 
 export const dynamic = "force-dynamic";
 
@@ -155,18 +156,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         changeFrequency: "daily",
         priority: 0.8,
       });
-      if (classesPublic) {
+      for (const section of releaseSectionSitemapEntries(city.slug)) {
         entries.push({
-          url: `${baseUrl}${buildCityPublicPath({ citySlug: city.slug, type: "programs" })}`,
+          url: `${baseUrl}${section.path}`,
           lastModified: city.updatedAt,
           changeFrequency: "weekly",
-          priority: 0.6,
-        });
-        entries.push({
-          url: `${baseUrl}${buildCityPublicPath({ citySlug: city.slug, type: "classes" })}`,
-          lastModified: city.updatedAt,
-          changeFrequency: "weekly",
-          priority: 0.5,
+          priority: section.priority,
         });
       }
       entries.push({

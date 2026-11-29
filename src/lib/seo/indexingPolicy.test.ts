@@ -18,7 +18,6 @@ for (const pathname of [
   "/u/token",
   "/routes/new",
   "/routes/family-day/edit",
-  "/minsk/birthday",
   "/minsk/birthday/make",
   "/ui-lab",
   "/__filters-demo",
@@ -31,6 +30,9 @@ for (const pathname of [
   "/minsk/events",
   "/minsk/events/family-day",
   "/minsk/classes",
+  // LX-11/D5: the birthday listing is indexable once ENABLE_PUBLIC_BIRTHDAY is on;
+  // while it is off the proxy answers 404 before any robots policy applies.
+  "/minsk/birthday",
   "/minsk/routes",
   "/routes",
   "/routes/family-day",

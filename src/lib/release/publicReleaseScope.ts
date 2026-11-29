@@ -50,6 +50,11 @@ const NON_CITY_SEGMENTS = new Set([
   "ui-test", "w",
 ]);
 
+/** True when the first path segment can be a city slug (not a global section). */
+export function isCityPathSegment(segment: string | undefined): boolean {
+  return Boolean(segment) && !NON_CITY_SEGMENTS.has(segment as string);
+}
+
 const CITY_SECTION_FEATURE: Record<string, PublicReleaseFeature> = {
   classes: "classes",
   programs: "classes",
