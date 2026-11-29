@@ -26,6 +26,7 @@ import {
   profileChildCanApplyDirectly,
 } from "../lib/profileChildSelection";
 import { PARTY_BUILDER_BASE_PARAM } from "@/lib/birthday/partyOfferCta";
+import { PARTY_BUILDER_DRAFT_PARAM } from "../lib/partyDraftRestore";
 
 /**
  * Конструктор: без логина — черновик в localStorage; gate на добавление услуг,
@@ -67,6 +68,7 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
   const completedSessionKey = useRef<string | null>(null);
   const [guestDraftHydrated, setGuestDraftHydrated] = useState(false);
   const requestedBaseId = searchParams.get(PARTY_BUILDER_BASE_PARAM);
+  const requestedDraftId = searchParams.get(PARTY_BUILDER_DRAFT_PARAM);
 
   useEffect(() => {
     if (isLoading || !sessionDraftKey || restoredSessionKey === sessionDraftKey) return;
@@ -125,13 +127,15 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
   }, [isLoading, isAuthenticated, replaceState]);
 
   /** Drop the offer-page deep link once applied, so a reload does not re-apply it. */
-  const clearRequestedBase = useCallback(() => {
+  const clearBuilderParam = useCallback((name: string) => {
     const params = new URLSearchParams(searchParams.toString());
-    if (!params.has(PARTY_BUILDER_BASE_PARAM)) return;
-    params.delete(PARTY_BUILDER_BASE_PARAM);
+    if (!params.has(name)) return;
+    params.delete(name);
     const q = params.toString();
     router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
   }, [pathname, router, searchParams]);
+  const clearRequestedBase = useCallback(() => clearBuilderParam(PARTY_BUILDER_BASE_PARAM), [clearBuilderParam]);
+  const clearRequestedDraft = useCallback(() => clearBuilderParam(PARTY_BUILDER_DRAFT_PARAM), [clearBuilderParam]);
 
   /** После входа (bbAuth): черновик + отложенное действие + опционально выбор ребёнка из профиля */
   useEffect(() => {
@@ -328,6 +332,8 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
     isAuthenticated,
     requestedBaseId,
     clearRequestedBase,
+    requestedDraftId,
+    clearRequestedDraft,
     /** Saved draft (guest or session) has been restored; deep links apply after it. */
     draftHydrated: !isLoading && !searchParams.has("bbAuth") && (isAuthenticated
       ? sessionDraftKey !== null && restoredSessionKey === sessionDraftKey
