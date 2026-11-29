@@ -8,6 +8,8 @@ import type { BirthdayCatalogItem, PartyCategoryKey } from "../../lib/realCatalo
 import { catalogPriceLabel, catalogPriceSummary, partyBudgetWarning } from "../../lib/catalogSelection";
 import { PartyRequestError, partyRequest, saveBirthdayComposition, submitBirthdayParty, submittedPartyId, type PartyFlowState, type PartyReviewDraft } from "../../lib/partySubmitFlow";
 import { calendarDateKeyToIso, childAgeYearsOnDate } from "../../lib/partyDate";
+import { GUESTS_GROUP_LABELS, childrenCountFromGuestsGroup } from "../../lib/partyReviewPrefill";
+import type { BirthdayGuestsGroup } from "../../../types/birthday";
 
 type Props = {
   offers: BirthdayCatalogItem[];
@@ -29,6 +31,8 @@ type Props = {
   childName: string | null;
   childBirthDateIso: string | null;
   statedAgeYears?: number | null;
+  /** Children range from step 2; prefills the exact count instead of asking again. */
+  guestsGroup?: BirthdayGuestsGroup | null;
   authenticated: boolean;
   authLoading: boolean;
   requestLogin: () => void;
@@ -45,7 +49,7 @@ function forgetReviewDraft(scope: string | null) {
 }
 
 export function StepReview({
-  offers: initialOffers, candidates, replacementCatalog = candidates, ownerId, restoredRecipient, selectedBaseId, onCompositionSaved, addonCategories: initialCategories = [], citySlug, dateIso, quizDateKey, maxBudget, timeStart, timeEnd, venueMode, childName, childBirthDateIso, statedAgeYears,
+  offers: initialOffers, candidates, replacementCatalog = candidates, ownerId, restoredRecipient, selectedBaseId, onCompositionSaved, addonCategories: initialCategories = [], citySlug, dateIso, quizDateKey, maxBudget, timeStart, timeEnd, venueMode, childName, childBirthDateIso, statedAgeYears, guestsGroup = null,
   authenticated, authLoading, requestLogin, flowStateRef, busy, onBusyChange, sent, onSent,
 }: Props) {
   const anchor = initialOffers[0];
@@ -97,10 +101,25 @@ export function StepReview({
   const [date, setDate] = useState(dateIso ?? calendarDateKeyToIso(quizDateKey) ?? "");
   const [timeFrom, setTimeFrom] = useState(timeStart ?? "15:00");
   const [timeTo, setTimeTo] = useState(timeEnd ?? "18:00");
-  const [children, setChildren] = useState("");
+  const prefilledChildren = childrenCountFromGuestsGroup(guestsGroup);
+  const [children, setChildren] = useState(prefilledChildren == null ? "" : String(prefilledChildren));
   const [adults, setAdults] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+
+  useEffect(() => {
+    if (!authenticated || sent) return;
+    let active = true;
+    // One private GET: contact from the parent's last party or verified profile.
+    partyRequest<{ name: string | null; phone: string | null }>("/api/parent/parties/contact-prefill", "GET")
+      .then((prefill) => {
+        if (!active) return;
+        if (prefill.name) setName((current) => current || prefill.name!);
+        if (prefill.phone) setPhone((current) => current || prefill.phone!);
+      })
+      .catch(() => { /* Prefill is optional; the parent can type the contact. */ });
+    return () => { active = false; };
+  }, [authenticated, sent]);
   const [error, setError] = useState<string | null>(null);
   const [availability, setAvailability] = useState<"AVAILABLE" | "UNAVAILABLE" | "UNKNOWN" | "LOADING" | null>(null);
   const [suggestedSlots, setSuggestedSlots] = useState<Array<{ start: string; end: string }>>([]);
@@ -510,7 +529,10 @@ export function StepReview({
             <input required type="number" min="0" max="20" value={updatedAge}
               onChange={event => setUpdatedAge(event.target.value)} className="block w-full rounded-lg border p-3 text-base" />
           </label>}
-          <label className="text-sm">Количество детей<input required type="number" min="1" max="500" value={children} onChange={e => setChildren(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
+          <label className="text-sm">Количество детей<input required type="number" min="1" max="500" value={children} onChange={e => setChildren(e.target.value)} className="block w-full rounded-lg border p-3" />
+            {guestsGroup && <span className="mt-1 block text-xs text-muted-foreground">
+              Вы указали {GUESTS_GROUP_LABELS[guestsGroup]} детей. Уточните, если знаете точнее
+            </span>}</label>
           <label className="text-sm">Начало<input required type="time" value={timeFrom} onChange={e => setTimeFrom(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
           <label className="text-sm">Окончание<input required type="time" value={timeTo} onChange={e => setTimeTo(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
           <label className="text-sm">Количество взрослых<input required type="number" min="0" max="500" value={adults} onChange={e => setAdults(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
