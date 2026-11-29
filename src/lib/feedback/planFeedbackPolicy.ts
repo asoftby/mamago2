@@ -1,11 +1,10 @@
 /**
- * A single private emoji reaction never requires a phone in Feedback v1.
- * Public text requires SMS verification, and legacy behavior is preserved
- * until the rollout flag is enabled.
+ * Private emoji reactions never require a verified phone.
+ * Text comments require SMS verification, independently of the v1 rollout.
  */
 export function requiresVerifiedPhoneForPlanFeedback(input: {
   feedbackV1Enabled: boolean;
   comment?: string | null;
 }): boolean {
-  return !input.feedbackV1Enabled || Boolean(input.comment?.trim());
+  return Boolean(input.comment?.trim());
 }
