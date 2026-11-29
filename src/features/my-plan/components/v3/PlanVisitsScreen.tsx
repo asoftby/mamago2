@@ -246,7 +246,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
                       >
                         Добавить комментарий
                       </button>
-                    )
+                    ) : null
                   ) : (
                     <button
                       type="button"
