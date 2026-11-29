@@ -209,7 +209,11 @@ def resolve_target(env: Environment, ref: str) -> dict:
         sha = meta.get("revision", "")
         if not COMMIT.fullmatch(sha) or meta.get("BUILD_ID") != value:
             raise Refused("image does not carry the SHA and Build ID of this tag")
-        return {"id": value, "mode": "standard", "image_digest": digest, "ref_tag": value, "source_sha": sha,
+        config_digest = pinned_config_digest(env, digest)
+        if not config_digest:
+            raise Refused("cannot resolve linux/amd64 image configuration to a digest")
+        return {"id": value, "mode": "standard", "image_digest": digest, "config_digest": config_digest,
+                "ref_tag": value, "source_sha": sha,
                 "build_id": value, "migrations": None, "expected_pending": None, "seed": False,
                 "rollback_compatible": None, "raw": digest.encode()}
     raise Refused("unknown target reference")
@@ -324,18 +328,55 @@ def check_disk(env: Environment, report: Report):
     report.check(free >= need, f"free disk {free} GB (minimum {need})", f"free disk below {need} GB ({free} GB)")
 
 
+def pinned_config_digest(env: Environment, image_digest: str) -> str:
+    """Find linux/amd64 config ID in a pinned OCI index or single image manifest.
+
+    Index descriptors may include attestation manifests with unknown/unknown
+    platforms. Only a unique linux/amd64 image is accepted, and the child is
+    fetched by its digest from the pinned parent (never by a mutable tag).
+    """
+    def raw_manifest(digest: str) -> dict:
+        result = sh(["docker", "buildx", "imagetools", "inspect", "--raw", f"{env.repo}@{digest}"], timeout=90)
+        if result.returncode:
+            return {}
+        try:
+            document = json.loads(result.stdout)
+        except (ValueError, TypeError):
+            return {}
+        return document if isinstance(document, dict) else {}
+
+    root = raw_manifest(image_digest)
+    if not root:
+        return ""
+    image = root
+    if "config" not in root:
+        descriptors = root.get("manifests")
+        if not isinstance(descriptors, list):
+            return ""
+        candidates = [
+            descriptor for descriptor in descriptors
+            if isinstance(descriptor, dict)
+            and isinstance(descriptor.get("platform"), dict)
+            and descriptor["platform"].get("os") == "linux"
+            and descriptor["platform"].get("architecture") == "amd64"
+            and not descriptor["platform"].get("variant")
+            and isinstance(descriptor.get("digest"), str)
+            and DIGEST.fullmatch(descriptor["digest"])
+        ]
+        if len(candidates) != 1:
+            return ""
+        image = raw_manifest(candidates[0]["digest"])
+    config = image.get("config")
+    value = config.get("digest") if isinstance(config, dict) else None
+    return value if isinstance(value, str) and DIGEST.fullmatch(value) else ""
+
+
 def check_registry(env: Environment, report: Report, target: dict):
     digest = target["image_digest"]
     done = sh(["docker", "buildx", "imagetools", "inspect", f"{env.repo}:{target['ref_tag']}", "--format", "{{json .Manifest.Digest}}"], timeout=90)
     report.check(done.stdout.strip().strip('"') == digest, "registry tag resolves to the approved digest",
                  "registry tag does not resolve to the approved digest")
-    config_ok = True
-    if target.get("config_digest"):
-        raw = sh(["docker", "buildx", "imagetools", "inspect", "--raw", f"{env.repo}@{digest}"], timeout=90).stdout
-        try:
-            config_ok = json.loads(raw)["config"]["digest"] == target["config_digest"]
-        except (ValueError, KeyError, TypeError):
-            config_ok = False
+    config_ok = not target.get("config_digest") or pinned_config_digest(env, digest) == target["config_digest"]
     meta = image_metadata(env, digest)
     report.check(config_ok and meta.get("platform") == "linux/amd64" and meta.get("revision") == target["source_sha"]
                  and meta.get("GIT_COMMIT_SHA") == target["source_sha"] and meta.get("BUILD_ID") == target["build_id"],
