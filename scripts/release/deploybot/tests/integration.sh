@@ -25,6 +25,14 @@ require("http").createServer((q, r) => {
 }).listen(3000);
 JS
 printf 'console.log("[worker] started"); setInterval(() => {}, 1000);\n' > "$img/worker.js"
+# Runtime stand-in must expose the same migration inventory layout as Dockerfile.
+mkdir -p "$img/prisma/migrations"
+while IFS= read -r name; do
+  [[ -n "$name" ]] || continue
+  mkdir -p "$img/prisma/migrations/$name"
+  : > "$img/prisma/migrations/$name/migration.sql"
+done < "$src/releases/rc3-uat.migrations"
+
 cat > "$img/prisma" <<'SH'
 #!/bin/sh
 sleep "${MIGRATE_SECONDS:-0}"
@@ -44,6 +52,7 @@ ENV GIT_COMMIT_SHA=$SHA BUILD_ID=$BUILD FAIL_MIGRATE=$FAIL_MIGRATE UNHEALTHY=$UN
 WORKDIR /app
 COPY server.js server.js
 COPY worker.js dist/worker/index.js
+COPY prisma/migrations /app/prisma/migrations
 COPY --chmod=755 prisma node_modules/.bin/prisma
 ENTRYPOINT []
 CMD ["node", "server.js"]
