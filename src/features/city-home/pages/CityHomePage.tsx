@@ -29,6 +29,7 @@ import { listPopulatedDiscoveryClassChips } from "@/server/discovery/classChips"
 import type { PublicRouteCardModel } from "@/components/routes/types";
 import { summarizeRouteBudget } from "@/lib/routes/routeBudget";
 import { getHomeSectionAvailability } from "@/features/city-home/config/homeSectionAvailability";
+import { getActivePublicOccasions } from "@/lib/discovery/occasions";
 import { loadNearbyOnlyWhenEmpty } from "@/features/city-home/lib/loadNearbyOnlyWhenEmpty";
 
 // Wider local candidate pool for audience ranking, without inflating the visible carousel.
@@ -98,6 +99,7 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
     : Promise.resolve([]);
   const journalArticlesPromise = listCityHomeArticles(city);
   const journalCategoriesPromise = listPopulatedCityBlogCategories(city).catch(() => []);
+  const activeOccasionsPromise = getActivePublicOccasions().catch(() => []);
   const birthdayOffersPromise = sectionAvailability.birthday
     ? getPublicBirthdayCatalog(city.slug, 120).catch(() => [])
     : Promise.resolve([]);
@@ -131,6 +133,7 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
     localRoutes,
     journalArticles,
     journalCategories,
+    activeOccasions,
     birthdayOffers,
     localClasses,
     classChips,
@@ -141,6 +144,7 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
     localRoutesPromise,
     journalArticlesPromise,
     journalCategoriesPromise,
+    activeOccasionsPromise,
     birthdayOffersPromise,
     localClassesPromise,
     classChipsPromise,
@@ -222,7 +226,7 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
           : `Куда пойти с ребёнком ${getCityLocativePhrase(city.slug)}`}>
           <div className="h-48 animate-pulse rounded-2xl bg-muted/30" role="status" aria-label="Загружаем события" />
         </CityHomeSection>}>
-          <HomeEventsStream eventsPromise={eventsPromise} citySlug={city.slug} authenticated={Boolean(user)} />
+          <HomeEventsStream eventsPromise={eventsPromise} citySlug={city.slug} authenticated={Boolean(user)} activeOccasions={activeOccasions} />
         </Suspense>
 
         {sectionAvailability.classes ? (
@@ -259,19 +263,20 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
 /** Streaming boundary: sparse geography fallback must not block first paint of
  * the header, Stories, article previews, or other independent home sections. */
 async function HomeEventsStream({
-  eventsPromise, citySlug, authenticated,
+  eventsPromise, citySlug, authenticated, activeOccasions,
 }: {
   eventsPromise: Promise<Awaited<ReturnType<typeof loadHomeEvents>> | { mode: "error"; actorId: null }>;
   citySlug: string;
   authenticated: boolean;
+  activeOccasions: Array<{ slug: string; name: string }>;
 }) {
   const events = await eventsPromise;
   return (
     <>
         {events.mode === "error" ? <CityHomeSection title="Мероприятия для семьи"><p role="alert">Не удалось проверить профиль. Обновите страницу, чтобы повторить.</p></CityHomeSection> :
           <HomeEventsBoundary key={`${events.actorId}:${citySlug}:${events.mode}`} actorId={events.actorId} citySlug={citySlug}>
-            {events.mode === "personal" ? <CityHomeFamilyPicks citySlug={citySlug} initialContext={events.context} /> :
-              <CityHomeGeneralEvents activities={events.activities} citySlug={citySlug}
+            {events.mode === "personal" ? <CityHomeFamilyPicks citySlug={citySlug} initialContext={events.context} activeOccasions={activeOccasions} /> :
+              <CityHomeGeneralEvents activities={events.activities} citySlug={citySlug} activeOccasions={activeOccasions}
                 periodLabel={events.periodLabel} authenticated={authenticated}
                 hasChildren={events.hasChildren} incompleteChild={events.incompleteChild}
                 incompleteChildren={events.incompleteChildren} />}
