@@ -1,25 +1,108 @@
-/* Decorative seasonal shine must never change chip dimensions or typography. */
-.animated {
+/* Shared 44px chip: all decoration is clipped inside the pill, no layout change. */
+.newYear {
   overflow: hidden;
+  border-color: #f45b43;
+  background: linear-gradient(112deg, #f44938 0%, #fb553f 54%, #ff754d 100%);
+  color: #fff;
+  box-shadow: 0 2px 7px rgb(239 92 64 / 15%);
+  transition: filter 180ms ease, box-shadow 180ms ease;
 }
-
-.animated::after {
-  content: "";
+.newYear:hover {
+  filter: brightness(1.05);
+}
+.newYear:active {
+  filter: brightness(.97);
+}
+.newYearActive {
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 70%), 0 2px 7px rgb(239 92 64 / 20%);
+}
+.tree {
+  position: relative;
+  z-index: 3;
+  width: 21px;
+  height: 27px;
+  flex: none;
+  filter: drop-shadow(0 0 2px rgb(255 255 255 / 35%));
+}
+.label {
+  position: relative;
+  z-index: 3;
+  white-space: nowrap;
+}
+.snowflakeIcon {
+  position: absolute;
+  top: 4px;
+  right: 7px;
+  z-index: 2;
+  width: 10px;
+  height: 10px;
+  opacity: .8;
+  pointer-events: none;
+}
+.snowLayer {
   position: absolute;
   inset: 0;
-  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
   border-radius: inherit;
-  background: linear-gradient(110deg, transparent 38%, rgb(239 135 89 / 18%) 50%, transparent 62%);
-  background-size: 250% 100%;
-  background-position: -150% 0;
-  animation: occasion-shine 4.5s ease-in-out infinite;
+  pointer-events: none;
 }
-
-@keyframes occasion-shine {
-  0%, 60% { background-position: -150% 0; }
-  100% { background-position: 250% 0; }
+/* Low, white snowdrifts inspired by the approved mock-up. */
+.snowLayer::before,
+.snowLayer::after {
+  content: "";
+  position: absolute;
+  bottom: -13px;
+  height: 19px;
+  border-radius: 50% 50% 0 0;
+  background: rgb(255 255 255 / 86%);
 }
+.snowLayer::before {
+  left: -9%;
+  width: 45%;
+  transform: rotate(7deg);
+}
+.snowLayer::after {
+  right: -9%;
+  width: 56%;
+  transform: rotate(-7deg);
+  opacity: .85;
+}
+/* Ten tiny flakes use transforms instead of JS timers or canvas repaints. */
+.flake {
+  position: absolute;
+  top: -5px;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: white;
+  opacity: 0;
+  animation: newYearSnowFall 3.8s linear infinite;
+}
+.flake:nth-child(1) { left: 8%; animation-delay: -1.0s; }
+.flake:nth-child(2) { left: 18%; width: 3px; height: 3px; animation-delay: -2.9s; animation-duration: 4.2s; }
+.flake:nth-child(3) { left: 30%; animation-delay: -0.5s; animation-duration: 4.7s; }
+.flake:nth-child(4) { left: 42%; animation-delay: -3.2s; animation-duration: 3.3s; }
+.flake:nth-child(5) { left: 53%; width: 3px; height: 3px; animation-delay: -1.8s; }
+.flake:nth-child(6) { left: 62%; animation-delay: -2.1s; animation-duration: 4.6s; }
+.flake:nth-child(7) { left: 72%; animation-delay: -3.5s; animation-duration: 3.4s; }
+.flake:nth-child(8) { left: 81%; width: 3px; height: 3px; animation-delay: -0.9s; animation-duration: 4.5s; }
+.flake:nth-child(9) { left: 89%; animation-delay: -2.4s; animation-duration: 3.7s; }
+.flake:nth-child(10) { left: 96%; animation-delay: -0.2s; animation-duration: 4.9s; }
 
+@keyframes newYearSnowFall {
+  0% { opacity: 0; transform: translate3d(-3px, -7px, 0); }
+  13% { opacity: .85; }
+  75% { opacity: .75; }
+  100% { opacity: 0; transform: translate3d(5px, 58px, 0); }
+}
 @media (prefers-reduced-motion: reduce) {
-  .animated::after { animation: none; }
+  .flake {
+    animation: none;
+    opacity: .55;
+    transform: translateY(24px);
+  }
+  .newYear {
+    transition: none;
+  }
 }
