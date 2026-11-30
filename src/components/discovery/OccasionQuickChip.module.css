@@ -1,0 +1,25 @@
+/* Decorative seasonal shine must never change chip dimensions or typography. */
+.animated {
+  overflow: hidden;
+}
+
+.animated::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(110deg, transparent 38%, rgb(239 135 89 / 18%) 50%, transparent 62%);
+  background-size: 250% 100%;
+  background-position: -150% 0;
+  animation: occasion-shine 4.5s ease-in-out infinite;
+}
+
+@keyframes occasion-shine {
+  0%, 60% { background-position: -150% 0; }
+  100% { background-position: 250% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animated::after { animation: none; }
+}
