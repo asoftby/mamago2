@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Bell, CheckCheck, Settings } from "lucide-react";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import {
   handleNotificationClick,
