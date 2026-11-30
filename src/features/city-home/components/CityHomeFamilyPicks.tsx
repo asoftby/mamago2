@@ -29,7 +29,11 @@ import { homeAudienceSections, homeAgeEligible } from "../lib/rankHomeByAudience
 import type { ActivityMock } from "@/types/activity";
 
 /** One read-only family recommendation feed. Audience filtering belongs in the header/catalog. */
-export function CityHomeFamilyPicks({ citySlug, initialContext }: { citySlug: string; initialContext: HomeFamilyContext }) {
+export function CityHomeFamilyPicks({ citySlug, initialContext, activeOccasions = [] }: {
+  citySlug: string;
+  initialContext: HomeFamilyContext;
+  activeOccasions?: Array<{ slug: string; name: string }>;
+}) {
   const router = useRouter();
   const auth = useAuthMe();
   const family = useFamilyPersona();
@@ -224,7 +228,7 @@ export function CityHomeFamilyPicks({ citySlug, initialContext }: { citySlug: st
   const catalogHref = `/${citySlug}/events`;
   const carouselHeader = <HomeCarouselHeading title="События, которые подходят вашей семье" />;
   const carouselLink = <CityHomeAllLink href={catalogHref} label="[все события]" />;
-  const carouselChips = <HomeEventsQuickChips citySlug={citySlug} />;
+  const carouselChips = <HomeEventsQuickChips citySlug={citySlug} activeOccasions={activeOccasions} />;
   return <CityHomeSection title="События, которые подходят вашей семье" hideHeader>
     <div className="min-h-40" data-placement="HOME_FOR_FAMILY" aria-busy={state === "loading" && !data}>
       {!actorMatches || (state === "loading" && !data) ? (
@@ -258,7 +262,7 @@ export function CityHomeFamilyPicks({ citySlug, initialContext }: { citySlug: st
             ageFrom: item.ageMinMonths == null ? null : item.ageMinMonths / 12,
             ageTo: item.ageMaxMonths == null ? null : item.ageMaxMonths / 12,
             agePolicy: item.agePolicy,
-          }))} data={data} context={data.context} citySlug={citySlug} impressed={impressed}
+          }))} data={data} context={data.context} citySlug={citySlug} activeOccasions={activeOccasions} impressed={impressed}
           onImpression={identity => setImpressed(previous => new Set([...previous, identity]))} />
         </>
       ) : null}
@@ -266,11 +270,12 @@ export function CityHomeFamilyPicks({ citySlug, initialContext }: { citySlug: st
   </CityHomeSection>;
 }
 
-export function FamilyHomeResults({ data, context, citySlug, impressed, onImpression, audienceSections, showHomeHeader = false }: {
+export function FamilyHomeResults({ data, context, citySlug, impressed, onImpression, audienceSections, showHomeHeader = false, activeOccasions = [] }: {
   data: HomeFamilyDelivery; context: HomeFamilyContext; citySlug: string;
   impressed: Set<string>; onImpression: (identity: string) => void;
   audienceSections?: { primary: HomeFamilyDelivery["items"]; alternatives: HomeFamilyDelivery["items"]; active: boolean };
   showHomeHeader?: boolean;
+  activeOccasions?: Array<{ slug: string; name: string }>;
 }) {
   const sections = audienceSections ?? { primary: data.items, alternatives: [], active: false };
   const items = [...sections.primary, ...sections.alternatives];
@@ -285,7 +290,7 @@ export function FamilyHomeResults({ data, context, citySlug, impressed, onImpres
   return <HorizontalCardRow
     headerTitle={showHomeHeader ? <HomeCarouselHeading title="События, которые подходят вашей семье" /> : undefined}
     navLeading={showHomeHeader ? <CityHomeAllLink href={href} label="[все события]" /> : undefined}
-    underHeader={showHomeHeader ? <HomeEventsQuickChips citySlug={citySlug} /> : undefined}
+    underHeader={showHomeHeader ? <HomeEventsQuickChips citySlug={citySlug} activeOccasions={activeOccasions} /> : undefined}
   >
     {items.length === 0 && !data.hasCatalogEvents && <p role="status" className="py-6 text-sm text-muted-foreground">Пока нет опубликованных событий.</p>}
     {items.slice(0, 10).map((item, index) => {
