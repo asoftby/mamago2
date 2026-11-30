@@ -93,8 +93,17 @@ elif argv[0] == "buildx":
             "Labels": {"org.opencontainers.image.revision": state["registry_revision"]},
             "Env": [f"GIT_COMMIT_SHA={state['registry_revision']}", f"BUILD_ID={state['registry_build_id']}"]}}))
 elif argv[0] == "pull":
+    if state.get("image_pull_fails"):
+        sys.exit(1)
     state["images"][argv[1]] = state["pulled_id"]
     save()
+elif argv[0] == "run":
+    assert "--network" in argv and option("--network") == "none"
+    assert "--read-only" in argv and "--cap-drop" in argv
+    assert "--entrypoint" in argv and option("--entrypoint") == "/bin/sh"
+    if state.get("inventory_read_fails"):
+        sys.exit(1)
+    print("\\n".join(state.get("image_migrations", state["release_migrations"])))
 elif argv[0] == "logs":
     print(state.get("worker_log", "[worker] started"))
 elif argv[0] == "exec":

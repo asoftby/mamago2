@@ -15,6 +15,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import signal
 import stat
 import subprocess
@@ -390,6 +391,49 @@ def db_query(env: Environment, sql: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
+# BusyBox /bin/sh in the runtime image. No application entrypoint, DB credentials,
+# network, mounts or writable filesystem are supplied to this inspection.
+MIGRATION_LIST_SCRIPT = (
+    'set -eu; for d in /app/prisma/migrations/*; do '
+    '[ -d "$d" ] || continue; [ -f "$d/migration.sql" ] || exit 41; '
+    'printf "%s\\n" "${d##*/}"; done'
+)
+MIGRATION_NAME = re.compile(r"[0-9]{14}_[a-z0-9_]+")
+
+
+def inspect_image_migrations(env: Environment, target: dict, report: Report) -> bool:
+    """Read migration names by immutable digest before user confirmation.
+
+    This pulls only the immutable image into the cache. It never runs migration
+    commands or touches the application, worker, Compose project or database.
+    """
+    pinned = f"{env.repo}@{target['image_digest']}"
+    if sh(["docker", "pull", pinned], timeout=1500).returncode:
+        report.fail("cannot pull pinned image for migration preflight")
+        return False
+    if env.image_id(pinned) not in accepted_ids(target):
+        report.fail("pulled migration image digest does not match approved release")
+        return False
+    result = sh([
+        "docker", "run", "--rm", "--network", "none", "--read-only",
+        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--pids-limit", "32", "--memory", "128m",
+        "--entrypoint", "/bin/sh", pinned, "-c", MIGRATION_LIST_SCRIPT,
+    ], timeout=120)
+    names = result.stdout.splitlines()
+    if (result.returncode != 0 or not names or len(names) != len(set(names))
+            or len(names) > 5000 or any(not MIGRATION_NAME.fullmatch(x) for x in names)):
+        report.fail("cannot verify migration inventory inside pinned Docker image")
+        return False
+    actual = sorted(names)
+    if target["migrations"] is not None and actual != sorted(target["migrations"]):
+        report.fail("release migration manifest differs from pinned Docker image")
+        return False
+    target["migrations"] = actual
+    report.ok(f"migration inventory read from pinned image ({len(actual)} migrations)")
+    return True
+
+
 def check_migrations(env: Environment, report: Report, target: dict, complete: bool = False):
     applied = db_query(env, 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL')
     broken = db_query(env, 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL')
@@ -400,18 +444,32 @@ def check_migrations(env: Environment, report: Report, target: dict, complete: b
         report.fail("database has an unfinished or failed migration")
         return
     if target["migrations"] is None:
-        report.note("RISK migrations of a tag deploy are unknown until the image is pulled")
+        report.fail("target migration inventory is unknown; refusing deploy")
         return
     have, want = set(applied.split()), set(target["migrations"])
+    target["migration_stats"] = {
+        "total": len(want), "applied": len(have & want),
+        "pending": sorted(want - have), "broken": int(broken.strip()),
+    }
+    # Bind confirmation to the actual DB migration history, not only DB container identity.
+    target["migration_snapshot"] = hashlib.sha256(
+        ("\n".join(sorted(have)) + "\nfailed=" + broken.strip()).encode()
+    ).hexdigest()
     extra, pending = sorted(have - want), sorted(want - have)
     if extra:
         report.fail(f"database has migrations unknown to the release: {', '.join(extra)}")
     elif complete:
         report.check(not pending, "all release migrations applied", f"migrations still pending: {', '.join(pending)}")
     else:
-        report.check(not pending or pending == sorted(target["expected_pending"]),
-                     f"pending migrations as expected: {', '.join(pending) or 'none'}",
-                     f"unexpected pending migrations: {', '.join(pending)}")
+        # A DEV tag has no signed release manifest; its inventory is obtained
+        # directly from the pinned image and displayed before confirmation.
+        if target["expected_pending"] is None:
+            target["expected_pending"] = pending
+            report.ok(f"pending image migrations: {', '.join(pending) or 'none'}")
+        else:
+            report.check(not pending or pending == sorted(target["expected_pending"]),
+                         f"pending migrations as expected: {', '.join(pending) or 'none'}",
+                         f"unexpected pending migrations: {', '.join(pending)}")
 
 
 def check_attestation(env: Environment, report: Report, target: dict):
@@ -472,6 +530,7 @@ def fingerprint(env: Environment, action: str, target: dict | None) -> str:
     if target:
         digest.update(target["raw"])
         digest.update("\n".join(target.get("migrations") or []).encode())
+        digest.update(target.get("migration_snapshot", "").encode())
     return digest.hexdigest()[:16]
 
 
@@ -490,7 +549,8 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
                  "current image is not available locally for rollback")
     check_disk(env, report)
     check_registry(env, report, target)
-    check_migrations(env, report, target)
+    if not report.failures and inspect_image_migrations(env, target, report):
+        check_migrations(env, report, target)
     check_attestation(env, report, target)
     health = env.parse_health(env.internal_health())
     report.check(health.get("status") == "ok", f"current application healthy ({health.get('buildId')})", "current application is not healthy")
@@ -498,7 +558,19 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
              "current": f"{health.get('buildId')} {str(health.get('gitSha'))[:12]}",
              "target": target["build_id"], "sha": target["source_sha"], "digest": target["image_digest"],
              "rollback": f"{health.get('buildId')} ({app[:19]})",
-             "migrations": "unknown until pulled" if target["migrations"] is None else ", ".join(target["expected_pending"]) or "none expected",
+             "migrations": (
+                 f"in image: {target['migration_stats']['total']}; "
+                 f"applied: {target['migration_stats']['applied']}; "
+                 f"pending: {len(target['migration_stats']['pending'])}; "
+                 f"failed: {target['migration_stats']['broken']}"
+                 if target.get("migration_stats") else "verification failed"
+             ),
+             "migration_pending": (
+                 ", ".join(target["migration_stats"]["pending"][:12])
+                 + (f" (+{len(target['migration_stats']['pending'])-12} more)"
+                    if len(target["migration_stats"]["pending"]) > 12 else "")
+                 if target.get("migration_stats") and target["migration_stats"]["pending"] else "none"
+             ),
              "rollback_compatible": {True: "yes", False: "NO", None: "unknown"}[target["rollback_compatible"]],
              "backup": "local dump before migrations" if env.cfg["local_dump"] else "attestation only"}
     return report, target, facts
