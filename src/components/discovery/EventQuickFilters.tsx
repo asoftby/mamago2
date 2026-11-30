@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { X } from "lucide-react";
 import { ChipsRow } from "@/components/ui/chips-row";
 import { EventDateRangePicker } from "./EventDateRangePicker";
-import { Chip } from "@/components/ui/Chip";
+import { OccasionQuickChip } from "./OccasionQuickChip";
 import { DiscoveryWhoFilter } from "./DiscoveryWhoFilter";
 import { useDiscoveryFilters, type WhenPreset } from "@/features/filters/discovery/filters.store";
 
@@ -34,15 +34,15 @@ export function EventQuickFilters({ activeOccasions = [] }: {
   return (
     <div className="!mt-0 flex items-center gap-3 overflow-x-auto scroll-smooth pb-0 pt-0 [scrollbar-width:none]" aria-label="Быстрые фильтры событий">
       {activeOccasions.map((occasion) => (
-        <Chip
+        <OccasionQuickChip
           key={occasion.slug}
+          slug={occasion.slug}
+          label={occasion.name}
           active={applied.occasionSlug === occasion.slug}
           onClick={() => actions.setDraft({
             occasionSlug: applied.occasionSlug === occasion.slug ? null : occasion.slug,
           })}
-        >
-          {occasion.name}
-        </Chip>
+        />
       ))}
       <DiscoveryWhoFilter />
       <ChipsRow
