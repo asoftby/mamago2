@@ -15,3 +15,16 @@ export function getNotificationResponsibilityBadge(
   const audience = notification.audience ?? getNotificationRegistryEntry(notification.type)?.audience;
   return BADGES[audience as Audience] ?? BADGES.USER;
 }
+
+/** Only show filter choices the API confirms as accessible to this session. */
+export function getVisibleNotificationAudienceFilters(
+  accessible: readonly ("USER" | "BUSINESS" | "ADMIN")[],
+): Array<readonly ["ALL" | "USER" | "BUSINESS" | "ADMIN", string]> {
+  const options = [
+    ["ALL", "Все"],
+    ["USER", "Личное"],
+    ["BUSINESS", "Бизнес"],
+    ["ADMIN", "Администрирование"],
+  ] as const;
+  return options.filter(([audience]) => audience === "ALL" || accessible.includes(audience));
+}

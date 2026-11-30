@@ -20,6 +20,7 @@ export type NotificationsPageResult = {
   notifications: NotificationItem[];
   hasMore: boolean;
   showTelegramPrompt?: boolean;
+  accessibleAudiences?: Array<"USER" | "BUSINESS" | "ADMIN">;
 };
 
 export async function fetchNotificationsPageApi(
@@ -59,11 +60,13 @@ export async function fetchNotificationsPageApi(
     notifications?: NotificationItem[];
     hasMore?: boolean;
     showTelegramPrompt?: boolean;
+    accessibleAudiences?: Array<"USER" | "BUSINESS" | "ADMIN">;
   };
   const notifications = Array.isArray(data.notifications) ? data.notifications : [];
   return {
     notifications,
     hasMore: Boolean(data.hasMore),
+    accessibleAudiences: data.accessibleAudiences,
     showTelegramPrompt:
       typeof data.showTelegramPrompt === "boolean"
         ? data.showTelegramPrompt

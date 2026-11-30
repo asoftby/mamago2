@@ -139,6 +139,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       notifications: enrichedNotifications,
+      accessibleAudiences: accessibleSurfaces,
       unreadCount,
       total,
       hasMore,
