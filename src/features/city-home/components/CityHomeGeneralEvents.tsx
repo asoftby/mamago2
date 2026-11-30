@@ -22,9 +22,10 @@ const FamilyActivationEditChildBirthOverlay = dynamic(() => import("./FamilyActi
 
 /** Guests see the public afisha without age chips, registration prompts or additional filter requests. */
 export function CityHomeGeneralEvents({
-  activities, citySlug, authenticated = false, hasChildren = false, incompleteChild = null,
+  activities, citySlug, authenticated = false, hasChildren = false, incompleteChild = null, activeOccasions = [],
 }: {
   activities: ActivityMock[]; citySlug: string; authenticated?: boolean; hasChildren?: boolean;
+  activeOccasions?: Array<{ slug: string; name: string }>;
   periodLabel?: "На ближайшие 30 дней" | "Ближайшие события";
   incompleteChild?: { id: string; name: string | null } | null;
   incompleteChildren?: { id: string; name: string | null }[];
@@ -46,7 +47,7 @@ export function CityHomeGeneralEvents({
       headerTitle={<HomeCarouselHeading title={authenticated ? "События, которые подходят вашей семье" : "Куда пойти с ребёнком " + getCityLocativePhrase(citySlug)}  />}
       navLeading={<CityHomeAllLink href={catalogHref} label="[все события]" />}
       underHeader={<>
-        <HomeEventsQuickChips citySlug={citySlug} />
+        <HomeEventsQuickChips citySlug={citySlug} activeOccasions={activeOccasions} />
     {authenticated && (!hasChildren || incompleteChild) && <div className="mb-4 flex flex-wrap items-center gap-3">
       <span className="text-sm text-muted-foreground">
         {incompleteChild ? "Укажите возраст ребёнка для персональной афиши." : "Добавьте ребёнка — персонализируем афишу."}
