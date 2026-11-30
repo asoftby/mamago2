@@ -61,6 +61,8 @@ class PreflightTests(Base):
         self.assertIn(PENDING, answer["facts"]["migration_pending"])
         self.assertEqual(self.host.mutations(), [])
         self.assertTrue(any(c[0] == "run" and "--network" in c for c in self.host.calls()))
+        self.assertTrue(any("RISK pending migrations: rollback compatibility is unverified" in line
+                            for line in answer["report"]))
 
     def test_image_pull_failure_blocks_confirmation(self):
         self.host.state["image_pull_fails"] = True
@@ -190,6 +192,15 @@ class PreflightTests(Base):
             code, answer = self.host.run("preflight", "prod", ref)
             self.assertEqual(code, 2)
             self.assertIn("only approved release manifests", answer["error"])
+
+    def test_prod_blocks_incompatible_rollback_even_with_valid_attestation(self):
+        release = {**RELEASE, "id": "prod-8", "environments": ["prod"], "mode": "standard",
+                   "image_tag": "prod-8", "rollback_compatible": False,
+                   "forbidden_true_env": [], "required_nonempty_env": []}
+        self.host.write_release(release)
+        self.host.attest("prod", release=release)
+        self.not_ready("PROD blocked: rollback compatibility is unknown or incompatible",
+                       environment="prod", ref="rel:prod-8")
 
     def test_unknown_environment_release_and_path_traversal(self):
         for command in (("preflight", "staging", "rel:rc3-uat"), ("preflight", "dev", "rel:../host"),
