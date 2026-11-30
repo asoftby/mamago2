@@ -94,7 +94,7 @@ test("mobile selected quick chips keep full-size pills without close X", () => {
   const date = file("./EventDateRangePicker.tsx");
   assert.match(clear, /md:inline-flex/);
   assert.match(quick, /hidden h-3\.5 w-3\.5 md:block/);
-  assert.match(quick, /<Chip[\s\S]*?active=\{applied\.occasionSlug === occasion\.slug\}/);
+  assert.match(quick, /<OccasionQuickChip[\s\S]*?active=\{applied\.occasionSlug === occasion\.slug\}/);
   assert.match(date, /md:rounded-r-none md:pr-3/);
   const mobile = who.slice(who.indexOf("if (mobile)"), who.indexOf("return (\n    <Popover"));
   assert.ok(!mobile.includes("ClearableQuickFilterChip"), "mobile age trigger must not include a clear-action button");
@@ -111,4 +111,28 @@ test("free mode and absent family children always expose manual ages including #
   assert.equal(params.get("age"), "18+");
   assert.equal(params.get("profile"), null);
   assert.deepEqual(parseAppliedFromUrl(params as never), manualAge);
+});
+
+test("New Year occasion chip shares size, weight and animation on home and event listing", () => {
+  const component = file("./OccasionQuickChip.tsx");
+  const animation = file("./OccasionQuickChip.module.css");
+  const listing = file("./EventQuickFilters.tsx");
+  const home = readFileSync(new URL("../../features/city-home/components/HomeSectionQuickChips.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../../features/city-home/pages/CityHomePage.tsx", import.meta.url), "utf8");
+  const family = readFileSync(new URL("../../features/city-home/components/CityHomeFamilyPicks.tsx", import.meta.url), "utf8");
+  const guest = readFileSync(new URL("../../features/city-home/components/CityHomeGeneralEvents.tsx", import.meta.url), "utf8");
+
+  assert.match(component, /SECTION_NAV_CHIP_HEIGHT/);
+  assert.match(component, /SECTION_NAV_CHIP_HORIZONTAL_PADDING/);
+  assert.match(component, /shrink-0/);
+  assert.match(component, /whitespace-nowrap text-sm font-medium leading-none/);
+  assert.match(component, /slug === "new-year" && styles\.animated/);
+  assert.match(animation, /prefers-reduced-motion: reduce/);
+  assert.match(listing, /<OccasionQuickChip/);
+  assert.match(home, /<OccasionQuickChip/);
+  assert.match(home, /\?occasion=\$\{encodeURIComponent\(occasion\.slug\)\}/);
+  assert.match(page, /getActivePublicOccasions\(\)/);
+  assert.match(page, /activeOccasions=\{activeOccasions\}/);
+  assert.match(family, /<HomeEventsQuickChips citySlug=\{citySlug\} activeOccasions=\{activeOccasions\}/);
+  assert.match(guest, /<HomeEventsQuickChips citySlug=\{citySlug\} activeOccasions=\{activeOccasions\}/);
 });
