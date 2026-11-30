@@ -103,7 +103,7 @@ elif argv[0] == "run":
     assert "--entrypoint" in argv and option("--entrypoint") == "/bin/sh"
     if state.get("inventory_read_fails"):
         sys.exit(1)
-    print("\\n".join(state.get("image_migrations", state["release_migrations"])))
+    print("\n".join(state.get("image_migrations", state["release_migrations"])))
 elif argv[0] == "logs":
     print(state.get("worker_log", "[worker] started"))
 elif argv[0] == "exec":
