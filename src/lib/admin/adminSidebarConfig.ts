@@ -85,7 +85,7 @@ export const NAV_COMMUNICATIONS: AdminSidebarNavItem = {
       matchers: [{ type: "prefix", value: adminPath("/content/editorial-requests") }],
     },
     {
-      id: "communications-support", label: "Поддержка бизнеса", href: adminPath("/support"), matchers: [{ type: "prefix", value: adminPath("/support") }],
+      id: "communications-support", label: "Поддержка бизнеса", href: adminPath("/support"), matchers: [{ type: "prefix", value: adminPath("/support") }], badgeCountKey: "supportUnreadCount",
     },
     {
       id: "communications-direct",
