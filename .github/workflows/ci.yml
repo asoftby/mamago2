@@ -148,6 +148,7 @@ jobs:
           pnpm exec tsx src/server/birthday/partyDraft.contract.test.ts
           pnpm exec tsx src/server/birthday/partyBusiness.contract.test.ts
           pnpm exec tsx src/server/birthday/partyOutbox.contract.test.ts
+          pnpm exec tsx src/server/birthday/partyReminders.logic.test.ts
           pnpm exec tsx src/server/birthday/partyPlanStatus.test.ts
           pnpm exec tsx src/server/birthday/partyQuoteAcceptance.contract.test.ts
           pnpm exec tsx src/server/birthday/partyConfirmationAvailability.test.ts
