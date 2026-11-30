@@ -27,6 +27,7 @@ export async function fetchNotificationsPageApi(
   limit: number,
   stream: "user" | "business",
   tab: "inbox" | "unread" | "archived",
+  audience?: "USER" | "BUSINESS" | "ADMIN",
 ): Promise<NotificationsPageResult> {
   const params = new URLSearchParams({
     limit: String(limit),
@@ -40,6 +41,7 @@ export async function fetchNotificationsPageApi(
   if (stream === "business") {
     params.set("stream", "business");
   }
+  if (audience) params.set("audience", audience);
   const res = await fetch(`/api/notifications?${params.toString()}`, {
     credentials: "include",
     cache: "no-store",
