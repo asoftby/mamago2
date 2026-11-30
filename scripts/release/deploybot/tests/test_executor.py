@@ -245,7 +245,7 @@ class DeployTests(Base):
 
     def test_tag_moved_after_confirmation(self):
         digest = "sha256:" + "7" * 64
-        self.host.state.update(tags={"dev-9": digest}, registry_build_id="dev-9", pulled_build_id="dev-9")
+        self.host.state.update(tags={"dev-9": digest}, registry_build_id="dev-9", pulled_build_id="dev-9", pulled_id=digest)
         confirmed = self.host.fingerprint("preflight", "dev", "tag:dev-9")
         self.host.state["tags"]["dev-9"] = "sha256:" + "8" * 64
         result = self.host.deploy("tag:dev-9", confirm=confirmed)
