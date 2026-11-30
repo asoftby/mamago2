@@ -551,6 +551,15 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
     check_registry(env, report, target)
     if not report.failures and inspect_image_migrations(env, target, report):
         check_migrations(env, report, target)
+    # A release whose rollback compatibility is unknown or explicitly false
+    # cannot be promoted to PROD, even if its migration inventory is valid.
+    # For DEV tag deploys, show a clear warning when pending migrations exist.
+    if env.name == "prod":
+        report.check(target.get("rollback_compatible") is True,
+                     "PROD release declares rollback compatibility",
+                     "PROD blocked: rollback compatibility is unknown or incompatible")
+    elif target.get("migration_stats", {}).get("pending") and target["rollback_compatible"] is not True:
+        report.note("RISK pending migrations: rollback compatibility is unverified; database recovery may be required")
     check_attestation(env, report, target)
     health = env.parse_health(env.internal_health())
     report.check(health.get("status") == "ok", f"current application healthy ({health.get('buildId')})", "current application is not healthy")
