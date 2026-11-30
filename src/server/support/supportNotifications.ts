@@ -26,7 +26,8 @@ export async function notifySupportMessage(params: {
     const type = staffMessage ? "SUPPORT_STAFF_MESSAGE" : "SUPPORT_BUSINESS_REPLY";
     const url = staffMessage ? "/admin/support?thread=" : "/business/support?thread=";
     for (const recipientId of new Set(recipients.map(row => row.id))) {
-      if (recipientId === params.senderId) continue;
+      if (!staffMessage && recipientId === params.senderId) continue;
+      try {
       const existing = await prisma.notification.findFirst({
         where: { userId: recipientId, type, entityType: "SYSTEM", entityId: params.messageId },
         select: { id: true },
@@ -45,7 +46,11 @@ export async function notifySupportMessage(params: {
         ctaLabel: "Открыть обращение",
         actionMode: "PAGE",
         actionUrl: url + encodeURIComponent(params.threadId),
+        waitForDelivery: true,
       });
+      } catch (recipientError) {
+        console.error("[support] notice delivery failed for recipient:", recipientId, recipientError);
+      }
     }
   } catch (error) {
     // The support message is persisted first. Notification failure must never
