@@ -56,11 +56,15 @@ class PreflightTests(Base):
                                pulled_build_id="dev-9", pulled_id=digest)
         code, answer = self.host.run("preflight", "dev", "tag:dev-9")
         self.assertEqual(code, 0, answer["report"])
-        self.assertIn("in image:", answer["facts"]["migrations"])
-        self.assertIn("pending: 1", answer["facts"]["migrations"])
+        self.assertIn("в образе:", answer["facts"]["migrations"])
+        self.assertIn("ожидают: 1", answer["facts"]["migrations"])
         self.assertIn(PENDING, answer["facts"]["migration_pending"])
         self.assertEqual(self.host.mutations(), [])
         self.assertTrue(any(c[0] == "run" and "--network" in c for c in self.host.calls()))
+
+    def test_image_pull_failure_blocks_confirmation(self):
+        self.host.state["image_pull_fails"] = True
+        self.not_ready("cannot pull pinned image for migration preflight")
 
     def test_migration_inspection_fail_closed(self):
         self.host.state["inventory_read_fails"] = True
