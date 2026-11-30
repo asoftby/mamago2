@@ -28,26 +28,26 @@ export async function notifySupportMessage(params: {
     for (const recipientId of new Set(recipients.map(row => row.id))) {
       if (!staffMessage && recipientId === params.senderId) continue;
       try {
-      const existing = await prisma.notification.findFirst({
-        where: { userId: recipientId, type, entityType: "SYSTEM", entityId: params.messageId },
-        select: { id: true },
-      });
-      if (existing) continue;
-      await createNotification({
-        userId: recipientId,
-        audience,
-        type,
-        title: staffMessage ? "Новое сообщение в поддержку mamaGo" : "Команда mamaGo ответила",
-        body: staffMessage
-          ? "Представитель бизнеса написал в поддержку. Откройте обращение в админке."
-          : "По вашему обращению есть новый ответ. Откройте переписку в кабинете.",
-        entityType: "SYSTEM",
-        entityId: params.messageId,
-        ctaLabel: "Открыть обращение",
-        actionMode: "PAGE",
-        actionUrl: url + encodeURIComponent(params.threadId),
-        waitForDelivery: true,
-      });
+        const existing = await prisma.notification.findFirst({
+          where: { userId: recipientId, type, entityType: "SYSTEM", entityId: params.messageId },
+          select: { id: true },
+        });
+        if (existing) continue;
+        await createNotification({
+          userId: recipientId,
+          audience,
+          type,
+          title: staffMessage ? "Новое сообщение в поддержку mamaGo" : "Команда mamaGo ответила",
+          body: staffMessage
+            ? "Представитель бизнеса написал в поддержку. Откройте обращение в админке."
+            : "По вашему обращению есть новый ответ. Откройте переписку в кабинете.",
+          entityType: "SYSTEM",
+          entityId: params.messageId,
+          ctaLabel: "Открыть обращение",
+          actionMode: "PAGE",
+          actionUrl: url + encodeURIComponent(params.threadId),
+          waitForDelivery: true,
+        });
       } catch (recipientError) {
         console.error("[support] notice delivery failed for recipient:", recipientId, recipientError);
       }
