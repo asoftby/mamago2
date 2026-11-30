@@ -408,7 +408,7 @@ def inspect_image_migrations(env: Environment, target: dict, report: Report) -> 
     commands or touches the application, worker, Compose project or database.
     """
     pinned = f"{env.repo}@{target['image_digest']}"
-    if sh(["docker", "pull", pinned], timeout=1500).returncode:
+    if sh(["docker", "pull", pinned], timeout=420).returncode:
         report.fail("cannot pull pinned image for migration preflight")
         return False
     if env.image_id(pinned) not in accepted_ids(target):
@@ -465,7 +465,7 @@ def check_migrations(env: Environment, report: Report, target: dict, complete: b
         # directly from the pinned image and displayed before confirmation.
         if target["expected_pending"] is None:
             target["expected_pending"] = pending
-            report.ok(f"pending image migrations: {', '.join(pending) or 'none'}")
+            report.ok(f"pending image migrations: {', '.join(pending[:12]) + (f' (+{len(pending)-12} more)' if len(pending)>12 else '') if pending else 'none'}")
         else:
             report.check(not pending or pending == sorted(target["expected_pending"]),
                          f"pending migrations as expected: {', '.join(pending) or 'none'}",
@@ -559,17 +559,17 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
              "target": target["build_id"], "sha": target["source_sha"], "digest": target["image_digest"],
              "rollback": f"{health.get('buildId')} ({app[:19]})",
              "migrations": (
-                 f"in image: {target['migration_stats']['total']}; "
-                 f"applied: {target['migration_stats']['applied']}; "
-                 f"pending: {len(target['migration_stats']['pending'])}; "
-                 f"failed: {target['migration_stats']['broken']}"
+                 f"в образе: {target['migration_stats']['total']}; "
+                 f"применено: {target['migration_stats']['applied']}; "
+                 f"ожидают: {len(target['migration_stats']['pending'])}; "
+                 f"ошибок: {target['migration_stats']['broken']}"
                  if target.get("migration_stats") else "verification failed"
              ),
              "migration_pending": (
                  ", ".join(target["migration_stats"]["pending"][:12])
                  + (f" (+{len(target['migration_stats']['pending'])-12} more)"
                     if len(target["migration_stats"]["pending"]) > 12 else "")
-                 if target.get("migration_stats") and target["migration_stats"]["pending"] else "none"
+                 if target.get("migration_stats") and target["migration_stats"]["pending"] else "нет"
              ),
              "rollback_compatible": {True: "yes", False: "NO", None: "unknown"}[target["rollback_compatible"]],
              "backup": "local dump before migrations" if env.cfg["local_dump"] else "attestation only"}
