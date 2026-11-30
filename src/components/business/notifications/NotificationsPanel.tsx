@@ -47,6 +47,7 @@ export function NotificationsPanel({
   // Admin bell is an action inbox: items remain here until explicitly opened.
   // Full notification history remains available on /admin/notifications.
   const isAdminBell = pageHref === "/admin/notifications";
+  const [audienceFilter, setAudienceFilter] = useState<"ALL" | "USER" | "BUSINESS" | "ADMIN">("ALL");
   const unreadCount = useNotificationStore((s) =>
     stream === "business" ? s.businessUnreadCount : s.unreadCount,
   );
@@ -88,7 +89,7 @@ export function NotificationsPanel({
   const refreshRecent = useCallback(async () => {
     setLoading(true);
     try {
-      const page = await fetchNotificationsPageApi(0, 7, stream, "unread");
+      const page = await fetchNotificationsPageApi(0, 7, stream, "unread", isAdminBell && audienceFilter !== "ALL" ? audienceFilter : undefined);
       setItems(page.notifications);
     } catch (error) {
       console.error(error);
@@ -96,7 +97,7 @@ export function NotificationsPanel({
     } finally {
       setLoading(false);
     }
-  }, [stream]);
+  }, [stream, isAdminBell, audienceFilter]);
 
   useEffect(() => {
     if (!open) return;
@@ -279,6 +280,16 @@ export function NotificationsPanel({
           </div>
         ) : (
           <>
+            {isAdminBell ? (
+              <div className="flex flex-wrap gap-2 border-b border-neutral-100 px-4 py-2" aria-label="Зона ответственности">
+                {([["ALL", "Все"], ["USER", "Личное"], ["BUSINESS", "Бизнес"], ["ADMIN", "Администрирование"]] as const).map(([value, label]) => (
+                  <button key={value} type="button" onClick={() => setAudienceFilter(value)} aria-pressed={audienceFilter === value}
+                    className={cn("rounded-full border px-3 py-1 text-xs font-medium", audienceFilter === value ? "border-neutral-800 bg-neutral-900 text-white" : "border-neutral-200 bg-white text-neutral-700")}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white">
               {loading ? (
                 <div className="space-y-3 p-4">
