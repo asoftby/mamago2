@@ -33,7 +33,7 @@ while IFS= read -r name; do
   : > "$img/prisma/migrations/$name/migration.sql"
 done < "$src/releases/rc3-uat.migrations"
 
-cat > "$img/prisma" <<'SH'
+cat > "$img/prisma-cli" <<'SH'
 #!/bin/sh
 sleep "${MIGRATE_SECONDS:-0}"
 [ "$FAIL_MIGRATE" = 1 ] && { echo "migration failed"; exit 1; }
@@ -53,7 +53,7 @@ WORKDIR /app
 COPY server.js server.js
 COPY worker.js dist/worker/index.js
 COPY prisma/migrations /app/prisma/migrations
-COPY --chmod=755 prisma node_modules/.bin/prisma
+COPY --chmod=755 prisma-cli node_modules/.bin/prisma
 ENTRYPOINT []
 CMD ["node", "server.js"]
 DOCKER
