@@ -1,5 +1,6 @@
 "use client";
 
+import { partyReviewScope, partyReviewStorageKey } from "../../lib/partyDraftRestore";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
@@ -41,7 +42,7 @@ type Props = {
 
 function forgetReviewDraft(scope: string | null) {
   if (!scope) return;
-  try { sessionStorage.removeItem("mamago:party-review:" + scope); } catch { /* Storage is optional. */ }
+  try { sessionStorage.removeItem(partyReviewStorageKey(scope)); } catch { /* Storage is optional. */ }
 }
 
 export function StepReview({
@@ -49,7 +50,7 @@ export function StepReview({
   authenticated, authLoading, requestLogin, flowStateRef, busy, onBusyChange, sent, onSent,
 }: Props) {
   const anchor = initialOffers[0];
-  const scope = ownerId && selectedBaseId ? JSON.stringify([ownerId, citySlug, venueMode, selectedBaseId]) : null;
+  const scope = ownerId && selectedBaseId ? partyReviewScope(ownerId, citySlug, venueMode, selectedBaseId) : null;
   const [review, setReview] = useState<PartyReviewDraft | null>(null);
   const [restoreState, setRestoreState] = useState<"loading" | "ready" | "error">("loading");
   const [restoreAttempt, setRestoreAttempt] = useState(0);
@@ -110,7 +111,7 @@ export function StepReview({
   useEffect(() => {
     if (!scope || sent) return;
     let active = true;
-    const key = "mamago:party-review:" + scope;
+    const key = partyReviewStorageKey(scope);
     async function restore() {
       const flow = flowStateRef.current;
       if (flow.scope !== scope) {
