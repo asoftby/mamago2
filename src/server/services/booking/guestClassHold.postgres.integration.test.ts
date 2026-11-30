@@ -8,6 +8,8 @@ import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import prisma from "@/lib/prisma";
 import { createPublicClassSlotBooking } from "./booking.service";
+import { updateBookingStatus } from "./bookingQuery.service";
+import { expireOfferHolds } from "@/server/offers/expireOfferHolds";
 import {
   GUEST_CLASS_HOLD_MINUTES,
   GUEST_CLASS_HOLDS_PER_HOUR,
@@ -31,6 +33,7 @@ const startsAt = new Date(Date.now() + 7 * 86_400_000);
 startsAt.setUTCHours(9, 0, 0, 0);
 const endsAt = new Date(startsAt.getTime() + 60 * 60_000);
 let phoneSeq = 0;
+const smallOfferIds: string[] = [];
 const phone = () => `+37529${run.replace(/\D/g, "").padEnd(4, "7").slice(0, 4)}${String(100 + phoneSeq++).padStart(3, "0")}`;
 
 before(async () => {
@@ -54,8 +57,10 @@ before(async () => {
 after(async () => {
   await prisma.rateLimitEntry.deleteMany({ where: { key: { startsWith: "class_hold_guest_" } } });
   await prisma.bookingActivity.deleteMany({ where: { booking: { offerId } } });
-  await prisma.bookingRequest.deleteMany({ where: { offerId } });
-  await prisma.offer.deleteMany({ where: { id: offerId } });
+  await prisma.bookingActivity.deleteMany({ where: { booking: { offerId: { in: smallOfferIds } } } });
+  await prisma.bookingAllocation.deleteMany({ where: { bookingRequest: { offerId: { in: [offerId, ...smallOfferIds] } } } }).catch(() => undefined);
+  await prisma.bookingRequest.deleteMany({ where: { offerId: { in: [offerId, ...smallOfferIds] } } });
+  await prisma.offer.deleteMany({ where: { id: { in: [offerId, ...smallOfferIds] } } });
   await prisma.place.deleteMany({ where: { id: placeId } });
   await prisma.business.deleteMany({ where: { id: businessId } });
   await prisma.user.deleteMany({ where: { id: { in: [ownerId, signedInId] } } });
@@ -135,4 +140,43 @@ test("seat capacity is still enforced for guests", async () => {
   const left = await prisma.offerSession.findFirstOrThrow({ where: { offerId }, select: { capacity: true } });
   const taken = await prisma.bookingRequest.aggregate({ where: { offerId, status: "NEW" }, _sum: { seats: true } });
   assert.ok((taken._sum.seats ?? 0) <= (left.capacity ?? 0));
+});
+
+/** A fresh session whose capacity equals the guest seat cap, so one guest fills it. */
+async function smallOffer() {
+  const id = (await prisma.offer.create({ data: {
+    kind: "SERVICE", productType: "ONE_TIME_ACTIVITY", title: `Guest release ${run} ${smallOfferIds.length}`,
+    placeId, status: "PUBLISHED", bookingEnabled: true, bookingMode: "USE_PUBLICATION_DATES",
+    offerBooking: { create: { scheduleKind: "DATED_SESSIONS", leadTimeHours: 0, capacity: GUEST_CLASS_MAX_SEATS } },
+    sessions: { create: { startAt: startsAt, endAt: endsAt, capacity: GUEST_CLASS_MAX_SEATS } },
+  } })).id;
+  smallOfferIds.push(id);
+  return (customerPhone: string, seats = 1) => createPublicClassSlotBooking({
+    offerId: id, startsAt, endsAt, customerName: "Guest Parent", seats, customerPhone, userId: null, trustedIp: null,
+  });
+}
+
+test("an expired guest hold frees its seats at once and the cleanup marks it EXPIRED", async () => {
+  const bookSmall = await smallOffer();
+  const first = await bookSmall(phone(), GUEST_CLASS_MAX_SEATS);
+  await assert.rejects(bookSmall(phone(), 1), "a full session must refuse another guest while the hold is live");
+
+  // The hold window passes (no cron yet): correctness relies on holdUntil alone.
+  await prisma.bookingRequest.update({ where: { id: first.bookingId }, data: { holdUntil: new Date(Date.now() - 60_000) } });
+  const second = await bookSmall(phone(), GUEST_CLASS_MAX_SEATS);
+  assert.ok(second.bookingId, "seats of an expired hold must be bookable before the cleanup runs");
+
+  const cleaned = await expireOfferHolds(prisma);
+  assert.ok(cleaned.requests >= 1);
+  assert.equal((await prisma.bookingRequest.findUniqueOrThrow({ where: { id: first.bookingId } })).status, "EXPIRED");
+  assert.equal((await prisma.bookingRequest.findUniqueOrThrow({ where: { id: second.bookingId } })).status, "NEW");
+});
+
+test("a declined guest request frees its seats for the next guest", async () => {
+  const bookSmall = await smallOffer();
+  const first = await bookSmall(phone(), GUEST_CLASS_MAX_SEATS);
+  await assert.rejects(bookSmall(phone(), 1));
+  await updateBookingStatus(first.bookingId, businessId, "REJECTED", { actorId: ownerId, actorRole: "OWNER" });
+  const next = await bookSmall(phone(), GUEST_CLASS_MAX_SEATS);
+  assert.ok(next.bookingId);
 });
