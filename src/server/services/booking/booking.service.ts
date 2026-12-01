@@ -1,4 +1,3 @@
-import { getReleaseScopedPublicOfferWhere } from "@/server/public/publicContentVisibility";
 import { createHash } from "node:crypto";
 /**
  * Booking Service
@@ -396,7 +395,7 @@ export async function createPublicClassSlotBooking(input: {
   const offer = await prisma.offer.findFirst({
     where: {
       id: input.offerId,
-      ...getReleaseScopedPublicOfferWhere(),
+      ...getPublicPublishedOfferWhere(),
       productType: { in: ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] },
       bookingEnabled: true,
       bookingMode: { in: ["USE_PUBLICATION_DATES", "USE_PUBLICATION_SLOTS"] },
@@ -1001,7 +1000,7 @@ async function createPublicationBooking(
         id: input.publicationId,
         ...(manual
           ? getPublicPublishedOfferWhere()
-          : getReleaseScopedPublicOfferWhere()),
+          : getPublicPublishedOfferWhere()),
         ...(manual ? {
           place: { ownerBusinessId: manual.businessId },
           ...manualRequestOfferWhere,
@@ -1218,7 +1217,7 @@ export async function createCampShiftBooking(
   const offer = await prisma.offer.findFirst({
     where: {
       id: input.offerId,
-      ...getReleaseScopedPublicOfferWhere(),
+      ...getPublicPublishedOfferWhere(),
     },
     select: {
       id: true,

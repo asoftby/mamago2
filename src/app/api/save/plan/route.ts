@@ -1,4 +1,4 @@
-import { getReleaseScopedPublicOfferWhere } from "@/server/public/publicContentVisibility";
+import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getActivityCityIdForAnalytics } from "@/lib/analytics/activityCity";
@@ -162,7 +162,7 @@ export async function POST(request: NextRequest) {
       const visibleOffer = await prisma.offer.findFirst({
         where: {
           id: offerId!,
-          ...getReleaseScopedPublicOfferWhere(),
+          ...getPublicPublishedOfferWhere(),
         },
         select: { id: true },
       });
