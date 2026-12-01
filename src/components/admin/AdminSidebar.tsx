@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { SidebarItem } from "@/components/shared/sidebar/SidebarItem";
 import { SidebarPublicSiteEntry } from "@/components/shared/sidebar/SidebarPublicSiteEntry";
@@ -117,6 +117,31 @@ export function AdminSidebar({
   role,
 }: AdminSidebarProps) {
   const pathname = usePathname();
+  const [supportUnreadCount, setSupportUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      try {
+        const response = await fetch("/api/admin/support/unread-count", { cache: "no-store" });
+        if (!response.ok) return;
+        const data: { unreadCount?: number } = await response.json();
+        if (active) setSupportUnreadCount(Math.max(0, data.unreadCount ?? 0));
+      } catch {
+        // An unavailable badge must not block admin navigation.
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
 
   const getBadgeCount = (key?: string): number | undefined => {
     if (!key) return undefined;
@@ -125,6 +150,7 @@ export function AdminSidebar({
       b2bPendingVerificationCount,
       importPendingReviewCount,
       reviewsPendingCount,
+      supportUnreadCount,
     };
     return counts[key];
   };
