@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Bell, CheckCheck, Settings } from "lucide-react";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import {
   handleNotificationClick,
@@ -22,6 +23,7 @@ import { NotificationListItem } from "./NotificationListItem";
 import { NotificationSettingsInModal } from "./NotificationSettingsInModal";
 import { useOnboardingNotificationCta } from "@/features/notifications/hooks/useOnboardingNotificationCta";
 import { canArchiveNotificationRow } from "@/lib/notifications/notificationLifecycle";
+import { getVisibleNotificationAudienceFilters } from "@/lib/notifications/responsibilityBadge";
 
 export type NotificationsPanelProps = {
   /** Вызывается при закрытии popover/sheet (кнопка X и т.д.) */
@@ -47,6 +49,9 @@ export function NotificationsPanel({
   // Admin bell is an action inbox: items remain here until explicitly opened.
   // Full notification history remains available on /admin/notifications.
   const isAdminBell = pageHref === "/admin/notifications";
+  const [audienceFilter, setAudienceFilter] = useState<"ALL" | "USER" | "BUSINESS" | "ADMIN">("ALL");
+  const [availableAudiences, setAvailableAudiences] = useState<Array<"USER" | "BUSINESS" | "ADMIN">>([]);
+  const latestFetchId = useRef(0);
   const unreadCount = useNotificationStore((s) =>
     stream === "business" ? s.businessUnreadCount : s.unreadCount,
   );
@@ -86,21 +91,36 @@ export function NotificationsPanel({
   }, [onNotificationRead, stream]);
 
   const refreshRecent = useCallback(async () => {
+    const fetchId = ++latestFetchId.current;
     setLoading(true);
+    setItems([]);
     try {
-      const page = await fetchNotificationsPageApi(0, 7, stream, "unread");
+      const page = await fetchNotificationsPageApi(
+        0, 7, stream, "unread",
+        isAdminBell && audienceFilter !== "ALL" ? audienceFilter : undefined,
+      );
+      // An earlier response must not overwrite the selected audience.
+      if (fetchId !== latestFetchId.current) return;
       setItems(page.notifications);
+      if (isAdminBell) {
+        setAvailableAudiences(page.accessibleAudiences ?? []);
+      }
     } catch (error) {
+      if (fetchId !== latestFetchId.current) return;
       console.error(error);
       toast.error("Не удалось загрузить уведомления");
     } finally {
-      setLoading(false);
+      if (fetchId === latestFetchId.current) setLoading(false);
     }
-  }, [stream]);
+  }, [stream, isAdminBell, audienceFilter]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      latestFetchId.current += 1;
+      return;
+    }
     void refreshRecent();
+    return () => { latestFetchId.current += 1; };
   }, [open, refreshRecent]);
 
   const handleMarkAllRead = useCallback(async () => {
@@ -279,6 +299,16 @@ export function NotificationsPanel({
           </div>
         ) : (
           <>
+            {isAdminBell ? (
+              <div className="flex flex-wrap gap-2 border-b border-neutral-100 px-4 py-2" aria-label="Зона ответственности">
+                {getVisibleNotificationAudienceFilters(availableAudiences).map(([value, label]) => (
+                  <button key={value} type="button" onClick={() => setAudienceFilter(value)} aria-pressed={audienceFilter === value}
+                    className={cn("rounded-full border px-3 py-1 text-xs font-medium", audienceFilter === value ? "border-neutral-800 bg-neutral-900 text-white" : "border-neutral-200 bg-white text-neutral-700")}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white">
               {loading ? (
                 <div className="space-y-3 p-4">
