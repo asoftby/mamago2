@@ -263,6 +263,7 @@ jobs:
         run: |
           pnpm exec tsx src/server/notifications/notification-action-resolver.test.ts
           pnpm exec tsx src/features/notifications/store/notification-actions.test.ts
+          pnpm exec tsx src/lib/notifications/responsibilityBadge.test.ts
 
       - name: Plan reminder delivery and dedupe regressions
         run: pnpm test:notifications-mvp
