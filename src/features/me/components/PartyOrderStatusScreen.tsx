@@ -17,6 +17,8 @@ export type PartyOrderScreenData = {
   version: number;
   /** Why the parent cannot cancel at once (confirmed services); null when cancellation is allowed. */
   cancelBlocker: string | null;
+  /** Why the plan cannot be confirmed yet; null when it can (only while ANCHOR_CONFIRMED). */
+  planBlocker?: string | null;
   date: string | null;
   time: string | null;
   /** Set only when the wishlist feature is on (resolved on the server). */
@@ -95,6 +97,33 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
     }
   };
 
+  const agreePlan = async () => {
+    if (pending) return;
+    setPending("agree");
+    setError(null);
+    try {
+      const res = await fetch(`/api/parent/parties/${encodeURIComponent(party.id)}/agree-plan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version: party.version }),
+      });
+      if (!res.ok) {
+        const result = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(result.error || "Не удалось подтвердить план");
+      }
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось подтвердить план");
+    } finally {
+      setPending(null);
+    }
+  };
+
+  // Services the parent actually agreed with performers, for the plan summary.
+  const planServices = party.items.filter((item) => item.role !== "INCLUDED" && item.request?.partyStage === "CONFIRMED");
+  const planTotal = planServices.reduce((sum, item) => sum + Number(item.request?.quote?.priceByn ?? 0), 0);
+  const showPlanSummary = party.status === "ANCHOR_CONFIRMED";
+
   const accept = async (requestId: string, quoteId: string, expectedVersion: number, decision = "accept") => {
     if (pending) return;
     setPending(quoteId);
@@ -140,6 +169,40 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
           <p role="status" className="rounded-xl border border-border bg-muted/50 p-3 text-sm text-foreground">
             {orderNotices[party.status]}
           </p>
+        ) : null}
+        {showPlanSummary ? (
+          <section aria-label="Итоговый план" className="space-y-3 rounded-[var(--radius-card)] border border-primary/30 bg-card p-6 shadow-sm">
+            <h2 className="text-lg font-semibold text-foreground">Итоговый план</h2>
+            {planServices.length > 0 ? (
+              <ul className="space-y-1 text-sm">
+                {planServices.map((item) => (
+                  <li key={item.id} className="flex justify-between gap-3">
+                    <span>{item.title}</span>
+                    {item.request?.quote?.priceByn ? (
+                      <span className="tabular-nums">{Number(item.request.quote.priceByn).toLocaleString("ru-RU")} BYN</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {planTotal > 0 ? (
+              <p className="text-sm font-semibold">Итого по подтверждённым услугам: {planTotal.toLocaleString("ru-RU")} BYN</p>
+            ) : null}
+            {party.planBlocker ? (
+              <p className="text-sm text-muted-foreground">{party.planBlocker}. План можно будет подтвердить после этого.</p>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Все выбранные исполнители подтвердили услуги. Проверьте состав и подтвердите план: после этого
+                  новые заявки не отправляются, а оплата остаётся по условиям каждого исполнителя.
+                </p>
+                <button type="button" disabled={Boolean(pending)} onClick={() => void agreePlan()}
+                  className="inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+                  {pending === "agree" ? "Подтверждаем…" : "Подтвердить план"}
+                </button>
+              </>
+            )}
+          </section>
         ) : null}
         {error ? <p role="alert" className="rounded-xl border border-destructive/20 p-3 text-sm text-destructive">{error}</p> : null}
         <div className="space-y-4">
