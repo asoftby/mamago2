@@ -52,6 +52,7 @@ export async function POST(
       comment: parsed.data.comment,
       sessionId: await getSessionRowIdFromCookies(),
       allowEditing: v1,
+      allowCommentCompletion: !v1 && textRequested,
     });
     if (v1) {
       await syncPlanExperienceReaction({
