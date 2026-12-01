@@ -1,5 +1,7 @@
 import { loadHomeEvents } from "@/server/services/recommendations/familyPicks/home";
 import { HomeEventsBoundary } from "@/features/city-home/components/HomeEventsBoundary";
+import { ActiveOccasionsProvider } from "@/components/discovery/FestiveOccasion";
+import { getActivePublicOccasions } from "@/lib/discovery/occasions";
 import { CityHomeGeneralEvents } from "@/features/city-home/components/CityHomeGeneralEvents";
 import { CityHomeSection } from "@/features/city-home/components/CityHomeSection";
 import { Suspense } from "react";
@@ -265,9 +267,13 @@ async function HomeEventsStream({
   citySlug: string;
   authenticated: boolean;
 }) {
-  const events = await eventsPromise;
+  // Holiday chips (e.g. «Новый год») follow the admin date range; failures just hide them.
+  const [events, activeOccasions] = await Promise.all([
+    eventsPromise,
+    getActivePublicOccasions().catch(() => []),
+  ]);
   return (
-    <>
+    <ActiveOccasionsProvider occasions={activeOccasions}>
         {events.mode === "error" ? <CityHomeSection title="Мероприятия для семьи"><p role="alert">Не удалось проверить профиль. Обновите страницу, чтобы повторить.</p></CityHomeSection> :
           <HomeEventsBoundary key={`${events.actorId}:${citySlug}:${events.mode}`} actorId={events.actorId} citySlug={citySlug}>
             {events.mode === "personal" ? <CityHomeFamilyPicks citySlug={citySlug} initialContext={events.context} /> :
@@ -276,6 +282,6 @@ async function HomeEventsStream({
                 hasChildren={events.hasChildren} incompleteChild={events.incompleteChild}
                 incompleteChildren={events.incompleteChildren} />}
           </HomeEventsBoundary>}
-    </>
+    </ActiveOccasionsProvider>
   );
 }

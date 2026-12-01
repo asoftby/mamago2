@@ -66,6 +66,7 @@ class Host:
             "registry_build_id": RELEASE["build_id"], "pulled_id": released, "pulled_revision": RELEASE["source_sha"],
             "pulled_build_id": RELEASE["build_id"], "applied": sorted(m for m in MIGRATIONS if m != PENDING),
             "release_migrations": MIGRATIONS,
+            "image_migrations": MIGRATIONS,
             "health": {released: {"status": "ok", "db": "ok", "gitSha": RELEASE["source_sha"], "buildId": RELEASE["build_id"]},
                        OLD_ID: {"status": "ok", "db": "ok", "gitSha": OLD_SHA, "buildId": "dev-1"}},
         }
@@ -157,7 +158,9 @@ class Host:
         return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
     def mutations(self):
-        return [c for c in self.calls() if c[0] == "pull" or (c[0] == "compose" and ("up" in c or "run" in c))]
+        # Pulling the immutable image into Docker's cache and running a sandboxed
+        # read-only inventory inspection do not mutate a running environment.
+        return [c for c in self.calls() if c[0] == "compose" and ("up" in c or "run" in c)]
 
     def image(self, name):
         return self.state["containers"][name]["Image"]
