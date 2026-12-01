@@ -171,6 +171,48 @@ test("MANAGER of the business can answer and mark prepaid (current policy, D6)",
     businessId: ctx.a.id, actorUserId: ctx.managerA.id, requestId: confirmed.id, idempotencyKey: randomUUID(),
   });
   assert.ok(prepaid.prepaidAt);
+  const prepaidAudit = await db.bookingActivity.findFirstOrThrow({
+    where: { bookingId: confirmed.id, type: "PREPAYMENT_MARKED" }, select: { actorId: true, actorType: true, payload: true },
+  });
+  assert.equal(prepaidAudit.actorId, ctx.managerA.id);
+  assert.equal(prepaidAudit.actorType, "BUSINESS");
+  assert.equal((prepaidAudit.payload as { actorRole?: string }).actorRole, "MANAGER");
+});
+
+test("MANAGER confirms an accepted quote; the audit names the manager and the role", async () => {
+  const ctx = await fixture();
+  const sent = await ctx.request("SENT");
+  await replyToPartyRequest({
+    businessId: ctx.a.id, actorUserId: ctx.ownerA.id, requestId: sent.id, idempotencyKey: randomUUID(),
+    input: { type: "AS_REQUESTED", expectedStage: "SENT", expectedQuoteVersion: 0, priceByn: 400, includes: "Room" },
+  });
+  // The parent accepted the quote (acceptance itself is covered by party-confirmation tests).
+  const quote = await db.partyQuote.findFirstOrThrow({ where: { bookingRequestId: sent.id }, orderBy: { version: "desc" } });
+  await db.partyQuote.update({ where: { id: quote.id }, data: { status: "ACCEPTED", decidedAt: new Date(), decidedByUserId: ctx.parent.id } });
+  await db.bookingRequest.update({ where: { id: sent.id }, data: { partyStage: "AWAITING_RECONFIRM", responseDueAt: new Date(Date.now() + 3_600_000) } });
+  // A home party needs no exclusive room, so confirmation does not depend on inventory setup.
+  const item = await db.partyOrderItem.findUniqueOrThrow({ where: { id: sent.partyOrderItemId! }, select: { partyOrderId: true } });
+  await db.partyOrder.update({ where: { id: item.partyOrderId }, data: { venueMode: "HOME" } });
+
+  // A revoked manager is refused before anything is locked or written.
+  await assert.rejects(confirmPartyRequest({
+    businessId: ctx.a.id, actorUserId: ctx.exManagerA.id, requestId: sent.id,
+    expectedQuoteVersion: quote.version, idempotencyKey: randomUUID(),
+  }), is404);
+
+  const result = await confirmPartyRequest({
+    businessId: ctx.a.id, actorUserId: ctx.managerA.id, requestId: sent.id,
+    expectedQuoteVersion: quote.version, idempotencyKey: randomUUID(),
+  });
+  assert.equal(result.confirmed, true);
+  const audit = await db.bookingActivity.findFirstOrThrow({
+    where: { bookingId: sent.id, type: "STATUS_CHANGED", actorType: "BUSINESS" },
+    orderBy: { createdAt: "desc" }, select: { actorId: true, payload: true },
+  });
+  assert.equal(audit.actorId, ctx.managerA.id);
+  assert.deepEqual(
+    { stage: (audit.payload as { toStage?: string }).toStage, role: (audit.payload as { actorRole?: string }).actorRole },
+    { stage: "CONFIRMED", role: "MANAGER" });
 });
 
 test("every business party route takes the tenant from membership, never from the client", async () => {
