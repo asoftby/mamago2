@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-export type PartyOutboxEventType = "PARTY_REQUEST_SENT" | "PARTY_QUOTE_SENT" | "PARTY_REQUEST_DECLINED" | "PARTY_REQUEST_EXPIRED" | "PARTY_QUOTE_CLOSED" | "PARTY_QUOTE_ACCEPTED" | "PARTY_BOOKING_CONFIRMED" | "PARTY_QUOTE_EXPIRED" | "PARTY_QUOTE_EXPIRED_BUSINESS" | "PARTY_REQUEST_CANCELLED";
+export type PartyOutboxEventType = "PARTY_REQUEST_SENT" | "PARTY_QUOTE_SENT" | "PARTY_REQUEST_DECLINED" | "PARTY_REQUEST_EXPIRED" | "PARTY_QUOTE_CLOSED" | "PARTY_QUOTE_ACCEPTED" | "PARTY_BOOKING_CONFIRMED" | "PARTY_QUOTE_EXPIRED" | "PARTY_QUOTE_EXPIRED_BUSINESS" | "PARTY_REQUEST_CANCELLED" | "PARTY_REMINDER_48H" | "PARTY_REMINDER_3H";
 
 export function partyNotificationId(outboxId: string, recipientId: string): string {
   return "party-" + createHash("sha256").update(outboxId + ":" + recipientId).digest("hex").slice(0, 32);
@@ -17,7 +17,7 @@ export function isPartyOutboxEventType(value: string): value is PartyOutboxEvent
     value === "PARTY_REQUEST_EXPIRED" || value === "PARTY_QUOTE_CLOSED" ||
     value === "PARTY_QUOTE_ACCEPTED" || value === "PARTY_BOOKING_CONFIRMED" ||
     value === "PARTY_QUOTE_EXPIRED" || value === "PARTY_QUOTE_EXPIRED_BUSINESS" ||
-    value === "PARTY_REQUEST_CANCELLED";
+    value === "PARTY_REQUEST_CANCELLED" || value === "PARTY_REMINDER_48H" || value === "PARTY_REMINDER_3H";
 }
 
 /** Events addressed to the business members (OWNER/MANAGER); all others go to the parent. */
@@ -113,6 +113,23 @@ export function partyOutboxCopy(params: {
         body: "Клиент не принял предложение по услуге «" + params.offerTitle + "» на " +
           params.dateLabel + " до окончания срока. Заявка закрыта, время не занято.",
         actionUrl: "/business/bookings?tab=archive&kind=party",
+      };
+    case "PARTY_REMINDER_48H":
+      return {
+        type: "SYSTEM" as const,
+        audience: "USER" as const,
+        title: "Скоро праздник",
+        body: "Напоминаем: «" + params.offerTitle + "» " + params.dateLabel +
+          ". Проверьте план праздника и контакты исполнителей.",
+        actionUrl: "/me/birthdays",
+      };
+    case "PARTY_REMINDER_3H":
+      return {
+        type: "SYSTEM" as const,
+        audience: "USER" as const,
+        title: "Праздник уже сегодня",
+        body: "Сегодня «" + params.offerTitle + "». План и контакты исполнителей есть на странице праздника.",
+        actionUrl: "/me/birthdays",
       };
     case "PARTY_REQUEST_DECLINED":
       return {
