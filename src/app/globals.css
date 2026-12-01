@@ -556,6 +556,134 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
   }
 }
 
+/* Discovery: праздничный чип (например «Новый год») — красная заливка,
+   падающие снежинки на фоне, блик и мерцающая снежинка-иконка.
+   Размеры берутся у обычного Chip (h-11 px-5). */
+.mg-festive-chip {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: #ffffff;
+  border: 1px solid #b3122b;
+  background: linear-gradient(110deg, #c8102e 0%, #e0283f 50%, #c8102e 100%);
+  background-size: 200% 100%;
+  animation: mg-festive-bg-flow 8s ease-in-out infinite;
+  transition: box-shadow 200ms ease;
+}
+
+.mg-festive-chip:hover,
+.mg-festive-chip:focus-visible {
+  color: #ffffff;
+  border-color: #c8102e;
+  background: linear-gradient(110deg, #d81b38 0%, #ef3a50 50%, #d81b38 100%);
+  background-size: 200% 100%;
+  box-shadow: 0 8px 20px -6px rgba(220, 30, 60, 0.65);
+}
+
+.mg-festive-chip[aria-pressed="true"] {
+  border-color: #8e0c22;
+  background: linear-gradient(110deg, #a50d26 0%, #c8102e 50%, #a50d26 100%);
+  background-size: 200% 100%;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.85),
+    0 6px 18px -6px rgba(200, 16, 46, 0.7);
+}
+
+.mg-festive-chip[aria-pressed="true"]:hover {
+  border-color: #a50d26;
+  background: linear-gradient(110deg, #b80f2b 0%, #d81b38 50%, #b80f2b 100%);
+  background-size: 200% 100%;
+}
+
+/* Падающие снежинки: два слоя точек с разной скоростью, бесшовный цикл. */
+.mg-festive-chip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 12px 6px, rgba(255, 255, 255, 0.95) 0 1.4px, transparent 2px),
+    radial-gradient(circle at 38px 26px, rgba(255, 255, 255, 0.85) 0 1.2px, transparent 1.8px),
+    radial-gradient(circle at 64px 14px, rgba(255, 255, 255, 0.9) 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at 26px 18px, rgba(255, 255, 255, 0.55) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 52px 4px, rgba(255, 255, 255, 0.55) 0 0.9px, transparent 1.4px),
+    radial-gradient(circle at 78px 30px, rgba(255, 255, 255, 0.5) 0 1px, transparent 1.5px);
+  background-size: 80px 36px, 80px 36px, 80px 36px, 60px 22px, 60px 22px, 60px 22px;
+  animation: mg-festive-snow 5s linear infinite;
+}
+
+/* Блик, проходящий по кнопке раз в несколько секунд. */
+.mg-festive-chip::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: mg-festive-shimmer 6s ease-in-out infinite;
+}
+
+.mg-festive-chip__icon {
+  color: #ffffff;
+  animation: mg-festive-twinkle 4s ease-in-out infinite;
+}
+
+@keyframes mg-festive-bg-flow {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes mg-festive-snow {
+  from {
+    background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0;
+  }
+  to {
+    background-position: 0 36px, 0 36px, 0 36px, 0 44px, 0 44px, 0 44px;
+  }
+}
+
+@keyframes mg-festive-shimmer {
+  0%,
+  60% {
+    transform: translateX(-120%);
+  }
+  85%,
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes mg-festive-twinkle {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: rotate(60deg) scale(1.15);
+    opacity: 0.85;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-festive-chip,
+  .mg-festive-chip::before,
+  .mg-festive-chip__icon {
+    animation: none;
+    transition: none;
+  }
+  .mg-festive-chip::after {
+    display: none;
+  }
+}
+
 /* Мой план: градиент непрерывно скользит по рамке (conic + rotate) */
 @keyframes mg-plan-ai-border-spin {
   from {
