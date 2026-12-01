@@ -95,6 +95,7 @@ def build_router(access_path: Path, orchestrator: Orchestrator, confirmations: C
             f"Digest:           {facts.get('digest')}",
             f"Откат на:         {facts.get('rollback')}",
             f"Миграции:         {facts.get('migrations')}",
+            f"Ожидают:          {facts.get('migration_pending', '—')}",
             f"Откат после них:  {facts.get('rollback_compatible')}",
             f"Бэкап:            {facts.get('backup', '—')}",
         ]
