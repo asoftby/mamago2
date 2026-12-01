@@ -181,7 +181,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
           return;
         }
         try {
-          sessionStorage.setItem(partyReviewStorageKey(partyReviewScope(ownerId, citySlug,
+          localStorage.setItem(partyReviewStorageKey(partyReviewScope(ownerId, citySlug,
             venueModeOf(next.quiz.placeType), next.selection.selectedBaseId)), draft.id);
         } catch { /* Storage is optional; the parent can save the composition again. */ }
         replaceState(next);

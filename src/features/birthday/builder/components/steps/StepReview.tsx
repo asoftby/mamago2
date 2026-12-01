@@ -42,7 +42,7 @@ type Props = {
 
 function forgetReviewDraft(scope: string | null) {
   if (!scope) return;
-  try { sessionStorage.removeItem(partyReviewStorageKey(scope)); } catch { /* Storage is optional. */ }
+  try { localStorage.removeItem(partyReviewStorageKey(scope)); } catch { /* Storage is optional. */ }
 }
 
 export function StepReview({
@@ -118,10 +118,10 @@ export function StepReview({
         Object.assign(flow, { scope, draft: null, pending: null, key: null, submitted: false });
       }
       flow.rememberDraft = (id) => {
-        try { sessionStorage.setItem(key, id); } catch { /* Storage is optional. */ }
+        try { localStorage.setItem(key, id); } catch { /* Storage is optional. */ }
       };
       let id = flow.draft?.id;
-      try { id ??= sessionStorage.getItem(key) ?? undefined; } catch { /* Storage is optional. */ }
+      try { id ??= localStorage.getItem(key) ?? undefined; } catch { /* Storage is optional. */ }
       if (!id) {
         if (active) setRestoreState("ready");
         return;
