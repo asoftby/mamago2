@@ -70,16 +70,21 @@ test("deferred routes are noindex and discovery stays gated, while direct links 
   const src = (p: string) => readFileSync(p, "utf8");
   assert.match(src("src/proxy.ts"), /disabledFeatureForPagePath\(params\.pathname\)/);
   assert.doesNotMatch(src("src/proxy.ts"), /disabledFeatureForPagePath\(pathname\)[\s\S]*status: 404/);
-  for (const [path, feature] of [
-    ["src/app/api/public/birthday/catalog/route.ts", "birthday"],
-    ["src/app/api/public/birthday/availability/route.ts", "birthday"],
-    ["src/app/api/public/party-availability/route.ts", "birthday"],
-    ["src/app/api/public/discovery/class-chips/route.ts", "classes"],
-    ["src/app/api/public/offers/[id]/reserve/route.ts", "classes"],
-    ["src/app/api/public/offers/[id]/slots/route.ts", "classes"],
-  ] as const) {
-    assert.match(src(path), new RegExp(`releaseScopeApiGuard\\("${feature}"\\)`), path);
+  // Page-related APIs retain their own published-status, validation and ACL checks.
+  // A disabled navigation section must not cause unconditional API 404.
+  for (const path of [
+    "src/app/api/public/birthday/catalog/route.ts",
+    "src/app/api/public/birthday/availability/route.ts",
+    "src/app/api/public/party-availability/route.ts",
+    "src/app/api/public/discovery/class-chips/route.ts",
+    "src/app/api/public/offers/[id]/reserve/route.ts",
+    "src/app/api/public/offers/[id]/slots/route.ts",
+  ]) {
+    assert.doesNotMatch(src(path), /releaseScopeApiGuard/, path);
   }
+  assert.match(src("src/app/api/public/offers/[id]/slots/route.ts"), /getPublicPublishedOfferWhere/);
+  assert.match(src("src/app/api/parent/parties/route.ts"), /getCurrentUser/);
+  assert.match(src("src/app/api/parent/parties/[id]/route.ts"), /readPartyOrder\(user\.id, id\)/);
   const sitemap = src("src/app/sitemap.ts");
   assert.match(sitemap, /if \(classesPublic\)/);
   assert.match(sitemap, /if \(placesCatalogPublic\) try/);
@@ -95,9 +100,12 @@ test("public offer detail/search/sitemap consistently rely on productType visibi
   const search = source("src/app/api/search/route.ts");
   const sitemap = source("src/app/sitemap.ts");
   assert.match(page, /isOfferPubliclyVisible\(offer\)/);
+  assert.match(page, /isOfferTypeInPublicReleaseScope\(offer\.productType\)/);
   assert.doesNotMatch(page, /isOfferSectionPublic\(getOfferPublicSection\(offer\)\)/);
   assert.match(search, /getReleaseScopedPublicOfferWhere\(\)/);
   assert.doesNotMatch(search, /offers\.filter\(x => isOfferSectionPublic/);
   assert.match(sitemap, /getReleaseScopedPublicOfferWhere\(\)/);
   assert.doesNotMatch(sitemap, /isOfferSectionPublic\(getOfferPublicSection/);
+  assert.match(source("src/lib/offer/offerPageData.ts"), /getPublicPublishedOfferWhere\(\)/);
+  assert.match(source("src/server/services/booking/booking.service.ts"), /getPublicPublishedOfferWhere\(\)/);
 });
