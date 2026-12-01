@@ -1,4 +1,3 @@
-import { releaseScopeApiGuard } from "@/server/release/releaseScopeApi";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { checkRateLimit } from "@/lib/security/rateLimit";
@@ -16,8 +15,6 @@ const schema = z.object({
   adultsCount: z.coerce.number().int().min(0).max(500),
 });
 export async function GET(request: NextRequest) {
-  const outOfScope = releaseScopeApiGuard("birthday");
-  if (outOfScope) return outOfScope;
   const limit = await checkRateLimit(...publicReadRateLimit("party_preview", getTrustedClientIp(request)));
   if (!limit.allowed) return NextResponse.json({ error: "Слишком много запросов" }, { status: 429 });
   const parsed = schema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
