@@ -49,6 +49,47 @@ class PreflightTests(Base):
         self.assertEqual(self.host.mutations(), [])
         self.assertNotIn("super-secret-value", json.dumps(answer))
 
+
+    def test_tag_preflight_shows_migrations_by_default(self):
+        digest = "sha256:" + "7" * 64
+        self.host.state.update(tags={"dev-9": digest}, registry_build_id="dev-9",
+                               pulled_build_id="dev-9", pulled_id=digest)
+        code, answer = self.host.run("preflight", "dev", "tag:dev-9")
+        self.assertEqual(code, 0, answer["report"])
+        self.assertIn("в образе:", answer["facts"]["migrations"])
+        self.assertIn("ожидают: 1", answer["facts"]["migrations"])
+        self.assertIn(PENDING, answer["facts"]["migration_pending"])
+        self.assertEqual(self.host.mutations(), [])
+        self.assertTrue(any(c[0] == "run" and "--network" in c for c in self.host.calls()))
+        self.assertTrue(any("RISK pending migrations: rollback compatibility is unverified" in line
+                            for line in answer["report"]))
+
+    def test_image_pull_failure_blocks_confirmation(self):
+        self.host.state["image_pull_fails"] = True
+        self.not_ready("cannot pull pinned image for migration preflight")
+
+    def test_migration_inspection_fail_closed(self):
+        self.host.state["inventory_read_fails"] = True
+        self.not_ready("cannot verify migration inventory")
+
+    def test_manifest_mismatch_fail_closed(self):
+        self.host.state["image_migrations"] = MIGRATIONS[:-1]
+        self.not_ready("release migration manifest differs")
+
+    def test_tag_migration_history_unknown_fails(self):
+        digest = "sha256:" + "7" * 64
+        self.host.state.update(tags={"dev-9": digest}, registry_build_id="dev-9", pulled_build_id="dev-9",
+                               image_migrations=[], pulled_id=digest)
+        self.not_ready("cannot verify migration inventory", ref="tag:dev-9")
+
+    def test_approval_invalid_after_migration_history_changed(self):
+        confirmed = self.host.fingerprint("preflight", "dev", "rel:rc3-uat")
+        self.host.state["applied"].append(PENDING)
+        result = self.host.deploy(confirm=confirmed)
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("state changed since confirmation", "\\n".join(result["report"]))
+        self.assertEqual(self.host.mutations(), [])
+
     def test_wrong_tag_digest(self):
         self.host.state["registry_digest"] = "sha256:" + "0" * 64
         self.not_ready("registry tag does not resolve")
@@ -152,6 +193,15 @@ class PreflightTests(Base):
             self.assertEqual(code, 2)
             self.assertIn("only approved release manifests", answer["error"])
 
+    def test_prod_blocks_incompatible_rollback_even_with_valid_attestation(self):
+        release = {**RELEASE, "id": "prod-8", "environments": ["prod"], "mode": "standard",
+                   "image_tag": "prod-8", "rollback_compatible": False,
+                   "forbidden_true_env": [], "required_nonempty_env": []}
+        self.host.write_release(release)
+        self.host.attest("prod", release=release)
+        self.not_ready("PROD blocked: rollback compatibility is unknown or incompatible",
+                       environment="prod", ref="rel:prod-8")
+
     def test_unknown_environment_release_and_path_traversal(self):
         for command in (("preflight", "staging", "rel:rc3-uat"), ("preflight", "dev", "rel:../host"),
                         ("preflight", "dev", "rel:/etc/passwd"), ("preflight", "dev", "tag:prod-1"),
@@ -189,7 +239,7 @@ class DeployTests(Base):
         self.assertEqual(self.host.image("prod-app-1"), OLD_ID)
         self.assertEqual(self.projects_acted_on(), {"dev"})
         kinds = [("pull" if c[0] == "pull" else "run" if "run" in c else "up") for c in self.host.mutations()]
-        self.assertEqual(kinds, ["pull", "run", "up"])
+        self.assertEqual(kinds, ["run", "up"])
         self.assertFalse(any("db:seed:system" in c for c in self.host.calls()))
         self.assertIn("APP_VERSION=dev-1\n", (self.host.root / "dev" / ".env").read_text())
         dumps = list((self.host.state_dir / "dev" / "backups").glob("*.sql.gz"))
@@ -210,7 +260,7 @@ class DeployTests(Base):
 
     def test_tag_moved_after_confirmation(self):
         digest = "sha256:" + "7" * 64
-        self.host.state.update(tags={"dev-9": digest}, registry_build_id="dev-9", pulled_build_id="dev-9")
+        self.host.state.update(tags={"dev-9": digest}, registry_build_id="dev-9", pulled_build_id="dev-9", pulled_id=digest)
         confirmed = self.host.fingerprint("preflight", "dev", "tag:dev-9")
         self.host.state["tags"]["dev-9"] = "sha256:" + "8" * 64
         result = self.host.deploy("tag:dev-9", confirm=confirmed)
@@ -285,13 +335,13 @@ class DeployTests(Base):
         self.host.state["pulled_build_id"] = "dev-9"
         result = self.host.deploy()
         self.assertIn("identity mismatch", "\n".join(result["report"]))
-        self.assertEqual([c[0] for c in self.host.mutations()], ["pull"])
+        self.assertEqual([c[0] for c in self.host.mutations()], [])
 
     def test_failed_local_dump_stops_before_migration(self):
         self.host.state["dump_fails"] = True
         result = self.host.deploy()
         self.assertIn("database dump failed", "\n".join(result["report"]))
-        self.assertEqual([c[0] for c in self.host.mutations()], ["pull"])
+        self.assertEqual([c[0] for c in self.host.mutations()], [])
 
     def test_migration_error_leaves_application_untouched(self):
         self.host.state["migration_fails"] = True

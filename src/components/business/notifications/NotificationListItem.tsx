@@ -8,6 +8,7 @@ import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
 import { displayWelcomeNotificationTitle } from "@/lib/notifications/welcomeNotification";
 import { getNotificationProductDomainBadge } from "@/lib/notifications/productDomains";
+import { getNotificationResponsibilityBadge } from "@/lib/notifications/responsibilityBadge";
 import type { NotificationApiRow } from "@/lib/notifications/types";
 import { resolveNotificationPageUrl } from "@/server/notifications/notification-action-resolver";
 import { cn } from "@/lib/utils";
@@ -85,6 +86,7 @@ export function NotificationListItem({
   const icon = getNotificationIcon(notification.type);
   const typeLabel = getNotificationTypeLabel(notification.type);
   const contextBadge = getNotificationProductDomainBadge(notification);
+  const responsibilityBadge = getNotificationResponsibilityBadge(notification);
 
   const resolvedCtaLabel = ctaLabel ?? notification.ctaLabel;
   const showCta = Boolean(resolvedCtaLabel && onCtaClick && notification.actionUrl != null);
@@ -109,6 +111,9 @@ export function NotificationListItem({
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
                 {typeLabel}
+              </span>
+              <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", responsibilityBadge.color)} data-notification-audience={responsibilityBadge.audience}>
+                {responsibilityBadge.label}
               </span>
               {contextBadge ? (
                 <span className={cn("rounded-full px-2 py-0.5 text-xs", contextBadge.color)}>
