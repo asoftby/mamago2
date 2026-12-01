@@ -18,3 +18,17 @@ test("home event chips link to date-filtered catalog, not to local carousel togg
   assert.match(html, /preset=weekend/);
   assert.match(html, /\/minsk\/events/);
 });
+
+test("home event chips lead with the active holiday chip linking to the occasion filter", async () => {
+  const { ActiveOccasionsProvider } = await import("@/components/discovery/FestiveOccasion");
+  const router = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} };
+  const html = renderToStaticMarkup(<AppRouterContext.Provider value={router as never}>
+    <ActiveOccasionsProvider occasions={[{ slug: "new-year", name: "Новый год" }]}>
+      <HomeEventsQuickChips citySlug="minsk" />
+    </ActiveOccasionsProvider>
+  </AppRouterContext.Provider>);
+  assert.match(html, /mg-festive-chip/);
+  assert.match(html, /\/minsk\/events\?occasion=new-year/);
+  assert.ok(html.indexOf("Новый год") < html.indexOf("Сегодня"));
+  assert.match(html, /whitespace-nowrap/);
+});
