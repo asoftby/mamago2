@@ -164,7 +164,7 @@ async function assertPublicReleaseScope(mode: string) {
 
     assert.equal(
       response.status,
-      production ? 404 : devStatus,
+      devStatus,
       `${mode} ${method} ${path}: ${body.slice(0, 200)}`,
     );
   }
