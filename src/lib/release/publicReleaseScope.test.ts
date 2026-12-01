@@ -66,9 +66,10 @@ test("offer sections: programs and birthday follow their features, the rest stay
   assert.equal(isOfferSectionPublic("birthday", on), true);
 });
 
-test("gate is wired into proxy, public APIs, sitemap, home and offer page", () => {
+test("deferred routes are noindex and discovery stays gated, while direct links remain allowed", () => {
   const src = (p: string) => readFileSync(p, "utf8");
-  assert.match(src("src/proxy.ts"), /disabledFeatureForPagePath\(pathname\)[\s\S]*status: 404/);
+  assert.match(src("src/proxy.ts"), /disabledFeatureForPagePath\(params\.pathname\)/);
+  assert.doesNotMatch(src("src/proxy.ts"), /disabledFeatureForPagePath\(pathname\)[\s\S]*status: 404/);
   for (const [path, feature] of [
     ["src/app/api/public/birthday/catalog/route.ts", "birthday"],
     ["src/app/api/public/birthday/availability/route.ts", "birthday"],
@@ -84,7 +85,7 @@ test("gate is wired into proxy, public APIs, sitemap, home and offer page", () =
   assert.match(sitemap, /if \(placesCatalogPublic\) try/);
   assert.match(sitemap, /getReleaseScopedPublicOfferWhere\(\)/);
   assert.match(src("src/features/city-home/config/homeSectionAvailability.ts"), /isPublicReleaseFeatureEnabled\("classes", env\)/);
-  assert.match(src("src/app/(public)/[city]/offers/[slug]/page.tsx"), /isReleaseScopedOfferPubliclyVisible\(offer\)/);
+  assert.match(src("src/app/(public)/[city]/offers/[slug]/page.tsx"), /isOfferPubliclyVisible\(offer\)/);
   assert.match(src("src/app/api/search/route.ts"), /getReleaseScopedPublicOfferWhere\(\)/);
 });
 
@@ -93,7 +94,7 @@ test("public offer detail/search/sitemap consistently rely on productType visibi
   const page = source("src/app/(public)/[city]/offers/[slug]/page.tsx");
   const search = source("src/app/api/search/route.ts");
   const sitemap = source("src/app/sitemap.ts");
-  assert.match(page, /isReleaseScopedOfferPubliclyVisible\(offer\)/);
+  assert.match(page, /isOfferPubliclyVisible\(offer\)/);
   assert.doesNotMatch(page, /isOfferSectionPublic\(getOfferPublicSection\(offer\)\)/);
   assert.match(search, /getReleaseScopedPublicOfferWhere\(\)/);
   assert.doesNotMatch(search, /offers\.filter\(x => isOfferSectionPublic/);
