@@ -170,6 +170,12 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
             {orderNotices[party.status]}
           </p>
         ) : null}
+        {["ANCHOR_CONFIRMED", "AGREED", "CHANGE_PENDING", "COMPLETED"].includes(party.status) ? (
+          <Link href={`/me/birthdays/${encodeURIComponent(party.id)}/plan`}
+            className="inline-flex h-11 items-center justify-center rounded-xl border border-border px-5 text-sm font-semibold text-foreground hover:bg-muted/50">
+            План праздника
+          </Link>
+        ) : null}
         {showPlanSummary ? (
           <section aria-label="Итоговый план" className="space-y-3 rounded-[var(--radius-card)] border border-primary/30 bg-card p-6 shadow-sm">
             <h2 className="text-lg font-semibold text-foreground">Итоговый план</h2>
