@@ -67,15 +67,25 @@ export async function GET(req: NextRequest) {
     const offset = Math.max(0, parseInt(searchParams.get("offset") || "0", 10));
     const cursor = searchParams.get("cursor");
     const stream = parseStream(searchParams.get("stream"));
+    const requestedAudience = searchParams.get("audience");
+    if (requestedAudience !== null && !["USER", "BUSINESS", "ADMIN"].includes(requestedAudience)) {
+      return NextResponse.json({ error: "Invalid audience" }, { status: 400 });
+    }
 
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 100) : 15;
 
     const audienceUser = await resolveNotificationAudienceUser(user);
     const accessibleSurfaces = getAccessibleSurfacesForUser(audienceUser);
+    if (requestedAudience && !accessibleSurfaces.includes(requestedAudience as "USER" | "BUSINESS" | "ADMIN")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    if (requestedAudience === "ADMIN" && stream === "business") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const queryOpts = { 
       telegramConnected: telegramStatus.linked,
-      accessibleSurfaces,
+      accessibleSurfaces: requestedAudience ? [requestedAudience as "USER" | "BUSINESS" | "ADMIN"] : accessibleSurfaces,
     };
 
     const resolutionState = await reconcileResolvedActionRequiredNotifications(user.id);
@@ -129,6 +139,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       notifications: enrichedNotifications,
+      accessibleAudiences: accessibleSurfaces,
       unreadCount,
       total,
       hasMore,
