@@ -108,4 +108,15 @@ test("public offer detail/search/sitemap consistently rely on productType visibi
   assert.doesNotMatch(sitemap, /isOfferSectionPublic\(getOfferPublicSection/);
   assert.match(source("src/lib/offer/offerPageData.ts"), /getPublicPublishedOfferWhere\(\)/);
   assert.match(source("src/server/services/booking/booking.service.ts"), /getPublicPublishedOfferWhere\(\)/);
+  // Direct-link actions must share the publication-only predicate, while search stays gated.
+  const priceQuote = source("src/app/api/public/offers/[id]/price-quote/route.ts");
+  assert.match(priceQuote, /getPublicPublishedOfferWhere\\(\\)/);
+  assert.doesNotMatch(priceQuote, /getReleaseScopedPublicOfferWhere/);
+  const planService = source("src/server/services/plan.service.ts");
+  assert.match(planService, /getPublicPublishedOfferWhere\\(\\)/);
+  assert.doesNotMatch(planService, /getReleaseScopedPublicOfferWhere/);
+  const submit = source("src/app/api/parent/parties/[id]/submit/route.ts");
+  assert.doesNotMatch(submit, /isDeferredPublicFeatureEnabled/);
+  assert.match(submit, /getCurrentUser\\(\\)/);
+  assert.match(submit, /submitPartyAnchor\\(user\\.id, id, input\\.version, key\\)/);
 });
