@@ -1,3 +1,4 @@
+import { canCompleteLegacyPlanComment } from "@/lib/feedback/planFeedbackPolicy";
 import {
   ExperienceAttendance,
   ExperienceSentiment,
@@ -530,6 +531,8 @@ export async function submitExperienceFeedback(input: {
   sessionId?: string | null;
   /** Feedback v1 only: support revising personal reactions. */
   allowEditing?: boolean;
+  /** Legacy flow: allow the owner to attach the first text comment to an existing emoji. */
+  allowCommentCompletion?: boolean;
 }): Promise<Experience> {
   const comment = normalizeExperienceFeedbackComment(input.comment);
   const found = await prisma.experience.findUnique({ where: { id: input.experienceId } });
@@ -546,7 +549,16 @@ export async function submitExperienceFeedback(input: {
     throw new ExperienceDomainError("feedback_not_allowed", "Feedback requires attended experience");
   }
   const nextComment = input.allowEditing && !comment ? existing.feedbackComment : comment;
-  if (existing.feedbackSentiment && !isSameExperienceFeedback(existing, { sentiment: input.sentiment, comment: nextComment }) && !input.allowEditing) {
+  const canCompleteComment = Boolean(input.allowCommentCompletion && canCompleteLegacyPlanComment({
+    requesterId: input.userId,
+    ownerId: existing.userId,
+    savedSentiment: existing.feedbackSentiment,
+    newSentiment: input.sentiment,
+    savedComment: existing.feedbackComment,
+    newComment: comment,
+  }));
+  const canEdit = input.allowEditing || canCompleteComment;
+  if (existing.feedbackSentiment && !isSameExperienceFeedback(existing, { sentiment: input.sentiment, comment: nextComment }) && !canEdit) {
     throw new ExperienceDomainError("feedback_conflict", "Feedback has already been submitted");
   }
 
@@ -563,7 +575,7 @@ export async function submitExperienceFeedback(input: {
     if (updated.count === 0 && !isSameExperienceFeedback(experience, { sentiment: input.sentiment, comment: nextComment })) {
       throw new ExperienceDomainError("feedback_conflict", "Feedback has already been submitted");
     }
-  } else if (input.allowEditing && !isSameExperienceFeedback(existing, { sentiment: input.sentiment, comment: nextComment })) {
+  } else if (canEdit && !isSameExperienceFeedback(existing, { sentiment: input.sentiment, comment: nextComment })) {
     const updated = await prisma.experience.updateMany({
       where: { id: existing.id, feedbackSentiment: existing.feedbackSentiment, feedbackComment: existing.feedbackComment },
       data: { feedbackSentiment: input.sentiment, feedbackComment: nextComment, feedbackAt: new Date() },
