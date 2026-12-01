@@ -20,6 +20,7 @@ export type NotificationsPageResult = {
   notifications: NotificationItem[];
   hasMore: boolean;
   showTelegramPrompt?: boolean;
+  accessibleAudiences?: Array<"USER" | "BUSINESS" | "ADMIN">;
 };
 
 export async function fetchNotificationsPageApi(
@@ -27,6 +28,7 @@ export async function fetchNotificationsPageApi(
   limit: number,
   stream: "user" | "business",
   tab: "inbox" | "unread" | "archived",
+  audience?: "USER" | "BUSINESS" | "ADMIN",
 ): Promise<NotificationsPageResult> {
   const params = new URLSearchParams({
     limit: String(limit),
@@ -40,6 +42,7 @@ export async function fetchNotificationsPageApi(
   if (stream === "business") {
     params.set("stream", "business");
   }
+  if (audience) params.set("audience", audience);
   const res = await fetch(`/api/notifications?${params.toString()}`, {
     credentials: "include",
     cache: "no-store",
@@ -57,11 +60,13 @@ export async function fetchNotificationsPageApi(
     notifications?: NotificationItem[];
     hasMore?: boolean;
     showTelegramPrompt?: boolean;
+    accessibleAudiences?: Array<"USER" | "BUSINESS" | "ADMIN">;
   };
   const notifications = Array.isArray(data.notifications) ? data.notifications : [];
   return {
     notifications,
     hasMore: Boolean(data.hasMore),
+    accessibleAudiences: data.accessibleAudiences,
     showTelegramPrompt:
       typeof data.showTelegramPrompt === "boolean"
         ? data.showTelegramPrompt
