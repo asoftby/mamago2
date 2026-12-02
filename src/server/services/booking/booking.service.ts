@@ -18,6 +18,11 @@ import { eventBookingSlotKey, getEventBookingSchedule } from "@/lib/event/eventB
 import { formatHHMM } from "@/lib/formatters/date";
 import { reserveSlot, SlotReservationError } from "@/server/offers/reserveSlot";
 import {
+  isNewRequestPausedForProductType,
+  isNewRequestSectionPaused,
+  NEW_REQUESTS_PAUSED_MESSAGE,
+} from "@/lib/release/newRequestPause";
+import {
   assertGuestSeatLimit,
   classHoldMinutes,
   consumeGuestClassHoldQuota,
@@ -398,6 +403,7 @@ export async function createPublicClassSlotBooking(input: {
   /** Trusted client IP (getTrustedClientIp) for guest hold quotas; never stored. */
   trustedIp?: string | null;
 }): Promise<{ bookingId: string; holdUntil: Date; status: BookingStatus }> {
+  if (isNewRequestSectionPaused("classes")) throw new NewRequestsPausedError();
   const { customerName, customerPhone } = validateBookingCustomer(input);
   const isGuest = !input.userId;
   assertGuestSeatLimit(isGuest, input.seats);
@@ -1031,6 +1037,7 @@ async function createPublicationBooking(
       select: {
         id: true,
         title: true,
+        productType: true,
         bookingEnabled: true,
         bookingMode: true,
         placeId: true,
@@ -1050,6 +1057,10 @@ async function createPublicationBooking(
 
     if (!offer) {
       throw new BookingNotFoundError("Предложение недоступно для записи");
+    }
+    // Manual entries by the business are not new public requests.
+    if (!manual && isNewRequestPausedForProductType(offer.productType)) {
+      throw new NewRequestsPausedError();
     }
     if (!offer.bookingEnabled) {
       throw new BookingValidationError("publicationId", "Запись недоступна для этого предложения");
@@ -1230,6 +1241,8 @@ async function createPublicationBooking(
 export async function createCampShiftBooking(
   input: CreateCampShiftBookingInput,
 ): Promise<CreateBookingResult> {
+  // Camps follow the «Занятия» switch (owner decision: enabled together).
+  if (isNewRequestSectionPaused("classes")) throw new NewRequestsPausedError();
   const { customerName, customerPhone } = validateBookingCustomer(input);
 
   if (!input.campShift.id) {
@@ -1357,6 +1370,14 @@ export class BookingValidationError extends Error {
   ) {
     super(message);
     this.name = "BookingValidationError";
+  }
+}
+
+/** New public requests in this section are paused by the server switch. */
+export class NewRequestsPausedError extends BookingValidationError {
+  constructor() {
+    super("publicationId", NEW_REQUESTS_PAUSED_MESSAGE);
+    this.name = "NewRequestsPausedError";
   }
 }
 
