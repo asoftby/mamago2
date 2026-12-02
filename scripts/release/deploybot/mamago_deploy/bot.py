@@ -97,6 +97,7 @@ def build_router(access_path: Path, orchestrator: Orchestrator, confirmations: C
             f"Миграции:         {facts.get('migrations')}",
             f"Ожидают:          {facts.get('migration_pending', '—')}",
             f"Откат после них:  {facts.get('rollback_compatible')}",
+            f"Данные при откате: {facts.get('rollback_data', '—')}",
             f"Бэкап:            {facts.get('backup', '—')}",
         ]
         nonce = confirmations.issue(action=action, env=env, host_id=registry.environment(env)["host"], ref=ref,

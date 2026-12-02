@@ -10,7 +10,7 @@ import unittest
 import uuid
 from pathlib import Path
 
-from hostfixture import MIGRATIONS, OLD_ID, PENDING, RELEASE, SECRET, Host
+from hostfixture import MIGRATIONS, OLD_ID, OLD_SHA, PENDING, RELEASE, SECRET, Host
 
 
 class Base(unittest.TestCase):
@@ -22,7 +22,9 @@ class Base(unittest.TestCase):
         # Invariants for every scenario: nothing destructive, DB never a target.
         for call in self.host.calls():
             if call[0] == "compose":
-                self.assertFalse({"down", "rm", "stop", "restart", "kill"} & set(call), call)
+                self.assertFalse({"down", "rm", "restart", "kill"} & set(call), call)
+                if "stop" in call or "start" in call:  # only the rollback data step, never the DB
+                    self.assertEqual(call[-2:], ["app", "worker"], call)
                 if "up" in call:
                     self.assertEqual(call[-2:], ["app", "worker"], call)
                     self.assertIn("--no-deps", call)
@@ -422,6 +424,170 @@ class RollbackTests(Base):
         result = self.host.rollback(confirm=confirmed)
         self.assertEqual(result["state"], "failed")
         self.assertIn("container switch failed", "\n".join(result["report"]))
+
+
+STEP = "notification-types-to-system-info-v1"
+
+
+class RollbackDataStepTests(Base):
+    def release(self, sha=OLD_SHA, **extra):
+        self.host.write_release({**RELEASE, "rollback_data_steps": [{"id": STEP, "to_source_sha": sha}], **extra})
+
+    def compose_verbs(self, calls):
+        return [next(v for v in ("stop", "start", "up", "run", "config") if v in c) for c in calls if c[0] == "compose"
+                and {"stop", "start", "up", "run"} & set(c)]
+
+    def test_preflight_shows_the_step_for_the_running_application(self):
+        self.release()
+        code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+        self.assertEqual(code, 0, answer["report"])
+        self.assertIn("SYSTEM_INFO", answer["facts"]["rollback_data"])
+        self.assertIn("с шагом данных", answer["facts"]["rollback_compatible"])
+
+    def test_preflight_blocks_release_verified_for_another_application(self):
+        self.release(sha="5" * 40)
+        code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+        self.assertNotEqual(code, 0)
+        self.assertIn("release rollback was verified for 555555555555", "\n".join(answer["report"]))
+
+    def test_manifest_with_unknown_step_or_incompatible_flag_is_refused(self):
+        for bad in ({"rollback_data_steps": [{"id": "drop-everything", "to_source_sha": OLD_SHA}]},
+                    {"rollback_data_steps": [{"id": STEP, "to_source_sha": OLD_SHA, "sql": "DELETE"}]},
+                    {"rollback_data_steps": [{"id": STEP, "to_source_sha": OLD_SHA}], "rollback_compatible": False}):
+            self.host.write_release({**RELEASE, **bad})
+            code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+            self.assertNotEqual(code, 0, bad)
+            self.assertIsNone(answer.get("fingerprint"))
+
+    def test_rollback_stops_new_release_remaps_then_starts_old(self):
+        self.release()
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        self.host.state["new_type_notifications"] = 3
+        code, answer = self.host.run("rollback-preflight", "dev")
+        self.assertEqual(code, 0, answer["report"])
+        self.assertIn("сейчас 3", answer["facts"]["rollback_data"])
+        before = len(self.host.calls())
+        result = self.host.rollback(confirm=answer["fingerprint"])
+        self.assertEqual(result["state"], "succeeded", result["report"])
+        self.assertEqual(self.compose_verbs(self.host.calls()[before:]), ["stop", "up"])
+        step = self.host.state["data_steps"][-1]
+        self.assertEqual((step["moved"], step["from"], step["to"]), (3, RELEASE["build_id"], "dev-1"))
+        self.assertRegex(step["op"], r"^[0-9a-f]{32}$")
+        self.assertIn("REMAPPED_TOTAL=3", "\n".join(result["report"]))
+        self.assertEqual((self.host.image("dev-app-1"), self.host.image("dev-worker-1")), (OLD_ID, OLD_ID))
+
+    def test_failed_step_blocks_rollback_and_restarts_new_release(self):
+        self.release()
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        confirmed = self.host.fingerprint("rollback-preflight", "dev")
+        self.host.state["data_step_fails"] = True
+        before = len(self.host.calls())
+        result = self.host.rollback(confirm=confirmed)
+        text = "\n".join(result["report"])
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("transaction was rolled back. Rollback BLOCKED", text)
+        self.assertIn("lock timeout", text)
+        self.assertEqual(self.compose_verbs(self.host.calls()[before:]), ["stop", "start"])
+        for service in ("dev-app-1", "dev-worker-1"):
+            self.assertEqual(self.host.image(service), RELEASE["image_digest"])
+            self.assertEqual(self.host.state["containers"][service]["Status"], "running")
+        self.assertTrue((self.host.state_dir / "dev" / "previous.json").exists())
+
+    def test_stop_failure_runs_no_sql(self):
+        self.release()
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        confirmed = self.host.fingerprint("rollback-preflight", "dev")
+        self.host.state["stop_fails"] = True
+        result = self.host.rollback(confirm=confirmed)
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("could not stop app and worker", "\n".join(result["report"]))
+        self.assertNotIn("data_steps", self.host.state)
+
+    def switch_fails_after_remap(self, old_unhealthy=False, **fake):
+        self.release()
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        confirmed = self.host.fingerprint("rollback-preflight", "dev")
+        self.host.state.update(new_type_notifications=2, **fake)
+        if old_unhealthy:
+            self.host.state["health"][OLD_ID]["status"] = "error"
+        before = len(self.host.calls())
+        result = self.host.rollback(confirm=confirmed)
+        return result, "\n".join(result["report"]), self.host.calls()[before:]
+
+    def assert_current_release_restored(self, result, text):
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("REMAPPED_TOTAL=2", text)
+        self.assertIn("restoring the current release", text)
+        self.assertIn(f"internal health: ok, db ok, SHA {RELEASE['source_sha'][:12]}, Build ID {RELEASE['build_id']}", text)
+        self.assertIn("Rollback NOT completed", text)
+        for service in ("dev-app-1", "dev-worker-1"):
+            self.assertEqual(self.host.image(service), RELEASE["image_digest"])
+            self.assertEqual(self.host.state["containers"][service]["Status"], "running")
+        self.assertTrue((self.host.state_dir / "dev" / "previous.json").exists())
+
+    def test_failed_switch_after_remap_restores_current_release(self):
+        result, text, calls = self.switch_fails_after_remap(up_fail_count=1)
+        self.assertIn("container switch failed", text)
+        self.assertEqual(self.compose_verbs(calls), ["stop", "up", "up"])
+        self.assert_current_release_restored(result, text)
+
+    def test_partially_replaced_containers_are_restored(self):
+        result, text, calls = self.switch_fails_after_remap(up_fail_count=1, up_partial=True)
+        self.assertIn("container switch failed", text)
+        self.assert_current_release_restored(result, text)
+
+    def test_unhealthy_older_release_after_remap_restores_current_release(self):
+        result, text, calls = self.switch_fails_after_remap(old_unhealthy=True)
+        self.assertIn("older release did not come up healthy", text)
+        self.assertEqual(self.compose_verbs(calls), ["stop", "up", "up"])
+        self.assert_current_release_restored(result, text)
+
+    def test_restore_failure_is_critical(self):
+        result, text, _ = self.switch_fails_after_remap(up_fail_count=2)
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("CRITICAL could not restore the current release", text)
+
+    def test_restore_with_failed_health_is_not_reported_as_success(self):
+        result, text, calls = self.switch_fails_after_remap(up_fail_count=1, public_health_fails=True)
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(self.compose_verbs(calls), ["stop", "up", "up"])
+        self.assertIn("CRITICAL current release did not pass health verification", text)
+        self.assertNotIn("Rollback NOT completed; running", text)
+        self.assertTrue((self.host.state_dir / "dev" / "previous.json").exists())
+
+    def test_rollback_to_another_application_is_blocked(self):
+        self.release()
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        path = self.host.state_dir / "dev" / "previous.json"
+        previous = json.loads(path.read_text())
+        previous["rollback_data_steps"][0]["to_source_sha"] = "6" * 40
+        path.write_text(json.dumps(previous))
+        code, answer = self.host.run("rollback-preflight", "dev")
+        self.assertNotEqual(code, 0)
+        self.assertIn("verified only for rollback to 666666666666", "\n".join(answer["report"]))
+
+    def test_prod_1354_manifest_declares_the_step_for_prod_1124(self):
+        import shutil
+        from hostfixture import ROOT
+        from mamago_deploy.config import load_release
+        target = Path(self.tmp.name) / "manifests"
+        target.mkdir()
+        for name in ("prod-1354.json", "prod-1354.migrations"):
+            shutil.copy(ROOT / "releases" / name, target / name)
+            (target / name).chmod(0o600)
+        release = load_release(target, "prod-1354")
+        self.assertIs(release["rollback_compatible"], True)
+        self.assertEqual(release["rollback_data_steps"],
+                         [{"id": STEP, "to_source_sha": "0a8828f82be5f03d1463414a72be5b62ea30238d"}])
+        self.assertEqual(len(release["expected_pending"]), 32)
+        self.assertTrue(set(release["expected_pending"]) <= set(release["migrations"]))
+
+    def test_release_without_steps_keeps_plain_rollback(self):
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        before = len(self.host.calls())
+        self.assertEqual(self.host.rollback()["state"], "succeeded")
+        self.assertEqual(self.compose_verbs(self.host.calls()[before:]), ["up"])
+        self.assertNotIn("data_steps", self.host.state)
 
 
 class ViewTests(Base):
