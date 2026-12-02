@@ -116,6 +116,9 @@ jobs:
       - name: Business support notification routing contract
         run: pnpm exec tsx src/server/support/supportNoticeContract.test.ts
 
+      - name: Booking feedback access
+        run: pnpm exec tsx src/server/services/booking/bookingFeedbackAccess.test.ts
+
       - name: Business support authorization regressions
         run: pnpm exec tsx src/server/support/supportAccess.test.ts
 
@@ -126,6 +129,9 @@ jobs:
 
       - name: Guest class hold policy (LX-04)
         run: pnpm exec tsx src/server/services/booking/guestClassHoldPolicy.test.ts
+
+      - name: Camp shift public request limits
+        run: pnpm exec tsx src/server/services/booking/campShiftRequestLimits.test.ts
 
       - name: Business authorization architecture regressions
         run: |

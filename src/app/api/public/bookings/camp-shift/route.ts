@@ -27,6 +27,11 @@ import { NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/server";
+import { getTrustedClientIp } from "@/lib/security/clientIp";
+import {
+  CampShiftRequestLimitError,
+  consumeCampShiftRequestQuota,
+} from "@/server/services/booking/campShiftRequestLimits";
 import {
   createCampShiftBooking,
   BookingValidationError,
@@ -77,6 +82,11 @@ export async function POST(request: NextRequest) {
 
     const data = parsed.data;
 
+    await consumeCampShiftRequestQuota({
+      phone: data.customerPhone,
+      trustedIp: getTrustedClientIp(request),
+    });
+
     const result = await createCampShiftBooking({
       offerId: data.offerId,
       campShift: { id: data.campShiftId },
@@ -94,6 +104,12 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (err) {
+    if (err instanceof CampShiftRequestLimitError) {
+      return NextResponse.json(
+        { ok: false, error: err.message },
+        { status: 429 },
+      );
+    }
     if (err instanceof BookingValidationError) {
       return NextResponse.json(
         { ok: false, error: err.message, field: err.field },
