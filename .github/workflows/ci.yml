@@ -116,6 +116,9 @@ jobs:
       - name: Business support notification routing contract
         run: pnpm exec tsx src/server/support/supportNoticeContract.test.ts
 
+      - name: Booking feedback access
+        run: pnpm exec tsx src/server/services/booking/bookingFeedbackAccess.test.ts
+
       - name: Business support authorization regressions
         run: pnpm exec tsx src/server/support/supportAccess.test.ts
 
