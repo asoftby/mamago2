@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { mock } from "node:test";
-import { prisma } from "@/lib/prisma";
-import { checkRateLimit } from "@/lib/security/rateLimit";
+import { checkRateLimit, createRateLimiter } from "@/lib/security/rateLimit";
 import {
   assertGuestSeatLimit,
   classHoldMinutes,
@@ -34,21 +33,22 @@ async function main() {
   assert.ok(!seen.some((key) => key.includes("203.0.113.7")));
   const deny = async () => ({ allowed: false, remaining: 0, resetAt: 0 });
   await assert.rejects(consumeGuestClassHoldQuota({ phone: "+375291112233", trustedIp: null }, deny), GuestClassHoldLimitError);
-  // Exercise the real limiter's database-error path, not just a fake denial.
-  const failedQuery = mock.method(prisma, "$queryRaw", async () => {
+  // Exercise the production limiter implementation with a failing storage adapter.
+  let attempts = 0;
+  const failedLimiter = createRateLimiter(async () => {
+    attempts += 1;
     throw new Error("synthetic quota persistence failure");
   });
   const quietExpectedError = mock.method(console, "error", () => {});
   try {
     await assert.rejects(
-      consumeGuestClassHoldQuota({ phone: "+375291112233", trustedIp: null }),
+      consumeGuestClassHoldQuota({ phone: "+375291112233", trustedIp: null }, failedLimiter),
       GuestClassHoldLimitError,
     );
-    const legacy = await checkRateLimit("test:legacy", 3, 60_000);
+    const legacy = await failedLimiter("test:legacy", 3, 60_000);
     assert.equal(legacy.allowed, true, "existing callers retain fail-open behavior");
-    assert.equal(failedQuery.mock.callCount(), 2);
+    assert.equal(attempts, 2);
   } finally {
-    failedQuery.mock.restore();
     quietExpectedError.mock.restore();
   }
   console.log("guestClassHoldPolicy.test.ts: OK");

@@ -34,67 +34,69 @@ function cleanupExpired(now: Date): void {
     });
 }
 
-/**
- * Check if a request should be rate-limited.
- *
- * @param key Unique identifier (e.g. login:ip:email)
- * @param limit Max allowed attempts in the window
- * @param windowMs Time window in milliseconds
- * @param options Fail closed on storage errors when explicitly requested.
- */
-export async function checkRateLimit(
-  key: string,
-  limit: number,
-  windowMs: number,
-  options: { failClosed?: boolean } = {},
-): Promise<RateLimitResult> {
-  const now = new Date();
-  const nextResetAt = new Date(now.getTime() + windowMs);
+type RateLimitStore = (key: string, now: Date, nextResetAt: Date) => Promise<Array<{ count: number; resetAt: Date }>>;
 
-  try {
-    if (now.getTime() - lastCleanup > CLEANUP_INTERVAL) {
-      lastCleanup = now.getTime();
-      cleanupExpired(now);
-    }
-
-    // Single atomic statement: insert a fresh window, or increment the
-    // existing one, or restart an expired one — safe under concurrency.
-    const rows = await prisma.$queryRaw<Array<{ count: number; resetAt: Date }>>`
-      INSERT INTO "RateLimitEntry" ("key", "count", "resetAt")
-      VALUES (${key}, 1, ${nextResetAt})
-      ON CONFLICT ("key") DO UPDATE SET
-        "count" = CASE
-          WHEN "RateLimitEntry"."resetAt" <= ${now} THEN 1
-          ELSE "RateLimitEntry"."count" + 1
-        END,
-        "resetAt" = CASE
-          WHEN "RateLimitEntry"."resetAt" <= ${now} THEN ${nextResetAt}
-          ELSE "RateLimitEntry"."resetAt"
-        END
-      RETURNING "count", "resetAt"
-    `;
-
-    const count = Number(rows[0].count);
-    return {
-      allowed: count <= limit,
-      remaining: Math.max(0, limit - count),
-      resetAt: rows[0].resetAt.getTime(),
-    };
-  } catch (error) {
-    // Strict quotas must not allow a new hold when persistence fails.
-    if (options.failClosed) {
-      console.error("[rateLimit] check failed, denying request", error);
-      return { allowed: false, remaining: 0, resetAt: nextResetAt.getTime() };
-    }
-    // Preserve the default availability policy for existing callers.
-    console.error("[rateLimit] check failed, allowing request", error);
-    return {
-      allowed: true,
-      remaining: Math.max(0, limit - 1),
-      resetAt: nextResetAt.getTime(),
-    };
+async function incrementRateLimit(key: string, now: Date, nextResetAt: Date): ReturnType<RateLimitStore> {
+  if (now.getTime() - lastCleanup > CLEANUP_INTERVAL) {
+    lastCleanup = now.getTime();
+    cleanupExpired(now);
   }
+
+  // Single atomic statement: insert a fresh window, or increment the
+  // existing one, or restart an expired one — safe under concurrency.
+  return prisma.$queryRaw<Array<{ count: number; resetAt: Date }>>`
+    INSERT INTO "RateLimitEntry" ("key", "count", "resetAt")
+    VALUES (${key}, 1, ${nextResetAt})
+    ON CONFLICT ("key") DO UPDATE SET
+      "count" = CASE
+        WHEN "RateLimitEntry"."resetAt" <= ${now} THEN 1
+        ELSE "RateLimitEntry"."count" + 1
+      END,
+      "resetAt" = CASE
+        WHEN "RateLimitEntry"."resetAt" <= ${now} THEN ${nextResetAt}
+        ELSE "RateLimitEntry"."resetAt"
+      END
+    RETURNING "count", "resetAt"
+  `;
 }
+
+/** Create the shared limiter with a storage adapter; tests can model a failing store. */
+export function createRateLimiter(increment: RateLimitStore) {
+  return async function checkRateLimit(
+    key: string,
+    limit: number,
+    windowMs: number,
+    options: { failClosed?: boolean } = {},
+  ): Promise<RateLimitResult> {
+    const now = new Date();
+    const nextResetAt = new Date(now.getTime() + windowMs);
+    try {
+      const rows = await increment(key, now, nextResetAt);
+      const count = Number(rows[0].count);
+      return {
+        allowed: count <= limit,
+        remaining: Math.max(0, limit - count),
+        resetAt: rows[0].resetAt.getTime(),
+      };
+    } catch (error) {
+      // Strict quotas must not allow a new hold when persistence fails.
+      if (options.failClosed) {
+        console.error("[rateLimit] check failed, denying request", error);
+        return { allowed: false, remaining: 0, resetAt: nextResetAt.getTime() };
+      }
+      // Preserve the default availability policy for existing callers.
+      console.error("[rateLimit] check failed, allowing request", error);
+      return {
+        allowed: true,
+        remaining: Math.max(0, limit - 1),
+        resetAt: nextResetAt.getTime(),
+      };
+    }
+  };
+}
+
+/** Shared PostgreSQL-backed limiter; defaults to the existing fail-open policy. */
+export const checkRateLimit = createRateLimiter(incrementRateLimit);
 
 /**
  * Reset rate limit counter for a specific key (e.g. after successful login).
