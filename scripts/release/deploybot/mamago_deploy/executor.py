@@ -823,7 +823,8 @@ def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "
         return
     db_before, others_before = env.db_identity(), env.neighbours()
     steps = previous.get("rollback_data_steps") or []
-    if steps and not apply_data_steps(env, report, steps, previous, opid):
+    current = current_release(env) if steps else None
+    if steps and not apply_data_steps(env, report, steps, previous, opid, current):
         verify_neighbours(env, report, db_before, others_before)
         return
     override = env.state / "override.yml"
@@ -831,9 +832,15 @@ def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("container switch failed")
         if steps:
-            report.note("Data steps were already committed; the newer release reads the remapped rows as SYSTEM_INFO.")
+            restore_current_release(env, report, current, override)
     else:
-        env.verify_fleet(report, {previous["image_id"]}, previous["source_sha"], previous["build_id"])
+        switched = Report()
+        env.verify_fleet(switched, {previous["image_id"]}, previous["source_sha"], previous["build_id"])
+        report.lines += switched.lines
+        report.failures += switched.failures
+        if switched.failures and steps:
+            report.fail("older release did not come up healthy")
+            restore_current_release(env, report, current, override)
     verify_neighbours(env, report, db_before, others_before)
     if not report.failures:
         tag = str(previous["build_id"])
@@ -843,11 +850,34 @@ def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "
         report.note("The schema keeps the newer migrations; no data was restored.")
 
 
-def apply_data_steps(env: Environment, report: Report, steps: list, previous: dict, opid: str) -> bool:
+def current_release(env: Environment) -> dict:
+    """Identity of the running (newer) release, captured before anything is stopped."""
+    app, _ = env.current()
+    ref = env.inspect(env.container("app"), "{{.Config.Image}}")
+    if not ref or env.image_id(ref) != app:
+        ref = app  # the local image ID still names exactly this image
+    health = env.parse_health(env.internal_health())
+    return {"image_id": app, "image_ref": ref, "sha": str(health.get("gitSha")), "build": str(health.get("buildId"))}
+
+
+def restore_current_release(env: Environment, report: Report, current: dict, override: Path):
+    """The switch to the older image failed after the data steps committed: app and worker
+    may be stopped, or one of them already replaced. Recreate both from the newer image,
+    which reads the remapped rows as SYSTEM_INFO, and verify it."""
+    report.note("Data steps were already committed; restoring the current release on app and worker...")
+    env.write_override(override, current["image_ref"])
+    if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
+        report.fail("CRITICAL could not restore the current release; app and worker need manual recovery")
+        return
+    env.verify_fleet(report, {current["image_id"]}, current["sha"], current["build"])
+    report.note(f"Rollback NOT completed; running {current['build']} again. previous.json is kept for a retry.")
+
+
+def apply_data_steps(env: Environment, report: Report, steps: list, previous: dict, opid: str, current: dict) -> bool:
     """Stop the newer app and worker, run every step in its own transaction, keep them
     stopped only on success. On any failure restart the newer release and block the rollback."""
-    app_before, _ = env.current()
-    health_before = env.parse_health(env.internal_health())
+    app_before = current["image_id"]
+    health_before = {"gitSha": current["sha"], "buildId": current["build"]}
     report.note("Stopping app and worker of the current release before data steps...")
     stopped = env.compose("stop", "app", "worker", timeout=300).returncode == 0 and all(
         env.inspect(env.container(s), "{{.State.Status}}") != "running" for s in ("app", "worker"))

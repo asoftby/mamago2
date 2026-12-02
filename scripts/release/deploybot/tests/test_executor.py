@@ -503,6 +503,50 @@ class RollbackDataStepTests(Base):
         self.assertIn("could not stop app and worker", "\n".join(result["report"]))
         self.assertNotIn("data_steps", self.host.state)
 
+    def switch_fails_after_remap(self, old_unhealthy=False, **fake):
+        self.release()
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        confirmed = self.host.fingerprint("rollback-preflight", "dev")
+        self.host.state.update(new_type_notifications=2, **fake)
+        if old_unhealthy:
+            self.host.state["health"][OLD_ID]["status"] = "error"
+        before = len(self.host.calls())
+        result = self.host.rollback(confirm=confirmed)
+        return result, "\n".join(result["report"]), self.host.calls()[before:]
+
+    def assert_current_release_restored(self, result, text):
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("REMAPPED_TOTAL=2", text)
+        self.assertIn("restoring the current release", text)
+        self.assertIn(f"internal health: ok, db ok, SHA {RELEASE['source_sha'][:12]}, Build ID {RELEASE['build_id']}", text)
+        self.assertIn("Rollback NOT completed", text)
+        for service in ("dev-app-1", "dev-worker-1"):
+            self.assertEqual(self.host.image(service), RELEASE["image_digest"])
+            self.assertEqual(self.host.state["containers"][service]["Status"], "running")
+        self.assertTrue((self.host.state_dir / "dev" / "previous.json").exists())
+
+    def test_failed_switch_after_remap_restores_current_release(self):
+        result, text, calls = self.switch_fails_after_remap(up_fail_count=1)
+        self.assertIn("container switch failed", text)
+        self.assertEqual(self.compose_verbs(calls), ["stop", "up", "up"])
+        self.assert_current_release_restored(result, text)
+
+    def test_partially_replaced_containers_are_restored(self):
+        result, text, calls = self.switch_fails_after_remap(up_fail_count=1, up_partial=True)
+        self.assertIn("container switch failed", text)
+        self.assert_current_release_restored(result, text)
+
+    def test_unhealthy_older_release_after_remap_restores_current_release(self):
+        result, text, calls = self.switch_fails_after_remap(old_unhealthy=True)
+        self.assertIn("older release did not come up healthy", text)
+        self.assertEqual(self.compose_verbs(calls), ["stop", "up", "up"])
+        self.assert_current_release_restored(result, text)
+
+    def test_restore_failure_is_critical(self):
+        result, text, _ = self.switch_fails_after_remap(up_fail_count=2)
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("CRITICAL could not restore the current release", text)
+
     def test_rollback_to_another_application_is_blocked(self):
         self.release()
         self.assertEqual(self.host.deploy()["state"], "succeeded")

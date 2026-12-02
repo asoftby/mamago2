@@ -180,7 +180,14 @@ elif argv[0] == "compose":
         if state.get("up_fails"):
             sys.exit(1)
         ids = state["images"]
-        switch(project, ids.get(pinned, pinned if pinned in ids.values() else state["pulled_id"]), pinned)
+        image = ids.get(pinned, pinned if pinned in ids.values() else state["pulled_id"])
+        if state.get("up_fail_count", 0) > 0:  # the next N switches fail
+            state["up_fail_count"] -= 1
+            if state.get("up_partial"):  # app already recreated with the new image, worker not
+                state["containers"][f"{project}-app-1"].update({"Image": image, "ImageRef": pinned, "Status": "running"})
+            save()
+            sys.exit(1)
+        switch(project, image, pinned)
     else:
         sys.exit(2)
 else:
