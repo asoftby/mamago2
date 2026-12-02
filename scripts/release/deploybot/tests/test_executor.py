@@ -547,6 +547,14 @@ class RollbackDataStepTests(Base):
         self.assertEqual(result["state"], "failed")
         self.assertIn("CRITICAL could not restore the current release", text)
 
+    def test_restore_with_failed_health_is_not_reported_as_success(self):
+        result, text, calls = self.switch_fails_after_remap(up_fail_count=1, public_health_fails=True)
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(self.compose_verbs(calls), ["stop", "up", "up"])
+        self.assertIn("CRITICAL current release did not pass health verification", text)
+        self.assertNotIn("Rollback NOT completed; running", text)
+        self.assertTrue((self.host.state_dir / "dev" / "previous.json").exists())
+
     def test_rollback_to_another_application_is_blocked(self):
         self.release()
         self.assertEqual(self.host.deploy()["state"], "succeeded")

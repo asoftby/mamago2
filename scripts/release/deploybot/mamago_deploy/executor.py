@@ -869,7 +869,13 @@ def restore_current_release(env: Environment, report: Report, current: dict, ove
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("CRITICAL could not restore the current release; app and worker need manual recovery")
         return
-    env.verify_fleet(report, {current["image_id"]}, current["sha"], current["build"])
+    restored = Report()
+    env.verify_fleet(restored, {current["image_id"]}, current["sha"], current["build"])
+    report.lines += restored.lines
+    report.failures += restored.failures
+    if restored.failures:
+        report.fail("CRITICAL current release did not pass health verification; manual recovery required")
+        return
     report.note(f"Rollback NOT completed; running {current['build']} again. previous.json is kept for a retry.")
 
 
