@@ -2,6 +2,7 @@ import { isPartyConfirmationEnabled } from "./partyConfirmationFlag";
 import { packageChangeScope } from "./partyPackageChange";
 import { PartyOrderStatus, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { isNewRequestSectionPaused, NEW_REQUESTS_PAUSED_MESSAGE } from "@/lib/release/newRequestPause";
 import { PartyApiError, partyStartAt, validateSubmissionWindow } from "./partyDraft.validation";
 import { verifyPartyOffers } from "./partyDraft.service";
 import { partyAnchorProblem, partyRequirementsProblem } from "./partySelection";
@@ -32,6 +33,11 @@ export async function submitPartyAnchor(
       if (existing) return { partyId, request: existing, alreadySubmitted: true };
     }
     throw new PartyApiError(409, "Праздник уже отправлен");
+  }
+  // A paused section refuses new submissions; already submitted parties
+  // (the replay above and every later step) keep working.
+  if (isNewRequestSectionPaused("birthday")) {
+    throw new PartyApiError(503, NEW_REQUESTS_PAUSED_MESSAGE);
   }
   if (party.version !== expectedVersion) {
     throw new PartyApiError(409, "Черновик изменился. Обновите страницу");
