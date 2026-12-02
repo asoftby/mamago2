@@ -125,6 +125,9 @@ jobs:
       - name: Guest class hold policy (LX-04)
         run: pnpm exec tsx src/server/services/booking/guestClassHoldPolicy.test.ts
 
+      - name: Camp shift public request limits
+        run: pnpm exec tsx src/server/services/booking/campShiftRequestLimits.test.ts
+
       - name: Business authorization architecture regressions
         run: |
           pnpm exec tsx src/lib/auth/businessEventAuthorizationWiring.test.ts
