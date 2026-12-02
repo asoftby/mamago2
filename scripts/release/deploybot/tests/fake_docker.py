@@ -118,10 +118,27 @@ elif argv[0] == "exec":
             time.sleep(state["dump_hangs"])
             sys.exit(0)
         print("partial" if state.get("dump_fails") else "-- data\n-- PostgreSQL database dump complete\n--")
+    elif any("--single-transaction" in a for a in argv):
+        # Allowlisted rollback data step: ["exec", db, "sh", "-c", script, "sh", sql, op, from, to]
+        assert argv[1].endswith("-db-1") and "ON_ERROR_STOP=1" in argv[4]
+        project = argv[1].split("-")[0]
+        assert all(state["containers"][f"{project}-{s}-1"].get("Status") == "exited" for s in ("app", "worker")), \
+            "data step must run only while app and worker are stopped"
+        if state.get("data_step_fails"):
+            sys.stderr.write("psql:<stdin>:22: ERROR:  canceling statement due to lock timeout\n")
+            sys.exit(3)
+        moved = state.get("new_type_notifications", 0)
+        state.setdefault("data_steps", []).append({"op": argv[7], "from": argv[8], "to": argv[9], "moved": moved})
+        state["new_type_notifications"] = 0
+        save()
+        print(f"REMAPPED BOOKING_SUBMITTED={moved}\nREMAPPED_TOTAL={moved}" if moved else "REMAPPED_TOTAL=0")
     else:
         if state.get("db_query_fails"):
             sys.exit(1)
-        print(state.get("broken_migrations", 0) if "count(*)" in argv[-1] else "\n".join(state["applied"]))
+        if '"Notification"' in argv[-1]:
+            print(state.get("new_type_notifications", 0))
+        else:
+            print(state.get("broken_migrations", 0) if "count(*)" in argv[-1] else "\n".join(state["applied"]))
 elif argv[0] == "compose":
     project = option("--project-name")
     assert project in ("dev", "prod")
@@ -150,6 +167,14 @@ elif argv[0] == "compose":
             save()
         else:
             assert argv[-3:] == ["app", "pnpm", "db:seed:system"]
+    elif "stop" in argv or "start" in argv:
+        assert argv[-2:] == ["app", "worker"]
+        verb = "stop" if "stop" in argv else "start"
+        if state.get(f"{verb}_fails"):
+            sys.exit(1)
+        for service in ("app", "worker"):
+            state["containers"][f"{project}-{service}-1"]["Status"] = "exited" if verb == "stop" else "running"
+        save()
     elif "up" in argv:
         assert "--no-deps" in argv and argv[-2:] == ["app", "worker"]
         if state.get("up_fails"):

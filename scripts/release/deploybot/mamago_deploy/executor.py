@@ -28,6 +28,7 @@ from pathlib import Path
 
 from .common import ACTOR, BUILD_TAG, COMMIT, DIGEST, FINGERPRINT, OPID, RELEASE_ID, SERVICE, Refused, redact
 from .config import HostConfig, load_release
+from .rollback_data import STEPS as ROLLBACK_DATA_STEPS
 
 DEFAULT_CONFIG = "/etc/mamago-deploy/host.json"
 LOG_TAIL = 200
@@ -391,6 +392,43 @@ def db_query(env: Environment, sql: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
+DATA_STEP_SCRIPT = ('printf "%s" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 --single-transaction '
+                    '-U "$POSTGRES_USER" -d "$POSTGRES_DB" -v op_id="$2" -v from_build="$3" -v to_build="$4" -f -')
+
+
+def run_data_step(env: Environment, step_id: str, opid: str, from_build: str, to_build: str) -> subprocess.CompletedProcess:
+    """One allowlisted step, one transaction: any error rolls all of it back."""
+    return sh(["docker", "exec", env.cfg["db_container"], "sh", "-c", DATA_STEP_SCRIPT, "sh",
+               ROLLBACK_DATA_STEPS[step_id]["apply_sql"], opid, from_build, to_build], timeout=300)
+
+
+def diagnostics(done: subprocess.CompletedProcess, limit: int = 8) -> list[str]:
+    """psql's own error lines (no row data is selected on failure), redacted and bounded."""
+    lines = [line.strip() for line in (done.stderr or "").splitlines() if line.strip()]
+    return [redact(line, personal=True)[:300] for line in lines[-limit:]] or [f"exit code {done.returncode}"]
+
+
+def check_data_steps(env: Environment, report: Report, steps: list, rollback_sha: str, facts: dict):
+    """Steps must target exactly the application we roll back to; show what will change."""
+    shown = []
+    for step in steps:
+        known = ROLLBACK_DATA_STEPS.get(step.get("id"))
+        if not known:
+            report.fail(f"unknown rollback data step {step.get('id')}")
+            continue
+        if step.get("to_source_sha") != rollback_sha:
+            report.fail(f"data step {step['id']} is verified only for rollback to {str(step.get('to_source_sha'))[:12]}, "
+                        f"not {str(rollback_sha)[:12]}")
+            continue
+        count = db_query(env, known["count_sql"])
+        if count is None or not count.strip().isdigit():
+            report.fail(f"cannot read rows affected by data step {step['id']}")
+            continue
+        report.ok(f"data step {step['id']} targets {rollback_sha[:12]}; rows now: {count.strip()}")
+        shown.append(f"{known['label']}: сейчас {count.strip()} строк")
+    facts["rollback_data"] = "; ".join(shown) if shown else ("ошибка проверки" if steps else "нет")
+
+
 # BusyBox /bin/sh in the runtime image. No application entrypoint, DB credentials,
 # network, mounts or writable filesystem are supplied to this inspection.
 MIGRATION_LIST_SCRIPT = (
@@ -563,6 +601,15 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
     check_attestation(env, report, target)
     health = env.parse_health(env.internal_health())
     report.check(health.get("status") == "ok", f"current application healthy ({health.get('buildId')})", "current application is not healthy")
+    step_facts: dict = {}
+    if target.get("rollback_data_steps"):
+        # Rollback compatibility was verified for one older application only.
+        for step in target["rollback_data_steps"]:
+            report.check(step["to_source_sha"] == health.get("gitSha"),
+                         f"rollback data step {step['id']} matches the running application {str(health.get('gitSha'))[:12]}",
+                         f"release rollback was verified for {step['to_source_sha'][:12]}, "
+                         f"but {str(health.get('gitSha'))[:12]} is running")
+        step_facts["rollback_data"] = "; ".join(ROLLBACK_DATA_STEPS[s["id"]]["label"] for s in target["rollback_data_steps"])
     facts = {"host": env.host.host_id, "environment": env.name, "mode": target["mode"],
              "current": f"{health.get('buildId')} {str(health.get('gitSha'))[:12]}",
              "target": target["build_id"], "sha": target["source_sha"], "digest": target["image_digest"],
@@ -580,7 +627,9 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
                     if len(target["migration_stats"]["pending"]) > 12 else "")
                  if target.get("migration_stats") and target["migration_stats"]["pending"] else "нет"
              ),
-             "rollback_compatible": {True: "yes", False: "NO", None: "unknown"}[target["rollback_compatible"]],
+             "rollback_compatible": {True: "yes", False: "NO", None: "unknown"}[target["rollback_compatible"]]
+                                    + (" (с шагом данных при откате)" if target.get("rollback_data_steps") else ""),
+             "rollback_data": step_facts.get("rollback_data", "нет"),
              "backup": "local dump before migrations" if env.cfg["local_dump"] else "attestation only"}
     return report, target, facts
 
@@ -608,6 +657,7 @@ def rollback_preflight(env: Environment) -> tuple[Report, dict, dict]:
              "target": previous["build_id"], "sha": previous["source_sha"], "digest": previous["image_id"],
              "rollback": previous["build_id"], "migrations": "none; the database is not restored",
              "rollback_compatible": {True: "yes", None: "unknown"}.get(previous.get("rollback_compatible"), "NO")}
+    check_data_steps(env, report, previous.get("rollback_data_steps") or [], previous.get("source_sha"), facts)
     return report, previous, facts
 
 
@@ -749,6 +799,7 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
     write_atomic(recorded, json.dumps({
         "image_ref": ref_before, "image_id": app_before, "build_id": health_before.get("buildId"),
         "source_sha": health_before.get("gitSha"), "rollback_compatible": target["rollback_compatible"],
+        "rollback_data_steps": target.get("rollback_data_steps") or [],
         "replaced_by": target["build_id"], "recorded": now()}))
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("container switch failed")
@@ -761,7 +812,7 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
         report.check(set_app_version(env, target["ref_tag"]), "APP_VERSION recorded", "could not record APP_VERSION")
 
 
-def run_rollback(env: Environment, confirmed: str, report: Report) -> None:
+def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "") -> None:
     checks, previous, _ = rollback_preflight(env)
     report.lines += checks.lines
     if checks.failures:
@@ -771,10 +822,16 @@ def run_rollback(env: Environment, confirmed: str, report: Report) -> None:
         report.fail("state changed since confirmation; nothing changed")
         return
     db_before, others_before = env.db_identity(), env.neighbours()
+    steps = previous.get("rollback_data_steps") or []
+    if steps and not apply_data_steps(env, report, steps, previous, opid):
+        verify_neighbours(env, report, db_before, others_before)
+        return
     override = env.state / "override.yml"
     env.write_override(override, previous["image_ref"])
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("container switch failed")
+        if steps:
+            report.note("Data steps were already committed; the newer release reads the remapped rows as SYSTEM_INFO.")
     else:
         env.verify_fleet(report, {previous["image_id"]}, previous["source_sha"], previous["build_id"])
     verify_neighbours(env, report, db_before, others_before)
@@ -784,6 +841,37 @@ def run_rollback(env: Environment, confirmed: str, report: Report) -> None:
             set_app_version(env, tag)
         os.replace(env.state / "previous.json", env.state / "previous.rolled-back.json")
         report.note("The schema keeps the newer migrations; no data was restored.")
+
+
+def apply_data_steps(env: Environment, report: Report, steps: list, previous: dict, opid: str) -> bool:
+    """Stop the newer app and worker, run every step in its own transaction, keep them
+    stopped only on success. On any failure restart the newer release and block the rollback."""
+    app_before, _ = env.current()
+    health_before = env.parse_health(env.internal_health())
+    report.note("Stopping app and worker of the current release before data steps...")
+    stopped = env.compose("stop", "app", "worker", timeout=300).returncode == 0 and all(
+        env.inspect(env.container(s), "{{.State.Status}}") != "running" for s in ("app", "worker"))
+    failure = None if stopped else "could not stop app and worker; no data step was run"
+    if not failure:
+        for step in steps:
+            done = run_data_step(env, step["id"], opid, str(health_before.get("buildId") or ""), str(previous["build_id"]))
+            if done.returncode:
+                failure = f"data step {step['id']} failed; its transaction was rolled back"
+                report.note("Diagnostics (psql):")
+                for line in diagnostics(done):
+                    report.note(f"  {line}")
+                break
+            summary = [line for line in done.stdout.splitlines() if line.startswith("REMAPPED")]
+            report.ok(f"data step {step['id']} committed: {', '.join(summary) or 'no output'}")
+    if not failure:
+        return True
+    report.fail(f"{failure}. Rollback BLOCKED: the older application was not started")
+    report.note("Restarting app and worker of the current release...")
+    if env.compose("start", "app", "worker", timeout=300).returncode:
+        report.fail("CRITICAL could not restart the current release; app and worker are stopped")
+    else:
+        env.verify_fleet(report, {app_before}, str(health_before.get("gitSha")), str(health_before.get("buildId")))
+    return False
 
 
 def verify_neighbours(env: Environment, report: Report, db_before: str, others_before: str):
@@ -992,7 +1080,7 @@ def perform(env: Environment, record: dict, opid: str, report: Report):
                     if record["action"] == "deploy":
                         run_deploy(env, record["ref"], record["fingerprint"], opid, report)
                     else:
-                        run_rollback(env, record["fingerprint"], report)
+                        run_rollback(env, record["fingerprint"], report, opid)
                 return
             except Refused as refusal:
                 # submit() may still hold the lock for an instant; real contention persists.
