@@ -87,6 +87,10 @@ jobs:
         env:
           NODE_OPTIONS: "--conditions=react-server"
         run: pnpm exec tsx src/server/services/booking/manualPlaceResource.postgres.integration.test.ts
+      - name: Guest class holds are bounded per hold and per identity (LX-04)
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx --test src/server/services/booking/guestClassHold.postgres.integration.test.ts
       - name: Event booking modes, slot capacity, and business visibility
         env:
           NODE_OPTIONS: "--conditions=react-server"
