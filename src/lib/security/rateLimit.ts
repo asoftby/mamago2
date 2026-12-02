@@ -4,8 +4,8 @@
  * Storage is the primary Postgres database (RateLimitEntry table), so there is
  * no scenario where "the limiter store is down but the app is up" — any DB
  * error here means the protected operation would fail anyway. Individual
- * query failures still fail open (allow + error log) so a transient limiter
- * problem never locks users out.
+ * query failures fail open by default to avoid locking users out. Callers
+ * protecting scarce resources can explicitly opt into fail-closed behavior.
  *
  * Semantics (kept identical to the previous in-memory implementation):
  * - first hit in a window creates the counter with resetAt = now + windowMs;
@@ -40,11 +40,13 @@ function cleanupExpired(now: Date): void {
  * @param key Unique identifier (e.g. login:ip:email)
  * @param limit Max allowed attempts in the window
  * @param windowMs Time window in milliseconds
+ * @param options Fail closed on storage errors when explicitly requested.
  */
 export async function checkRateLimit(
   key: string,
   limit: number,
-  windowMs: number
+  windowMs: number,
+  options: { failClosed?: boolean } = {},
 ): Promise<RateLimitResult> {
   const now = new Date();
   const nextResetAt = new Date(now.getTime() + windowMs);
@@ -79,7 +81,12 @@ export async function checkRateLimit(
       resetAt: rows[0].resetAt.getTime(),
     };
   } catch (error) {
-    // Fail open: a limiter failure must not take down login/booking flows.
+    // Strict quotas must not allow a new hold when persistence fails.
+    if (options.failClosed) {
+      console.error("[rateLimit] check failed, denying request", error);
+      return { allowed: false, remaining: 0, resetAt: nextResetAt.getTime() };
+    }
+    // Preserve the default availability policy for existing callers.
     console.error("[rateLimit] check failed, allowing request", error);
     return {
       allowed: true,

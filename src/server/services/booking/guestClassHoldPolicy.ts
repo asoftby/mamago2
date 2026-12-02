@@ -64,7 +64,7 @@ export async function consumeGuestClassHoldQuota(
     keys.push("class_hold_guest_ip:" + createHash("sha256").update(input.trustedIp).digest("hex").slice(0, 32));
   }
   for (const key of keys) {
-    const result = await limiter(key, GUEST_CLASS_HOLDS_PER_HOUR, HOUR_MS);
+    const result = await limiter(key, GUEST_CLASS_HOLDS_PER_HOUR, HOUR_MS, { failClosed: true });
     if (!result.allowed) {
       throw new GuestClassHoldLimitError(
         "GUEST_HOLDS_LIMIT",
