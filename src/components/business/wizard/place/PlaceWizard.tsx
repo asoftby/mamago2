@@ -47,6 +47,7 @@ import { canNavigateToPlaceWizardStep } from "./canNavigateToPlaceWizardStep";
 import { canFreelyNavigateWizard } from "../shared/canFreelyNavigateWizard";
 import { mapPlaceToFormData, buildPlacePayload, extractChanges } from "./mappers";
 import { reconcileSavedPlaceMedia, type SavedPlaceMedia } from "./reconcileSavedPlaceMedia";
+import { createPlaceWizardOperationGate } from "./placeWizardOperationGate";
 import { validateStep, validateForSubmit, canGoToNextStep, canGoToPrevStep } from "./validation";
 
 import { Step1Profile } from "./steps/Step1Profile";
@@ -198,6 +199,10 @@ export function PlaceWizard({
   }, [currentStep]);
   const [isSaving, setIsSaving] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
+  const [operationGate] = useState(() => createPlaceWizardOperationGate(setMediaBusy));
+  const explicitWriteBusy = isSaving || isSubmitting;
+  const actionsBusy = explicitWriteBusy || mediaBusy;
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [autosaveError, setAutosaveError] = useState(false);
   const [selectedRelatedPlaceIds, setSelectedRelatedPlaceIds] = useState<string[]>([]);
@@ -257,12 +262,13 @@ export function PlaceWizard({
     draft.draftEntityUpdatedAt.toISOString() !== entityUpdatedAtIso;
 
   const handleRestoreDraft = useCallback(() => {
+    if (operationGate.isBusy()) return;
     const restored = draft.restoreDraft();
     if (!restored) return;
 
     setFormData(restored.formData);
     setCurrentStep(normalizeRestoredPlaceWizardStep(restored, totalSteps, ctaStepEnabled));
-  }, [draft, totalSteps, ctaStepEnabled]);
+  }, [draft, totalSteps, ctaStepEnabled, operationGate]);
 
   // Wizard session for temp media
   const { wizardSessionId } = useWizardSession({
@@ -309,7 +315,7 @@ export function PlaceWizard({
 
   // Auto-save for edit mode
   const handleAutoSave = useCallback(async (changes: Record<string, unknown>) => {
-    if (!place?.id || autosaveInFlightRef.current || isSaving || isSubmitting) return;
+    if (!place?.id || autosaveInFlightRef.current || operationGate.isBusy()) return;
 
     pendingAutosaveChangesRef.current = changes;
     try {
@@ -338,7 +344,7 @@ export function PlaceWizard({
     } finally {
       autosaveInFlightRef.current = false;
     }
-  }, [place?.id, isSaving, isSubmitting]);
+  }, [place?.id, operationGate]);
 
   // Autosave effect
   useEffect(() => {
@@ -357,7 +363,7 @@ export function PlaceWizard({
       // PlaceImage ids and reconciles the editor state before editing continues.
       if (formData.tempLogoMediaId || formData.tempGalleryMediaIds?.length) return;
 
-      if (isSaving || isSubmitting || autosaveInFlightRef.current) {
+      if (actionsBusy || autosaveInFlightRef.current) {
         return;
       }
       const timer = setTimeout(() => {
@@ -370,7 +376,7 @@ export function PlaceWizard({
 
       return () => clearTimeout(timer);
     }
-  }, [formData, mode, originalData, isSaving, isSubmitting, place?.status, userRole, handleAutoSave]);
+  }, [formData, mode, originalData, actionsBusy, place?.status, userRole, handleAutoSave]);
 
   // Update form data
   const handleChange = useCallback(
@@ -404,6 +410,7 @@ export function PlaceWizard({
 
   // Navigation
   const handleNext = () => {
+    if (operationGate.isBusy()) return;
     if (
       currentStep < totalSteps &&
       (freeStepNavigation || canGoToNextStep(currentStep, formData, ctaStepEnabled))
@@ -413,6 +420,7 @@ export function PlaceWizard({
   };
 
   const handlePrev = () => {
+    if (operationGate.isBusy()) return;
     // On first step, go back to where user came from
     if (currentStep === firstStepNumber) {
       requestLeave(afterSubmitDestination);
@@ -425,6 +433,7 @@ export function PlaceWizard({
   };
 
   const handleGoToStep = (step: number) => {
+    if (operationGate.isBusy()) return;
     if (
       canNavigateToPlaceWizardStep({
         mode,
@@ -439,9 +448,17 @@ export function PlaceWizard({
     }
   };
 
+  const beginExplicitWrite = () => {
+    if (autosaveInFlightRef.current) {
+      toast.message("Дождитесь завершения автосохранения");
+      return false;
+    }
+    return operationGate.beginSave();
+  };
+
   // Save as draft
   const handleSaveDraft = async () => {
-    if (isSaving || isSubmitting) return;
+    if (!beginExplicitWrite()) return;
     setIsSaving(true);
 
     try {
@@ -525,7 +542,7 @@ export function PlaceWizard({
             throw new Error("Изображения ревизии не синхронизированы. Обновите страницу.");
           }
           const reconciled = reconcileSavedPlaceMedia(formData, saved.revision);
-          setFormData(reconciled);
+          setFormData(prev => reconcileSavedPlaceMedia(prev, saved.revision!));
           setOriginalData(reconcileSavedPlaceMedia({ ...formData, openingHoursData: originalData.openingHoursData }, saved.revision));
           if (openingHoursChanged) {
             const hoursResponse = await fetch(`/api/business/places/${place.id}/revision/opening-hours`, {
@@ -559,7 +576,7 @@ export function PlaceWizard({
             throw new Error("Изменения сохранены, но изображения не синхронизированы. Обновите страницу.");
           }
           const reconciled = reconcileSavedPlaceMedia(formData, saved.place);
-          setFormData(reconciled);
+          setFormData(prev => reconcileSavedPlaceMedia(prev, saved.place!));
           setOriginalData(reconciled);
         }
 
@@ -574,6 +591,7 @@ export function PlaceWizard({
       console.error("Save draft error:", error);
       toast.error(error instanceof Error ? error.message : "Ошибка сохранения");
     } finally {
+      operationGate.endSave();
       setIsSaving(false);
     }
   };
@@ -584,7 +602,7 @@ export function PlaceWizard({
       toast.error("Ошибка: данные места отсутствуют");
       return;
     }
-    if (isSaving || isSubmitting) return;
+    if (!beginExplicitWrite()) return;
 
     setIsSaving(true);
 
@@ -635,8 +653,7 @@ export function PlaceWizard({
           }
           const saved = await saveResponse.json() as { revision?: SavedPlaceMedia | null };
           if (!saved.revision || !Array.isArray(saved.revision.images)) throw new Error("Обновите страницу: изображения ревизии не синхронизированы");
-          const reconciled = reconcileSavedPlaceMedia(formData, saved.revision);
-          setFormData(reconciled);
+          setFormData(prev => reconcileSavedPlaceMedia(prev, saved.revision!));
           setOriginalData(reconcileSavedPlaceMedia(originalData, saved.revision));
         }
 
@@ -692,7 +709,7 @@ export function PlaceWizard({
           const saved = await response.json() as { place?: SavedPlaceMedia | null };
           if (!saved.place || !Array.isArray(saved.place.images)) throw new Error("Обновите страницу: изображения не синхронизированы");
           persistedForm = reconcileSavedPlaceMedia(formData, saved.place);
-          setFormData(persistedForm);
+          setFormData(prev => reconcileSavedPlaceMedia(prev, saved.place!));
           setOriginalData(reconcileSavedPlaceMedia(originalData, saved.place));
         }
 
@@ -724,13 +741,14 @@ export function PlaceWizard({
       const errorMessage = error instanceof Error ? error.message : "Не удалось сохранить изменения";
       toast.error(errorMessage);
     } finally {
+      operationGate.endSave();
       setIsSaving(false);
     }
   };
 
   // Submit for moderation
   const handleSubmit = async () => {
-    if (isSubmitting) return;
+    if (operationGate.isBusy()) return;
     // Validate
     const validation = validateForSubmit(formData);
     if (!validation.isValid) {
@@ -746,6 +764,7 @@ export function PlaceWizard({
       return;
     }
 
+    if (!beginExplicitWrite()) return;
     setIsSubmitting(true);
 
     try {
@@ -890,7 +909,7 @@ export function PlaceWizard({
             const saved = await response.json() as { place?: SavedPlaceMedia | null };
             if (!saved.place || !Array.isArray(saved.place.images)) throw new Error("Обновите страницу: изображения не синхронизированы");
             persistedForm = reconcileSavedPlaceMedia(formData, saved.place);
-            setFormData(persistedForm);
+            setFormData(prev => reconcileSavedPlaceMedia(prev, saved.place!));
             setOriginalData(reconcileSavedPlaceMedia(originalData, saved.place));
           }
 
@@ -945,8 +964,7 @@ export function PlaceWizard({
             }
             const saved = await saveResponse.json() as { revision?: SavedPlaceMedia | null };
             if (!saved.revision || !Array.isArray(saved.revision.images)) throw new Error("Обновите страницу: изображения ревизии не синхронизированы");
-            const reconciled = reconcileSavedPlaceMedia(formData, saved.revision);
-            setFormData(reconciled);
+            setFormData(prev => reconcileSavedPlaceMedia(prev, saved.revision!));
             setOriginalData(reconcileSavedPlaceMedia(originalData, saved.revision));
           }
 
@@ -1082,12 +1100,13 @@ export function PlaceWizard({
       console.error("Submit error:", error);
       toast.error(error instanceof Error ? error.message : "Ошибка отправки");
     } finally {
+      operationGate.endSave();
       setIsSubmitting(false);
     }
   };
 
   // Determine if editable — single source of truth, never re-derive per step.
-  const isEditable = canEditPlaceInWizard({ mode, status: place?.status, userRole });
+  const isEditable = !explicitWriteBusy && canEditPlaceInWizard({ mode, status: place?.status, userRole });
 
   // Render current step
   const renderStep = () => {
@@ -1109,7 +1128,7 @@ export function PlaceWizard({
           {place?.status === "PUBLISHED" && activeRevision && (userRole === "ADMIN" || activeRevision.status === "PENDING") && (
             <p className="text-sm text-muted-foreground">Сначала завершите активную ревизию места, чтобы изменить фотографии.</p>
           )}
-          <Step4Photos {...commonProps} isEditable={isEditable && !(place?.status === "PUBLISHED" && activeRevision && (userRole === "ADMIN" || activeRevision.status === "PENDING"))} wizardSessionId={wizardSessionId} />
+          <Step4Photos {...commonProps} isEditable={isEditable && !(place?.status === "PUBLISHED" && activeRevision && (userRole === "ADMIN" || activeRevision.status === "PENDING"))} wizardSessionId={wizardSessionId} mediaBusy={mediaBusy} beginMediaOperation={operationGate.beginMedia} />
         </>;
       case "openingHours":
         return <Step5OpeningHours {...commonProps} />;
@@ -1153,7 +1172,7 @@ export function PlaceWizard({
     [ctaStepEnabled, formData, visitedSteps, wizardSteps]
   );
 
-  const phase = formWizardPhaseFromFlags({ isSaving, isSubmitting });
+  const phase = mediaBusy ? "loading" : formWizardPhaseFromFlags({ isSaving, isSubmitting });
 
   const actionLabels = useMemo(
     () => getBusinessFormActionLabels(userRole),
@@ -1253,10 +1272,10 @@ export function PlaceWizard({
               )}
             </p>
             <div className="flex shrink-0 gap-2">
-              <Button variant="outline" size="sm" onClick={() => draft.discardDraft()}>
+              <Button variant="outline" size="sm" disabled={actionsBusy} onClick={() => { if (!operationGate.isBusy()) draft.discardDraft(); }}>
                 {draftConflictsWithEntity ? "Взять актуальную версию" : "Начать заново"}
               </Button>
-              <Button variant="business" size="sm" onClick={handleRestoreDraft}>
+              <Button variant="business" size="sm" disabled={actionsBusy} onClick={handleRestoreDraft}>
                 {draftConflictsWithEntity ? "Применить черновик" : "Продолжить"}
               </Button>
             </div>
@@ -1265,7 +1284,8 @@ export function PlaceWizard({
       )}
 
       <FormPrimaryContentCard>
-        <div className="space-y-6">
+        {explicitWriteBusy && <p role="status" className="mb-3 text-sm text-muted-foreground">Сохраняем изменения…</p>}
+        <div className="space-y-6" inert={explicitWriteBusy} aria-busy={explicitWriteBusy}>
           {renderStep()}
 
           {showBusinessRelatedPlaces ? (
@@ -1299,26 +1319,26 @@ export function PlaceWizard({
 
       <FormStickyActionBar
         phase={phase}
+        busyHint={mediaBusy ? "Дождитесь завершения операции с изображениями" : undefined}
         labels={actionLabels}
         showBack={canPrev}
         onBack={handlePrev}
         showSaveDraft={isReviewStep}
         onSaveDraft={isReviewStep ? handleSaveDraft : undefined}
-        saveDraftDisabled={isSaving || isSubmitting}
+        saveDraftDisabled={actionsBusy}
         showSaveAndClose={mode === "edit" && !isReviewStep}
         onSaveAndClose={mode === "edit" ? handleSaveAndClose : undefined}
-        saveAndCloseDisabled={isSaving || isSubmitting}
+        saveAndCloseDisabled={actionsBusy}
         isReviewStep={isReviewStep}
         onContinue={!isReviewStep ? handleNext : undefined}
         continueDisabled={
           !canNext ||
-          isSaving ||
-          isSubmitting ||
+          actionsBusy ||
           (!freeStepNavigation && !canGoToNextStep(currentStep, formData, ctaStepEnabled))
         }
         onSubmit={isReviewStep ? handleSubmit : undefined}
         submitDisabled={
-          !stepValidation.isValid || isSubmitting || isSaving
+          !stepValidation.isValid || actionsBusy
         }
       />
 

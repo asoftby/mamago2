@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isValidVideoUrl } from "@/components/business/wizard/offer/mappers";
 import type { PlaceFormData, PlaceImage } from "../types";
+import type { BeginPlaceMediaOperation } from "../placeWizardOperationGate";
 import { PlacePhotosInstagramField } from "./placePhotosInstagramField";
 
 interface Step4PhotosProps {
@@ -14,6 +15,8 @@ interface Step4PhotosProps {
   wizardSessionId?: string;
   onChange: (updates: Partial<PlaceFormData> | ((prev: PlaceFormData) => Partial<PlaceFormData>)) => void;
   isEditable?: boolean;
+  mediaBusy?: boolean;
+  beginMediaOperation?: BeginPlaceMediaOperation;
 }
 
 export function Step4Photos({ 
@@ -21,10 +24,12 @@ export function Step4Photos({
   wizardSessionId,
   onChange, 
   isEditable = true,
+  mediaBusy = false,
+  beginMediaOperation,
 }: Step4PhotosProps) {
   const logoImage = data.images.find((img) => img.kind === "LOGO");
   const hasLogo = !!(logoImage?.url || data.logoUrl);
-  const isMediaEditable = isEditable;
+  const isMediaEditable = isEditable && !mediaBusy;
 
   // Convert PlaceImage[] to GalleryItem[]
   const initialGalleryItems: GalleryItem[] = useMemo(() =>
@@ -128,6 +133,7 @@ export function Step4Photos({
           hasLogo={hasLogo}
           onImportComplete={handleLogoUploadComplete}
           isEditable={isMediaEditable}
+          beginMediaOperation={beginMediaOperation}
         />
 
         <PlaceLogoUploadTemp
@@ -140,6 +146,7 @@ export function Step4Photos({
           onRemove={handleLogoRemove}
           isExistingPlaceImage={Boolean(data.id && logoImage?.id && !data.tempLogoMediaId)}
           disabled={!isMediaEditable}
+          beginMediaOperation={beginMediaOperation}
         />
       </div>
 
@@ -156,6 +163,7 @@ export function Step4Photos({
           onImagesChange={handleGalleryImagesChange}
           published={data.status === "PUBLISHED"}
           disabled={!isMediaEditable}
+          beginMediaOperation={beginMediaOperation}
         />
       </div>
 

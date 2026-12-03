@@ -28,7 +28,7 @@ assert.match(gallery, /reorderSavedPlaceGallery/);
 assert.match(gallery, /removeSavedPlaceImage/);
 assert.match(gallery, /newlyAttachedIds/);
 assert.match(gallery, /Promise\.allSettled\(newlyAttachedIds\.map\(/, "partial library selection must not leave invisible session images");
-assert.match(step, /const isMediaEditable = isEditable;/);
+assert.match(step, /const isMediaEditable = isEditable && !mediaBusy;/);
 assert.match(step, /isEditable=\{isMediaEditable\}/, "Instagram import is gated alongside the picker");
 assert.match(adapter, /\/api\/business\/media-picker/, "shared business library source");
 assert.match(adapter, /mediaAssetId: assetId/, "attach stable asset ID, not user-supplied URL");
@@ -95,3 +95,22 @@ assert.deepEqual(extractChanges({ ...mediaBase, images: [] }, mediaBase).mediaSe
 assert.equal(extractChanges({ ...mediaBase, title: "Text only" }, mediaBase).mediaSelection, undefined);
 assert.match(gallery, /if \(!published\) await removeSavedPlaceImage/);
 assert.match(gallery, /if \(!published && placeId && savedImageOrderChanged\)/);
+
+const instagramField = read("src/components/business/wizard/place/steps/placePhotosInstagramField.tsx");
+const instagramImport = read("src/components/business/place/InstagramAvatarImport.tsx");
+assert.match(wizard, /const isEditable = !explicitWriteBusy && canEditPlaceInWizard/);
+assert.match(wizard, /inert=\{explicitWriteBusy\}/, "all steps, including FAQ and rich text, are inert during explicit writes");
+assert.equal((wizard.match(/if \(!beginExplicitWrite\(\)\) return;/g) ?? []).length, 3);
+assert.equal((wizard.match(/operationGate\.endSave\(\);/g) ?? []).length, 3);
+assert.match(wizard, /beginMediaOperation=\{operationGate\.beginMedia\}/);
+assert.match(wizard, /setFormData\(prev => reconcileSavedPlaceMedia\(prev, saved\.revision!\)\)/);
+assert.match(wizard, /saveAndCloseDisabled=\{actionsBusy\}/);
+assert.match(wizard, /submitDisabled=\{\s*!stepValidation\.isValid \|\| actionsBusy/);
+assert.match(wizard, /const phase = mediaBusy \? "loading"/);
+for (const source of [logo, gallery, instagramImport]) {
+  assert.match(source, /const release = beginMediaOperation \? beginMediaOperation\(\)/);
+  assert.match(source, /finally \{[\s\S]*?release\(\)/);
+}
+assert.equal((step.match(/beginMediaOperation=\{beginMediaOperation\}/g) ?? []).length, 3);
+assert.match(instagramField, /beginMediaOperation=\{beginMediaOperation\}/);
+console.log("Place explicit-write and media operation guards: OK");

@@ -341,6 +341,7 @@ jobs:
           pnpm exec tsx src/server/services/placeMediaSelection.test.ts
           pnpm exec tsx src/components/business/place/placeWizardMediaAdapter.test.ts
           pnpm exec tsx src/components/business/wizard/place/reconcileSavedPlaceMedia.test.ts
+          pnpm exec tsx src/components/business/wizard/place/placeWizardOperationGate.test.ts
 
       - name: Place geo overrides regressions
         run: |
