@@ -150,6 +150,7 @@ jobs:
         run: |
           pnpm exec tsx src/server/birthday/partyPublicSlots.test.ts
           pnpm exec tsx src/features/birthday/builder/lib/realCatalog.test.ts
+          pnpm exec tsx src/lib/birthday/partyOfferCta.test.ts
 
       - name: Birthday party API and outbox regressions
         run: |

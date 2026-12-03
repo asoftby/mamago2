@@ -17,6 +17,10 @@ import { getNormalizedPlacePhones } from "@/lib/place/placePhones";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
 import { resolveCanonicalCta } from "@/lib/cta-platform";
+import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
+import {
+  isPartyProductType, partyBuilderHref, partyOfferFormatLabel, PARTY_OFFER_PRIMARY_LABEL,
+} from "@/lib/birthday/partyOfferCta";
 
 interface GetOfferPageDataParams {
   citySlug: string;
@@ -366,9 +370,14 @@ async function buildOfferPageDataFromOffer(
         });
   
   // Map meta grid
+  const partyProductType = isPartyProductType(offer.productType) ? offer.productType : null;
+  // Party offers are ordered in the builder; without it they keep their own booking settings.
+  const partyOrderHref = partyProductType && isDeferredPublicFeatureEnabled("birthdayBuilder")
+    ? partyBuilderHref(citySlug, offer.id) : null;
   const metaGrid = [
     { id: "age", label: "Возраст", value: formatAgeRange(offer.ageMinMonths, offer.ageMaxMonths) },
-    { id: "format", label: "Формат", value: offer.campProgramType || (offer.kind === "SERVICE" ? "Групповые занятия" : "Услуга") },
+    { id: "format", label: "Формат", value: partyProductType ? partyOfferFormatLabel(partyProductType)
+      : offer.campProgramType || (offer.kind === "SERVICE" ? "Групповые занятия" : "Услуга") },
   ];
   
   // Add duration if available
@@ -444,6 +453,10 @@ async function buildOfferPageDataFromOffer(
     ctaType = "записаться";
     primaryLabel = "Записаться";
   }
+  if (partyOrderHref) {
+    ctaType = "отправить_заявку";
+    primaryLabel = PARTY_OFFER_PRIMARY_LABEL;
+  }
 
   const cta = (() => {
     const phones = offer.bookingPhone
@@ -495,7 +508,8 @@ async function buildOfferPageDataFromOffer(
     
     metaGrid,
     openingHours,
-    hasPrimaryAction: offer.bookingMode !== "NONE" &&
+    partyBuilderHref: partyOrderHref,
+    hasPrimaryAction: partyOrderHref ? true : offer.bookingMode !== "NONE" &&
       (offer.bookingMode !== "EXTERNAL" || Boolean(offer.offerBooking?.externalUrl)),
     
     pricing: {

@@ -2,6 +2,8 @@
 
 import "@/styles/event-page.css";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { isPartyProductType } from "@/lib/birthday/partyOfferCta";
 import { OwnerOfferEditDropdown } from "./OwnerOfferEditDropdown";
 import { publicOfferPriceLabel } from "./publicOfferPriceLabel";
 import { PublicOfferContent } from "./PublicOfferContent";
@@ -133,8 +135,12 @@ export function OfferPageView({
   const [bookingShift, setBookingShift] = useState<ShiftCtaContext | null>(null);
   const [classBookingOpen, setClassBookingOpen] = useState(false);
   const [classRequestOpen, setClassRequestOpen] = useState(false);
-  const isClassOffer = data.productType === "REGULAR_ACTIVITY" ||
-    data.productType === "ONE_TIME_ACTIVITY" || data.offerType === "REGULAR";
+  const router = useRouter();
+  // Party offers are ordered in the birthday builder, never as a class or a Direct request.
+  const isPartyOffer = isPartyProductType(data.productType);
+  const partyHref = isPartyOffer ? data.partyBuilderHref ?? null : null;
+  const isClassOffer = !isPartyOffer && (data.productType === "REGULAR_ACTIVITY" ||
+    data.productType === "ONE_TIME_ACTIVITY" || data.offerType === "REGULAR");
   const [saveTargetShift, setSaveTargetShift] = useState<ShiftCtaContext | null>(null);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [isIdeaSaved, setIsIdeaSaved] = useState(false);
@@ -246,6 +252,10 @@ export function OfferPageView({
       citySlug: data.citySlug,
       meta: { source: "detail", targetAction: "primary" },
     });
+    if (partyHref) {
+      router.push(partyHref);
+      return;
+    }
     if (data.hasPrimaryAction === false) return;
     if (data.classSlotBookingEnabled) {
       setClassBookingOpen(true);
@@ -280,19 +290,19 @@ export function OfferPageView({
       return;
     }
     toast.error("Организатор пока не подключил приём заявок. Попробуйте связаться с ним позже.");
-  }, [data.citySlug, data.cta.phone, data.cta.phones, data.hasPrimaryAction, data.classSlotBookingEnabled, data.id, data.resolvedCta, direct, isClassOffer, onPrimary, openBookingForShift, shiftOptions]);
+  }, [data.citySlug, data.cta.phone, data.cta.phones, data.hasPrimaryAction, data.classSlotBookingEnabled, data.id, data.resolvedCta, direct, isClassOffer, onPrimary, openBookingForShift, partyHref, router, shiftOptions]);
 
   const handleStickyPrimary = useCallback(() => {
     // Sticky bar renders a real external anchor; the browser follows it.
     // Do not open a second tab from the shared click handler.
-    if (data.resolvedCta?.actionKind === "EXTERNAL") {
+    if (!partyHref && data.resolvedCta?.actionKind === "EXTERNAL") {
       void postAnalyticsEvent({ eventType: "CTA_CLICK", entityType: "OFFER",
         entityId: data.id, vertical: "CITY", citySlug: data.citySlug,
         meta: { source: "detail", targetAction: "external" } });
       return;
     }
     handlePrimary();
-  }, [data.citySlug, data.id, data.resolvedCta, handlePrimary]);
+  }, [data.citySlug, data.id, data.resolvedCta, handlePrimary, partyHref]);
 
   const handleSave = useCallback(() => {
     if (onSave) {
@@ -393,7 +403,7 @@ export function OfferPageView({
   const isPlanSaved = localSave?.kind === "plan";
   const planDate = localSave?.kind === "plan" ? localSave.dateISO ?? null : null;
 
-  const directSlot = direct && !isClassOffer && data.offerType !== "REGULAR" && !data.classSlotBookingEnabled &&
+  const directSlot = direct && !isPartyOffer && !isClassOffer && data.offerType !== "REGULAR" && !data.classSlotBookingEnabled &&
     data.hasPrimaryAction !== false && data.resolvedCta?.actionKind !== "EXTERNAL" ? (
       <DirectRequestCta
         publicationRef={{ publicationType: "OFFER", offerId: direct.offerId }}
@@ -519,8 +529,9 @@ export function OfferPageView({
         sessionLine={stickySessionLine}
         priceLabel={presentation === "public" ? publicOfferPriceLabel(data.pricing, stickyPriceLabel) : stickyPriceLabel}
         primaryLabel={data.cta.primaryLabel}
-        primaryHref={data.resolvedCta?.actionKind === "EXTERNAL"
+        primaryHref={!partyHref && data.resolvedCta?.actionKind === "EXTERNAL"
           ? data.resolvedCta.externalTarget?.href : undefined}
+        priceSuffix={isPartyOffer ? null : undefined}
         hasPurchaseUrl={data.hasPrimaryAction !== false}
         onPrimary={handleStickyPrimary}
         isPrimaryLoading={isPrimaryLoading}
