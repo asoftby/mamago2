@@ -12,8 +12,9 @@ export type HomeQuickChip = { label: string; href: string; occasionSlug?: string
 export function HomeSectionQuickChips({ chips, label }: { chips: HomeQuickChip[]; label: string }) {
   const { applied } = useDiscoveryFilters();
   if (chips.length === 0) return null;
+  // Inner padding keeps the festive chip's shadow inside the scroll clip; negative/zero margins preserve the row's outer spacing.
   return (
-    <nav aria-label={label} className="no-scrollbar mb-[23px] flex max-w-full gap-2 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-1 [scrollbar-width:none]">
+    <nav aria-label={label} className="no-scrollbar -mx-4 -mt-1 mb-[3px] flex gap-2 overflow-x-auto overflow-y-hidden px-5 pb-6 pt-2 [scrollbar-width:none]">
       {chips.map(chip => {
         const [path, query] = chip.href.split("?");
         const params = new URLSearchParams(query ?? "");
