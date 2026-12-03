@@ -13,6 +13,7 @@ import {
 } from "./partyUnitAllocation";
 import { requestPartyAddonsAfterAnchor } from "./partyAddonFanout";
 import { assertPartyConfirmationEnabled } from "./partyConfirmationFlag";
+import { partyConfirmStatuses } from "./partyParallelAddons";
 
 export interface ConfirmPartyRequestInput {
   requestId: string;
@@ -85,8 +86,8 @@ export async function confirmPartyRequest(input: ConfirmPartyRequestInput) {
           !quote.includes || !req.responseDueAt || req.responseDueAt <= now) {
         throw new PartyApiError(409, "Подтверждение неактуально, обновите заявку");
       }
-      if (isAnchor && order.status !== PartyOrderStatus.ANCHOR_PENDING ||
-          !isAnchor && order.status !== PartyOrderStatus.ANCHOR_CONFIRMED) {
+      const confirmStatuses = partyConfirmStatuses(isAnchor);
+      if (!confirmStatuses.includes(order.status)) {
         throw new PartyApiError(409, "Сначала должна быть подтверждена основная услуга");
       }
       if (partyStartAt(order.eventDate, order.timeFrom) <= now) {
@@ -167,7 +168,7 @@ export async function confirmPartyRequest(input: ConfirmPartyRequestInput) {
 
       const advanced = await tx.partyOrder.updateMany({
         where: { id: order.id, version: order.version,
-          status: isAnchor ? PartyOrderStatus.ANCHOR_PENDING : PartyOrderStatus.ANCHOR_CONFIRMED },
+          status: { in: confirmStatuses } },
         data: {
           version: { increment: 1 },
           ...(isAnchor ? { status: PartyOrderStatus.ANCHOR_CONFIRMED } : {}),
