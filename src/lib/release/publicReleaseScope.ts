@@ -14,22 +14,26 @@
 
 import { isDeferredPublicFeatureEnabled, hasFullPublicReleaseScope } from "@/lib/config/publicReleaseScope";
 
-export type PublicReleaseFeature = "classes" | "birthday" | "placesCatalog";
-
-const FEATURE_ENV_KEYS = {
-  classes: "ENABLE_PUBLIC_CLASSES",
-  birthday: "ENABLE_PUBLIC_BIRTHDAY",
-  placesCatalog: "ENABLE_PUBLIC_PLACES_CATALOG",
-} as const satisfies Record<PublicReleaseFeature, string>;
+export type PublicReleaseFeature = "classes" | "birthday" | "birthdayBuilder" | "camps" | "placesCatalog";
 
 type Env = Record<string, string | undefined>;
 
+/**
+ * Single public release policy (AUDIT LX-06). Deferred features delegate to
+ * lib/config/publicReleaseScope so pages, APIs, SQL scope and sitemap can
+ * never disagree. Flags:
+ *   ENABLE_PUBLIC_CLASSES            «Занятия» catalogue, class booking, Offer Boost surface
+ *   ENABLE_PUBLIC_CAMPS              camps (independent of classes)
+ *   ENABLE_PUBLIC_BIRTHDAY           «Праздники» catalogue and party offers
+ *   ENABLE_PUBLIC_BIRTHDAY_BUILDER   new party requests (requires ENABLE_PUBLIC_BIRTHDAY)
+ *   ENABLE_PUBLIC_PLACES_CATALOG     standalone place catalogue in sitemap
+ */
 export function isPublicReleaseFeatureEnabled(feature: PublicReleaseFeature, env: Env = process.env): boolean {
   // DEV/test environments keep deferred sections available for UAT; PROD
   // remains fail-closed unless its feature is explicitly enabled.
   if (feature === "placesCatalog") {
     return hasFullPublicReleaseScope({ APP_ENV: env.APP_ENV }) ||
-      env[FEATURE_ENV_KEYS[feature]]?.trim().toLowerCase() === "true";
+      env.ENABLE_PUBLIC_PLACES_CATALOG?.trim().toLowerCase() === "true";
   }
   return isDeferredPublicFeatureEnabled(feature, env);
 }
@@ -55,12 +59,15 @@ const CITY_SECTION_FEATURE: Record<string, PublicReleaseFeature> = {
 /** Page paths (proxy-level) that belong to a disabled public feature. */
 export function disabledFeatureForPagePath(pathname: string, env: Env = process.env): PublicReleaseFeature | null {
   const segments = pathname.split("/").filter(Boolean);
-  if (segments[0] === "me" && segments[1] === "birthdays") {
-    return isPublicReleaseFeatureEnabled("birthday", env) ? null : "birthday";
-  }
+  // /me/birthdays is the parent's view of existing orders: it stays reachable
+  // when the sections are switched off (AUDIT LX-07). The page itself 404s for
+  // users without orders while the builder is off.
   if (segments.length >= 2 && !NON_CITY_SEGMENTS.has(segments[0])) {
     const feature = CITY_SECTION_FEATURE[segments[1]];
     if (feature && !isPublicReleaseFeatureEnabled(feature, env)) return feature;
+    if (feature === "birthday" && segments[2] === "make" && !isPublicReleaseFeatureEnabled("birthdayBuilder", env)) {
+      return "birthdayBuilder";
+    }
   }
   return null;
 }
@@ -73,10 +80,11 @@ export function releaseScopeNotFoundHtml(): string {
 /**
  * Offer detail/sitemap gate by public section: «Занятия» (programs) and
  * «Праздники» (birthday) offers are withheld while their feature is off.
- * Camps, services and single events stay public.
+ * Camps follow ENABLE_PUBLIC_CAMPS; services and single events stay public.
  */
 export function isOfferSectionPublic(section: string, env: Env = process.env): boolean {
   if (section === "programs") return isPublicReleaseFeatureEnabled("classes", env);
   if (section === "birthday") return isPublicReleaseFeatureEnabled("birthday", env);
+  if (section === "camps") return isPublicReleaseFeatureEnabled("camps", env);
   return true;
 }
