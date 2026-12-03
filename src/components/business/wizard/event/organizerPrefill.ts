@@ -8,6 +8,8 @@ export type OrganizerProfileRow = {
   phone: string | null;
   website: string | null;
   instagram: string | null;
+  /** Бизнес, к которому привязан организатор; только такой партнёр может править его контакты. */
+  linkedBusinessId?: string | null;
 };
 
 /** Ответ GET /api/business/events/organizer-from-business. */
@@ -85,6 +87,24 @@ export function pickOrganizerPrefill(
   };
 }
 
+/**
+ * Организатор, выбранный в форме, привязан к бизнесу партнёра — его контакты
+ * можно обновить для всех событий. Сервер проверяет это же условие.
+ */
+export function findOwnBusinessOrganizer(
+  response: OrganizerFromBusinessResponse | null | undefined,
+  organizerId: string | null,
+): OrganizerProfileRow | null {
+  const businessId = response?.business?.id;
+  if (!businessId || !organizerId) return null;
+  const rows = [response?.organizer, response?.lastUsedOrganizer];
+  return (
+    rows.find((row): row is OrganizerProfileRow =>
+      Boolean(row && row.id === organizerId && row.linkedBusinessId === businessId),
+    ) ?? null
+  );
+}
+
 /** Организатор в форме ещё не выбран и не введён. */
 export function isOrganizerEmpty(data: Pick<EventFormData, "organizerId" | "organizerName">): boolean {
   return !data.organizerId && !data.organizerName.trim();
@@ -113,4 +133,10 @@ export function loadOrganizerFromBusiness(): Promise<OrganizerFromBusinessRespon
       });
   }
   return cached;
+}
+
+/** После правки организатора следующий шаг/визард должен получить свежие данные. */
+export function invalidateOrganizerFromBusinessCache(): void {
+  cached = null;
+  cachedAt = 0;
 }
