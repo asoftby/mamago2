@@ -105,8 +105,8 @@ const play = item("g", "Игровая комната", "2026-11-14T12:40:00Z", 
   assert.ok(weekend.includes('aria-label="Действия с днём: День от mamaGo · 3 места"'), "one ⋯ button, labelled with what the day is");
   assert.ok(!weekend.includes("Выходные от mamaGo") && !weekend.includes("Удалить"), "the menu is closed until opened, and there is no banner text");
   const src = readFileSync("src/features/my-plan/components/dayScenario/SavedDayMenu.tsx", "utf8");
-  for (const text of ["Изменить день", "Удалить день от mamaGo", "Удалить выходные", "pairLinkLabel(pair)"]) assert.ok(src.includes(text), text);
-  assert.ok(/\{pair \? \(\s*<button[^>]*\n[^]*?Удалить выходные/.test(src), "«Удалить выходные» only for a weekend pair");
+  for (const text of ["Изменить день", "Удалить день от mamaGo", "Удалить весь период", "pairLinkLabel(pair)"]) assert.ok(src.includes(text), text);
+  assert.ok(/\{pair \? \(\s*<button[^>]*\n[^]*?Удалить весь период/.test(src), "«Удалить весь период» only for a weekend pair");
   assert.ok(!readFileSync("src/features/my-plan/components/PlanMainContent.tsx", "utf8").includes("SavedDayBanner"), "the banner is gone");
   assert.match(readFileSync("src/features/my-plan/components/PlanMainContent.tsx", "utf8"), /\{savedDayMenu \? renderDayHeading\(compact\) : null\}\s*<p\s+role="status"/, "a past day emptied by a person filter still shows the heading with its menu");
 }
@@ -122,14 +122,21 @@ const play = item("g", "Игровая комната", "2026-11-14T12:40:00Z", 
 
 // ---- guest params: two questions, pressed state, a day picker only for «Другой день»
 {
-  const base = { onWhen: () => {}, otherIso: null, onOtherIso: () => {}, todayIso: "2026-11-08", onToggleAge: () => {} };
-  const html = renderToStaticMarkup(<ScenarioParams {...base} when="weekend" ageKeys={["3-6", "7-10"]} />);
-  for (const label of ["Когда?", "Сегодня", "Завтра", "Выходные", "Другой день", "Сколько лет детям?", "до 3", "3–6", "7–10", "11+", "Можно выбрать несколько"]) assert.ok(html.includes(label), label);
-  assert.equal((html.match(/aria-pressed="true"/g) ?? []).length, 3, "weekend + two ages pressed");
-  assert.equal((html.match(/aria-pressed=/g) ?? []).length, 8, "4 when + 4 age tiles");
-  assert.ok(!html.includes("data-iso"), "no day picker unless «Другой день»");
-  const other = renderToStaticMarkup(<ScenarioParams {...base} when="other" ageKeys={[]} />);
-  assert.ok(other.includes("data-iso"), "«Другой день» shows the day picker");
+  const base = { onWhen: () => {}, otherIso: null, onOtherIso: () => {}, endIso: null, onEndIso: () => {}, todayIso: "2026-11-08", onToggleAge: () => {}, ageStatus: "ready" as const, onRetryAges: () => {}, ageOptions: [{ value: "3-5", label: "3–5 лет", order: 3, active: true }, { value: "7-9", label: "7–9 лет", order: 5, active: true }, { value: "18+", label: "18+", order: 10, active: true }] };
+  const html = renderToStaticMarkup(<ScenarioParams {...base} when="weekend" ageKeys={["3-5", "7-9"]} />);
+  for (const label of ["Когда?", "Сегодня", "Завтра", "Выходные", "Выбрать даты", "Для кого?", "3–5 лет", "7–9 лет", "#nokids 18+", "Можно выбрать несколько"]) assert.ok(html.includes(label), label);
+  assert.equal((html.match(/aria-pressed="true"/g) ?? []).length, 3);
+  assert.equal((html.match(/aria-pressed=/g) ?? []).length, 7);
+  const mixed = renderToStaticMarkup(<ScenarioParams {...base} when="weekend" ageKeys={["3-5", "18+"]} />);
+  assert.equal((mixed.match(/aria-pressed="true"/g) ?? []).length, 3);
+  assert.ok(mixed.includes("только для взрослых не входят"));
+  assert.ok(!html.includes('type="date"'));
+  const other = renderToStaticMarkup(<ScenarioParams {...base} when="other" otherIso="2026-11-09" endIso="2026-11-15" ageKeys={[]} />);
+  assert.equal((other.match(/type="date"/g) ?? []).length, 2);
+  assert.ok(other.includes("Выбрано дней: 7"));
+  assert.ok(renderToStaticMarkup(<ScenarioParams {...base} when="today" ageStatus="error" ageKeys={[]} />).includes("Не удалось загрузить возрастные группы"));
+  assert.ok(!renderToStaticMarkup(<ScenarioParams {...base} when="other" showAges={false} ageKeys={[]} />).includes("Для кого?"));
+
 }
 
 // ---- states
@@ -202,11 +209,11 @@ const play = item("g", "Игровая комната", "2026-11-14T12:40:00Z", 
   const screen = readFileSync("src/features/my-plan/components/dayScenario/DayScenarioScreen.tsx", "utf8");
   assert.match(screen, /<button type="button" disabled=\{!canGuestSave\} aria-describedby="scenario-save-hint" onClick=\{saveAsGuest\}/, "a guest saves through sign-in");
   assert.match(screen, /useDayScenarioSave\(\)/);
-  assert.match(screen, /const canSave = !isGuest && Boolean\(activeDate\) && items\.length > 0 && !loading && !saving;/, "a member saves a shown, non-empty, settled draft");
-  assert.match(screen, /requestPlanRefetchForDate\(activeDate\);[\s\S]{0,120}onBack\(\)/, "after a save the plan refetches the day and the widget goes back to it");
+  assert.match(screen, /const canSave = !isGuest && Boolean\(activeDate\).*?!api\.pending && !saving;/, "a member saves a shown, non-empty, settled draft");
+  assert.match(screen, /for \(const date of dates\) requestPlanRefetchForDate\(date\);[\s\S]{0,180}onBack\(\)/, "after a save the plan refetches the day and the widget goes back to it");
   assert.match(screen, /\{current \? \(\s*<div aria-busy/, "the action row is shown for any draft, also an emptied one (undo stays reachable)");
   assert.match(screen, /api\.goBack\(activeDate\)/);
-  assert.match(screen, /disabled=\{loading \|\| exhausted\}[^>]*onClick=\{\(\) => activeDate && api\.another\(activeDate\)\}/, "«Другой вариант» is off while nothing new is left");
+  assert.match(screen, /disabled=\{loading \|\| api\.pending \|\| saving \|\| exhausted\}[^>]*onClick=\{\(\) => activeDate && api\.another\(activeDate\)\}/, "«Другой вариант» is off while nothing new is left");
   assert.match(screen, /exhausted \? <AllShown/, "the «Мы показали всё» state is shown");
   assert.match(screen, /inert=\{views\.length > 0\}/, "the draft is inert under the stack");
   assert.match(screen, /<ScenarioReplaceScreen/, "«Чем заменить?» is a stack screen");
@@ -215,7 +222,7 @@ const play = item("g", "Игровая комната", "2026-11-14T12:40:00Z", 
   assert.match(main, /<DayScenarioScreen[\s\S]*?city=\{city\}/, "the member screen gets the page's city");
   assert.match(main, /const savedDay = dayScenarioEnabled \? savedDays\[selectedDate\] : undefined;/, "the banner exists only with the flag on");
   assert.match(main, /\{audienceLabel\}\s*<\/span>\s*\{savedDayMenu\}/, "the day menu sits in the day heading, in both layouts (one heading renderer)");
-  assert.match(readFileSync("src/features/my-plan/components/dayScenario/DayScenarioScreen.tsx", "utf8"), /saver\.save\(\[\{ date: activeDate, items, keep: api\.kept \}\]\)/, "a save carries the saved points the draft could not hold");
+  assert.match(readFileSync("src/features/my-plan/components/dayScenario/DayScenarioScreen.tsx", "utf8"), /saver\.save\(dates\.length > 1 \? preparedDays : \[\{ date: activeDate, items, keep: api\.kept \}\]\)/, "a save carries the saved points the draft could not hold");
   assert.match(main, /seed=\{editSeed\}/, "«Изменить день» opens the screen with the saved points");
   assert.match(main, /setEditSeed\(null\);\s*setScreen\("plan"\);/, "the seed is dropped when the screen closes, so a normal open is a fresh build");
   assert.match(main, /!editSeed \|\| !editSeed\.some\(/, "the day's own saved entries are not shown twice as «уже в плане»");

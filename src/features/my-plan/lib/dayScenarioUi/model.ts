@@ -4,6 +4,9 @@
  */
 import type { DraftItem, DraftRequest, DraftResponse } from "@/server/services/dayScenarioEngine/draft.service";
 
+import { AGE_KEYS, getAgeShortLabel } from "@/lib/config/ages";
+import { MAX_SCENARIO_DAYS, SCENARIO_DATE_HORIZON } from "@/lib/my-plan/scenarioLimits";
+
 export type { DraftItem, DraftResponse };
 export type ScenarioMode = "walk" | "car";
 export type WhenChoice = "today" | "tomorrow" | "weekend" | "other";
@@ -35,11 +38,14 @@ export function weekendDates(todayIso: string): [string, string] {
 }
 
 /** The dates a "when" answer stands for (one day, or the two weekend days). */
-export function datesForChoice(choice: WhenChoice, todayIso: string, otherIso: string | null): string[] {
+export function datesForChoice(choice: WhenChoice, todayIso: string, otherIso: string | null, endIso: string | null = otherIso): string[] {
   if (choice === "today") return [todayIso];
   if (choice === "tomorrow") return [addDaysIso(todayIso, 1)];
   if (choice === "weekend") return weekendDates(todayIso);
-  return otherIso ? [otherIso] : [];
+  if (!otherIso || !endIso || !validCalendarDate(otherIso) || !validCalendarDate(endIso)) return [];
+  const length = Math.round((Date.parse(endIso) - Date.parse(otherIso)) / 86_400_000) + 1;
+  if (otherIso < todayIso || endIso > addDaysIso(todayIso, SCENARIO_DATE_HORIZON - 1) || length < 1 || length > MAX_SCENARIO_DAYS) return [];
+  return Array.from({ length }, (_, i) => addDaysIso(otherIso, i));
 }
 
 /** Fixed day window from the "просто" mockup: weekdays 16-20, weekends 10-20. */
@@ -68,18 +74,44 @@ export function upcomingDays(todayIso: string, count = 21): string[] {
   return Array.from({ length: count }, (_, i) => addDaysIso(todayIso, i));
 }
 
+function validCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T12:00:00Z");
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
 // ---------- ages ----------
 
-/** The four age answers of the guest form, mapped to the canonical ranges the engine filters by. */
-export const AGE_ANSWERS: { key: string; label: string; ranges: string[] }[] = [
-  { key: "u3", label: "до 3", ranges: ["0-1", "1-3"] },
-  { key: "3-6", label: "3–6", ranges: ["3-5", "5-7"] },
-  { key: "7-10", label: "7–10", ranges: ["7-9", "9-12"] },
-  { key: "11p", label: "11+", ranges: ["12-14", "14-16", "16-18"] },
-];
+/** The DB-backed age signal API supplies the label and ordering. Never remap one chip to several ranges. */
+export type GuestAgeOption = { value: string; label: string; order: number; active: boolean };
 
-export function rangesForAnswers(keys: readonly string[]): string[] {
-  return [...new Set(AGE_ANSWERS.filter((a) => keys.includes(a.key)).flatMap((a) => a.ranges))];
+export function parseGuestAgeOptions(raw: unknown): GuestAgeOption[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  return raw.filter((option): option is GuestAgeOption => {
+    if (!option || typeof option !== "object" || option.active !== true ||
+      typeof option.value !== "string" ||
+      !AGE_KEYS.some(key => key === option.value) || typeof option.label !== "string" ||
+      !option.label.trim() || !Number.isFinite(option.order) || seen.has(option.value)) return false;
+    seen.add(option.value);
+    return true;
+  }).sort((a, b) => a.order - b.order || a.value.localeCompare(b.value));
+}
+
+/** All canonical age chips, including 18+, are independently selectable. */
+export function toggleGuestAge(keys: readonly string[], value: string): string[] {
+  if (keys.includes(value)) return keys.filter(key => key !== value);
+  return [...keys, value];
+}
+
+export function guestAgeLabel(option: GuestAgeOption): string {
+  if (option.value !== "18+") return option.label;
+  const tag = getAgeShortLabel(option.value);
+  return option.label.toLowerCase().includes(tag.toLowerCase()) ? option.label : `${tag} ${option.label}`;
+}
+
+export function rangesForAnswers(keys: readonly string[], options: readonly GuestAgeOption[]): string[] {
+  return options.filter(option => keys.includes(option.value)).map(option => option.value);
 }
 
 // ---------- labels ----------
@@ -252,7 +284,7 @@ export type ScenarioQuery = {
 };
 
 type DraftRequestInput = Pick<DraftRequest, "date" | "action" | "mode" | "ageRanges" | "personaIds" | "variant" | "targetCount" | "dayStart" | "dayEnd"> &
-  Partial<Pick<DraftRequest, "current" | "pinnedActivityIds" | "replaceActivityId" | "city" | "shownActivityIds" | "editScenario" | "anonymousId">>;
+  Partial<Pick<DraftRequest, "current" | "pinnedActivityIds" | "replaceActivityId" | "city" | "shownActivityIds" | "excludeActivityIds" | "editScenario" | "anonymousId">>;
 
 export const DEFAULT_TARGET_COUNT = 3;
 export const MAX_TARGET_COUNT = 4;
@@ -261,7 +293,7 @@ export const MAX_TARGET_COUNT = 4;
 export function buildDraftBody(
   query: ScenarioQuery,
   action: DraftRequest["action"],
-  options: { variant?: number; items?: readonly DraftItem[]; pinAll?: boolean; targetCount?: number; replaceActivityId?: string; shown?: readonly string[]; editScenario?: boolean } = {},
+  options: { variant?: number; items?: readonly DraftItem[]; pinAll?: boolean; targetCount?: number; replaceActivityId?: string; shown?: readonly string[]; exclude?: readonly string[]; editScenario?: boolean } = {},
 ): DraftRequestInput {
   const { dayStart, dayEnd } = windowFor(query.date);
   const items = options.items ?? [];
@@ -280,6 +312,7 @@ export function buildDraftBody(
     pinnedActivityIds: options.pinAll ? items.map((item) => item.activityId) : [],
     ...(options.replaceActivityId ? { replaceActivityId: options.replaceActivityId } : {}),
     ...(options.shown ? { shownActivityIds: [...options.shown].slice(-100) } : {}),
+    ...(options.exclude ? { excludeActivityIds: [...new Set(options.exclude)].slice(0, 100) } : {}),
     ...(options.editScenario || query.editScenario ? { editScenario: true } : {}),
     ...(query.anonymousId ? { anonymousId: query.anonymousId } : {}),
   };
@@ -349,7 +382,7 @@ export function buildSaveBody(days: readonly { date: string; items: readonly Dra
 export function saveFailureOf(status: number, code: string | null | undefined): SaveFailure {
   if (status === 401) return "sign_in";
   if (status === 429) return "rate_limited";
-  if (code === "DUPLICATE_ACTIVITY" || code === "DUPLICATE_PLACE") return "duplicate";
+  if (code === "DUPLICATE_ACTIVITY" || code === "DUPLICATE_PLACE" || code === "DUPLICATE_POINT") return "duplicate";
   if (code === "PAST_DAY") return "past_day";
   if (code === "INVALID_POINT" || code === "INVALID_OCCURRENCE" || code === "INVALID_TIME") return "stale";
   return "failed";
@@ -365,7 +398,7 @@ export const SAVE_FAILURE_TEXT: Record<SaveFailure, string> = {
 };
 
 /** Label of the save button: one day or the two days of a weekend. */
-export const saveLabel = (days: number): string => (days > 1 ? "Сохранить выходные" : "Сохранить в план");
+export const saveLabel = (days: number, weekend = days === 2): string => days > 1 ? (weekend ? "Сохранить выходные" : `Сохранить план на ${days} дн.`) : "Сохранить в план";
 
 // ---------- the saved day in the plan widget
 
@@ -387,9 +420,11 @@ export function pairOf(
 ): PairDay | null {
   const own = saved[date];
   if (!own?.groupId) return null;
-  for (const [delta, direction] of [[1, "next"], [-1, "prev"]] as const) {
-    const other = addDaysIso(date, delta);
-    if (saved[other]?.groupId === own.groupId) return { date: other, count: saved[other]!.count, direction };
+  for (const direction of ["next", "prev"] as const) {
+    for (let distance = 1; distance < MAX_SCENARIO_DAYS; distance++) {
+      const other = addDaysIso(date, direction === "next" ? distance : -distance);
+      if (saved[other]?.groupId === own.groupId) return { date: other, count: saved[other]!.count, direction };
+    }
   }
   return null;
 }
