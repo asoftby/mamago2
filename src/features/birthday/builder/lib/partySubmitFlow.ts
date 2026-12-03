@@ -5,7 +5,7 @@ export type PartyReviewDraft = PartyDraft & {
   childAge: number | null;
   childName: string | null;
   items: Array<{
-    id: string; role: string; offerId: string | null; category: string;
+    id: string; role: string; offerId: string | null; category: string; note?: string | null;
     packageComponentSnapshot?: { title?: string; removalPolicy?: string | null; removalCreditByn?: string | null } | null;
     packageComponentChange?: { requiresQuote: boolean; replacementOfferId?: string | null } | null;
     offerPriceSnapshot?: string | null;
@@ -41,6 +41,8 @@ export type PartySubmissionInput = {
   childAge: number | null;
   contactName: string;
   contactPhone: string;
+  /** «Пожелания для исполнителей»: stored on the anchor item, shown to every performer. */
+  anchorNote?: string | null;
   anchorOfferId: string;
   addonOfferIds: string[];
   addonCategories?: string[];

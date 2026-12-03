@@ -299,7 +299,9 @@ function fixedPriceReply(ctx: Ctx, requestId: string, durationMinutes: number, k
 test("fixed-price auto-confirmation at home requests each add-on exactly once", async () => {
   const ctx = await fixture();
   const setup = await homeSetup(ctx);
-  const { order, addon, request } = await homeOrder(ctx, setup, "10:00", "11:00");
+  const { order, anchor, addon, request } = await homeOrder(ctx, setup, "10:00", "11:00");
+  // Party wishes live on the anchor item and reach add-on performers without parent contacts.
+  await db.partyOrderItem.update({ where: { id: anchor.id }, data: { note: "Тема: пираты. Звоните +375 29 111-22-33" } });
   const key = `auto-${suffix}`;
   const first = await fixedPriceReply(ctx, request.id, 60, key);
   assert.equal(first.alreadyResponded, false);
@@ -309,7 +311,7 @@ test("fixed-price auto-confirmation at home requests each add-on exactly once", 
 
   const addonRequests = () => db.bookingRequest.findMany({
     where: { partyOrderItemId: addon!.id },
-    select: { id: true, partyStage: true, status: true, childrenCount: true, childAge: true },
+    select: { id: true, partyStage: true, status: true, childrenCount: true, childAge: true, customerComment: true },
   });
   const sent = await addonRequests();
   assert.equal(sent.length, 1, "the add-on gets one request after the anchor auto-confirms");
@@ -317,6 +319,7 @@ test("fixed-price auto-confirmation at home requests each add-on exactly once", 
     { stage: sent[0].partyStage, status: sent[0].status, children: sent[0].childrenCount, age: sent[0].childAge },
     { stage: "SENT", status: "NEW", children: 8, age: 6 },
   );
+  assert.equal(sent[0].customerComment, "Тема: пираты. Звоните [контакт скрыт]");
   assert.equal((await db.partyOrderItem.findUniqueOrThrow({ where: { id: addon!.id } })).status, "REQUESTED");
   assert.equal(await db.partyOutbox.count({
     where: { eventType: "PARTY_REQUEST_SENT", aggregateId: sent[0].id },
