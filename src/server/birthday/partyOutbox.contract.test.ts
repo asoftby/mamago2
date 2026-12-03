@@ -62,11 +62,20 @@ assert.ok(!worker.includes("notificationDelivery.count("), "Delivery presence mu
 assert.ok(!worker.includes("contactPhone: true"));
 assert.ok(!worker.includes("customerPhone: true"));
 // Business notifications deep-link into the unified inbox: held until the UI is released.
-assert.deepEqual(heldPartyOutboxEventTypes({}), ["PARTY_REQUEST_SENT", "PARTY_QUOTE_ACCEPTED", "PARTY_QUOTE_EXPIRED_BUSINESS", "PARTY_REQUEST_CANCELLED"]);
-assert.deepEqual(heldPartyOutboxEventTypes({ BUSINESS_BOOKINGS_INBOX_UI: "false" }), ["PARTY_REQUEST_SENT", "PARTY_QUOTE_ACCEPTED", "PARTY_QUOTE_EXPIRED_BUSINESS", "PARTY_REQUEST_CANCELLED"]);
+assert.deepEqual(heldPartyOutboxEventTypes({}), ["PARTY_REQUEST_SENT", "PARTY_QUOTE_ACCEPTED", "PARTY_QUOTE_EXPIRED_BUSINESS", "PARTY_REQUEST_CANCELLED", "PARTY_CANCEL_REQUESTED"]);
+assert.deepEqual(heldPartyOutboxEventTypes({ BUSINESS_BOOKINGS_INBOX_UI: "false" }), ["PARTY_REQUEST_SENT", "PARTY_QUOTE_ACCEPTED", "PARTY_QUOTE_EXPIRED_BUSINESS", "PARTY_REQUEST_CANCELLED", "PARTY_CANCEL_REQUESTED"]);
 assert.deepEqual(heldPartyOutboxEventTypes({ BUSINESS_BOOKINGS_INBOX_UI: "true" }), []);
 assert.ok(worker.includes("notIn: heldPartyOutboxEventTypes(process.env)"), "Inbox-linked events must be gated");
 for (const type of heldPartyOutboxEventTypes({})) {
   assert.ok(partyOutboxCopy({ type, offerTitle: "x", dateLabel: "y" }).actionUrl.startsWith("/business/bookings"));
 }
 console.log("partyOutbox.contract.test.ts: OK");
+
+// A cancellation request after confirmation informs the business; it does not cancel the booking.
+{
+  assert.equal(isPartyOutboxEventType("PARTY_CANCEL_REQUESTED"), true);
+  assert.equal(isBusinessPartyEvent("PARTY_CANCEL_REQUESTED"), true);
+  const copy = partyOutboxCopy({ type: "PARTY_CANCEL_REQUESTED", offerTitle: "Квест", dateLabel: "x" });
+  assert.equal(copy.audience, "BUSINESS");
+  assert.match(copy.body, /Бронь пока действует/);
+}
