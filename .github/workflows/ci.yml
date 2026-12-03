@@ -146,6 +146,9 @@ jobs:
       - name: Party delivery health metrics contract
         run: pnpm exec tsx src/server/ops/metrics/collectors/partyDelivery.test.ts
 
+      - name: Offer Boost requires a public «Занятия» surface (LX-03)
+        run: pnpm exec tsx src/server/services/promotion/boostEligibility.test.ts
+
       - name: Birthday suggested time preview and location compatibility regressions
         run: |
           pnpm exec tsx src/server/birthday/partyPublicSlots.test.ts
