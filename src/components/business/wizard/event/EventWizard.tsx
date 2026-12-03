@@ -80,6 +80,7 @@ import { parseEventEditorStepQuery } from "@/lib/business/eventEditorStepQuery";
 import { navigateToCompatibleHref } from "@/lib/routing/clientNavigation";
 import type { EventStep1Taxonomies } from "./steps/step1Taxonomies";
 import { useAiEnrichment } from "./useAiEnrichment";
+import { isOrganizerEmpty, loadOrganizerFromBusiness, pickOrganizerPrefill } from "./organizerPrefill";
 import { applyAiEnrichmentToDraft } from "@/lib/event/applyAiEnrichment";
 import { createClientSavePerf } from "@/lib/perf/clientSavePerf";
 import { stableJsonStringify } from "@/lib/json/stableJsonStringify";
@@ -444,6 +445,37 @@ function EventWizardInner({
   const confirmingLeaveIntentRef = useRef(false);
   /** sessionStorage для шага — один раз на смену `eventId`, только если в URL нет `step`. */
   const sessionHydratedForEventRef = useRef<string | null>(null);
+
+  // ── Organizer prefill (create, partner only) ─────────────────────────────
+  // Партнёр вводит организатора один раз: в новом событии подставляем
+  // организатора последнего события бизнеса (или организатора/профиль бизнеса).
+  // Платформенные редакторы (без бизнеса) не получают автоподстановку.
+  const organizerPrefillDoneRef = useRef(false);
+  const latestFormDataRef = useRef(formData);
+  useEffect(() => {
+    latestFormDataRef.current = formData;
+  }, [formData]);
+  const partnerBusinessId = business?.id ?? null;
+  useEffect(() => {
+    if (mode !== "create" || !partnerBusinessId || organizerPrefillDoneRef.current) return;
+    organizerPrefillDoneRef.current = true;
+    loadOrganizerFromBusiness()
+      .then((response) => {
+        const prefill = pickOrganizerPrefill(response);
+        const current = latestFormDataRef.current;
+        if (!prefill || !isOrganizerEmpty(current)) return;
+        const wasPristine = JSON.stringify(current) === baselineJsonRef.current;
+        patchFormData(prefill.fields);
+        if (wasPristine) {
+          // Подстановка не делает форму «изменённой»: без лишнего диалога ухода.
+          // baselineFormDataRef не трогаем, чтобы organizerInput ушёл в сохранение.
+          baselineJsonRef.current = JSON.stringify({ ...current, ...prefill.fields });
+        }
+      })
+      .catch((error) => {
+        console.error("[EventWizard] organizer prefill failed:", error);
+      });
+  }, [mode, partnerBusinessId, patchFormData]);
 
   // ── AI enrichment ─────────────────────────────────────────────────────────
   const {
