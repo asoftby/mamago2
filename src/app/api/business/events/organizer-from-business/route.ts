@@ -42,6 +42,7 @@ export async function GET() {
       phone: true,
       website: true,
       instagram: true,
+      linkedBusinessId: true,
     } as const;
 
     // Проверяем есть ли уже организатор для этого бизнеса

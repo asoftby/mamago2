@@ -11,10 +11,13 @@ import { OrganizerCreateForm } from "./organizer/OrganizerCreateForm";
 import { BusinessOrganizerCard } from "./organizer/BusinessOrganizerCard";
 import type { ExistingOrganizer } from "./organizer/types";
 import {
+  findOwnBusinessOrganizer,
   loadOrganizerFromBusiness,
   organizerFieldsFromRow,
   type OrganizerFromBusinessResponse,
+  type OrganizerProfileRow,
 } from "../organizerPrefill";
+import { OwnOrganizerContactsEditor } from "./organizer/OwnOrganizerContactsEditor";
 
 interface Step8OrganizerProps {
   data: EventFormData;
@@ -189,6 +192,23 @@ export function Step8Organizer({
   }, [businessProfile, onChange]);
 
   const businessCardSelected = businessProfileMatchesForm(businessProfile, data);
+
+  const ownOrganizerRow = findOwnBusinessOrganizer(
+    businessProfile,
+    data.organizerMode === "existing" ? data.organizerId : null,
+  );
+
+  const handleOwnOrganizerUpdated = useCallback((row: OrganizerProfileRow) => {
+    setBusinessProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            organizer: prev.organizer?.id === row.id ? row : prev.organizer,
+            lastUsedOrganizer: prev.lastUsedOrganizer?.id === row.id ? row : prev.lastUsedOrganizer,
+          }
+        : prev,
+    );
+  }, []);
 
   const modeCards: Array<{
     id: Step8ModeCardId;
@@ -528,6 +548,15 @@ export function Step8Organizer({
           );
         })}
       </div>
+
+      {ownOrganizerRow ? (
+        <OwnOrganizerContactsEditor
+          row={ownOrganizerRow}
+          isEditable={isEditable}
+          onChange={onChange}
+          onRowUpdated={handleOwnOrganizerUpdated}
+        />
+      ) : null}
     </div>
   );
 }
