@@ -107,17 +107,6 @@ export function PlaceGalleryUploadTemp({
     const removed = initialImages.filter((item) => !nextIds.has(item.id));
     const added = selection.filter((item) => !existingById.has(item.id));
 
-    if (published && removed.some((item) => item.source === "place")) {
-      toast.error("Фотографии опубликованного места изменяются через ревизию");
-      return;
-    }
-    if (published && added.length === 0 &&
-      selection.some((item, i) => initialImages[i]?.id !== item.id) &&
-      initialImages.some((item) => item.source === "place")) {
-      toast.error("Порядок фото опубликованного места изменяется через ревизию");
-      return;
-    }
-
     busyRef.current = true;
     setBusy(true);
     const newlyAttachedIds: string[] = [];
@@ -137,7 +126,7 @@ export function PlaceGalleryUploadTemp({
       // Remove through the appropriate owner-checked endpoint; never delete the library asset.
       for (const item of removed) {
         if (item.source === "place" && placeId) {
-          await removeSavedPlaceImage(placeId, item.id);
+          if (!published) await removeSavedPlaceImage(placeId, item.id);
         } else {
           await removeWizardTempMedia(item.id);
         }
@@ -159,7 +148,7 @@ export function PlaceGalleryUploadTemp({
           wizardSessionId,
           reordered.flatMap((item, index) => item.source === "place" ? [] : [{ id: item.id, sortOrder: index }]),
         );
-        if (placeId && savedImageOrderChanged) {
+        if (!published && placeId && savedImageOrderChanged) {
           await reorderSavedPlaceGallery(
             placeId,
             reordered.flatMap((item, index) => item.source === "place" ? [{ id: item.id, sortOrder: index }] : []),
@@ -188,7 +177,7 @@ export function PlaceGalleryUploadTemp({
       mode="multiple"
       value={mediaValue}
       onChange={(next) => { void handleChange(next); }}
-      disabled={disabled || busy || !wizardSessionId || published}
+      disabled={disabled || busy || !wizardSessionId}
       maxFiles={MAX_IMAGE_FILES}
       allowReorder
       allowUpload

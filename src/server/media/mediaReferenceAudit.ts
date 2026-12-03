@@ -96,7 +96,7 @@ export async function auditAllMediaReferences() {
     references.push({ ...input, mediaId: result.mediaId });
   };
 
-  const [articles, activities, places, offers, routes, users, branding] = await Promise.all([
+  const [articles, activities, places, offers, routes, users, branding, placeRevisions] = await Promise.all([
     prisma.article.findMany({ select: { id: true, title: true, slug: true, coverImageId: true, seoImageId: true, contentJson: true } }),
     prisma.activity.findMany({ select: { id: true, title: true, slug: true, coverImageId: true, coverImageUrl: true, images: { orderBy: { sortOrder: "asc" }, select: { mediaAssetId: true, url: true } } } }),
     prisma.place.findMany({ select: { id: true, title: true, slug: true, logoImageId: true, images: { orderBy: [{ kind: "asc" }, { sortOrder: "asc" }], select: { id: true, kind: true, url: true } } } }),
@@ -104,6 +104,10 @@ export async function auditAllMediaReferences() {
     prisma.route.findMany({ select: { id: true, title: true, slug: true, coverImageUrl: true, seoOgImage: true, stops: { orderBy: { order: "asc" }, select: { photoUrl: true, images: { orderBy: { sortOrder: "asc" }, select: { mediaAssetId: true, url: true } } } } } }),
     prisma.user.findMany({ where: { avatarUrl: { not: null } }, select: { id: true, email: true, avatarUrl: true } }),
     prisma.brandingConfig.findMany({ select: { id: true, logoAssetId: true, faviconAssetId: true } }),
+    prisma.placeRevision.findMany({
+      where: { status: { in: ["DRAFT", "PENDING", "NEEDS_REVISION"] } },
+      select: { id: true, title: true, place: { select: { title: true } }, images: { select: { url: true, sortOrder: true } } },
+    }),
   ]);
 
   for (const article of articles) {
@@ -121,6 +125,12 @@ export async function auditAllMediaReferences() {
   }
   for (const place of places) {
     collectPlaceMediaReferenceInputs(place).forEach((ref) => add({ ref: ref.reference, entityType: "PLACE", entityId: place.id, entityTitle: place.title, entitySlug: place.slug, field: ref.field, order: ref.order }));
+  }
+  for (const revision of placeRevisions) {
+    for (const image of revision.images) add({
+      ref: image.url, entityType: "OTHER", entityId: revision.id,
+      entityTitle: revision.title ?? revision.place.title, entitySlug: null, field: "place-revision", order: image.sortOrder,
+    });
   }
   for (const offer of offers) {
     add({ ref: offer.coverImage, entityType: "OFFER", entityId: offer.id, entityTitle: offer.title, entitySlug: offer.slug, field: "cover", order: 0 });

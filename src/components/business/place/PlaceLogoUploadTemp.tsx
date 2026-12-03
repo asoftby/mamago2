@@ -80,16 +80,15 @@ export function PlaceLogoUploadTemp({
       if (!item) {
         if (value && isExistingPlaceImage) {
           // A published Place must not be changed outside its moderated revision.
-          if (published || !placeId) {
-            toast.error("Для удаления этого логотипа требуется редактирование через ревизию");
-            return;
+          if (!published) {
+            if (!placeId) throw new Error("Место не найдено");
+            const response = await fetch(
+              "/api/business/places/" + encodeURIComponent(placeId) +
+                "/images/" + encodeURIComponent(value.id),
+              { method: "DELETE" },
+            );
+            if (!response.ok) throw new Error("Не удалось удалить логотип");
           }
-          const response = await fetch(
-            "/api/business/places/" + encodeURIComponent(placeId) +
-              "/images/" + encodeURIComponent(value.id),
-            { method: "DELETE" },
-          );
-          if (!response.ok) throw new Error("Не удалось удалить логотип");
         } else if (value) {
           await removeWizardTempMedia(value.id);
         }
@@ -116,7 +115,7 @@ export function PlaceLogoUploadTemp({
       mode="single"
       value={value}
       onChange={(next) => { void handleChange(next); }}
-      disabled={disabled || saving || !wizardSessionId || published}
+      disabled={disabled || saving || !wizardSessionId}
       allowUpload
       allowMediaLibrary
       onUploadFiles={uploadFiles}

@@ -5,7 +5,8 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { AgePolicy } from "@prisma/client";
+import { AgePolicy, Prisma } from "@prisma/client";
+import { applyPlaceMediaSelection, PlaceMediaSelectionError } from "@/server/services/placeMediaSelection";
 import { normalizeAgePolicy } from "@/lib/age/agePolicy";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -273,7 +274,7 @@ export async function PATCH(
     if (body.shortDesc !== undefined) updateData.shortDesc = String(body.shortDesc);
     if (body.description !== undefined) updateData.description = body.description ? String(body.description) : null;
     if (normalizedFaqItems !== undefined) updateData.faqItems = normalizedFaqItems;
-    if (body.logoImageId !== undefined) {
+    if (body.logoImageId !== undefined && existing.status !== "PUBLISHED") {
       const v = body.logoImageId;
       if (v === null) {
         updateData.logoImageId = null;
@@ -402,7 +403,7 @@ export async function PATCH(
     // Bulk-attach any TEMP media uploaded during this wizard session (gallery photos,
     // and logo if it wasn't already resolved above via a direct logoImageId tempMedia id).
     let attachedSessionMedia = false;
-    if (typeof body.wizardSessionId === "string" && body.wizardSessionId.trim()) {
+    if (existing.status !== "PUBLISHED" && typeof body.wizardSessionId === "string" && body.wizardSessionId.trim()) {
       const sessionId = body.wizardSessionId.trim();
       const tempMediaList = await prisma.tempMedia.findMany({
         where: { ownerUserId: user.id, wizardSessionId: sessionId, status: "TEMP" },
@@ -470,16 +471,30 @@ export async function PATCH(
       }
     }
 
-    await prisma.place.update({
-      where: { id },
-      data: updateData,
-      select: { id: true },
-    });
+    if (existing.status === "PUBLISHED" && body.mediaSelection !== undefined) {
+      await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM "Place" WHERE id = ${id} FOR UPDATE`;
+        const current = await tx.place.findUnique({ where: { id }, select: { status: true } });
+        if (current?.status !== "PUBLISHED") throw new PlaceMediaSelectionError("Статус места изменился. Обновите страницу.");
+        if (await tx.placeRevision.count({ where: { placeId: id, status: { in: ["DRAFT", "PENDING", "NEEDS_REVISION"] } } })) {
+          throw new PlaceMediaSelectionError("Сначала завершите активную ревизию места");
+        }
+        updateData.logoImageId = await applyPlaceMediaSelection(tx, { placeId: id }, body.mediaSelection, user.id,
+          typeof body.wizardSessionId === "string" ? body.wizardSessionId : undefined);
+        await tx.place.update({ where: { id }, data: updateData, select: { id: true } });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      attachedSessionMedia = true;
+    } else {
+      if (existing.status === "PUBLISHED" && body.logoImageId !== undefined) {
+        throw new PlaceMediaSelectionError("Обновите страницу перед изменением логотипа");
+      }
+      await prisma.place.update({ where: { id }, data: updateData, select: { id: true } });
+    }
 
     // Replacing or removing a logo must not leave old LOGO PlaceImages behind.
     // The FK is updated first, then only outdated associations are removed;
     // the reusable MediaAsset binary stays in the owner's library.
-    if (Object.prototype.hasOwnProperty.call(updateData, "logoImageId")) {
+    if (existing.status !== "PUBLISHED" && Object.prototype.hasOwnProperty.call(updateData, "logoImageId")) {
       const keepId = updateData.logoImageId;
       await prisma.placeImage.deleteMany({
         where: {
@@ -570,6 +585,7 @@ export async function PATCH(
 
     return NextResponse.json({ place });
   } catch (error) {
+    if (error instanceof PlaceMediaSelectionError) return NextResponse.json({ error: error.message }, { status: 409 });
     console.error("[place-patch] ❌ Error:", error);
     console.error("[place-patch] Stack:", error instanceof Error ? error.stack : "No stack");
     return NextResponse.json(

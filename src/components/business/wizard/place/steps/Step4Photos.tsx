@@ -12,7 +12,7 @@ import { PlacePhotosInstagramField } from "./placePhotosInstagramField";
 interface Step4PhotosProps {
   data: PlaceFormData;
   wizardSessionId?: string;
-  onChange: (updates: Partial<PlaceFormData>) => void;
+  onChange: (updates: Partial<PlaceFormData> | ((prev: PlaceFormData) => Partial<PlaceFormData>)) => void;
   isEditable?: boolean;
 }
 
@@ -24,7 +24,7 @@ export function Step4Photos({
 }: Step4PhotosProps) {
   const logoImage = data.images.find((img) => img.kind === "LOGO");
   const hasLogo = !!(logoImage?.url || data.logoUrl);
-  const isMediaEditable = isEditable && data.status !== "PUBLISHED";
+  const isMediaEditable = isEditable;
 
   // Convert PlaceImage[] to GalleryItem[]
   const initialGalleryItems: GalleryItem[] = useMemo(() =>
@@ -46,7 +46,6 @@ export function Step4Photos({
 
   const handleLogoUploadComplete = useCallback((mediaId: string, url: string) => {
     console.log("[Step4Photos] Logo upload complete:", { mediaId, url });
-    const withoutLogo = data.images.filter((img) => img.kind !== "LOGO");
     const newLogo: PlaceImage = {
       id: mediaId,
       url,
@@ -56,22 +55,22 @@ export function Step4Photos({
       kind: "LOGO",
       sortOrder: 0,
     };
-    onChange({
+    onChange(prev => ({
       logoImageId: mediaId,
       logoUrl: url,
       tempLogoMediaId: mediaId,
-      images: [...withoutLogo, newLogo],
-    });
-  }, [onChange, data.images]);
+      images: [...prev.images.filter(img => img.kind !== "LOGO"), newLogo],
+    }));
+  }, [onChange]);
 
   const handleLogoRemove = useCallback(() => {
-    onChange({
+    onChange(prev => ({
       logoImageId: null,
       logoUrl: null,
       tempLogoMediaId: null,
-      images: data.images.filter((img) => img.kind !== "LOGO"),
-    });
-  }, [onChange, data.images]);
+      images: prev.images.filter((img) => img.kind !== "LOGO"),
+    }));
+  }, [onChange]);
 
   const handleReelsUrlChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -97,23 +96,22 @@ export function Step4Photos({
       sortOrder: index,
     }));
     
-    onChange({
+    onChange(prev => ({
       images: [
-        ...data.images.filter(img => img.kind !== "GALLERY"),
+        ...prev.images.filter(img => img.kind !== "GALLERY"),
         ...newImages,
       ],
       tempGalleryMediaIds: galleryItems
         .filter((item) => item.source !== "place")
         .map((item) => item.id),
-    });
-  }, [onChange, data.images]);
+    }));
+  }, [onChange]);
 
   return (
     <div className="space-y-8">
-      {data.status === "PUBLISHED" ? (
+      {data.status === "PUBLISHED" && isMediaEditable ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-          Изображения опубликованного места сохраняются через ревизию.
-          Редактирование изображений временно недоступно до завершения безопасного переноса в ревизию.
+          Изменения фотографий вступят в силу после сохранения и, если требуется, модерации.
         </p>
       ) : null}
       {/* Logo */}

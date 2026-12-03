@@ -362,6 +362,7 @@ export function PlaceWizard({
       }
       const timer = setTimeout(() => {
         const changes = extractChanges(formData, originalData);
+        if (changes.mediaSelection) return;
         if (Object.keys(changes).length > 0) {
           handleAutoSave(changes);
         }
@@ -515,10 +516,17 @@ export function PlaceWizard({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               revisionId: revision.id,
-              data: { ...changes, wizardSessionId },
+              data: { ...changes, wizardSessionId: changes.mediaSelection ? wizardSessionId : undefined },
             }),
           });
           if (!saveResponse.ok) throw new Error("Не удалось сохранить черновик ревизии");
+          const saved = await saveResponse.json() as { revision?: SavedPlaceMedia | null };
+          if (!saved.revision || !Array.isArray(saved.revision.images)) {
+            throw new Error("Изображения ревизии не синхронизированы. Обновите страницу.");
+          }
+          const reconciled = reconcileSavedPlaceMedia(formData, saved.revision);
+          setFormData(reconciled);
+          setOriginalData(reconcileSavedPlaceMedia({ ...formData, openingHoursData: originalData.openingHoursData }, saved.revision));
           if (openingHoursChanged) {
             const hoursResponse = await fetch(`/api/business/places/${place.id}/revision/opening-hours`, {
               method: "PUT",
@@ -527,9 +535,7 @@ export function PlaceWizard({
             });
             if (!hoursResponse.ok) throw new Error("Не удалось сохранить режим работы в ревизии");
           }
-          // Future revision PATCHes are deltas from the successfully saved draft,
-          // not from the original published Place (A → B → A must persist A).
-          setOriginalData(formData);
+          setOriginalData(reconciled);
         } else {
           const payload = { ...changes, wizardSessionId };
           const perf = createClientSavePerf("save-place:client", {
@@ -619,7 +625,7 @@ export function PlaceWizard({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               revisionId: revision.id,
-              data: { ...changes, wizardSessionId },
+              data: { ...changes, wizardSessionId: changes.mediaSelection ? wizardSessionId : undefined },
             }),
           });
 
@@ -627,6 +633,11 @@ export function PlaceWizard({
             const errorData = parseJsonErrorPayload(await saveResponse.text());
             throw new Error(errorData.message || errorData.error || "Failed to save revision");
           }
+          const saved = await saveResponse.json() as { revision?: SavedPlaceMedia | null };
+          if (!saved.revision || !Array.isArray(saved.revision.images)) throw new Error("Обновите страницу: изображения ревизии не синхронизированы");
+          const reconciled = reconcileSavedPlaceMedia(formData, saved.revision);
+          setFormData(reconciled);
+          setOriginalData(reconcileSavedPlaceMedia(originalData, saved.revision));
         }
 
         // 3. Сохранить изменения режима работы в ревизию
@@ -655,7 +666,7 @@ export function PlaceWizard({
           throw new Error(errorData.message || errorData.error || "Failed to submit revision");
         }
 
-        setOriginalData(formData);
+        setOriginalData(prev => ({ ...formData, images: prev.images, logoImageId: prev.logoImageId, logoUrl: prev.logoUrl, tempLogoMediaId: null, tempGalleryMediaIds: [] }));
         showSuccessModal({
           kind: "place",
           outcome: "submitted",
@@ -666,6 +677,7 @@ export function PlaceWizard({
         });
       } else {
         // Для черновиков или ADMIN - прямое сохранение (+ attach фото/лого из wizardSessionId)
+        let persistedForm = formData;
         if (Object.keys(changes).length > 0 || wizardSessionId) {
           const response = await fetch(`/api/business/places/${place.id}`, {
             method: "PATCH",
@@ -677,6 +689,11 @@ export function PlaceWizard({
             const errorData = parseJsonErrorPayload(await response.text());
             throw new Error(errorData.message || errorData.error || "Failed to save");
           }
+          const saved = await response.json() as { place?: SavedPlaceMedia | null };
+          if (!saved.place || !Array.isArray(saved.place.images)) throw new Error("Обновите страницу: изображения не синхронизированы");
+          persistedForm = reconcileSavedPlaceMedia(formData, saved.place);
+          setFormData(persistedForm);
+          setOriginalData(reconcileSavedPlaceMedia(originalData, saved.place));
         }
 
         // Save opening hours if changed
@@ -692,7 +709,7 @@ export function PlaceWizard({
           }
         }
 
-        setOriginalData(formData);
+        setOriginalData(persistedForm);
         showSuccessModal({
           kind: "place",
           outcome: formData.status === "PUBLISHED" ? "changes_published" : "draft_saved",
@@ -858,6 +875,7 @@ export function PlaceWizard({
         } else if (submitAction === "SAVE_PUBLISHED_DIRECT") {
           // Admin: save directly without revision (+ attach фото/лого из wizardSessionId)
           const changes = extractChanges(formData, originalData);
+          let persistedForm = formData;
 
           if (Object.keys(changes).length > 0 || wizardSessionId) {
             const response = await fetch(`/api/business/places/${place.id}`, {
@@ -869,6 +887,11 @@ export function PlaceWizard({
               const error = await response.json();
               throw new Error(error.message || error.error || "Failed to save");
             }
+            const saved = await response.json() as { place?: SavedPlaceMedia | null };
+            if (!saved.place || !Array.isArray(saved.place.images)) throw new Error("Обновите страницу: изображения не синхронизированы");
+            persistedForm = reconcileSavedPlaceMedia(formData, saved.place);
+            setFormData(persistedForm);
+            setOriginalData(reconcileSavedPlaceMedia(originalData, saved.place));
           }
 
           if (formData.openingHoursData !== null) {
@@ -883,7 +906,7 @@ export function PlaceWizard({
             }
           }
 
-          setOriginalData(formData);
+          setOriginalData(persistedForm);
           showSuccessModal({
             kind: "place",
             outcome: "changes_published",
@@ -913,13 +936,18 @@ export function PlaceWizard({
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 revisionId: revision.id,
-                data: { ...changes, wizardSessionId },
+                data: { ...changes, wizardSessionId: changes.mediaSelection ? wizardSessionId : undefined },
               }),
             });
             if (!saveResponse.ok) {
               const errorData = await saveResponse.json().catch(() => ({}));
               throw new Error(errorData.message || errorData.error || "Failed to save revision");
             }
+            const saved = await saveResponse.json() as { revision?: SavedPlaceMedia | null };
+            if (!saved.revision || !Array.isArray(saved.revision.images)) throw new Error("Обновите страницу: изображения ревизии не синхронизированы");
+            const reconciled = reconcileSavedPlaceMedia(formData, saved.revision);
+            setFormData(reconciled);
+            setOriginalData(reconcileSavedPlaceMedia(originalData, saved.revision));
           }
 
           // 3. Сохранить режим работы в ревизию
@@ -949,7 +977,7 @@ export function PlaceWizard({
             throw new Error(errorData.message || errorData.error || "Failed to submit revision");
           }
 
-          setOriginalData(formData);
+          setOriginalData(prev => ({ ...formData, images: prev.images, logoImageId: prev.logoImageId, logoUrl: prev.logoUrl, tempLogoMediaId: null, tempGalleryMediaIds: [] }));
           showSuccessModal({
             kind: "place",
             outcome: "submitted",
@@ -1077,7 +1105,12 @@ export function PlaceWizard({
       case "contacts":
         return <Step3Contacts {...commonProps} />;
       case "photos":
-        return <Step4Photos {...commonProps} wizardSessionId={wizardSessionId} />;
+        return <>
+          {place?.status === "PUBLISHED" && activeRevision && (userRole === "ADMIN" || activeRevision.status === "PENDING") && (
+            <p className="text-sm text-muted-foreground">Сначала завершите активную ревизию места, чтобы изменить фотографии.</p>
+          )}
+          <Step4Photos {...commonProps} isEditable={isEditable && !(place?.status === "PUBLISHED" && activeRevision && (userRole === "ADMIN" || activeRevision.status === "PENDING"))} wizardSessionId={wizardSessionId} />
+        </>;
       case "openingHours":
         return <Step5OpeningHours {...commonProps} />;
       case "cta":
