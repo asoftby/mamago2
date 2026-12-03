@@ -189,6 +189,7 @@ export async function DELETE(
       });
 
       for (const revision of revisions) {
+        await tx.mediaUsage.deleteMany({ where: { entityType: "OTHER", entityId: revision.id, field: "place-revision" } });
         await tx.placeRevisionImage.deleteMany({
           where: { revisionId: revision.id },
         });
