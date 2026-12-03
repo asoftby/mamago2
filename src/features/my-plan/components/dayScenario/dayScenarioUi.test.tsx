@@ -8,7 +8,7 @@ import { ReplaceOptionsList, ScenarioReplaceScreen } from "./ScenarioReplaceScre
 import { ScenarioItemPreview } from "./ScenarioItemPreview";
 import { SavedDayMenu } from "./SavedDayMenu";
 import { AllShown, DraftError, DraftSkeleton, EmptyResult, FewNearbyBanner } from "./ScenarioStates";
-import { useDayScenarioEnabled } from "../../hooks/useDayScenarioEnabled";
+import { useDayScenarioEnabled, useDayScenarioFlag } from "../../hooks/useDayScenarioEnabled";
 import type { DraftItem } from "../../lib/dayScenarioUi/model";
 import { landingFromOpenEvent } from "@/lib/my-plan/myPlanOpenIntent";
 import { planOverlayReducer, type PlanOverlayAction, type PlanOverlayState } from "@/lib/my-plan/usePlanOverlay";
@@ -154,6 +154,11 @@ const play = item("g", "Игровая комната", "2026-11-14T12:40:00Z", 
     return <span>{useDayScenarioEnabled() ? "on" : "off"}</span>;
   }
   assert.equal(renderToStaticMarkup(<Probe />), "<span>off</span>", "off until the config answers");
+  function FlagProbe() {
+    const flag = useDayScenarioFlag();
+    return <span>{flag === null ? "unknown" : String(flag)}</span>;
+  }
+  assert.equal(renderToStaticMarkup(<FlagProbe />), "<span>unknown</span>", "the raw flag is «unknown», not «off», until the config answers");
 }
 
 // ---- open My Plan on the day scenario: the overlay state carries the landing screen
@@ -189,7 +194,9 @@ const play = item("g", "Игровая комната", "2026-11-14T12:40:00Z", 
     assert.equal(existsSync(gone), false, `${gone} is removed: one implementation of day picking is left`);
   }
   assert.match(panel, /redirectTo: appendMyPlanOpenToHref\(pathname \|\| "\/"\)/, "the fallback sign-in returns to the page the guest was on");
-  assert.match(panel, /Подбор дня сейчас недоступен/, "with the flag off a guest gets a plain way on, not an old picker");
+  assert.doesNotMatch(panel, /Подбор дня сейчас недоступен/, "with the flag off a guest is not shown a dead end");
+  assert.match(panel, /Не сейчас/, "with the flag off a guest can sign in or close the panel");
+  assert.match(panel, /authMeLoading \|\| \(!isAuthenticated && dayScenarioFlag === null\)/, "a guest sees the loader, not the flag-off screen, until the flag is known");
   const shell = readFileSync("src/components/city/CityDiscoveryShell.tsx", "utf8");
   assert.doesNotMatch(shell, /KudaDayScenarioEntry/, "«Куда пойти» does not duplicate the day scenario entry");
   const screen = readFileSync("src/features/my-plan/components/dayScenario/DayScenarioScreen.tsx", "utf8");
