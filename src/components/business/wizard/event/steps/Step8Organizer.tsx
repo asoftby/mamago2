@@ -10,6 +10,11 @@ import { OrganizerSearchSelect } from "./organizer/OrganizerSearchSelect";
 import { OrganizerCreateForm } from "./organizer/OrganizerCreateForm";
 import { BusinessOrganizerCard } from "./organizer/BusinessOrganizerCard";
 import type { ExistingOrganizer } from "./organizer/types";
+import {
+  loadOrganizerFromBusiness,
+  organizerFieldsFromRow,
+  type OrganizerFromBusinessResponse,
+} from "../organizerPrefill";
 
 interface Step8OrganizerProps {
   data: EventFormData;
@@ -31,25 +36,6 @@ type UnpLookupState = {
 };
 
 type OrganizerMode = EventFormData["organizerMode"];
-
-type OrganizerFromBusinessResponse = {
-  hasBusinessProfile: boolean;
-  organizer: {
-    id: string;
-    name: string;
-    unp: string | null;
-    phone: string | null;
-    website: string | null;
-    instagram: string | null;
-  } | null;
-  business?: {
-    id: string;
-    name: string;
-    legalName: string | null;
-    unp: string | null;
-    phone: string | null;
-  };
-};
 
 type Step8ModeCardId = OrganizerMode | "business";
 
@@ -94,13 +80,7 @@ export function Step8Organizer({
     async function loadBusinessOrganizer() {
       setIsLoadingBusinessProfile(true);
       try {
-        const response = await fetch("/api/business/events/organizer-from-business", {
-          credentials: "include",
-        });
-        if (!response.ok) {
-          throw new Error(`Failed to load business organizer: ${response.status}`);
-        }
-        const json = (await response.json()) as OrganizerFromBusinessResponse;
+        const json = await loadOrganizerFromBusiness();
         if (isActive) {
           setBusinessProfile(json);
         }
@@ -185,16 +165,7 @@ export function Step8Organizer({
     }
 
     if (businessProfile.organizer) {
-      const o = businessProfile.organizer;
-      onChange({
-        organizerMode: "existing",
-        organizerId: o.id,
-        organizerName: o.name,
-        organizerUnp: o.unp ?? "",
-        organizerPhone: normalizePhoneToE164(o.phone ?? ""),
-        organizerWebsite: o.website ?? "",
-        organizerInstagram: o.instagram ?? "",
-      });
+      onChange(organizerFieldsFromRow(businessProfile.organizer));
       toast.success("Подставлен организатор, привязанный к вашему бизнесу");
       return;
     }
@@ -358,6 +329,14 @@ export function Step8Organizer({
           или укажите организатора вручную.
         </p>
       </div>
+
+      {businessProfile?.lastUsedOrganizer &&
+      data.organizerMode === "existing" &&
+      data.organizerId === businessProfile.lastUsedOrganizer.id ? (
+        <p className="rounded-lg bg-stone-50 px-3 py-2 text-[12px] text-stone-600">
+          Подставлен организатор из вашего последнего события. Его можно сменить ниже.
+        </p>
+      ) : null}
 
       <div className="space-y-3">
         {isLoadingBusinessProfile ? (
