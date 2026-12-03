@@ -21,6 +21,14 @@ import { getEventBookingCapacityIssues } from "./eventBookingCapacityValidation"
 import { Step7Contacts } from "./steps/Step7Contacts";
 import { Step8Organizer } from "./steps/Step8Organizer";
 import { FaqStep } from "../shared/FaqStep";
+import { resolveEventContacts } from "./contactsSource";
+import type { EventContactSource } from "./types";
+
+const CONTACT_SOURCE_LABELS: Record<EventContactSource, string> = {
+  organizer: "Как у организатора",
+  place: "Как у площадки",
+  custom: "Свои контакты",
+};
 
 /**
  * Event Wizard Steps Configuration
@@ -427,46 +435,9 @@ export const EVENT_WIZARD_STEPS: WizardStepConfig<EventFormData>[] = [
     },
   },
   
-  // Step 7: Contacts (optional)
+  // Step 7: Organizer (optional) — перед контактами
   {
     id: 7,
-    key: "contacts",
-    shortLabel: "Контакты",
-    title: "Контакты",
-    description: "Телефон, сайт и социальные сети",
-    component: Step7Contacts,
-    isOptional: true,
-
-    isComplete: () => true, // Optional step
-    hasContent: (data) =>
-      Boolean(data.phone?.trim()) ||
-      Boolean(data.website?.trim()) ||
-      data.socialLinks.some((l) => l.url.trim().length > 0),
-
-    getSummary: (data) => [
-      {
-        label: "Телефон",
-        value: data.phone || "Не указан",
-      },
-      {
-        label: "Сайт",
-        value: data.website || "Не указан",
-      },
-      {
-        label: "Соцсети",
-        value: (() => {
-          const n = data.socialLinks.filter((l) => l.url.trim().length > 0).length;
-          return n === 0 ? "Не указано" : `${n} шт.`;
-        })(),
-      },
-    ],
-    
-    getMissingFields: () => [], // Optional step
-  },
-  
-  // Step 8: Organizer (optional)
-  {
-    id: 8,
     key: "organizer",
     shortLabel: "Организатор",
     title: "Организатор",
@@ -518,6 +489,54 @@ export const EVENT_WIZARD_STEPS: WizardStepConfig<EventFormData>[] = [
     ],
 
     getMissingFields: () => [],
+  },
+
+  // Step 8: Contacts (optional) — после организатора, по умолчанию берёт его контакты
+  {
+    id: 8,
+    key: "contacts",
+    shortLabel: "Контакты",
+    title: "Контакты",
+    description: "Телефон, сайт и социальные сети",
+    component: Step7Contacts,
+    isOptional: true,
+
+    isComplete: () => true, // Optional step
+    hasContent: (data) => {
+      const c = resolveEventContacts(data);
+      return (
+        Boolean(c.phone?.trim()) ||
+        Boolean(c.website?.trim()) ||
+        c.socialLinks.some((l) => l.url.trim().length > 0)
+      );
+    },
+
+    getSummary: (data) => {
+      const c = resolveEventContacts(data);
+      return [
+        {
+          label: "Источник",
+          value: CONTACT_SOURCE_LABELS[c.source],
+        },
+        {
+          label: "Телефон",
+          value: c.phone || "Не указан",
+        },
+        {
+          label: "Сайт",
+          value: c.website || "Не указан",
+        },
+        {
+          label: "Соцсети",
+          value: (() => {
+            const n = c.socialLinks.filter((l) => l.url.trim().length > 0).length;
+            return n === 0 ? "Не указано" : `${n} шт.`;
+          })(),
+        },
+      ];
+    },
+
+    getMissingFields: () => [], // Optional step
   },
 
   {
