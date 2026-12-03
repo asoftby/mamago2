@@ -28,6 +28,7 @@ import { expandScheduleItemDates } from "@/lib/event/expandScheduleItemDates";
 import { normalizeRichTextCurrency, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { parsePriceData } from "@/lib/priceItems";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
+import { resolveEventContacts } from "./contactsSource";
 
 /** Extracts the first numeric value from a price string (e.g. "от 48.00 руб." → 48). */
 function parseNumericPrice(s: string): number | undefined {
@@ -583,6 +584,13 @@ export function mapEventToFormData(event: ActivityWithRelations): EventFormData 
       : event.venue?.placeId || event.placeId
         ? "inherit"
         : "override";
+  // Сохранённые события не переключаются на новый источник автоматически.
+  formData.contactSource =
+    contacts?.source === "organizer" || contacts?.source === "place" || contacts?.source === "custom"
+      ? contacts.source
+      : formData.contactMode === "inherit"
+        ? "place"
+        : "custom";
   formData.phone = normalizePhoneToE164(
     event.phone ?? (typeof contacts?.phone === "string" ? contacts.phone : ""),
   );
@@ -714,6 +722,7 @@ export function buildEventPayload(data: EventFormData): EventPayload {
   const normalizedDates = expandScheduleItemDates(normalizedScheduleItems);
 
   const categoryIds = data.categoryId ? [data.categoryId] : [];
+  const contacts = resolveEventContacts(data);
 
   const subcategoryIdsByCategoryId: Record<string, string[]> = {};
   if (data.categoryId) {
@@ -847,13 +856,11 @@ export function buildEventPayload(data: EventFormData): EventPayload {
       timeSlots: data.timeSlots,
 
       contacts: {
-        mode:
-          data.venueKind === "PLACE" && data.placeId && data.contactMode !== "override"
-            ? "inherit"
-            : "override",
-        phone: normalizePhoneToE164(data.phone),
-        website: data.website,
-        socialLinks: data.socialLinks.filter((l) => l.url.trim().length > 0),
+        mode: contacts.mode,
+        source: contacts.source,
+        phone: normalizePhoneToE164(contacts.phone),
+        website: contacts.website,
+        socialLinks: contacts.socialLinks.filter((l) => l.url.trim().length > 0),
       },
 
       organizer: {
@@ -888,12 +895,12 @@ export function buildEventPayload(data: EventFormData): EventPayload {
     priceItems: data.priceItems,
     faqItems: normalizeFaqItems(data.faqItems),
     currency: "BYN",
-    phone: normalizePhoneToE164(data.phone) || null,
-    phoneLabel: data.phoneLabel,
-    phone2: data.phone2,
-    phone2Label: data.phone2Label,
-    phone3: data.phone3,
-    phone3Label: data.phone3Label,
+    phone: normalizePhoneToE164(contacts.phone) || null,
+    phoneLabel: contacts.phoneLabel,
+    phone2: contacts.phone2,
+    phone2Label: contacts.phone2Label,
+    phone3: contacts.phone3,
+    phone3Label: contacts.phone3Label,
 
     coverImageId: data.coverImage,
     galleryMediaIds: Array.isArray(data.gallery) ? data.gallery.filter(Boolean) : [],
