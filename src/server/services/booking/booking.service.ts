@@ -17,6 +17,16 @@ import { getEventSeatPolicy, calculateEventSeatAvailability, getEventSeatError }
 import { eventBookingSlotKey, getEventBookingSchedule } from "@/lib/event/eventBookingSchedule";
 import { formatHHMM } from "@/lib/formatters/date";
 import { reserveSlot, SlotReservationError } from "@/server/offers/reserveSlot";
+import {
+  isNewRequestPausedForProductType,
+  isNewRequestSectionPaused,
+  NEW_REQUESTS_PAUSED_MESSAGE,
+} from "@/lib/release/newRequestPause";
+import {
+  assertGuestSeatLimit,
+  classHoldMinutes,
+  consumeGuestClassHoldQuota,
+} from "./guestClassHoldPolicy";
 import { isResourceWindowAvailable } from "@/server/offers/slotAvailability";
 import {
   expireBookingUnitHolds, isAllocationOverlapError, lockBookingUnits,
@@ -390,8 +400,13 @@ export async function createPublicClassSlotBooking(input: {
   userId?: string | null;
   planItemId?: string | null;
   childId?: string | null;
+  /** Trusted client IP (getTrustedClientIp) for guest hold quotas; never stored. */
+  trustedIp?: string | null;
 }): Promise<{ bookingId: string; holdUntil: Date; status: BookingStatus }> {
+  if (isNewRequestSectionPaused("classes")) throw new NewRequestsPausedError();
   const { customerName, customerPhone } = validateBookingCustomer(input);
+  const isGuest = !input.userId;
+  assertGuestSeatLimit(isGuest, input.seats);
   const offer = await prisma.offer.findFirst({
     where: {
       id: input.offerId,
@@ -443,6 +458,19 @@ export async function createPublicClassSlotBooking(input: {
     throw new BookingValidationError("planItemId", "Запись плана недоступна");
   }
 
+  if (isGuest) {
+    // A network retry of the same submission is a replay, not a new hold.
+    const replay = input.idempotencyKey
+      ? await prisma.bookingRequest.findFirst({
+          where: { slotIdempotencyKey: input.idempotencyKey, offerId: offer.id },
+          select: { id: true },
+        })
+      : null;
+    if (!replay) {
+      await consumeGuestClassHoldQuota({ phone: customerPhone, trustedIp: input.trustedIp ?? null });
+    }
+  }
+
   const result = await reserveSlot({
     offerId: offer.id,
     classGroupId: input.classGroupId,
@@ -459,7 +487,7 @@ export async function createPublicClassSlotBooking(input: {
     customerComment: input.customerComment,
     userId: input.userId,
     planItemId: planLink.planItemId,
-    holdMinutes: 120,
+    holdMinutes: classHoldMinutes(isGuest),
     childName: child?.name?.trim() || null,
     childAge,
   });
@@ -1009,6 +1037,7 @@ async function createPublicationBooking(
       select: {
         id: true,
         title: true,
+        productType: true,
         bookingEnabled: true,
         bookingMode: true,
         placeId: true,
@@ -1028,6 +1057,10 @@ async function createPublicationBooking(
 
     if (!offer) {
       throw new BookingNotFoundError("Предложение недоступно для записи");
+    }
+    // Manual entries by the business are not new public requests.
+    if (!manual && isNewRequestPausedForProductType(offer.productType)) {
+      throw new NewRequestsPausedError();
     }
     if (!offer.bookingEnabled) {
       throw new BookingValidationError("publicationId", "Запись недоступна для этого предложения");
@@ -1208,6 +1241,8 @@ async function createPublicationBooking(
 export async function createCampShiftBooking(
   input: CreateCampShiftBookingInput,
 ): Promise<CreateBookingResult> {
+  // Camps follow the «Занятия» switch (owner decision: enabled together).
+  if (isNewRequestSectionPaused("classes")) throw new NewRequestsPausedError();
   const { customerName, customerPhone } = validateBookingCustomer(input);
 
   if (!input.campShift.id) {
@@ -1335,6 +1370,14 @@ export class BookingValidationError extends Error {
   ) {
     super(message);
     this.name = "BookingValidationError";
+  }
+}
+
+/** New public requests in this section are paused by the server switch. */
+export class NewRequestsPausedError extends BookingValidationError {
+  constructor() {
+    super("publicationId", NEW_REQUESTS_PAUSED_MESSAGE);
+    this.name = "NewRequestsPausedError";
   }
 }
 

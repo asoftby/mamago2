@@ -116,8 +116,22 @@ jobs:
       - name: Business support notification routing contract
         run: pnpm exec tsx src/server/support/supportNoticeContract.test.ts
 
+      - name: Booking feedback access
+        run: pnpm exec tsx src/server/services/booking/bookingFeedbackAccess.test.ts
+
       - name: Business support authorization regressions
         run: pnpm exec tsx src/server/support/supportAccess.test.ts
+
+      - name: New request pause switch
+        run: |
+          pnpm exec tsx src/lib/release/newRequestPause.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/services/booking/newRequestPause.service.test.ts
+
+      - name: Guest class hold policy (LX-04)
+        run: pnpm exec tsx src/server/services/booking/guestClassHoldPolicy.test.ts
+
+      - name: Camp shift public request limits
+        run: pnpm exec tsx src/server/services/booking/campShiftRequestLimits.test.ts
 
       - name: Business authorization architecture regressions
         run: |
@@ -413,6 +427,8 @@ jobs:
           pnpm test:jsonld-safety
           pnpm test:instagram-reels-ssrf
           pnpm test:import-html-ssrf
+          pnpm exec tsx src/lib/security/clientIp.test.ts
+          pnpm exec tsx src/lib/security/publicReadRateLimit.test.ts
 
       - name: Telegram plan notification regressions
         run: |
@@ -555,6 +571,7 @@ jobs:
           pnpm exec prisma migrate deploy
           pnpm exec tsx src/lib/phone-verification/phoneOtpSendOutcome.test.ts
           pnpm test:business-phone-sms-budget-integration
+          pnpm exec tsx src/lib/phone-verification/businessContactVerifyConcurrency.postgres.integration.test.ts
 
       - name: Business Mini App signed authentication and live membership PostgreSQL
         env:
