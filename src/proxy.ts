@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { disabledFeatureForPagePath } from "@/lib/release/publicReleaseScope";
+import { resolveLegacyProgramsListingRedirect } from "@/lib/seo/releaseSectionSeo";
 import type { NextRequest } from "next/server";
 import {
   resolveLegacyProdPreviewRedirect,
@@ -103,6 +104,14 @@ export async function proxy(request: NextRequest) {
   // Deferred sections remain accessible via direct links. Their discoverability
   // is controlled separately by navigation/search/sitemap release flags.
   // Never grant authorization here: detail pages and APIs enforce their own ACLs.
+
+  // ── «Занятия» canonical listing (AUDIT LX-11) ──────────────────────────
+  const classesListing = resolveLegacyProgramsListingRedirect(pathname);
+  if (classesListing && (request.method === "GET" || request.method === "HEAD")) {
+    const redirectUrl = new URL(request.url);
+    redirectUrl.pathname = classesListing;
+    return NextResponse.redirect(redirectUrl, { status: 301 });
+  }
 
   const host = request.headers.get("host") || "";
   const url = request.nextUrl;
