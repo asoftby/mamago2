@@ -156,6 +156,23 @@ ID контейнера: `ssh HOST 'docker inspect --format "{{.Id}}" dev-db-1'`
 Пока на DEV стоит UAT, не запускать старый `deploy.sh dev` и «последнюю версию».
 Новый образ на хосте имеет ID, равный digest манифеста (хранилище containerd).
 
+### 8a. Изменение `.env` без нового релиза
+
+`APP_VERSION` в `.env` бот записывает только после успешного pull, миграций, переключения и health, в виде `prod-N@sha256:<digest>`; при откате он возвращает значение предыдущего релиза в том же виде. С digest Docker игнорирует тег и берёт уже проверенный локальный образ, ничего не скачивая из реестра. Доступа к GHCR у root нет и не должно быть: образы скачивает только `mamago-exec`.
+
+Чтобы применить изменённую переменную (например, флаг) к работающему релизу:
+
+```bash
+cd /opt/mamago/prod
+grep '^APP_VERSION=' .env   # должно быть prod-N@sha256:..., иначе СТОП
+docker compose -p prod up -d --no-deps --pull never app worker
+curl -s https://mamago.by/api/health
+```
+
+**СТОП:** `APP_VERSION` без `@sha256:` (запись старой версией бота) или digest не совпадает с `docker inspect --format '{{.Config.Image}}' prod-app-1`. Тогда не запускать `compose up`, а пересоздать контейнеры с override бота: `docker compose -p prod -f docker-compose.yml -f /var/lib/mamago-deploy/prod/override.yml up -d --no-deps --pull never app worker`, предварительно сверив digest в override с работающим образом.
+
+После правки проверить `getfacl .env`: должна остаться строка `user:mamago-exec:rw-`. Файл, созданный заново (копирование, `mv` бэкапа обратно), её теряет. Preflight бота это тоже покажет («.env is not writable by the executor»); тогда повторить `setfacl` из §1 шага 4.
+
 ## 9. Откат приложения
 
 `/uat_rollback` или DEV/PROD → Откат. Меняются только app и worker на предыдущий локальный образ; миграции не откатываются.
