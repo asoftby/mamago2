@@ -46,7 +46,7 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
       const quote = request?.partyQuotes[0];
       return {
         id: item.id, title: item.offer?.title ?? item.category,
-        role: item.role, status: item.status,
+        role: item.role, status: item.status, prepaidAt: item.prepaidAt?.toISOString() ?? null,
         request: request ? {
           id: request.id, partyStage: request.partyStage, packageScope: readPackageChangeScope(request.bookingPriceSnapshot),
           quote: quote ? {

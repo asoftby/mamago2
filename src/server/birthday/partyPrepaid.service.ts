@@ -47,6 +47,12 @@ export async function markPartyPrepaid(params: {
         actorId: actorUserId, payload: { idempotencyKey },
       },
     });
+    // The parent learns that the booking is now secured (UX-16). Not sent on a replay.
+    await tx.partyOutbox.createMany({
+      data: [{ eventType: "PARTY_PREPAID_MARKED", aggregateId: requestId, dedupeKey: "party:" + requestId + ":prepaid",
+        payload: { requestId, businessId } }],
+      skipDuplicates: true,
+    });
     return { requestId, prepaidAt: now, alreadyMarked: false };
   });
 }
