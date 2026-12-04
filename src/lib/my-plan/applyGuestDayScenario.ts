@@ -18,7 +18,7 @@ export async function applyGuestDayScenarioAndAnnounce(): Promise<GuestDraftOutc
     persistSelectedPlanDate(outcome.dates[0]!);
     invalidatePlanDayMarkers();
     for (const date of outcome.dates) requestPlanRefetchForDate(date);
-    toast.success(outcome.dates.length > 1 ? "Выходные сохранены в план" : "День сохранён в план");
+    toast.success(outcome.dates.length > 1 ? "План на несколько дней сохранён" : "День сохранён в план");
   } else if (outcome.kind === "rejected") {
     toast.error("Не удалось сохранить день", { description: outcome.message });
   }

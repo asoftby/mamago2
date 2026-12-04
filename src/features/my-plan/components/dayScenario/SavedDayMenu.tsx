@@ -48,7 +48,7 @@ export function SavedDayMenu({
       const url = `${window.location.origin}${path}`;
       if (typeof navigator.share === "function") {
         try {
-          await navigator.share({ title: pair ? "Выходные от mamaGo" : "День от mamaGo", url });
+          await navigator.share({ title: pair ? "План от mamaGo" : "День от mamaGo", url });
           return;
         } catch (error) {
           if (error instanceof DOMException && error.name === "AbortError") return; // the user closed the sheet
@@ -88,7 +88,7 @@ export function SavedDayMenu({
       const { dates } = (await response.json()) as { dates: string[] };
       invalidatePlanDayMarkers();
       for (const changed of dates) requestPlanRefetchForDate(changed);
-      toast.success(scope === "group" ? "Выходные удалены из плана" : "День удалён из плана");
+      toast.success(scope === "group" ? "Период удалён из плана" : "День удалён из плана");
     } catch {
       toast.error("Не удалось удалить. Попробуйте ещё раз.");
     } finally {
@@ -132,7 +132,7 @@ export function SavedDayMenu({
               Изменить день
             </button>
           ) : null}
-          <button type="button" className={MENU_ITEM} onClick={() => void share()}>{pair ? "Поделиться выходными" : "Поделиться"}</button>
+          <button type="button" className={MENU_ITEM} onClick={() => void share()}>{pair ? "Поделиться периодом" : "Поделиться"}</button>
           <button type="button" className={MENU_ITEM} onClick={() => void unshare()}>Закрыть ссылку</button>
           <button type="button" className={MENU_ITEM} onClick={() => void remove("day")}>Удалить день от mamaGo</button>
           {pair ? (
@@ -144,7 +144,7 @@ export function SavedDayMenu({
                 setConfirmWeekend(true);
               }}
             >
-              Удалить выходные
+              Удалить весь период
             </button>
           ) : null}
         </PopoverContent>
@@ -152,8 +152,8 @@ export function SavedDayMenu({
       <AlertDialog open={confirmWeekend} onOpenChange={setConfirmWeekend}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Удалить выходные?</AlertDialogTitle>
-            <AlertDialogDescription>Оба дня «от mamaGo» уйдут из плана. Ваши собственные записи на эти дни останутся.</AlertDialogDescription>
+            <AlertDialogTitle>Удалить весь период?</AlertDialogTitle>
+            <AlertDialogDescription>Все дни этого сохранённого периода «от mamaGo» уйдут из плана. Ваши собственные записи останутся.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Оставить</AlertDialogCancel>
