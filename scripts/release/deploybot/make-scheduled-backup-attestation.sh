@@ -19,6 +19,7 @@ trap 'rm -rf "$tmp"' EXIT
 python3 - "$db" "$media" "$inventory" "$db_id" "$host" "$tmp/scheduled-backup.manifest" <<'PY'
 import datetime as dt
 import hashlib
+import json
 import pathlib
 import re
 import sys
@@ -28,11 +29,6 @@ names = inventory.read_text(encoding="utf-8").splitlines()
 if not names or len(names) != len(set(names)) or len(names) > 5000 or any(not re.fullmatch(r"[0-9]{14}_[a-z0-9_]+", n) for n in names):
     raise SystemExit("invalid restored migration inventory")
 snapshot = hashlib.sha256(("\n".join(sorted(names)) + "\nfailed=0").encode()).hexdigest()
-dates = [dt.datetime.fromtimestamp(p.stat().st_mtime, dt.timezone.utc) for p in (db, media)]
-now = dt.datetime.now(dt.timezone.utc)
-if any(not -0.1 <= (now - date).total_seconds() / 3600 <= 24 for date in dates):
-    raise SystemExit("backup is outside the 24-hour recovery window")
-
 def sha(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -40,10 +36,27 @@ def sha(path):
             digest.update(chunk)
     return digest.hexdigest()
 
+def verified_capture(path, kind):
+    receipt = json.loads(pathlib.Path(str(path) + ".capture.json").read_text(encoding="utf-8"))
+    digest = sha(path)
+    size = path.stat().st_size
+    if (set(receipt) != {"kind", "capture_started_utc", "sha256", "bytes"}
+            or receipt["kind"] != kind or receipt["sha256"] != digest or receipt["bytes"] != size):
+        raise SystemExit("capture receipt does not match archive")
+    started = dt.datetime.strptime(receipt["capture_started_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+    return started, digest, size
+
+db_date, db_sha, db_size = verified_capture(db, "db")
+media_date, media_sha, media_size = verified_capture(media, "media")
+dates = (db_date, media_date)
+now = dt.datetime.now(dt.timezone.utc)
+if any(not -0.1 <= (now - date).total_seconds() / 3600 <= 24 for date in dates):
+    raise SystemExit("backup capture started outside the 24-hour recovery window")
+
 fields = {
     "scope": "scheduled-v1",
-    "db_sha256": sha(db), "db_bytes": db.stat().st_size,
-    "media_sha256": sha(media), "media_bytes": media.stat().st_size,
+    "db_sha256": db_sha, "db_bytes": db_size,
+    "media_sha256": media_sha, "media_bytes": media_size,
     "created_utc": min(dates).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "restore_check": "PASS", "environment": "prod", "host_id": host,
     "db_container_id": db_id, "migration_snapshot": snapshot,

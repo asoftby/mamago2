@@ -562,7 +562,10 @@ def fingerprint(env: Environment, action: str, target: dict | None) -> str:
         digest.update(part.encode() + b"\0")
     previous = env.state / "previous.json"
     attestation = Path(env.cfg.get("attestation_dir", "/nonexistent")) / "backup.manifest"
-    for path in (env.host.path, env.base_file, env.dir / ".env", previous, attestation):
+    paths = [env.host.path, env.base_file, env.dir / ".env", previous]
+    if not target or target.get("backup_policy") != "scheduled":
+        paths.append(attestation)
+    for path in paths:
         with contextlib.suppress(OSError):
             digest.update(path.read_bytes())
         digest.update(b"\0")
@@ -635,7 +638,9 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
              "rollback_compatible": {True: "yes", False: "NO", None: "unknown"}[target["rollback_compatible"]]
                                     + (" (с шагом данных при откате)" if target.get("rollback_data_steps") else ""),
              "rollback_data": step_facts.get("rollback_data", "нет"),
-             "backup": ("verified scheduled off-host backup + local dump" if target.get("backup_policy") == "scheduled"
+             "backup": (("verified scheduled off-host backup; local dump planned"
+                         if target.get("scheduled_backup_proof") else "scheduled backup NOT VERIFIED; deploy blocked")
+                        if target.get("backup_policy") == "scheduled"
                         else "release-specific attestation + local dump" if (env.cfg["require_attestation"] or target.get("require_attestation")) and env.cfg["local_dump"]
                         else "local dump before migrations" if env.cfg["local_dump"] else "attestation only")}
     return report, target, facts
@@ -805,6 +810,16 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
             report.fail("seed failed; app and worker were NOT switched")
             return
         report.ok("system seed applied as declared by the release")
+
+    if target.get("backup_policy") == "scheduled":
+        # The pull/dump may consume the remaining recovery window. Verify the
+        # exact confirmed proof again, after checking the live migration history.
+        final_backup = Report()
+        check_scheduled_backup(env, final_backup, target, env.parse_health(env.internal_health()))
+        report.lines += final_backup.lines
+        if final_backup.failures or fingerprint(env, "deploy", target) != confirmed:
+            report.fail("scheduled recovery proof or deployment state changed; app and worker were NOT switched")
+            return
 
     report.note("Switching app and worker...")
     older = recorded.read_bytes() if recorded.exists() else None

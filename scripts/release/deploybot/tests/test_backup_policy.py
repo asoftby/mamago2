@@ -2,18 +2,23 @@
 import datetime as dt
 import hashlib
 import gzip
+import json
+import os
+import sys
 import tarfile
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import patch
 import tempfile
 
 from hostfixture import Host, MIGRATIONS, RELEASE, OLD_SHA
 from mamago_deploy.backup_policy import NAMESPACE, check_scheduled_backup
-from mamago_deploy.config import load_release
+from mamago_deploy.config import HostConfig, load_release
 from mamago_deploy.common import Refused
 from mamago_deploy.executor import Report
+from mamago_deploy import executor
 
 
 class ScheduledBackupTests(TestCase):
@@ -78,22 +83,35 @@ class ScheduledBackupTests(TestCase):
         self.assertGreater(report.failures, 0, report.lines)
         self.assertNotIn("scheduled_backup_proof", target)
 
-    def test_signing_helper_round_trip_with_synthetic_archives(self):
+    def synthetic_capture(self):
         folder = self.root / "synthetic-archives"
         folder.mkdir()
-        db = folder / "test.sql.gz"
-        with gzip.open(db, "wb") as stream:
+        source_db = folder / "source.sql.gz"
+        with gzip.open(source_db, "wb") as stream:
             stream.write(b"-- PostgreSQL database dump complete\n")
-        media = folder / "media.tar.gz"
+        source_media = folder / "source.tar.gz"
         file = folder / "synthetic.txt"
         file.write_text("test data only")
-        with tarfile.open(media, "w:gz") as archive:
+        with tarfile.open(source_media, "w:gz") as archive:
             archive.add(file, arcname="synthetic.txt")
+        db, media = folder / "test.sql.gz", folder / "media.tar.gz"
+        wrapper = Path(__file__).resolve().parents[1] / "capture-recovery-artifact.py"
+        for kind, source, destination in (("db", source_db, db), ("media", source_media, media)):
+            done = subprocess.run([sys.executable, str(wrapper), kind, str(destination),
+                                   sys.executable, "-c", "import pathlib,sys; sys.stdout.buffer.write(pathlib.Path(sys.argv[1]).read_bytes())",
+                                   str(source)], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
         migrations = folder / "restored.migrations"
         migrations.write_text("\n".join(sorted(MIGRATIONS)) + "\n")
         script = Path(__file__).resolve().parents[1] / "make-scheduled-backup-attestation.sh"
         args = ["bash", str(script), str(db), str(media), str(migrations), str(self.host.signer),
                 self.env.inspect(), self.host.host_id, "--restore-check-passed"]
+        return folder, db, media, args
+
+    def test_signing_helper_round_trip_with_synthetic_archives(self):
+        folder, db, media, args = self.synthetic_capture()
+        # Copying archives can alter mtime. The signed age uses capture receipts.
+        os.utime(db, (1000000000, 1000000000))
         done = subprocess.run(args, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         (folder / self.path.name).rename(self.path)
@@ -101,6 +119,23 @@ class ScheduledBackupTests(TestCase):
         report, target = self.verify()
         self.assertEqual(report.failures, 0, report.lines)
         self.assertIn("scheduled_backup_proof", target)
+
+    def test_signing_helper_rejects_stale_capture_and_hash_mismatch(self):
+        folder, db, media, args = self.synthetic_capture()
+        receipt = Path(str(db) + ".capture.json")
+        original = json.loads(receipt.read_text())
+        old = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=25)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        receipt.write_text(json.dumps({**original, "capture_started_utc": old}))
+        os.utime(db, None)
+        done = subprocess.run(args, capture_output=True, text=True)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("capture started outside", done.stderr)
+        receipt.write_text(json.dumps({**original, "sha256": "0" * 64}))
+        done = subprocess.run(args, capture_output=True, text=True)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("receipt does not match", done.stderr)
+        receipt.unlink()
+        self.assertNotEqual(subprocess.run(args, capture_output=True).returncode, 0)
 
     def test_signed_recovery_point_can_be_reused_across_release_digests(self):
         self.sign()
@@ -184,6 +219,43 @@ class ScheduledBackupTests(TestCase):
         self.assertNotEqual(code, 0, result)
         self.assertFalse(result.get("fingerprint"))
         self.assertEqual(self.host.mutations(), [])
+
+    def test_unused_strict_proof_does_not_change_scheduled_fingerprint(self):
+        self.sign()
+        before = self.host.fingerprint("preflight", "prod", "rel:prod-7")
+        self.host.attest("prod", release=self.release)
+        self.assertEqual(before, self.host.fingerprint("preflight", "prod", "rel:prod-7"))
+
+    def test_failed_proof_is_not_reported_as_verified(self):
+        code, result = self.host.run("preflight", "prod", "rel:prod-7")
+        self.assertNotEqual(code, 0)
+        self.assertIn("NOT VERIFIED", result["facts"]["backup"])
+
+    def test_proof_expires_during_local_dump_and_neither_container_switches(self):
+        instant = dt.datetime.now(dt.timezone.utc)
+        self.sign(created_utc=(instant - dt.timedelta(hours=23, minutes=59)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        confirmed = self.host.fingerprint("preflight", "prod", "rel:prod-7")
+        current_clock = dt.datetime
+        class Clock(current_clock):
+            time = instant
+            @classmethod
+            def now(cls, tz=None):
+                return cls.time if tz else cls.time.replace(tzinfo=None)
+        original_dump = executor.local_dump
+        def advancing_dump(*args):
+            result = original_dump(*args)
+            Clock.time = instant + dt.timedelta(minutes=2)
+            return result
+        env = executor.Environment(HostConfig.load(self.host.config_path), "prod")
+        report = Report()
+        with patch.dict(os.environ, self.host.env_vars()), patch.object(dt, "datetime", Clock), patch.object(executor, "local_dump", advancing_dump):
+            executor.run_deploy(env, "rel:prod-7", confirmed, "a" * 32, report)
+        self.host.reload()
+        self.assertGreater(report.failures, 0, report.lines)
+        self.assertIn("were NOT switched", "\n".join(report.lines))
+        self.assertEqual(self.host.mutations(), [])
+        self.assertEqual(self.host.image("prod-app-1"), self.host.state["rollback_id"])
+        self.assertEqual(self.host.image("prod-worker-1"), self.host.state["rollback_id"])
 
     def test_deploy_requires_local_dump_and_preserves_dev(self):
         self.sign()

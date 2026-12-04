@@ -24,6 +24,7 @@ FIELDS = {
 
 def check_scheduled_backup(env, report, target: dict, health: dict) -> None:
     """Fail closed unless a fresh, independently verified recovery point exists."""
+    target.pop("scheduled_backup_proof", None)
     max_age = env.cfg.get("scheduled_backup_max_age_hours")
     stats = target.get("migration_stats")
     if (env.name != "prod" or not max_age or not env.cfg["require_attestation"]
