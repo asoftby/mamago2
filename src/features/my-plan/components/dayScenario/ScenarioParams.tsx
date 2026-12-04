@@ -1,5 +1,8 @@
 "use client";
 
+import { useState } from "react";
+import { Calendar } from "@/components/ui/calendar";
+import { dateRangeReducer } from "@/features/filters/discovery/dateRangeReducer";
 import { CalendarDays } from "lucide-react";
 import { MAX_SCENARIO_DAYS, SCENARIO_DATE_HORIZON } from "@/lib/my-plan/scenarioLimits";
 import { cn } from "@/lib/utils";
@@ -56,7 +59,19 @@ export function ScenarioParams({
   onToggleAge: (key: string) => void;
 }) {
   const maxDate = addDaysIso(todayIso, SCENARIO_DATE_HORIZON - 1);
-  const maxEnd = otherIso ? [addDaysIso(otherIso, MAX_SCENARIO_DAYS - 1), maxDate].sort()[0] : maxDate;
+  const [selectingEnd, setSelectingEnd] = useState(false);
+  const maxEnd = selectingEnd && otherIso ? [addDaysIso(otherIso, MAX_SCENARIO_DAYS - 1), maxDate].sort()[0] : maxDate;
+  const fromKey = (key: string | null) => key ? new Date(`${key}T12:00:00`) : null;
+  const selectDate = (date: Date | null) => {
+    if (!date) return;
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    if (key < todayIso || key > maxEnd) return;
+    const next = dateRangeReducer({ from: otherIso, to: endIso, selectingEnd }, { type: "select", date: key, today: todayIso });
+    if (!next.from || !next.to) return;
+    onOtherIso(next.from);
+    onEndIso(next.to);
+    setSelectingEnd(next.selectingEnd);
+  };
   const selectedDates = datesForChoice(when, todayIso, otherIso, endIso);
   return (
     <div>
@@ -65,7 +80,7 @@ export function ScenarioParams({
       <p id="scenario-when" className="mp-font-ui m-0 mb-3 mt-7 text-[20px] font-bold text-[var(--mp-tx)]">Когда?</p>
       <div role="group" aria-labelledby="scenario-when" className="grid grid-cols-2 gap-2.5">
         {WHEN_OPTIONS.map((option) => (
-          <button key={option.key} type="button" aria-pressed={when === option.key} onClick={() => onWhen(option.key)} className={tile(when === option.key)}>
+          <button key={option.key} type="button" aria-pressed={when === option.key} onClick={() => { setSelectingEnd(false); onWhen(option.key); }} className={tile(when === option.key)}>
             {option.key === "other" ? <CalendarDays className="h-[18px] w-[18px]" strokeWidth={1.8} aria-hidden /> : null}
             {option.label}
           </button>
@@ -73,13 +88,20 @@ export function ScenarioParams({
       </div>
       {when === "other" ? (
         <div className="mt-3 space-y-2">
-          <div className="grid grid-cols-2 gap-2">
-            <label className="min-w-0 text-sm text-[var(--mp-tx)]">С
-              <input aria-label="Начало периода" type="date" min={todayIso} max={maxDate} value={otherIso ?? ""} onChange={event => onOtherIso(event.target.value)} className="block min-h-11 w-full min-w-0 rounded-xl border border-[var(--mp-line)] bg-[var(--mp-card)] px-2" />
-            </label>
-            <label className="min-w-0 text-sm text-[var(--mp-tx)]">По
-              <input aria-label="Конец периода" type="date" disabled={!otherIso} min={otherIso ?? todayIso} max={maxEnd} value={endIso ?? ""} onChange={event => onEndIso(event.target.value)} className="block min-h-11 w-full min-w-0 rounded-xl border border-[var(--mp-line)] bg-[var(--mp-card)] px-2" />
-            </label>
+          <Calendar
+            value={fromKey(otherIso)}
+            rangeStart={fromKey(otherIso)}
+            rangeEnd={fromKey(endIso)}
+            defaultMonth={fromKey(otherIso ?? todayIso) ?? undefined}
+            onChange={selectDate}
+            disablePast={false}
+            dateBounds={{ from: todayIso, to: maxEnd }}
+            size="compact"
+            className="min-w-0"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <p className="m-0 text-sm text-[var(--mp-tx2)]">{selectingEnd ? "Выберите последний день или оставьте один день" : "Выберите первый день периода"}</p>
+            {selectingEnd ? <button type="button" className="shrink-0 text-sm underline" onClick={() => setSelectingEnd(false)}>Изменить</button> : null}
           </div>
           <p role="status" className="m-0 text-sm text-[var(--mp-tx2)]">{selectedDates.length ? `Выбрано дней: ${selectedDates.length}` : "Выберите корректный период до 7 дней"}</p>
           <p className="m-0 text-sm text-[var(--mp-tx2)]">До 7 дней подряд, в ближайшие 30 дней.</p>
