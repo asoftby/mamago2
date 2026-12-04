@@ -28,6 +28,7 @@ from pathlib import Path
 
 from .common import ACTOR, BUILD_TAG, COMMIT, DIGEST, FINGERPRINT, OPID, RELEASE_ID, SERVICE, Refused, redact
 from .config import HostConfig, load_release
+from .backup_policy import check_scheduled_backup
 from .rollback_data import STEPS as ROLLBACK_DATA_STEPS
 
 DEFAULT_CONFIG = "/etc/mamago-deploy/host.json"
@@ -569,6 +570,7 @@ def fingerprint(env: Environment, action: str, target: dict | None) -> str:
         digest.update(target["raw"])
         digest.update("\n".join(target.get("migrations") or []).encode())
         digest.update(target.get("migration_snapshot", "").encode())
+        digest.update(target.get("scheduled_backup_proof", "").encode())
     return digest.hexdigest()[:16]
 
 
@@ -598,8 +600,11 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
                      "PROD blocked: rollback compatibility is unknown or incompatible")
     elif target.get("migration_stats", {}).get("pending") and target["rollback_compatible"] is not True:
         report.note("RISK pending migrations: rollback compatibility is unverified; database recovery may be required")
-    check_attestation(env, report, target)
     health = env.parse_health(env.internal_health())
+    if target.get("backup_policy") == "scheduled":
+        check_scheduled_backup(env, report, target, health)
+    else:
+        check_attestation(env, report, target)
     report.check(health.get("status") == "ok", f"current application healthy ({health.get('buildId')})", "current application is not healthy")
     step_facts: dict = {}
     if target.get("rollback_data_steps"):
@@ -630,7 +635,9 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
              "rollback_compatible": {True: "yes", False: "NO", None: "unknown"}[target["rollback_compatible"]]
                                     + (" (с шагом данных при откате)" if target.get("rollback_data_steps") else ""),
              "rollback_data": step_facts.get("rollback_data", "нет"),
-             "backup": "local dump before migrations" if env.cfg["local_dump"] else "attestation only"}
+             "backup": ("verified scheduled off-host backup + local dump" if target.get("backup_policy") == "scheduled"
+                        else "release-specific attestation + local dump" if (env.cfg["require_attestation"] or target.get("require_attestation")) and env.cfg["local_dump"]
+                        else "local dump before migrations" if env.cfg["local_dump"] else "attestation only")}
     return report, target, facts
 
 
@@ -772,16 +779,21 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
     override = env.state / "override.yml"
     env.write_override(override, pinned)
 
-    report.note("Running migrations...")
-    # Until the switch, `previous.json` still describes the earlier deploy. If this
-    # release is not rollback compatible, its migrations must not allow that older rollback.
-    if earlier and target["rollback_compatible"] is False:
-        write_atomic(recorded, json.dumps({**json.loads(earlier), "rollback_compatible": False}))
-    migration = env.compose("run", "--pull", "never", "--rm", "--no-deps", "-T", "migrate", override=override, timeout=1500)
-    if migration.returncode:
-        report.fail("migration failed; app and worker were NOT switched. Inspect migration state before any retry"
-                    + (" (timed out: it may still be running)" if migration.returncode == 124 else ""))
-        return
+    if target.get("backup_policy") == "scheduled":
+        # The scheduled recovery policy requires zero verified pending migrations.
+        # Do not execute a migration job at all on this application-only path.
+        report.note("Application-only release: migration job not started")
+    else:
+        report.note("Running migrations...")
+        # Until the switch, `previous.json` still describes the earlier deploy. If this
+        # release is not rollback compatible, its migrations must not allow that older rollback.
+        if earlier and target["rollback_compatible"] is False:
+            write_atomic(recorded, json.dumps({**json.loads(earlier), "rollback_compatible": False}))
+        migration = env.compose("run", "--pull", "never", "--rm", "--no-deps", "-T", "migrate", override=override, timeout=1500)
+        if migration.returncode:
+            report.fail("migration failed; app and worker were NOT switched. Inspect migration state before any retry"
+                        + (" (timed out: it may still be running)" if migration.returncode == 124 else ""))
+            return
     migrated = Report()
     check_migrations(env, migrated, target, complete=target["migrations"] is not None)
     report.lines += migrated.lines
