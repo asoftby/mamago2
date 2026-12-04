@@ -56,7 +56,7 @@ if (len(at_or_below) != 1 or at_or_below[0].get("Type") != "volume"
 fi
 printf '{"kind":"%s","environment":"prod","host_id":"%s","db_container_id":"%s"}\n' "$kind" "$host" "$db_id"
 if [[ "$kind" == db ]]; then
-    docker exec "$db_id" sh -c 'exec timeout 1800 pg_dump --lock-wait-timeout=60000 --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' | gzip -c
+    docker exec "$db_id" sh -c 'unset PGHOST PGHOSTADDR PGPORT PGSERVICE PGSERVICEFILE PGDATABASE; exec timeout 1800 pg_dump -h /var/run/postgresql -p 5432 --lock-wait-timeout=60000 --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' | gzip -c
 else
     docker exec "$app_id" timeout 1800 tar -C /app/storage -czf - .
     [[ "$(docker inspect --type container --format '{{.Id}}' prod-app-1)" == "$app_id" ]]

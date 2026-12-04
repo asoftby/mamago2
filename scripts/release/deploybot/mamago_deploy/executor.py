@@ -230,6 +230,7 @@ def image_metadata(env: Environment, digest: str) -> dict:
         values = dict(item.split("=", 1) for item in config.get("Env", []))
         return {"revision": (config.get("Labels") or {}).get("org.opencontainers.image.revision", ""),
                 "BUILD_ID": values.get("BUILD_ID"), "GIT_COMMIT_SHA": values.get("GIT_COMMIT_SHA"),
+                "startup_seed": values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"),
                 "platform": f"{image.get('os')}/{image.get('architecture')}"}
     except (ValueError, AttributeError):
         return {}
@@ -381,6 +382,7 @@ def check_registry(env: Environment, report: Report, target: dict):
                  "registry tag does not resolve to the approved digest")
     config_ok = not target.get("config_digest") or pinned_config_digest(env, digest) == target["config_digest"]
     meta = image_metadata(env, digest)
+    target["startup_seed"] = meta.get("startup_seed")
     report.check(config_ok and meta.get("platform") == "linux/amd64" and meta.get("revision") == target["source_sha"]
                  and meta.get("GIT_COMMIT_SHA") == target["source_sha"] and meta.get("BUILD_ID") == target["build_id"],
                  f"image is linux/amd64, SHA {target['source_sha'][:12]}, Build ID {target['build_id']}",
@@ -389,7 +391,7 @@ def check_registry(env: Environment, report: Report, target: dict):
 
 def db_query(env: Environment, sql: str) -> str | None:
     done = sh(["docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", env.cfg["db_container"],
-               "sh", "-c", 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1"', "sh", sql], timeout=90)
+               "sh", "-c", 'unset PGHOST PGHOSTADDR PGPORT PGSERVICE PGSERVICEFILE PGDATABASE; exec psql -h /var/run/postgresql -p 5432 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1"', "sh", sql], timeout=90)
     return done.stdout if done.returncode == 0 else None
 
 
@@ -577,6 +579,29 @@ def fingerprint(env: Environment, action: str, target: dict | None) -> str:
     return digest.hexdigest()[:16]
 
 
+def check_scheduled_runtime(env: Environment, report: Report, target: dict, config: dict | None,
+                            app: str, worker: str, image_seed: str | None) -> None:
+    """Check the actual rollback image and effective next-container seed flag."""
+    label = sh(["docker", "image", "inspect", "--format",
+                '{{index .Config.Labels "org.opencontainers.image.revision"}}', app], timeout=60)
+    report.check(bool(app) and app == worker and label.returncode == 0
+                 and label.stdout.strip() == target.get("rollback_base_sha"),
+                 "running image revision matches reviewed rollback base",
+                 "scheduled policy: running image revision differs from reviewed rollback base")
+    flag = "MAMAGO_RUN_SYSTEM_SEED_ON_START"
+    safe = config is not None
+    if config is not None:
+        for service in ("app", "worker"):
+            values = config.get("services", {}).get(service, {}).get("environment") or {}
+            effective = values.get(flag, image_seed)
+            # A null Compose value can inherit the process or image environment.
+            # Be conservative when the image default is enabled or ambiguous.
+            if effective is None and flag in values:
+                effective = image_seed
+            safe = safe and (effective is None or str(effective).strip().lower() in ("", "false", "0"))
+    report.check(safe, "startup system seed disabled", "scheduled policy: startup system seed not proven disabled")
+
+
 def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
     report = Report()
     target = resolve_target(env, ref)
@@ -605,6 +630,7 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
         report.note("RISK pending migrations: rollback compatibility is unverified; database recovery may be required")
     health = env.parse_health(env.internal_health())
     if target.get("backup_policy") == "scheduled":
+        check_scheduled_runtime(env, report, target, config, app, worker, target.get("startup_seed"))
         check_scheduled_backup(env, report, target, health)
     else:
         check_attestation(env, report, target)
@@ -693,7 +719,7 @@ def local_dump(env: Environment, report: Report, opid: str) -> bool:
     partial = target.with_name(target.name + ".partial")
     limit = env.host.data.get("dump_timeout", DUMP_TIMEOUT)
     # `timeout` runs inside the container: killing the docker client would leave pg_dump there.
-    script = f'exec timeout {limit} pg_dump --lock-wait-timeout=60000 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+    script = f'unset PGHOST PGHOSTADDR PGPORT PGSERVICE PGSERVICEFILE PGDATABASE; exec timeout {limit} pg_dump -h /var/run/postgresql -p 5432 --lock-wait-timeout=60000 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
     ok, expired = False, threading.Event()
     process = timer = None
     try:
@@ -826,6 +852,16 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
             report.fail("scheduled release approval changed; app and worker were NOT switched")
             return
         check_migrations(fresh_env, final_backup, fresh, complete=True)
+        # Read only the single flag from the pinned local image. Do not log ENV.
+        seed_meta = sh(["docker", "image", "inspect", "--format", "{{json .Config.Env}}", pinned], timeout=60)
+        try:
+            if seed_meta.returncode:
+                raise ValueError("image config unavailable")
+            image_values = dict(item.split("=", 1) for item in (json.loads(seed_meta.stdout) or []))
+            check_scheduled_runtime(fresh_env, final_backup, fresh, compose_config(fresh_env, override),
+                                    *fresh_env.current(), image_values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"))
+        except (ValueError, TypeError):
+            final_backup.fail("scheduled policy: pinned image environment unavailable")
         check_scheduled_backup(fresh_env, final_backup, fresh, fresh_env.parse_health(fresh_env.internal_health()))
         report.lines += final_backup.lines
         if final_backup.failures or fingerprint(fresh_env, "deploy", fresh) != confirmed:

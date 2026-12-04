@@ -304,6 +304,69 @@ class ScheduledBackupTests(TestCase):
                 self.assertEqual(self.host.mutations(), [])
                 self.assertEqual(self.host.image("prod-app-1"), self.host.state["rollback_id"])
 
+    def test_startup_seed_and_false_health_revision_never_authorize_switch(self):
+        for case in ("compose_seed", "image_seed", "wrong_revision"):
+            with self.subTest(case=case):
+                self.host.state["compose"]["app"]["environment"].pop("MAMAGO_RUN_SYSTEM_SEED_ON_START", None)
+                self.host.state.pop("image_startup_seed", None)
+                self.host.state.pop("rollback_revision", None)
+                if case == "compose_seed":
+                    self.host.state["compose"]["app"]["environment"]["MAMAGO_RUN_SYSTEM_SEED_ON_START"] = "true"
+                elif case == "image_seed":
+                    self.host.state["image_startup_seed"] = "true"
+                else:
+                    self.host.state["rollback_revision"] = "9" * 40
+                self.sign()
+                code, result = self.host.run("preflight", "prod", "rel:prod-7")
+                self.assertNotEqual(code, 0, result)
+                self.assertIn("running image revision differs" if case == "wrong_revision" else "startup system seed not proven disabled",
+                              "\n".join(result["report"]))
+                self.assertFalse(result.get("fingerprint"))
+                self.assertEqual(self.host.mutations(), [])
+                self.assertEqual(self.host.image("prod-app-1"), self.host.state["rollback_id"])
+
+    def test_startup_seed_changed_during_dump_blocks_switch(self):
+        self.sign()
+        confirmed = self.host.fingerprint("preflight", "prod", "rel:prod-7")
+        original_dump = executor.local_dump
+        def changed_dump(*args):
+            result = original_dump(*args)
+            self.host.reload()
+            self.host.state["compose"]["app"]["environment"]["MAMAGO_RUN_SYSTEM_SEED_ON_START"] = "true"
+            self.host.save()
+            return result
+        env = executor.Environment(HostConfig.load(self.host.config_path), "prod")
+        report = Report()
+        with patch.dict(os.environ, self.host.env_vars()), patch.object(executor, "local_dump", changed_dump):
+            executor.run_deploy(env, "rel:prod-7", confirmed, "e" * 32, report)
+        self.host.reload()
+        self.assertGreater(report.failures, 0, report.lines)
+        self.assertIn("startup system seed not proven disabled", "\n".join(report.lines))
+        self.assertEqual(self.host.mutations(), [])
+        self.assertEqual(self.host.image("prod-app-1"), self.host.state["rollback_id"])
+
+    def test_capture_deadline_covers_header_and_stream_and_cleans_partial(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("capture_helper", Path(__file__).resolve().parents[1] / "capture-recovery-artifact.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        header = json.dumps({"kind": "db", "environment": "prod", "host_id": self.host.host_id,
+                             "db_container_id": self.env.inspect()}) + "\n"
+        for stage in ("header", "stream", "exit"):
+            with self.subTest(stage=stage):
+                prefix = "" if stage == "header" else "import sys; sys.stdout.write(sys.argv[1]); sys.stdout.flush(); "
+                if stage == "stream":
+                    prefix += "sys.stdout.write('partial'); sys.stdout.flush(); "
+                elif stage == "exit":
+                    prefix += "import os; os.close(1); "
+                command = [sys.executable, "-c", prefix + "import time; time.sleep(20)", header]
+                archive = self.root / (stage + ".sql.gz")
+                with self.assertRaises(TimeoutError):
+                    module.capture("db", archive, command, timeout=0.25)
+                self.assertFalse(archive.exists())
+                self.assertFalse(Path(str(archive) + ".capture.json").exists())
+                self.assertFalse(list(self.root.glob(".capture-*")))
+
     def test_deploy_requires_local_dump_and_preserves_dev(self):
         self.sign()
         result = self.host.deploy("rel:prod-7", environment="prod")

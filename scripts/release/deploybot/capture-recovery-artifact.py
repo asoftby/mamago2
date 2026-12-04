@@ -12,12 +12,17 @@ import json
 import os
 import re
 import shutil
+import signal
+import threading
+import contextlib
 from pathlib import Path
 import subprocess
 import tempfile
 
 
-def capture(kind: str, archive: Path, producer: list) -> None:
+CAPTURE_TIMEOUT = 2100
+
+def capture(kind: str, archive: Path, producer: list, timeout: float = CAPTURE_TIMEOUT) -> None:
     receipt = Path(str(archive) + ".capture.json")
     if archive.exists() or receipt.exists():
         raise FileExistsError("use a new backup directory")
@@ -27,7 +32,16 @@ def capture(kind: str, archive: Path, producer: list) -> None:
         proof = Path(tmp) / "receipt"
         with staged.open("xb") as output:
             started = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            with subprocess.Popen(producer, stdout=subprocess.PIPE) as process:
+            with subprocess.Popen(producer, stdout=subprocess.PIPE, start_new_session=True) as process:
+                expired = threading.Event()
+                def kill():
+                    with contextlib.suppress(ProcessLookupError, PermissionError):
+                        os.killpg(process.pid, signal.SIGKILL)
+                def expire():
+                    expired.set()
+                    kill()
+                timer = threading.Timer(timeout, expire)
+                timer.start()
                 try:
                     header = process.stdout.readline(4097)
                     identity = json.loads(header)
@@ -41,9 +55,16 @@ def capture(kind: str, archive: Path, producer: list) -> None:
                     if process.wait():
                         raise subprocess.CalledProcessError(process.returncode, producer)
                 except BaseException:
-                    process.kill()
+                    kill()
                     process.wait()
+                    if expired.is_set():
+                        raise TimeoutError("off-host capture deadline exceeded") from None
                     raise
+                finally:
+                    timer.cancel()
+                    timer.join()
+                if expired.is_set():
+                    raise TimeoutError("off-host capture deadline exceeded")
             output.flush()
             os.fsync(output.fileno())
         size = staged.stat().st_size

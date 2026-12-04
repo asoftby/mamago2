@@ -68,6 +68,10 @@ elif argv[:2] == ["image", "inspect"]:
         sys.exit(1)
     if fmt == "{{.Id}}":
         print(images.get(ref, ref))
+    elif fmt == '{{index .Config.Labels "org.opencontainers.image.revision"}}':
+        print(state.get("rollback_revision", "4" * 40) if ref == state["rollback_id"] else state["pulled_revision"])
+    elif fmt == "{{json .Config.Env}}":
+        print(json.dumps(["MAMAGO_RUN_SYSTEM_SEED_ON_START=" + state["image_startup_seed"]] if "image_startup_seed" in state else []))
     else:
         print(f"linux/amd64 {state['pulled_revision']} PATH=/bin\nBUILD_ID={state['pulled_build_id']}\n")
 elif argv[0] == "ps":
@@ -91,7 +95,8 @@ elif argv[0] == "buildx":
     else:
         print(json.dumps({"os": "linux", "architecture": "amd64", "config": {
             "Labels": {"org.opencontainers.image.revision": state["registry_revision"]},
-            "Env": [f"GIT_COMMIT_SHA={state['registry_revision']}", f"BUILD_ID={state['registry_build_id']}"]}}))
+            "Env": [f"GIT_COMMIT_SHA={state['registry_revision']}", f"BUILD_ID={state['registry_build_id']}"] +
+            (["MAMAGO_RUN_SYSTEM_SEED_ON_START=" + state["image_startup_seed"]] if "image_startup_seed" in state else [])}}))
 elif argv[0] == "pull":
     if state.get("image_pull_fails"):
         sys.exit(1)
