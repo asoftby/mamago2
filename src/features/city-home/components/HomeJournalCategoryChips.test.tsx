@@ -13,7 +13,7 @@ test("home journal shows linked image-led pills from actual categories", () => {
   assert.match(html, /\bsize-9\b/);
   assert.match(html, /\/minsk\/blog\/category\/routes/);
   assert.match(html, /\/minsk\/blog\/category\/reviews/);
-  assert.match(html, /\/routes.jpg/);
+  assert.match(html, /\/_next\/image\?url=%2Froutes\.jpg&amp;w=(?:48|96)&amp;q=75/);
   assert.match(html, /Все/);
 });
 
