@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { buildSearchQuickLinks, orderSearchResultsForDisplay } from "@/lib/search/groupSearchResults";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -133,7 +134,7 @@ export function MobileSearch({
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as { results?: SearchResultItemType[] };
         if (!cancelled) {
-          setResults(Array.isArray(data.results) ? data.results : []);
+          setResults(Array.isArray(data.results) ? orderSearchResultsForDisplay(data.results) : []);
         }
       } catch {
         if (!cancelled) setResults([]);
@@ -277,6 +278,8 @@ export function MobileSearch({
             onPopularPick={handlePopularPick}
             onSelectResult={handleSelectResult}
             onLastResultNavigate={onRecentNavigate}
+            quickLinks={buildSearchQuickLinks(citySlug)}
+            onQuickLinkNavigate={handleDismissSearch}
           />
         </div>
       ) : (

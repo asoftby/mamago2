@@ -485,6 +485,7 @@ jobs:
           pnpm exec tsx src/lib/article/nextArticleInSection.test.ts
           pnpm exec tsx src/app/api/search/searchPagination.contract.test.ts
           pnpm exec tsx src/app/api/search/searchStableOrder.contract.test.ts
+          pnpm exec tsx src/lib/search/groupSearchResults.test.ts
           pnpm exec tsx src/lib/slug/slugFlow.test.ts
           pnpm exec tsx src/lib/seo/schema/buildPlaceJsonLd.test.ts
           pnpm exec tsx src/lib/seo/schema/buildEventJsonLd.test.ts

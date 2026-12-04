@@ -27,20 +27,20 @@ export function LastSearchEntry({
 
   return (
     <section aria-label="Последний поиск">
-      <p className="mb-3 text-xs font-medium uppercase tracking-wide text-neutral-400">
-        Последний поиск
+      <p className="mb-1.5 text-[13px] font-semibold text-[#6b635a] sm:text-[12.5px]">
+        Недавние
       </p>
       {result ? (
         <button
           type="button"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onNavigate(result.url)}
-          className="flex w-full items-start gap-2.5 rounded-xl bg-neutral-50/70 px-3 py-3 text-left text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
+          className="flex min-h-11 w-full items-start gap-3 py-2 text-left text-neutral-900 transition-colors hover:text-primary sm:min-h-9"
           title={result.title}
         >
-          <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" aria-hidden />
+          <Clock3 className="mt-1 h-4 w-4 shrink-0 text-[#8a8279]" aria-hidden />
           <span className="min-w-0 flex-1">
-            <span className="block line-clamp-2 text-sm font-medium leading-snug">{result.title}</span>
+            <span className="block line-clamp-2 text-[17px] leading-snug sm:text-[15px] sm:font-medium">{result.title}</span>
             <span className="mt-1 block truncate text-xs text-neutral-400">
               {RESULT_TYPES[result.type]} · «{result.query}»
             </span>
@@ -52,8 +52,9 @@ export function LastSearchEntry({
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => onQueryPick(fallbackQuery!)}
           title={fallbackQuery!}
-          className="max-w-full truncate rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-left text-sm text-neutral-600 transition-colors hover:bg-neutral-100"
+          className="flex min-h-11 max-w-full items-center gap-3 truncate text-left text-[17px] text-neutral-900 transition-colors hover:text-primary sm:min-h-9 sm:text-[15px] sm:font-medium"
         >
+          <Clock3 className="h-4 w-4 shrink-0 text-[#8a8279]" aria-hidden />
           {fallbackQuery}
         </button>
       )}
