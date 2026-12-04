@@ -96,6 +96,12 @@ jobs:
           pnpm exec tsx src/features/city-home/lib/homeRecommendationLabel.test.ts
           pnpm exec tsx src/features/city-home/components/HomeMoreEventsCard.test.tsx
 
+      - name: My Plan and shared calendar regressions
+        run: |
+          pnpm test:day-scenario-ui
+          pnpm exec tsx src/components/discovery/EventDateRangePicker.test.tsx
+          pnpm exec tsx src/features/filters/discovery/dateRangeReducer.test.ts
+
       - name: Public event date filters exclude elapsed sessions
         run: pnpm exec tsx src/server/discovery/eventFilterSemantics.test.ts
 

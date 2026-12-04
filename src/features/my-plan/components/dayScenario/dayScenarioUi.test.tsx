@@ -4,6 +4,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ScenarioTimeline, mergeTimeline } from "./ScenarioTimeline";
 import { ScenarioParams } from "./ScenarioParams";
+import { Calendar } from "@/components/ui/calendar";
 import { ReplaceOptionsList, ScenarioReplaceScreen } from "./ScenarioReplaceScreen";
 import { ScenarioItemPreview } from "./ScenarioItemPreview";
 import { SavedDayMenu } from "./SavedDayMenu";
@@ -132,8 +133,19 @@ const play = item("g", "Игровая комната", "2026-11-14T12:40:00Z", 
   assert.ok(mixed.includes("только для взрослых не входят"));
   assert.ok(!html.includes('type="date"'));
   const other = renderToStaticMarkup(<ScenarioParams {...base} when="other" otherIso="2026-11-09" endIso="2026-11-15" ageKeys={[]} />);
-  assert.equal((other.match(/type="date"/g) ?? []).length, 2);
+  assert.ok(!other.includes('type="date"'), "no native date fields");
+  assert.ok(other.includes('aria-label="Предыдущий месяц"') && other.includes('aria-label="Следующий месяц"'), "uses the shared calendar");
+  assert.ok(other.includes("Ноябрь 2026"), "opens on the selected month");
+  assert.ok(other.includes("bg-primary/10"), "range interior is highlighted");
+  assert.ok(!html.includes('aria-label="Следующий месяц"'), "calendar is only rendered for custom dates");
   assert.ok(other.includes("Выбрано дней: 7"));
+  const calendar = renderToStaticMarkup(<Calendar defaultMonth={new Date(2026, 11, 1)} disablePast={false} dateBounds={{ from: "2026-12-04", to: "2026-12-10" }} />);
+  const button = (n: number) => calendar.match(new RegExp(`<button[^>]*><span>${n}</span></button>`))?.[0] ?? "";
+  assert.ok(button(3).includes('disabled=""') && button(11).includes('disabled=""'), "dates outside bounds are disabled");
+  assert.ok(button(4) && !button(4).includes('disabled=""') && button(10) && !button(10).includes('disabled=""'), "bounds are inclusive");
+  assert.match(calendar, /<button[^>]*disabled=""[^>]*aria-label="Следующий месяц"/, "navigation cannot leave the allowed month");
+  const unrestricted = renderToStaticMarkup(<Calendar defaultMonth={new Date(2026, 11, 1)} disablePast={false} />);
+  assert.ok(!unrestricted.includes('disabled=""'), "existing calendar consumers remain unrestricted without dateBounds");
   assert.ok(renderToStaticMarkup(<ScenarioParams {...base} when="today" ageStatus="error" ageKeys={[]} />).includes("Не удалось загрузить возрастные группы"));
   assert.ok(!renderToStaticMarkup(<ScenarioParams {...base} when="other" showAges={false} ageKeys={[]} />).includes("Для кого?"));
 
