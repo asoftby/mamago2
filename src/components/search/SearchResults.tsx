@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { groupSearchResults, type SearchQuickLink } from "@/lib/search/groupSearchResults";
 import { useLastPublicSearchQuery } from "@/hooks/useLastPublicSearchQuery";
@@ -43,15 +42,14 @@ function PopularTagsBlock({
   return (
     <div>
       <PanelHeading>Популярное</PanelHeading>
-      <ul>
+      <ul className="flex flex-wrap gap-2">
         {tags.map((term) => (
           <li key={term}>
             <button
               type="button"
               onClick={() => onPopularPick(term)}
-              className="flex min-h-11 w-full items-center gap-3 text-left text-[17px] text-neutral-900 transition-colors hover:text-primary sm:min-h-9 sm:text-[15px] sm:font-medium"
+              className="rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-sm text-neutral-700 transition-colors hover:bg-neutral-100"
             >
-              <Search className="h-4 w-4 shrink-0 text-[#8a8279]" strokeWidth={2} aria-hidden />
               {term}
             </button>
           </li>
@@ -62,24 +60,23 @@ function PopularTagsBlock({
 }
 
 function PanelHeading({ children }: { children: React.ReactNode }) {
-  return <p className="mb-1.5 text-[13px] font-semibold text-[#6b635a] sm:text-[12.5px]">{children}</p>;
+  return <p className="mb-3 text-xs font-medium uppercase tracking-wide text-neutral-400">{children}</p>;
 }
 
-/** Apple-style «Быстрые ссылки»: plain rows with a thin arrow, no chrome. */
+/** «Быстрые ссылки»: same chips as «Популярное». */
 function QuickLinksBlock({ links, onNavigate }: { links: SearchQuickLink[]; onNavigate?: () => void }) {
   if (links.length === 0) return null;
   return (
     <nav aria-label="Быстрые ссылки">
       <PanelHeading>Быстрые ссылки</PanelHeading>
-      <ul>
+      <ul className="flex flex-wrap gap-2">
         {links.map((link) => (
           <li key={link.href}>
             <Link
               href={link.href}
               onClick={onNavigate}
-              className="flex min-h-11 items-center gap-3 rounded-lg text-[17px] text-neutral-900 transition-colors hover:text-primary sm:min-h-9 sm:text-[15px] sm:font-medium"
+              className="inline-block rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-sm text-neutral-700 transition-colors hover:bg-neutral-100"
             >
-              <ArrowRight className="h-4 w-4 shrink-0 text-[#8a8279]" strokeWidth={2} aria-hidden />
               {link.label}
             </Link>
           </li>
@@ -133,14 +130,14 @@ export function SearchResults({
         "overflow-y-auto overscroll-contain",
         variant === "sheet"
           ? "mt-0 min-h-0 flex-1"
-          : "mt-2 max-sm:min-h-0 max-sm:flex-1 sm:mt-4 sm:max-h-[min(60vh,520px)]",
+          : "mt-2 max-sm:min-h-0 max-sm:flex-1 sm:mt-4 sm:max-h-[min(50vh,420px)]",
       )}
     >
       {showEmptyPanel ? (
-        <div className="grid gap-7 py-3 sm:grid-cols-2 sm:gap-10">
+        <div className="space-y-5 py-4">
           <QuickLinksBlock links={quickLinks} onNavigate={onQuickLinkNavigate} />
           {hasRecent || popularTags.length > 0 ? (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {hasRecent ? (
                 <LastSearchEntry
                   result={lastResult}
@@ -181,7 +178,7 @@ export function SearchResults({
 
       {showNoResults ? (
         <div className="py-6">
-          <p className="text-[15px] font-medium text-neutral-900">Ничего не найдено</p>
+          <p className="text-sm font-medium text-neutral-900">Ничего не найдено</p>
           <p className="mt-1 text-sm text-neutral-500">Попробуйте другое слово или откройте быстрые ссылки</p>
           {hasRecent ? (
             <div className="mt-6 text-left">

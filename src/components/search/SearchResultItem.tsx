@@ -64,7 +64,7 @@ export function SearchResultItem({
       type="button"
       onClick={onNavigate}
       className={cn(
-        "-mx-2 flex w-[calc(100%+1rem)] min-h-[60px] cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors",
+        "flex w-full min-h-[80px] cursor-pointer items-start gap-3 rounded-xl px-3 py-3 text-left transition-colors",
         "hover:bg-neutral-50",
         active && "bg-neutral-50",
       )}
@@ -72,7 +72,7 @@ export function SearchResultItem({
       {item.type === "place" && !item.imageUrl ? (
         <PlaceCategoryIcon category={item.placeCategory} title={item.title} />
       ) : (
-      <div className={cn("relative h-11 w-11 shrink-0 overflow-hidden bg-neutral-100", item.type === "place" ? "rounded-full" : "rounded-[10px]")}>
+      <div className={cn("relative h-14 w-14 shrink-0 overflow-hidden bg-neutral-100", item.type === "place" ? "rounded-full" : "rounded-lg")}>
         {item.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- динамические URL из каталога
           <img
@@ -87,8 +87,8 @@ export function SearchResultItem({
         )}
       </div>
       )}
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="line-clamp-2 text-[16px] font-medium leading-snug text-neutral-900 sm:text-[15px]">
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="line-clamp-2 text-sm font-semibold leading-snug text-neutral-900">
           {highlightText(item.title, query)}
         </p>
         {structured ? (

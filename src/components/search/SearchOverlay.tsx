@@ -143,28 +143,27 @@ export function SearchOverlay({
         aria-modal="true"
         aria-label="Поиск"
       >
-        {/* Desktop: the page stays visible below the panel, softly blurred (Apple-style). */}
         <button
           type="button"
           aria-label="Закрыть поиск"
           tabIndex={-1}
-          className="absolute inset-0 bg-[rgba(240,238,234,0.72)] backdrop-blur-md"
+          className="absolute inset-0 bg-black/40 backdrop-blur-md"
           onClick={close}
         />
         <div
           ref={containerRef}
           className={cn(
             "relative w-full bg-white animate-in slide-in-from-top-2 duration-200",
-            "max-sm:flex max-sm:h-[100dvh] max-sm:flex-col",
-            "sm:border-b sm:border-[rgba(20,18,16,0.08)] sm:shadow-[0_24px_50px_-34px_rgba(20,18,16,0.28)]",
+            "max-sm:flex max-sm:h-dvh max-sm:flex-col",
+            "sm:border-b sm:border-neutral-100 sm:shadow-sm",
           )}
           onClick={(e) => e.stopPropagation()}
         >
           <div
             className={cn(
-              "mx-auto flex w-full max-w-[760px] flex-col px-4 sm:px-6",
-              "max-sm:min-h-0 max-sm:flex-1 max-sm:pt-[calc(env(safe-area-inset-top)+12px)]",
-              "sm:pb-10 sm:pt-8",
+              "mx-auto flex w-full max-w-[640px] flex-col px-4",
+              "max-sm:min-h-0 max-sm:flex-1 max-sm:pt-[max(0.75rem,env(safe-area-inset-top))]",
+              "sm:pb-8 sm:pt-6",
             )}
           >
             <div className="flex items-center gap-3">
@@ -174,14 +173,12 @@ export function SearchOverlay({
                   onChange={setQuery}
                   loading={(loading || debouncing) && queryTrim.length >= 2}
                   open={open}
-                  variant="panel"
-                  placeholder="Поиск по mamaGo"
                 />
               </div>
               <button
                 type="button"
                 onClick={close}
-                className="h-11 shrink-0 text-[16px] font-medium text-[#c24e22] sm:hidden"
+                className="h-11 shrink-0 text-sm font-medium text-primary sm:hidden"
               >
                 Отмена
               </button>
@@ -189,7 +186,7 @@ export function SearchOverlay({
                 type="button"
                 onClick={close}
                 aria-label="Закрыть поиск"
-                className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#6b635a] transition-colors hover:bg-neutral-100 hover:text-neutral-900 sm:inline-flex"
+                className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 sm:inline-flex"
               >
                 <X className="h-5 w-5" aria-hidden />
               </button>
@@ -197,7 +194,7 @@ export function SearchOverlay({
             {trimmed.length >= 2 && citySlug ? (
               <button
                 type="button"
-                className="mt-3 flex min-h-11 w-full items-center gap-2 text-left text-[15px] font-medium text-[#c24e22] hover:underline sm:min-h-9"
+                className="mt-3 flex min-h-11 w-full items-center gap-2 text-left text-sm font-medium text-primary hover:underline sm:min-h-9"
                 onClick={() => { router.push(`/${citySlug}/search?${new URLSearchParams({ q: query.trim() })}`); close(); }}
               >
                 Показать все результаты
