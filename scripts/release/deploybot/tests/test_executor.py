@@ -10,7 +10,7 @@ import unittest
 import uuid
 from pathlib import Path
 
-from hostfixture import MIGRATIONS, OLD_ID, OLD_SHA, PENDING, RELEASE, SECRET, Host
+from hostfixture import MIGRATIONS, OLD_DIGEST, OLD_ID, OLD_SHA, PENDING, RELEASE, SECRET, Host
 
 
 class Base(unittest.TestCase):
@@ -258,7 +258,9 @@ class DeployTests(Base):
         result = self.host.deploy("tag:dev-9")
         self.assertEqual(result["state"], "succeeded", result["report"])
         self.assertIn(["pull", f"ghcr.io/asoftby/mamago2@{digest}"], self.host.calls())
-        self.assertIn("APP_VERSION=dev-9\n", (self.host.root / "dev" / ".env").read_text())
+        self.assertIn(f"APP_VERSION=dev-9@{digest}\n", (self.host.root / "dev" / ".env").read_text())
+        previous = json.loads((self.host.state_dir / "dev" / "previous.json").read_text())
+        self.assertEqual(previous["app_version"], "dev-1")
 
     def test_tag_moved_after_confirmation(self):
         digest = "sha256:" + "7" * 64
@@ -387,6 +389,86 @@ class DeployTests(Base):
         self.assertTrue(any("db:seed:system" in c for c in self.host.calls()))
 
 
+class AppVersionTests(Base):
+    """APP_VERSION must always name the running image by digest: a manual
+    `docker compose up` then starts exactly that image and never pulls a tag."""
+    REPO = "ghcr.io/asoftby/mamago2"
+
+    def tag_release(self, number, digit):
+        digest = "sha256:" + str(digit) * 64
+        tag = f"dev-{number}"
+        self.host.state.setdefault("tags", {})[tag] = digest
+        self.host.state.update(registry_build_id=tag, pulled_build_id=tag, pulled_id=digest)
+        self.host.state["health"][digest] = {"status": "ok", "db": "ok", "gitSha": RELEASE["source_sha"], "buildId": tag}
+        return tag, digest
+
+    def env_text(self):
+        return (self.host.root / "dev" / ".env").read_text()
+
+    def test_rollback_after_two_digest_deploys_restores_pinned_version(self):
+        first, first_digest = self.tag_release(9, 7)
+        self.assertEqual(self.host.deploy(f"tag:{first}")["state"], "succeeded")
+        second, second_digest = self.tag_release(10, 8)
+        self.assertEqual(self.host.deploy(f"tag:{second}")["state"], "succeeded")
+        self.assertIn(f"APP_VERSION={second}@{second_digest}\n", self.env_text())
+        result = self.host.rollback()
+        self.assertEqual(result["state"], "succeeded", result["report"])
+        self.assertEqual(self.host.image("dev-app-1"), first_digest)
+        self.assertIn(f"APP_VERSION={first}@{first_digest}\n", self.env_text())
+        self.assertIn("DATABASE_URL=", self.env_text())
+
+    def test_rollback_to_tag_started_release_pins_its_local_digest(self):
+        old_digest = OLD_DIGEST
+        tag, _ = self.tag_release(9, 7)
+        self.assertEqual(self.host.deploy(f"tag:{tag}")["state"], "succeeded")
+        result = self.host.rollback()
+        self.assertEqual(result["state"], "succeeded", result["report"])
+        self.assertIn(f"APP_VERSION=dev-1@{old_digest}\n", self.env_text())
+
+    def test_rollback_of_older_record_uses_saved_env(self):
+        tag, digest = self.tag_release(9, 7)
+        self.assertEqual(self.host.deploy(f"tag:{tag}")["state"], "succeeded")
+        second, _ = self.tag_release(10, 8)
+        self.assertEqual(self.host.deploy(f"tag:{second}")["state"], "succeeded")
+        recorded = self.host.state_dir / "dev" / "previous.json"
+        data = json.loads(recorded.read_text())
+        del data["app_version"]  # written by an executor before this field existed
+        recorded.write_text(json.dumps(data))
+        result = self.host.rollback()
+        self.assertEqual(result["state"], "succeeded", result["report"])
+        self.assertIn(f"APP_VERSION={tag}@{digest}\n", self.env_text())
+
+    def test_rollback_without_known_digest_is_reported(self):
+        tag, digest = self.tag_release(9, 7)
+        self.assertEqual(self.host.deploy(f"tag:{tag}")["state"], "succeeded")
+        del self.host.state["images"][f"{self.REPO}@{OLD_DIGEST}"]  # no repository digest for the old image
+        result = self.host.rollback()
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(self.host.image("dev-app-1"), OLD_ID)
+        self.assertIn("APP_VERSION still names the newer release", "\n".join(result["report"]))
+        self.assertIn(f"APP_VERSION={tag}@{digest}\n", self.env_text())
+
+    def test_failed_deploy_leaves_app_version_untouched(self):
+        tag, _ = self.tag_release(9, 7)
+        self.host.state["health"][self.host.state["pulled_id"]]["status"] = "error"
+        self.assertEqual(self.host.deploy(f"tag:{tag}")["state"], "failed")
+        self.assertIn("APP_VERSION=dev-1\n", self.env_text())
+
+    def test_preflight_refuses_env_without_app_version(self):
+        path = self.host.root / "dev" / ".env"
+        path.write_text(path.read_text().replace("APP_VERSION=dev-1\n", ""))
+        code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+        self.assertNotEqual(code, 0)
+        self.assertIn(".env is not writable by the executor or has no single APP_VERSION line", "\n".join(answer["report"]))
+
+    @unittest.skipIf(os.geteuid() == 0, "root can write any file")
+    def test_preflight_refuses_env_the_executor_cannot_write(self):
+        (self.host.root / "dev" / ".env").chmod(0o444)
+        code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+        self.assertNotEqual(code, 0)
+        self.assertIn(".env is not writable by the executor", "\n".join(answer["report"]))
+
+
 class RollbackTests(Base):
     def test_rollback_restores_previous_image_without_touching_database(self):
         self.assertEqual(self.host.deploy()["state"], "succeeded")
@@ -398,6 +480,7 @@ class RollbackTests(Base):
         self.assertIn("up", new[0])
         self.assertEqual((self.host.image("dev-app-1"), self.host.image("dev-worker-1")), (OLD_ID, OLD_ID))
         self.assertIn(PENDING, self.host.state["applied"])
+        self.assertIn(f"APP_VERSION=dev-1@{OLD_DIGEST}\n", (self.host.root / "dev" / ".env").read_text())
 
     def test_rollback_after_failed_deploy_needs_no_backup(self):
         self.host.state["health"][RELEASE["image_digest"]]["status"] = "error"
