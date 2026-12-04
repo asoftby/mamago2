@@ -159,7 +159,9 @@ python3 scripts/release/deploybot/capture-recovery-artifact.py media <new-dir>/m
 
 Source producer читает защищённую конфигурацию источника, фиксирует
 host_id и идентификатор PROD DB до захвата, проверяет Compose project/service,
-выполняет read-only экспорт по неизменяемому ID контейнера и отказывается
+проверяет эффективный MEDIA_STORAGE_ROOT, точный Compose-том
+prod_mamago2_storage и отсутствие вложенных mount, выполняет read-only экспорт
+по неизменяемому ID контейнера с таймаутом 1800 с и отказывается
 от результата при смене источника. Он передаёт заголовок идентичности,
 затем сжатый архив. Off-host обёртка фиксирует UTC до запуска producer,
 проверяет заголовок и связывает идентичность, время начала, SHA-256 и

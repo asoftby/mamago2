@@ -30,12 +30,35 @@ if [[ "$kind" == media ]]; then
     [[ "$app_id" =~ ^[0-9a-f]{64}$ ]]
     [[ "$(docker inspect --type container --format '{{index .Config.Labels "com.docker.compose.project"}}' "$app_id")" == "$project" ]]
     [[ "$(docker inspect --type container --format '{{index .Config.Labels "com.docker.compose.service"}}' "$app_id")" == app ]]
+    # Inspect only mount metadata and a constant-result storage-root probe.
+    # Do not print application environment values or Docker's full inspect.
+    [[ "$(docker inspect --type container --format '{{.State.Running}}' "$app_id")" == true ]]
+    [[ "$(docker inspect --type container --format '{{.Config.WorkingDir}}' "$app_id")" == /app ]]
+    docker exec "$app_id" node -e '
+      const path = require("node:path"), fs = require("node:fs");
+      const configured = process.env.MEDIA_STORAGE_ROOT?.trim();
+      const root = configured ? path.resolve(configured) : path.join(process.cwd(), "storage");
+      if (root !== "/app/storage" || fs.realpathSync(root) !== root
+          || !fs.statSync(root).isDirectory()) process.exit(1);
+    '
+    docker inspect --type container --format '{{json .Mounts}}' "$app_id" | python3 -c '
+import json, sys
+mounts = json.load(sys.stdin)
+root = "/app/storage"
+at_or_below = [m for m in mounts if m["Destination"] == root or m["Destination"].startswith(root + "/")]
+if (len(at_or_below) != 1 or at_or_below[0].get("Type") != "volume"
+        or at_or_below[0].get("Name") != "prod_mamago2_storage"
+        or at_or_below[0]["Destination"] != root):
+    raise SystemExit("unapproved PROD media mount")
+'
+    [[ "$(docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' prod_mamago2_storage)" == prod ]]
+    [[ "$(docker volume inspect --format '{{index .Labels "com.docker.compose.volume"}}' prod_mamago2_storage)" == mamago2_storage ]]
 fi
 printf '{"kind":"%s","environment":"prod","host_id":"%s","db_container_id":"%s"}\n' "$kind" "$host" "$db_id"
 if [[ "$kind" == db ]]; then
-    docker exec "$db_id" sh -c 'exec pg_dump --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' | gzip -c
+    docker exec "$db_id" sh -c 'exec timeout 1800 pg_dump --lock-wait-timeout=60000 --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' | gzip -c
 else
-    docker exec "$app_id" tar -C /app/storage -czf - .
+    docker exec "$app_id" timeout 1800 tar -C /app/storage -czf - .
     [[ "$(docker inspect --type container --format '{{.Id}}' prod-app-1)" == "$app_id" ]]
 fi
 [[ "$(docker inspect --type container --format '{{.Id}}' "$db")" == "$db_id" ]]

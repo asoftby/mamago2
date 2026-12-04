@@ -16,8 +16,8 @@ env = "\n".join(lines) + "\n"
 env = env.replace("APP_ENV=dev", "APP_ENV=prod").replace("POSTGRES_USER=dev", "POSTGRES_USER=prod").replace("POSTGRES_DB=dev", "POSTGRES_DB=prod").replace("postgresql://dev:", "postgresql://prod:").replace("@db:5432/dev", "@db:5432/prod")
 (prod / ".env").write_text(env)
 compose = (dev / "docker-compose.yml").read_text().replace("db_dev_data", "db_prod_data")
-compose = compose.replace("  worker:\n", "    volumes: [prod_media:/app/storage]\n  worker:\n")
-compose += "  prod_media:\n"
+compose = compose.replace("  worker:\n", "    volumes: [mamago2_storage:/app/storage]\n  worker:\n")
+compose += "  mamago2_storage:\n"
 (prod / "docker-compose.yml").write_text(compose)
 PYCONFIG
 (cd "$prod" && docker compose up -d db >/dev/null 2>&1)
@@ -29,6 +29,32 @@ for _ in $(seq 1 60); do [[ "$(docker inspect --format '{{.State.Health.Status}}
   echo "create table recovery_canary(value text); insert into recovery_canary values ('synthetic-prod-canary');"
 } | docker exec -i prod-db-1 psql -q -v ON_ERROR_STOP=1 -U prod -d prod
 (cd "$prod" && docker compose up -d --no-deps app worker >/dev/null 2>&1)
+# Reject wrong root, missing mount and wrong volume before writing any archive.
+# Recreate only the disposable app with each incorrect layout; source DB stays put.
+correct_compose="$root/prod-correct.yml"
+cp "$prod/docker-compose.yml" "$correct_compose"
+for invalid in wrong-root missing-volume wrong-volume; do
+  python3 - "$correct_compose" "$prod/docker-compose.yml" "$invalid" <<'PYBAD'
+from pathlib import Path
+import sys
+src, dst, kind = sys.argv[1:]
+s = Path(src).read_text()
+if kind == "wrong-root":
+    s = s.replace("    volumes: [mamago2_storage:/app/storage]", "    environment: {MEDIA_STORAGE_ROOT: /app/other-storage}\n    volumes: [mamago2_storage:/app/storage]")
+elif kind == "missing-volume":
+    s = s.replace("    volumes: [mamago2_storage:/app/storage]\n", "")
+else:
+    s = s.replace("mamago2_storage", "wrong_storage")
+Path(dst).write_text(s)
+PYBAD
+  (cd "$prod" && docker compose up -d --no-deps app >/dev/null 2>&1)
+  if python3 "$src/capture-recovery-artifact.py" media "$root/rejected-$invalid.tar.gz" bash "$src/capture-recovery-source.sh" media; then
+    echo "invalid media layout accepted: $invalid" >&2; exit 1
+  fi
+  [[ ! -e "$root/rejected-$invalid.tar.gz" && ! -e "$root/rejected-$invalid.tar.gz.capture.json" ]]
+done
+cp "$correct_compose" "$prod/docker-compose.yml"
+(cd "$prod" && docker compose up -d --no-deps app >/dev/null 2>&1)
 docker exec prod-app-1 sh -c 'printf synthetic-media-canary > /app/storage/recovery.txt'
 for _ in $(seq 1 30); do
   if docker exec prod-app-1 node -e 'fetch("http://127.0.0.1:3000/api/health").then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))' >/dev/null 2>&1; then break; fi

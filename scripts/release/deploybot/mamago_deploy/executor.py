@@ -799,17 +799,17 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
             report.fail("migration failed; app and worker were NOT switched. Inspect migration state before any retry"
                         + (" (timed out: it may still be running)" if migration.returncode == 124 else ""))
             return
-    migrated = Report()
-    check_migrations(env, migrated, target, complete=target["migrations"] is not None)
-    report.lines += migrated.lines
-    if migrated.failures:
-        report.fail("migrations incomplete; app and worker were NOT switched")
-        return
-    if target["seed"]:
-        if env.compose("run", "--pull", "never", "--rm", "--no-deps", "-T", "app", "pnpm", "db:seed:system", override=override).returncode:
-            report.fail("seed failed; app and worker were NOT switched")
+        migrated = Report()
+        check_migrations(env, migrated, target, complete=target["migrations"] is not None)
+        report.lines += migrated.lines
+        if migrated.failures:
+            report.fail("migrations incomplete; app and worker were NOT switched")
             return
-        report.ok("system seed applied as declared by the release")
+        if target["seed"]:
+            if env.compose("run", "--pull", "never", "--rm", "--no-deps", "-T", "app", "pnpm", "db:seed:system", override=override).returncode:
+                report.fail("seed failed; app and worker were NOT switched")
+                return
+            report.ok("system seed applied as declared by the release")
 
     if target.get("backup_policy") == "scheduled":
         # The pull/dump may consume the remaining recovery window. Verify the
