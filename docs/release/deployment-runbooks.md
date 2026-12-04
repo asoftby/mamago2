@@ -140,6 +140,68 @@ bash scripts/release/deploybot/make-backup-attestation.sh <db.sql.gz> <media.tar
 Передать `backup.manifest` и `.sig` в `/var/lib/mamago-deploy/dev/attestation/` (читаемы `mamago-exec`).
 ID контейнера: `ssh HOST 'docker inspect --format "{{.Id}}" dev-db-1'`.
 
+### 7.1. Плановая точка восстановления PROD (после установки проверенного executor)
+
+Это отдельный формат доказательства. Он не меняет срок и привязку
+строгой аттестации для миграций и других рискованных релизов. До включения
+режима подтверждаются расписание внешних бэкапов, хранение и доступность
+архивов, мониторинг ошибок и реальное восстановление вне PROD.
+
+На внешней машине запускать `capture-recovery-artifact.py` с проверенным
+`capture-recovery-source.sh`, исполняемым на источнике через SSH с
+проверкой ключа хоста (например, заранее настроенный alias HOST).
+В новый приватный каталог бэкапа:
+
+```bash
+python3 scripts/release/deploybot/capture-recovery-artifact.py db <new-dir>/db.sql.gz ssh -T HOST bash -s -- db < scripts/release/deploybot/capture-recovery-source.sh
+python3 scripts/release/deploybot/capture-recovery-artifact.py media <new-dir>/media.tar.gz ssh -T HOST bash -s -- media < scripts/release/deploybot/capture-recovery-source.sh
+```
+
+Source producer читает защищённую конфигурацию источника, фиксирует
+host_id и идентификатор PROD DB до захвата, проверяет Compose project/service,
+проверяет эффективный MEDIA_STORAGE_ROOT, точный Compose-том
+prod_mamago2_storage и отсутствие вложенных mount, выполняет read-only экспорт
+по неизменяемому ID контейнера с таймаутом 1800 с (pg_dump через локальный
+Unix socket с очищенными PGHOST/PGHOSTADDR/PGSERVICE), отказывается
+от результата при смене источника. Он передаёт заголовок идентичности,
+затем сжатый архив. Off-host обёртка ограничивает время producer/SSH 2100 секундами,
+фиксирует UTC до запуска producer,
+проверяет заголовок и связывает идентичность, время начала, SHA-256 и
+размер архива в отдельном `.capture.json`. Обе записи должны относиться
+к одной PROD DB. Не использовать произвольный producer для реальных
+аттестаций, не переименовывать источник и не формировать receipts задним числом.
+
+На внешней машине, после действительного восстановления БД и медиа, проверки
+отсутствия незавершённых миграций и получения полного списка применённых
+миграций из **восстановленной копии**, владелец подписывает комплект:
+
+```bash
+bash scripts/release/deploybot/make-scheduled-backup-attestation.sh <db.sql.gz> <media.tar.gz> <restored-migrations> <signing-key> <prod-db-container-id> <host-id> --restore-check-passed
+```
+
+Скрипт проверяет архивы, идентичность исходной БД, SHA-256 и размер по обоим capture receipts,
+возраст от более раннего начала захвата (не mtime файлов), инвентарь и
+создаёт `scheduled-backup.manifest` и `.sig` в отдельном каталоге бэкапа.
+Флаг подтверждает фактически выполненное восстановление и не запускает его.
+Запрещено изменять время в capture receipts или подписывать непроверенный комплект.
+Не хранить ключ подписи на сервере приложения. Передавать только подписанную
+пару в защищённый каталог аттестаций PROD. Проверка подписи использует
+отдельный namespace `mamago-scheduled-recovery-v1`.
+
+После независимой проверки кода, CI с реальным синтетическим PROD-сценарием и репетиции в DEV владелец может
+разрешить в PROD host config `scheduled_backup_max_age_hours: 24`.
+Для конкретного reviewed application-only релиза в манифесте указываются
+`backup_policy: "scheduled"` и `rollback_base_sha` точного предыдущего
+PROD SHA; сверяется и revision точного работающего Docker-образа.
+Startup system seed должен быть выключен в эффективной конфигурации
+app/worker и выбранном образе. Все прежние ограничения остаются. Если плановый бэкап просрочен,
+не соответствует БД, изменился PROD SHA или появились миграции, seed либо
+шаги преобразования данных — STOP. Не менять конфигурацию в обход
+проверки. Административные изменения host config и утверждённых релизов
+координируются с замком executor, не параллельно переключению контейнеров. Для восстановления обычного строгого режима достаточно выпускать
+манифесты без новых полей; при необходимости удалить opt-in из host config
+штатным управляемым обновлением.
+
 ## 8. Preflight, DEV, UAT, PROD
 
 | Задача | Действие | Контрольная точка | СТОП |

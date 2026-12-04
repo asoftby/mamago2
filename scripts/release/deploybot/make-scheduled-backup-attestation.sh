@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Run only on the off-host backup machine, after a real isolated restore check.
+# The restored migration inventory must come from that restored copy.
+set -euo pipefail
+umask 077
+
+fail() { echo "ABORT: $*" >&2; exit 1; }
+[[ $# -eq 7 && "$7" == --restore-check-passed ]] || fail "usage: $0 <db.sql.gz> <media.tar.gz> <restored-migrations> <signing-key> <db-container-id> <host-id> --restore-check-passed"
+db="$1" media="$2" inventory="$3" key="$4" db_id="$5" host="$6"
+[[ -s "$db" && -s "$media" && -s "$inventory" && -r "$key" ]] || fail "missing or empty backup inputs"
+[[ "$db_id" =~ ^[0-9a-f]{64}$ && "$host" =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]] || fail "invalid host or database identity"
+out="$(dirname "$db")/scheduled-backup.manifest"
+[[ ! -e "$out" && ! -e "$out.sig" ]] || fail "use a fresh backup directory; existing evidence will not be overwritten"
+gzip -t "$db" || fail "database dump corrupt"
+gzip -dc "$db" | tail -n 20 | grep -q 'PostgreSQL database dump complete' || fail "database dump incomplete"
+tar -tzf "$media" >/dev/null || fail "media archive corrupt"
+tmp="$(mktemp -d "$(dirname "$db")/.recovery-proof.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+python3 - "$db" "$media" "$inventory" "$db_id" "$host" "$tmp/scheduled-backup.manifest" <<'PY'
+import datetime as dt
+import hashlib
+import json
+import pathlib
+import re
+import sys
+db, media, inventory, out = map(pathlib.Path, (sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[6]))
+db_id, host = sys.argv[4:6]
+names = inventory.read_text(encoding="utf-8").splitlines()
+if not names or len(names) != len(set(names)) or len(names) > 5000 or any(not re.fullmatch(r"[0-9]{14}_[a-z0-9_]+", n) for n in names):
+    raise SystemExit("invalid restored migration inventory")
+snapshot = hashlib.sha256(("\n".join(sorted(names)) + "\nfailed=0").encode()).hexdigest()
+def sha(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def verified_capture(path, kind):
+    receipt = json.loads(pathlib.Path(str(path) + ".capture.json").read_text(encoding="utf-8"))
+    digest = sha(path)
+    size = path.stat().st_size
+    if (set(receipt) != {"kind", "capture_started_utc", "sha256", "bytes", "environment", "host_id", "db_container_id"}
+            or receipt["kind"] != kind or receipt["sha256"] != digest or receipt["bytes"] != size):
+        raise SystemExit("capture receipt does not match archive")
+    if (receipt["environment"] != "prod" or receipt["host_id"] != host
+            or receipt["db_container_id"] != db_id):
+        raise SystemExit("capture source identity differs from expected production database")
+    started = dt.datetime.strptime(receipt["capture_started_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+    return started, digest, size
+
+db_date, db_sha, db_size = verified_capture(db, "db")
+media_date, media_sha, media_size = verified_capture(media, "media")
+dates = (db_date, media_date)
+now = dt.datetime.now(dt.timezone.utc)
+if any(not -0.1 <= (now - date).total_seconds() / 3600 <= 24 for date in dates):
+    raise SystemExit("backup capture started outside the 24-hour recovery window")
+
+fields = {
+    "scope": "scheduled-v1",
+    "db_sha256": db_sha, "db_bytes": db_size,
+    "media_sha256": media_sha, "media_bytes": media_size,
+    "created_utc": min(dates).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "restore_check": "PASS", "environment": "prod", "host_id": host,
+    "db_container_id": db_id, "migration_snapshot": snapshot,
+}
+out.write_text("".join(f"{key}={value}\n" for key, value in fields.items()), encoding="utf-8")
+PY
+ssh-keygen -Y sign -f "$key" -n mamago-scheduled-recovery-v1 "$tmp/scheduled-backup.manifest" >/dev/null 2>&1 || fail "signing failed"
+mv "$tmp/scheduled-backup.manifest" "$out"
+mv "$tmp/scheduled-backup.manifest.sig" "$out.sig"
+echo "Scheduled recovery proof created (not deployed): $out"
