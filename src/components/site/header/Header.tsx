@@ -130,7 +130,7 @@ export function SiteHeaderShell() {
   useEffect(() => {
     const openSearch = () => {
       if (typeof window === "undefined") return;
-      if (!window.matchMedia("(min-width: 1024px)").matches) return;
+      // Один поиск на всех экранах: мобильная кнопка 🔍 открывает эту же панель.
       setSearchOverlayOpen(true);
     };
 
