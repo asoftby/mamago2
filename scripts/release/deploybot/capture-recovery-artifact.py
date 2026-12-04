@@ -2,13 +2,16 @@
 """Run an off-host archive producer and bind capture start time to output bytes.
 
 The operator runs this on the backup machine, not on the application host.
-The producer must write the compressed archive to stdout and fail on errors.
+The reviewed source producer writes a JSON identity header followed by the
+compressed archive, and fails if source identity changes.
 """
 import argparse
 import datetime as dt
 import hashlib
 import json
 import os
+import re
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -24,7 +27,23 @@ def capture(kind: str, archive: Path, producer: list) -> None:
         proof = Path(tmp) / "receipt"
         with staged.open("xb") as output:
             started = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            subprocess.run(producer, stdout=output, check=True)
+            with subprocess.Popen(producer, stdout=subprocess.PIPE) as process:
+                try:
+                    header = process.stdout.readline(4097)
+                    identity = json.loads(header)
+                    if (len(header) > 4096 or not header.endswith(b"\n")
+                            or set(identity) != {"kind", "environment", "host_id", "db_container_id"}
+                            or identity["kind"] != kind or identity["environment"] != "prod"
+                            or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", identity["host_id"])
+                            or not re.fullmatch(r"[0-9a-f]{64}", identity["db_container_id"])):
+                        raise ValueError("invalid source identity header")
+                    shutil.copyfileobj(process.stdout, output, length=1024 * 1024)
+                    if process.wait():
+                        raise subprocess.CalledProcessError(process.returncode, producer)
+                except BaseException:
+                    process.kill()
+                    process.wait()
+                    raise
             output.flush()
             os.fsync(output.fileno())
         size = staged.stat().st_size
@@ -35,7 +54,7 @@ def capture(kind: str, archive: Path, producer: list) -> None:
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 digest.update(chunk)
         proof.write_text(json.dumps({
-            "kind": kind, "capture_started_utc": started,
+            **identity, "capture_started_utc": started,
             "sha256": digest.hexdigest(), "bytes": size,
         }) + "\n", encoding="utf-8")
         # Hard links fail if any other process already claimed these paths.

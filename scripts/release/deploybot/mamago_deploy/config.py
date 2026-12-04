@@ -133,7 +133,15 @@ def load_release(releases_dir: Path, release_id: str) -> dict:
     if not RELEASE_ID.fullmatch(release_id):
         raise Refused("invalid release id")
     path = releases_dir / f"{release_id}.json"
-    release = _fields(read_protected_json(path), {
+    # Parse and fingerprint the same protected manifest bytes, even if an
+    # administrator publishes a replacement concurrently.
+    try:
+        require_protected(path)
+        raw = path.read_bytes()
+        parsed = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError) as error:
+        raise Refused(f"{path.name}: cannot be read as configuration ({type(error).__name__})") from None
+    release = _fields(parsed, {
         "id": (str, lambda v: v == release_id, True),
         "environments": (list, _names(ENV_ID), True),
         "mode": (str, lambda v: v in ("standard", "uat"), True),
@@ -172,7 +180,7 @@ def load_release(releases_dir: Path, release_id: str) -> dict:
         release["migrations"] = sorted(migrations.read_text(encoding="utf-8").split())
     except OSError:
         raise Refused("release: migration list missing") from None
-    release["raw"] = path.read_bytes()
+    release["raw"] = raw
     return release
 
 

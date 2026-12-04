@@ -40,9 +40,12 @@ def verified_capture(path, kind):
     receipt = json.loads(pathlib.Path(str(path) + ".capture.json").read_text(encoding="utf-8"))
     digest = sha(path)
     size = path.stat().st_size
-    if (set(receipt) != {"kind", "capture_started_utc", "sha256", "bytes"}
+    if (set(receipt) != {"kind", "capture_started_utc", "sha256", "bytes", "environment", "host_id", "db_container_id"}
             or receipt["kind"] != kind or receipt["sha256"] != digest or receipt["bytes"] != size):
         raise SystemExit("capture receipt does not match archive")
+    if (receipt["environment"] != "prod" or receipt["host_id"] != host
+            or receipt["db_container_id"] != db_id):
+        raise SystemExit("capture source identity differs from expected production database")
     started = dt.datetime.strptime(receipt["capture_started_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
     return started, digest, size
 

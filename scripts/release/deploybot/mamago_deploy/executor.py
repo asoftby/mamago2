@@ -815,9 +815,20 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
         # The pull/dump may consume the remaining recovery window. Verify the
         # exact confirmed proof again, after checking the live migration history.
         final_backup = Report()
-        check_scheduled_backup(env, final_backup, target, env.parse_health(env.internal_health()))
+        try:
+            fresh_host = HostConfig.load(env.host.path)
+            fresh_env = Environment(fresh_host, env.name)
+            fresh = resolve_target(fresh_env, ref)
+            if (fresh["raw"] != target["raw"] or fresh["migrations"] != target["migrations"]
+                    or fresh_env.cfg != env.cfg or fresh_host.data != env.host.data):
+                raise Refused("approved release or host config changed")
+        except (Refused, OSError):
+            report.fail("scheduled release approval changed; app and worker were NOT switched")
+            return
+        check_migrations(fresh_env, final_backup, fresh, complete=True)
+        check_scheduled_backup(fresh_env, final_backup, fresh, fresh_env.parse_health(fresh_env.internal_health()))
         report.lines += final_backup.lines
-        if final_backup.failures or fingerprint(env, "deploy", target) != confirmed:
+        if final_backup.failures or fingerprint(fresh_env, "deploy", fresh) != confirmed:
             report.fail("scheduled recovery proof or deployment state changed; app and worker were NOT switched")
             return
 

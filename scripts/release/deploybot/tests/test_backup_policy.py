@@ -97,9 +97,11 @@ class ScheduledBackupTests(TestCase):
         db, media = folder / "test.sql.gz", folder / "media.tar.gz"
         wrapper = Path(__file__).resolve().parents[1] / "capture-recovery-artifact.py"
         for kind, source, destination in (("db", source_db, db), ("media", source_media, media)):
+            header = json.dumps({"kind": kind, "environment": "prod", "host_id": self.host.host_id,
+                                 "db_container_id": self.env.inspect()}) + "\n"
             done = subprocess.run([sys.executable, str(wrapper), kind, str(destination),
-                                   sys.executable, "-c", "import pathlib,sys; sys.stdout.buffer.write(pathlib.Path(sys.argv[1]).read_bytes())",
-                                   str(source)], capture_output=True, text=True)
+                                   sys.executable, "-c", "import pathlib,sys; sys.stdout.buffer.write(sys.argv[2].encode()+pathlib.Path(sys.argv[1]).read_bytes())",
+                                   str(source), header], capture_output=True, text=True)
             self.assertEqual(done.returncode, 0, done.stderr)
         migrations = folder / "restored.migrations"
         migrations.write_text("\n".join(sorted(MIGRATIONS)) + "\n")
@@ -136,6 +138,21 @@ class ScheduledBackupTests(TestCase):
         self.assertIn("receipt does not match", done.stderr)
         receipt.unlink()
         self.assertNotEqual(subprocess.run(args, capture_output=True).returncode, 0)
+
+    def test_signing_rejects_relabelled_database_or_mixed_source_archives(self):
+        folder, db, media, args = self.synthetic_capture()
+        wrong_db = list(args)
+        wrong_db[6] = "9" * 64
+        result = subprocess.run(wrong_db, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("source identity differs", result.stderr)
+        receipt = Path(str(media) + ".capture.json")
+        data = json.loads(receipt.read_text())
+        receipt.write_text(json.dumps({**data, "host_id": "different-host"}))
+        result = subprocess.run(args, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("source identity differs", result.stderr)
+        self.assertFalse((folder / "scheduled-backup.manifest").exists())
 
     def test_signed_recovery_point_can_be_reused_across_release_digests(self):
         self.sign()
@@ -256,6 +273,36 @@ class ScheduledBackupTests(TestCase):
         self.assertEqual(self.host.mutations(), [])
         self.assertEqual(self.host.image("prod-app-1"), self.host.state["rollback_id"])
         self.assertEqual(self.host.image("prod-worker-1"), self.host.state["rollback_id"])
+
+    def test_release_approval_or_inventory_changed_during_dump_blocks_switch(self):
+        for change in ("withdraw", "strict", "inventory"):
+            with self.subTest(change=change):
+                self.host.write_release(self.release)
+                inventory = self.host.releases / self.release["migrations_file"]
+                inventory.write_text("\n".join(sorted(MIGRATIONS)) + "\n")
+                self.sign()
+                confirmed = self.host.fingerprint("preflight", "prod", "rel:prod-7")
+                original_dump = executor.local_dump
+                def changed_dump(*args):
+                    result = original_dump(*args)
+                    if change == "withdraw":
+                        (self.host.releases / "prod-7.json").unlink()
+                    elif change == "strict":
+                        release = {**self.release, "backup_policy": "release"}
+                        release.pop("rollback_base_sha")
+                        self.host.write_release(release)
+                    else:
+                        inventory.write_text("\n".join(sorted(MIGRATIONS)[:-1]) + "\n")
+                    return result
+                env = executor.Environment(HostConfig.load(self.host.config_path), "prod")
+                report = Report()
+                with patch.dict(os.environ, self.host.env_vars()), patch.object(executor, "local_dump", changed_dump):
+                    executor.run_deploy(env, "rel:prod-7", confirmed, {"withdraw": "b", "strict": "c", "inventory": "d"}[change] * 32, report)
+                self.host.reload()
+                self.assertGreater(report.failures, 0, report.lines)
+                self.assertIn("release approval changed", "\n".join(report.lines))
+                self.assertEqual(self.host.mutations(), [])
+                self.assertEqual(self.host.image("prod-app-1"), self.host.state["rollback_id"])
 
     def test_deploy_requires_local_dump_and_preserves_dev(self):
         self.sign()
