@@ -2,7 +2,7 @@
 
 import { Fragment, useMemo } from "react";
 import { EventCard, activityMockToEventCard, EVENT_CARD_SHELL } from "@/components/events";
-import { JournalCard } from "@/components/content-cards/JournalCard";
+import { JournalCard, JournalListRow } from "@/components/content-cards/JournalCard";
 import { OfferCard } from "@/components/offers/OfferCard";
 import { RouteCard } from "@/components/routes/RouteCard";
 import { CityHomeSection } from "@/features/city-home/components/CityHomeSection";
@@ -34,6 +34,7 @@ import { HomeSectionQuickChips } from "@/features/city-home/components/HomeSecti
 import type { CityBlogCategory } from "@/server/article/cityBlogCategories";
 
 const cardShell = EVENT_CARD_SHELL;
+const JOURNAL_MOBILE_LIST_LIMIT = 6;
 const kudaCardShell = EVENT_CARD_SHELL;
 const HOME_PERSONALIZED_PREVIEW_TAKE = 8;
 /** Оболочка ширины карточки статьи — тот же ритм, что у ленты «Куда», но 5 карточек в ряду на desktop. */
@@ -316,6 +317,46 @@ export function CityHomeJournalSection({
 
   return (
     <section aria-label="Статьи и обзоры">
+      {/* Phones: a calm list with the cover on the right instead of a carousel. */}
+      <div className="sm:hidden">
+        <div className="mb-[18px] flex min-h-11 flex-col gap-3">
+          <HomeCarouselHeading title="Статьи и обзоры" />
+          <CityHomeAllLink href={blogHref} label={blogLabel} />
+        </div>
+        <HomeJournalCategoryChips citySlug={citySlug} categories={liveCategories} />
+        <ul className="divide-y divide-[rgba(20,18,16,0.08)]" aria-label="Статьи">
+          {visibleArticles.slice(0, JOURNAL_MOBILE_LIST_LIMIT).map((a, index) => (
+            <li key={a.slug} className="relative">
+              <AnalyticsCardViewTracker
+                entityType="ARTICLE"
+                entityId={a.id}
+                vertical="CITY"
+                citySlug={citySlug}
+                meta={{ section: "journal", position: index }}
+              >
+                <JournalListRow href={a.href} title={a.title} imageUrl={a.coverImageUrl}
+                  categoryLabel={a.category?.name} readTime={a.readTime} tone={index} />
+              </AnalyticsCardViewTracker>
+              <div className="pointer-events-none absolute bottom-[18px] right-1 z-10">
+                <div className="pointer-events-auto">
+                  <ArticleSaveHeart
+                    articleId={a.id}
+                    articleTitle={a.title}
+                    coverImageUrl={a.coverImageUrl}
+                    initialStatus={saveStatuses[a.id]}
+                    skipOwnFetch
+                    source="city-home-journal-card"
+                    className="h-9 w-9 bg-[rgba(250,247,241,0.9)] shadow-[0_1px_4px_rgba(20,18,16,0.10)] backdrop-blur-[6px]"
+                    iconClassName="h-4 w-4"
+                  />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="hidden sm:block">
       <HorizontalCardRow
         headerTitle={<HomeCarouselHeading title="Статьи и обзоры" />}
         navLeading={<CityHomeAllLink href={blogHref} label={blogLabel} />}
@@ -351,6 +392,7 @@ export function CityHomeJournalSection({
           </div>
         ))}
       </HorizontalCardRow>
+      </div>
     </section>
   );
 }
