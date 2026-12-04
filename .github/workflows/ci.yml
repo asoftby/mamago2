@@ -291,6 +291,7 @@ jobs:
       - name: Breaking News stories regressions
         run: |
           pnpm exec tsx src/components/journal/JournalNewsCard.test.tsx
+          pnpm exec tsx --test src/features/city-home/components/HomeJournalCategoryChips.test.tsx
           pnpm exec tsx src/lib/journal/breakingNewsContinuation.test.ts
           pnpm exec tsx src/components/article/mvp/BreakingNewsView.authorSpacing.test.ts
 
