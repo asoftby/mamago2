@@ -28,14 +28,14 @@ for _ in $(seq 1 60); do [[ "$(docker inspect --format '{{.State.Health.Status}}
   sed "s/.*/insert into \"_prisma_migrations\"(migration_name, finished_at) values ('&', now());/" "$src/releases/rc3-uat.migrations"
   echo "create table recovery_canary(value text); insert into recovery_canary values ('synthetic-prod-canary');"
   echo 'create table "MediaAsset" ("storageKey" text, "publicUrl" text, "deletedAt" timestamptz, "status" text);'
-  echo "insert into \"MediaAsset\" values ('/api/media/file/recovery.txt', null, null, 'ACTIVE');"
+  echo "insert into \"MediaAsset\" values ('/api/media/file/recovery.txt', '/api/media/file/recovery.txt', null, 'ACTIVE');"
 } | docker exec -i prod-db-1 psql -q -v ON_ERROR_STOP=1 -U prod -d prod
 (cd "$prod" && docker compose up -d --no-deps app worker >/dev/null 2>&1)
 # Reject wrong root, missing mount and wrong volume before writing any archive.
 # Recreate only the disposable app with each incorrect layout; source DB stays put.
 correct_compose="$root/prod-correct.yml"
 cp "$prod/docker-compose.yml" "$correct_compose"
-for invalid in wrong-root missing-volume wrong-volume; do
+for invalid in wrong-root missing-volume wrong-volume read-only; do
   python3 - "$correct_compose" "$prod/docker-compose.yml" "$invalid" <<'PYBAD'
 from pathlib import Path
 import sys
@@ -45,6 +45,8 @@ if kind == "wrong-root":
     s = s.replace("    volumes: [mamago2_storage:/app/storage]", "    environment: {MEDIA_STORAGE_ROOT: /app/other-storage}\n    volumes: [mamago2_storage:/app/storage]")
 elif kind == "missing-volume":
     s = s.replace("    volumes: [mamago2_storage:/app/storage]\n", "")
+elif kind == "read-only":
+    s = s.replace("mamago2_storage:/app/storage]", "mamago2_storage:/app/storage:ro]")
 else:
     s = s.replace("mamago2_storage", "wrong_storage")
 Path(dst).write_text(s)
@@ -94,14 +96,24 @@ tar -xzf "$work/media.tar.gz" -C "$work/restore-media"
 db_id="$(docker inspect --format '{{.Id}}' prod-db-1)"
 # Query the actual isolated restore, deliberately introduce one missing
 # canonical reference, then remove it before the successful proof.
-docker exec "$restore" psql -X -q -v ON_ERROR_STOP=1 -U restore -d restore -c "insert into \"MediaAsset\" values ('/api/media/file/missing.txt', null, null, 'ACTIVE');"
+docker exec "$restore" psql -X -q -v ON_ERROR_STOP=1 -U restore -d restore -c "insert into \"MediaAsset\" values ('/api/media/file/missing.txt', 'https://example.test/other.jpg', null, 'ACTIVE');"
 docker exec -i "$restore" psql -X -At -v ON_ERROR_STOP=1 -U restore -d restore < "$src/restored-media-references.sql" > "$work/restored-media-references.json"
+python3 - "$work/restored-media-references.json" <<'PYREF'
+import json, sys
+refs = json.load(open(sys.argv[1]))
+assert "/api/media/file/recovery.txt" in refs and refs.count("/api/media/file/recovery.txt") == 1, refs
+PYREF
 if bash "$src/make-scheduled-backup-attestation.sh" "$work/db.sql.gz" "$work/media.tar.gz" "$work/restored.migrations" "$work/restored-media-references.json" "$keys/signer" "$db_id" ci-host --restore-check-passed; then
   echo "missing media reference accepted" >&2; exit 1
 fi
 [[ ! -e "$work/scheduled-backup.manifest" ]]
 docker exec "$restore" psql -X -q -v ON_ERROR_STOP=1 -U restore -d restore -c "delete from \"MediaAsset\" where \"storageKey\" = '/api/media/file/missing.txt';"
 docker exec -i "$restore" psql -X -At -v ON_ERROR_STOP=1 -U restore -d restore < "$src/restored-media-references.sql" > "$work/restored-media-references.json"
+python3 - "$work/restored-media-references.json" <<'PYREF'
+import json, sys
+refs = json.load(open(sys.argv[1]))
+assert "/api/media/file/recovery.txt" in refs and refs.count("/api/media/file/recovery.txt") == 1, refs
+PYREF
 bash "$src/make-scheduled-backup-attestation.sh" "$work/db.sql.gz" "$work/media.tar.gz" "$work/restored.migrations" "$work/restored-media-references.json" "$keys/signer" "$db_id" ci-host --restore-check-passed
 before="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' prod-db-1 dev-db-1 dev-app-1 dev-worker-1)"
 prod_ssh() {

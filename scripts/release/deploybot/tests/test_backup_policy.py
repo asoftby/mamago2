@@ -168,10 +168,12 @@ class ScheduledBackupTests(TestCase):
 
     def test_scheduled_rejects_changed_media_layout(self):
         self.sign()
-        for case in ("live_root", "live_volume", "candidate_volume", "candidate_root"):
+        for case in ("live_root", "live_volume", "candidate_volume", "candidate_root",
+                     "live_read_only", "live_subpath", "live_mount_source", "candidate_read_only", "candidate_subpath"):
             with self.subTest(case=case):
                 self.host.state.pop("wrong_live_media_root", None)
                 self.host.state.pop("live_media_mounts", None)
+                self.host.state.pop("live_host_mounts", None)
                 self.host.state.pop("candidate_media_mounts", None)
                 self.host.state["compose"]["app"]["environment"].pop("MEDIA_STORAGE_ROOT", None)
                 if case == "live_root":
@@ -180,13 +182,70 @@ class ScheduledBackupTests(TestCase):
                     self.host.state["live_media_mounts"] = [{"Type": "volume", "Name": "other", "Destination": "/app/storage"}]
                 elif case == "candidate_volume":
                     self.host.state["candidate_media_mounts"] = []
-                else:
+                elif case == "candidate_root":
                     self.host.state["compose"]["app"]["environment"]["MEDIA_STORAGE_ROOT"] = "/app/other"
+                elif case in ("live_read_only", "live_mount_source"):
+                    mount = {"Type": "volume", "Name": "prod_mamago2_storage", "Destination": "/app/storage",
+                             "RW": case != "live_read_only", "Source": "/var/lib/docker/volumes/prod_mamago2_storage/_data"}
+                    if case == "live_mount_source":
+                        mount["Source"] += "/subdir"
+                    self.host.state["live_media_mounts"] = [mount]
+                elif case == "live_subpath":
+                    self.host.state["live_host_mounts"] = [{"Type": "volume", "Target": "/app/storage", "VolumeOptions": {"Subpath": "subdir"}}]
+                else:
+                    mount = {"type": "volume", "source": "mamago2_storage", "target": "/app/storage"}
+                    if case == "candidate_read_only":
+                        mount["read_only"] = True
+                    else:
+                        mount["volume"] = {"subpath": "subdir"}
+                    self.host.state["candidate_media_mounts"] = [mount]
                 code, result = self.host.run("preflight", "prod", "rel:prod-7")
                 self.assertNotEqual(code, 0)
                 self.assertIn("media storage differs", "\n".join(result["report"]))
                 self.assertFalse(result.get("fingerprint"))
                 self.assertEqual(self.host.mutations(), [])
+
+    def test_image_defaults_and_compose_overrides_are_checked(self):
+        self.release["forbidden_true_env"] = ["ENABLE_PUBLIC_CLASSES"]
+        self.release["required_nonempty_env"] = ["BOOST_PRICE_1D_BYN"]
+        self.host.write_release(self.release)
+        self.sign()
+        self.host.state["image_defaults"] = {"ENABLE_PUBLIC_CLASSES": "true", "BOOST_PRICE_1D_BYN": "1"}
+        for service in ("app", "worker"):
+            self.host.state["compose"][service]["environment"].pop("ENABLE_PUBLIC_CLASSES", None)
+        code, result = self.host.run("preflight", "prod", "rel:prod-7")
+        self.assertNotEqual(code, 0)
+        self.assertIn("ENABLE_PUBLIC_CLASSES is enabled", "\n".join(result["report"]))
+        for service in ("app", "worker"):
+            self.host.state["compose"][service]["environment"]["ENABLE_PUBLIC_CLASSES"] = "false"
+        code, result = self.host.run("preflight", "prod", "rel:prod-7")
+        self.assertEqual(code, 0, result["report"])
+        self.host.state["compose"]["worker"]["environment"]["ENABLE_PUBLIC_CLASSES"] = None
+        code, result = self.host.run("preflight", "prod", "rel:prod-7")
+        self.assertNotEqual(code, 0)
+        self.assertIn("ENABLE_PUBLIC_CLASSES has an unresolved value", "\n".join(result["report"]))
+        self.assertEqual(self.host.mutations(), [])
+
+    def test_pinned_image_default_changed_during_dump_blocks_switch(self):
+        self.release["forbidden_true_env"] = ["ENABLE_PUBLIC_CLASSES"]
+        self.host.write_release(self.release)
+        self.sign()
+        confirmed = self.host.fingerprint("preflight", "prod", "rel:prod-7")
+        original_dump = executor.local_dump
+        def changed_dump(*args):
+            result = original_dump(*args)
+            self.host.reload()
+            self.host.state["image_defaults"] = {"ENABLE_PUBLIC_CLASSES": "true"}
+            self.host.save()
+            return result
+        env = executor.Environment(HostConfig.load(self.host.config_path), "prod")
+        report = Report()
+        with patch.dict(os.environ, self.host.env_vars()), patch.object(executor, "local_dump", changed_dump):
+            executor.run_deploy(env, "rel:prod-7", confirmed, "e" * 32, report)
+        self.host.reload()
+        self.assertGreater(report.failures, 0, report.lines)
+        self.assertIn("ENABLE_PUBLIC_CLASSES is enabled", "\n".join(report.lines))
+        self.assertEqual(self.host.mutations(), [])
 
     def test_forbidden_env_changed_during_dump_blocks_switch(self):
         self.release["forbidden_true_env"] = ["ENABLE_PUBLIC_CLASSES"]

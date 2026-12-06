@@ -46,13 +46,16 @@ def switch(project, image_id, image_ref):
     save()
 
 
-if argv[0] == "inspect":
+if argv[:2] == ["volume", "inspect"]:
+    print("/var/lib/docker/volumes/prod_mamago2_storage/_data")
+elif argv[0] == "inspect":
     c = container(argv[-1])
     values = {
         "{{.Id}} {{.State.StartedAt}}": f"{c['Id']} {c['StartedAt']}",
         "{{.Id}}": c["Id"],
         "{{.Image}}": c.get("Image", ""),
-        "{{json .Mounts}}": json.dumps(state.get("live_media_mounts", [{"Type": "volume", "Name": "prod_mamago2_storage", "Destination": "/app/storage"}])),
+        "{{json .Mounts}}": json.dumps(state.get("live_media_mounts", [{"Type": "volume", "Name": "prod_mamago2_storage", "Destination": "/app/storage", "RW": True, "Source": "/var/lib/docker/volumes/prod_mamago2_storage/_data"}])),
+        "{{json .HostConfig.Mounts}}": json.dumps(state.get("live_host_mounts", [])),
         "{{if .State.Health}}{{.State.Health.Status}}{{end}}": c.get("Health", ""),
         '{{index .Config.Labels "com.docker.compose.project"}}': c["Project"],
         "{{.State.Status}}": c.get("Status", "running"),
@@ -72,7 +75,7 @@ elif argv[:2] == ["image", "inspect"]:
     elif fmt == '{{index .Config.Labels "org.opencontainers.image.revision"}}':
         print(state.get("rollback_revision", "4" * 40) if ref == state["rollback_id"] else state["pulled_revision"])
     elif fmt == "{{json .Config}}":
-        print(json.dumps({"WorkingDir": "/app", "Env": ["MAMAGO_RUN_SYSTEM_SEED_ON_START=" + state["image_startup_seed"]] if "image_startup_seed" in state else []}))
+        print(json.dumps({"WorkingDir": "/app", "Env": ([f"{k}={v}" for k, v in state.get("image_defaults", {}).items()] + (["MAMAGO_RUN_SYSTEM_SEED_ON_START=" + state["image_startup_seed"]] if "image_startup_seed" in state else []))}))
     else:
         print(f"linux/amd64 {state['pulled_revision']} PATH=/bin\nBUILD_ID={state['pulled_build_id']}\n")
 elif argv[0] == "ps":
@@ -97,7 +100,7 @@ elif argv[0] == "buildx":
         print(json.dumps({"os": "linux", "architecture": "amd64", "config": {
             "Labels": {"org.opencontainers.image.revision": state["registry_revision"]}, "WorkingDir": "/app",
             "Env": [f"GIT_COMMIT_SHA={state['registry_revision']}", f"BUILD_ID={state['registry_build_id']}"] +
-            (["MAMAGO_RUN_SYSTEM_SEED_ON_START=" + state["image_startup_seed"]] if "image_startup_seed" in state else [])}}))
+            (([f"{k}={v}" for k, v in state.get("image_defaults", {}).items()] + (["MAMAGO_RUN_SYSTEM_SEED_ON_START=" + state["image_startup_seed"]] if "image_startup_seed" in state else [])))}}))
 elif argv[0] == "pull":
     if state.get("image_pull_fails"):
         sys.exit(1)

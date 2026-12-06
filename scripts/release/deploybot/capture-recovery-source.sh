@@ -40,17 +40,27 @@ if [[ "$kind" == media ]]; then
       const root = configured ? path.resolve(configured) : path.join(process.cwd(), "storage");
       if (root !== "/app/storage" || fs.realpathSync(root) !== root
           || !fs.statSync(root).isDirectory()) process.exit(1);
+      fs.accessSync(root, fs.constants.W_OK);
     '
+    volume_root="$(docker volume inspect --format '{{.Mountpoint}}' prod_mamago2_storage)"
+    mount_options="$(docker inspect --type container --format '{{json .HostConfig.Mounts}}' "$app_id")"
     docker inspect --type container --format '{{json .Mounts}}' "$app_id" | python3 -c '
 import json, sys
 mounts = json.load(sys.stdin)
 root = "/app/storage"
-at_or_below = [m for m in mounts if m["Destination"] == root or m["Destination"].startswith(root + "/")]
+def overlaps(path):
+    return isinstance(path, str) and (path == root or path.startswith(root + "/")
+                                     or path == "/" or root.startswith(path.rstrip("/") + "/"))
+at_or_below = [m for m in mounts if overlaps(m["Destination"])]
+configured = [m for m in (json.loads(sys.argv[2]) or []) if overlaps(m.get("Target"))]
 if (len(at_or_below) != 1 or at_or_below[0].get("Type") != "volume"
         or at_or_below[0].get("Name") != "prod_mamago2_storage"
-        or at_or_below[0]["Destination"] != root):
+        or at_or_below[0]["Destination"] != root
+        or at_or_below[0].get("RW") is not True
+        or not sys.argv[1] or at_or_below[0].get("Source") != sys.argv[1]
+        or any(m.get("ReadOnly") or (m.get("VolumeOptions") or {}).get("Subpath") for m in configured)):
     raise SystemExit("unapproved PROD media mount")
-'
+' "$volume_root" "$mount_options"
     [[ "$(docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' prod_mamago2_storage)" == prod ]]
     [[ "$(docker volume inspect --format '{{index .Labels "com.docker.compose.volume"}}' prod_mamago2_storage)" == mamago2_storage ]]
 fi
