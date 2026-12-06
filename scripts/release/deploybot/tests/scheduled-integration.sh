@@ -27,6 +27,8 @@ for _ in $(seq 1 60); do [[ "$(docker inspect --format '{{.State.Health.Status}}
   echo 'create table "_prisma_migrations"(migration_name text, finished_at timestamptz, rolled_back_at timestamptz);'
   sed "s/.*/insert into \"_prisma_migrations\"(migration_name, finished_at) values ('&', now());/" "$src/releases/rc3-uat.migrations"
   echo "create table recovery_canary(value text); insert into recovery_canary values ('synthetic-prod-canary');"
+  echo 'create table "MediaAsset" ("storageKey" text, "publicUrl" text, "deletedAt" timestamptz, "status" text);'
+  echo "insert into \"MediaAsset\" values ('/api/media/file/recovery.txt', null, null, 'ACTIVE');"
 } | docker exec -i prod-db-1 psql -q -v ON_ERROR_STOP=1 -U prod -d prod
 (cd "$prod" && docker compose up -d --no-deps app worker >/dev/null 2>&1)
 # Reject wrong root, missing mount and wrong volume before writing any archive.
@@ -55,7 +57,7 @@ PYBAD
 done
 cp "$correct_compose" "$prod/docker-compose.yml"
 (cd "$prod" && docker compose up -d --no-deps app >/dev/null 2>&1)
-docker exec prod-app-1 sh -c 'printf synthetic-media-canary > /app/storage/recovery.txt'
+docker exec prod-app-1 sh -c 'mkdir -p /app/storage/uploads; printf synthetic-media-canary > /app/storage/uploads/recovery.txt'
 for _ in $(seq 1 30); do
   if docker exec prod-app-1 node -e 'fetch("http://127.0.0.1:3000/api/health").then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))' >/dev/null 2>&1; then break; fi
   sleep 1
@@ -88,9 +90,19 @@ docker exec "$restore" psql -X -At -U restore -d restore -c 'select migration_na
 diff -u <(sort "$src/releases/rc3-uat.migrations") <(sort "$work/restored.migrations")
 mkdir "$work/restore-media"
 tar -xzf "$work/media.tar.gz" -C "$work/restore-media"
-[[ "$(cat "$work/restore-media/recovery.txt")" == synthetic-media-canary ]]
+[[ "$(cat "$work/restore-media/uploads/recovery.txt")" == synthetic-media-canary ]]
 db_id="$(docker inspect --format '{{.Id}}' prod-db-1)"
-bash "$src/make-scheduled-backup-attestation.sh" "$work/db.sql.gz" "$work/media.tar.gz" "$work/restored.migrations" "$keys/signer" "$db_id" ci-host --restore-check-passed
+# Query the actual isolated restore, deliberately introduce one missing
+# canonical reference, then remove it before the successful proof.
+docker exec "$restore" psql -X -q -v ON_ERROR_STOP=1 -U restore -d restore -c "insert into \"MediaAsset\" values ('/api/media/file/missing.txt', null, null, 'ACTIVE');"
+docker exec -i "$restore" psql -X -At -v ON_ERROR_STOP=1 -U restore -d restore < "$src/restored-media-references.sql" > "$work/restored-media-references.json"
+if bash "$src/make-scheduled-backup-attestation.sh" "$work/db.sql.gz" "$work/media.tar.gz" "$work/restored.migrations" "$work/restored-media-references.json" "$keys/signer" "$db_id" ci-host --restore-check-passed; then
+  echo "missing media reference accepted" >&2; exit 1
+fi
+[[ ! -e "$work/scheduled-backup.manifest" ]]
+docker exec "$restore" psql -X -q -v ON_ERROR_STOP=1 -U restore -d restore -c "delete from \"MediaAsset\" where \"storageKey\" = '/api/media/file/missing.txt';"
+docker exec -i "$restore" psql -X -At -v ON_ERROR_STOP=1 -U restore -d restore < "$src/restored-media-references.sql" > "$work/restored-media-references.json"
+bash "$src/make-scheduled-backup-attestation.sh" "$work/db.sql.gz" "$work/media.tar.gz" "$work/restored.migrations" "$work/restored-media-references.json" "$keys/signer" "$db_id" ci-host --restore-check-passed
 before="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' prod-db-1 dev-db-1 dev-app-1 dev-worker-1)"
 prod_ssh() {
   ssh -p 2222 -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keys/known_hosts" -i "$keys/prod" "$USER@127.0.0.1" "$*"
@@ -112,5 +124,5 @@ echo "$result" | python3 -c 'import json,sys; r=json.load(sys.stdin); print("\n"
 [[ "$(docker inspect --format '{{.Config.Image}}' prod-app-1)" == "$repo@$digest" ]]
 [[ "$(docker inspect --format '{{.Config.Image}}' prod-worker-1)" == "$repo@$digest" ]]
 [[ "$(docker exec prod-db-1 psql -X -At -U prod -d prod -c 'select value from recovery_canary')" == synthetic-prod-canary ]]
-[[ "$(docker exec prod-app-1 cat /app/storage/recovery.txt)" == synthetic-media-canary ]]
+[[ "$(docker exec prod-app-1 cat /app/storage/uploads/recovery.txt)" == synthetic-media-canary ]]
 echo "SCHEDULED INTEGRATION PASS: real source identity, PostgreSQL and media restore, signed proof, exact PROD-only deploy"

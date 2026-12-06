@@ -231,6 +231,7 @@ def image_metadata(env: Environment, digest: str) -> dict:
         return {"revision": (config.get("Labels") or {}).get("org.opencontainers.image.revision", ""),
                 "BUILD_ID": values.get("BUILD_ID"), "GIT_COMMIT_SHA": values.get("GIT_COMMIT_SHA"),
                 "startup_seed": values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"),
+                "media_root": values.get("MEDIA_STORAGE_ROOT"), "working_dir": config.get("WorkingDir"),
                 "platform": f"{image.get('os')}/{image.get('architecture')}"}
     except (ValueError, AttributeError):
         return {}
@@ -383,19 +384,25 @@ def check_registry(env: Environment, report: Report, target: dict):
     config_ok = not target.get("config_digest") or pinned_config_digest(env, digest) == target["config_digest"]
     meta = image_metadata(env, digest)
     target["startup_seed"] = meta.get("startup_seed")
+    target["media_root"] = meta.get("media_root")
+    target["working_dir"] = meta.get("working_dir")
     report.check(config_ok and meta.get("platform") == "linux/amd64" and meta.get("revision") == target["source_sha"]
                  and meta.get("GIT_COMMIT_SHA") == target["source_sha"] and meta.get("BUILD_ID") == target["build_id"],
                  f"image is linux/amd64, SHA {target['source_sha'][:12]}, Build ID {target['build_id']}",
                  "image architecture, SHA, Build ID or content digest mismatch")
 
 
+LOCAL_DB_ROUTING = 'unset PGHOST PGHOSTADDR PGPORT PGSERVICE PGSERVICEFILE PGDATABASE; '
+LOCAL_DB_SOCKET = "-h /var/run/postgresql -p 5432"
+
+
 def db_query(env: Environment, sql: str) -> str | None:
     done = sh(["docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", env.cfg["db_container"],
-               "sh", "-c", 'unset PGHOST PGHOSTADDR PGPORT PGSERVICE PGSERVICEFILE PGDATABASE; exec psql -h /var/run/postgresql -p 5432 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1"', "sh", sql], timeout=90)
+               "sh", "-c", LOCAL_DB_ROUTING + f'exec psql {LOCAL_DB_SOCKET} -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1"', "sh", sql], timeout=90)
     return done.stdout if done.returncode == 0 else None
 
 
-DATA_STEP_SCRIPT = ('printf "%s" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 --single-transaction '
+DATA_STEP_SCRIPT = (LOCAL_DB_ROUTING + 'printf "%s" "$1" | psql ' + LOCAL_DB_SOCKET + ' -X -q -At -v ON_ERROR_STOP=1 --single-transaction '
                     '-U "$POSTGRES_USER" -d "$POSTGRES_DB" -v op_id="$2" -v from_build="$3" -v to_build="$4" -f -')
 
 
@@ -580,7 +587,7 @@ def fingerprint(env: Environment, action: str, target: dict | None) -> str:
 
 
 def check_scheduled_runtime(env: Environment, report: Report, target: dict, config: dict | None,
-                            app: str, worker: str, image_seed: str | None) -> None:
+                            app: str, worker: str, image_seed: str | None, image_root: str | None, working_dir: str | None) -> None:
     """Check the actual rollback image and effective next-container seed flag."""
     label = sh(["docker", "image", "inspect", "--format",
                 '{{index .Config.Labels "org.opencontainers.image.revision"}}', app], timeout=60)
@@ -600,6 +607,43 @@ def check_scheduled_runtime(env: Environment, report: Report, target: dict, conf
                 effective = image_seed
             safe = safe and (effective is None or str(effective).strip().lower() in ("", "false", "0"))
     report.check(safe, "startup system seed disabled", "scheduled policy: startup system seed not proven disabled")
+
+    # The proof producer accepts only the canonical PROD storage layout.
+    # Require the live application and the next Compose application to agree.
+    root, volume = "/app/storage", "prod_mamago2_storage"
+    live = env.container("app")
+    live_root = sh(["docker", "exec", live, "node", "-e",
+                    'const p=require("node:path"), f=require("node:fs");'
+                    'const v=process.env.MEDIA_STORAGE_ROOT?.trim();'
+                    'const r=v?p.resolve(v):p.join(process.cwd(),"storage");'
+                    'if(r!=="/app/storage"||f.realpathSync(r)!==r||!f.statSync(r).isDirectory())process.exit(1)'],
+                   timeout=30)
+    def overlaps(path):
+        return isinstance(path, str) and (path == root or path.startswith(root + "/")
+                                         or path == "/" or root.startswith(path.rstrip("/") + "/"))
+    try:
+        mounts = json.loads(env.inspect(live, "{{json .Mounts}}"))
+        active = [m for m in mounts if overlaps(m.get("Destination"))]
+        live_ok = (live_root.returncode == 0 and len(active) == 1
+                   and active[0].get("Type") == "volume" and active[0].get("Name") == volume
+                   and active[0].get("Destination") == root)
+        services = (config or {}).get("services", {})
+        service = services.get("app", {})
+        values = service.get("environment") or {}
+        configured = values.get("MEDIA_STORAGE_ROOT", image_root)
+        cwd = service.get("working_dir") or working_dir
+        # Refuse unknown/default cwd or relative paths instead of guessing.
+        effective = str(configured or "").strip() or (cwd.rstrip("/") + "/storage" if cwd else "")
+        relevant = [m for m in service.get("volumes", []) if overlaps(m.get("target"))]
+        source = relevant[0].get("source") if len(relevant) == 1 else None
+        declared = (config or {}).get("volumes", {}).get(source, {})
+        next_ok = (effective == root and len(relevant) == 1 and relevant[0].get("type") == "volume"
+                   and relevant[0].get("target") == root and declared.get("name") == volume)
+    except (ValueError, TypeError, AttributeError, KeyError):
+        live_ok = next_ok = False
+    report.check(live_ok and next_ok, "live and candidate media storage match approved PROD volume",
+                 "scheduled policy: live or candidate media storage differs from approved PROD volume")
+
 
 
 def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
@@ -630,7 +674,8 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
         report.note("RISK pending migrations: rollback compatibility is unverified; database recovery may be required")
     health = env.parse_health(env.internal_health())
     if target.get("backup_policy") == "scheduled":
-        check_scheduled_runtime(env, report, target, config, app, worker, target.get("startup_seed"))
+        check_scheduled_runtime(env, report, target, config, app, worker, target.get("startup_seed"),
+                                target.get("media_root"), target.get("working_dir"))
         check_scheduled_backup(env, report, target, health)
     else:
         check_attestation(env, report, target)
@@ -853,13 +898,17 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
             return
         check_migrations(fresh_env, final_backup, fresh, complete=True)
         # Read only the single flag from the pinned local image. Do not log ENV.
-        seed_meta = sh(["docker", "image", "inspect", "--format", "{{json .Config.Env}}", pinned], timeout=60)
+        seed_meta = sh(["docker", "image", "inspect", "--format", "{{json .Config}}", pinned], timeout=60)
         try:
             if seed_meta.returncode:
                 raise ValueError("image config unavailable")
-            image_values = dict(item.split("=", 1) for item in (json.loads(seed_meta.stdout) or []))
-            check_scheduled_runtime(fresh_env, final_backup, fresh, compose_config(fresh_env, override),
-                                    *fresh_env.current(), image_values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"))
+            image_config = json.loads(seed_meta.stdout)
+            image_values = dict(item.split("=", 1) for item in (image_config.get("Env") or []))
+            final_config = compose_config(fresh_env, override)
+            check_env_values(fresh_env, final_backup, final_config, fresh)
+            check_scheduled_runtime(fresh_env, final_backup, fresh, final_config,
+                                    *fresh_env.current(), image_values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"),
+                                    image_values.get("MEDIA_STORAGE_ROOT"), image_config.get("WorkingDir"))
         except (ValueError, TypeError):
             final_backup.fail("scheduled policy: pinned image environment unavailable")
         check_scheduled_backup(fresh_env, final_backup, fresh, fresh_env.parse_health(fresh_env.internal_health()))

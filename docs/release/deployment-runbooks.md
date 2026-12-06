@@ -171,12 +171,16 @@ Unix socket с очищенными PGHOST/PGHOSTADDR/PGSERVICE), отказыв
 к одной PROD DB. Не использовать произвольный producer для реальных
 аттестаций, не переименовывать источник и не формировать receipts задним числом.
 
-На внешней машине, после действительного восстановления БД и медиа, проверки
+На внешней машине, после действительного восстановления БД и медиа,
+выполнить restored-media-references.sql только против изолированной восстановленной БД,
+сохранить JSON canonical URL в restored-media-references.json. Signer сверяет все
+зарегистрированные canonical MediaAsset с архивом (это не аудит внешних URL
+или незарегистрированных legacy-ссылок). При отсутствующих файлах STOP. После проверки
 отсутствия незавершённых миграций и получения полного списка применённых
 миграций из **восстановленной копии**, владелец подписывает комплект:
 
 ```bash
-bash scripts/release/deploybot/make-scheduled-backup-attestation.sh <db.sql.gz> <media.tar.gz> <restored-migrations> <signing-key> <prod-db-container-id> <host-id> --restore-check-passed
+bash scripts/release/deploybot/make-scheduled-backup-attestation.sh <db.sql.gz> <media.tar.gz> <restored-migrations> <restored-media-references.json> <signing-key> <prod-db-container-id> <host-id> --restore-check-passed
 ```
 
 Скрипт проверяет архивы, идентичность исходной БД, SHA-256 и размер по обоим capture receipts,
@@ -194,7 +198,9 @@ bash scripts/release/deploybot/make-scheduled-backup-attestation.sh <db.sql.gz> 
 `backup_policy: "scheduled"` и `rollback_base_sha` точного предыдущего
 PROD SHA; сверяется и revision точного работающего Docker-образа.
 Startup system seed должен быть выключен в эффективной конфигурации
-app/worker и выбранном образе. Все прежние ограничения остаются. Если плановый бэкап просрочен,
+app/worker и выбранном образе. Проверяется активный и будущий Compose mount
+prod_mamago2_storage, эффективный MEDIA_STORAGE_ROOT, а перед переключением
+повторно проверяются все release environment constraints. Все прежние ограничения остаются. Если плановый бэкап просрочен,
 не соответствует БД, изменился PROD SHA или появились миграции, seed либо
 шаги преобразования данных — STOP. Не менять конфигурацию в обход
 проверки. Административные изменения host config и утверждённых релизов

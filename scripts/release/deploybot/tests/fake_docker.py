@@ -52,6 +52,7 @@ if argv[0] == "inspect":
         "{{.Id}} {{.State.StartedAt}}": f"{c['Id']} {c['StartedAt']}",
         "{{.Id}}": c["Id"],
         "{{.Image}}": c.get("Image", ""),
+        "{{json .Mounts}}": json.dumps(state.get("live_media_mounts", [{"Type": "volume", "Name": "prod_mamago2_storage", "Destination": "/app/storage"}])),
         "{{if .State.Health}}{{.State.Health.Status}}{{end}}": c.get("Health", ""),
         '{{index .Config.Labels "com.docker.compose.project"}}': c["Project"],
         "{{.State.Status}}": c.get("Status", "running"),
@@ -70,8 +71,8 @@ elif argv[:2] == ["image", "inspect"]:
         print(images.get(ref, ref))
     elif fmt == '{{index .Config.Labels "org.opencontainers.image.revision"}}':
         print(state.get("rollback_revision", "4" * 40) if ref == state["rollback_id"] else state["pulled_revision"])
-    elif fmt == "{{json .Config.Env}}":
-        print(json.dumps(["MAMAGO_RUN_SYSTEM_SEED_ON_START=" + state["image_startup_seed"]] if "image_startup_seed" in state else []))
+    elif fmt == "{{json .Config}}":
+        print(json.dumps({"WorkingDir": "/app", "Env": ["MAMAGO_RUN_SYSTEM_SEED_ON_START=" + state["image_startup_seed"]] if "image_startup_seed" in state else []}))
     else:
         print(f"linux/amd64 {state['pulled_revision']} PATH=/bin\nBUILD_ID={state['pulled_build_id']}\n")
 elif argv[0] == "ps":
@@ -94,7 +95,7 @@ elif argv[0] == "buildx":
         print(json.dumps(state.get("tags", {}).get(tag, state["registry_digest"])))
     else:
         print(json.dumps({"os": "linux", "architecture": "amd64", "config": {
-            "Labels": {"org.opencontainers.image.revision": state["registry_revision"]},
+            "Labels": {"org.opencontainers.image.revision": state["registry_revision"]}, "WorkingDir": "/app",
             "Env": [f"GIT_COMMIT_SHA={state['registry_revision']}", f"BUILD_ID={state['registry_build_id']}"] +
             (["MAMAGO_RUN_SYSTEM_SEED_ON_START=" + state["image_startup_seed"]] if "image_startup_seed" in state else [])}}))
 elif argv[0] == "pull":
@@ -112,7 +113,9 @@ elif argv[0] == "run":
 elif argv[0] == "logs":
     print(state.get("worker_log", "[worker] started"))
 elif argv[0] == "exec":
-    if "node" in argv:
+    if "node" in argv and "realpathSync" in argv[-1]:
+        sys.exit(1 if state.get("wrong_live_media_root") else 0)
+    elif "node" in argv:
         project = argv[1].split("-")[0]
         image = state["containers"][f"{project}-app-1"]["Image"]
         print(json.dumps(state["health"].get(image, {"status": "error"})), end="")
@@ -156,7 +159,9 @@ elif argv[0] == "compose":
                 services[name]["image"] = pinned
             if state.get("override_touches_db"):
                 services["db"]["image"] = "postgres:17"
-        print(json.dumps({"name": project, "services": services, "volumes": {}, "networks": {}}))
+        if project == "prod":
+            services["app"]["volumes"] = state.get("candidate_media_mounts", [{"type": "volume", "source": "mamago2_storage", "target": "/app/storage"}])
+        print(json.dumps({"name": project, "services": services, "volumes": {"mamago2_storage": {"name": "prod_mamago2_storage"}} if project == "prod" else {}, "networks": {}}))
     elif "logs" in argv:
         print("user a.person@example.by phone +375 29 123-45-67 DATABASE_URL=postgresql://u:topsecret@db/x ok")
     elif "run" in argv:

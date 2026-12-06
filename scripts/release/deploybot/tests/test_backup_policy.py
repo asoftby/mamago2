@@ -63,6 +63,7 @@ class ScheduledBackupTests(TestCase):
             "created_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "restore_check": "PASS", "environment": "prod", "host_id": self.host.host_id,
             "db_container_id": self.env.inspect(), "migration_snapshot": self.snapshot,
+            "media_reference_snapshot": "3" * 64, "media_reference_count": "1",
             **overrides,
         }
         self.path.write_text("".join(f"{key}={value}\n" for key, value in fields.items()) + extra)
@@ -93,7 +94,7 @@ class ScheduledBackupTests(TestCase):
         file = folder / "synthetic.txt"
         file.write_text("test data only")
         with tarfile.open(source_media, "w:gz") as archive:
-            archive.add(file, arcname="synthetic.txt")
+            archive.add(file, arcname="uploads/synthetic.txt")
         db, media = folder / "test.sql.gz", folder / "media.tar.gz"
         wrapper = Path(__file__).resolve().parents[1] / "capture-recovery-artifact.py"
         for kind, source, destination in (("db", source_db, db), ("media", source_media, media)):
@@ -106,7 +107,9 @@ class ScheduledBackupTests(TestCase):
         migrations = folder / "restored.migrations"
         migrations.write_text("\n".join(sorted(MIGRATIONS)) + "\n")
         script = Path(__file__).resolve().parents[1] / "make-scheduled-backup-attestation.sh"
-        args = ["bash", str(script), str(db), str(media), str(migrations), str(self.host.signer),
+        references = folder / "restored-media-references.json"
+        references.write_text(json.dumps(["/api/media/file/synthetic.txt"]))
+        args = ["bash", str(script), str(db), str(media), str(migrations), str(references), str(self.host.signer),
                 self.env.inspect(), self.host.host_id, "--restore-check-passed"]
         return folder, db, media, args
 
@@ -142,7 +145,7 @@ class ScheduledBackupTests(TestCase):
     def test_signing_rejects_relabelled_database_or_mixed_source_archives(self):
         folder, db, media, args = self.synthetic_capture()
         wrong_db = list(args)
-        wrong_db[6] = "9" * 64
+        wrong_db[7] = "9" * 64
         result = subprocess.run(wrong_db, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("source identity differs", result.stderr)
@@ -153,6 +156,58 @@ class ScheduledBackupTests(TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("source identity differs", result.stderr)
         self.assertFalse((folder / "scheduled-backup.manifest").exists())
+
+    def test_signing_rejects_missing_db_referenced_media(self):
+        folder, db, media, args = self.synthetic_capture()
+        references = folder / "restored-media-references.json"
+        references.write_text(json.dumps(["/api/media/file/synthetic.txt", "/api/media/file/missing.jpg"]))
+        result = subprocess.run(args, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("1 missing canonical media files", result.stderr)
+        self.assertFalse((folder / "scheduled-backup.manifest").exists())
+
+    def test_scheduled_rejects_changed_media_layout(self):
+        self.sign()
+        for case in ("live_root", "live_volume", "candidate_volume", "candidate_root"):
+            with self.subTest(case=case):
+                self.host.state.pop("wrong_live_media_root", None)
+                self.host.state.pop("live_media_mounts", None)
+                self.host.state.pop("candidate_media_mounts", None)
+                self.host.state["compose"]["app"]["environment"].pop("MEDIA_STORAGE_ROOT", None)
+                if case == "live_root":
+                    self.host.state["wrong_live_media_root"] = True
+                elif case == "live_volume":
+                    self.host.state["live_media_mounts"] = [{"Type": "volume", "Name": "other", "Destination": "/app/storage"}]
+                elif case == "candidate_volume":
+                    self.host.state["candidate_media_mounts"] = []
+                else:
+                    self.host.state["compose"]["app"]["environment"]["MEDIA_STORAGE_ROOT"] = "/app/other"
+                code, result = self.host.run("preflight", "prod", "rel:prod-7")
+                self.assertNotEqual(code, 0)
+                self.assertIn("media storage differs", "\n".join(result["report"]))
+                self.assertFalse(result.get("fingerprint"))
+                self.assertEqual(self.host.mutations(), [])
+
+    def test_forbidden_env_changed_during_dump_blocks_switch(self):
+        self.release["forbidden_true_env"] = ["ENABLE_PUBLIC_CLASSES"]
+        self.host.write_release(self.release)
+        self.sign()
+        confirmed = self.host.fingerprint("preflight", "prod", "rel:prod-7")
+        original_dump = executor.local_dump
+        def changed_dump(*args):
+            result = original_dump(*args)
+            self.host.reload()
+            self.host.state["compose"]["app"]["environment"]["ENABLE_PUBLIC_CLASSES"] = "true"
+            self.host.save()
+            return result
+        env = executor.Environment(HostConfig.load(self.host.config_path), "prod")
+        report = Report()
+        with patch.dict(os.environ, self.host.env_vars()), patch.object(executor, "local_dump", changed_dump):
+            executor.run_deploy(env, "rel:prod-7", confirmed, "e" * 32, report)
+        self.host.reload()
+        self.assertGreater(report.failures, 0, report.lines)
+        self.assertIn("ENABLE_PUBLIC_CLASSES is enabled", "\n".join(report.lines))
+        self.assertEqual(self.host.mutations(), [])
 
     def test_signed_recovery_point_can_be_reused_across_release_digests(self):
         self.sign()
