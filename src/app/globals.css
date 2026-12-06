@@ -911,3 +911,6 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
 .wsa-puff-5 { top: 12%; left: 28%; width: 26%; height: 12%; background: radial-gradient(closest-side, rgba(255,255,255,0.75), transparent 100%); animation-duration: 30s; filter: blur(5px); }
 .wsa[data-kind="clouds"] .wsa-cloud, .wsa[data-kind="clouds"] .wsa-cloud-c { display: none; }
 @media (prefers-reduced-motion: reduce) { .wsa-puff { animation: none; } }
+.wsa-cl { filter: blur(5px); }
+.wsa-cl-3, .wsa-cl-4 { filter: blur(7px); }
+.wsa-cl-6, .wsa-cl-7 { filter: blur(3px); }
