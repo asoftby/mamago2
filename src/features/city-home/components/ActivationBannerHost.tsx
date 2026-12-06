@@ -1,21 +1,41 @@
 "use client";
 
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 
 const DISMISS_KEY = "mamago:homePersonalizationDismissed";
+const dismissedInMemory = new Set<string>();
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function isDismissed(key: string) {
+  if (dismissedInMemory.has(key)) return true;
+  try {
+    return typeof window !== "undefined" && sessionStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function needsHomePersonalization(
+  user: { familyRole?: unknown; preferenceSignalIds?: readonly string[] | null } | null,
+  children: readonly { birthDate?: string }[],
+  loading: boolean,
+) {
+  return !loading && !!user &&
+    (!Boolean(user.familyRole || user.preferenceSignalIds?.length) ||
+      children.some(child => !child.birthDate));
+}
 
 function PersonalizationLink({ userId }: { userId: string }) {
   const key = `${DISMISS_KEY}:${userId}`;
-  const [dismissed, setDismissed] = useState(() => {
-    try {
-      return typeof window !== "undefined" && sessionStorage.getItem(key) === "1";
-    } catch {
-      return false;
-    }
-  });
+  const dismissed = useSyncExternalStore(subscribe, () => isDismissed(key), () => false);
 
   if (dismissed) return null;
 
@@ -32,8 +52,9 @@ function PersonalizationLink({ userId }: { userId: string }) {
         aria-label="Скрыть настройку рекомендаций"
         className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
         onClick={() => {
-          setDismissed(true);
-          try { sessionStorage.setItem(key, "1"); } catch { /* state still dismisses */ }
+          dismissedInMemory.add(key);
+          try { sessionStorage.setItem(key, "1"); } catch { /* in-memory state still dismisses */ }
+          listeners.forEach(listener => listener());
         }}
       >
         <X className="size-4" aria-hidden="true" />
@@ -46,11 +67,7 @@ function PersonalizationLink({ userId }: { userId: string }) {
 export function ActivationBannerHost() {
   const family = useFamilyPersona();
   const user = family?.menuUser;
-  if (!family || family.loading || !user) return null;
-
-  const adultComplete = Boolean(user.familyRole || user.preferenceSignalIds?.length);
-  const childMissingBirth = family.childPersonasForFilter.some(child => !child.birthDate);
-  if (adultComplete && !childMissingBirth) return null;
+  if (!family || !user || !needsHomePersonalization(user, family.childPersonasForFilter, family.loading)) return null;
 
   return <PersonalizationLink key={user.id} userId={user.id} />;
 }
