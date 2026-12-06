@@ -1,10 +1,15 @@
 "use client";
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { HeroMoodIcon } from "@/features/hero-weather/ui/HeroMoodIcon";
 import type { WeatherStoryModel } from "@/features/hero-weather/lib/weather-story-model";
 import { StoryRingItem } from "./StoryRingItem";
 import { WeatherStoryModal } from "./WeatherStoryModal";
+import {
+  WEATHER_STORY_REOPEN_EVENT,
+  emitWeatherStoryFinished,
+  registerWeatherStory,
+} from "../lib/weatherStoryBridge";
 
 export const WEATHER_STORY_SEEN_STORAGE_KEY = "mamago.weatherStory.seenDate";
 
@@ -50,6 +55,22 @@ export function WeatherStoryRing({ model }: { model: WeatherStoryModel | null })
   }, [model]);
 
   const handleClose = useCallback(() => setOpen(false), []);
+  const handleComplete = useCallback(() => {
+    setOpen(false);
+    emitWeatherStoryFinished();
+  }, []);
+
+  const hasModel = model != null;
+  useEffect(() => {
+    if (!hasModel) return;
+    const unregister = registerWeatherStory();
+    const reopen = () => setOpen(true);
+    window.addEventListener(WEATHER_STORY_REOPEN_EVENT, reopen);
+    return () => {
+      unregister();
+      window.removeEventListener(WEATHER_STORY_REOPEN_EVENT, reopen);
+    };
+  }, [hasModel]);
 
   if (!model) return null;
 
@@ -75,7 +96,7 @@ export function WeatherStoryRing({ model }: { model: WeatherStoryModel | null })
           </div>
         }
       />
-      {open ? <WeatherStoryModal model={model} onClose={handleClose} /> : null}
+      {open ? <WeatherStoryModal model={model} onClose={handleClose} onComplete={handleComplete} /> : null}
     </>
   );
 }

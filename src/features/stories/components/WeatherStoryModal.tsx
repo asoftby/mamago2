@@ -8,12 +8,15 @@ import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { HeroMoodIcon } from "@/features/hero-weather/ui/HeroMoodIcon";
 import type { WeatherStoryModel } from "@/features/hero-weather/lib/weather-story-model";
 import { StoryProgress } from "./StoryProgress";
+import { WeatherStoryAnimation } from "./WeatherStoryAnimation";
 
 const WEATHER_STORY_DURATION_MS = 8000;
 
 interface WeatherStoryModalProps {
   model: WeatherStoryModel;
   onClose: () => void;
+  /** Progress ran out: continue to the next topic instead of just closing. */
+  onComplete?: () => void;
 }
 
 /**
@@ -21,7 +24,7 @@ interface WeatherStoryModalProps {
  * floating close button, desktop 2-column card / mobile fullscreen 40/60 split,
  * white progress bar over the visual and the same typography in the content zone.
  */
-export function WeatherStoryModal({ model, onClose }: WeatherStoryModalProps) {
+export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryModalProps) {
   const backdropRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
 
@@ -110,9 +113,15 @@ export function WeatherStoryModal({ model, onClose }: WeatherStoryModalProps) {
               progressKey={0}
               paused={paused}
               durationMs={WEATHER_STORY_DURATION_MS}
-              onComplete={onClose}
+              onComplete={onComplete ?? onClose}
             />
           </div>
+
+          <WeatherStoryAnimation
+            scenario={model.scenario}
+            timeOfDay={model.timeOfDay}
+            maxTemperatureC={model.maxTemperatureC}
+          />
 
           <div className="absolute inset-0 z-[2] flex flex-col items-center justify-center gap-2 px-6 pt-8 text-center">
             <HeroMoodIcon

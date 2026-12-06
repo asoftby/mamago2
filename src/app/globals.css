@@ -847,3 +847,27 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
     font-size: 34px !important;
   }
 }
+
+/* Weather story hero animation (WeatherStoryAnimation) */
+.wsa-p { position: absolute; display: block; }
+.wsa-snow { top: -8px; width: 6px; height: 6px; border-radius: 9999px; background: #fff; transform: scale(var(--s)); animation: wsa-fall linear infinite; }
+.wsa-rain { top: -24px; width: 1.5px; height: 18px; background: linear-gradient(to bottom, transparent, rgba(255,255,255,.8)); transform: rotate(12deg); animation: wsa-rain linear infinite; }
+.wsa-star { width: 2px; height: 2px; border-radius: 9999px; background: #fff; animation: wsa-twinkle ease-in-out infinite alternate; }
+.wsa-wind { left: -20%; width: 60px; height: 1.5px; border-radius: 9999px; background: rgba(255,255,255,.55); animation: wsa-wind linear infinite; }
+.wsa-sun { position: absolute; top: -30%; right: -20%; width: 70%; aspect-ratio: 1; border-radius: 9999px; background: radial-gradient(circle, rgba(255,214,120,.55), rgba(255,214,120,0) 65%); animation: wsa-pulse 6s ease-in-out infinite alternate; }
+.wsa-cloud { position: absolute; width: 60%; height: 26%; border-radius: 9999px; background: rgba(255,255,255,.12); filter: blur(18px); animation: wsa-drift 24s linear infinite alternate; }
+.wsa-cloud-a { top: 6%; left: -10%; }
+.wsa-cloud-b { top: 28%; right: -15%; animation-duration: 32s; animation-direction: alternate-reverse; }
+.wsa-flash { position: absolute; inset: 0; background: rgba(255,255,255,.35); opacity: 0; animation: wsa-flash 7s infinite; }
+@keyframes wsa-fall { to { transform: translate3d(14px, 420px, 0) scale(var(--s)); } }
+@keyframes wsa-rain { to { transform: translate3d(60px, 420px, 0) rotate(12deg); } }
+@keyframes wsa-twinkle { from { opacity: .15; } to { opacity: 1; } }
+@keyframes wsa-wind { to { transform: translateX(520px); } }
+@keyframes wsa-pulse { to { transform: scale(1.12); opacity: .8; } }
+@keyframes wsa-drift { to { transform: translateX(40px); } }
+@keyframes wsa-flash { 0%, 92%, 96%, 100% { opacity: 0; } 93%, 97% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .wsa-p, .wsa-sun, .wsa-cloud, .wsa-flash { animation: none !important; }
+  .wsa-snow, .wsa-rain, .wsa-wind { top: 30%; }
+  .wsa-flash { display: none; }
+}
