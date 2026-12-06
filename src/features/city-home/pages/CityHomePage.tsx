@@ -217,9 +217,7 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
           }
         />
 
-        <div className="!mt-3 px-1 [&+*]:!mt-3">
-          <ActivationBannerHost />
-        </div>
+        <ActivationBannerHost />
 
         <Suspense fallback={<CityHomeSection title={user
           ? "События, которые подходят вашей семье"
@@ -280,9 +278,7 @@ async function HomeEventsStream({
           <HomeEventsBoundary key={`${events.actorId}:${citySlug}:${events.mode}`} actorId={events.actorId} citySlug={citySlug}>
             {events.mode === "personal" ? <CityHomeFamilyPicks citySlug={citySlug} initialContext={events.context} /> :
               <CityHomeGeneralEvents activities={events.activities} citySlug={citySlug}
-                periodLabel={events.periodLabel} authenticated={authenticated}
-                hasChildren={events.hasChildren} incompleteChild={events.incompleteChild}
-                incompleteChildren={events.incompleteChildren} />}
+                periodLabel={events.periodLabel} authenticated={authenticated} />}
           </HomeEventsBoundary>}
     </ActiveOccasionsProvider>
   );
