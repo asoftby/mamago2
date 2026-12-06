@@ -872,3 +872,24 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
   .wsa-snow, .wsa-rain, .wsa-wind { top: 30%; }
   .wsa-flash { display: none; }
 }
+
+/* Weather story: per-weather sky + richer layers */
+.wsa-sky { position: absolute; inset: 0; }
+.wsa[data-kind="sun"] .wsa-sky { background: linear-gradient(to bottom, #3C86D6, #8EC8F2 85%); }
+.wsa[data-kind="clouds"] .wsa-sky { background: linear-gradient(to bottom, #5B6E83, #9FB0C0); }
+.wsa[data-kind="rain"] .wsa-sky { background: linear-gradient(to bottom, #2D3A48, #55687B); }
+.wsa[data-kind="storm"] .wsa-sky { background: linear-gradient(to bottom, #14181F, #343F4E); }
+.wsa[data-kind="wind"] .wsa-sky { background: linear-gradient(to bottom, #4E7390, #9CB9CE); }
+.wsa[data-kind="sun"] .wsa-sun { top: -22%; right: -18%; width: 62%; background: radial-gradient(circle, #FFF6CF 0 18%, rgba(255,226,140,.85) 19% 30%, rgba(255,214,120,0) 68%); }
+.wsa-rays { position: absolute; top: -45%; right: -45%; width: 110%; aspect-ratio: 1; border-radius: 9999px; background: repeating-conic-gradient(from 0deg, rgba(255,255,255,.22) 0 6deg, transparent 6deg 24deg); -webkit-mask: radial-gradient(circle, #000 10%, transparent 62%); mask: radial-gradient(circle, #000 10%, transparent 62%); animation: wsa-spin 90s linear infinite; }
+.wsa[data-kind="clouds"] .wsa-cloud, .wsa[data-kind="sun"] .wsa-cloud { background: rgba(255,255,255,.55); filter: blur(14px); height: 20%; }
+.wsa[data-kind="clouds"] .wsa-cloud-c { top: 48%; left: -20%; animation-duration: 40s; }
+.wsa[data-kind="rain"] .wsa-cloud, .wsa[data-kind="wind"] .wsa-cloud { background: rgba(190,205,220,.28); filter: blur(16px); }
+.wsa[data-kind="storm"] .wsa-cloud { background: rgba(10,13,18,.75); filter: blur(14px); height: 30%; }
+.wsa-cloud-c { position: absolute; width: 70%; height: 20%; border-radius: 9999px; background: rgba(255,255,255,.4); filter: blur(16px); animation: wsa-drift 36s linear infinite alternate; }
+.wsa[data-kind="rain"] .wsa-rain { height: 26px; width: 1.25px; }
+.wsa[data-kind="storm"] .wsa-rain { height: 30px; background: linear-gradient(to bottom, transparent, rgba(200,215,235,.85)); }
+.wsa[data-kind="wind"] .wsa-wind { width: 110px; height: 1.5px; background: linear-gradient(to right, transparent, rgba(255,255,255,.8)); }
+.wsa-flash { background: radial-gradient(circle at 70% 20%, rgba(220,230,255,.85), rgba(180,200,255,.25) 60%, transparent 80%); }
+@keyframes wsa-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wsa-rays { animation: none; } }
