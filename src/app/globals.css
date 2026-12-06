@@ -852,7 +852,7 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
 .wsa { container-type: size; }
 .wsa-p { position: absolute; display: block; }
 .wsa-snow { top: -24px; width: calc(14px * var(--s)); height: calc(14px * var(--s)); background: #fff; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.6'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20transform='rotate%280%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%2860%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28120%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28180%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28240%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28300%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.6'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20transform='rotate%280%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%2860%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28120%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28180%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28240%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28300%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3C/svg%3E") center/contain no-repeat; animation: wsa-fall linear infinite; }
-.wsa-rain { top: -24px; width: 1.5px; height: 18px; background: linear-gradient(to bottom, transparent, rgba(255,255,255,.8)); transform: rotate(12deg); animation: wsa-rain linear infinite; }
+.wsa-rain { top: -24px; width: 1.5px; height: 18px; background: linear-gradient(to bottom, transparent, rgba(255,255,255,.8));  animation: wsa-rain linear infinite; }
 .wsa-star { width: 2px; height: 2px; border-radius: 9999px; background: #fff; animation: wsa-twinkle ease-in-out infinite alternate; }
 .wsa-wind { left: -20%; width: 60px; height: 1.5px; border-radius: 9999px; background: rgba(255,255,255,.55); animation: wsa-wind linear infinite; }
 .wsa-sun { position: absolute; top: -30%; right: -20%; width: 70%; aspect-ratio: 1; border-radius: 9999px; background: radial-gradient(circle, rgba(255,214,120,.55), rgba(255,214,120,0) 65%); animation: wsa-pulse 6s ease-in-out infinite alternate; }
@@ -861,7 +861,7 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
 .wsa-cloud-b { top: 28%; right: -15%; animation-duration: 32s; animation-direction: alternate-reverse; }
 .wsa-flash { position: absolute; inset: 0; background: rgba(255,255,255,.35); opacity: 0; animation: wsa-flash 7s infinite; }
 @keyframes wsa-fall { from { transform: translate3d(0, 0, 0) rotate(0deg); } to { transform: translate3d(16px, calc(100cqh + 48px), 0) rotate(180deg); } }
-@keyframes wsa-rain { to { transform: translate3d(calc(22cqh), calc(100cqh + 48px), 0) rotate(12deg); } }
+@keyframes wsa-rain { to { transform: translate3d(0, calc(100cqh + 48px), 0); } }
 @keyframes wsa-twinkle { from { opacity: .15; } to { opacity: 1; } }
 @keyframes wsa-wind { to { transform: translateX(140cqw); } }
 @keyframes wsa-pulse { to { transform: scale(1.12); opacity: .8; } }
@@ -901,3 +901,13 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
 .wsa-flare { position: absolute; border-radius: 9999px; background: radial-gradient(circle, rgba(255,255,255,.35), rgba(255,255,255,0) 70%); }
 .wsa-flare-a { top: 24%; right: 30%; width: 14%; aspect-ratio: 1; }
 .wsa-flare-b { top: 36%; right: 44%; width: 9%; aspect-ratio: 1; opacity: .7; }
+
+/* Weather story: varied cumulus shapes for «Облачно» */
+.wsa-puff { position: absolute; filter: blur(7px); animation: wsa-drift linear infinite alternate; }
+.wsa-puff-1 { top: 5%; left: -12%; width: 62%; height: 24%; background: radial-gradient(closest-side at 22% 62%, rgba(255,255,255,0.95), transparent 100%), radial-gradient(closest-side at 48% 42%, rgba(255,255,255,0.95), transparent 100%), radial-gradient(closest-side at 75% 60%, rgba(255,255,255,0.95), transparent 100%); animation-duration: 38s; }
+.wsa-puff-2 { top: 20%; right: -18%; width: 48%; height: 18%; background: radial-gradient(closest-side at 30% 55%, rgba(255,255,255,0.83), transparent 100%), radial-gradient(closest-side at 70% 50%, rgba(235,240,247,0.90), transparent 100%); animation-duration: 52s; animation-direction: alternate-reverse; }
+.wsa-puff-3 { top: 40%; left: -25%; width: 80%; height: 30%; background: radial-gradient(closest-side at 18% 60%, rgba(220,228,238,0.75), transparent 100%), radial-gradient(closest-side at 42% 38%, rgba(240,244,250,0.90), transparent 100%), radial-gradient(closest-side at 62% 55%, rgba(210,220,232,0.75), transparent 100%), radial-gradient(closest-side at 86% 45%, rgba(235,240,247,0.68), transparent 100%); animation-duration: 64s; filter: blur(10px); }
+.wsa-puff-4 { top: 66%; right: -10%; width: 55%; height: 22%; background: radial-gradient(closest-side at 35% 50%, rgba(205,215,228,0.75), transparent 100%), radial-gradient(closest-side at 72% 60%, rgba(225,232,242,0.68), transparent 100%); animation-duration: 46s; animation-direction: alternate-reverse; filter: blur(9px); }
+.wsa-puff-5 { top: 12%; left: 28%; width: 26%; height: 12%; background: radial-gradient(closest-side, rgba(255,255,255,0.75), transparent 100%); animation-duration: 30s; filter: blur(5px); }
+.wsa[data-kind="clouds"] .wsa-cloud, .wsa[data-kind="clouds"] .wsa-cloud-c { display: none; }
+@media (prefers-reduced-motion: reduce) { .wsa-puff { animation: none; } }
