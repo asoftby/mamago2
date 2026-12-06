@@ -78,6 +78,8 @@ export function WeatherStoryAnimation({
         <>
           <div className="wsa-rays" />
           <div className="wsa-sun" />
+          <div className="wsa-flare wsa-flare-a" />
+          <div className="wsa-flare wsa-flare-b" />
           <div className="wsa-cloud wsa-cloud-a" />
           <div className="wsa-cloud-c" />
         </>

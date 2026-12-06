@@ -893,3 +893,11 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
 .wsa-flash { background: radial-gradient(circle at 70% 20%, rgba(220,230,255,.85), rgba(180,200,255,.25) 60%, transparent 80%); }
 @keyframes wsa-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .wsa-rays { animation: none; } }
+
+/* Weather story: natural sun (soft core, bloom, blurred beams, faint lens flare) */
+.wsa[data-kind="sun"] .wsa-sky { background: radial-gradient(120% 70% at 78% 6%, #FFE9B8 0%, rgba(255,233,184,0) 55%), linear-gradient(to bottom, #3F8BDB, #93CBF3 88%); }
+.wsa[data-kind="sun"] .wsa-sun { top: -4%; right: 8%; width: 34%; aspect-ratio: 1; border-radius: 9999px; background: radial-gradient(circle, #FFFFFF 0%, #FFFBE6 22%, rgba(255,240,190,.95) 36%, rgba(255,226,140,.45) 52%, rgba(255,214,120,0) 72%); filter: blur(1.5px); box-shadow: 0 0 60px 30px rgba(255,236,170,.55), 0 0 140px 80px rgba(255,226,150,.28); animation: wsa-pulse 7s ease-in-out infinite alternate; }
+.wsa[data-kind="sun"] .wsa-rays { top: -52%; right: -34%; width: 118%; opacity: .9; filter: blur(5px); background: repeating-conic-gradient(from 8deg, rgba(255,255,255,.2) 0 3deg, transparent 3deg 17deg); -webkit-mask: radial-gradient(circle, #000 0%, transparent 58%); mask: radial-gradient(circle, #000 0%, transparent 58%); animation-duration: 140s; }
+.wsa-flare { position: absolute; border-radius: 9999px; background: radial-gradient(circle, rgba(255,255,255,.35), rgba(255,255,255,0) 70%); }
+.wsa-flare-a { top: 24%; right: 30%; width: 14%; aspect-ratio: 1; }
+.wsa-flare-b { top: 36%; right: 44%; width: 9%; aspect-ratio: 1; opacity: .7; }
