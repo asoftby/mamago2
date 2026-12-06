@@ -80,17 +80,17 @@ export function WeatherStoryAnimation({
           <div className="wsa-sun" />
           <div className="wsa-flare wsa-flare-a" />
           <div className="wsa-flare wsa-flare-b" />
-          <div className="wsa-cloud wsa-cloud-a" />
-          <div className="wsa-cloud-c" />
+          <div className="wsa-cl wsa-cl-6" />
+          <div className="wsa-cl wsa-cl-7" />
         </>
       )}
       {kind === "clouds" && (
         <>
-          <div className="wsa-puff wsa-puff-3" />
-          <div className="wsa-puff wsa-puff-1" />
-          <div className="wsa-puff wsa-puff-2" />
-          <div className="wsa-puff wsa-puff-4" />
-          <div className="wsa-puff wsa-puff-5" />
+          <div className="wsa-cl wsa-cl-3" />
+          <div className="wsa-cl wsa-cl-1" />
+          <div className="wsa-cl wsa-cl-4" />
+          <div className="wsa-cl wsa-cl-2" />
+          <div className="wsa-cl wsa-cl-5" />
         </>
       )}
       {(kind === "clouds" || kind === "rain" || kind === "storm" || kind === "snow" || kind === "wind") && (
