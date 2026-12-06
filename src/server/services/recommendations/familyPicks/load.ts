@@ -575,7 +575,9 @@ export async function loadPersonalFamilyPicks(input: {
     : selection.mode === "PERSONAS"
       ? profile.children.filter(child => selection.selectedChildIds.includes(child.id))
       : selection.mode === "DISCOVERY" && (input.manualAgeRanges?.length ?? 0) > 0 ? [] : profile.children;
-  const subjects: Subject[] = selectedChildren.map(child => ({ kind: "child", refId: child.id, source: "profile" }));
+  // Default Discovery reuses already-loaded interests, not additional history reads.
+  const subjects: Subject[] = selection.mode === "DISCOVERY" ? [] :
+    selectedChildren.map(child => ({ kind: "child", refId: child.id, source: "profile" }));
   const [storedExcluded, experienceAffinity] = await Promise.all([
     deps.loadExcluded(profile.userId, now, selection), deps.loadAffinity({ userId: profile.userId, subjects, now }),
   ]);

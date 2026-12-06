@@ -326,14 +326,14 @@ test("HOME compares local Minsk calendar dates rather than UTC date boundaries",
 });
 
 test("HOME default discovery prioritizes known audience fit, but retains broad alternatives", () => {
-  const mismatch = event("mismatch", { ageMinMonths: 180, ageMaxMonths: 204, sharedScore: 99999 });
+  const mismatch = event("mismatch", { ageMinMonths: 180, ageMaxMonths: 216, sharedScore: 99999 });
   const match = event("match", { sharedScore: 1 });
   const result = selectPersonalFamilyPicks([mismatch, match], children, { mode: "DISCOVERY" });
   assert.deepEqual(result.map(p => p.candidate.id), ["match", "mismatch"]);
   assert.equal(result[1]?.targetFit, false);
 });
 
-test("HOME uses existing family signals by default but not when explicit manual age filters replace the intent", async () => {
+test("HOME uses existing family interests by default, without adding history reads or overriding explicit intent", async () => {
   const f = fixture([at]);
   f.profile.children[0]!.systemInterests = [{ interestSlug: "music" }];
   f.profile.children[1]!.systemInterests = [{ interestSlug: "sport" }];
@@ -353,7 +353,10 @@ test("HOME uses existing family signals by default but not when explicit manual 
   const input = { userId: "account_a", citySlug: "minsk", selection: { mode: "DISCOVERY" } as const, now };
   await loadPersonalFamilyPicks(input, deps);
   assert.deepEqual(interests?.sort(), ["music", "sport"]);
-  assert.equal(subjects, 2);
+  assert.equal(subjects, 0, "default discovery does not add experience-history queries");
+  await loadPersonalFamilyPicks({ ...input, selection: { mode: "CHILD", selectedChildId: children[0]!.id } }, deps);
+  assert.deepEqual(interests, ["music"]);
+  assert.equal(subjects, 1, "explicit child history remains unchanged");
   await loadPersonalFamilyPicks({ ...input, manualAgeRanges: ["18+"] }, deps);
   assert.deepEqual(interests, []);
   assert.equal(subjects, 0);

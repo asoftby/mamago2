@@ -578,12 +578,12 @@ export function selectPersonalFamilyPicks(
   if (selection.mode === "DISCOVERY" || selection.mode === "PERSONAS") {
     const strictAdult = (selection.mode === "DISCOVERY" && manualAgeRanges.length === 1 && manualAgeRanges[0] === "18+") ||
       (selection.mode === "PERSONAS" && selection.includeAdult && selection.selectedChildIds.length === 0);
-    const eligible = strictAdult ? candidates.filter(candidate =>
+    const adultEligible = (candidate: PersonalFamilyCandidate) =>
       candidate.agePolicy === "ADULT_ONLY" || candidate.agePolicy === "UNRESTRICTED" ||
       (candidate.agePolicy !== "UNKNOWN" && (
         (candidate.ageMaxMonths != null && candidate.ageMaxMonths > 216) ||
-        (candidate.ageMaxMonths == null && candidate.ageMinMonths != null && candidate.ageMinMonths >= 216))))
-      : candidates;
+        (candidate.ageMaxMonths == null && candidate.ageMinMonths != null && candidate.ageMinMonths >= 216)));
+    const eligible = strictAdult ? candidates.filter(adultEligible) : candidates;
     const chosenChildren = selection.mode === "PERSONAS" ? new Set(selection.selectedChildIds) : new Set<string>();
     const includesAdult = selection.mode === "PERSONAS" && selection.includeAdult;
     const ranked = eligible.flatMap(candidate => {
@@ -608,7 +608,7 @@ export function selectPersonalFamilyPicks(
           return min <= requestedMax && max >= requestedMin;
         });
         const targetFit = selection.mode === "DISCOVERY"
-          ? (manualAgeRanges.length === 0 ? (children.length === 0 || matchedChildIds.length > 0 || adultFit) : manualFit)
+          ? (manualAgeRanges.length === 0 ? (children.length === 0 || matchedChildIds.length > 0 || adultEligible(candidate)) : manualFit)
           : (includesAdult && adultFit) || matchedChildIds.some(id => chosenChildren.has(id));
         return { candidate, startsAt, matchedChildIds,
           allChildrenMatch: children.length > 0 && matchedChildIds.length === children.length,

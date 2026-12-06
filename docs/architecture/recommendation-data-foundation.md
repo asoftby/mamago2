@@ -144,11 +144,13 @@ Preserve the 30-day pool, one confirmed occurrence, existing shared scores,
 age restrictions, promotion contract, and family ACL. Within the existing
 audience groups, order by the selected Minsk calendar date, then the canonical
 interest boost, then the shared score, time and stable ID. Default discovery
-without explicit age filters forwards authorized child interests and history
-subjects through the existing shared service. Broad alternatives are retained
+without explicit age filters forwards already-loaded authorized child interests
+through the existing shared service, without enabling additional history reads.
+Broad alternatives are retained
 after known audience fits; no new ranking weights or behavioral source.
 Exposure traces record the selected occurrence and the existing interest signal
-alongside the shared score; position remains the actual server ordering.
+alongside the shared score; position remains the actual server ordering. The
+interest signal is trace-only, not a browser response field.
 No schema or new per-card database query is required. Adult interests and
 duplicate profile repair are not part of this narrow change.
 

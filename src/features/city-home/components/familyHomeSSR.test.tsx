@@ -101,7 +101,7 @@ for (const count of [0, 1, 2, 7, 8, 10, 11]) {
     const data = { context, window: { horizonDays: 30, dateFrom: "2030-11-02", dateTo: "2030-12-01" }, runId: "run_123", policyVersion: "family-picks-confirmed-v3.1", sharedAlgorithmVersion: "test", candidateCount: count, hasCatalogEvents: count > 0, selection: { mode: "ALL_FAMILY" }, status: count ? "READY" : "EMPTY", items: Array.from({ length: count }, (_, i) => ({
       id: `event_${i}`, title: `Тестовое событие ${i}`, href: `/minsk/events/event_${i}`, physicalCitySlug: "minsk", imageUrl: null, imageWidth: 600, imageHeight: 900,
       categoryName: "Театр", agePolicy: "SPECIFIC", ageMinMonths: 36, ageMaxMonths: 168, priceMode: i % 2 ? "RANGE" : "FREE", priceFrom: 10, priceTo: 20, currency: "BYN",
-      startsAt: "2030-11-02T22:30:00Z", allChildrenMatch: i === 0, matchedChildIds: ["child_0001"], matchBadgeChildIds: [], exposureId: `exposure_${i}`, position: i + 1, score: 1, interestBoost: 0,
+      startsAt: "2030-11-02T22:30:00Z", allChildrenMatch: i === 0, matchedChildIds: ["child_0001"], matchBadgeChildIds: [], exposureId: `exposure_${i}`, position: i + 1, score: 1,
     })) } as import("@/server/services/recommendations/familyPicks/delivery").HomeFamilyDelivery;
     const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={{ id: "account_a" } as never}>
       <FamilyHomeResults data={data} context={context} citySlug="minsk" impressed={new Set()} onImpression={() => {}} />
