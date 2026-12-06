@@ -196,8 +196,8 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
   return (
     <div className="min-h-screen pb-20">
       {/* Mobile (< lg, where MobileHeader has no section tabs): the header's categories sit right under it. */}
-      <Container className="pt-3 lg:pt-[30px]">
-        <div className="mb-4 lg:hidden">
+      <Container className="pt-6 lg:pt-[30px]">
+        <div className="mb-6 lg:hidden">
           <DiscoveryIntentTabs city={city.slug} currentIntent={null} variant="chips" />
         </div>
         <div className="space-y-[53px]">
