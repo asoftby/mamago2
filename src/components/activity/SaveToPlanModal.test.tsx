@@ -14,6 +14,8 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   SaveToPlanPickerBody,
+  withInheritedSaveSearchContext,
+  type SaveToPlanResult,
   type SaveScenario,
   type SaveToPlanPickerBodyProps,
 } from "./SaveToPlanModal";
@@ -29,6 +31,47 @@ const articleScenario: SaveScenario = {
   title: "Детская зона MamaGo на фестивале огня Феникс",
   ideaOnly: true,
 };
+
+// Save inherits search intent without a second audience selection or a required
+// audience gate. Privacy remains independent of the selected search context.
+{
+  const plan = { action: "plan", dateISO: "2030-12-12", timeSlotId: "slot-1" } as const;
+  const personas = [{ id: "adult" }, { id: "child-a" }, { id: "child-b" }];
+  const context = (selectedPersonaIds: string[], loading = false) => ({
+    personas, selectedPersonaIds, loading,
+  });
+  assert.deepEqual(withInheritedSaveSearchContext(plan, context(["child-a"])),
+    { ...plan, selectedPersonaIds: ["child-a"] });
+  assert.deepEqual(withInheritedSaveSearchContext(plan, context(["adult", "child-b"]), "PRIVATE"),
+    { ...plan, selectedPersonaIds: ["adult", "child-b"], visibility: "PRIVATE" });
+  assert.deepEqual(withInheritedSaveSearchContext(plan, context([])),
+    { ...plan, selectedPersonaIds: [] });
+  assert.deepEqual(withInheritedSaveSearchContext(plan, context(["stale", "child-a"])),
+    { ...plan, selectedPersonaIds: ["child-a"] });
+  assert.deepEqual(withInheritedSaveSearchContext(plan, context(["child-a"], true)),
+    { ...plan, selectedPersonaIds: [] });
+  assert.deepEqual(withInheritedSaveSearchContext(plan, null),
+    { ...plan, selectedPersonaIds: [] });
+  const idea: SaveToPlanResult = { action: "ideas" };
+  assert.equal(withInheritedSaveSearchContext(idea, context(["child-a"]), "FAMILY"), idea);
+}
+
+// Both quick-date and fixed-session confirmation remain available in free search.
+{
+  const date = addDaysLocal(getLocalDateKey(), 5);
+  const quick = render({
+    scenario: { kind: "quickdate", title: "Событие", eventPlanDateOptions: [date] },
+  });
+  assert.ok(!quick.includes("Для кого сохраняем"));
+  const confirmButton = quick.match(/<button\b[^>]*aria-label="Добавить в план"[^>]*>/)?.[0];
+  assert.ok(confirmButton, "date confirmation exists");
+  assert.ok(!/\bdisabled\b/.test(confirmButton), "free-search save is enabled");
+  const fixed = render({
+    scenario: { kind: "confirm", title: "Событие", dateISO: date, dateLabel: date, timeLabel: "12:00" },
+  });
+  assert.ok(!fixed.includes("Для кого сохраняем"));
+  assert.ok(fixed.includes("В план"));
+}
 
 // ── Article: unsaved state ──────────────────────────────────────────────────
 {
