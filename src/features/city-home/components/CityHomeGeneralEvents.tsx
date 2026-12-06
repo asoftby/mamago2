@@ -1,8 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
+import { useMemo } from "react";
 import { AnalyticsCardViewTracker } from "@/components/analytics/AnalyticsCardViewTracker";
 import { EventCard, activityMockToEventCard, EVENT_CARD_SHELL } from "@/components/events";
 import { CityHomeSection } from "./CityHomeSection";
@@ -16,22 +14,14 @@ import { applyPersonaRanking } from "../lib/personaRanking";
 import type { ActivityMock } from "@/types/activity";
 
 const MAX_PREVIEW_EVENTS = 10;
-// Guests never download the child onboarding forms. These are needed on click only.
-const FamilyActivationAddChildOverlay = dynamic(() => import("./FamilyActivationAddChildOverlay").then(m => m.FamilyActivationAddChildOverlay), { ssr: false });
-const FamilyActivationEditChildBirthOverlay = dynamic(() => import("./FamilyActivationEditChildBirthOverlay").then(m => m.FamilyActivationEditChildBirthOverlay), { ssr: false });
 
 /** Guests see the public afisha without age chips, registration prompts or additional filter requests. */
 export function CityHomeGeneralEvents({
-  activities, citySlug, authenticated = false, hasChildren = false, incompleteChild = null,
+  activities, citySlug, authenticated = false,
 }: {
-  activities: ActivityMock[]; citySlug: string; authenticated?: boolean; hasChildren?: boolean;
+  activities: ActivityMock[]; citySlug: string; authenticated?: boolean;
   periodLabel?: "На ближайшие 30 дней" | "Ближайшие события";
-  incompleteChild?: { id: string; name: string | null } | null;
-  incompleteChildren?: { id: string; name: string | null }[];
 }) {
-  const [addingChild, setAddingChild] = useState(false);
-  const [editingChild, setEditingChild] = useState<{ id: string; name: string | null } | null>(null);
-  const router = useRouter();
   const family = useFamilyPersona();
   const preview = useMemo(() => authenticated
     ? applyPersonaRanking(activities, { personas: family?.personas ?? [],
@@ -47,15 +37,6 @@ export function CityHomeGeneralEvents({
       navLeading={<CityHomeAllLink href={catalogHref} label="[все события]" />}
       underHeader={<>
         <HomeEventsQuickChips citySlug={citySlug} />
-    {authenticated && (!hasChildren || incompleteChild) && <div className="mb-4 flex flex-wrap items-center gap-3">
-      <span className="text-sm text-muted-foreground">
-        {incompleteChild ? "Укажите возраст ребёнка для персональной афиши." : "Добавьте ребёнка — персонализируем афишу."}
-      </span>
-      <button type="button" onClick={() => incompleteChild ? setEditingChild(incompleteChild) : setAddingChild(true)}
-        className="min-h-11 rounded-full border border-primary px-4 text-sm font-medium text-primary hover:bg-primary/5">
-        {incompleteChild ? "Указать возраст" : "+ Добавить ребёнка"}
-      </button>
-    </div>}
     {!preview.length && <p role="status" className="py-6 text-sm text-muted-foreground">Событий пока нет.</p>}
       </>}
     >
@@ -70,13 +51,5 @@ export function CityHomeGeneralEvents({
       ))}
       {preview.length > 0 && <HomeMoreEventsCard href={catalogHref} />}
     </HorizontalCardRow>
-    {authenticated && <>
-      <FamilyActivationAddChildOverlay open={addingChild} onOpenChange={setAddingChild}
-        onSuccess={() => { setAddingChild(false); router.refresh(); }} />
-      <FamilyActivationEditChildBirthOverlay open={editingChild != null}
-        onOpenChange={(open) => { if (!open) setEditingChild(null); }}
-        child={editingChild ? { id: editingChild.id, name: editingChild.name ?? "" } : null}
-        onSuccess={() => { setEditingChild(null); router.refresh(); }} />
-    </>}
   </CityHomeSection>;
 }
