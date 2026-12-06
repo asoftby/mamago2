@@ -10,6 +10,7 @@ const fontModule = require.resolve("next/font/local");
 const previousFont = require.cache[fontModule];
 require.cache[fontModule] = { id: fontModule, filename: fontModule, loaded: true, exports: { __esModule: true, default: () => ({ style: { fontFamily: "serif" }, className: "test-font", variable: "test-font" }) } } as NodeModule;
 const { CityHomeGeneralEvents } = require("./CityHomeGeneralEvents") as typeof import("./CityHomeGeneralEvents");
+const { ActivationBannerHost } = require("./ActivationBannerHost") as typeof import("./ActivationBannerHost");
 const { HomeEventsBoundary } = require("./HomeEventsBoundary") as typeof import("./HomeEventsBoundary");
 const { CityHomeFamilyPicks, FamilyHomeResults } = require("./CityHomeFamilyPicks") as typeof import("./CityHomeFamilyPicks");
 if (previousFont) require.cache[fontModule] = previousFont;
@@ -19,6 +20,7 @@ const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRe
 
 test("guest afisha has no age chips or extra registration flow", () => {
   const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={null}>
+    <ActivationBannerHost />
     <CityHomeGeneralEvents activities={[]} citySlug="minsk" />
   </AuthProvider></AppRouterContext.Provider>);
   assert.match(html, /Куда пойти с ребёнком в Минске/);
@@ -27,7 +29,7 @@ test("guest afisha has no age chips or extra registration flow", () => {
   assert.match(html, /Событий пока нет/);
   assert.doesNotMatch(html, /По вашему запросу мы ничего не нашли|Больше под ваш запрос/);
   assert.match(html, /Куда пойти/);
-  assert.doesNotMatch(html, /Для вашей семьи|child_000|Зарегистрируйтесь/);
+  assert.doesNotMatch(html, /Для вашей семьи|child_000|Зарегистрируйтесь|Настроить рекомендации|Хотите готовый план/);
 });
 
 test("guest events use a uniform poster height without cropping and have one final catalog card", () => {
@@ -48,29 +50,14 @@ test("public fallback is labeled as nearest events, not this week", () => {
   assert.doesNotMatch(html, /На этой неделе/);
 });
 
-test("logged-in no-child state shows add-child action, but never age filters", () => {
+test("logged-in general afisha has no duplicate personalization action or age filters", () => {
   const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={{ id: "account_a" } as never}>
     <CityHomeGeneralEvents activities={[]} citySlug="minsk" authenticated />
   </AuthProvider></AppRouterContext.Provider>);
   assert.match(html, /События, которые подходят вашей семье/);
   assert.doesNotMatch(html, /На этой неделе|На ближайшие 7 дней/);
-  assert.match(html, /Добавить ребёнка/);
+  assert.doesNotMatch(html, /Добавить ребёнка|Добавьте ребёнка|Настроить рекомендации|Указать возраст/);
   assert.doesNotMatch(html, /Возраст ребёнка|3–5 лет|Выберите возраст/);
-});
-
-test("logged-in common fallback with existing children never suggests duplicate onboarding", () => {
-  const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={{ id: "account_a" } as never}>
-    <CityHomeGeneralEvents activities={[]} citySlug="minsk" authenticated hasChildren />
-  </AuthProvider></AppRouterContext.Provider>);
-  assert.doesNotMatch(html, /Добавьте ребёнка|\+ Добавить ребёнка/);
-});
-
-test("logged-in child without DOB edits the existing child instead of adding a duplicate", () => {
-  const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={{ id: "account_a" } as never}>
-    <CityHomeGeneralEvents activities={[]} citySlug="minsk" authenticated incompleteChild={{ id: "child_incomplete", name: "Степан" }} />
-  </AuthProvider></AppRouterContext.Provider>);
-  assert.match(html, /Указать возраст/);
-  assert.doesNotMatch(html, /\+ Добавить ребёнка/);
 });
 
 test("Home boundary never renders another account's events on the server", () => {
