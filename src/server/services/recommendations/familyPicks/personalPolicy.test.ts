@@ -37,7 +37,7 @@ for (const andCount of [0, 3, 4, 7]) {
   });
 }
 
-test("shared score, then chosen date, then ID; no duplicates or hard diversity cap", () => {
+test("same local date: shared score then ID; no duplicates or hard diversity cap", () => {
   const candidates = [event("b"), event("a"), event("c", { sharedScore: 4 }), event("a")];
   assert.deepEqual(selectPersonalFamilyPicks(candidates, children, all).map(p => p.candidate.id), ["c", "a", "b"]);
   assert.deepEqual(selectPersonalFamilyPicks([...candidates].reverse(), children, all).map(p => p.candidate.id), ["c", "a", "b"]);
@@ -174,7 +174,7 @@ test("confirmed occurrences: boundaries, past, withdrawn, explicit sold-out and 
 function fixture(dates: Date[]) {
   const calls: string[] = [];
   const profile = { userId: "account_a", audience: "personalized" as const,
-    children: children.map(child => ({ ...child, name: null, birthDate: child.birthDate as Date, systemInterests: [] })) };
+    children: children.map(child => ({ ...child, name: null, birthDate: child.birthDate as Date, systemInterests: [] as { interestSlug: string }[] })) };
   return { calls, profile, deps: {
     loadProfile: async () => profile,
     loadExcluded: async () => ({ excludedActivityIds: [], plannedDatesByActivity: {} }),
@@ -197,7 +197,7 @@ for (const dates of [[], [at], [at, new Date("2030-11-04Z")], [new Date("2030-11
     assert.equal(result.items.length, dates.length);
     assert.equal(result.runId, null);
     assert.ok(result.items.every(item => item.exposureId === null));
-    assert.equal(result.policyVersion, "family-picks-confirmed-v3");
+    assert.equal(result.policyVersion, "family-picks-confirmed-v3.1");
   });
 }
 
@@ -306,4 +306,55 @@ test("undated plans still block entirely; sibling plans do not block Taya", () =
   ], selection, "owner", now);
   assert.deepEqual(plans.excludedActivityIds, ["undated"]);
   assert.deepEqual(plans.plannedDatesByActivity, { "taya-event": ["2026-11-07"] });
+});
+
+
+test("HOME ranks earlier relevant dates before popularity or a paid boost, then canonical interests on the same day", () => {
+  const tomorrow = new Date("2030-11-03T08:00:00+03:00");
+  const laterToday = new Date("2030-11-03T18:00:00+03:00");
+  const distant = event("distant", { occurrences: [new Date("2030-11-28T10:00:00+03:00")], sharedScore: 100000, interestBoost: 8 });
+  const popular = event("popular", { occurrences: [tomorrow], sharedScore: 10000 });
+  const relevant = event("relevant", { occurrences: [laterToday], sharedScore: 1, interestBoost: 4 });
+  const result = selectPersonalFamilyPicks([distant, popular, relevant], children, { mode: "DISCOVERY" });
+  assert.deepEqual(result.map(p => p.candidate.id), ["relevant", "popular", "distant"]);
+});
+
+test("HOME compares local Minsk calendar dates rather than UTC date boundaries", () => {
+  const before = event("before", { occurrences: [new Date("2030-11-03T20:59:00Z")], sharedScore: 1 });
+  const after = event("after", { occurrences: [new Date("2030-11-03T21:00:00Z")], sharedScore: 10000 });
+  assert.deepEqual(selectPersonalFamilyPicks([after, before], children, { mode: "DISCOVERY" }).map(p => p.candidate.id), ["before", "after"]);
+});
+
+test("HOME default discovery prioritizes known audience fit, but retains broad alternatives", () => {
+  const mismatch = event("mismatch", { ageMinMonths: 180, ageMaxMonths: 204, sharedScore: 99999 });
+  const match = event("match", { sharedScore: 1 });
+  const result = selectPersonalFamilyPicks([mismatch, match], children, { mode: "DISCOVERY" });
+  assert.deepEqual(result.map(p => p.candidate.id), ["match", "mismatch"]);
+  assert.equal(result[1]?.targetFit, false);
+});
+
+test("HOME uses existing family signals by default but not when explicit manual age filters replace the intent", async () => {
+  const f = fixture([at]);
+  f.profile.children[0]!.systemInterests = [{ interestSlug: "music" }];
+  f.profile.children[1]!.systemInterests = [{ interestSlug: "sport" }];
+  let interests: string[] | undefined;
+  let subjects = 0;
+  const deps = {
+    ...f.deps,
+    rank: async (input: Parameters<NonNullable<Parameters<typeof loadPersonalFamilyPicks>[1]>["rank"]>[0]) => {
+      interests = input.profileInterestSlugs;
+      return f.deps.rank(input);
+    },
+    loadAffinity: async (input: { subjects: readonly unknown[] }) => {
+      subjects = input.subjects.length;
+      return f.deps.loadAffinity();
+    },
+  };
+  const input = { userId: "account_a", citySlug: "minsk", selection: { mode: "DISCOVERY" } as const, now };
+  await loadPersonalFamilyPicks(input, deps);
+  assert.deepEqual(interests?.sort(), ["music", "sport"]);
+  assert.equal(subjects, 2);
+  await loadPersonalFamilyPicks({ ...input, manualAgeRanges: ["18+"] }, deps);
+  assert.deepEqual(interests, []);
+  assert.equal(subjects, 0);
 });

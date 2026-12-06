@@ -542,10 +542,11 @@ export type PersonalFamilySelection =
 export type PersonalFamilyChild = ChildBirthRecord & { id: string };
 export type PersonalFamilyCandidate = Pick<FamilyPickCandidate,
   "id" | "agePolicy" | "ageMinMonths" | "ageMaxMonths" | "categoryId" | "businessId" | "occurrences"
-> & { sharedScore: number };
+> & { sharedScore: number; interestBoost?: number };
 export type PersonalFamilyPick = {
   candidate: PersonalFamilyCandidate;
   startsAt: Date;
+  localDate: string;
   matchedChildIds: string[];
   allChildrenMatch: boolean;
   /** Explicit audience relevance; absent for legacy child/all-family selection. */
@@ -607,7 +608,7 @@ export function selectPersonalFamilyPicks(
           return min <= requestedMax && max >= requestedMin;
         });
         const targetFit = selection.mode === "DISCOVERY"
-          ? (manualAgeRanges.length === 0 || manualFit)
+          ? (manualAgeRanges.length === 0 ? (children.length === 0 || matchedChildIds.length > 0 || adultFit) : manualFit)
           : (includesAdult && adultFit) || matchedChildIds.some(id => chosenChildren.has(id));
         return { candidate, startsAt, matchedChildIds,
           allChildrenMatch: children.length > 0 && matchedChildIds.length === children.length,
@@ -617,7 +618,8 @@ export function selectPersonalFamilyPicks(
         || Number(b.allChildrenMatch) - Number(a.allChildrenMatch)
         || b.matchedChildIds.length - a.matchedChildIds.length
         || a.startsAt.getTime() - b.startsAt.getTime());
-      return occurrences[0] ? [occurrences[0]] : [];
+      const pick = occurrences[0];
+      return pick ? [{ ...pick, localDate: minskDateKey(pick.startsAt) }] : [];
     });
     // Keep soft-mismatch content below matching items rather than hiding it.
     ranked.sort((a, b) => Number(b.targetFit) - Number(a.targetFit) || comparePersonalPicks(a, b));
@@ -635,8 +637,9 @@ export function selectPersonalFamilyPicks(
     });
     occurrences.sort((a, b) => Number(b.allChildrenMatch) - Number(a.allChildrenMatch)
       || b.matchedChildIds.length - a.matchedChildIds.length || a.startsAt.getTime() - b.startsAt.getTime());
-    const pick = occurrences[0];
-    if (!pick) continue;
+    const chosen = occurrences[0];
+    if (!chosen) continue;
+    const pick = { ...chosen, localDate: minskDateKey(chosen.startsAt) };
     const previous = events.get(candidate.id);
     if (!previous || (pick.allChildrenMatch && !previous.allChildrenMatch)
       || (pick.allChildrenMatch === previous.allChildrenMatch && comparePersonalPicks(pick, previous) < 0)) events.set(candidate.id, pick);
@@ -650,6 +653,10 @@ export function selectPersonalFamilyPicks(
 }
 
 function comparePersonalPicks(a: PersonalFamilyPick, b: PersonalFamilyPick): number {
-  return b.candidate.sharedScore - a.candidate.sharedScore || a.startsAt.getTime() - b.startsAt.getTime()
+  // HOME composition only: earlier local dates first, then the existing canonical
+  // interest signal and shared score. No additional behavior weights.
+  return a.localDate.localeCompare(b.localDate)
+    || (b.candidate.interestBoost ?? 0) - (a.candidate.interestBoost ?? 0)
+    || b.candidate.sharedScore - a.candidate.sharedScore || a.startsAt.getTime() - b.startsAt.getTime()
     || (a.candidate.id < b.candidate.id ? -1 : a.candidate.id > b.candidate.id ? 1 : 0);
 }

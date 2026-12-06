@@ -138,6 +138,20 @@ Historical subjects match only by `kind + refId`; manual subjects never become
 persistent preference identity. Non-matching and disliked candidates remain
 rankable. Future ranking changes must intentionally bump `algorithmVersion`.
 
+### Home policy: family-picks-confirmed-v3.1 (proposed date ordering fix)
+
+Preserve the 30-day pool, one confirmed occurrence, existing shared scores,
+age restrictions, promotion contract, and family ACL. Within the existing
+audience groups, order by the selected Minsk calendar date, then the canonical
+interest boost, then the shared score, time and stable ID. Default discovery
+without explicit age filters forwards authorized child interests and history
+subjects through the existing shared service. Broad alternatives are retained
+after known audience fits; no new ranking weights or behavioral source.
+Exposure traces record the selected occurrence and the existing interest signal
+alongside the shared score; position remains the actual server ordering.
+No schema or new per-card database query is required. Adult interests and
+duplicate profile repair are not part of this narrow change.
+
 ### Home policy: family-picks-confirmed-v3 (per-child selection and scoped feedback)
 
 v3 extends the existing personal Home delivery to up to 10 events. A HOME DISMISS

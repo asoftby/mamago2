@@ -40,6 +40,7 @@ export async function deliverHomeFamilyPicks(input: {
     decisionContext: {
       intent: "family_picks", actor: { kind: "user", id: input.userId },
       subjects: input.profile.children.filter(child => input.selection.mode === "ALL_FAMILY"
+        || (input.selection.mode === "DISCOVERY" && (input.ageRanges?.length ?? 0) === 0)
         || (input.selection.mode === "CHILD" && child.id === input.selection.selectedChildId)
         || (input.selection.mode === "PERSONAS" && input.selection.selectedChildIds.includes(child.id)))
         .map(child => ({ kind: "child", refId: child.id, source: "profile" })),
@@ -47,7 +48,11 @@ export async function deliverHomeFamilyPicks(input: {
         sharedAlgorithm: { value: result.sharedAlgorithmVersion, source: "derived" } },
     },
     items: hydrated.map(item => ({ entityType: "EVENT", entityId: item.id, position: item.position, score: item.score,
-      reasonCodes: [item.allChildrenMatch ? "AGE_MATCH_ALL" : "AGE_MATCH"], scoreBreakdown: { sharedScore: item.score } })),
+      reasonCodes: [
+        ...(item.allChildrenMatch ? ["AGE_MATCH_ALL"] : item.matchedChildIds.length ? ["AGE_MATCH"] : []),
+        ...(item.interestBoost > 0 ? ["INTEREST_MATCH"] : []),
+      ],
+      scoreBreakdown: { sharedScore: item.score, interestBoost: item.interestBoost, startsAt: item.startsAt } })),
   }) : null;
   return { ...result, hasCatalogEvents, context: input.context, runId: trace?.runId ?? null,
     items: hydrated.map(item => ({ ...item, exposureId: trace?.exposureIdByEntityKey.get(`EVENT:${item.id}`) ?? null })) };
