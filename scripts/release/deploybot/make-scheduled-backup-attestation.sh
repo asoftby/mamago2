@@ -42,17 +42,20 @@ def verified_capture(path, kind):
     receipt = json.loads(pathlib.Path(str(path) + ".capture.json").read_text(encoding="utf-8"))
     digest = sha(path)
     size = path.stat().st_size
-    if (set(receipt) != {"kind", "capture_started_utc", "sha256", "bytes", "environment", "host_id", "db_container_id"}
+    if (set(receipt) != {"kind", "capture_started_utc", "sha256", "bytes", "environment", "host_id", "db_container_id", "logical_db"}
             or receipt["kind"] != kind or receipt["sha256"] != digest or receipt["bytes"] != size):
         raise SystemExit("capture receipt does not match archive")
     if (receipt["environment"] != "prod" or receipt["host_id"] != host
-            or receipt["db_container_id"] != db_id):
+            or receipt["db_container_id"] != db_id
+            or not re.fullmatch(r"[0-9a-f]{64}", receipt["logical_db"])):
         raise SystemExit("capture source identity differs from expected production database")
     started = dt.datetime.strptime(receipt["capture_started_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
-    return started, digest, size
+    return started, digest, size, receipt["logical_db"]
 
-db_date, db_sha, db_size = verified_capture(db, "db")
-media_date, media_sha, media_size = verified_capture(media, "media")
+db_date, db_sha, db_size, logical_db = verified_capture(db, "db")
+media_date, media_sha, media_size, media_logical_db = verified_capture(media, "media")
+if logical_db != media_logical_db:
+    raise SystemExit("capture logical database identities differ")
 dates = (db_date, media_date)
 now = dt.datetime.now(dt.timezone.utc)
 if any(not -0.1 <= (now - date).total_seconds() / 3600 <= 24 for date in dates):
@@ -92,7 +95,7 @@ fields = {
     "media_sha256": media_sha, "media_bytes": media_size,
     "created_utc": min(dates).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "restore_check": "PASS", "environment": "prod", "host_id": host,
-    "db_container_id": db_id, "migration_snapshot": snapshot,
+    "db_container_id": db_id, "logical_db": logical_db, "migration_snapshot": snapshot,
     "media_reference_snapshot": reference_snapshot, "media_reference_count": str(len(required)),
 }
 out.write_text("".join(f"{key}={value}\n" for key, value in fields.items()), encoding="utf-8")

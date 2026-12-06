@@ -15,6 +15,7 @@ import gzip
 import hashlib
 import json
 import os
+import posixpath
 import re
 import signal
 import stat
@@ -29,6 +30,7 @@ from pathlib import Path
 from .common import ACTOR, BUILD_TAG, COMMIT, DIGEST, FINGERPRINT, OPID, RELEASE_ID, SERVICE, Refused, redact
 from .config import HostConfig, load_release
 from .backup_policy import check_scheduled_backup
+from .recovery_identity import source_identity, candidate_db_matches, env_map
 from .rollback_data import STEPS as ROLLBACK_DATA_STEPS
 
 DEFAULT_CONFIG = "/etc/mamago-deploy/host.json"
@@ -232,7 +234,7 @@ def image_metadata(env: Environment, digest: str) -> dict:
                 "BUILD_ID": values.get("BUILD_ID"), "GIT_COMMIT_SHA": values.get("GIT_COMMIT_SHA"),
                 "startup_seed": values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"),
                 "media_root": values.get("MEDIA_STORAGE_ROOT"), "working_dir": config.get("WorkingDir"),
-                "environment": values,
+                "environment": values, "volumes": config.get("Volumes") or {},
                 "platform": f"{image.get('os')}/{image.get('architecture')}"}
     except (ValueError, AttributeError):
         return {}
@@ -403,9 +405,11 @@ def check_registry(env: Environment, report: Report, target: dict):
     target["media_root"] = meta.get("media_root")
     target["working_dir"] = meta.get("working_dir")
     # Keep only values used by the policy, in memory, never in facts or logs.
-    constraint_keys = (set(env.cfg["required_env"]) | set(target.get("forbidden_true_env", []))
-                       | set(target.get("required_nonempty_env", [])))
-    target["image_constraints"] = {k: v for k, v in meta.get("environment", {}).items() if k in constraint_keys}
+    if target.get("backup_policy") == "scheduled":
+        constraint_keys = (set(env.cfg["required_env"]) | set(target.get("forbidden_true_env", []))
+                           | set(target.get("required_nonempty_env", [])) | {"DATABASE_URL"})
+        target["image_constraints"] = {k: v for k, v in meta.get("environment", {}).items() if k in constraint_keys}
+        target["image_volumes"] = meta.get("volumes", {})
     report.check(config_ok and meta.get("platform") == "linux/amd64" and meta.get("revision") == target["source_sha"]
                  and meta.get("GIT_COMMIT_SHA") == target["source_sha"] and meta.get("BUILD_ID") == target["build_id"],
                  f"image is linux/amd64, SHA {target['source_sha'][:12]}, Build ID {target['build_id']}",
@@ -606,8 +610,35 @@ def fingerprint(env: Environment, action: str, target: dict | None) -> str:
     return digest.hexdigest()[:16]
 
 
+def local_image_config(ref: str) -> dict:
+    result = sh(["docker", "image", "inspect", "--format", "{{json .Config}}", ref], timeout=60)
+    if result.returncode:
+        raise ValueError("local image configuration unavailable")
+    config = json.loads(result.stdout)
+    if not isinstance(config, dict):
+        raise ValueError("local image configuration unavailable")
+    return config
+
+
+def seed_disabled(config: dict | None, default: str | None) -> bool:
+    if config is None:
+        return False
+    flag = "MAMAGO_RUN_SYSTEM_SEED_ON_START"
+    for service in ("app", "worker"):
+        values = config.get("services", {}).get(service, {}).get("environment") or {}
+        # A null explicitly unresolved Compose setting is not evidence that
+        # seed is off, even when the image default is absent.
+        if flag in values and values[flag] is None:
+            return False
+        value = values.get(flag, default)
+        if value is not None and str(value).strip().lower() not in ("", "false", "0"):
+            return False
+    return True
+
+
 def check_scheduled_runtime(env: Environment, report: Report, target: dict, config: dict | None,
-                            app: str, worker: str, image_seed: str | None, image_root: str | None, working_dir: str | None) -> None:
+                            app: str, worker: str, image_seed: str | None, image_root: str | None, working_dir: str | None,
+                            image_values: dict, image_volumes: dict) -> None:
     """Check the actual rollback image and effective next-container seed flag."""
     label = sh(["docker", "image", "inspect", "--format",
                 '{{index .Config.Labels "org.opencontainers.image.revision"}}', app], timeout=60)
@@ -615,18 +646,23 @@ def check_scheduled_runtime(env: Environment, report: Report, target: dict, conf
                  and label.stdout.strip() == target.get("rollback_base_sha"),
                  "running image revision matches reviewed rollback base",
                  "scheduled policy: running image revision differs from reviewed rollback base")
-    flag = "MAMAGO_RUN_SYSTEM_SEED_ON_START"
-    safe = config is not None
-    if config is not None:
-        for service in ("app", "worker"):
-            values = config.get("services", {}).get(service, {}).get("environment") or {}
-            effective = values.get(flag, image_seed)
-            # A null Compose value can inherit the process or image environment.
-            # Be conservative when the image default is enabled or ambiguous.
-            if effective is None and flag in values:
-                effective = image_seed
-            safe = safe and (effective is None or str(effective).strip().lower() in ("", "false", "0"))
-    report.check(safe, "startup system seed disabled", "scheduled policy: startup system seed not proven disabled")
+    report.check(seed_disabled(config, image_seed), "startup system seed disabled",
+                 "scheduled policy: startup system seed not proven disabled")
+    try:
+        old_config = local_image_config(app)
+        old_values = env_map(old_config)
+        report.check(seed_disabled(config, old_values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START")),
+                     "rollback startup system seed disabled",
+                     "scheduled policy: rollback startup system seed not proven disabled")
+        name, digest = source_identity(sh, env.cfg["db_container"], env.project)
+        if not (candidate_db_matches(config, image_values, name, env.project)
+                and candidate_db_matches(config, old_values, name, env.project)):
+            raise ValueError("candidate or rollback database differs")
+        target["logical_db"] = digest
+        report.ok("live, candidate and rollback logical database matches the recovery source")
+    except (ValueError, TypeError, KeyError, AttributeError, OSError):
+        target.pop("logical_db", None)
+        report.fail("scheduled policy: logical database identity or rollback image configuration not proven")
 
     # The proof producer accepts only the canonical PROD storage layout.
     # Require the live application and the next Compose application to agree.
@@ -639,19 +675,46 @@ def check_scheduled_runtime(env: Environment, report: Report, target: dict, conf
                     'if(r!=="/app/storage"||f.realpathSync(r)!==r||!f.statSync(r).isDirectory())process.exit(1);f.accessSync(r,f.constants.W_OK)'],
                    timeout=30)
     def overlaps(path):
-        return isinstance(path, str) and (path == root or path.startswith(root + "/")
-                                         or path == "/" or root.startswith(path.rstrip("/") + "/"))
+        if not isinstance(path, str) or not path.startswith("/"):
+            return False
+        path = posixpath.normpath(path)
+        return path == root or path.startswith(root + "/") or path == "/" or root.startswith(path.rstrip("/") + "/")
+
+    def extra_mounts_safe(service, declared_volumes):
+        if service.get("volumes_from"):
+            return False
+        tmpfs = service.get("tmpfs") or []
+        if isinstance(tmpfs, str):
+            tmpfs = [tmpfs]
+        if any(not isinstance(m, str) or overlaps(m.split(":", 1)[0]) for m in tmpfs):
+            return False
+        for key in ("configs", "secrets"):
+            for m in service.get(key) or []:
+                if isinstance(m, str):
+                    path = ("/" if key == "configs" else "/run/secrets/") + m
+                else:
+                    path = m.get("target") or ("/" if key == "configs" else "/run/secrets/") + m["source"]
+                if not path.startswith("/"):
+                    path = ("/" if key == "configs" else "/run/secrets/") + path
+                if overlaps(path):
+                    return False
+        # An image VOLUME at the exact Compose mount is overridden. A nested
+        # implicit anonymous volume is not covered by the backup.
+        return not any(overlaps(path) and posixpath.normpath(path) != root for path in declared_volumes)
+
     try:
         mounts = json.loads(env.inspect(live, "{{json .Mounts}}"))
         active = [m for m in mounts if overlaps(m.get("Destination"))]
         host_mounts = json.loads(env.inspect(live, "{{json .HostConfig.Mounts}}")) or []
         configured_mounts = [m for m in host_mounts if overlaps(m.get("Target"))]
+        live_tmpfs = json.loads(env.inspect(live, "{{json .HostConfig.Tmpfs}}")) or {}
         volume_info = sh(["docker", "volume", "inspect", "--format", "{{.Mountpoint}}", volume], timeout=30)
         live_ok = (live_root.returncode == 0 and len(active) == 1
                    and active[0].get("Type") == "volume" and active[0].get("Name") == volume
                    and active[0].get("Destination") == root and active[0].get("RW") is True
                    and volume_info.returncode == 0 and bool(volume_info.stdout.strip())
                    and active[0].get("Source") == volume_info.stdout.strip()
+                   and not any(overlaps(path) for path in live_tmpfs)
                    and all(not m.get("ReadOnly") and not (m.get("VolumeOptions") or {}).get("Subpath")
                            for m in configured_mounts))
         services = (config or {}).get("services", {})
@@ -667,7 +730,8 @@ def check_scheduled_runtime(env: Environment, report: Report, target: dict, conf
         next_ok = (not ("MEDIA_STORAGE_ROOT" in values and configured is None)
                    and effective == root and len(relevant) == 1 and relevant[0].get("type") == "volume"
                    and relevant[0].get("target") == root and declared.get("name") == volume
-                   and not relevant[0].get("read_only") and not (relevant[0].get("volume") or {}).get("subpath"))
+                   and not relevant[0].get("read_only") and not (relevant[0].get("volume") or {}).get("subpath")
+                   and extra_mounts_safe(service, image_volumes))
     except (ValueError, TypeError, AttributeError, KeyError):
         live_ok = next_ok = False
     report.check(live_ok and next_ok, "live and candidate media storage match approved PROD volume",
@@ -707,7 +771,8 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
     health = env.parse_health(env.internal_health())
     if target.get("backup_policy") == "scheduled":
         check_scheduled_runtime(env, report, target, config, app, worker, target.get("startup_seed"),
-                                target.get("media_root"), target.get("working_dir"))
+                                target.get("media_root"), target.get("working_dir"),
+                                target.get("image_constraints", {}), target.get("image_volumes", {}))
         check_scheduled_backup(env, report, target, health)
     else:
         check_attestation(env, report, target)
@@ -766,7 +831,18 @@ def rollback_preflight(env: Environment) -> tuple[Report, dict, dict]:
     report.check(previous.get("rollback_compatible") is not False,
                  "release declares the schema compatible with the previous application",
                  "release is not rollback compatible; database recovery needs a separate decision")
-    check_layout_and_compose(env, report, previous["image_ref"])
+    rollback_config = check_layout_and_compose(env, report, previous["image_ref"])
+    if previous.get("backup_policy") == "scheduled":
+        try:
+            defaults = env_map(local_image_config(previous["image_id"]))
+            name, digest = source_identity(sh, env.cfg["db_container"], env.project, verify_live=False)
+            safe = (seed_disabled(rollback_config, defaults.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"))
+                    and digest == previous.get("logical_db")
+                    and candidate_db_matches(rollback_config, defaults, name, env.project))
+        except (ValueError, TypeError, AttributeError, KeyError, OSError):
+            safe = False
+        report.check(safe, "scheduled rollback database identity and startup seed verified",
+                     "scheduled rollback database or startup seed not proven safe")
     health = env.parse_health(env.internal_health())
     facts = {"host": env.host.host_id, "environment": env.name, "current": f"{health.get('buildId')}",
              "target": previous["build_id"], "sha": previous["source_sha"], "digest": previous["image_id"],
@@ -930,17 +1006,15 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
             return
         check_migrations(fresh_env, final_backup, fresh, complete=True)
         # Read the pinned local image defaults in memory. Do not log ENV.
-        seed_meta = sh(["docker", "image", "inspect", "--format", "{{json .Config}}", pinned], timeout=60)
         try:
-            if seed_meta.returncode:
-                raise ValueError("image config unavailable")
-            image_config = json.loads(seed_meta.stdout)
-            image_values = dict(item.split("=", 1) for item in (image_config.get("Env") or []))
+            image_config = local_image_config(pinned)
+            image_values = env_map(image_config)
             final_config = compose_config(fresh_env, override)
             check_env_values(fresh_env, final_backup, final_config, fresh, image_values)
             check_scheduled_runtime(fresh_env, final_backup, fresh, final_config,
                                     *fresh_env.current(), image_values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"),
-                                    image_values.get("MEDIA_STORAGE_ROOT"), image_config.get("WorkingDir"))
+                                    image_values.get("MEDIA_STORAGE_ROOT"), image_config.get("WorkingDir"),
+                                    image_values, image_config.get("Volumes") or {})
         except (ValueError, TypeError):
             final_backup.fail("scheduled policy: pinned image environment unavailable")
         check_scheduled_backup(fresh_env, final_backup, fresh, fresh_env.parse_health(fresh_env.internal_health()))
@@ -955,7 +1029,9 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
         "image_ref": ref_before, "image_id": app_before, "build_id": health_before.get("buildId"),
         "source_sha": health_before.get("gitSha"), "rollback_compatible": target["rollback_compatible"],
         "rollback_data_steps": target.get("rollback_data_steps") or [],
-        "replaced_by": target["build_id"], "recorded": now()}))
+        "replaced_by": target["build_id"], "recorded": now(),
+        **({"backup_policy": "scheduled", "logical_db": target["logical_db"]}
+           if target.get("backup_policy") == "scheduled" else {})}))
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("container switch failed")
         if env.current() == (app_before, app_before):  # nothing was replaced

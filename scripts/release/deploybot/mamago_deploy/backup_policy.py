@@ -18,7 +18,7 @@ NAMESPACE = "mamago-scheduled-recovery-v1"
 FIELDS = {
     "scope", "db_sha256", "db_bytes", "media_sha256", "media_bytes",
     "created_utc", "restore_check", "environment", "host_id",
-    "db_container_id", "migration_snapshot", "media_reference_snapshot", "media_reference_count",
+    "db_container_id", "logical_db", "migration_snapshot", "media_reference_snapshot", "media_reference_count",
 }
 
 
@@ -77,6 +77,8 @@ def check_scheduled_backup(env, report, target: dict, health: dict) -> None:
             and data["host_id"] == env.host.host_id
             and data["db_container_id"] == env.inspect(env.cfg["db_container"], "{{.Id}}")
             and data["migration_snapshot"] == target["migration_snapshot"]
+            and re.fullmatch(r"[0-9a-f]{64}", data["logical_db"])
+            and data["logical_db"] == target.get("logical_db")
             and all(re.fullmatch(r"[0-9a-f]{64}", data[key]) for key in ("db_sha256", "media_sha256", "media_reference_snapshot"))
             and re.fullmatch(r"0|[1-9][0-9]{0,19}", data["media_reference_count"])
             and all(re.fullmatch(r"[1-9][0-9]{0,19}", data[key]) for key in ("db_bytes", "media_bytes"))

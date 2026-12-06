@@ -38,11 +38,15 @@ class ScheduledBackupTests(TestCase):
         }
         self.host.write_release(self.release)
         self.host.state["applied"] = sorted(MIGRATIONS)
+        self.host.state["containers"]["prod-worker-1"]["Id"] = "1b".ljust(64, "0")
+        for service in ("app", "worker"):
+            self.host.state["compose"][service]["environment"]["DATABASE_URL"] = "postgresql://prod:synthetic_only@db:5432/prod"
+        self.logical_db = hashlib.sha256(json.dumps(["prod", "16384", "123456789"], separators=(",", ":")).encode()).hexdigest()
         self.snapshot = hashlib.sha256(
             ("\n".join(sorted(MIGRATIONS)) + "\nfailed=0").encode()
         ).hexdigest()
         self.target = {
-            **self.release, "migration_snapshot": self.snapshot,
+            **self.release, "migration_snapshot": self.snapshot, "logical_db": self.logical_db,
             "migration_stats": {"pending": [], "broken": 0, "total": len(MIGRATIONS), "applied": len(MIGRATIONS)},
         }
         self.health = {"status": "ok", "gitSha": OLD_SHA}
@@ -62,7 +66,7 @@ class ScheduledBackupTests(TestCase):
             "media_sha256": "2" * 64, "media_bytes": "20",
             "created_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "restore_check": "PASS", "environment": "prod", "host_id": self.host.host_id,
-            "db_container_id": self.env.inspect(), "migration_snapshot": self.snapshot,
+            "db_container_id": self.env.inspect(), "migration_snapshot": self.snapshot, "logical_db": self.logical_db,
             "media_reference_snapshot": "3" * 64, "media_reference_count": "1",
             **overrides,
         }
@@ -99,7 +103,7 @@ class ScheduledBackupTests(TestCase):
         wrapper = Path(__file__).resolve().parents[1] / "capture-recovery-artifact.py"
         for kind, source, destination in (("db", source_db, db), ("media", source_media, media)):
             header = json.dumps({"kind": kind, "environment": "prod", "host_id": self.host.host_id,
-                                 "db_container_id": self.env.inspect()}) + "\n"
+                                 "db_container_id": self.env.inspect(), "logical_db": self.logical_db}) + "\n"
             done = subprocess.run([sys.executable, str(wrapper), kind, str(destination),
                                    sys.executable, "-c", "import pathlib,sys; sys.stdout.buffer.write(sys.argv[2].encode()+pathlib.Path(sys.argv[1]).read_bytes())",
                                    str(source), header], capture_output=True, text=True)
@@ -157,6 +161,16 @@ class ScheduledBackupTests(TestCase):
         self.assertIn("source identity differs", result.stderr)
         self.assertFalse((folder / "scheduled-backup.manifest").exists())
 
+    def test_signing_rejects_captures_from_different_logical_databases(self):
+        folder, db, media, args = self.synthetic_capture()
+        receipt = Path(str(media) + ".capture.json")
+        data = json.loads(receipt.read_text())
+        receipt.write_text(json.dumps({**data, "logical_db": "9" * 64}))
+        result = subprocess.run(args, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("logical database identities differ", result.stderr)
+        self.assertFalse((folder / "scheduled-backup.manifest").exists())
+
     def test_signing_rejects_missing_db_referenced_media(self):
         folder, db, media, args = self.synthetic_capture()
         references = folder / "restored-media-references.json"
@@ -204,6 +218,69 @@ class ScheduledBackupTests(TestCase):
                 self.assertIn("media storage differs", "\n".join(result["report"]))
                 self.assertFalse(result.get("fingerprint"))
                 self.assertEqual(self.host.mutations(), [])
+
+    def test_logical_database_and_routing_drift_block_scheduled_policy(self):
+        for case in ("live_app", "live_worker", "candidate", "wrong_dns", "other_db_oid", "candidate_extra_hosts", "candidate_schema"):
+            with self.subTest(case=case):
+                self.sign()
+                state = self.host.state
+                for service in ("app", "worker"):
+                    state["compose"][service]["environment"]["DATABASE_URL"] = "postgresql://prod:synthetic_only@db:5432/prod"
+                    state["compose"][service].pop("extra_hosts", None)
+                for key in ("logical_db_identity", "live_database_urls", "wrong_db_dns"):
+                    state.pop(key, None)
+                if case in ("live_app", "live_worker"):
+                    container = state["containers"]["prod-" + case.split("_")[1] + "-1"]
+                    state["live_database_urls"] = {container["Id"]: "postgresql://prod:synthetic_only@db:5432/other"}
+                elif case == "candidate":
+                    state["compose"]["app"]["environment"]["DATABASE_URL"] = "postgresql://prod:synthetic_only@db:5432/other"
+                elif case == "wrong_dns":
+                    state["wrong_db_dns"] = True
+                elif case == "other_db_oid":
+                    state["logical_db_identity"] = ["prod", "99999", "123456789"]
+                elif case == "candidate_extra_hosts":
+                    state["compose"]["app"]["extra_hosts"] = {"db": "172.20.0.99"}
+                else:
+                    state["compose"]["worker"]["environment"]["DATABASE_URL"] += "?schema=other"
+                code, result = self.host.run("preflight", "prod", "rel:prod-7")
+                self.assertNotEqual(code, 0)
+                self.assertFalse(result.get("fingerprint"))
+                self.assertEqual(self.host.mutations(), [])
+                self.assertNotIn("synthetic_only", "\n".join(result["report"]))
+
+    def test_tmpfs_and_other_mount_sources_cannot_cover_media(self):
+        for key, value in (("tmpfs", ["/app/storage/uploads:rw"]), ("tmpfs", "/app/storage"),
+                           ("configs", [{"source": "other", "target": "/app/storage/uploads/file"}]),
+                           ("secrets", [{"source": "other", "target": "/app/storage/uploads/file"}]),
+                           ("volumes_from", ["other:rw"])):
+            with self.subTest(key=key, value=value):
+                self.sign()
+                self.host.state["compose"]["app"][key] = value
+                code, result = self.host.run("preflight", "prod", "rel:prod-7")
+                self.assertNotEqual(code, 0)
+                self.assertIn("media storage differs", "\n".join(result["report"]))
+                self.host.state["compose"]["app"].pop(key)
+                self.assertEqual(self.host.mutations(), [])
+        self.host.state["live_tmpfs"] = {"/app/storage/uploads": "rw"}
+        code, result = self.host.run("preflight", "prod", "rel:prod-7")
+        self.assertNotEqual(code, 0)
+        self.assertIn("media storage differs", "\n".join(result["report"]))
+
+    def test_rollback_image_seed_default_blocks_and_later_drift_rechecked(self):
+        self.sign()
+        self.host.state["rollback_image_defaults"] = {"MAMAGO_RUN_SYSTEM_SEED_ON_START": "true"}
+        code, result = self.host.run("preflight", "prod", "rel:prod-7")
+        self.assertNotEqual(code, 0)
+        self.assertIn("rollback startup system seed not proven disabled", "\n".join(result["report"]))
+        for service in ("app", "worker"):
+            self.host.state["compose"][service]["environment"]["MAMAGO_RUN_SYSTEM_SEED_ON_START"] = "false"
+        result = self.host.deploy("rel:prod-7", "prod")
+        self.assertEqual(result["state"], "succeeded", result["report"])
+        for service in ("app", "worker"):
+            self.host.state["compose"][service]["environment"].pop("MAMAGO_RUN_SYSTEM_SEED_ON_START")
+        code, result = self.host.run("rollback-preflight", "prod")
+        self.assertNotEqual(code, 0)
+        self.assertIn("scheduled rollback database or startup seed not proven safe", "\n".join(result["report"]))
 
     def test_image_defaults_and_compose_overrides_are_checked(self):
         self.release["forbidden_true_env"] = ["ENABLE_PUBLIC_CLASSES"]
@@ -287,7 +364,7 @@ class ScheduledBackupTests(TestCase):
         for field in [
             {"created_utc": old}, {"created_utc": future}, {"restore_check": "FAIL"},
             {"environment": "dev"}, {"host_id": "other"}, {"db_container_id": "9" * 64},
-            {"migration_snapshot": "7" * 64}, {"db_sha256": "not-a-hash"}, {"media_bytes": "0"},
+            {"migration_snapshot": "7" * 64}, {"logical_db": "9" * 64}, {"db_sha256": "not-a-hash"}, {"media_bytes": "0"},
             {"scope": "release"},
         ]:
             with self.subTest(field=field):
@@ -465,7 +542,7 @@ class ScheduledBackupTests(TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         header = json.dumps({"kind": "db", "environment": "prod", "host_id": self.host.host_id,
-                             "db_container_id": self.env.inspect()}) + "\n"
+                             "db_container_id": self.env.inspect(), "logical_db": self.logical_db}) + "\n"
         for stage in ("header", "stream", "exit"):
             with self.subTest(stage=stage):
                 prefix = "" if stage == "header" else "import sys; sys.stdout.write(sys.argv[1]); sys.stdout.flush(); "

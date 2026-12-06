@@ -35,7 +35,7 @@ for _ in $(seq 1 60); do [[ "$(docker inspect --format '{{.State.Health.Status}}
 # Recreate only the disposable app with each incorrect layout; source DB stays put.
 correct_compose="$root/prod-correct.yml"
 cp "$prod/docker-compose.yml" "$correct_compose"
-for invalid in wrong-root missing-volume wrong-volume read-only; do
+for invalid in wrong-root missing-volume wrong-volume read-only tmpfs wrong-db; do
   python3 - "$correct_compose" "$prod/docker-compose.yml" "$invalid" <<'PYBAD'
 from pathlib import Path
 import sys
@@ -47,6 +47,10 @@ elif kind == "missing-volume":
     s = s.replace("    volumes: [mamago2_storage:/app/storage]\n", "")
 elif kind == "read-only":
     s = s.replace("mamago2_storage:/app/storage]", "mamago2_storage:/app/storage:ro]")
+elif kind == "tmpfs":
+    s = s.replace("    volumes: [mamago2_storage:/app/storage]", "    tmpfs: [/app/storage/uploads]\n    volumes: [mamago2_storage:/app/storage]")
+elif kind == "wrong-db":
+    s = s.replace("    volumes: [mamago2_storage:/app/storage]", "    environment: {DATABASE_URL: 'postgresql://prod:synthetic_only@db:5432/other'}\n    volumes: [mamago2_storage:/app/storage]")
 else:
     s = s.replace("mamago2_storage", "wrong_storage")
 Path(dst).write_text(s)
@@ -56,6 +60,12 @@ PYBAD
     echo "invalid media layout accepted: $invalid" >&2; exit 1
   fi
   [[ ! -e "$root/rejected-$invalid.tar.gz" && ! -e "$root/rejected-$invalid.tar.gz.capture.json" ]]
+  if [[ "$invalid" == wrong-db ]]; then
+    if python3 "$src/capture-recovery-artifact.py" db "$root/rejected-wrong-db.sql.gz" bash "$src/capture-recovery-source.sh" db; then
+      echo "invalid logical database accepted" >&2; exit 1
+    fi
+    [[ ! -e "$root/rejected-wrong-db.sql.gz" && ! -e "$root/rejected-wrong-db.sql.gz.capture.json" ]]
+  fi
 done
 cp "$correct_compose" "$prod/docker-compose.yml"
 (cd "$prod" && docker compose up -d --no-deps app >/dev/null 2>&1)
@@ -119,6 +129,27 @@ before="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' prod-db-1 dev-d
 prod_ssh() {
   ssh -p 2222 -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keys/known_hosts" -i "$keys/prod" "$USER@127.0.0.1" "$*"
 }
+for invalid in tmpfs wrong-db; do
+  python3 - "$correct_compose" "$prod/docker-compose.yml" "$invalid" <<'PYBAD'
+from pathlib import Path
+import sys
+src, dst, kind = sys.argv[1:]
+s = Path(src).read_text()
+insertion = ("    tmpfs: [/app/storage/uploads]\n" if kind == "tmpfs" else
+             "    environment: {DATABASE_URL: 'postgresql://prod:synthetic_only@db:5432/other'}\n")
+s = s.replace("    volumes: [mamago2_storage:/app/storage]", insertion + "    volumes: [mamago2_storage:/app/storage]")
+Path(dst).write_text(s)
+PYBAD
+  if prod_ssh preflight rel:prod-7 > "$work/rejected-candidate-$invalid.json"; then
+    echo "invalid candidate $invalid accepted" >&2; exit 1
+  fi
+  python3 - "$work/rejected-candidate-$invalid.json" <<'PYREJECT'
+import json, sys
+r = json.load(open(sys.argv[1]))
+assert not r["ok"] and not r.get("fingerprint"), r
+PYREJECT
+done
+cp "$correct_compose" "$prod/docker-compose.yml"
 preflight="$(prod_ssh preflight rel:prod-7)"
 echo "$preflight" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"],r; assert "verified scheduled off-host backup" in r["facts"]["backup"],r'
 fingerprint="$(echo "$preflight" | python3 -c 'import json,sys; print(json.load(sys.stdin)["fingerprint"])')"

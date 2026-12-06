@@ -56,6 +56,10 @@ elif argv[0] == "inspect":
         "{{.Image}}": c.get("Image", ""),
         "{{json .Mounts}}": json.dumps(state.get("live_media_mounts", [{"Type": "volume", "Name": "prod_mamago2_storage", "Destination": "/app/storage", "RW": True, "Source": "/var/lib/docker/volumes/prod_mamago2_storage/_data"}])),
         "{{json .HostConfig.Mounts}}": json.dumps(state.get("live_host_mounts", [])),
+        "{{json .HostConfig.Tmpfs}}": json.dumps(state.get("live_tmpfs", {})),
+        "{{json .Config.Env}}": json.dumps(["DATABASE_URL=" + state.get("live_database_urls", {}).get(c["Id"], "postgresql://prod:synthetic_only@db:5432/prod")]),
+        "{{json .NetworkSettings.Networks}}": json.dumps(state.get("live_networks", {}).get(c["Id"], {c["Project"] + "_default": {"NetworkID": "synthetic-network", "IPAddress": "172.20.0.2", "Aliases": ["db"]}})),
+
         "{{if .State.Health}}{{.State.Health.Status}}{{end}}": c.get("Health", ""),
         '{{index .Config.Labels "com.docker.compose.project"}}': c["Project"],
         "{{.State.Status}}": c.get("Status", "running"),
@@ -75,7 +79,10 @@ elif argv[:2] == ["image", "inspect"]:
     elif fmt == '{{index .Config.Labels "org.opencontainers.image.revision"}}':
         print(state.get("rollback_revision", "4" * 40) if ref == state["rollback_id"] else state["pulled_revision"])
     elif fmt == "{{json .Config}}":
-        print(json.dumps({"WorkingDir": "/app", "Env": ([f"{k}={v}" for k, v in state.get("image_defaults", {}).items()] + (["MAMAGO_RUN_SYSTEM_SEED_ON_START=" + state["image_startup_seed"]] if "image_startup_seed" in state else []))}))
+        values = dict(state.get("rollback_image_defaults", {}) if ref == state["rollback_id"] else state.get("image_defaults", {}))
+        if ref != state["rollback_id"] and "image_startup_seed" in state:
+            values["MAMAGO_RUN_SYSTEM_SEED_ON_START"] = state["image_startup_seed"]
+        print(json.dumps({"WorkingDir": "/app", "Env": [f"{k}={v}" for k, v in values.items()]}))
     else:
         print(f"linux/amd64 {state['pulled_revision']} PATH=/bin\nBUILD_ID={state['pulled_build_id']}\n")
 elif argv[0] == "ps":
@@ -116,7 +123,11 @@ elif argv[0] == "run":
 elif argv[0] == "logs":
     print(state.get("worker_log", "[worker] started"))
 elif argv[0] == "exec":
-    if "node" in argv and "realpathSync" in argv[-1]:
+    if "node" in argv and any('require("node:dns").lookup' in a for a in argv):
+        sys.exit(1 if state.get("wrong_db_dns") else 0)
+    elif "pg_control_system()" in argv[-1]:
+        print(json.dumps(state.get("logical_db_identity", ["prod", "16384", "123456789"])))
+    elif "node" in argv and "realpathSync" in argv[-1]:
         sys.exit(1 if state.get("wrong_live_media_root") else 0)
     elif "node" in argv:
         project = argv[1].split("-")[0]
@@ -164,7 +175,8 @@ elif argv[0] == "compose":
                 services["db"]["image"] = "postgres:17"
         if project == "prod":
             services["app"]["volumes"] = state.get("candidate_media_mounts", [{"type": "volume", "source": "mamago2_storage", "target": "/app/storage"}])
-        print(json.dumps({"name": project, "services": services, "volumes": {"mamago2_storage": {"name": "prod_mamago2_storage"}} if project == "prod" else {}, "networks": {}}))
+        print(json.dumps({"name": project, "services": services, "volumes": {"mamago2_storage": {"name": "prod_mamago2_storage"}} if project == "prod" else {},
+                          "networks": {"default": {"name": "prod_default"}} if project == "prod" else {}}))
     elif "logs" in argv:
         print("user a.person@example.by phone +375 29 123-45-67 DATABASE_URL=postgresql://u:topsecret@db/x ok")
     elif "run" in argv:

@@ -24,6 +24,9 @@ db_id="$(docker inspect --type container --format '{{.Id}}' "$db")"
 [[ "$(docker inspect --type container --format '{{index .Config.Labels "com.docker.compose.project"}}' "$db_id")" == "$project" ]]
 [[ "$(docker inspect --type container --format '{{index .Config.Labels "com.docker.compose.service"}}' "$db_id")" == db ]]
 [[ "$(docker inspect --type container --format '{{.State.Running}}' "$db_id")" == true ]]
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+logical_db="$(python3 -I "$script_dir/mamago_deploy/recovery_identity.py" "$db" "$project")"
+[[ "$logical_db" =~ ^[0-9a-f]{64}$ ]]
 app_id=""
 if [[ "$kind" == media ]]; then
     app_id="$(docker inspect --type container --format '{{.Id}}' prod-app-1)"
@@ -44,13 +47,16 @@ if [[ "$kind" == media ]]; then
     '
     volume_root="$(docker volume inspect --format '{{.Mountpoint}}' prod_mamago2_storage)"
     mount_options="$(docker inspect --type container --format '{{json .HostConfig.Mounts}}' "$app_id")"
+    tmpfs_options="$(docker inspect --type container --format '{{json .HostConfig.Tmpfs}}' "$app_id")"
     docker inspect --type container --format '{{json .Mounts}}' "$app_id" | python3 -c '
-import json, sys
+import json, posixpath, sys
 mounts = json.load(sys.stdin)
 root = "/app/storage"
 def overlaps(path):
-    return isinstance(path, str) and (path == root or path.startswith(root + "/")
-                                     or path == "/" or root.startswith(path.rstrip("/") + "/"))
+    if not isinstance(path, str) or not path.startswith("/"):
+        return False
+    path = posixpath.normpath(path)
+    return path == root or path.startswith(root + "/") or path == "/" or root.startswith(path.rstrip("/") + "/")
 at_or_below = [m for m in mounts if overlaps(m["Destination"])]
 configured = [m for m in (json.loads(sys.argv[2]) or []) if overlaps(m.get("Target"))]
 if (len(at_or_below) != 1 or at_or_below[0].get("Type") != "volume"
@@ -58,13 +64,14 @@ if (len(at_or_below) != 1 or at_or_below[0].get("Type") != "volume"
         or at_or_below[0]["Destination"] != root
         or at_or_below[0].get("RW") is not True
         or not sys.argv[1] or at_or_below[0].get("Source") != sys.argv[1]
+        or any(overlaps(path) for path in (json.loads(sys.argv[3]) or {}))
         or any(m.get("ReadOnly") or (m.get("VolumeOptions") or {}).get("Subpath") for m in configured)):
     raise SystemExit("unapproved PROD media mount")
-' "$volume_root" "$mount_options"
+' "$volume_root" "$mount_options" "$tmpfs_options"
     [[ "$(docker volume inspect --format '{{index .Labels "com.docker.compose.project"}}' prod_mamago2_storage)" == prod ]]
     [[ "$(docker volume inspect --format '{{index .Labels "com.docker.compose.volume"}}' prod_mamago2_storage)" == mamago2_storage ]]
 fi
-printf '{"kind":"%s","environment":"prod","host_id":"%s","db_container_id":"%s"}\n' "$kind" "$host" "$db_id"
+printf '{"kind":"%s","environment":"prod","host_id":"%s","db_container_id":"%s","logical_db":"%s"}\n' "$kind" "$host" "$db_id" "$logical_db"
 if [[ "$kind" == db ]]; then
     docker exec "$db_id" sh -c 'unset PGHOST PGHOSTADDR PGPORT PGSERVICE PGSERVICEFILE PGDATABASE; exec timeout 1800 pg_dump -h /var/run/postgresql -p 5432 --lock-wait-timeout=60000 --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' | gzip -c
 else
@@ -72,3 +79,4 @@ else
     [[ "$(docker inspect --type container --format '{{.Id}}' prod-app-1)" == "$app_id" ]]
 fi
 [[ "$(docker inspect --type container --format '{{.Id}}' "$db")" == "$db_id" ]]
+[[ "$(python3 -I "$script_dir/mamago_deploy/recovery_identity.py" "$db" "$project")" == "$logical_db" ]]

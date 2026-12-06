@@ -147,14 +147,17 @@ ID контейнера: `ssh HOST 'docker inspect --format "{{.Id}}" dev-db-1'`
 режима подтверждаются расписание внешних бэкапов, хранение и доступность
 архивов, мониторинг ошибок и реальное восстановление вне PROD.
 
-На внешней машине запускать `capture-recovery-artifact.py` с проверенным
-`capture-recovery-source.sh`, исполняемым на источнике через SSH с
-проверкой ключа хоста (например, заранее настроенный alias HOST).
-В новый приватный каталог бэкапа:
+На источнике заранее установить из одного проверенного коммита
+`capture-recovery-source.sh` и `mamago_deploy/recovery_identity.py` с сохранением
+относительной структуры в отдельном защищённом от записи непривилегированных
+пользователей каталоге (например, `/opt/mamago-deploy/recovery/`).
+Не передавать producer через `bash -s`: ему требуется соседний проверенный модуль.
+На внешней машине запускать `capture-recovery-artifact.py` через SSH с проверкой
+ключа хоста (например, заранее настроенный alias HOST), в новый приватный каталог:
 
 ```bash
-python3 scripts/release/deploybot/capture-recovery-artifact.py db <new-dir>/db.sql.gz ssh -T HOST bash -s -- db < scripts/release/deploybot/capture-recovery-source.sh
-python3 scripts/release/deploybot/capture-recovery-artifact.py media <new-dir>/media.tar.gz ssh -T HOST bash -s -- media < scripts/release/deploybot/capture-recovery-source.sh
+python3 scripts/release/deploybot/capture-recovery-artifact.py db <new-dir>/db.sql.gz ssh -T HOST bash /opt/mamago-deploy/recovery/capture-recovery-source.sh db
+python3 scripts/release/deploybot/capture-recovery-artifact.py media <new-dir>/media.tar.gz ssh -T HOST bash /opt/mamago-deploy/recovery/capture-recovery-source.sh media
 ```
 
 Source producer читает защищённую конфигурацию источника, фиксирует
@@ -168,7 +171,15 @@ Unix socket с очищенными PGHOST/PGHOSTADDR/PGSERVICE), отказыв
 фиксирует UTC до запуска producer,
 проверяет заголовок и связывает идентичность, время начала, SHA-256 и
 размер архива в отдельном `.capture.json`. Обе записи должны относиться
-к одной PROD DB. Не использовать произвольный producer для реальных
+к одной PROD DB и одной логической БД (SHA-256 имени, OID и системного идентификатора PostgreSQL).
+Producer проверяет DATABASE_URL обоих работающих контейнеров и разрешение имени db внутри их сети.
+Упрощённая политика поддерживает только прямой PostgreSQL db:5432, ту же логическую БД,
+схему public, стандартную Compose-сеть PROD и проверенные Prisma-параметры URL.
+Неизвестный маршрут, альтернативная схема, pgBouncer как отдельный хост или несовместимая
+топология требуют прежней строгой процедуры. Полные URL и пароли не выводятся в отчёт.
+Проверяются также candidate/rollback DATABASE_URL, отсутствие перекрывающих tmpfs,
+configs, secrets и иных монтирований и выключенный startup seed обоих образов.
+Не использовать произвольный producer для реальных
 аттестаций, не переименовывать источник и не формировать receipts задним числом.
 
 На внешней машине, после действительного восстановления БД и медиа,

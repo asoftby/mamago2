@@ -46,10 +46,11 @@ def capture(kind: str, archive: Path, producer: list, timeout: float = CAPTURE_T
                     header = process.stdout.readline(4097)
                     identity = json.loads(header)
                     if (len(header) > 4096 or not header.endswith(b"\n")
-                            or set(identity) != {"kind", "environment", "host_id", "db_container_id"}
+                            or set(identity) != {"kind", "environment", "host_id", "db_container_id", "logical_db"}
                             or identity["kind"] != kind or identity["environment"] != "prod"
                             or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,30}", identity["host_id"])
-                            or not re.fullmatch(r"[0-9a-f]{64}", identity["db_container_id"])):
+                            or not re.fullmatch(r"[0-9a-f]{64}", identity["db_container_id"])
+                            or not re.fullmatch(r"[0-9a-f]{64}", identity["logical_db"])):
                         raise ValueError("invalid source identity header")
                     shutil.copyfileobj(process.stdout, output, length=1024 * 1024)
                     if process.wait():
