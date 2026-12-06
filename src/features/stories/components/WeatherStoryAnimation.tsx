@@ -68,7 +68,7 @@ export function WeatherStoryAnimation({
   const kind = resolveKind(scenario, timeOfDay, maxTemperatureC);
   return (
     <div className="wsa pointer-events-none absolute inset-0 z-[1] overflow-hidden" aria-hidden data-kind={kind}>
-      {kind === "snow" && <Particles count={36} kind="snow" />}
+      {kind === "snow" && <Particles count={48} kind="snow" />}
       {(kind === "rain" || kind === "storm") && <Particles count={44} kind="rain" />}
       {kind === "storm" && <div className="wsa-flash" />}
       {kind === "wind" && <Particles count={14} kind="wind" />}
