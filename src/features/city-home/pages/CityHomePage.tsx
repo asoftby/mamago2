@@ -217,7 +217,7 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
           }
         />
 
-        <div className="!mt-[30px] px-1 [&+*]:!mt-[30px]">
+        <div className="!mt-3 px-1 [&+*]:!mt-3">
           <ActivationBannerHost />
         </div>
 
