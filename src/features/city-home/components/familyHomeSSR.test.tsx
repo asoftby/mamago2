@@ -10,13 +10,22 @@ const fontModule = require.resolve("next/font/local");
 const previousFont = require.cache[fontModule];
 require.cache[fontModule] = { id: fontModule, filename: fontModule, loaded: true, exports: { __esModule: true, default: () => ({ style: { fontFamily: "serif" }, className: "test-font", variable: "test-font" }) } } as NodeModule;
 const { CityHomeGeneralEvents } = require("./CityHomeGeneralEvents") as typeof import("./CityHomeGeneralEvents");
-const { ActivationBannerHost } = require("./ActivationBannerHost") as typeof import("./ActivationBannerHost");
+const { ActivationBannerHost, needsHomePersonalization } = require("./ActivationBannerHost") as typeof import("./ActivationBannerHost");
 const { HomeEventsBoundary } = require("./HomeEventsBoundary") as typeof import("./HomeEventsBoundary");
 const { CityHomeFamilyPicks, FamilyHomeResults } = require("./CityHomeFamilyPicks") as typeof import("./CityHomeFamilyPicks");
 if (previousFont) require.cache[fontModule] = previousFont;
 else delete require.cache[fontModule];
 import type { HomeFamilyContext } from "../lib/familyHome";
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch() {} };
+
+test("home personalization is optional and account-only", () => {
+  assert.equal(needsHomePersonalization(null, [], false), false);
+  assert.equal(needsHomePersonalization({}, [], true), false);
+  assert.equal(needsHomePersonalization({}, [], false), true);
+  assert.equal(needsHomePersonalization({ preferenceSignalIds: ["interest"] }, [], false), false);
+  assert.equal(needsHomePersonalization({ familyRole: "parent" }, [{ birthDate: "2020-05-01" }], false), false);
+  assert.equal(needsHomePersonalization({ familyRole: "parent" }, [{}], false), true);
+});
 
 test("guest afisha has no age chips or extra registration flow", () => {
   const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={null}>
