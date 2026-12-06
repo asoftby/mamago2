@@ -150,7 +150,9 @@ Broad alternatives are retained
 after known audience fits; no new ranking weights or behavioral source.
 Exposure traces record the selected occurrence and the existing interest signal
 alongside the shared score; position remains the actual server ordering. The
-interest signal is trace-only, not a browser response field.
+interest signal is trace-only, not a browser response field. The personalized
+Home renderer preserves the server's ordering instead of recomputing age fit
+at today's date; it retains the existing strict adult-only transition gate.
 No schema or new per-card database query is required. Adult interests and
 duplicate profile repair are not part of this narrow change.
 

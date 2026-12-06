@@ -590,17 +590,15 @@ export function selectPersonalFamilyPicks(
       const occurrences = candidate.occurrences.map(startsAt => {
         const matchedChildIds = children.filter(child =>
           confirmedAgeMatchAt(child, candidate, startsAt) === "MATCH").map(child => child.id).sort();
-        const adultFit = candidate.agePolicy === "ADULT_ONLY" ||
-          candidate.agePolicy === "UNRESTRICTED" ||
-          (candidate.ageMaxMonths != null && candidate.ageMaxMonths >= 216) ||
-          (candidate.ageMinMonths != null && candidate.ageMinMonths >= 216);
+        const adultFit = adultEligible(candidate);
         // Manual header ages affect ranking, never hard-exclude scarce content.
         const manualFit = manualAgeRanges.some(key => {
           const group = AGE_GROUPS.find(value => value.value === key);
           if (!group) return false;
+          if (group.value === "18+") return adultFit;
           if (candidate.agePolicy === "UNRESTRICTED") return true;
           if (candidate.agePolicy === "UNKNOWN") return false;
-          if (candidate.agePolicy === "ADULT_ONLY") return group.value === "18+";
+          if (candidate.agePolicy === "ADULT_ONLY") return false;
           const min = candidate.ageMinMonths ?? 0;
           const max = candidate.ageMaxMonths ?? Infinity;
           const requestedMin = group.minMonths;
@@ -608,7 +606,7 @@ export function selectPersonalFamilyPicks(
           return min <= requestedMax && max >= requestedMin;
         });
         const targetFit = selection.mode === "DISCOVERY"
-          ? (manualAgeRanges.length === 0 ? (children.length === 0 || matchedChildIds.length > 0 || adultEligible(candidate)) : manualFit)
+          ? (manualAgeRanges.length === 0 ? (children.length === 0 || matchedChildIds.length > 0 || adultFit) : manualFit)
           : (includesAdult && adultFit) || matchedChildIds.some(id => chosenChildren.has(id));
         return { candidate, startsAt, matchedChildIds,
           allChildrenMatch: children.length > 0 && matchedChildIds.length === children.length,

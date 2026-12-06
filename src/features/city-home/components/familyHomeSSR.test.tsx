@@ -116,7 +116,8 @@ for (const count of [0, 1, 2, 7, 8, 10, 11]) {
     if (!count) assert.match(html, /Пока нет опубликованных событий/);
     else { assert.match(html, /3–14 лет · 3 ноя./); assert.match(html, /Бесплатно/); assert.doesNotMatch(html, /Подходит Ане/);
       assert.match(html, /aspect-ratio:2\/3/); }
-    if (count > 1) { assert.doesNotMatch(html, /Подходит Ане/); assert.match(html, /от 10/); }
+    if (count > 1) { assert.doesNotMatch(html, /Подходит Ане/); assert.match(html, /от 10/);
+      assert.ok(html.indexOf("Тестовое событие 0") < html.indexOf("Тестовое событие 1"), "server delivery order is preserved"); }
     if (count === 7) {
       const htmlWithAlternatives = renderToStaticMarkup(
         <AppRouterContext.Provider value={router}><AuthProvider initialUser={{ id: "account_a" } as never}>

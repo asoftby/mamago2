@@ -361,3 +361,21 @@ test("HOME uses existing family interests by default, without adding history rea
   assert.deepEqual(interests, []);
   assert.equal(subjects, 0);
 });
+
+
+test("mixed adult and child intents use the same strict adult boundary as default discovery", () => {
+  const teen = event("teen", { ageMinMonths: 180, ageMaxMonths: 216,
+    occurrences: [new Date("2030-11-02T18:00:00+03:00")], sharedScore: 99999 });
+  const kid = event("kid", { ageMinMonths: 36, ageMaxMonths: 90 });
+  const adult = event("adult", { agePolicy: "ADULT_ONLY", ageMinMonths: 216, ageMaxMonths: null });
+  const candidates = [teen, kid, adult];
+  const persona = selectPersonalFamilyPicks(candidates, children, {
+    mode: "PERSONAS", selectedChildIds: [children[0]!.id], includeAdult: true,
+  });
+  const manual = selectPersonalFamilyPicks(candidates, children, { mode: "DISCOVERY" }, ["3-5", "18+"]);
+  for (const result of [persona, manual]) {
+    assert.deepEqual(result.map(p => p.candidate.id), ["adult", "kid", "teen"]);
+    assert.ok(result.slice(0, 2).every(p => p.targetFit));
+    assert.equal(result[2]?.targetFit, false);
+  }
+});
