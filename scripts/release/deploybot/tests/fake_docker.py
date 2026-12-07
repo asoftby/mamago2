@@ -68,6 +68,9 @@ elif argv[:2] == ["image", "inspect"]:
         sys.exit(1)
     if fmt == "{{.Id}}":
         print(images.get(ref, ref))
+    elif fmt == "{{json .RepoDigests}}":
+        image_id = images.get(ref, ref)
+        print(json.dumps(sorted(name for name, value in images.items() if value == image_id and "@" in name)))
     else:
         print(f"linux/amd64 {state['pulled_revision']} PATH=/bin\nBUILD_ID={state['pulled_build_id']}\n")
 elif argv[0] == "ps":
