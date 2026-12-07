@@ -12,9 +12,11 @@ import { CityHomeBirthdayCta } from "@/features/city-home/components/CityHomeBir
 import { CityHomeBirthdayOffers } from "@/features/city-home/components/CityHomeBirthdayOffers";
 import { getPublicBirthdayCatalog } from "@/server/birthday/catalog.service";
 import { ActivationBannerHost } from "@/features/city-home/components/ActivationBannerHost";
-import { getFallbackHeroModel, getHeroContext } from "@/features/hero-weather/lib/get-hero-context";
+import { getHeroContext } from "@/features/hero-weather/lib/get-hero-context";
 import { getCityCoordsBySlug, getDefaultBelarusFallbackCoords } from "@/features/hero-weather/lib/belarus-city-coordinates";
-import { HeroGreetingShell } from "@/features/hero-weather/ui/HeroGreetingShell";
+import { buildWeatherStoryModel } from "@/features/hero-weather/lib/weather-story-model";
+import { WeatherStoryRing, WeatherStoryRingSkeleton } from "@/features/stories/components/WeatherStoryRing";
+import { DiscoveryIntentTabs } from "@/components/city/DiscoveryIntentTabs";
 import {
   CityHomeClassesSection,
   CityHomeJournalSection,
@@ -55,8 +57,8 @@ type HeroPersonaMode = "self" | "guest";
 /**
  * Weather is a slow, best-effort external call (Open-Meteo) — it must never
  * hold up the rest of the page. This is rendered inside a Suspense boundary
- * so the deterministic fallback hero (no weather) streams immediately and
- * this swaps in once (and if) the real reading resolves.
+ * so a ring-sized skeleton streams immediately and the «Погода» story ring
+ * swaps in once the real reading resolves (or disappears if there is none).
  */
 async function HeroWeatherSection({
   cityId,
@@ -84,13 +86,13 @@ async function HeroWeatherSection({
     userName,
     personaMode,
   });
-  return <HeroGreetingShell initialModel={heroModel} />;
+  const timeZone = getCityCoordsBySlug(citySlug)?.timezone ?? getDefaultBelarusFallbackCoords().timezone;
+  // Weather lives in the Stories rail as its first ring; no text weather line on the home page.
+  return <WeatherStoryRing model={buildWeatherStoryModel(heroModel, { timeZone })} />;
 }
 
 export default async function CityHomePage({ city }: CityHomePageProps) {
   const sectionAvailability = getHomeSectionAvailability();
-  const cityTimezone =
-    getCityCoordsBySlug(city.slug)?.timezone ?? getDefaultBelarusFallbackCoords().timezone;
 
   // Independent server work starts immediately; nothing here waits on the
   // external weather call (see HeroWeatherSection below).
@@ -151,12 +153,6 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
   ]);
 
   const personaMode: HeroPersonaMode = user ? "self" : "guest";
-  const heroFallbackModel = getFallbackHeroModel({
-    cityName: city.name,
-    personaMode,
-    citySlug: city.slug,
-    timezone: cityTimezone,
-  });
 
   const mapRoutePreview = (r: (typeof localRoutes)[number]): PublicRouteCardModel => {
     const budgetSummary = summarizeRouteBudget(r.stops);
@@ -199,21 +195,27 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
 
   return (
     <div className="min-h-screen pb-20">
-      <Container className="pt-[30px]">
-        <Suspense fallback={<HeroGreetingShell initialModel={heroFallbackModel} />}>
-          <HeroWeatherSection
-            cityId={city.id}
-            citySlug={city.slug}
-            cityName={city.name}
-            cityCenterLat={city.centerLat ?? city.lat ?? undefined}
-            cityCenterLng={city.centerLng ?? city.lng ?? undefined}
-            userName={user?.displayName?.trim() || user?.email?.split("@")[0] || null}
-            personaMode={personaMode}
-          />
-        </Suspense>
-
-        <div className="mt-[30px] space-y-[53px]">
-        <StoriesSection cityId={city.id} citySlug={city.slug} />
+      {/* Mobile (< lg, where MobileHeader has no section tabs): the header's categories sit right under it. */}
+      <Container className="pt-6 lg:pt-[30px]">
+        <div className="mb-6 lg:hidden">
+          <DiscoveryIntentTabs city={city.slug} currentIntent={null} variant="chips" />
+        </div>
+        <div className="space-y-[53px]">
+        <StoriesSection cityId={city.id} citySlug={city.slug}
+          leading={
+            <Suspense fallback={<WeatherStoryRingSkeleton />}>
+              <HeroWeatherSection
+                cityId={city.id}
+                citySlug={city.slug}
+                cityName={city.name}
+                cityCenterLat={city.centerLat ?? city.lat ?? undefined}
+                cityCenterLng={city.centerLng ?? city.lng ?? undefined}
+                userName={user?.displayName?.trim() || user?.email?.split("@")[0] || null}
+                personaMode={personaMode}
+              />
+            </Suspense>
+          }
+        />
 
         <ActivationBannerHost />
 

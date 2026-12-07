@@ -40,7 +40,8 @@ function PersonalizationLink({ userId }: { userId: string }) {
   if (dismissed) return null;
 
   return (
-    <div className="flex items-center justify-between gap-2">
+    // Inside the home `space-y-[53px]` stack: ~12px above and below, only when the link is shown.
+    <div className="!mt-3 flex items-center justify-between gap-2 [&+*]:!mt-3">
       <Link
         href="/me"
         className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-foreground underline-offset-4 hover:underline"

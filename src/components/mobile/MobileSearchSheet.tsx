@@ -972,6 +972,7 @@ export function MobileSearchSheet({
           onIntentSelect={handleIntentSelect}
           onResultNavigate={handleSearchResultNavigate}
           onRecentNavigate={handleRecentResultNavigate}
+          onNavigateAway={handleSheetClose}
           citySlug={pendingCitySlug}
           filtersSection={
             <>

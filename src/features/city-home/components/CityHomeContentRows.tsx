@@ -2,7 +2,7 @@
 
 import { Fragment, useMemo } from "react";
 import { EventCard, activityMockToEventCard, EVENT_CARD_SHELL } from "@/components/events";
-import { JournalCard } from "@/components/content-cards/JournalCard";
+import { JournalCard, JournalListRow } from "@/components/content-cards/JournalCard";
 import { OfferCard } from "@/components/offers/OfferCard";
 import { RouteCard } from "@/components/routes/RouteCard";
 import { CityHomeSection } from "@/features/city-home/components/CityHomeSection";
@@ -34,6 +34,7 @@ import { HomeSectionQuickChips } from "@/features/city-home/components/HomeSecti
 import type { CityBlogCategory } from "@/server/article/cityBlogCategories";
 
 const cardShell = EVENT_CARD_SHELL;
+const JOURNAL_MOBILE_LIST_LIMIT = 6;
 const kudaCardShell = EVENT_CARD_SHELL;
 const HOME_PERSONALIZED_PREVIEW_TAKE = 8;
 /** Оболочка ширины карточки статьи — тот же ритм, что у ленты «Куда», но 5 карточек в ряду на desktop. */
@@ -317,35 +318,42 @@ export function CityHomeJournalSection({
   return (
     <section aria-label="Статьи и обзоры">
       <HorizontalCardRow
+        mobileList
         headerTitle={<HomeCarouselHeading title="Статьи и обзоры" />}
         navLeading={<CityHomeAllLink href={blogHref} label={blogLabel} />}
         underHeader={<HomeJournalCategoryChips citySlug={citySlug} categories={liveCategories} />}
       >
         {visibleArticles.map((a, index) => (
-          <div key={a.slug} className={cn(cardShell, "relative")}>
-          <AnalyticsCardViewTracker
-            entityType="ARTICLE"
-            entityId={a.id}
-            vertical="CITY"
-            citySlug={citySlug}
-            meta={{ section: "journal", position: index }}
-          >
-            <JournalCard href={a.href} title={a.title} imageUrl={a.coverImageUrl}
-              categoryLabel={a.category?.name} geographyLabel={a.geographyLabel} readTime={a.readTime} tone={index} homeCard />
-          </AnalyticsCardViewTracker>
-            {/* Save action sits over the cover, outside the navigation link. */}
-            <div className="pointer-events-none absolute right-3 top-3 z-10">
+          <div key={a.slug} role="listitem" className={cn(cardShell, "relative max-sm:w-full max-sm:min-w-0 max-sm:max-w-none", index >= JOURNAL_MOBILE_LIST_LIMIT && "max-sm:hidden")}>
+            <AnalyticsCardViewTracker
+              entityType="ARTICLE"
+              entityId={a.id}
+              vertical="CITY"
+              citySlug={citySlug}
+              meta={{ section: "journal", position: index }}
+            >
+              <div className="sm:hidden">
+                <JournalListRow href={a.href} title={a.title} imageUrl={a.coverImageUrl}
+                  categoryLabel={a.category?.name} readTime={a.readTime} tone={index} />
+              </div>
+              <div className="hidden sm:block">
+                <JournalCard href={a.href} title={a.title} imageUrl={a.coverImageUrl}
+                  categoryLabel={a.category?.name} geographyLabel={a.geographyLabel} readTime={a.readTime} tone={index} homeCard />
+              </div>
+            </AnalyticsCardViewTracker>
+            {/* A single save control persists across breakpoints; no duplicate local status. */}
+            <div className="pointer-events-none absolute bottom-[18px] right-1 z-10 sm:bottom-auto sm:right-3 sm:top-3">
               <div className="pointer-events-auto">
-                  <ArticleSaveHeart
-                    articleId={a.id}
-                    articleTitle={a.title}
-                    coverImageUrl={a.coverImageUrl}
-                    initialStatus={saveStatuses[a.id]}
-                    skipOwnFetch
-                    source="city-home-journal-card"
-                    className="h-11 w-11 bg-[rgba(250,247,241,0.82)] shadow-[0_1px_4px_rgba(20,18,16,0.10)] backdrop-blur-[6px] sm:h-8 sm:w-8"
-                    iconClassName="h-5 w-5 sm:h-4 sm:w-4"
-                  />
+                <ArticleSaveHeart
+                  articleId={a.id}
+                  articleTitle={a.title}
+                  coverImageUrl={a.coverImageUrl}
+                  initialStatus={saveStatuses[a.id]}
+                  skipOwnFetch
+                  source="city-home-journal-card"
+                  className="h-11 w-11 bg-[rgba(250,247,241,0.9)] shadow-[0_1px_4px_rgba(20,18,16,0.10)] backdrop-blur-[6px] sm:h-8 sm:w-8 sm:bg-[rgba(250,247,241,0.82)]"
+                  iconClassName="h-5 w-5 sm:h-4 sm:w-4"
+                />
               </div>
             </div>
           </div>
