@@ -34,6 +34,7 @@ export type MobileSearchProps = {
   filtersSection: ReactNode;
   onResultNavigate: (item: SearchResultItemType) => void;
   onRecentNavigate: (url: string) => void;
+  onNavigateAway: () => void;
   /** Pending/active city slug for SearchQueryLog geo telemetry. */
   citySlug?: string | null;
 };
@@ -46,6 +47,7 @@ export function MobileSearch({
   filtersSection,
   onResultNavigate,
   onRecentNavigate,
+  onNavigateAway,
   citySlug,
 }: MobileSearchProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -250,7 +252,7 @@ export function MobileSearch({
             <Link
               href={`/${citySlug}/search?${new URLSearchParams({ q: queryTrim })}`}
               className="mb-2 rounded-xl bg-white px-4 py-3 text-center text-sm font-medium text-primary"
-              onClick={handleDismissSearch}
+              onClick={onNavigateAway}
             >
               Показать все результаты
             </Link>
@@ -266,7 +268,7 @@ export function MobileSearch({
             onSelectResult={handleSelectResult}
             onLastResultNavigate={onRecentNavigate}
             quickLinks={buildSearchQuickLinks(citySlug)}
-            onQuickLinkNavigate={handleDismissSearch}
+            onQuickLinkNavigate={onNavigateAway}
           />
         </div>
       ) : (
