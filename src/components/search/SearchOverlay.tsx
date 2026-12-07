@@ -9,6 +9,8 @@ import { PUBLIC_SEARCH_DEBOUNCE_MS } from "@/lib/search/constants";
 import { buildPublicSearchApiUrl } from "@/lib/search/buildPublicSearchApiUrl";
 import { rememberLastOpenedPublicSearchResult } from "@/lib/search/recentPublicSearch";
 import type { SearchResultItem as SearchResultItemType } from "@/lib/search/types";
+import { buildSearchQuickLinks, orderSearchResultsForDisplay } from "@/lib/search/groupSearchResults";
+import { ArrowRight, X } from "lucide-react";
 import { SearchInput } from "./SearchInput";
 import { SearchResults } from "./SearchResults";
 
@@ -64,7 +66,7 @@ export function SearchOverlay({
         );
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as { results: SearchResultItemType[] };
-        if (!cancelled) setResults(Array.isArray(data.results) ? data.results : []);
+        if (!cancelled) setResults(Array.isArray(data.results) ? orderSearchResultsForDisplay(data.results) : []);
       } catch {
         if (!cancelled) setResults([]);
       } finally {
@@ -136,7 +138,7 @@ export function SearchOverlay({
   return (
     <Portal>
       <div
-        className="fixed inset-0 z-[200] flex animate-in fade-in duration-200"
+        className="fixed inset-0 z-[200] flex flex-col animate-in fade-in duration-200"
         role="dialog"
         aria-modal="true"
         aria-label="Поиск"
@@ -144,26 +146,59 @@ export function SearchOverlay({
         <button
           type="button"
           aria-label="Закрыть поиск"
+          tabIndex={-1}
           className="absolute inset-0 bg-black/40 backdrop-blur-md"
           onClick={close}
         />
-        <div className="pointer-events-none absolute inset-0 flex justify-center px-4 pt-[18vh] sm:pt-[20vh]">
+        <div
+          ref={containerRef}
+          className={cn(
+            "relative w-full bg-white animate-in slide-in-from-top-2 duration-200",
+            "max-sm:flex max-sm:h-dvh max-sm:flex-col",
+            "sm:border-b sm:border-neutral-100 sm:shadow-sm",
+          )}
+          onClick={(e) => e.stopPropagation()}
+        >
           <div
-            ref={containerRef}
             className={cn(
-              "pointer-events-auto relative w-full max-w-[640px] animate-in zoom-in-95 duration-200",
+              "mx-auto flex w-full max-w-[640px] flex-col px-4",
+              "max-sm:min-h-0 max-sm:flex-1 max-sm:pt-[max(0.75rem,env(safe-area-inset-top))]",
+              "sm:pb-8 sm:pt-6",
             )}
-            onClick={(e) => e.stopPropagation()}
           >
-            <SearchInput
-              value={query}
-              onChange={setQuery}
-              loading={(loading || debouncing) && queryTrim.length >= 2}
-              open={open}
-            />
-            {trimmed.length >= 2 ? (
-              <button type="button" className="mt-2 w-full rounded-xl bg-white/95 px-4 py-3 text-sm font-medium text-primary shadow-sm" onClick={() => { router.push(`/${citySlug}/search?${new URLSearchParams({ q: query.trim() })}`); close(); }}>
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <SearchInput
+                  value={query}
+                  onChange={setQuery}
+                  loading={(loading || debouncing) && queryTrim.length >= 2}
+                  open={open}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={close}
+                className="h-11 shrink-0 text-sm font-medium text-primary sm:hidden"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={close}
+                aria-label="Закрыть поиск"
+                className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 sm:inline-flex"
+              >
+                <X className="h-5 w-5" aria-hidden />
+              </button>
+            </div>
+            {trimmed.length >= 2 && citySlug ? (
+              <button
+                type="button"
+                className="mt-3 flex min-h-11 w-full items-center gap-2 text-left text-sm font-medium text-primary hover:underline sm:min-h-9"
+                onClick={() => { router.push(`/${citySlug}/search?${new URLSearchParams({ q: query.trim() })}`); close(); }}
+              >
                 Показать все результаты
+                <ArrowRight className="h-4 w-4" aria-hidden />
               </button>
             ) : null}
             <SearchResults
@@ -175,6 +210,8 @@ export function SearchOverlay({
               onPopularPick={(term) => setQuery(term)}
               onSelectResult={navigateTo}
               onLastResultNavigate={navigateToLastResult}
+              quickLinks={buildSearchQuickLinks(citySlug)}
+              onQuickLinkNavigate={close}
             />
           </div>
         </div>
