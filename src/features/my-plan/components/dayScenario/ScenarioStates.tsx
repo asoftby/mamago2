@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AlertTriangle, Car, CheckCheck, SearchX } from "lucide-react";
+import { AlertTriangle, Car, CheckCheck, Lock, SearchX } from "lucide-react";
 import { PLAN_FOCUS } from "../v3/planChipStyles";
 import type { DraftErrorKind } from "../../hooks/useDayScenarioDraft";
 
@@ -99,7 +99,9 @@ const ERROR_TEXT: Record<DraftErrorKind, string> = {
 export function DraftError({ kind, onRetry, authHref, onAuth, busy = false }: { kind: DraftErrorKind; onRetry: () => void; onAuth?: () => void; busy?: boolean; /** Where "Войти" leads (a guest over the allowance). */ authHref?: string }) {
   return (
     <Panel
-      icon={<AlertTriangle className="h-5 w-5" strokeWidth={1.8} aria-hidden />}
+      icon={kind === "requires_auth"
+        ? <Lock className="h-5 w-5" strokeWidth={1.8} aria-hidden />
+        : <AlertTriangle className="h-5 w-5" strokeWidth={1.8} aria-hidden />}
       title={kind === "requires_auth" ? "Нужен вход" : "Не получилось"}
       actions={
         kind === "unavailable" ? null : kind === "requires_auth" ? (
