@@ -7,7 +7,7 @@ import { CalendarDays } from "lucide-react";
 import { MAX_SCENARIO_DAYS, SCENARIO_DATE_HORIZON } from "@/lib/my-plan/scenarioLimits";
 import { cn } from "@/lib/utils";
 import { PLAN_FOCUS } from "../v3/planChipStyles";
-import { addDaysIso, datesForChoice, guestAgeLabel, type GuestAgeOption, type WhenChoice } from "../../lib/dayScenarioUi/model";
+import { addDaysIso, datesForChoice, guestAgeLabel, periodLabel, type GuestAgeOption, type WhenChoice } from "../../lib/dayScenarioUi/model";
 
 const WHEN_OPTIONS: { key: WhenChoice; label: string }[] = [
   { key: "today", label: "Сегодня" },
@@ -99,11 +99,8 @@ export function ScenarioParams({
             size="compact"
             className="min-w-0"
           />
-          <div className="flex items-center justify-between gap-2">
-            <p className="m-0 text-sm text-[var(--mp-tx2)]">{selectingEnd ? "Выберите последний день или оставьте один день" : "Выберите первый день периода"}</p>
-            {selectingEnd ? <button type="button" className="shrink-0 text-sm underline" onClick={() => setSelectingEnd(false)}>Изменить</button> : null}
-          </div>
-          <p role="status" className="m-0 text-sm text-[var(--mp-tx2)]">{selectedDates.length ? `Выбрано дней: ${selectedDates.length}` : "Выберите корректный период до 7 дней"}</p>
+          {selectingEnd ? <button type="button" className="text-sm underline" onClick={() => setSelectingEnd(false)}>Изменить</button> : null}
+          <p role="status" className="m-0 text-sm text-[var(--mp-tx2)]">{selectedDates.length ? periodLabel(selectedDates[0], selectedDates[selectedDates.length - 1]) : "Выберите корректный период до 7 дней"}</p>
           <p className="m-0 text-sm text-[var(--mp-tx2)]">До 7 дней подряд, в ближайшие 30 дней.</p>
         </div>
       ) : null}

@@ -11,6 +11,7 @@ import { SavedDayMenu } from "./SavedDayMenu";
 import { AllShown, DraftError, DraftSkeleton, EmptyResult, FewNearbyBanner } from "./ScenarioStates";
 import { useDayScenarioEnabled, useDayScenarioFlag } from "../../hooks/useDayScenarioEnabled";
 import type { DraftItem } from "../../lib/dayScenarioUi/model";
+import { periodLabel } from "../../lib/dayScenarioUi/model";
 import { landingFromOpenEvent } from "@/lib/my-plan/myPlanOpenIntent";
 import { planOverlayReducer, type PlanOverlayAction, type PlanOverlayState } from "@/lib/my-plan/usePlanOverlay";
 
@@ -138,7 +139,13 @@ const play = item("g", "Игровая комната", "2026-11-14T12:40:00Z", 
   assert.ok(other.includes("Ноябрь 2026"), "opens on the selected month");
   assert.ok(other.includes("bg-primary/10"), "range interior is highlighted");
   assert.ok(!html.includes('aria-label="Следующий месяц"'), "calendar is only rendered for custom dates");
-  assert.ok(other.includes("Выбрано дней: 7"));
+  assert.ok(other.includes("9–15 ноября"), "shows the selected period instead of a day count");
+  assert.ok(!other.includes("Выбрано дней"));
+  assert.ok(!other.includes("Выберите первый день периода") && !other.includes("Выберите последний день"), "no period hint under the calendar");
+  assert.equal(periodLabel("2026-12-18", "2026-12-18"), "18 декабря");
+  assert.equal(periodLabel("2026-12-18", "2026-12-20"), "18–20 декабря");
+  assert.equal(periodLabel("2026-11-30", "2026-12-02"), "30 ноября – 2 декабря");
+  assert.equal(periodLabel("2026-12-30", "2027-01-02"), "30 декабря 2026 – 2 января 2027");
   const calendar = renderToStaticMarkup(<Calendar defaultMonth={new Date(2026, 11, 1)} disablePast={false} dateBounds={{ from: "2026-12-04", to: "2026-12-10" }} />);
   const button = (n: number) => calendar.match(new RegExp(`<button[^>]*><span>${n}</span></button>`))?.[0] ?? "";
   assert.ok(button(3).includes('disabled=""') && button(11).includes('disabled=""'), "dates outside bounds are disabled");
