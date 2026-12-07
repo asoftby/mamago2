@@ -150,7 +150,9 @@ def build_router(access_path: Path, orchestrator: Orchestrator, confirmations: C
                 await say(message, f"{env.upper()}: состояние", (await orchestrator.ask(env, "status", ["status"])).get("report"))
             elif command.command == "uat_preflight":
                 answer = await orchestrator.ask(env, "status", ["preflight", ref])
-                await say(message, f"{'✅' if answer.get('ok') else '❌'} UAT preflight (рабочие контейнеры и БД не меняются)", answer.get("report"))
+                backup = (answer.get("facts") or {}).get("backup", "—")
+                await say(message, f"{'✅' if answer.get('ok') else '❌'} UAT preflight (рабочие контейнеры и БД не меняются)",
+                          [f"Бэкап: {backup}", ""] + (answer.get("report") or []))
             else:
                 await offer(message, message.from_user.id, env, "deploy" if command.command == "uat_deploy" else "rollback",
                             ref if command.command == "uat_deploy" else "previous")

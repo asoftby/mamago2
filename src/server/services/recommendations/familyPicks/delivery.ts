@@ -44,12 +44,30 @@ export async function deliverHomeFamilyPicks(input: {
         || (input.selection.mode === "PERSONAS" && input.selection.selectedChildIds.includes(child.id)))
         .map(child => ({ kind: "child", refId: child.id, source: "profile" })),
       constraints: { policy: { value: result.policyVersion, source: "derived" }, selection: { value: input.selection, source: "manual" },
+        ...(input.selection.mode === "DISCOVERY" && (input.ageRanges?.length ?? 0) === 0
+          ? { profileInterestScope: { value: "family", source: "derived" as const } } : {}),
         sharedAlgorithm: { value: result.sharedAlgorithmVersion, source: "derived" } },
     },
-    items: hydrated.map(item => ({ entityType: "EVENT", entityId: item.id, position: item.position, score: item.score,
-      reasonCodes: [item.allChildrenMatch ? "AGE_MATCH_ALL" : "AGE_MATCH"], scoreBreakdown: { sharedScore: item.score } })),
+    items: hydrated.map(item => {
+      const selection = input.selection;
+      const matchedIntent = selection.mode === "CHILD"
+        ? item.matchedChildIds.includes(selection.selectedChildId)
+        : selection.mode === "PERSONAS"
+          ? item.matchedChildIds.some(id => selection.selectedChildIds.includes(id))
+          : selection.mode === "DISCOVERY" && (input.ageRanges?.length ?? 0) > 0
+            ? false : item.matchedChildIds.length > 0;
+      return { entityType: "EVENT", entityId: item.id, position: item.position, score: item.score,
+        reasonCodes: [
+          ...(matchedIntent ? [item.allChildrenMatch ? "AGE_MATCH_ALL" : "AGE_MATCH"] : []),
+          ...(item.interestBoost > 0 ? ["INTEREST_MATCH"] : []),
+        ],
+        scoreBreakdown: { sharedScore: item.score, interestBoost: item.interestBoost, startsAt: item.startsAt } };
+    }),
   }) : null;
   return { ...result, hasCatalogEvents, context: input.context, runId: trace?.runId ?? null,
-    items: hydrated.map(item => ({ ...item, exposureId: trace?.exposureIdByEntityKey.get(`EVENT:${item.id}`) ?? null })) };
+    items: hydrated.map(({ interestBoost, ...item }) => {
+      void interestBoost; // Internal trace signal; never serialize it to the browser.
+      return { ...item, exposureId: trace?.exposureIdByEntityKey.get(`EVENT:${item.id}`) ?? null };
+    }) };
 }
 export type HomeFamilyDelivery = Awaited<ReturnType<typeof deliverHomeFamilyPicks>>;
