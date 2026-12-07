@@ -26,6 +26,7 @@ import {
   type PublicationListRow,
 } from "@/lib/publications/domain";
 import { PUBLICATION_STATUS_LABEL, PUBLICATION_TYPE_LABEL } from "@/lib/publications/labels";
+import { EDITORIAL_SEASON_LABELS, type EditorialSeasonStatus } from "@/lib/journal/editorialSeasonStatus";
 import { PublicationStatsDrawer } from "./PublicationStatsDrawer";
 import type { PublicationStatsDrawerProps } from "./PublicationStatsDrawer";
 import { resolveContentLinks } from "@/lib/content-success/resolver";
@@ -200,6 +201,7 @@ export function PublicationsIndexClient({
   }, []);
   const [tab, setTab] = useState<PublicationTabFilter>(PublicationTabFilter.ALL);
   const [status, setStatus] = useState<string>("all");
+  const [seasonStatus, setSeasonStatus] = useState<"all" | EditorialSeasonStatus>("all");
   /** id пользователя-автора; пусто = все (как справочник в редакторе статьи) */
   const [authorUserIdFilter, setAuthorUserIdFilter] = useState("");
   const [authorOptions, setAuthorOptions] = useState<
@@ -219,7 +221,7 @@ export function PublicationsIndexClient({
   const [quickFeatured, setQuickFeatured] = useState(false);
   const [quickPinned, setQuickPinned] = useState(false);
   const filterKey = JSON.stringify([
-    tab, status, authorUserIdFilter, cityId, dateFrom, typeQuick, sort,
+    tab, status, seasonStatus, authorUserIdFilter, cityId, dateFrom, typeQuick, sort,
     titleSearch, quickNoCover, quickNoSlug, quickProblemArticles, quickDrafts, quickPublished,
     quickFeatured, quickPinned,
   ]);
@@ -287,6 +289,7 @@ export function PublicationsIndexClient({
       if (quickFeatured && !row.featured) return false;
       if (quickPinned && !row.pinned) return false;
       if (status !== "all" && row.status !== status) return false;
+      if (seasonStatus !== "all" && row.editorialSeasonStatus !== seasonStatus) return false;
       if (authorUserIdFilter && row.authorUserId !== authorUserIdFilter) {
         return false;
       }
@@ -303,6 +306,7 @@ export function PublicationsIndexClient({
     rows,
     tab,
     status,
+    seasonStatus,
     authorUserIdFilter,
     cityNameFilter,
     dateFrom,
@@ -585,6 +589,22 @@ export function PublicationsIndexClient({
             </Select>
           </div>
           <div className="min-w-0">
+            <label htmlFor="publications-season-status" className="block text-sm font-medium text-gray-700 mb-1">Актуальность</label>
+            <Select value={seasonStatus} onValueChange={(v) => { resetPageForFilters(); setSeasonStatus(v as "all" | EditorialSeasonStatus); }}>
+              <SelectTrigger id="publications-season-status" className="w-full min-w-0">
+                <SelectValue placeholder="Актуальность" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Все материалы</SelectItem>
+                {(Object.keys(EDITORIAL_SEASON_LABELS) as EditorialSeasonStatus[]).map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {EDITORIAL_SEASON_LABELS[value]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="min-w-0">
             <span className="block text-sm font-medium text-gray-700 mb-1">Сортировка</span>
             <Select value={sort} onValueChange={(v) => { resetPageForFilters(); setSort(v as SortKey); }}>
               <SelectTrigger className="w-full min-w-0">
@@ -680,7 +700,7 @@ export function PublicationsIndexClient({
 
       {sorted.length === 0 ? (
         <div className="text-center py-12 text-gray-500 border border-gray-200 rounded-lg bg-white">
-          <p>Пока нет публикаций</p>
+          <p>{seasonStatus === "all" ? "Пока нет публикаций" : "Нет материалов с выбранной актуальностью"}</p>
           <p className="text-sm text-gray-600 mt-2 max-w-sm mx-auto">{emptyListCreate.hint}</p>
           <Button
             type="button"
@@ -806,6 +826,12 @@ export function PublicationsIndexClient({
                               </td>
                               <td className="px-2 py-2 sm:px-3 sm:py-2.5 align-top">
                                 <ContentLifecycleStatusBadge viewModel={lifecycleViewModel} />
+                                {row.editorialSeasonStatus ? (
+                                  <div className="mt-1 text-xs text-muted-foreground" title={row.editorialOccasionName ?? undefined}>
+                                    {EDITORIAL_SEASON_LABELS[row.editorialSeasonStatus]}
+                                    {row.editorialOccasionName ? <div>{row.editorialOccasionName}</div> : null}
+                                  </div>
+                                ) : null}
                               </td>
                               <td className="px-2 py-2 sm:px-3 sm:py-2.5 text-gray-600 max-w-[140px] truncate align-top">
                                 {row.authorLabel}
