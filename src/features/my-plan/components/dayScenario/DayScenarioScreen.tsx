@@ -329,9 +329,10 @@ export function DayScenarioScreen({
               </div>
             ) : null}
 
-            <div role="group" aria-label="Как добираемся" className={cn(PLAN_SEG, "mt-3")}>
+            {/* Chips, not a segmented control: the day tabs above already use the segment look. */}
+            <div role="group" aria-label="Как добираемся" className="mt-3 flex flex-wrap gap-2">
               {([["car", "На машине"], ["walk", "Пешком"]] as const).map(([value, label]) => (
-                <button key={value} type="button" disabled={saving} aria-pressed={mode === value} onClick={() => setMode(value)} className={cn(PLAN_SEG_BTN, mode === value ? PLAN_SEG_ON : PLAN_SEG_OFF)}>
+                <button key={value} type="button" disabled={saving} aria-pressed={mode === value} onClick={() => setMode(value)} className={cn(PLAN_CHIP, mode === value ? PLAN_CHIP_ON : PLAN_CHIP_OFF)}>
                   {label}
                 </button>
               ))}
