@@ -3,7 +3,8 @@
 import { useCallback, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
-import { MyPlanWidget, MyPlanOverlay } from "@/features/my-plan";
+import { MyPlanWidget } from "@/features/my-plan/components/MyPlanWidget";
+import { MyPlanOverlay } from "@/features/my-plan/components/MyPlanOverlay";
 import { MobilePlanBottomStack } from "@/features/my-plan/components/MobilePlanBottomStack";
 import { PlanQuickAddHost } from "@/features/my-plan/components/PlanQuickAddHost";
 import { MyPlanStateProvider } from "@/features/my-plan/hooks/useMyPlan";
