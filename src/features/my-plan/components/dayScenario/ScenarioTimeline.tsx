@@ -58,8 +58,8 @@ function StopCard({
   const meta = metaLine(item.card);
   return (
     <li className="relative list-none">
-      <span aria-hidden className="absolute -left-7 top-[22px] flex h-5 w-5 items-center justify-center rounded-full border-2 border-[var(--mp-ac)] bg-[var(--surface)]">
-        <span className="h-2 w-2 rounded-full bg-[var(--mp-ac)]" />
+      <span aria-hidden className="absolute -left-7 top-[22px] flex h-5 w-5 items-center justify-center rounded-full border-2 border-primary bg-[var(--surface)]">
+        <span className="h-2 w-2 rounded-full bg-primary" />
       </span>
       <div className="relative flex flex-wrap items-start gap-3 rounded-[24px] border border-[var(--mp-line)] bg-[var(--surface)] p-3 shadow-[0_8px_18px_-14px_rgba(20,18,16,.3)]">
         <span className="mp-font-ui w-[52px] shrink-0 pt-0.5 text-[19px] font-bold tabular-nums text-[var(--mp-tx)]">{formatTime(item.startsAt)}</span>
@@ -159,7 +159,7 @@ export function ScenarioTimeline({
   return (
     <ol
       aria-label="План дня"
-      className="relative m-0 mt-4 flex list-none flex-col p-0 pl-7 before:absolute before:bottom-[30px] before:left-[9px] before:top-[30px] before:w-0.5 before:rounded-sm before:bg-[linear-gradient(var(--mp-ac),#f7c3ad)] before:content-['']"
+      className="relative m-0 mt-4 flex list-none flex-col p-0 pl-7 before:absolute before:bottom-[30px] before:left-[9px] before:top-[30px] before:w-0.5 before:rounded-sm before:bg-primary before:content-['']"
     >
       {rows.map((row, i) =>
         row.kind === "own" ? (
