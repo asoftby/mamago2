@@ -92,7 +92,8 @@ export function HorizontalCardRow({
   };
 
   const navigationControls = (
-    <div className={cn("flex shrink-0 items-center gap-2", mobileList && "max-sm:hidden")}>
+    // Mobile (< sm) scrolls with a finger, so paging buttons are shown from sm up only.
+    <div className="hidden shrink-0 items-center gap-2 sm:flex">
       <button
         type="button"
         onClick={() => scrollByPage("left")}
@@ -127,10 +128,10 @@ export function HorizontalCardRow({
   return (
     <div className={cn("relative -mx-4 px-4 sm:mx-0 sm:px-0", padded && "pb-1")}>
       {headerTitle ? (
-        <div className="mb-[18px] flex min-h-11 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="mb-[18px] flex min-h-11 flex-row items-start justify-between gap-3 sm:flex-wrap sm:items-center">
           <div className="min-w-0">{headerTitle}</div>
-          {/* Mobile: link left, arrows at the right edge. Desktop: keep the pair together on the right. */}
-          <div className="flex w-full shrink-0 items-center justify-between gap-4 sm:w-auto sm:justify-end">
+          {/* Mobile: one row — title left, round arrow link top-right. sm+: text link + paging buttons on the right. */}
+          <div className="flex shrink-0 items-center justify-end gap-4">
             {navLeading}
             {navigationControls}
           </div>
