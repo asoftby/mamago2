@@ -312,13 +312,6 @@ export function DayScenarioScreen({
               </div>
             ) : null}
 
-            {(() => {
-              // Progress only while some days are still being built; once all are ready the tabs say enough.
-              const readyDays = dates.filter(date => api.byDate[date]?.history.current).length;
-              return dates.length > 1 && readyDays < dates.length
-                ? <p role="status" className="mb-3 text-sm text-[var(--mp-tx2)]">Готово дней: {readyDays} из {dates.length}{api.pending ? " · собираем остальные…" : ""}</p>
-                : null;
-            })()}
             {!isGuest && people.length > 1 ? (
               <div>
                 <p id="scenario-who" className="mp-font-ui m-0 mb-2 text-[15px] font-semibold text-[var(--mp-tx)]">С кем идём?</p>
