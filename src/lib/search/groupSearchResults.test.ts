@@ -27,4 +27,15 @@ assert.match(mobileSearch, /onQuickLinkNavigate=\{onNavigateAway\}/);
 assert.match(mobileSearch, /onClick=\{onNavigateAway\}[\s\S]*?Показать все результаты/);
 assert.match(mobileSheet, /onNavigateAway=\{handleSheetClose\}/);
 
+// Source contract: mobile search opens the shared overlay; the city chip still owns its filter sheet.
+const mobileHeader = readFileSync(new URL("../../components/site/header/MobileHeader.tsx", import.meta.url), "utf8");
+const header = readFileSync(new URL("../../components/site/header/Header.tsx", import.meta.url), "utf8");
+assert.match(mobileHeader, /aria-label="Поиск"[\s\S]*?onClick=\{\(\) => dispatchOpenPublicSearch\(\)\}/);
+assert.match(mobileHeader, /addEventListener\(OPEN_MOBILE_SEARCH_EVENT, open\)/);
+assert.doesNotMatch(mobileHeader, /addEventListener\(OPEN_PUBLIC_SEARCH_EVENT/);
+const sharedOpen = header.match(/const openSearch = \(\) => \{([\s\S]*?)\n    \};/)?.[1];
+assert.ok(sharedOpen);
+assert.match(sharedOpen, /setSearchOverlayOpen\(true\)/);
+assert.doesNotMatch(sharedOpen, /matchMedia/);
+
 console.log("groupSearchResults test: OK");
