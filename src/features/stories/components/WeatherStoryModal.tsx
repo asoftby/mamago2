@@ -197,7 +197,7 @@ export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryMo
               <Link
                 href={`/${model.citySlug}/events?preset=today`}
                 onClick={onClose}
-                className="flex h-11 w-full items-center justify-center rounded-2xl bg-neutral-900 text-[14px] font-semibold text-white transition-all hover:bg-neutral-800 active:scale-[0.98]"
+                className="flex h-11 w-full items-center justify-center rounded-2xl bg-primary text-[14px] font-semibold text-primary-foreground transition-all hover:bg-primary-hover active:scale-[0.98]"
               >
                 Куда пойти сегодня
               </Link>
