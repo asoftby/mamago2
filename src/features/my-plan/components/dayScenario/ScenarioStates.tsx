@@ -5,7 +5,7 @@ import { AlertTriangle, Car, CheckCheck, Lock, SearchX } from "lucide-react";
 import { PLAN_FOCUS } from "../v3/planChipStyles";
 import type { DraftErrorKind } from "../../hooks/useDayScenarioDraft";
 
-const PRIMARY = `mp-font-ui inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[var(--mp-tx)] px-5 text-[15px] font-semibold text-[var(--surface)] transition-colors hover:opacity-90 ${PLAN_FOCUS}`;
+const PRIMARY = `mp-font-ui inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-5 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover ${PLAN_FOCUS}`;
 const QUIET = `mp-font-ui inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-[var(--mp-line-strong)] bg-[var(--surface)] px-5 text-[15px] font-semibold text-[var(--mp-tx)] transition-colors hover:border-[var(--mp-tx)] ${PLAN_FOCUS}`;
 
 function Panel({ icon, title, children, actions }: { icon: ReactNode; title: string; children?: ReactNode; actions?: ReactNode }) {
