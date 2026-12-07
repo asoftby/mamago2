@@ -94,8 +94,7 @@ def env(name, directory):
     return {"compose_dir": directory, "project": name, "db_container": f"{name}-db-1", "image_repo": repo, "tag_deploy": name == "dev",
             "log_services": ["app", "worker"], "public_health_url": f"https://{name}.example.test/api/health",
             "required_env": {"APP_ENV": "dev", "TRUST_PROXY_HEADERS": "true"} if name == "dev" else {},
-            "min_free_gb": 1, "require_attestation": name == "prod", "local_dump": True, "backup_max_age_hours": 6 if name == "prod" else 24,
-            **({"scheduled_backup_max_age_hours": 24} if name == "prod" else {}),
+            "min_free_gb": 1, "require_attestation": False, "local_dump": True, "backup_max_age_hours": 24,
             "attestation_dir": f"{root}/{name}-attestation", "allowed_signers": "/etc/mamago-deploy/allowed_signers"}
 print(json.dumps({"host_id": "ci-host", "state_dir": "/var/lib/mamago-deploy", "releases_dir": "/etc/mamago-deploy/releases",
                   "lock_file": "/tmp/mamago-deploy.lock", "health_attempts": 40, "health_delay": 1, "settle_seconds": 3,
@@ -104,11 +103,7 @@ PY
 # No TLS proxy in this rehearsal: the "public" probe reads the app directly.
 sudo tee /usr/local/bin/curl >/dev/null <<'SH'
 #!/bin/sh
-case "$*" in
-  *prod.example.test/api/health*) app=prod-app-1 ;;
-  *) app=dev-app-1 ;;
-esac
-exec docker exec "$app" node -e 'fetch("http://127.0.0.1:3000/api/health").then(async r=>process.stdout.write(await r.text()))'
+exec docker exec dev-app-1 node -e 'fetch("http://127.0.0.1:3000/api/health").then(async r=>process.stdout.write(await r.text()))'
 SH
 sudo chmod 755 /usr/local/bin/curl
 
@@ -189,11 +184,6 @@ release badmigration "$(printf 'c%.0s' {1..40})" 1 0 0
 release unhealthy "$(printf 'd%.0s' {1..40})" 0 1 0
 
 python3 -B "$src/tests/e2e_ssh.py" "$root" "$keys" "$USER" "$pending"
-
-step "scheduled recovery: real PostgreSQL capture, restore and PROD-only switch"
-# Use the synthetic PROD stack only AFTER the DEV isolation assertions.
-publish prod-7 "$(printf 'e%.0s' {1..40})" 1 0 0
-bash "$src/tests/scheduled-integration.sh" "$src" "$root" "$keys" "$repo" "$sha_old"
 
 step "real systemd: sandbox pre-check, credentials and automatic rollback"
 bash "$src/tests/systemd.sh" "$src" "$keys"

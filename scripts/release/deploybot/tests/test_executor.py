@@ -1,4 +1,5 @@
 """Execution plane scenarios with a fake docker, real flock and real ssh-keygen. Linux only."""
+import datetime as dt
 import fcntl
 import json
 import os
@@ -61,6 +62,7 @@ class PreflightTests(Base):
         self.assertIn("в образе:", answer["facts"]["migrations"])
         self.assertIn("ожидают: 1", answer["facts"]["migrations"])
         self.assertIn(PENDING, answer["facts"]["migration_pending"])
+        self.assertEqual(answer["facts"]["backup"], "локальный дамп перед миграциями (будет создан)")
         self.assertEqual(self.host.mutations(), [])
         self.assertTrue(any(c[0] == "run" and "--network" in c for c in self.host.calls()))
         self.assertTrue(any("RISK pending migrations: rollback compatibility is unverified" in line
@@ -111,6 +113,37 @@ class PreflightTests(Base):
     def test_registry_or_credentials_failure(self):
         self.host.state["registry_down"] = True
         self.not_ready("registry tag does not resolve")
+
+    def test_verified_backup_summary_contains_exact_deadline_and_planned_dump(self):
+        created = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        self.host.attest("dev", created_utc=created.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+        self.assertEqual(code, 0, answer["report"])
+        expires = (created + dt.timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S UTC")
+        self.assertIn(f"аттестация проверена; до {expires}", answer["facts"]["backup"])
+        self.assertIn("локальный дамп перед миграциями (будет создан)", answer["facts"]["backup"])
+        self.assertEqual(self.host.mutations(), [])
+
+    def test_invalid_backup_summary_never_claims_verified(self):
+        for case in ("missing", "stale", "tampered", "other_release"):
+            with self.subTest(case=case):
+                self.host.attest("dev")
+                directory = self.host.root / "dev-attestation"
+                if case == "missing":
+                    (directory / "backup.manifest.sig").unlink()
+                elif case == "stale":
+                    self.host.attest("dev", created_utc="2020-01-01T00:00:00Z")
+                elif case == "tampered":
+                    manifest = directory / "backup.manifest"
+                    manifest.write_text(manifest.read_text() + "note=changed\n")
+                else:
+                    self.host.attest("dev", release_digest="sha256:" + "0" * 64)
+                code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+                self.assertNotEqual(code, 0, answer)
+                self.assertIsNone(answer.get("fingerprint"))
+                self.assertIn("аттестация НЕ ПРОВЕРЕНА", answer["facts"]["backup"])
+                self.assertNotIn("аттестация проверена", answer["facts"]["backup"])
+        self.assertEqual(self.host.mutations(), [])
 
     def test_missing_backup(self):
         (self.host.root / "dev-attestation" / "backup.manifest.sig").unlink()
@@ -474,16 +507,6 @@ class RollbackDataStepTests(Base):
         self.assertEqual((step["moved"], step["from"], step["to"]), (3, RELEASE["build_id"], "dev-1"))
         self.assertRegex(step["op"], r"^[0-9a-f]{32}$")
         self.assertIn("REMAPPED_TOTAL=3", "\n".join(result["report"]))
-        # Strict rollback retains the same configured libpq routing for the
-        # read-only confirmation and actual write, as before scheduled mode.
-        calls = self.host.calls()
-        count = next(c for c in calls if c[0] == "exec" and '"Notification"' in c[-1] and "PGOPTIONS" in " ".join(c))
-        write = next(c for c in calls if c[0] == "exec" and any("--single-transaction" in a for a in c))
-        self.assertEqual(count[3], write[1])
-        for cmd in (count, write):
-            self.assertNotIn("unset PGHOST", " ".join(cmd))
-            self.assertNotIn("psql -h /var/run/postgresql -p 5432", " ".join(cmd))
-
         self.assertEqual((self.host.image("dev-app-1"), self.host.image("dev-worker-1")), (OLD_ID, OLD_ID))
 
     def test_failed_step_blocks_rollback_and_restarts_new_release(self):

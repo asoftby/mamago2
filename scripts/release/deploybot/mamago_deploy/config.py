@@ -107,7 +107,6 @@ class HostConfig:
                 "require_attestation": (bool, None, True),
                 "local_dump": (bool, None, True),
                 "backup_max_age_hours": (int, lambda v: v > 0, True),
-                "scheduled_backup_max_age_hours": (int, lambda v: 0 < v <= 24, False),
                 "attestation_dir": (str, ABSOLUTE, False),
                 "allowed_signers": (str, ABSOLUTE, False),
             }, f"environment {name}")
@@ -133,15 +132,7 @@ def load_release(releases_dir: Path, release_id: str) -> dict:
     if not RELEASE_ID.fullmatch(release_id):
         raise Refused("invalid release id")
     path = releases_dir / f"{release_id}.json"
-    # Parse and fingerprint the same protected manifest bytes, even if an
-    # administrator publishes a replacement concurrently.
-    try:
-        require_protected(path)
-        raw = path.read_bytes()
-        parsed = json.loads(raw.decode("utf-8"))
-    except (OSError, ValueError) as error:
-        raise Refused(f"{path.name}: cannot be read as configuration ({type(error).__name__})") from None
-    release = _fields(parsed, {
+    release = _fields(read_protected_json(path), {
         "id": (str, lambda v: v == release_id, True),
         "environments": (list, _names(ENV_ID), True),
         "mode": (str, lambda v: v in ("standard", "uat"), True),
@@ -155,21 +146,10 @@ def load_release(releases_dir: Path, release_id: str) -> dict:
         "seed": (bool, None, True),
         "rollback_compatible": (bool, None, True),
         "require_attestation": (bool, None, False),
-        "backup_policy": (str, lambda v: v in ("release", "scheduled"), False),
-        "rollback_base_sha": (str, _re(COMMIT.pattern[1:-1]), False),
         "forbidden_true_env": (list, ENV_NAMES, False),
         "required_nonempty_env": (list, ENV_NAMES, False),
         "rollback_data_steps": (list, valid_steps, False),
     }, f"release {release_id}")
-    if release.get("backup_policy") == "scheduled":
-        if (release["environments"] != ["prod"] or release["mode"] != "standard"
-                or release["expected_pending"] != [] or release["seed"]
-                or release["rollback_compatible"] is not True
-                or release.get("rollback_data_steps") or not release.get("rollback_base_sha")
-                or release.get("require_attestation") is not True):
-            raise Refused("scheduled backup policy requires an approved application-only PROD release")
-    elif "rollback_base_sha" in release:
-        raise Refused("rollback_base_sha requires scheduled backup policy")
     if release.get("rollback_data_steps") and release["rollback_compatible"] is not True:
         raise Refused("release: rollback data steps require rollback_compatible true")
     if release["image_tag"] in ("latest", "dev", "prod"):
@@ -180,7 +160,7 @@ def load_release(releases_dir: Path, release_id: str) -> dict:
         release["migrations"] = sorted(migrations.read_text(encoding="utf-8").split())
     except OSError:
         raise Refused("release: migration list missing") from None
-    release["raw"] = raw
+    release["raw"] = path.read_bytes()
     return release
 
 

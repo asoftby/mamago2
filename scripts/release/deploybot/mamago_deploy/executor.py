@@ -28,9 +28,6 @@ from pathlib import Path
 
 from .common import ACTOR, BUILD_TAG, COMMIT, DIGEST, FINGERPRINT, OPID, RELEASE_ID, SERVICE, Refused, redact
 from .config import HostConfig, load_release
-from .backup_policy import check_scheduled_backup
-from .recovery_identity import (source_identity, candidate_db_matches, candidate_media_matches, env_map,
-                                live_media_matches, DB_GUARD, DB_SOCKET, scheduled_startup_safe, STARTUP_ENV_KEYS)
 from .rollback_data import STEPS as ROLLBACK_DATA_STEPS
 
 DEFAULT_CONFIG = "/etc/mamago-deploy/host.json"
@@ -232,10 +229,6 @@ def image_metadata(env: Environment, digest: str) -> dict:
         values = dict(item.split("=", 1) for item in config.get("Env", []))
         return {"revision": (config.get("Labels") or {}).get("org.opencontainers.image.revision", ""),
                 "BUILD_ID": values.get("BUILD_ID"), "GIT_COMMIT_SHA": values.get("GIT_COMMIT_SHA"),
-                "startup_seed": values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"),
-                "media_root": values.get("MEDIA_STORAGE_ROOT"), "working_dir": config.get("WorkingDir"),
-                "environment": values, "volumes": config.get("Volumes") or {},
-                "cmd": config.get("Cmd"), "entrypoint": config.get("Entrypoint"),
                 "platform": f"{image.get('os')}/{image.get('architecture')}"}
     except (ValueError, AttributeError):
         return {}
@@ -274,7 +267,7 @@ def check_no_leftovers(env: Environment, report: Report):
                  "a one-off container (migration or seed) is still running, or Docker cannot tell")
 
 
-def check_layout_and_compose(env: Environment, report: Report, image: str, scheduled: bool = False) -> dict | None:
+def check_layout_and_compose(env: Environment, report: Report, image: str) -> dict | None:
     check_trusted_paths(env, report)
     report.check(env.base_file.is_file() and not any((env.dir / n).exists() for n in AUTO_LOADED),
                  "Compose layout as expected", "Compose file missing or an unexpected auto-loaded file exists")
@@ -298,39 +291,24 @@ def check_layout_and_compose(env: Environment, report: Report, image: str, sched
             same &= service == other
     report.check(same, "override changes only app, worker and migrate images; db definition unchanged",
                  "override would change more than application images")
-    return changed if scheduled else base
+    return base
 
 
-def check_env_values(env: Environment, report: Report, config: dict | None, target: dict,
-                     image_values: dict | None = None):
+def check_env_values(env: Environment, report: Report, config: dict | None, target: dict):
     """Values are compared, never printed."""
     if config is None:
         report.fail("environment not checked")
         return
     problems = []
-    def effective(service):
-        overrides = config["services"].get(service, {}).get("environment") or {}
-        # A null override is not proof of a safe value. Required settings
-        # must be explicit or inherited unambiguously; a forbidden true
-        # image default must not be masked by a null override.
-        values = dict(image_values or {})
-        for key, value in overrides.items():
-            if value is None and image_values is not None:
-                if key in env.cfg["required_env"] or (service == "app" and key in target.get("required_nonempty_env", [])):
-                    problems.append(f"{service}: {key} has an unresolved value")
-                if key in target.get("forbidden_true_env", []):
-                    problems.append(f"{service}: {key} has an unresolved value")
-            values[key] = value
-        return values
-    app = effective("app")
     for service in ("app", "worker"):
-        values = app if service == "app" else effective(service)
+        values = config["services"].get(service, {}).get("environment") or {}
         for key, want in env.cfg["required_env"].items():
             if values.get(key) != want:
                 problems.append(f"{service}: {key} is not the required value")
         for flag in target.get("forbidden_true_env", []):
             if str(values.get(flag) or "").strip().lower() == "true":
                 problems.append(f"{service}: {flag} is enabled")
+    app = config["services"].get("app", {}).get("environment") or {}
     problems += [f"app: {k} is not set" for k in target.get("required_nonempty_env", []) if not str(app.get(k) or "").strip()]
     for line in problems:
         report.note("  " + line)
@@ -402,32 +380,18 @@ def check_registry(env: Environment, report: Report, target: dict):
                  "registry tag does not resolve to the approved digest")
     config_ok = not target.get("config_digest") or pinned_config_digest(env, digest) == target["config_digest"]
     meta = image_metadata(env, digest)
-    target["startup_seed"] = meta.get("startup_seed")
-    target["media_root"] = meta.get("media_root")
-    target["working_dir"] = meta.get("working_dir")
-    # Keep only values used by the policy, in memory, never in facts or logs.
-    if target.get("backup_policy") == "scheduled":
-        constraint_keys = (set(env.cfg["required_env"]) | set(target.get("forbidden_true_env", []))
-                           | set(target.get("required_nonempty_env", [])) | {"DATABASE_URL"} | STARTUP_ENV_KEYS)
-        target["image_constraints"] = {k: v for k, v in meta.get("environment", {}).items() if k in constraint_keys}
-        target["image_volumes"] = meta.get("volumes", {})
-        target["image_cmd"] = meta.get("cmd")
-        target["image_entrypoint"] = meta.get("entrypoint")
     report.check(config_ok and meta.get("platform") == "linux/amd64" and meta.get("revision") == target["source_sha"]
                  and meta.get("GIT_COMMIT_SHA") == target["source_sha"] and meta.get("BUILD_ID") == target["build_id"],
                  f"image is linux/amd64, SHA {target['source_sha'][:12]}, Build ID {target['build_id']}",
                  "image architecture, SHA, Build ID or content digest mismatch")
 
 
-def db_query(env: Environment, sql: str, scheduled: bool = False) -> str | None:
-    script = (DB_GUARD + "exec psql -X " + DB_SOCKET + " " if scheduled else "psql ") + '-v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1"'
+def db_query(env: Environment, sql: str) -> str | None:
     done = sh(["docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", env.cfg["db_container"],
-               "sh", "-c", script, "sh", sql], timeout=90)
+               "sh", "-c", 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1"', "sh", sql], timeout=90)
     return done.stdout if done.returncode == 0 else None
 
 
-# Scheduled releases never execute rollback data steps. Preserve the existing
-# strict route and use the same libpq environment for count and write.
 DATA_STEP_SCRIPT = ('printf "%s" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 --single-transaction '
                     '-U "$POSTGRES_USER" -d "$POSTGRES_DB" -v op_id="$2" -v from_build="$3" -v to_build="$4" -f -')
 
@@ -509,10 +473,8 @@ def inspect_image_migrations(env: Environment, target: dict, report: Report) -> 
 
 
 def check_migrations(env: Environment, report: Report, target: dict, complete: bool = False):
-    scheduled = target.get("backup_policy") == "scheduled"
-    table = 'public."_prisma_migrations"' if scheduled else '"_prisma_migrations"'
-    applied = db_query(env, f'SELECT migration_name FROM {table} WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL', scheduled)
-    broken = db_query(env, f'SELECT count(*) FROM {table} WHERE finished_at IS NULL AND rolled_back_at IS NULL', scheduled)
+    applied = db_query(env, 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL')
+    broken = db_query(env, 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL')
     if applied is None or broken is None:
         report.fail("cannot read migration history")
         return
@@ -548,7 +510,7 @@ def check_migrations(env: Environment, report: Report, target: dict, complete: b
                          f"unexpected pending migrations: {', '.join(pending)}")
 
 
-def check_attestation(env: Environment, report: Report, target: dict):
+def check_attestation(env: Environment, report: Report, target: dict) -> str | None:
     if not (env.cfg["require_attestation"] or target.get("require_attestation")):
         return
     directory, signers = Path(env.cfg.get("attestation_dir", "/nonexistent")), env.cfg.get("allowed_signers", "/nonexistent")
@@ -589,13 +551,14 @@ def check_attestation(env: Environment, report: Report, target: dict):
     for line in problems:
         report.note("  " + line)
     report.check(not problems, "off-host backups attested by signature", "backup attestation rejected")
+    if problems:
+        return None
+    expires = created + dt.timedelta(hours=env.cfg["backup_max_age_hours"])
+    return expires.strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
-def compose_snapshot(config: dict) -> str:
-    return hashlib.sha256(json.dumps(config, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
 
-
-def fingerprint(env: Environment, action: str, target: dict | None, rollback_snapshot: str = "") -> str:
+def fingerprint(env: Environment, action: str, target: dict | None) -> str:
     digest = hashlib.sha256()
     parts = [action, env.host.host_id, env.name, *env.current(), env.db_identity(),
              (target or {}).get("image_digest", "")]
@@ -603,94 +566,15 @@ def fingerprint(env: Environment, action: str, target: dict | None, rollback_sna
         digest.update(part.encode() + b"\0")
     previous = env.state / "previous.json"
     attestation = Path(env.cfg.get("attestation_dir", "/nonexistent")) / "backup.manifest"
-    paths = [env.host.path, env.base_file, env.dir / ".env", previous]
-    if not target or target.get("backup_policy") != "scheduled":
-        paths.append(attestation)
-    for path in paths:
+    for path in (env.host.path, env.base_file, env.dir / ".env", previous, attestation):
         with contextlib.suppress(OSError):
             digest.update(path.read_bytes())
         digest.update(b"\0")
-    if rollback_snapshot:
-        digest.update(rollback_snapshot.encode())
     if target:
         digest.update(target["raw"])
         digest.update("\n".join(target.get("migrations") or []).encode())
         digest.update(target.get("migration_snapshot", "").encode())
-        digest.update(target.get("scheduled_backup_proof", "").encode())
-        if target.get("backup_policy") == "scheduled":
-            digest.update(target.get("compose_snapshot", "").encode())
     return digest.hexdigest()[:16]
-
-
-def local_image_config(ref: str) -> dict:
-    result = sh(["docker", "image", "inspect", "--format", "{{json .Config}}", ref], timeout=60)
-    if result.returncode:
-        raise ValueError("local image configuration unavailable")
-    config = json.loads(result.stdout)
-    if not isinstance(config, dict):
-        raise ValueError("local image configuration unavailable")
-    return config
-
-
-def seed_disabled(config: dict | None, default: str | None) -> bool:
-    if config is None:
-        return False
-    flag = "MAMAGO_RUN_SYSTEM_SEED_ON_START"
-    for service in ("app", "worker"):
-        values = config.get("services", {}).get(service, {}).get("environment") or {}
-        # A null explicitly unresolved Compose setting is not evidence that
-        # seed is off, even when the image default is absent.
-        if flag in values and values[flag] is None:
-            return False
-        value = values.get(flag, default)
-        if value is not None and str(value).strip().lower() not in ("", "false", "0"):
-            return False
-    return True
-
-
-def check_scheduled_runtime(env: Environment, report: Report, target: dict, config: dict | None,
-                            app: str, worker: str, image_seed: str | None, image_root: str | None, working_dir: str | None,
-                            image_values: dict, image_volumes: dict, image_cmd, image_entrypoint) -> None:
-    """Check the actual rollback image and effective next-container seed flag."""
-    label = sh(["docker", "image", "inspect", "--format",
-                '{{index .Config.Labels "org.opencontainers.image.revision"}}', app], timeout=60)
-    report.check(bool(app) and app == worker and label.returncode == 0
-                 and label.stdout.strip() == target.get("rollback_base_sha"),
-                 "running image revision matches reviewed rollback base",
-                 "scheduled policy: running image revision differs from reviewed rollback base")
-    if config is not None:
-        target["compose_snapshot"] = compose_snapshot(config)
-    report.check(seed_disabled(config, image_seed), "startup system seed disabled",
-                 "scheduled policy: startup system seed not proven disabled")
-    report.check(scheduled_startup_safe(config, image_cmd, image_entrypoint, working_dir, image_values, image_volumes),
-                 "reviewed application startup commands verified",
-                 "scheduled policy: application startup command or layout not supported")
-    try:
-        old_config = local_image_config(app)
-        old_values = env_map(old_config)
-        report.check(seed_disabled(config, old_values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START")),
-                     "rollback startup system seed disabled",
-                     "scheduled policy: rollback startup system seed not proven disabled")
-        report.check(scheduled_startup_safe(config, old_config.get("Cmd"), old_config.get("Entrypoint"),
-                                            old_config.get("WorkingDir"), old_values, old_config.get("Volumes") or {}),
-                     "reviewed rollback startup commands verified",
-                     "scheduled policy: rollback startup command or layout not supported")
-        name, digest = source_identity(sh, env.cfg["db_container"], env.project)
-        if not (candidate_db_matches(config, image_values, name, env.project, image_volumes)
-                and candidate_db_matches(config, old_values, name, env.project, old_config.get("Volumes") or {})):
-            raise ValueError("candidate or rollback database differs")
-        report.check(candidate_media_matches(config, old_values, old_config.get("WorkingDir"), old_config.get("Volumes") or {}),
-                     "rollback media storage matches approved PROD volume",
-                     "scheduled policy: rollback media storage differs from approved PROD volume")
-        target["logical_db"] = digest
-        report.ok("live, candidate and rollback logical database matches the recovery source")
-    except (ValueError, TypeError, KeyError, AttributeError, OSError):
-        target.pop("logical_db", None)
-        report.fail("scheduled policy: logical database identity or rollback image configuration not proven")
-
-    report.check(live_media_matches(sh, env.container("app")) and candidate_media_matches(config, image_values | {"MEDIA_STORAGE_ROOT": image_root}, working_dir, image_volumes),
-                 "live and candidate media storage match approved PROD volume",
-                 "scheduled policy: live or candidate media storage differs from approved PROD volume")
 
 
 def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
@@ -701,16 +585,13 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
     check_no_leftovers(env, report)
     report.check(bool(app) and app == worker, "app and worker run the same image", "app and worker are missing or differ")
     report.check(app not in accepted_ids(target), "target differs from the running image", "this release is already running")
-    config = check_layout_and_compose(env, report, f"{env.repo}@{target['image_digest']}", target.get("backup_policy") == "scheduled")
-    if target.get("backup_policy") != "scheduled":
-        check_env_values(env, report, config, target)
+    config = check_layout_and_compose(env, report, f"{env.repo}@{target['image_digest']}")
+    check_env_values(env, report, config, target)
     rollback = sh(["docker", "image", "inspect", "--format", "{{.Id}}", app], timeout=60)
     report.check(bool(app) and rollback.returncode == 0, f"current image kept locally for rollback ({app[:19]})",
                  "current image is not available locally for rollback")
     check_disk(env, report)
     check_registry(env, report, target)
-    if target.get("backup_policy") == "scheduled":
-        check_env_values(env, report, config, target, target["image_constraints"])
     if not report.failures and inspect_image_migrations(env, target, report):
         check_migrations(env, report, target)
     # A release whose rollback compatibility is unknown or explicitly false
@@ -722,15 +603,15 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
                      "PROD blocked: rollback compatibility is unknown or incompatible")
     elif target.get("migration_stats", {}).get("pending") and target["rollback_compatible"] is not True:
         report.note("RISK pending migrations: rollback compatibility is unverified; database recovery may be required")
+    expires = check_attestation(env, report, target)
+    # This is presentation only: the existing attestation checks still decide
+    # readiness. Never describe a planned dump as a completed backup.
+    backup = []
+    if env.cfg["require_attestation"] or target.get("require_attestation"):
+        backup.append(f"аттестация проверена; до {expires}" if expires else "аттестация НЕ ПРОВЕРЕНА (деплой заблокирован)")
+    if env.cfg["local_dump"]:
+        backup.append("локальный дамп перед миграциями (будет создан)")
     health = env.parse_health(env.internal_health())
-    if target.get("backup_policy") == "scheduled":
-        check_scheduled_runtime(env, report, target, config, app, worker, target.get("startup_seed"),
-                                target.get("media_root"), target.get("working_dir"),
-                                target.get("image_constraints", {}), target.get("image_volumes", {}),
-                                target.get("image_cmd"), target.get("image_entrypoint"))
-        check_scheduled_backup(env, report, target, health)
-    else:
-        check_attestation(env, report, target)
     report.check(health.get("status") == "ok", f"current application healthy ({health.get('buildId')})", "current application is not healthy")
     step_facts: dict = {}
     if target.get("rollback_data_steps"):
@@ -761,11 +642,7 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
              "rollback_compatible": {True: "yes", False: "NO", None: "unknown"}[target["rollback_compatible"]]
                                     + (" (с шагом данных при откате)" if target.get("rollback_data_steps") else ""),
              "rollback_data": step_facts.get("rollback_data", "нет"),
-             "backup": (("verified scheduled off-host backup; local dump planned"
-                         if target.get("scheduled_backup_proof") else "scheduled backup NOT VERIFIED; deploy blocked")
-                        if target.get("backup_policy") == "scheduled"
-                        else "release-specific attestation + local dump" if (env.cfg["require_attestation"] or target.get("require_attestation")) and env.cfg["local_dump"]
-                        else "local dump before migrations" if env.cfg["local_dump"] else "attestation only")}
+             "backup": "; ".join(backup) if backup else "бэкап не требуется конфигурацией"}
     return report, target, facts
 
 
@@ -786,29 +663,7 @@ def rollback_preflight(env: Environment) -> tuple[Report, dict, dict]:
     report.check(previous.get("rollback_compatible") is not False,
                  "release declares the schema compatible with the previous application",
                  "release is not rollback compatible; database recovery needs a separate decision")
-    rollback_config = check_layout_and_compose(env, report, previous["image_ref"], previous.get("backup_policy") == "scheduled")
-    if previous.get("backup_policy") == "scheduled":
-        try:
-            if rollback_config is None:
-                raise ValueError("rollback config unavailable")
-            previous["compose_snapshot"] = compose_snapshot(rollback_config)
-            old_config = local_image_config(previous["image_id"])
-            defaults = env_map(old_config)
-            name, digest = source_identity(sh, env.cfg["db_container"], env.project, verify_live=False)
-            safe = (seed_disabled(rollback_config, defaults.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"))
-                    and digest == previous.get("logical_db")
-                    and candidate_db_matches(rollback_config, defaults, name, env.project, old_config.get("Volumes") or {}))
-            report.check(scheduled_startup_safe(rollback_config, old_config.get("Cmd"), old_config.get("Entrypoint"),
-                                                old_config.get("WorkingDir"), defaults, old_config.get("Volumes") or {}),
-                         "scheduled rollback startup commands verified",
-                         "scheduled rollback startup command or layout not supported")
-            report.check(candidate_media_matches(rollback_config, defaults, old_config.get("WorkingDir"), old_config.get("Volumes") or {}),
-                         "scheduled rollback media storage matches approved PROD volume",
-                         "scheduled rollback media storage differs from approved PROD volume")
-        except (ValueError, TypeError, AttributeError, KeyError, OSError):
-            safe = False
-        report.check(safe, "scheduled rollback database identity and startup seed verified",
-                     "scheduled rollback database or startup seed not proven safe")
+    check_layout_and_compose(env, report, previous["image_ref"])
     health = env.parse_health(env.internal_health())
     facts = {"host": env.host.host_id, "environment": env.name, "current": f"{health.get('buildId')}",
              "target": previous["build_id"], "sha": previous["source_sha"], "digest": previous["image_id"],
@@ -831,14 +686,14 @@ def verify_dump(path: Path) -> bool:
     return DUMP_MARKER in tail
 
 
-def local_dump(env: Environment, report: Report, opid: str, scheduled: bool = False) -> bool:
+def local_dump(env: Environment, report: Report, opid: str) -> bool:
     """One deadline for the whole stream. Only a verified dump gets a .sql.gz name."""
     target = env.state / "backups" / f"{now().replace(':', '')}-{opid[:8]}.sql.gz"
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(target.name + ".partial")
     limit = env.host.data.get("dump_timeout", DUMP_TIMEOUT)
     # `timeout` runs inside the container: killing the docker client would leave pg_dump there.
-    script = (DB_GUARD if scheduled else "") + f'exec timeout {limit} pg_dump {DB_SOCKET + " " if scheduled else ""}--lock-wait-timeout=60000 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+    script = f'exec timeout {limit} pg_dump --lock-wait-timeout=60000 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
     ok, expired = False, threading.Event()
     process = timer = None
     try:
@@ -890,16 +745,6 @@ def set_app_version(env: Environment, tag: str) -> bool:
     return True
 
 
-def verify_scheduled_fleet(env: Environment, report: Report, expected_db: str):
-    try:
-        _, digest = source_identity(sh, env.cfg["db_container"], env.project)
-        safe = digest == expected_db and live_media_matches(sh, env.container("app"))
-    except (ValueError, TypeError, AttributeError, KeyError, OSError):
-        safe = False
-    report.check(safe, "running fleet database and media storage verified",
-                 "running fleet database or media storage verification failed")
-
-
 def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Report) -> None:
     checks, target, _ = preflight(env, ref)
     report.lines += checks.lines
@@ -934,71 +779,32 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
         ref_before = app_before
     recorded = env.state / "previous.json"
     earlier = recorded.read_bytes() if recorded.exists() else None
-    if env.cfg["local_dump"] and not local_dump(env, report, opid, target.get("backup_policy") == "scheduled"):
+    if env.cfg["local_dump"] and not local_dump(env, report, opid):
         return
     override = env.state / "override.yml"
     env.write_override(override, pinned)
 
-    if target.get("backup_policy") == "scheduled":
-        # The scheduled recovery policy requires zero verified pending migrations.
-        # Do not execute a migration job at all on this application-only path.
-        report.note("Application-only release: migration job not started")
-    else:
-        report.note("Running migrations...")
-        # Until the switch, `previous.json` still describes the earlier deploy. If this
-        # release is not rollback compatible, its migrations must not allow that older rollback.
-        if earlier and target["rollback_compatible"] is False:
-            write_atomic(recorded, json.dumps({**json.loads(earlier), "rollback_compatible": False}))
-        migration = env.compose("run", "--pull", "never", "--rm", "--no-deps", "-T", "migrate", override=override, timeout=1500)
-        if migration.returncode:
-            report.fail("migration failed; app and worker were NOT switched. Inspect migration state before any retry"
-                        + (" (timed out: it may still be running)" if migration.returncode == 124 else ""))
+    report.note("Running migrations...")
+    # Until the switch, `previous.json` still describes the earlier deploy. If this
+    # release is not rollback compatible, its migrations must not allow that older rollback.
+    if earlier and target["rollback_compatible"] is False:
+        write_atomic(recorded, json.dumps({**json.loads(earlier), "rollback_compatible": False}))
+    migration = env.compose("run", "--pull", "never", "--rm", "--no-deps", "-T", "migrate", override=override, timeout=1500)
+    if migration.returncode:
+        report.fail("migration failed; app and worker were NOT switched. Inspect migration state before any retry"
+                    + (" (timed out: it may still be running)" if migration.returncode == 124 else ""))
+        return
+    migrated = Report()
+    check_migrations(env, migrated, target, complete=target["migrations"] is not None)
+    report.lines += migrated.lines
+    if migrated.failures:
+        report.fail("migrations incomplete; app and worker were NOT switched")
+        return
+    if target["seed"]:
+        if env.compose("run", "--pull", "never", "--rm", "--no-deps", "-T", "app", "pnpm", "db:seed:system", override=override).returncode:
+            report.fail("seed failed; app and worker were NOT switched")
             return
-        migrated = Report()
-        check_migrations(env, migrated, target, complete=target["migrations"] is not None)
-        report.lines += migrated.lines
-        if migrated.failures:
-            report.fail("migrations incomplete; app and worker were NOT switched")
-            return
-        if target["seed"]:
-            if env.compose("run", "--pull", "never", "--rm", "--no-deps", "-T", "app", "pnpm", "db:seed:system", override=override).returncode:
-                report.fail("seed failed; app and worker were NOT switched")
-                return
-            report.ok("system seed applied as declared by the release")
-
-    if target.get("backup_policy") == "scheduled":
-        # The pull/dump may consume the remaining recovery window. Verify the
-        # exact confirmed proof again, after checking the live migration history.
-        final_backup = Report()
-        try:
-            fresh_host = HostConfig.load(env.host.path)
-            fresh_env = Environment(fresh_host, env.name)
-            fresh = resolve_target(fresh_env, ref)
-            if (fresh["raw"] != target["raw"] or fresh["migrations"] != target["migrations"]
-                    or fresh_env.cfg != env.cfg or fresh_host.data != env.host.data):
-                raise Refused("approved release or host config changed")
-        except (Refused, OSError):
-            report.fail("scheduled release approval changed; app and worker were NOT switched")
-            return
-        check_migrations(fresh_env, final_backup, fresh, complete=True)
-        # Read the pinned local image defaults in memory. Do not log ENV.
-        try:
-            image_config = local_image_config(pinned)
-            image_values = env_map(image_config)
-            final_config = compose_config(fresh_env, override)
-            check_env_values(fresh_env, final_backup, final_config, fresh, image_values)
-            check_scheduled_runtime(fresh_env, final_backup, fresh, final_config,
-                                    *fresh_env.current(), image_values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"),
-                                    image_values.get("MEDIA_STORAGE_ROOT"), image_config.get("WorkingDir"),
-                                    image_values, image_config.get("Volumes") or {},
-                                    image_config.get("Cmd"), image_config.get("Entrypoint"))
-        except (ValueError, TypeError):
-            final_backup.fail("scheduled policy: pinned image environment unavailable")
-        check_scheduled_backup(fresh_env, final_backup, fresh, fresh_env.parse_health(fresh_env.internal_health()))
-        report.lines += final_backup.lines
-        if final_backup.failures or fingerprint(fresh_env, "deploy", fresh) != confirmed:
-            report.fail("scheduled recovery proof or deployment state changed; app and worker were NOT switched")
-            return
+        report.ok("system seed applied as declared by the release")
 
     report.note("Switching app and worker...")
     older = recorded.read_bytes() if recorded.exists() else None
@@ -1006,17 +812,13 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
         "image_ref": ref_before, "image_id": app_before, "build_id": health_before.get("buildId"),
         "source_sha": health_before.get("gitSha"), "rollback_compatible": target["rollback_compatible"],
         "rollback_data_steps": target.get("rollback_data_steps") or [],
-        "replaced_by": target["build_id"], "recorded": now(),
-        **({"backup_policy": "scheduled", "logical_db": target["logical_db"]}
-           if target.get("backup_policy") == "scheduled" else {})}))
+        "replaced_by": target["build_id"], "recorded": now()}))
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("container switch failed")
         if env.current() == (app_before, app_before):  # nothing was replaced
             write_atomic(recorded, older.decode()) if older else recorded.unlink()
     else:
         env.verify_fleet(report, allowed, target["source_sha"], target["build_id"])
-        if target.get("backup_policy") == "scheduled" and not report.failures:
-            verify_scheduled_fleet(env, report, target["logical_db"])
     verify_neighbours(env, report, db_before, others_before)
     if not report.failures and target["mode"] == "standard":
         report.check(set_app_version(env, target["ref_tag"]), "APP_VERSION recorded", "could not record APP_VERSION")
@@ -1028,7 +830,7 @@ def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "
     if checks.failures:
         report.fail("rollback preflight failed; nothing changed")
         return
-    if fingerprint(env, "rollback", None, previous.get("compose_snapshot", "")) != confirmed:
+    if fingerprint(env, "rollback", None) != confirmed:
         report.fail("state changed since confirmation; nothing changed")
         return
     db_before, others_before = env.db_identity(), env.neighbours()
@@ -1039,11 +841,6 @@ def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "
         return
     override = env.state / "override.yml"
     env.write_override(override, previous["image_ref"])
-    if previous.get("backup_policy") == "scheduled":
-        actual = compose_config(env, override)
-        if actual is None or compose_snapshot(actual) != previous.get("compose_snapshot"):
-            report.fail("scheduled rollback configuration changed; nothing switched")
-            return
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("container switch failed")
         if steps:
@@ -1051,8 +848,6 @@ def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "
     else:
         switched = Report()
         env.verify_fleet(switched, {previous["image_id"]}, previous["source_sha"], previous["build_id"])
-        if previous.get("backup_policy") == "scheduled" and not switched.failures:
-            verify_scheduled_fleet(env, switched, previous["logical_db"])
         report.lines += switched.lines
         report.failures += switched.failures
         if switched.failures and steps:
@@ -1417,8 +1212,7 @@ def dispatch(config_path: str, argv: list[str], detach: bool = True) -> dict:
                 action = "rollback"
             ready = not report.failures
             return {**base, "ok": ready, "report": report.lines, "facts": facts,
-                    "fingerprint": fingerprint(env, action, target if action == "deploy" else None,
-                                               target.get("compose_snapshot", "") if action == "rollback" else "") if ready else None}
+                    "fingerprint": fingerprint(env, action, target if action == "deploy" else None) if ready else None}
     action = "deploy" if verb == "submit-deploy" else "rollback"
     ref, confirmed, opid, actor = (args[1:] if action == "deploy" else ["previous", *args[1:]])
     if action == "deploy" and not (ref.startswith("rel:") and RELEASE_ID.fullmatch(ref[4:])
