@@ -100,6 +100,8 @@ jobs:
         run: |
           pnpm test:day-scenario-ui
           pnpm test:plan-add-task-fab
+          pnpm exec tsx src/features/my-plan/components/PlanPanelRecovery.test.tsx
+          node --test scripts/verify-home-plan-panel-split.test.mjs
           pnpm exec tsx src/components/discovery/EventDateRangePicker.test.tsx
           pnpm exec tsx src/features/filters/discovery/dateRangeReducer.test.ts
 

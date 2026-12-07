@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy, Suspense, useRef } from "react";
+import { PlanPanelErrorBoundary, PlanPanelLoading } from "./PlanPanelRecovery";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -14,17 +15,6 @@ import { MY_PLAN_V3_SHEET_TOKENS } from "./v3/myPlanV3Tokens";
 const MyPlanPanelContent = lazy(() =>
   import("./MyPlanPanelContent").then((module) => ({ default: module.MyPlanPanelContent })),
 );
-
-function PlanPanelLoading() {
-  return (
-    <div role="status" className="flex min-h-[320px] flex-1 items-center justify-center">
-      <div className="px-6 text-center">
-        <div aria-hidden className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-gray-300 border-t-primary motion-reduce:animate-none" />
-        <p className="text-gray-600">Загружаем ваш план...</p>
-      </div>
-    </div>
-  );
-}
 
 export interface MyPlanOverlayProps {
   open: boolean;
@@ -95,13 +85,15 @@ export function MyPlanOverlay({ open, onOpenChange }: MyPlanOverlayProps) {
         style={{ ...MY_PLAN_V3_TOKENS, ...MY_PLAN_V3_SHEET_TOKENS }}
         className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--mp-bg)] text-[var(--mp-tx)]"
       >
-        <Suspense fallback={<PlanPanelLoading />}>
-          <MyPlanPanelContent
-            open={open}
-            layout={isDesktop ? "desktop" : "default"}
-            onRequestClose={() => onOpenChange(false)}
-          />
-        </Suspense>
+        <PlanPanelErrorBoundary onClose={() => onOpenChange(false)}>
+          <Suspense fallback={<PlanPanelLoading onClose={() => onOpenChange(false)} />}>
+            <MyPlanPanelContent
+              open={open}
+              layout={isDesktop ? "desktop" : "default"}
+              onRequestClose={() => onOpenChange(false)}
+            />
+          </Suspense>
+        </PlanPanelErrorBoundary>
       </div>
     </ResponsiveOverlay>
   );

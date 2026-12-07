@@ -1,7 +1,7 @@
 // Run after the existing production webpack build. Validate emitted home entry
 // chunks, not just import syntax; the route must still contain the async code.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 
@@ -29,16 +29,17 @@ for (const file of initial) {
   }
 }
 
-// Require both markers in emitted non-entry JS, so an absent marker/removed
-// feature cannot accidentally turn the guard green.
-const chunksDir = join(dist, "static/chunks");
-const found = new Set();
-for (const name of readdirSync(chunksDir, { recursive: true })) {
-  if (!name.endsWith(".js") || initial.has(join("static/chunks", name))) continue;
-  const source = readFileSync(join(chunksDir, name), "utf8");
-  for (const marker of markers) if (source.includes(marker)) found.add(marker);
-}
+// Next's ReactLoadablePlugin emits this mapping from webpack's actual
+// ImportDependency -> AsyncDependenciesBlock -> ChunkGroup graph. Do not
+// search arbitrary non-entry files: another route may own the same markers.
+const loadable = JSON.parse(readFileSync(join(dist, "react-loadable-manifest.json"), "utf8"));
+const edge = loadable["features/my-plan/components/MyPlanOverlay.tsx -> ./MyPlanPanelContent"];
+assert.ok(edge && edge.id != null && Array.isArray(edge.files), "Missing webpack import edge: MyPlanOverlay -> MyPlanPanelContent");
+const deferred = [...new Set(edge.files.filter((file) => file.endsWith(".js")).map(decodeURIComponent))]
+  .filter((file) => !initial.has(file));
+assert.ok(deferred.length > 0, "My Plan import has no deferred JS chunks");
+const sources = deferred.map((file) => readFileSync(join(dist, file), "utf8"));
 for (const marker of markers) {
-  assert.ok(found.has(marker), `Expected async day scenario code not emitted: ${marker}`);
+  assert.ok(sources.some((source) => source.includes(marker)), `Scenario marker missing from overlay import chunk group: ${marker}`);
 }
-console.log(`PASS: no day scenario code in ${initial.size} initial home JS chunks; async implementation emitted`);
+console.log(`PASS: no day scenario code in ${initial.size} initial home JS chunks; webpack overlay import reaches scenario in ${deferred.length} deferred chunks`);
