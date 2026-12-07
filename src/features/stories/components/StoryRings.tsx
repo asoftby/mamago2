@@ -8,6 +8,7 @@ import { useStoryViewer } from "../hooks/useStoryViewer";
 import { resolveStoryRingCoverUrl } from "../lib/resolveStoryRingCoverUrl";
 import type { StoryCollection } from "../types/story";
 import { unseenCount } from "../lib/seen";
+import { storyTransitionLabel } from "../lib/storyTransitionLabel";
 import {
   WEATHER_STORY_FINISHED_EVENT,
   subscribeWeatherStory,
@@ -48,7 +49,7 @@ export function StoryRings({ stories }: StoryRingsProps) {
     window.addEventListener(WEATHER_STORY_FINISHED_EVENT, onFinished);
     return () => window.removeEventListener(WEATHER_STORY_FINISHED_EVENT, onFinished);
   }, []);
-  const firstStoryTitle = orderedStories[0]?.title;
+  const firstStoryTitle = storyTransitionLabel(orderedStories[0]);
   useEffect(() => {
     if (!afterWeather) return;
     const timeout = window.setTimeout(() => {
@@ -111,8 +112,8 @@ export function StoryRings({ stories }: StoryRingsProps) {
             </>
           ) : (
             <div className="space-y-3" aria-live="polite">
-              <p className="text-sm text-white/60">Вы просмотрели {activeStory.title}</p>
-              <h2 className="font-heading text-2xl">Далее — {nextStory?.title}</h2>
+              <p className="text-sm text-white/60">Вы просмотрели {storyTransitionLabel(activeStory)}</p>
+              <h2 className="font-heading text-2xl">Далее — {storyTransitionLabel(nextStory)}</h2>
             </div>
           )}
         </div>
