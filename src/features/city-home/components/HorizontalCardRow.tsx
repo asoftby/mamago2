@@ -128,7 +128,7 @@ export function HorizontalCardRow({
   return (
     <div className={cn("relative -mx-4 px-4 sm:mx-0 sm:px-0", padded && "pb-1")}>
       {headerTitle ? (
-        <div className="mb-[18px] flex min-h-11 flex-row items-start justify-between gap-3 sm:flex-wrap sm:items-center">
+        <div className="mb-[18px] flex min-h-9 flex-row items-start justify-between gap-3 sm:min-h-11 sm:flex-wrap sm:items-center">
           <div className="min-w-0">{headerTitle}</div>
           {/* Mobile: one row — title left, round arrow link top-right. sm+: text link + paging buttons on the right. */}
           <div className="flex shrink-0 items-center justify-end gap-4">
