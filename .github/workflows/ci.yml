@@ -99,6 +99,9 @@ jobs:
       - name: My Plan and shared calendar regressions
         run: |
           pnpm test:day-scenario-ui
+          pnpm test:plan-add-task-fab
+          pnpm exec tsx src/features/my-plan/components/PlanPanelRecovery.test.tsx
+          node --test scripts/verify-home-plan-panel-split.test.mjs
           pnpm exec tsx src/components/discovery/EventDateRangePicker.test.tsx
           pnpm exec tsx src/features/filters/discovery/dateRangeReducer.test.ts
 
@@ -525,6 +528,9 @@ jobs:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
           APP_ENV: test
           SITE_INDEXING_ENABLED: 'true'
+
+      - name: Home My Plan lazy chunk regression
+        run: node scripts/verify-home-plan-panel-split.mjs
 
       - name: Real editorial redirect HTTP integration (isolated synthetic PostgreSQL)
         run: pnpm test:seo-http
