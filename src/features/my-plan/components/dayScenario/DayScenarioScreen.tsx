@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, RefreshCw, Undo2 } from "lucide-react";
+import { Car, Footprints, Plus, RefreshCw, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PlanScreenHeader } from "../v3/PlanScreenHeader";
 import {
@@ -287,7 +287,7 @@ export function DayScenarioScreen({
     <div className="relative h-full min-h-0 bg-[var(--mp-bg)]">
       {/* The draft stays mounted under the stack (scroll, filters, history survive) but is inert while a screen is over it. */}
       <div className="flex h-full min-h-0 flex-col" inert={views.length > 0} aria-hidden={views.length > 0 ? true : undefined}>
-      <PlanScreenHeader kicker={kicker} title={title} onBack={handleBack} onClose={onClose} backLabel={isGuest && phase === "draft" ? "Назад к вопросам" : "Назад в план"} />
+      <PlanScreenHeader kicker={kicker} kickerTone="primary" title={title} onBack={handleBack} onClose={onClose} backLabel={isGuest && phase === "draft" ? "Назад к вопросам" : "Назад в план"} />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-40 pt-0 md:px-8">
         {phase === "params" ? (
@@ -337,8 +337,9 @@ export function DayScenarioScreen({
 
             {/* Chips, not a segmented control: the day tabs above already use the segment look. */}
             <div role="group" aria-label="Как добираемся" className="mt-3 flex flex-wrap gap-2">
-              {([["car", "На машине"], ["walk", "Пешком"]] as const).map(([value, label]) => (
+              {([["car", "На машине", Car], ["walk", "Пешком", Footprints]] as const).map(([value, label, Icon]) => (
                 <button key={value} type="button" disabled={saving} aria-pressed={mode === value} onClick={() => setMode(value)} className={cn(PLAN_CHIP, mode === value ? PLAN_CHIP_ON : PLAN_CHIP_OFF)}>
+                  <Icon className="h-4 w-4" aria-hidden />
                   {label}
                 </button>
               ))}

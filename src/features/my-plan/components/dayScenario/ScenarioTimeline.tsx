@@ -70,14 +70,14 @@ function StopCard({
           <p className="mp-font-ui m-0 pr-9 text-[17px] font-semibold leading-[1.25] text-[var(--mp-tx)] [overflow-wrap:anywhere]">{item.card.title}</p>
           {meta ? <p className="mp-font-ui m-0 mt-[3px] text-[14.5px] text-[var(--mp-tx2)]">{meta}</p> : null}
           {notes.length > 0 ? (
-            <p className="mp-font-ui m-0 mt-1 text-[13px] font-medium text-[var(--mp-ac-dark)]">{notes.join(" · ")}</p>
+            <p className="mp-font-ui m-0 mt-1 text-[13px] font-medium text-primary">{notes.join(" · ")}</p>
           ) : null}
           <button
             type="button"
             onClick={onOpen}
             disabled={busy}
             aria-label={`Подробнее о «${item.card.title}»`}
-            className={`mp-font-ui mt-1.5 inline-flex min-h-8 items-center gap-0.5 rounded-full text-[14px] font-semibold text-[var(--mp-ac-dark)] underline-offset-2 hover:underline disabled:opacity-40 ${PLAN_FOCUS}`}
+            className={`mp-font-ui mt-1.5 inline-flex min-h-8 items-center gap-0.5 rounded-full text-[14px] font-semibold text-primary underline-offset-2 hover:underline disabled:opacity-40 ${PLAN_FOCUS}`}
           >
             Подробнее
             <ChevronRight className="h-4 w-4" strokeWidth={2} aria-hidden />
