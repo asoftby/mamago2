@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { hasWeatherStory, registerWeatherStory, subscribeWeatherStory } from "../../stories/lib/weatherStoryBridge";
 
 import { getFallbackHeroModel, type HeroGreetingModel } from "./get-hero-context";
 import { buildWeatherStoryModel, formatSignedTemperature } from "./weather-story-model";
@@ -65,3 +67,25 @@ for (const scenario of ["sunny_outdoor", "rain_indoor", "windy_caution", "cold_i
 }
 
 console.log("weather-story-model test: OK");
+
+
+// Weather availability changes reactively when the streamed ring mounts or unmounts.
+const availability: boolean[] = [];
+const unsubscribe = subscribeWeatherStory(() => availability.push(hasWeatherStory()));
+const unregister = registerWeatherStory();
+assert.equal(hasWeatherStory(), true);
+unregister();
+assert.equal(hasWeatherStory(), false);
+unsubscribe();
+assert.deepEqual(availability, [true, false]);
+// Source contract: desktop arrows, mobile taps and keyboard all use the same prev handler.
+const rings = readFileSync(new URL("../../stories/components/StoryRings.tsx", import.meta.url), "utf8");
+const modal = readFileSync(new URL("../../stories/components/StoryModal.tsx", import.meta.url), "utf8");
+const visual = readFileSync(new URL("../../stories/components/StoryModalVisual.tsx", import.meta.url), "utf8");
+const viewer = readFileSync(new URL("../../stories/hooks/useStoryViewer.ts", import.meta.url), "utf8");
+assert.match(rings, /hasPreviousTopic=\{activeStoryIndex > 0 \|\| weatherAvailable\}/);
+assert.match(rings, /onPrev=\{prev\}/);
+assert.match(modal, /hasPreviousTopic=\{hasPreviousTopic\}/);
+assert.match(visual, /const isFirst = !hasPreviousTopic && !prevItem && activeItemIndex === 0/);
+assert.match(viewer, /activeStoryIndex === 0 && activeItemIndex === 0 && hasWeatherStory\(\)[\s\S]*?emitWeatherStoryReopen\(\)/);
+assert.match(viewer, /if \(e.key === "ArrowLeft"\) prev\(\)/);

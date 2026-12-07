@@ -1,7 +1,7 @@
 "use client";
 
 import { Zap } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { StoryRingItem } from "./StoryRingItem";
 import { StoryModal } from "./StoryModal";
 import { useStoryViewer } from "../hooks/useStoryViewer";
@@ -10,7 +10,7 @@ import type { StoryCollection } from "../types/story";
 import { unseenCount } from "../lib/seen";
 import {
   WEATHER_STORY_FINISHED_EVENT,
-  emitWeatherStoryReopen,
+  subscribeWeatherStory,
   hasWeatherStory,
 } from "../lib/weatherStoryBridge";
 
@@ -58,15 +58,7 @@ export function StoryRings({ stories }: StoryRingsProps) {
     return () => window.clearTimeout(timeout);
   }, [afterWeather, orderedStories.length, open]);
 
-  const handlePrev = useCallback(() => {
-    // Back from the very first slide of the first topic returns to the weather story.
-    if (activeStoryIndex === 0 && activeItemIndex === 0 && hasWeatherStory()) {
-      close();
-      emitWeatherStoryReopen();
-      return;
-    }
-    prev();
-  }, [activeStoryIndex, activeItemIndex, close, prev]);
+  const weatherAvailable = useSyncExternalStore(subscribeWeatherStory, hasWeatherStory, () => false);
 
   const isFinalStory = activeStoryIndex === sessionStories.length - 1;
   const nextStory = activeStoryIndex !== null ? sessionStories[activeStoryIndex + 1] : null;
@@ -136,7 +128,8 @@ export function StoryRings({ stories }: StoryRingsProps) {
           seenOfferIds={seenIds}
           seenGroupStart={seenGroupStart}
           onNext={next}
-          onPrev={handlePrev}
+          hasPreviousTopic={activeStoryIndex > 0 || weatherAvailable}
+          onPrev={prev}
           onClose={close}
           onPause={pause}
           onResume={resume}

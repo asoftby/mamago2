@@ -317,82 +317,48 @@ export function CityHomeJournalSection({
 
   return (
     <section aria-label="Статьи и обзоры">
-      {/* Phones: a calm list with the cover on the right instead of a carousel. */}
-      <div className="sm:hidden">
-        <div className="mb-[18px] flex min-h-11 flex-col gap-3">
-          <HomeCarouselHeading title="Статьи и обзоры" />
-          <CityHomeAllLink href={blogHref} label={blogLabel} />
-        </div>
-        <HomeJournalCategoryChips citySlug={citySlug} categories={liveCategories} />
-        <ul className="divide-y divide-[rgba(20,18,16,0.08)]" aria-label="Статьи">
-          {visibleArticles.slice(0, JOURNAL_MOBILE_LIST_LIMIT).map((a, index) => (
-            <li key={a.slug} className="relative">
-              <AnalyticsCardViewTracker
-                entityType="ARTICLE"
-                entityId={a.id}
-                vertical="CITY"
-                citySlug={citySlug}
-                meta={{ section: "journal", position: index }}
-              >
-                <JournalListRow href={a.href} title={a.title} imageUrl={a.coverImageUrl}
-                  categoryLabel={a.category?.name} readTime={a.readTime} tone={index} />
-              </AnalyticsCardViewTracker>
-              <div className="pointer-events-none absolute bottom-[18px] right-1 z-10">
-                <div className="pointer-events-auto">
-                  <ArticleSaveHeart
-                    articleId={a.id}
-                    articleTitle={a.title}
-                    coverImageUrl={a.coverImageUrl}
-                    initialStatus={saveStatuses[a.id]}
-                    skipOwnFetch
-                    source="city-home-journal-card"
-                    className="h-9 w-9 bg-[rgba(250,247,241,0.9)] shadow-[0_1px_4px_rgba(20,18,16,0.10)] backdrop-blur-[6px]"
-                    iconClassName="h-4 w-4"
-                  />
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="hidden sm:block">
       <HorizontalCardRow
+        mobileList
         headerTitle={<HomeCarouselHeading title="Статьи и обзоры" />}
         navLeading={<CityHomeAllLink href={blogHref} label={blogLabel} />}
         underHeader={<HomeJournalCategoryChips citySlug={citySlug} categories={liveCategories} />}
       >
         {visibleArticles.map((a, index) => (
-          <div key={a.slug} className={cn(cardShell, "relative")}>
-          <AnalyticsCardViewTracker
-            entityType="ARTICLE"
-            entityId={a.id}
-            vertical="CITY"
-            citySlug={citySlug}
-            meta={{ section: "journal", position: index }}
-          >
-            <JournalCard href={a.href} title={a.title} imageUrl={a.coverImageUrl}
-              categoryLabel={a.category?.name} geographyLabel={a.geographyLabel} readTime={a.readTime} tone={index} homeCard />
-          </AnalyticsCardViewTracker>
-            {/* Save action sits over the cover, outside the navigation link. */}
-            <div className="pointer-events-none absolute right-3 top-3 z-10">
+          <div key={a.slug} role="listitem" className={cn(cardShell, "relative max-sm:w-full max-sm:min-w-0 max-sm:max-w-none", index >= JOURNAL_MOBILE_LIST_LIMIT && "max-sm:hidden")}>
+            <AnalyticsCardViewTracker
+              entityType="ARTICLE"
+              entityId={a.id}
+              vertical="CITY"
+              citySlug={citySlug}
+              meta={{ section: "journal", position: index }}
+            >
+              <div className="sm:hidden">
+                <JournalListRow href={a.href} title={a.title} imageUrl={a.coverImageUrl}
+                  categoryLabel={a.category?.name} readTime={a.readTime} tone={index} />
+              </div>
+              <div className="hidden sm:block">
+                <JournalCard href={a.href} title={a.title} imageUrl={a.coverImageUrl}
+                  categoryLabel={a.category?.name} geographyLabel={a.geographyLabel} readTime={a.readTime} tone={index} homeCard />
+              </div>
+            </AnalyticsCardViewTracker>
+            {/* A single save control persists across breakpoints; no duplicate local status. */}
+            <div className="pointer-events-none absolute bottom-[18px] right-1 z-10 sm:bottom-auto sm:right-3 sm:top-3">
               <div className="pointer-events-auto">
-                  <ArticleSaveHeart
-                    articleId={a.id}
-                    articleTitle={a.title}
-                    coverImageUrl={a.coverImageUrl}
-                    initialStatus={saveStatuses[a.id]}
-                    skipOwnFetch
-                    source="city-home-journal-card"
-                    className="h-11 w-11 bg-[rgba(250,247,241,0.82)] shadow-[0_1px_4px_rgba(20,18,16,0.10)] backdrop-blur-[6px] sm:h-8 sm:w-8"
-                    iconClassName="h-5 w-5 sm:h-4 sm:w-4"
-                  />
+                <ArticleSaveHeart
+                  articleId={a.id}
+                  articleTitle={a.title}
+                  coverImageUrl={a.coverImageUrl}
+                  initialStatus={saveStatuses[a.id]}
+                  skipOwnFetch
+                  source="city-home-journal-card"
+                  className="h-9 w-9 bg-[rgba(250,247,241,0.9)] shadow-[0_1px_4px_rgba(20,18,16,0.10)] backdrop-blur-[6px] sm:h-8 sm:w-8 sm:bg-[rgba(250,247,241,0.82)]"
+                  iconClassName="h-4 w-4"
+                />
               </div>
             </div>
           </div>
         ))}
       </HorizontalCardRow>
-      </div>
     </section>
   );
 }

@@ -6,11 +6,23 @@ export const WEATHER_STORY_FINISHED_EVENT = "mamago:weather-story-finished";
 export const WEATHER_STORY_REOPEN_EVENT = "mamago:weather-story-reopen";
 
 let weatherRegistrations = 0;
+const listeners = new Set<() => void>();
+
+export function subscribeWeatherStory(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function notifyWeatherAvailability() {
+  listeners.forEach((listener) => listener());
+}
 
 export function registerWeatherStory(): () => void {
   weatherRegistrations += 1;
+  notifyWeatherAvailability();
   return () => {
     weatherRegistrations = Math.max(0, weatherRegistrations - 1);
+    notifyWeatherAvailability();
   };
 }
 

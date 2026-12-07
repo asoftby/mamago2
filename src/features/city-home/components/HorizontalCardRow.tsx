@@ -19,6 +19,8 @@ type HorizontalCardRowProps = {
   headerTitle?: React.ReactNode;
   /** In-flow chips or shortcuts between the shared heading and the cards. */
   underHeader?: React.ReactNode;
+  /** Journal uses a single responsive list/carousel, including one save control per article. */
+  mobileList?: boolean;
 };
 
 /**
@@ -33,6 +35,7 @@ export function HorizontalCardRow({
   headerHasQuickChips = false,
   headerTitle,
   underHeader,
+  mobileList = false,
 }: HorizontalCardRowProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
@@ -89,7 +92,7 @@ export function HorizontalCardRow({
   };
 
   const navigationControls = (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className={cn("flex shrink-0 items-center gap-2", mobileList && "max-sm:hidden")}>
       <button
         type="button"
         onClick={() => scrollByPage("left")}
@@ -151,12 +154,15 @@ export function HorizontalCardRow({
 
       {underHeader ? <div>{underHeader}</div> : null}
       <div
+        role={mobileList ? "list" : undefined}
+        aria-label={mobileList ? "Статьи" : undefined}
         ref={scrollerRef}
         className={cn(
           // A flex pseudo-item creates a real scrollable end gutter on every breakpoint.
           // Padding alone may be swallowed by the scroll container, clipping the last card.
           "flex flex-nowrap gap-3 sm:gap-4 lg:gap-6 overflow-x-auto no-scrollbar pb-2 snap-x snap-mandatory",
           "scroll-ps-4 scroll-pe-4 after:content-[''] after:block after:w-4 after:shrink-0 sm:after:w-6 lg:after:w-8",
+          mobileList && "max-sm:flex-col max-sm:gap-0 max-sm:overflow-x-visible max-sm:snap-none max-sm:divide-y max-sm:divide-[rgba(20,18,16,0.08)] max-sm:after:hidden",
           className,
         )}
         style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
