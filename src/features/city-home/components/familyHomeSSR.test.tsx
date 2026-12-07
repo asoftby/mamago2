@@ -10,6 +10,7 @@ const fontModule = require.resolve("next/font/local");
 const previousFont = require.cache[fontModule];
 require.cache[fontModule] = { id: fontModule, filename: fontModule, loaded: true, exports: { __esModule: true, default: () => ({ style: { fontFamily: "serif" }, className: "test-font", variable: "test-font" }) } } as NodeModule;
 const { CityHomeGeneralEvents } = require("./CityHomeGeneralEvents") as typeof import("./CityHomeGeneralEvents");
+const { CityHomeJournalSection } = require("./CityHomeContentRows") as typeof import("./CityHomeContentRows");
 const { ActivationBannerHost, needsHomePersonalization } = require("./ActivationBannerHost") as typeof import("./ActivationBannerHost");
 const { HomeEventsBoundary } = require("./HomeEventsBoundary") as typeof import("./HomeEventsBoundary");
 const { CityHomeFamilyPicks, FamilyHomeResults } = require("./CityHomeFamilyPicks") as typeof import("./CityHomeFamilyPicks");
@@ -131,3 +132,19 @@ for (const count of [0, 1, 2, 7, 8, 10, 11]) {
     }
   });
 }
+
+
+test("journal has exactly one save control per article across responsive presentations", () => {
+  const articles = Array.from({ length: 7 }, (_, index) => ({
+    id: `article_${index}`, slug: `article-${index}`, href: `/minsk/blog/article-${index}`,
+    title: `Статья ${index}`, coverImageUrl: null, category: null, readTime: 3,
+    isBreakingNews: false, geographyLabel: "Минск",
+  })) as import("@/server/article/listCityHomeArticles").CityHomeJournalArticle[];
+  const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={null}>
+    <CityHomeJournalSection articles={articles} categories={[]} />
+  </AuthProvider></AppRouterContext.Provider>);
+  assert.equal((html.match(/aria-label="Сохранить статью"/g) ?? []).length, articles.length);
+  assert.equal((html.match(/role="listitem"/g) ?? []).length, articles.length);
+  assert.match(html, /max-sm:flex-col/);
+  assert.match(html, /max-sm:hidden/);
+});
