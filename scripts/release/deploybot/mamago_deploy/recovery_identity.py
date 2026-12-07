@@ -192,9 +192,43 @@ def candidate_media_matches(config, defaults, working_dir, image_volumes):
         mount = relevant[0]
         declared = config["volumes"][mount["source"]]
         return (not ("MEDIA_STORAGE_ROOT" in values and configured is None)
-                and effective == MEDIA_ROOT and mount.get("type") == "volume"
+                and cwd == "/app" and effective == MEDIA_ROOT and mount.get("type") == "volume"
                 and mount.get("target") == MEDIA_ROOT and declared.get("name") == MEDIA_VOLUME
                 and not mount.get("read_only") and not (mount.get("volume") or {}).get("subpath"))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+# Only the repository's reviewed web/worker startup contracts are supported.
+# Trusted release images are still independently reviewed; this is not a
+# sandbox for arbitrary images or arbitrary shell commands.
+STARTUP_ENV_KEYS = {"NODE_OPTIONS", "NODE_PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "BASH_ENV", "ENV"}
+
+def scheduled_startup_safe(config, image_cmd, image_entrypoint, working_dir, image_values, image_volumes):
+    try:
+        if image_entrypoint not in (None, [], ["docker-entrypoint.sh"], ["/usr/local/bin/docker-entrypoint.sh"]):
+            return False
+        for name in ("app", "worker"):
+            service = config["services"][name]
+            if service.get("entrypoint") is not None:
+                return False
+            if (service.get("working_dir") or working_dir) != "/app":
+                return False
+            command = service.get("command")
+            if command is None:
+                command = image_cmd
+            allowed = (["./docker-entrypoint.sh"], ["node", "server.js"]) if name == "app" else (["node", "dist/worker/index.js"],)
+            if command not in allowed:
+                return False
+            values = service.get("environment") or {}
+            # Do not let an external loader or PATH override the reviewed startup.
+            if "PATH" in values or any(values.get(key, image_values.get(key)) not in (None, "") for key in STARTUP_ENV_KEYS):
+                return False
+            # The only supported application mount is the approved data volume.
+            # Do not allow code, executables, configuration or loader overlays.
+            targets = mount_targets(service, image_volumes)
+            if any(path != MEDIA_ROOT for path in targets) or (name == "worker" and targets):
+                return False
+        return True
     except (ValueError, KeyError, TypeError, AttributeError):
         return False
 
@@ -220,6 +254,11 @@ def candidate_db_matches(config, defaults, name, project, image_volumes=()):
                     or (service != "db" and "db" in (endpoint.get("aliases") or []))):
                 return False
             if service != "db":
+                # Docker's own /etc/hosts can shadow db even without DNS overrides.
+                hostname = current.get("hostname")
+                if hostname is not None and (not isinstance(hostname, str)
+                        or hostname.rstrip(".").lower().split(".", 1)[0] == "db"):
+                    return False
                 if any(overlaps(path, root) for path in mount_targets(current, image_volumes)
                        for root in RESOLVER_PATHS):
                     return False

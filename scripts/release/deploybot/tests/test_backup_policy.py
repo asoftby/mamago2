@@ -39,6 +39,7 @@ class ScheduledBackupTests(TestCase):
         self.host.write_release(self.release)
         self.host.state["applied"] = sorted(MIGRATIONS)
         self.host.state["containers"]["prod-worker-1"]["Id"] = "1b".ljust(64, "0")
+        self.host.state["compose"]["worker"]["command"] = ["node", "dist/worker/index.js"]
         for service in ("app", "worker"):
             self.host.state["compose"][service]["environment"]["DATABASE_URL"] = "postgresql://prod:synthetic_only@db:5432/prod"
         self.logical_db = hashlib.sha256(json.dumps(["prod", "16384", "123456789"], separators=(",", ":")).encode()).hexdigest()
@@ -178,6 +179,15 @@ class ScheduledBackupTests(TestCase):
         result = subprocess.run(args, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("1 missing canonical media files", result.stderr)
+        self.assertFalse((folder / "scheduled-backup.manifest").exists())
+
+    def test_signer_refuses_noncanonical_reference_inventory(self):
+        folder, db, media, args = self.synthetic_capture()
+        references = folder / "restored-media-references.json"
+        references.write_text(json.dumps(["https://example.test/?ref=/api/media/file/synthetic.txt"]))
+        result = subprocess.run(args, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid canonical media reference", result.stderr)
         self.assertFalse((folder / "scheduled-backup.manifest").exists())
 
     def test_scheduled_rejects_changed_media_layout(self):
@@ -342,6 +352,58 @@ class ScheduledBackupTests(TestCase):
         self.host.reload()
         self.assertGreater(report.failures, 0, report.lines)
         self.assertEqual(self.host.mutations(), [])
+
+    def test_reviewed_startup_contract_and_hostname(self):
+        for service, key, value in (
+            ("app", "command", ["sh", "-c", "pnpm db:seed:system && node server.js"]),
+            ("worker", "command", ["pnpm", "db:seed:system"]),
+            ("app", "entrypoint", ["sh", "-c", "node server.js"]),
+            ("worker", "hostname", "DB"),
+            ("app", "hostname", "db.example.test"),
+            ("app", "working_dir", "/other"),
+        ):
+            with self.subTest(service=service, key=key):
+                self.sign()
+                settings = self.host.state["compose"][service]
+                before = settings.get(key)
+                settings[key] = value
+                if key == "working_dir":
+                    settings["environment"]["MEDIA_STORAGE_ROOT"] = "/app/storage"
+                code, result = self.host.run("preflight", "prod", "rel:prod-7")
+                self.assertNotEqual(code, 0)
+                self.assertFalse(result.get("fingerprint"))
+                self.assertEqual(self.host.mutations(), [])
+                settings = self.host.state["compose"][service]
+                if before is None:
+                    settings.pop(key, None)
+                else:
+                    settings[key] = before
+                settings["environment"].pop("MEDIA_STORAGE_ROOT", None)
+        self.sign()
+        for key in ("image_startup", "rollback_startup"):
+            self.host.state[key] = {"Cmd": ["pnpm", "db:seed:system"]}
+            code, result = self.host.run("preflight", "prod", "rel:prod-7")
+            self.assertNotEqual(code, 0)
+            self.assertIn("startup command or layout not supported", "\n".join(result["report"]))
+            self.host.state.pop(key)
+        self.assertEqual(self.host.mutations(), [])
+
+    def test_rollback_rejects_startup_override(self):
+        self.sign()
+        result = self.host.deploy("rel:prod-7", "prod")
+        self.assertEqual(result["state"], "succeeded", result["report"])
+        self.host.state["compose"]["worker"]["command"] = ["pnpm", "db:seed:system"]
+        code, result = self.host.run("rollback-preflight", "prod")
+        self.assertNotEqual(code, 0)
+        self.assertIn("rollback startup command or layout not supported", "\n".join(result["report"]))
+
+    def test_scheduled_migration_queries_use_public_schema(self):
+        self.sign()
+        code, result = self.host.run("preflight", "prod", "rel:prod-7")
+        self.assertEqual(code, 0, result["report"])
+        queries = [c[-1] for c in self.host.calls() if c[0] == "exec" and '"_prisma_migrations"' in c[-1]]
+        self.assertGreaterEqual(len(queries), 2)
+        self.assertTrue(all('public."_prisma_migrations"' in q for q in queries), queries)
 
     def test_image_defaults_and_compose_overrides_are_checked(self):
         self.release["forbidden_true_env"] = ["ENABLE_PUBLIC_CLASSES"]

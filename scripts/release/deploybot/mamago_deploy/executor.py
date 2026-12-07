@@ -30,7 +30,7 @@ from .common import ACTOR, BUILD_TAG, COMMIT, DIGEST, FINGERPRINT, OPID, RELEASE
 from .config import HostConfig, load_release
 from .backup_policy import check_scheduled_backup
 from .recovery_identity import (source_identity, candidate_db_matches, candidate_media_matches, env_map,
-                                live_media_matches, DB_GUARD, DB_SOCKET)
+                                live_media_matches, DB_GUARD, DB_SOCKET, scheduled_startup_safe, STARTUP_ENV_KEYS)
 from .rollback_data import STEPS as ROLLBACK_DATA_STEPS
 
 DEFAULT_CONFIG = "/etc/mamago-deploy/host.json"
@@ -235,6 +235,7 @@ def image_metadata(env: Environment, digest: str) -> dict:
                 "startup_seed": values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"),
                 "media_root": values.get("MEDIA_STORAGE_ROOT"), "working_dir": config.get("WorkingDir"),
                 "environment": values, "volumes": config.get("Volumes") or {},
+                "cmd": config.get("Cmd"), "entrypoint": config.get("Entrypoint"),
                 "platform": f"{image.get('os')}/{image.get('architecture')}"}
     except (ValueError, AttributeError):
         return {}
@@ -407,9 +408,11 @@ def check_registry(env: Environment, report: Report, target: dict):
     # Keep only values used by the policy, in memory, never in facts or logs.
     if target.get("backup_policy") == "scheduled":
         constraint_keys = (set(env.cfg["required_env"]) | set(target.get("forbidden_true_env", []))
-                           | set(target.get("required_nonempty_env", [])) | {"DATABASE_URL"})
+                           | set(target.get("required_nonempty_env", [])) | {"DATABASE_URL"} | STARTUP_ENV_KEYS)
         target["image_constraints"] = {k: v for k, v in meta.get("environment", {}).items() if k in constraint_keys}
         target["image_volumes"] = meta.get("volumes", {})
+        target["image_cmd"] = meta.get("cmd")
+        target["image_entrypoint"] = meta.get("entrypoint")
     report.check(config_ok and meta.get("platform") == "linux/amd64" and meta.get("revision") == target["source_sha"]
                  and meta.get("GIT_COMMIT_SHA") == target["source_sha"] and meta.get("BUILD_ID") == target["build_id"],
                  f"image is linux/amd64, SHA {target['source_sha'][:12]}, Build ID {target['build_id']}",
@@ -507,8 +510,9 @@ def inspect_image_migrations(env: Environment, target: dict, report: Report) -> 
 
 def check_migrations(env: Environment, report: Report, target: dict, complete: bool = False):
     scheduled = target.get("backup_policy") == "scheduled"
-    applied = db_query(env, 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL', scheduled)
-    broken = db_query(env, 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL', scheduled)
+    table = 'public."_prisma_migrations"' if scheduled else '"_prisma_migrations"'
+    applied = db_query(env, f'SELECT migration_name FROM {table} WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL', scheduled)
+    broken = db_query(env, f'SELECT count(*) FROM {table} WHERE finished_at IS NULL AND rolled_back_at IS NULL', scheduled)
     if applied is None or broken is None:
         report.fail("cannot read migration history")
         return
@@ -646,7 +650,7 @@ def seed_disabled(config: dict | None, default: str | None) -> bool:
 
 def check_scheduled_runtime(env: Environment, report: Report, target: dict, config: dict | None,
                             app: str, worker: str, image_seed: str | None, image_root: str | None, working_dir: str | None,
-                            image_values: dict, image_volumes: dict) -> None:
+                            image_values: dict, image_volumes: dict, image_cmd, image_entrypoint) -> None:
     """Check the actual rollback image and effective next-container seed flag."""
     label = sh(["docker", "image", "inspect", "--format",
                 '{{index .Config.Labels "org.opencontainers.image.revision"}}', app], timeout=60)
@@ -658,12 +662,19 @@ def check_scheduled_runtime(env: Environment, report: Report, target: dict, conf
         target["compose_snapshot"] = compose_snapshot(config)
     report.check(seed_disabled(config, image_seed), "startup system seed disabled",
                  "scheduled policy: startup system seed not proven disabled")
+    report.check(scheduled_startup_safe(config, image_cmd, image_entrypoint, working_dir, image_values, image_volumes),
+                 "reviewed application startup commands verified",
+                 "scheduled policy: application startup command or layout not supported")
     try:
         old_config = local_image_config(app)
         old_values = env_map(old_config)
         report.check(seed_disabled(config, old_values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START")),
                      "rollback startup system seed disabled",
                      "scheduled policy: rollback startup system seed not proven disabled")
+        report.check(scheduled_startup_safe(config, old_config.get("Cmd"), old_config.get("Entrypoint"),
+                                            old_config.get("WorkingDir"), old_values, old_config.get("Volumes") or {}),
+                     "reviewed rollback startup commands verified",
+                     "scheduled policy: rollback startup command or layout not supported")
         name, digest = source_identity(sh, env.cfg["db_container"], env.project)
         if not (candidate_db_matches(config, image_values, name, env.project, image_volumes)
                 and candidate_db_matches(config, old_values, name, env.project, old_config.get("Volumes") or {})):
@@ -715,7 +726,8 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
     if target.get("backup_policy") == "scheduled":
         check_scheduled_runtime(env, report, target, config, app, worker, target.get("startup_seed"),
                                 target.get("media_root"), target.get("working_dir"),
-                                target.get("image_constraints", {}), target.get("image_volumes", {}))
+                                target.get("image_constraints", {}), target.get("image_volumes", {}),
+                                target.get("image_cmd"), target.get("image_entrypoint"))
         check_scheduled_backup(env, report, target, health)
     else:
         check_attestation(env, report, target)
@@ -786,6 +798,10 @@ def rollback_preflight(env: Environment) -> tuple[Report, dict, dict]:
             safe = (seed_disabled(rollback_config, defaults.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"))
                     and digest == previous.get("logical_db")
                     and candidate_db_matches(rollback_config, defaults, name, env.project, old_config.get("Volumes") or {}))
+            report.check(scheduled_startup_safe(rollback_config, old_config.get("Cmd"), old_config.get("Entrypoint"),
+                                                old_config.get("WorkingDir"), defaults, old_config.get("Volumes") or {}),
+                         "scheduled rollback startup commands verified",
+                         "scheduled rollback startup command or layout not supported")
             report.check(candidate_media_matches(rollback_config, defaults, old_config.get("WorkingDir"), old_config.get("Volumes") or {}),
                          "scheduled rollback media storage matches approved PROD volume",
                          "scheduled rollback media storage differs from approved PROD volume")
@@ -974,7 +990,8 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
             check_scheduled_runtime(fresh_env, final_backup, fresh, final_config,
                                     *fresh_env.current(), image_values.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"),
                                     image_values.get("MEDIA_STORAGE_ROOT"), image_config.get("WorkingDir"),
-                                    image_values, image_config.get("Volumes") or {})
+                                    image_values, image_config.get("Volumes") or {},
+                                    image_config.get("Cmd"), image_config.get("Entrypoint"))
         except (ValueError, TypeError):
             final_backup.fail("scheduled policy: pinned image environment unavailable")
         check_scheduled_backup(fresh_env, final_backup, fresh, fresh_env.parse_health(fresh_env.internal_health()))

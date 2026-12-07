@@ -69,9 +69,9 @@ if not isinstance(urls, list) or any(not isinstance(url, str) for url in urls):
 required = set()
 for url in urls:
     marker = "/api/media/file/"
-    if marker not in url:
+    if not url.startswith(marker):
         raise SystemExit("invalid canonical media reference")
-    encoded = re.split(r"[?#]", url.split(marker, 1)[1], maxsplit=1)[0]
+    encoded = re.split(r"[?#]", url[len(marker):], maxsplit=1)[0]
     decoded = unquote(encoded, errors="strict").replace(chr(92), "/")
     segments = decoded.split("/")
     if not decoded or chr(0) in decoded or any(part in ("", ".", "..") for part in segments):

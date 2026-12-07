@@ -86,7 +86,9 @@ elif argv[:2] == ["image", "inspect"]:
         values = dict(state.get("rollback_image_defaults", {}) if ref == state["rollback_id"] else state.get("image_defaults", {}))
         if ref != state["rollback_id"] and "image_startup_seed" in state:
             values["MAMAGO_RUN_SYSTEM_SEED_ON_START"] = state["image_startup_seed"]
-        print(json.dumps({"WorkingDir": "/app", "Env": [f"{k}={v}" for k, v in values.items()]}))
+        startup = state.get("rollback_startup", {}) if ref == state["rollback_id"] else state.get("image_startup", {})
+        print(json.dumps({"WorkingDir": "/app", "Cmd": ["./docker-entrypoint.sh"], "Entrypoint": ["docker-entrypoint.sh"],
+                          "Env": [f"{k}={v}" for k, v in values.items()], **startup}))
     else:
         print(f"linux/amd64 {state['pulled_revision']} PATH=/bin\nBUILD_ID={state['pulled_build_id']}\n")
 elif argv[0] == "ps":
@@ -110,6 +112,8 @@ elif argv[0] == "buildx":
     else:
         print(json.dumps({"os": "linux", "architecture": "amd64", "config": {
             "Labels": {"org.opencontainers.image.revision": state["registry_revision"]}, "WorkingDir": "/app",
+            "Cmd": ["./docker-entrypoint.sh"], "Entrypoint": ["docker-entrypoint.sh"],
+            **state.get("image_startup", {}),
             "Env": [f"GIT_COMMIT_SHA={state['registry_revision']}", f"BUILD_ID={state['registry_build_id']}"] +
             (([f"{k}={v}" for k, v in state.get("image_defaults", {}).items()] + (["MAMAGO_RUN_SYSTEM_SEED_ON_START=" + state["image_startup_seed"]] if "image_startup_seed" in state else [])))}}))
 elif argv[0] == "pull":

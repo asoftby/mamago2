@@ -1,11 +1,21 @@
--- Run ONLY against the isolated restored PostgreSQL database.
--- Canonical managed URLs from every non-deleted MediaAsset; external URLs
--- and legacy aliases are not independent files in the runtime storage volume.
-SELECT coalesce(json_agg(DISTINCT ref ORDER BY ref), '[]'::json)
-FROM (
+-- Only the isolated restored database. Both columns may reference local files.
+-- Canonical relative routes and approved production origins; ignore external
+-- hosts and markers in query parameters. Return normalized relative URLs.
+WITH refs AS (
   SELECT btrim(candidate.ref) AS ref
-  FROM "MediaAsset"
+  FROM public."MediaAsset"
   CROSS JOIN LATERAL (VALUES ("publicUrl"), ("storageKey")) AS candidate(ref)
   WHERE "deletedAt" IS NULL AND "status"::text <> 'DELETED'
-) AS assets
-WHERE strpos(ref, '/api/media/file/') > 0;
+), local_refs AS (
+  SELECT CASE
+    WHEN ref LIKE '/api/media/file/%' THEN ref
+    WHEN lower(substring(ref FROM '^[^:]+://[^/?#]+')) IN
+      ('https://mamago.by', 'https://www.mamago.by', 'https://mamago.by:443',
+       'https://www.mamago.by:443', 'http://mamago.by', 'http://www.mamago.by',
+       'http://mamago.by:80', 'http://www.mamago.by:80')
+    THEN substring(ref FROM '^[^:]+://[^/?#]+(/.*)$')
+    ELSE NULL END AS ref
+  FROM refs
+)
+SELECT coalesce(json_agg(DISTINCT ref ORDER BY ref), '[]'::json)
+FROM local_refs WHERE ref LIKE '/api/media/file/%';

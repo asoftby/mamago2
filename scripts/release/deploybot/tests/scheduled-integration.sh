@@ -29,6 +29,8 @@ for _ in $(seq 1 60); do [[ "$(docker inspect --format '{{.State.Health.Status}}
   echo "create table recovery_canary(value text); insert into recovery_canary values ('synthetic-prod-canary');"
   echo 'create table "MediaAsset" ("storageKey" text, "publicUrl" text, "deletedAt" timestamptz, "status" text);'
   echo "insert into \"MediaAsset\" values ('/api/media/file/recovery.txt', '/api/media/file/recovery.txt', null, 'ACTIVE');"
+  echo "insert into \"MediaAsset\" values ('https://cdn.example.test/api/media/file/not-local.jpg', 'https://example.test/?next=/api/media/file/not-local2.jpg', null, 'ACTIVE');"
+  echo "insert into \"MediaAsset\" values ('https://MAMAGO.BY/api/media/file/recovery.txt', 'https://mamago.by/?next=/api/media/file/not-local3.jpg', null, 'ACTIVE');"
 } | docker exec -i prod-db-1 psql -q -v ON_ERROR_STOP=1 -U prod -d prod
 (cd "$prod" && docker compose up -d --no-deps app worker >/dev/null 2>&1)
 # Reject wrong root, missing mount and wrong volume before writing any archive.
@@ -97,8 +99,8 @@ for _ in $(seq 1 60); do if docker exec "$restore" pg_isready -h 127.0.0.1 -U re
 docker exec "$restore" pg_isready -h 127.0.0.1 -U restore -d restore >/dev/null
 gzip -dc "$work/db.sql.gz" | docker exec -i "$restore" psql -X -q -v ON_ERROR_STOP=1 -U restore -d restore
 [[ "$(docker exec "$restore" psql -X -At -U restore -d restore -c 'select value from recovery_canary')" == synthetic-prod-canary ]]
-[[ "$(docker exec "$restore" psql -X -At -U restore -d restore -c 'select count(*) from "_prisma_migrations" where finished_at is null and rolled_back_at is null')" == 0 ]]
-docker exec "$restore" psql -X -At -U restore -d restore -c 'select migration_name from "_prisma_migrations" where finished_at is not null and rolled_back_at is null order by migration_name' > "$work/restored.migrations"
+[[ "$(docker exec "$restore" psql -X -At -U restore -d restore -c 'select count(*) from public."_prisma_migrations" where finished_at is null and rolled_back_at is null')" == 0 ]]
+docker exec "$restore" psql -X -At -U restore -d restore -c 'select migration_name from public."_prisma_migrations" where finished_at is not null and rolled_back_at is null order by migration_name' > "$work/restored.migrations"
 diff -u <(sort "$src/releases/rc3-uat.migrations") <(sort "$work/restored.migrations")
 mkdir "$work/restore-media"
 tar -xzf "$work/media.tar.gz" -C "$work/restore-media"
@@ -111,7 +113,7 @@ docker exec -i "$restore" psql -X -At -v ON_ERROR_STOP=1 -U restore -d restore <
 python3 - "$work/restored-media-references.json" <<'PYREF'
 import json, sys
 refs = json.load(open(sys.argv[1]))
-assert "/api/media/file/recovery.txt" in refs and refs.count("/api/media/file/recovery.txt") == 1, refs
+assert refs.count("/api/media/file/recovery.txt") == 1 and not any("not-local" in r for r in refs), refs
 PYREF
 if bash "$src/make-scheduled-backup-attestation.sh" "$work/db.sql.gz" "$work/media.tar.gz" "$work/restored.migrations" "$work/restored-media-references.json" "$keys/signer" "$db_id" ci-host --restore-check-passed; then
   echo "missing media reference accepted" >&2; exit 1
@@ -122,14 +124,26 @@ docker exec -i "$restore" psql -X -At -v ON_ERROR_STOP=1 -U restore -d restore <
 python3 - "$work/restored-media-references.json" <<'PYREF'
 import json, sys
 refs = json.load(open(sys.argv[1]))
-assert "/api/media/file/recovery.txt" in refs and refs.count("/api/media/file/recovery.txt") == 1, refs
+assert refs.count("/api/media/file/recovery.txt") == 1 and not any("not-local" in r for r in refs), refs
 PYREF
 bash "$src/make-scheduled-backup-attestation.sh" "$work/db.sql.gz" "$work/media.tar.gz" "$work/restored.migrations" "$work/restored-media-references.json" "$keys/signer" "$db_id" ci-host --restore-check-passed
 before="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' prod-db-1 dev-db-1 dev-app-1 dev-worker-1)"
 prod_ssh() {
   ssh -p 2222 -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keys/known_hosts" -i "$keys/prod" "$USER@127.0.0.1" "$*"
 }
-for invalid in tmpfs wrong-db resolver; do
+# A complete shadow migration history must not mask a missing public migration.
+docker exec prod-db-1 psql -X -q -v ON_ERROR_STOP=1 -U prod -d prod -c 'CREATE SCHEMA shadow; CREATE TABLE shadow."_prisma_migrations" AS TABLE public."_prisma_migrations"; ALTER ROLE prod SET search_path TO shadow,public; DELETE FROM public."_prisma_migrations" WHERE migration_name=(SELECT min(migration_name) FROM public."_prisma_migrations");'
+if prod_ssh preflight rel:prod-7 > "$work/rejected-shadow-schema.json"; then
+  echo "shadow migration history accepted" >&2; exit 1
+fi
+python3 - "$work/rejected-shadow-schema.json" <<'PYSHADOW'
+import json, sys
+r = json.load(open(sys.argv[1]))
+assert not r["ok"] and not r.get("fingerprint"), r
+assert any("scheduled backup policy not eligible" in line for line in r["report"]), r
+PYSHADOW
+docker exec prod-db-1 psql -X -q -v ON_ERROR_STOP=1 -U prod -d prod -c 'INSERT INTO public."_prisma_migrations" SELECT * FROM shadow."_prisma_migrations" s WHERE NOT EXISTS (SELECT 1 FROM public."_prisma_migrations" p WHERE p.migration_name=s.migration_name); ALTER ROLE prod RESET search_path; DROP SCHEMA shadow CASCADE;'
+for invalid in tmpfs wrong-db resolver hostname startup workdir; do
   python3 - "$correct_compose" "$prod/docker-compose.yml" "$invalid" <<'PYBAD'
 from pathlib import Path
 import sys
@@ -137,6 +151,11 @@ src, dst, kind = sys.argv[1:]
 s = Path(src).read_text()
 if kind == "resolver":
     s = s.replace("volumes: [mamago2_storage:/app/storage]", "volumes: [mamago2_storage:/app/storage, /etc/hosts:/etc/hosts:ro]")
+elif kind in ("hostname", "startup", "workdir"):
+    value = {"hostname": "    hostname: db",
+             "startup": "    command: [sh, -c, 'echo unexpected-startup; exec node server.js']",
+             "workdir": "    working_dir: /other\n    environment: {MEDIA_STORAGE_ROOT: /app/storage}"}[kind]
+    s = s.replace("    volumes: [mamago2_storage:/app/storage]", value + "\n    volumes: [mamago2_storage:/app/storage]")
 else:
     insertion = ("    tmpfs: [/app/storage/uploads]\n" if kind == "tmpfs" else
                  "    environment: {DATABASE_URL: 'postgresql://prod:synthetic_only@db:5432/other'}\n")
