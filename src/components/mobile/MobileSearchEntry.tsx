@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { MapPin, Search } from "lucide-react";
+import { ChevronDown, MapPin, Search } from "lucide-react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { useDiscoveryFilters } from "@/features/filters/discovery/filters.store";
@@ -314,7 +314,7 @@ export function MobileSearchEntry({
         <span className="block min-w-0 flex-1 truncate text-sm font-normal text-gray-700">
           {chipText}
         </span>
-        <Search aria-hidden className="h-5 w-5 shrink-0 text-gray-400" />
+        <ChevronDown aria-hidden className="h-5 w-5 shrink-0 text-gray-400" />
       </button>
     );
   }
