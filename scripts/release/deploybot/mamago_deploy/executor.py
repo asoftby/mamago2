@@ -248,6 +248,15 @@ def compose_config(env: Environment, override: Path | None = None) -> dict | Non
         return None
 
 
+def check_env_writable(env: Environment, report: Report):
+    """APP_VERSION is written after the switch; finding out only then leaves .env
+    naming the old release. A copied or recreated .env loses the ACL."""
+    path = env.dir / ".env"
+    report.check(os.access(path, os.W_OK) and read_app_version(path) is not None,
+                 "executor can record APP_VERSION in .env",
+                 ".env is not writable by the executor or has no single APP_VERSION line (ACL lost?)")
+
+
 def check_trusted_paths(env: Environment, report: Report):
     """Whoever can write these files decides what the Docker daemon runs."""
     open_paths = []
@@ -587,6 +596,7 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
     report.check(app not in accepted_ids(target), "target differs from the running image", "this release is already running")
     config = check_layout_and_compose(env, report, f"{env.repo}@{target['image_digest']}")
     check_env_values(env, report, config, target)
+    check_env_writable(env, report)
     rollback = sh(["docker", "image", "inspect", "--format", "{{.Id}}", app], timeout=60)
     report.check(bool(app) and rollback.returncode == 0, f"current image kept locally for rollback ({app[:19]})",
                  "current image is not available locally for rollback")
@@ -664,6 +674,7 @@ def rollback_preflight(env: Environment) -> tuple[Report, dict, dict]:
                  "release declares the schema compatible with the previous application",
                  "release is not rollback compatible; database recovery needs a separate decision")
     check_layout_and_compose(env, report, previous["image_ref"])
+    check_env_writable(env, report)
     health = env.parse_health(env.internal_health())
     facts = {"host": env.host.host_id, "environment": env.name, "current": f"{health.get('buildId')}",
              "target": previous["build_id"], "sha": previous["source_sha"], "digest": previous["image_id"],
@@ -727,8 +738,45 @@ def local_dump(env: Environment, report: Report, opid: str) -> bool:
     return report.check(ok, f"database dump written and verified ({target.name}, same host)", f"{reason}; nothing switched")
 
 
-def set_app_version(env: Environment, tag: str) -> bool:
-    """Rewritten in place so owner and mode stay as they are for deploy.sh."""
+APP_VERSION_LINE = re.compile(r"^APP_VERSION=(.*)$", re.M)
+PINNED_VERSION = re.compile(r"^(dev|prod)-[0-9]{1,9}@sha256:[0-9a-f]{64}$")
+
+
+def read_app_version(path: Path) -> str | None:
+    try:
+        found = APP_VERSION_LINE.findall(path.read_text())
+    except OSError:
+        return None
+    return found[0].strip() if len(found) == 1 else None
+
+
+def pinned_version(env: Environment, tag: str, digest: str) -> str | None:
+    """`prod-N@sha256:...`: the base Compose file reads `image: repo:${APP_VERSION}`.
+    With the digest in the reference Docker ignores the tag, so a manual
+    `docker compose up` starts exactly the verified image from the local cache
+    and never resolves a mutable tag in the registry."""
+    value = f"{tag}@{digest}"
+    if not BUILD_TAG.fullmatch(tag) or not tag.startswith(env.name + "-") or not PINNED_VERSION.fullmatch(value):
+        return None
+    return value
+
+
+def local_repo_digest(env: Environment, image: str) -> str:
+    """Manifest digest under which this local image was pulled from the environment's repository."""
+    done = sh(["docker", "image", "inspect", "--format", "{{json .RepoDigests}}", image], timeout=60)
+    try:
+        digests = json.loads(done.stdout) if done.returncode == 0 else []
+    except ValueError:
+        return ""
+    found = {d.split("@", 1)[1] for d in digests or [] if isinstance(d, str) and d.startswith(env.repo + "@")}
+    found = {d for d in found if DIGEST.fullmatch(d)}
+    return found.pop() if len(found) == 1 else ""
+
+
+def set_app_version(env: Environment, value: str) -> bool:
+    """Rewritten in place (same inode, owner, mode and ACL) so deploy.sh keeps working."""
+    if not PINNED_VERSION.fullmatch(value) or not value.startswith(env.name + "-"):
+        return False
     path = env.dir / ".env"
     try:
         original = path.read_text()
@@ -738,11 +786,22 @@ def set_app_version(env: Environment, tag: str) -> bool:
         env.state.mkdir(parents=True, exist_ok=True)
         (env.state / "env.before").write_text(original)
         with path.open("r+") as stream:
-            stream.write("".join(f"APP_VERSION={tag}\n" if line.startswith("APP_VERSION=") else line for line in lines))
+            stream.write("".join(f"APP_VERSION={value}\n" if line.startswith("APP_VERSION=") else line for line in lines))
             stream.truncate()
     except OSError:
         return False
     return True
+
+
+def rollback_app_version(env: Environment, previous: dict) -> str | None:
+    """APP_VERSION that names the rolled-back image. Older previous.json files
+    carry no `app_version`; then the value saved before the last deploy is used."""
+    value = previous.get("app_version") or read_app_version(env.state / "env.before") or ""
+    tag = value.split("@", 1)[0]
+    if not BUILD_TAG.fullmatch(tag) or not tag.startswith(env.name + "-"):
+        return None
+    digest = local_repo_digest(env, previous["image_id"])
+    return pinned_version(env, tag, digest) if digest else None
 
 
 def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Report) -> None:
@@ -759,6 +818,7 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
     app_before = env.current()[0]
     health_before = env.parse_health(env.internal_health())
     ref_before = env.inspect(env.container("app"), "{{.Config.Image}}")
+    version_before = read_app_version(env.dir / ".env")
 
     if sh(["docker", "pull", pinned], timeout=1500).returncode:
         report.fail("image pull failed; nothing switched")
@@ -812,7 +872,7 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
         "image_ref": ref_before, "image_id": app_before, "build_id": health_before.get("buildId"),
         "source_sha": health_before.get("gitSha"), "rollback_compatible": target["rollback_compatible"],
         "rollback_data_steps": target.get("rollback_data_steps") or [],
-        "replaced_by": target["build_id"], "recorded": now()}))
+        "app_version": version_before, "replaced_by": target["build_id"], "recorded": now()}))
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("container switch failed")
         if env.current() == (app_before, app_before):  # nothing was replaced
@@ -821,7 +881,9 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
         env.verify_fleet(report, allowed, target["source_sha"], target["build_id"])
     verify_neighbours(env, report, db_before, others_before)
     if not report.failures and target["mode"] == "standard":
-        report.check(set_app_version(env, target["ref_tag"]), "APP_VERSION recorded", "could not record APP_VERSION")
+        version = pinned_version(env, target["ref_tag"], target["image_digest"])
+        report.check(bool(version) and set_app_version(env, version), f"APP_VERSION recorded ({version})",
+                     "could not record APP_VERSION: a manual `docker compose up` would not start this release")
 
 
 def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "") -> None:
@@ -855,11 +917,12 @@ def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "
             restore_current_release(env, report, current, override)
     verify_neighbours(env, report, db_before, others_before)
     if not report.failures:
-        tag = str(previous["build_id"])
-        if previous["image_ref"].endswith(":" + tag) and BUILD_TAG.fullmatch(tag):
-            set_app_version(env, tag)
         os.replace(env.state / "previous.json", env.state / "previous.rolled-back.json")
         report.note("The schema keeps the newer migrations; no data was restored.")
+        version = rollback_app_version(env, previous)
+        report.check(bool(version) and set_app_version(env, version), f"APP_VERSION recorded ({version})",
+                     "rolled back, but APP_VERSION still names the newer release: do not run `docker compose up` "
+                     "by hand until it is corrected")
 
 
 def current_release(env: Environment) -> dict:
