@@ -73,10 +73,9 @@ const JOURNAL_TONES = [
   "from-[#E6DBC8] to-[#C9BCA0]",
 ];
 
-/** Phone list row: text on the left, square cover on the right (home «Статьи и обзоры»). */
-export function JournalListRow({ href, title, imageUrl, categoryLabel, readTime, tone = 0 }: {
-  href: string; title: string; imageUrl?: string | null; categoryLabel?: string | null;
-  readTime?: number | null; tone?: number;
+/** Phone list row: text on the left, square cover on the right (home «Статьи и обзоры»). No reading time on phones. */
+export function JournalListRow({ href, title, imageUrl, categoryLabel, tone = 0 }: {
+  href: string; title: string; imageUrl?: string | null; categoryLabel?: string | null; tone?: number;
 }) {
   return (
     <Link href={href} className="group flex items-start gap-4 py-4">
@@ -89,7 +88,6 @@ export function JournalListRow({ href, title, imageUrl, categoryLabel, readTime,
         <p className="line-clamp-3 text-[16px] font-semibold leading-[1.3] tracking-[-0.01em] text-neutral-900 transition-colors duration-150 group-hover:text-primary">
           {title}
         </p>
-        {readTime ? <p className="mt-1.5 text-[13px] text-neutral-500">{readTime} мин чтения</p> : null}
       </div>
       <div className={cn("relative h-[96px] w-[96px] shrink-0 overflow-hidden rounded-[14px] bg-gradient-to-br", JOURNAL_TONES[tone % 4])}>
         {imageUrl && canOptimizeWithNextImage(imageUrl) ? (
