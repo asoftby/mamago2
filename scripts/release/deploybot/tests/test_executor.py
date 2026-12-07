@@ -474,15 +474,15 @@ class RollbackDataStepTests(Base):
         self.assertEqual((step["moved"], step["from"], step["to"]), (3, RELEASE["build_id"], "dev-1"))
         self.assertRegex(step["op"], r"^[0-9a-f]{32}$")
         self.assertIn("REMAPPED_TOTAL=3", "\n".join(result["report"]))
-        # Both the read-only confirmation and the actual write must ignore
-        # any conflicting libpq routing inherited by the database container.
+        # Strict rollback retains the same configured libpq routing for the
+        # read-only confirmation and actual write, as before scheduled mode.
         calls = self.host.calls()
         count = next(c for c in calls if c[0] == "exec" and '"Notification"' in c[-1] and "PGOPTIONS" in " ".join(c))
         write = next(c for c in calls if c[0] == "exec" and any("--single-transaction" in a for a in c))
         self.assertEqual(count[3], write[1])
         for cmd in (count, write):
-            self.assertIn("unset PGHOST PGHOSTADDR PGPORT PGSERVICE PGSERVICEFILE PGDATABASE; ", " ".join(cmd))
-            self.assertIn("psql -h /var/run/postgresql -p 5432", " ".join(cmd))
+            self.assertNotIn("unset PGHOST", " ".join(cmd))
+            self.assertNotIn("psql -h /var/run/postgresql -p 5432", " ".join(cmd))
 
         self.assertEqual((self.host.image("dev-app-1"), self.host.image("dev-worker-1")), (OLD_ID, OLD_ID))
 

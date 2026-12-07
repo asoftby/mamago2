@@ -282,6 +282,67 @@ class ScheduledBackupTests(TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("scheduled rollback database or startup seed not proven safe", "\n".join(result["report"]))
 
+    def test_candidate_resolver_mounts_block_both_services(self):
+        for service in ("app", "worker"):
+            for kind, setting in (("configs", [{"source": "hosts", "target": "/etc/hosts"}]),
+                                  ("tmpfs", ["/etc/resolv.conf"]),
+                                  ("secrets", [{"source": "hosts", "target": "/etc/hosts"}])):
+                with self.subTest(service=service, kind=kind):
+                    self.sign()
+                    self.host.state["compose"][service][kind] = setting
+                    code, result = self.host.run("preflight", "prod", "rel:prod-7")
+                    self.assertNotEqual(code, 0)
+                    self.assertIn("logical database identity", "\n".join(result["report"]))
+                    self.host.state["compose"][service].pop(kind)
+                    self.assertEqual(self.host.mutations(), [])
+
+    def test_scheduled_rollback_media_drift_blocks_and_healthy_rollback_succeeds(self):
+        self.sign()
+        result = self.host.deploy("rel:prod-7", "prod")
+        self.assertEqual(result["state"], "succeeded", result["report"])
+        for case in ("tmpfs", "root", "wrong_volume"):
+            with self.subTest(case=case):
+                service = self.host.state["compose"]["app"]
+                if case == "tmpfs":
+                    service["tmpfs"] = ["/app/storage/uploads"]
+                elif case == "root":
+                    service["environment"]["MEDIA_STORAGE_ROOT"] = "/app/elsewhere"
+                else:
+                    self.host.state["candidate_media_mounts"] = []
+                code, result = self.host.run("rollback-preflight", "prod")
+                self.assertNotEqual(code, 0)
+                self.assertIn("rollback media storage differs", "\n".join(result["report"]))
+                self.host.state["compose"]["app"].pop("tmpfs", None)
+                self.host.state["compose"]["app"]["environment"].pop("MEDIA_STORAGE_ROOT", None)
+                self.host.state.pop("candidate_media_mounts", None)
+        confirmed = self.host.fingerprint("rollback-preflight", "prod")
+        self.host.state["compose"]["app"]["environment"]["UNRELATED_SETTING"] = "changed"
+        result = self.host.rollback("prod", confirm=confirmed)
+        self.assertNotEqual(result["state"], "succeeded", result)
+        self.assertEqual(self.host.image("prod-app-1"), RELEASE["image_digest"])
+        result = self.host.rollback("prod")
+        self.assertEqual(result["state"], "succeeded", result["report"])
+        self.assertIn("running fleet database and media storage verified", "\n".join(result["report"]))
+        self.assertEqual(self.host.image("prod-app-1"), self.host.state["rollback_id"])
+
+    def test_effective_config_changed_during_dump_blocks_switch(self):
+        self.sign()
+        confirmed = self.host.fingerprint("preflight", "prod", "rel:prod-7")
+        original_dump = executor.local_dump
+        def changed_dump(*args):
+            result = original_dump(*args)
+            self.host.reload()
+            self.host.state["compose"]["app"]["environment"]["UNRELATED_SETTING"] = "changed"
+            self.host.save()
+            return result
+        env = executor.Environment(HostConfig.load(self.host.config_path), "prod")
+        report = Report()
+        with patch.dict(os.environ, self.host.env_vars()), patch.object(executor, "local_dump", changed_dump):
+            executor.run_deploy(env, "rel:prod-7", confirmed, "e" * 32, report)
+        self.host.reload()
+        self.assertGreater(report.failures, 0, report.lines)
+        self.assertEqual(self.host.mutations(), [])
+
     def test_image_defaults_and_compose_overrides_are_checked(self):
         self.release["forbidden_true_env"] = ["ENABLE_PUBLIC_CLASSES"]
         self.release["required_nonempty_env"] = ["BOOST_PRICE_1D_BYN"]

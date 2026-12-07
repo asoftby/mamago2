@@ -15,7 +15,6 @@ import gzip
 import hashlib
 import json
 import os
-import posixpath
 import re
 import signal
 import stat
@@ -30,7 +29,8 @@ from pathlib import Path
 from .common import ACTOR, BUILD_TAG, COMMIT, DIGEST, FINGERPRINT, OPID, RELEASE_ID, SERVICE, Refused, redact
 from .config import HostConfig, load_release
 from .backup_policy import check_scheduled_backup
-from .recovery_identity import source_identity, candidate_db_matches, env_map
+from .recovery_identity import (source_identity, candidate_db_matches, candidate_media_matches, env_map,
+                                live_media_matches, DB_GUARD, DB_SOCKET)
 from .rollback_data import STEPS as ROLLBACK_DATA_STEPS
 
 DEFAULT_CONFIG = "/etc/mamago-deploy/host.json"
@@ -273,7 +273,7 @@ def check_no_leftovers(env: Environment, report: Report):
                  "a one-off container (migration or seed) is still running, or Docker cannot tell")
 
 
-def check_layout_and_compose(env: Environment, report: Report, image: str) -> dict | None:
+def check_layout_and_compose(env: Environment, report: Report, image: str, scheduled: bool = False) -> dict | None:
     check_trusted_paths(env, report)
     report.check(env.base_file.is_file() and not any((env.dir / n).exists() for n in AUTO_LOADED),
                  "Compose layout as expected", "Compose file missing or an unexpected auto-loaded file exists")
@@ -297,7 +297,7 @@ def check_layout_and_compose(env: Environment, report: Report, image: str) -> di
             same &= service == other
     report.check(same, "override changes only app, worker and migrate images; db definition unchanged",
                  "override would change more than application images")
-    return base
+    return changed if scheduled else base
 
 
 def check_env_values(env: Environment, report: Report, config: dict | None, target: dict,
@@ -416,17 +416,16 @@ def check_registry(env: Environment, report: Report, target: dict):
                  "image architecture, SHA, Build ID or content digest mismatch")
 
 
-LOCAL_DB_ROUTING = 'unset PGHOST PGHOSTADDR PGPORT PGSERVICE PGSERVICEFILE PGDATABASE; '
-LOCAL_DB_SOCKET = "-h /var/run/postgresql -p 5432"
-
-
-def db_query(env: Environment, sql: str) -> str | None:
+def db_query(env: Environment, sql: str, scheduled: bool = False) -> str | None:
+    script = (DB_GUARD + "exec psql -X " + DB_SOCKET + " " if scheduled else "psql ") + '-v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1"'
     done = sh(["docker", "exec", "-e", "PGOPTIONS=-c default_transaction_read_only=on", env.cfg["db_container"],
-               "sh", "-c", LOCAL_DB_ROUTING + f'exec psql {LOCAL_DB_SOCKET} -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c "$1"', "sh", sql], timeout=90)
+               "sh", "-c", script, "sh", sql], timeout=90)
     return done.stdout if done.returncode == 0 else None
 
 
-DATA_STEP_SCRIPT = (LOCAL_DB_ROUTING + 'printf "%s" "$1" | psql ' + LOCAL_DB_SOCKET + ' -X -q -At -v ON_ERROR_STOP=1 --single-transaction '
+# Scheduled releases never execute rollback data steps. Preserve the existing
+# strict route and use the same libpq environment for count and write.
+DATA_STEP_SCRIPT = ('printf "%s" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 --single-transaction '
                     '-U "$POSTGRES_USER" -d "$POSTGRES_DB" -v op_id="$2" -v from_build="$3" -v to_build="$4" -f -')
 
 
@@ -507,8 +506,9 @@ def inspect_image_migrations(env: Environment, target: dict, report: Report) -> 
 
 
 def check_migrations(env: Environment, report: Report, target: dict, complete: bool = False):
-    applied = db_query(env, 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL')
-    broken = db_query(env, 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL')
+    scheduled = target.get("backup_policy") == "scheduled"
+    applied = db_query(env, 'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL', scheduled)
+    broken = db_query(env, 'SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL', scheduled)
     if applied is None or broken is None:
         report.fail("cannot read migration history")
         return
@@ -587,7 +587,11 @@ def check_attestation(env: Environment, report: Report, target: dict):
     report.check(not problems, "off-host backups attested by signature", "backup attestation rejected")
 
 
-def fingerprint(env: Environment, action: str, target: dict | None) -> str:
+def compose_snapshot(config: dict) -> str:
+    return hashlib.sha256(json.dumps(config, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+
+
+def fingerprint(env: Environment, action: str, target: dict | None, rollback_snapshot: str = "") -> str:
     digest = hashlib.sha256()
     parts = [action, env.host.host_id, env.name, *env.current(), env.db_identity(),
              (target or {}).get("image_digest", "")]
@@ -602,11 +606,15 @@ def fingerprint(env: Environment, action: str, target: dict | None) -> str:
         with contextlib.suppress(OSError):
             digest.update(path.read_bytes())
         digest.update(b"\0")
+    if rollback_snapshot:
+        digest.update(rollback_snapshot.encode())
     if target:
         digest.update(target["raw"])
         digest.update("\n".join(target.get("migrations") or []).encode())
         digest.update(target.get("migration_snapshot", "").encode())
         digest.update(target.get("scheduled_backup_proof", "").encode())
+        if target.get("backup_policy") == "scheduled":
+            digest.update(target.get("compose_snapshot", "").encode())
     return digest.hexdigest()[:16]
 
 
@@ -646,6 +654,8 @@ def check_scheduled_runtime(env: Environment, report: Report, target: dict, conf
                  and label.stdout.strip() == target.get("rollback_base_sha"),
                  "running image revision matches reviewed rollback base",
                  "scheduled policy: running image revision differs from reviewed rollback base")
+    if config is not None:
+        target["compose_snapshot"] = compose_snapshot(config)
     report.check(seed_disabled(config, image_seed), "startup system seed disabled",
                  "scheduled policy: startup system seed not proven disabled")
     try:
@@ -655,88 +665,21 @@ def check_scheduled_runtime(env: Environment, report: Report, target: dict, conf
                      "rollback startup system seed disabled",
                      "scheduled policy: rollback startup system seed not proven disabled")
         name, digest = source_identity(sh, env.cfg["db_container"], env.project)
-        if not (candidate_db_matches(config, image_values, name, env.project)
-                and candidate_db_matches(config, old_values, name, env.project)):
+        if not (candidate_db_matches(config, image_values, name, env.project, image_volumes)
+                and candidate_db_matches(config, old_values, name, env.project, old_config.get("Volumes") or {})):
             raise ValueError("candidate or rollback database differs")
+        report.check(candidate_media_matches(config, old_values, old_config.get("WorkingDir"), old_config.get("Volumes") or {}),
+                     "rollback media storage matches approved PROD volume",
+                     "scheduled policy: rollback media storage differs from approved PROD volume")
         target["logical_db"] = digest
         report.ok("live, candidate and rollback logical database matches the recovery source")
     except (ValueError, TypeError, KeyError, AttributeError, OSError):
         target.pop("logical_db", None)
         report.fail("scheduled policy: logical database identity or rollback image configuration not proven")
 
-    # The proof producer accepts only the canonical PROD storage layout.
-    # Require the live application and the next Compose application to agree.
-    root, volume = "/app/storage", "prod_mamago2_storage"
-    live = env.container("app")
-    live_root = sh(["docker", "exec", live, "node", "-e",
-                    'const p=require("node:path"), f=require("node:fs");'
-                    'const v=process.env.MEDIA_STORAGE_ROOT?.trim();'
-                    'const r=v?p.resolve(v):p.join(process.cwd(),"storage");'
-                    'if(r!=="/app/storage"||f.realpathSync(r)!==r||!f.statSync(r).isDirectory())process.exit(1);f.accessSync(r,f.constants.W_OK)'],
-                   timeout=30)
-    def overlaps(path):
-        if not isinstance(path, str) or not path.startswith("/"):
-            return False
-        path = posixpath.normpath(path)
-        return path == root or path.startswith(root + "/") or path == "/" or root.startswith(path.rstrip("/") + "/")
-
-    def extra_mounts_safe(service, declared_volumes):
-        if service.get("volumes_from"):
-            return False
-        tmpfs = service.get("tmpfs") or []
-        if isinstance(tmpfs, str):
-            tmpfs = [tmpfs]
-        if any(not isinstance(m, str) or overlaps(m.split(":", 1)[0]) for m in tmpfs):
-            return False
-        for key in ("configs", "secrets"):
-            for m in service.get(key) or []:
-                if isinstance(m, str):
-                    path = ("/" if key == "configs" else "/run/secrets/") + m
-                else:
-                    path = m.get("target") or ("/" if key == "configs" else "/run/secrets/") + m["source"]
-                if not path.startswith("/"):
-                    path = ("/" if key == "configs" else "/run/secrets/") + path
-                if overlaps(path):
-                    return False
-        # An image VOLUME at the exact Compose mount is overridden. A nested
-        # implicit anonymous volume is not covered by the backup.
-        return not any(overlaps(path) and posixpath.normpath(path) != root for path in declared_volumes)
-
-    try:
-        mounts = json.loads(env.inspect(live, "{{json .Mounts}}"))
-        active = [m for m in mounts if overlaps(m.get("Destination"))]
-        host_mounts = json.loads(env.inspect(live, "{{json .HostConfig.Mounts}}")) or []
-        configured_mounts = [m for m in host_mounts if overlaps(m.get("Target"))]
-        live_tmpfs = json.loads(env.inspect(live, "{{json .HostConfig.Tmpfs}}")) or {}
-        volume_info = sh(["docker", "volume", "inspect", "--format", "{{.Mountpoint}}", volume], timeout=30)
-        live_ok = (live_root.returncode == 0 and len(active) == 1
-                   and active[0].get("Type") == "volume" and active[0].get("Name") == volume
-                   and active[0].get("Destination") == root and active[0].get("RW") is True
-                   and volume_info.returncode == 0 and bool(volume_info.stdout.strip())
-                   and active[0].get("Source") == volume_info.stdout.strip()
-                   and not any(overlaps(path) for path in live_tmpfs)
-                   and all(not m.get("ReadOnly") and not (m.get("VolumeOptions") or {}).get("Subpath")
-                           for m in configured_mounts))
-        services = (config or {}).get("services", {})
-        service = services.get("app", {})
-        values = service.get("environment") or {}
-        configured = values.get("MEDIA_STORAGE_ROOT", image_root)
-        cwd = service.get("working_dir") or working_dir
-        # Refuse unknown/default cwd or relative paths instead of guessing.
-        effective = str(configured or "").strip() or (cwd.rstrip("/") + "/storage" if cwd else "")
-        relevant = [m for m in service.get("volumes", []) if overlaps(m.get("target"))]
-        source = relevant[0].get("source") if len(relevant) == 1 else None
-        declared = (config or {}).get("volumes", {}).get(source, {})
-        next_ok = (not ("MEDIA_STORAGE_ROOT" in values and configured is None)
-                   and effective == root and len(relevant) == 1 and relevant[0].get("type") == "volume"
-                   and relevant[0].get("target") == root and declared.get("name") == volume
-                   and not relevant[0].get("read_only") and not (relevant[0].get("volume") or {}).get("subpath")
-                   and extra_mounts_safe(service, image_volumes))
-    except (ValueError, TypeError, AttributeError, KeyError):
-        live_ok = next_ok = False
-    report.check(live_ok and next_ok, "live and candidate media storage match approved PROD volume",
+    report.check(live_media_matches(sh, env.container("app")) and candidate_media_matches(config, image_values | {"MEDIA_STORAGE_ROOT": image_root}, working_dir, image_volumes),
+                 "live and candidate media storage match approved PROD volume",
                  "scheduled policy: live or candidate media storage differs from approved PROD volume")
-
 
 
 def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
@@ -747,7 +690,7 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
     check_no_leftovers(env, report)
     report.check(bool(app) and app == worker, "app and worker run the same image", "app and worker are missing or differ")
     report.check(app not in accepted_ids(target), "target differs from the running image", "this release is already running")
-    config = check_layout_and_compose(env, report, f"{env.repo}@{target['image_digest']}")
+    config = check_layout_and_compose(env, report, f"{env.repo}@{target['image_digest']}", target.get("backup_policy") == "scheduled")
     if target.get("backup_policy") != "scheduled":
         check_env_values(env, report, config, target)
     rollback = sh(["docker", "image", "inspect", "--format", "{{.Id}}", app], timeout=60)
@@ -831,14 +774,21 @@ def rollback_preflight(env: Environment) -> tuple[Report, dict, dict]:
     report.check(previous.get("rollback_compatible") is not False,
                  "release declares the schema compatible with the previous application",
                  "release is not rollback compatible; database recovery needs a separate decision")
-    rollback_config = check_layout_and_compose(env, report, previous["image_ref"])
+    rollback_config = check_layout_and_compose(env, report, previous["image_ref"], previous.get("backup_policy") == "scheduled")
     if previous.get("backup_policy") == "scheduled":
         try:
-            defaults = env_map(local_image_config(previous["image_id"]))
+            if rollback_config is None:
+                raise ValueError("rollback config unavailable")
+            previous["compose_snapshot"] = compose_snapshot(rollback_config)
+            old_config = local_image_config(previous["image_id"])
+            defaults = env_map(old_config)
             name, digest = source_identity(sh, env.cfg["db_container"], env.project, verify_live=False)
             safe = (seed_disabled(rollback_config, defaults.get("MAMAGO_RUN_SYSTEM_SEED_ON_START"))
                     and digest == previous.get("logical_db")
-                    and candidate_db_matches(rollback_config, defaults, name, env.project))
+                    and candidate_db_matches(rollback_config, defaults, name, env.project, old_config.get("Volumes") or {}))
+            report.check(candidate_media_matches(rollback_config, defaults, old_config.get("WorkingDir"), old_config.get("Volumes") or {}),
+                         "scheduled rollback media storage matches approved PROD volume",
+                         "scheduled rollback media storage differs from approved PROD volume")
         except (ValueError, TypeError, AttributeError, KeyError, OSError):
             safe = False
         report.check(safe, "scheduled rollback database identity and startup seed verified",
@@ -865,14 +815,14 @@ def verify_dump(path: Path) -> bool:
     return DUMP_MARKER in tail
 
 
-def local_dump(env: Environment, report: Report, opid: str) -> bool:
+def local_dump(env: Environment, report: Report, opid: str, scheduled: bool = False) -> bool:
     """One deadline for the whole stream. Only a verified dump gets a .sql.gz name."""
     target = env.state / "backups" / f"{now().replace(':', '')}-{opid[:8]}.sql.gz"
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_name(target.name + ".partial")
     limit = env.host.data.get("dump_timeout", DUMP_TIMEOUT)
     # `timeout` runs inside the container: killing the docker client would leave pg_dump there.
-    script = f'unset PGHOST PGHOSTADDR PGPORT PGSERVICE PGSERVICEFILE PGDATABASE; exec timeout {limit} pg_dump -h /var/run/postgresql -p 5432 --lock-wait-timeout=60000 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+    script = (DB_GUARD if scheduled else "") + f'exec timeout {limit} pg_dump {DB_SOCKET + " " if scheduled else ""}--lock-wait-timeout=60000 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
     ok, expired = False, threading.Event()
     process = timer = None
     try:
@@ -924,6 +874,16 @@ def set_app_version(env: Environment, tag: str) -> bool:
     return True
 
 
+def verify_scheduled_fleet(env: Environment, report: Report, expected_db: str):
+    try:
+        _, digest = source_identity(sh, env.cfg["db_container"], env.project)
+        safe = digest == expected_db and live_media_matches(sh, env.container("app"))
+    except (ValueError, TypeError, AttributeError, KeyError, OSError):
+        safe = False
+    report.check(safe, "running fleet database and media storage verified",
+                 "running fleet database or media storage verification failed")
+
+
 def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Report) -> None:
     checks, target, _ = preflight(env, ref)
     report.lines += checks.lines
@@ -958,7 +918,7 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
         ref_before = app_before
     recorded = env.state / "previous.json"
     earlier = recorded.read_bytes() if recorded.exists() else None
-    if env.cfg["local_dump"] and not local_dump(env, report, opid):
+    if env.cfg["local_dump"] and not local_dump(env, report, opid, target.get("backup_policy") == "scheduled"):
         return
     override = env.state / "override.yml"
     env.write_override(override, pinned)
@@ -1038,6 +998,8 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
             write_atomic(recorded, older.decode()) if older else recorded.unlink()
     else:
         env.verify_fleet(report, allowed, target["source_sha"], target["build_id"])
+        if target.get("backup_policy") == "scheduled" and not report.failures:
+            verify_scheduled_fleet(env, report, target["logical_db"])
     verify_neighbours(env, report, db_before, others_before)
     if not report.failures and target["mode"] == "standard":
         report.check(set_app_version(env, target["ref_tag"]), "APP_VERSION recorded", "could not record APP_VERSION")
@@ -1049,7 +1011,7 @@ def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "
     if checks.failures:
         report.fail("rollback preflight failed; nothing changed")
         return
-    if fingerprint(env, "rollback", None) != confirmed:
+    if fingerprint(env, "rollback", None, previous.get("compose_snapshot", "")) != confirmed:
         report.fail("state changed since confirmation; nothing changed")
         return
     db_before, others_before = env.db_identity(), env.neighbours()
@@ -1060,6 +1022,11 @@ def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "
         return
     override = env.state / "override.yml"
     env.write_override(override, previous["image_ref"])
+    if previous.get("backup_policy") == "scheduled":
+        actual = compose_config(env, override)
+        if actual is None or compose_snapshot(actual) != previous.get("compose_snapshot"):
+            report.fail("scheduled rollback configuration changed; nothing switched")
+            return
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("container switch failed")
         if steps:
@@ -1067,6 +1034,8 @@ def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "
     else:
         switched = Report()
         env.verify_fleet(switched, {previous["image_id"]}, previous["source_sha"], previous["build_id"])
+        if previous.get("backup_policy") == "scheduled" and not switched.failures:
+            verify_scheduled_fleet(env, switched, previous["logical_db"])
         report.lines += switched.lines
         report.failures += switched.failures
         if switched.failures and steps:
@@ -1431,7 +1400,8 @@ def dispatch(config_path: str, argv: list[str], detach: bool = True) -> dict:
                 action = "rollback"
             ready = not report.failures
             return {**base, "ok": ready, "report": report.lines, "facts": facts,
-                    "fingerprint": fingerprint(env, action, target if action == "deploy" else None) if ready else None}
+                    "fingerprint": fingerprint(env, action, target if action == "deploy" else None,
+                                               target.get("compose_snapshot", "") if action == "rollback" else "") if ready else None}
     action = "deploy" if verb == "submit-deploy" else "rollback"
     ref, confirmed, opid, actor = (args[1:] if action == "deploy" else ["previous", *args[1:]])
     if action == "deploy" and not (ref.startswith("rel:") and RELEASE_ID.fullmatch(ref[4:])

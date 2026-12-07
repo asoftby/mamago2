@@ -47,7 +47,9 @@ def switch(project, image_id, image_ref):
 
 
 if argv[:2] == ["volume", "inspect"]:
-    print("/var/lib/docker/volumes/prod_mamago2_storage/_data")
+    print({"{{.Mountpoint}}": "/var/lib/docker/volumes/prod_mamago2_storage/_data",
+           '{{index .Labels "com.docker.compose.project"}}': "prod",
+           '{{index .Labels "com.docker.compose.volume"}}': "mamago2_storage"}[option("--format")])
 elif argv[0] == "inspect":
     c = container(argv[-1])
     values = {
@@ -62,6 +64,8 @@ elif argv[0] == "inspect":
 
         "{{if .State.Health}}{{.State.Health.Status}}{{end}}": c.get("Health", ""),
         '{{index .Config.Labels "com.docker.compose.project"}}': c["Project"],
+        '{{index .Config.Labels "com.docker.compose.service"}}': "app" if c["Id"] == state["containers"]["prod-app-1"]["Id"] else "worker",
+        "{{.Config.WorkingDir}}": "/app",
         "{{.State.Status}}": c.get("Status", "running"),
         "{{.RestartCount}}": str(c.get("RestartCount", 0)),
         "{{.Config.Image}}": c.get("ImageRef", ""),

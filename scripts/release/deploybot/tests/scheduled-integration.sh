@@ -129,15 +129,18 @@ before="$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' prod-db-1 dev-d
 prod_ssh() {
   ssh -p 2222 -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$keys/known_hosts" -i "$keys/prod" "$USER@127.0.0.1" "$*"
 }
-for invalid in tmpfs wrong-db; do
+for invalid in tmpfs wrong-db resolver; do
   python3 - "$correct_compose" "$prod/docker-compose.yml" "$invalid" <<'PYBAD'
 from pathlib import Path
 import sys
 src, dst, kind = sys.argv[1:]
 s = Path(src).read_text()
-insertion = ("    tmpfs: [/app/storage/uploads]\n" if kind == "tmpfs" else
-             "    environment: {DATABASE_URL: 'postgresql://prod:synthetic_only@db:5432/other'}\n")
-s = s.replace("    volumes: [mamago2_storage:/app/storage]", insertion + "    volumes: [mamago2_storage:/app/storage]")
+if kind == "resolver":
+    s = s.replace("volumes: [mamago2_storage:/app/storage]", "volumes: [mamago2_storage:/app/storage, /etc/hosts:/etc/hosts:ro]")
+else:
+    insertion = ("    tmpfs: [/app/storage/uploads]\n" if kind == "tmpfs" else
+                 "    environment: {DATABASE_URL: 'postgresql://prod:synthetic_only@db:5432/other'}\n")
+    s = s.replace("    volumes: [mamago2_storage:/app/storage]", insertion + "    volumes: [mamago2_storage:/app/storage]")
 Path(dst).write_text(s)
 PYBAD
   if prod_ssh preflight rel:prod-7 > "$work/rejected-candidate-$invalid.json"; then
@@ -168,4 +171,38 @@ echo "$result" | python3 -c 'import json,sys; r=json.load(sys.stdin); print("\n"
 [[ "$(docker inspect --format '{{.Config.Image}}' prod-worker-1)" == "$repo@$digest" ]]
 [[ "$(docker exec prod-db-1 psql -X -At -U prod -d prod -c 'select value from recovery_canary')" == synthetic-prod-canary ]]
 [[ "$(docker exec prod-app-1 cat /app/storage/uploads/recovery.txt)" == synthetic-media-canary ]]
-echo "SCHEDULED INTEGRATION PASS: real source identity, PostgreSQL and media restore, signed proof, exact PROD-only deploy"
+# With the new image running, verify rollback refuses a changed storage layout.
+python3 - "$correct_compose" "$prod/docker-compose.yml" <<'PYROLL'
+from pathlib import Path
+import sys
+s = Path(sys.argv[1]).read_text().replace("    volumes: [mamago2_storage:/app/storage]",
+    "    tmpfs: [/app/storage/uploads]\n    volumes: [mamago2_storage:/app/storage]")
+Path(sys.argv[2]).write_text(s)
+PYROLL
+if prod_ssh rollback-preflight > "$work/rejected-rollback.json"; then
+  echo "unsafe scheduled rollback accepted" >&2; exit 1
+fi
+python3 - "$work/rejected-rollback.json" <<'PYROLL'
+import json, sys
+r = json.load(open(sys.argv[1]))
+assert not r["ok"] and not r.get("fingerprint"), r
+assert any("rollback media storage differs" in line for line in r["report"]), r
+PYROLL
+cp "$correct_compose" "$prod/docker-compose.yml"
+preflight="$(prod_ssh rollback-preflight)"
+fingerprint="$(echo "$preflight" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ok"],r; print(r["fingerprint"])')"
+opid="$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"
+prod_ssh submit-rollback "$fingerprint" "$opid" manual >/dev/null
+for _ in $(seq 1 120); do
+  result="$(prod_ssh result "$opid")"
+  state="$(echo "$result" | python3 -c 'import json,sys; print(json.load(sys.stdin)["state"])')"
+  [[ "$state" == running ]] || break
+  sleep 1
+done
+echo "$result" | python3 -c 'import json,sys; r=json.load(sys.stdin); print("\n".join(r["report"])); assert r["state"]=="succeeded",r; assert any("running fleet database and media storage verified" in line for line in r["report"]),r'
+[[ "$(docker inspect --format '{{.Id}} {{.State.StartedAt}}' prod-db-1 dev-db-1 dev-app-1 dev-worker-1)" == "$before" ]]
+[[ "$(docker inspect --format '{{.Image}}' prod-app-1)" == "$(docker image inspect --format '{{.Id}}' "$repo:dev-1")" ]]
+[[ "$(docker inspect --format '{{.Image}}' prod-worker-1)" == "$(docker image inspect --format '{{.Id}}' "$repo:dev-1")" ]]
+[[ "$(docker exec prod-db-1 psql -X -At -U prod -d prod -c 'select value from recovery_canary')" == synthetic-prod-canary ]]
+[[ "$(docker exec prod-app-1 cat /app/storage/uploads/recovery.txt)" == synthetic-media-canary ]]
+echo "SCHEDULED INTEGRATION PASS: real source identity, PostgreSQL and media restore, signed proof, exact PROD-only deploy and rollback"
