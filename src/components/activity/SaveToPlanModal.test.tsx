@@ -70,7 +70,7 @@ const articleScenario: SaveScenario = {
     scenario: { kind: "confirm", title: "Событие", dateISO: date, dateLabel: date, timeLabel: "12:00" },
   });
   assert.ok(!fixed.includes("Для кого сохраняем"));
-  assert.ok(fixed.includes("В план"));
+  assert.ok(fixed.includes("Добавить в план"));
 }
 
 // ── Article: unsaved state ──────────────────────────────────────────────────
