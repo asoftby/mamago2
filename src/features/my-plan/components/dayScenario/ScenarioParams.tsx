@@ -100,7 +100,6 @@ export function ScenarioParams({
         </div>
         {selectingEnd ? <button type="button" className="text-sm underline" onClick={() => setSelectingEnd(false)}>Изменить</button> : null}
         <p role="status" className="m-0 text-sm text-[var(--mp-tx2)]">{selectedDates.length ? periodLabel(selectedDates[0], selectedDates[selectedDates.length - 1]) : "Выберите корректный период до 7 дней"}</p>
-        <p className="m-0 text-sm text-[var(--mp-tx2)]">До 7 дней подряд, в ближайшие 30 дней.</p>
       </div>
 
       {showAges ? <>
