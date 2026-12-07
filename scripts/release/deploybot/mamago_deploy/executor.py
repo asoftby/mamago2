@@ -510,7 +510,7 @@ def check_migrations(env: Environment, report: Report, target: dict, complete: b
                          f"unexpected pending migrations: {', '.join(pending)}")
 
 
-def check_attestation(env: Environment, report: Report, target: dict):
+def check_attestation(env: Environment, report: Report, target: dict) -> str | None:
     if not (env.cfg["require_attestation"] or target.get("require_attestation")):
         return
     directory, signers = Path(env.cfg.get("attestation_dir", "/nonexistent")), env.cfg.get("allowed_signers", "/nonexistent")
@@ -551,6 +551,11 @@ def check_attestation(env: Environment, report: Report, target: dict):
     for line in problems:
         report.note("  " + line)
     report.check(not problems, "off-host backups attested by signature", "backup attestation rejected")
+    if problems:
+        return None
+    expires = created + dt.timedelta(hours=env.cfg["backup_max_age_hours"])
+    return expires.strftime("%Y-%m-%d %H:%M:%S UTC")
+
 
 
 def fingerprint(env: Environment, action: str, target: dict | None) -> str:
@@ -598,7 +603,14 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
                      "PROD blocked: rollback compatibility is unknown or incompatible")
     elif target.get("migration_stats", {}).get("pending") and target["rollback_compatible"] is not True:
         report.note("RISK pending migrations: rollback compatibility is unverified; database recovery may be required")
-    check_attestation(env, report, target)
+    expires = check_attestation(env, report, target)
+    # This is presentation only: the existing attestation checks still decide
+    # readiness. Never describe a planned dump as a completed backup.
+    backup = []
+    if env.cfg["require_attestation"] or target.get("require_attestation"):
+        backup.append(f"аттестация проверена; до {expires}" if expires else "аттестация НЕ ПРОВЕРЕНА (деплой заблокирован)")
+    if env.cfg["local_dump"]:
+        backup.append("локальный дамп перед миграциями (будет создан)")
     health = env.parse_health(env.internal_health())
     report.check(health.get("status") == "ok", f"current application healthy ({health.get('buildId')})", "current application is not healthy")
     step_facts: dict = {}
@@ -630,7 +642,7 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
              "rollback_compatible": {True: "yes", False: "NO", None: "unknown"}[target["rollback_compatible"]]
                                     + (" (с шагом данных при откате)" if target.get("rollback_data_steps") else ""),
              "rollback_data": step_facts.get("rollback_data", "нет"),
-             "backup": "local dump before migrations" if env.cfg["local_dump"] else "attestation only"}
+             "backup": "; ".join(backup) if backup else "бэкап не требуется конфигурацией"}
     return report, target, facts
 
 
