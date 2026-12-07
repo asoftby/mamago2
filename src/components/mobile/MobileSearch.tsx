@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { buildSearchQuickLinks, orderSearchResultsForDisplay } from "@/lib/search/groupSearchResults";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,7 @@ export type MobileSearchProps = {
   filtersSection: ReactNode;
   onResultNavigate: (item: SearchResultItemType) => void;
   onRecentNavigate: (url: string) => void;
+  onNavigateAway: () => void;
   /** Pending/active city slug for SearchQueryLog geo telemetry. */
   citySlug?: string | null;
 };
@@ -49,6 +51,7 @@ export function MobileSearch({
   filtersSection,
   onResultNavigate,
   onRecentNavigate,
+  onNavigateAway,
   citySlug,
 }: MobileSearchProps) {
   const lastSearch = useLastPublicSearchQuery();
@@ -133,7 +136,7 @@ export function MobileSearch({
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as { results?: SearchResultItemType[] };
         if (!cancelled) {
-          setResults(Array.isArray(data.results) ? data.results : []);
+          setResults(Array.isArray(data.results) ? orderSearchResultsForDisplay(data.results) : []);
         }
       } catch {
         if (!cancelled) setResults([]);
@@ -262,7 +265,7 @@ export function MobileSearch({
             <Link
               href={`/${citySlug}/search?${new URLSearchParams({ q: queryTrim })}`}
               className="mb-2 rounded-xl bg-white px-4 py-3 text-center text-sm font-medium text-primary"
-              onClick={handleDismissSearch}
+              onClick={onNavigateAway}
             >
               Показать все результаты
             </Link>
@@ -277,6 +280,8 @@ export function MobileSearch({
             onPopularPick={handlePopularPick}
             onSelectResult={handleSelectResult}
             onLastResultNavigate={onRecentNavigate}
+            quickLinks={buildSearchQuickLinks(citySlug)}
+            onQuickLinkNavigate={onNavigateAway}
           />
         </div>
       ) : (
