@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildSearchQuickLinks, groupSearchResults, orderSearchResultsForDisplay } from "./groupSearchResults";
 import type { SearchResultItem } from "./types";
 
@@ -18,5 +19,12 @@ const links = buildSearchQuickLinks("minsk");
 assert.equal(links[0].href, "/minsk/events?preset=today");
 assert.ok(links.some((l) => l.href === "/me/plan"));
 assert.deepEqual(buildSearchQuickLinks(null).map((l) => l.href), ["/me/plan"]);
+
+// Source contract: navigation closes the outer sheet, not merely its autocomplete.
+const mobileSearch = readFileSync(new URL("../../components/mobile/MobileSearch.tsx", import.meta.url), "utf8");
+const mobileSheet = readFileSync(new URL("../../components/mobile/MobileSearchSheet.tsx", import.meta.url), "utf8");
+assert.match(mobileSearch, /onQuickLinkNavigate=\{onNavigateAway\}/);
+assert.match(mobileSearch, /onClick=\{onNavigateAway\}[\s\S]*?Показать все результаты/);
+assert.match(mobileSheet, /onNavigateAway=\{handleSheetClose\}/);
 
 console.log("groupSearchResults test: OK");
