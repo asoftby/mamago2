@@ -126,22 +126,29 @@ const play = item("g", "Игровая комната", "2026-11-14T12:40:00Z", 
 {
   const base = { onWhen: () => {}, otherIso: null, onOtherIso: () => {}, endIso: null, onEndIso: () => {}, todayIso: "2026-11-08", onToggleAge: () => {}, ageStatus: "ready" as const, onRetryAges: () => {}, ageOptions: [{ value: "3-5", label: "3–5 лет", order: 3, active: true }, { value: "7-9", label: "7–9 лет", order: 5, active: true }, { value: "18+", label: "18+", order: 10, active: true }] };
   const html = renderToStaticMarkup(<ScenarioParams {...base} when="weekend" ageKeys={["3-5", "7-9"]} />);
-  for (const label of ["Когда?", "Сегодня", "Завтра", "Выходные", "Выбрать даты", "Для кого?", "3–5 лет", "7–9 лет", "#nokids 18+", "Можно выбрать несколько"]) assert.ok(html.includes(label), label);
-  assert.equal((html.match(/aria-pressed="true"/g) ?? []).length, 3);
-  assert.equal((html.match(/aria-pressed=/g) ?? []).length, 7);
+  for (const label of ["Когда?", "Сегодня", "Завтра", "На выходных", "Для кого?", "3–5 лет", "7–9 лет", "#nokids 18+", "Можно выбрать несколько"]) assert.ok(html.includes(label), label);
+  // 2026-11-08 is a Sunday: «На выходных» is the next Saturday and Sunday (14–15 Nov).
+  const pressed = (markup: string) => markup.match(/<button[^>]*aria-pressed="true"[^>]*>/g) ?? [];
+  const pressedIso = (markup: string) => pressed(markup).map((b) => b.match(/data-iso="([^"]+)"/)?.[1]).filter(Boolean);
+  assert.deepEqual(pressedIso(html), ["2026-11-14", "2026-11-15"], "the date strip highlights the weekend days");
+  assert.equal(pressed(html).length, 2 + 1 + 2, "two strip days, the «На выходных» chip and two ages");
+  assert.equal((html.match(/data-iso="/g) ?? []).length, 30, "the strip covers the 30-day horizon");
+  assert.ok(html.includes("14–15 ноября"));
+  assert.ok(!html.includes('aria-label="Следующий месяц"') && !html.includes("Выбрать даты"), "no month calendar and no «Выбрать даты» tile");
   const mixed = renderToStaticMarkup(<ScenarioParams {...base} when="weekend" ageKeys={["3-5", "18+"]} />);
-  assert.equal((mixed.match(/aria-pressed="true"/g) ?? []).length, 3);
+  assert.equal(pressed(mixed).length, 5);
   assert.ok(mixed.includes("только для взрослых не входят"));
   assert.ok(!html.includes('type="date"'));
   const other = renderToStaticMarkup(<ScenarioParams {...base} when="other" otherIso="2026-11-09" endIso="2026-11-15" ageKeys={[]} />);
   assert.ok(!other.includes('type="date"'), "no native date fields");
-  assert.ok(other.includes('aria-label="Предыдущий месяц"') && other.includes('aria-label="Следующий месяц"'), "uses the shared calendar");
-  assert.ok(other.includes("Ноябрь 2026"), "opens on the selected month");
-  assert.ok(other.includes("bg-primary/10"), "range interior is highlighted");
-  assert.ok(!html.includes('aria-label="Следующий месяц"'), "calendar is only rendered for custom dates");
+  assert.equal(pressedIso(other).length, 7, "a custom period is highlighted on the strip");
+  assert.equal(pressed(other).length, 7, "no quick chip matches a custom period");
+  const todayPick = renderToStaticMarkup(<ScenarioParams {...base} when="other" otherIso="2026-11-08" endIso="2026-11-08" ageKeys={[]} />);
+  assert.match(todayPick, /<button[^>]*aria-pressed="true"[^>]*>Сегодня<\/button>/, "a single day equal to today lights the «Сегодня» chip");
+  assert.doesNotMatch(html, /<button[^>]*aria-pressed="true"[^>]*>Сегодня<\/button>/);
   assert.ok(other.includes("9–15 ноября"), "shows the selected period instead of a day count");
   assert.ok(!other.includes("Выбрано дней"));
-  assert.ok(!other.includes("Выберите первый день периода") && !other.includes("Выберите последний день"), "no period hint under the calendar");
+  assert.ok(!other.includes("Выберите первый день периода") && !other.includes("Выберите последний день"), "no period hint under the strip");
   assert.equal(periodLabel("2026-12-18", "2026-12-18"), "18 декабря");
   assert.equal(periodLabel("2026-12-18", "2026-12-20"), "18–20 декабря");
   assert.equal(periodLabel("2026-11-30", "2026-12-02"), "30 ноября – 2 декабря");
