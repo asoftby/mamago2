@@ -1217,7 +1217,7 @@ export function PlanMainContent({
     />
   ) : null;
   // «День от mamaGo»: the day and its neighbours (a weekend's pair is the adjacent day), from the ribbon's cached chunks.
-  const savedDays = usePlanScenarioDays(dayScenarioEnabled ? { from: addDaysIso(selectedDate, -1), to: addDaysIso(selectedDate, 1) } : null, { enabled: dayScenarioEnabled });
+  const savedDays = usePlanScenarioDays(dayScenarioEnabled ? { from: addDaysIso(selectedDate, -6), to: addDaysIso(selectedDate, 6) } : null, { enabled: dayScenarioEnabled });
   const savedDay = dayScenarioEnabled ? savedDays[selectedDate] : undefined;
   const startEditDay = useCallback(async () => {
     try {

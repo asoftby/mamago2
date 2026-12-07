@@ -96,7 +96,7 @@ const ERROR_TEXT: Record<DraftErrorKind, string> = {
   failed: "Не получилось собрать день. Проверьте интернет и попробуйте ещё раз.",
 };
 
-export function DraftError({ kind, onRetry, authHref }: { kind: DraftErrorKind; onRetry: () => void; /** Where "Войти" leads (a guest over the allowance). */ authHref?: string }) {
+export function DraftError({ kind, onRetry, authHref, onAuth, busy = false }: { kind: DraftErrorKind; onRetry: () => void; onAuth?: () => void; busy?: boolean; /** Where "Войти" leads (a guest over the allowance). */ authHref?: string }) {
   return (
     <Panel
       icon={<AlertTriangle className="h-5 w-5" strokeWidth={1.8} aria-hidden />}
@@ -104,12 +104,12 @@ export function DraftError({ kind, onRetry, authHref }: { kind: DraftErrorKind; 
       actions={
         kind === "unavailable" ? null : kind === "requires_auth" ? (
           authHref ? (
-            <a href={authHref} className={PRIMARY}>
+            <a href={authHref} className={PRIMARY} onClick={onAuth ? event => { event.preventDefault(); onAuth(); } : undefined}>
               Войти или зарегистрироваться
             </a>
           ) : null
         ) : (
-          <button type="button" onClick={onRetry} className={PRIMARY}>
+          <button type="button" disabled={busy} onClick={onRetry} className={PRIMARY}>
             Повторить
           </button>
         )

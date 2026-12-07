@@ -34,14 +34,31 @@ async function main() {
 
   const marker = randomUUID().slice(0, 12);
   const userIds: string[] = [];
-  const phone = "+37529" + String(Math.floor(Math.random() * 9_000_000) + 1_000_000);
-
+  // Each independent scenario needs its own number: the mixed burst can
+  // legitimately verify its number, and the next user must not inherit it.
+  const phonesByUser = new Map<string, string>();
+  let nextPhoneSuffix = Math.floor(Math.random() * 9_000_000);
   async function freshUser(label: string) {
+    let phone: string;
+    do {
+      phone = "+37529" + String(1_000_000 + nextPhoneSuffix);
+      nextPhoneSuffix = (nextPhoneSuffix + 1) % 9_000_000;
+    } while ([...phonesByUser.values()].includes(phone) || await prisma.user.findFirst({
+      where: { OR: [{ phoneE164: phone }, { businessContactVerifiedPhoneE164: phone }] },
+      select: { id: true },
+    }));
     const user = await prisma.user.create({ data: { email: `verify-${label}-${marker}@example.test` } });
     userIds.push(user.id);
+    phonesByUser.set(user.id, phone);
     return user.id;
   }
+  function phoneFor(userId: string): string {
+    const phone = phonesByUser.get(userId);
+    assert.ok(phone, "scenario must have an allocated phone");
+    return phone;
+  }
   async function issueCode(userId: string, code: string) {
+    const phone = phoneFor(userId);
     const now = new Date();
     await prisma.phoneOtp.upsert({
       where: { userId_phoneE164_purpose: { userId, phoneE164: phone, purpose: BUSINESS_CONTACT_VERIFICATION_PURPOSE } },
@@ -51,7 +68,7 @@ async function main() {
     });
   }
   const verify = (userId: string, code: string) =>
-    verifyBusinessContactVerificationCode({ userId, phone, code, target: "business" });
+    verifyBusinessContactVerificationCode({ userId, phone: phoneFor(userId), code, target: "business" });
 
   try {
     // 1. A parallel burst of wrong codes compares at most N codes in total.
@@ -62,7 +79,7 @@ async function main() {
     );
     assert.ok(burst.every((r) => r.status === "rejected"), "no wrong code succeeds");
     const afterBurst = await prisma.phoneOtp.findUnique({
-      where: { userId_phoneE164_purpose: { userId: burstUser, phoneE164: phone, purpose: BUSINESS_CONTACT_VERIFICATION_PURPOSE } },
+      where: { userId_phoneE164_purpose: { userId: burstUser, phoneE164: phoneFor(burstUser), purpose: BUSINESS_CONTACT_VERIFICATION_PURPOSE } },
     });
     assert.ok(afterBurst, "code row is kept for a later decision");
     assert.ok(afterBurst.attempts <= BUSINESS_CONTACT_OTP_CHECKS_PER_CODE,
@@ -94,7 +111,7 @@ async function main() {
     await issueCode(happyUser, "2468");
     await assert.rejects(verify(happyUser, "1357"), /Неверный код/);
     const ok = await verify(happyUser, "2468");
-    assert.equal(ok.phoneE164, phone);
+    assert.equal(ok.phoneE164, phoneFor(happyUser));
     assert.equal(await prisma.phoneOtp.count({ where: { userId: happyUser } }), 0, "code is consumed");
     await assert.rejects(verify(happyUser, "2468"), /не найден/, "a consumed code cannot be replayed");
 

@@ -8,6 +8,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
+import prisma from "@/lib/prisma";
 import {
   getOrCreatePlaceRevision,
   savePlaceRevisionDraft,
@@ -80,6 +81,10 @@ export async function PATCH(
         { status: 400 }
       );
     }
+
+    const { id: placeId } = await params;
+    const target = await prisma.placeRevision.findUnique({ where: { id: revisionId }, select: { placeId: true } });
+    if (!target || target.placeId !== placeId) return NextResponse.json({ error: "Revision not found" }, { status: 404 });
 
     try {
       const updatedRevision = await savePlaceRevisionDraft(

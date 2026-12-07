@@ -12,6 +12,7 @@ import {
   touchTelegramConnectionByChatIdForCurrentEnvironment,
 } from "@/server/services/telegram/telegramConnection.service";
 import { TelegramChannel } from "./TelegramChannel";
+import { canCaptureUser, hasCaptureAccess } from "./capture/captureAllowlist";
 import { decodeCallback } from "./capture/callbackCodec";
 import { createDefaultCaptureRoutingDeps, type CaptureRoutingDeps } from "./capture/captureWiring";
 import { parseTelegramUpdate, type ParsedCapture, type RawTelegramUpdate } from "./capture/telegramUpdateParser";
@@ -76,9 +77,9 @@ export class TelegramWebhookService {
     this.welcomeStore = welcomeStore ?? createPrismaWelcomeStore();
   }
 
-  /** Full text for pilot (capture allowlist) users, short for everyone else. */
+  /** Full text for users with capture access, short for everyone else. */
   private welcomeText(userId: string): string {
-    return welcomeTextFor(this.capture.getAllowlist().has(userId));
+    return welcomeTextFor(canCaptureUser(this.capture.getCaptureAccess(), userId));
   }
 
   private async sendWelcome(chatId: string, userId: string): Promise<void> {
@@ -133,13 +134,13 @@ export class TelegramWebhookService {
         }
 
         const chatId = String(parsed.chatId);
-        const allowlist = this.capture.getAllowlist();
+        const access = this.capture.getCaptureAccess();
         const connection =
-          allowlist.size > 0
+          hasCaptureAccess(access)
             ? await this.capture.findActiveConnection(chatId)
             : null;
 
-        if (!connection || !allowlist.has(connection.userId)) {
+        if (!connection || !canCaptureUser(access, connection.userId)) {
           await this.capture.acknowledgeCallback(parsed.callbackQueryId);
           return {};
         }
@@ -172,18 +173,16 @@ export class TelegramWebhookService {
   }
 
   /**
-   * Gate: capture runs only for a private chat with an active connection whose
-   * userId is on TELEGRAM_CAPTURE_USER_IDS. Returns null when the gate is
-   * closed so the caller falls through to the legacy path. An empty allowlist
-   * returns before any database access.
+   * Gate: private chat, active connection and configured capture access.
+   * A closed gate falls through to the legacy path without capture DB access.
    */
   private async tryCapture(parsed: ParsedCapture): Promise<HandleUpdateResult | null> {
-    const allowlist = this.capture.getAllowlist();
-    if (allowlist.size === 0) return null;
+    const access = this.capture.getCaptureAccess();
+    if (!hasCaptureAccess(access)) return null;
 
     const chatId = String(parsed.chatId);
     const connection = await this.capture.findActiveConnection(chatId);
-    if (!connection || !allowlist.has(connection.userId)) return null;
+    if (!connection || !canCaptureUser(access, connection.userId)) return null;
 
     await this.capture.touchConnection(chatId);
     const owner = planOwnerWithoutFamily(connection.userId);

@@ -231,14 +231,13 @@ export function FamilyActivationAddChildOverlay({
     <Sheet open={open} onOpenChange={(v) => !v && handleClose()}>
       <SheetContent
         side="bottom"
-        showCloseButton={false}
         className="flex max-h-[100dvh] min-h-[100dvh] flex-col gap-0 overflow-hidden rounded-t-3xl border-t border-neutral-100 bg-white p-0 pb-safe"
       >
         <div className="flex shrink-0 justify-center pb-1 pt-3">
           <div className="h-1 w-10 rounded-full bg-neutral-200" />
         </div>
         <SheetTitle className="sr-only">Добавить ребёнка</SheetTitle>
-        <div className="flex shrink-0 flex-col border-b border-neutral-100 px-5 pb-4 pt-1">
+        <div className="flex shrink-0 flex-col border-b border-neutral-100 px-5 pb-4 pt-1 pr-14">
           <h2 className="text-lg font-semibold text-neutral-900">
             Добавить ребёнка
           </h2>
