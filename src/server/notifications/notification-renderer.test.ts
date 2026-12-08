@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { buildScenarioTemplatePayloadCore } from "./template-payload-core";
+import { buildDigestTelegramRows } from "./plan-digest-telegram-core";
+import type { PlanTomorrowDigestContext } from "@/lib/notifications/domainContracts";
 
-import { renderNotificationContentCore } from "./notification-renderer-core";
+import { formatDigestAddress, renderNotificationContentCore } from "./notification-renderer-core";
 
 {
   const rendered = renderNotificationContentCore("PLAN_EVENT_2H_BEFORE", {
@@ -43,7 +46,11 @@ import { renderNotificationContentCore } from "./notification-renderer-core";
         activityId: "activity_1",
         eventTitle: "Детский спектакль",
         startsAt: new Date("2026-05-15T08:00:00.000Z"),
+        endsAt: new Date("2026-05-15T09:30:00.000Z"),
+        participantName: "Миша",
         placeName: "Театр кукол",
+        address: "ул. Энгельса, 20",
+        eventPath: "/minsk/events/spektakl",
         cityName: "Минск",
       },
       {
@@ -57,13 +64,43 @@ import { renderNotificationContentCore } from "./notification-renderer-core";
     ],
   });
 
-  assert.equal(rendered.title, "Завтра в плане");
+  assert.equal(rendered.title, "Ваш план на завтра");
   assert.equal(
     rendered.body,
-    "11:00 — Детский спектакль\n📍 Театр кукол\n\nМастер-класс",
+    "Пятница, 15 мая\n\n11:00–12:30 · Детский спектакль\n👤 Миша\n📍 Театр кукол\nМинск, ул. Энгельса, 20\n\nВремя не указано · Мастер-класс\n📍 Минск",
   );
   assert.equal(rendered.ctaLabel, "Открыть мой план");
   assert.equal(rendered.ctaUrl, "/me/plan?date=2026-05-15");
+}
+
+{
+  const context: PlanTomorrowDigestContext = {
+    digestDate: "2026-12-09",
+    planItemIds: ["p"],
+    timeZone: "Europe/Berlin",
+    items: [{
+      planItemId: "p",
+      eventTitle: "Секретный сеанс",
+      startsAt: new Date("2026-12-09T17:00:00Z"),
+      endsAt: new Date("2026-12-09T18:30:00Z"),
+      cityName: "Минск",
+      address: "Минск, пр-т Независимости, 58",
+      eventPath: "/minsk/events/secret",
+    }],
+  };
+  const rendered = renderNotificationContentCore("PLAN_TOMORROW_DIGEST", context);
+  assert.equal(rendered.body, "Среда, 9 декабря\n\n18:00–19:30 · Секретный сеанс\n📍 Минск, пр-т Независимости, 58");
+  assert.equal(buildScenarioTemplatePayloadCore("PLAN_TOMORROW_DIGEST", context).itemsText, rendered.body);
+  const rows = buildDigestTelegramRows(context, "https://mamago.by");
+  assert.equal(rows.length, 2);
+  assert.equal(new URL(rows[0]![0]!.url!).pathname, "/minsk/events/secret");
+  const mapUrl = new URL(rows[1]![0]!.url!);
+  assert.equal(mapUrl.hostname, "www.google.com");
+  assert.equal(mapUrl.searchParams.get("query"), "Минск, пр-т Независимости, 58");
+  assert.equal(formatDigestAddress({ planItemId: "x", eventTitle: "x", cityName: "Минск", address: "г. МИНСК, улица" }), "г. МИНСК, улица");
+  assert.deepEqual(buildDigestTelegramRows({
+    ...context, items: [{ planItemId: "x", eventTitle: "x", cityName: "Минск" }],
+  }, "https://mamago.by"), []);
 }
 
 console.log("notification-renderer tests: OK");
