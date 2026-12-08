@@ -1646,21 +1646,50 @@ model EventSeoArchive {
   seoRobots     String?
   lastSessionAt DateTime?
   archivedAt    DateTime @default(now())
+  verifiedArchiveBy String?
+  verificationEvidence String?
   activity      Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
 
   @@index([citySlug, slug])
 }
 
-/// Reserved public address of a manually deleted event. Never redirects by itself.
+/// Reserved public address of a manually deleted or consolidated event.
 model DeletedEventUrl {
   path       String   @id
   activityId String
   cityId     String?
   slug       String
   deletedAt  DateTime @default(now())
+  replacementActivityId String?
 
   @@index([slug, cityId])
+  @@index([replacementActivityId])
   @@index([activityId])
+}
+
+/// Exact-URL Search Console evidence, collected by a credentialed operator before hard deletion.
+model EventSeoDeletionReview {
+  activityId String @id
+  property String
+  addressHash String
+  checkedAt DateTime @default(now())
+  startDate String
+  endDate String
+  clicks Float
+  impressions Float
+  trafficApprovedBy String?
+  trafficApprovalReason String?
+}
+
+/// Reviewed non-destructive consolidation. Original Activity and all its history are retained.
+model EventConsolidation {
+  sourceActivityId String @id
+  targetActivityId String
+  reviewedByUserId String
+  reason String
+  createdAt DateTime @default(now())
+
+  @@index([targetActivityId])
 }
 
 model ActivitySession {

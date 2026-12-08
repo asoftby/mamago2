@@ -85,9 +85,11 @@ export async function replaceActivitySessionsFromScheduleJson(
     prisma: EventActivitySessionsPrisma;
     activityId: string;
     scheduleJson: unknown;
+    now?: Date;
   },
 ): Promise<{ count: number; skipped: boolean }> {
   const { prisma, activityId, scheduleJson } = input;
+  const now = input.now ?? new Date();
   const started = isServerSavePerfEnabled() ? performance.now() : 0;
 
   const existingSessions = await prisma.activitySession.findMany({
@@ -125,6 +127,7 @@ export async function replaceActivitySessionsFromScheduleJson(
       continue;
     }
     desired.delete(instant);
+    if (session.startsAt <= now && !session.withdrawnAt) continue;
     if (session.title !== target.title || session.withdrawnAt) {
       const ids = updates.get(target.title) ?? [];
       ids.push(session.id);
@@ -135,11 +138,11 @@ export async function replaceActivitySessionsFromScheduleJson(
   if (removedIds.length) {
     const where = { activityId, source: null, id: { in: removedIds } };
     await prisma.activitySession.deleteMany({
-      where: { ...where, bookingRequests: { none: {} }, allocations: { none: {} } },
+      where: { ...where, startsAt: { gt: now }, bookingRequests: { none: {} }, allocations: { none: {} } },
     });
     await prisma.activitySession.updateMany({
       where,
-      data: { withdrawnAt: new Date() },
+      data: { withdrawnAt: now },
     });
   }
   for (const [title, ids] of updates) {

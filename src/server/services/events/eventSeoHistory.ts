@@ -25,7 +25,7 @@ async function canonicalLocation(tx: Prisma.TransactionClient, row: Prisma.Activ
   return { citySlug, cityId };
 }
 
-export async function capturePublishedEventSeoArchive(tx: Prisma.TransactionClient, activityId: string) {
+export async function capturePublishedEventSeoArchive(tx: Prisma.TransactionClient, activityId: string, options?: { verifiedArchiveBy: string; evidence: string }) {
   const row = await tx.activity.findUnique({
     where: { id: activityId }, select: {
       ...eventAddressSelect, type: true, status: true, title: true, shortDesc: true, description: true,
@@ -35,22 +35,29 @@ export async function capturePublishedEventSeoArchive(tx: Prisma.TransactionClie
     },
   });
   // Pending updates can contain unreviewed content; never turn that into a permanent public snapshot.
-  if (!row || row.type !== "EVENT" || row.status !== "PUBLISHED") return;
+  if (!row || row.type !== "EVENT") return;
+  if (row.status !== "PUBLISHED") {
+    if (row.status !== "ARCHIVED" || !options?.evidence.trim() ||
+        !(await tx.user.findFirst({ where: { id: options.verifiedArchiveBy, role: "ADMIN" }, select: { id: true } }))) {
+      return;
+    }
+  }
   const location = await canonicalLocation(tx,row);
   const data = {
     ...location, slug: row.slug ?? row.id, title: row.title, shortDesc: row.shortDesc, description: row.description,
     coverImageUrl: resolveActivityCoverUrl(row), seoTitle: row.seoTitle, seoDescription: row.seoDescription,
     seoRobots: row.seoRobots, lastSessionAt: row.sessions[0]?.startsAt ?? null, archivedAt: new Date(),
+    verifiedArchiveBy: options?.verifiedArchiveBy ?? null, verificationEvidence: options?.evidence ?? null,
   };
   await tx.eventSeoArchive.upsert({ where: { activityId }, create: { activityId, ...data }, update: data });
 }
 
-export async function reserveDeletedEventUrls(tx: Prisma.TransactionClient, activityId: string) {
+export async function listEventPublicAddresses(tx: Prisma.TransactionClient, activityId: string) {
   const row = await tx.activity.findUnique({ where: { id: activityId }, select: {
     ...eventAddressSelect, slugHistory: { select: { slug: true, cityId: true, city: { select: { slug: true } } } },
     seoArchive: { select: { citySlug: true, cityId: true, slug: true } },
   } });
-  if (!row) return;
+  if (!row) return [];
   const canonical = await canonicalLocation(tx,row);
   const entries = [
     { ...canonical, slug: row.slug ?? row.id },
@@ -58,9 +65,29 @@ export async function reserveDeletedEventUrls(tx: Prisma.TransactionClient, acti
     ...row.slugHistory.map(h => ({ citySlug: h.city?.slug ?? canonical.citySlug, cityId: h.cityId, slug: h.slug })),
     ...(row.seoArchive ? [row.seoArchive] : []),
   ];
+  return [...new Map(entries.map(entry => {
+    const path = publicActivityPath(row.id,entry.citySlug,entry.slug);
+    return [path, { path, activityId, cityId: entry.cityId, slug: entry.slug }] as const;
+  })).values()];
+}
+
+export async function reserveDeletedEventUrls(tx: Prisma.TransactionClient, activityId: string, replacementActivityId?: string) {
+  const entries = await listEventPublicAddresses(tx,activityId);
+  const conflicts = await tx.deletedEventUrl.findMany({ where: { path: { in: entries.map(entry=>entry.path) }, activityId: { not: activityId } }, select: { path:true } });
+  if (conflicts.length) throw new Error("Публичный адрес уже зарезервирован другим событием");
+  for (const entry of entries) {
+    const city = entry.cityId;
+    const overlap = await tx.activity.findFirst({
+      where: { id:{not:activityId}, type:"EVENT", OR:[
+        { id:entry.slug },
+        { slug:entry.slug, OR:[{cityId:city},{cityId:null},{place:{cityId:city}},{venue:{cityId:city}}] },
+        { slugHistory:{some:{slug:entry.slug,cityId:city}} },
+      ] }, select:{id:true},
+    });
+    if (overlap) throw new Error("Публичный адрес пересекается с другой карточкой");
+  }
   await tx.deletedEventUrl.createMany({ data: entries.map(entry => ({
-    path: publicActivityPath(row.id,entry.citySlug,entry.slug),
-    activityId, cityId: entry.cityId, slug: entry.slug,
+    ...entry, replacementActivityId: replacementActivityId ?? null,
   })), skipDuplicates: true });
 }
 

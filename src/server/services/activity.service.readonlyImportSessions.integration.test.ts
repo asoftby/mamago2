@@ -56,6 +56,7 @@ async function main() {
       data: [{ activityId: ordinaryActivityId, startsAt: new Date("2026-10-01T10:00:00Z") }],
     });
 
+    const priorOrdinarySession = await prisma.activitySession.findFirstOrThrow({where:{activityId:ordinaryActivityId}});
     const newOrdinaryDates = [new Date("2026-11-01T12:00:00Z"), new Date("2026-11-02T12:00:00Z")];
     const updatedOrdinary = await updateActivity(ordinaryActivityId, { sessions: newOrdinaryDates });
 
@@ -69,6 +70,10 @@ async function main() {
       newOrdinaryDates.map((d) => d.toISOString()).sort(),
       "the new session dates must be exactly what was sent — unchanged behavior for non-imported activities",
     );
+
+    const retained = await prisma.activitySession.findUniqueOrThrow({where:{id:priorOrdinarySession.id}});
+    assert.ok(retained.withdrawnAt,"past removed session must be retained as history");
+    assert.equal(retained.startsAt.toISOString(),priorOrdinarySession.startsAt.toISOString());
 
     // ── Activity with an imported session — updateActivity must leave
     // sessions untouched entirely: no deleteMany, no recreate. ──

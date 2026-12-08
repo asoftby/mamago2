@@ -697,6 +697,9 @@ jobs:
           pnpm exec tsx --test src/lib/events/eventDuplicatePolicy.test.ts
           pnpm exec tsx --test src/server/services/eventDeletionHistory.postgres.integration.test.ts
           pnpm exec tsx --test src/server/services/events/eventSeoAndDuplicates.postgres.integration.test.ts
+          pnpm exec tsx --test src/server/services/events/eventSeoDeletionReview.test.ts
+          pnpm exec tsx src/lib/business/syncEventActivitySessions.test.ts
+          pnpm exec tsx --test src/server/services/activity.service.readonlyImportSessions.integration.test.ts
           pnpm exec tsx --test src/server/services/business/businessEventsList.service.test.ts
 
       - name: Business support PostgreSQL isolation

@@ -2,6 +2,7 @@ import { prisma, prismaBase, searchIndexer } from "@/lib/prisma";
 import type { Activity, ActivitySession, ActivityType, ScheduleMode, User } from "@prisma/client";
 import { ContentStatus, Prisma } from "@prisma/client";
 import { canManageActivityById, resolveCanonicalActivityBusinessId } from "@/lib/auth/activityAccess";
+import { eventSeoDeletionBlockReason } from "@/server/services/events/eventSeoDeletionReview";
 import { reserveDeletedEventUrls } from "@/server/services/events/eventSeoHistory";
 import { detachImportedRecordsForCatalogEntity } from "@/server/modules/import/services/import-link-reconciliation.service";
 import { assertContentLifecycleOperationAllowed, ContentLifecycleOperationError } from "@/server/services/contentLifecycleOperation.service";
@@ -75,57 +76,44 @@ export async function updateActivity(
 ): Promise<ActivityWithSessions> {
   const { sessions, ...activityData } = input;
 
-  // Sessions with a non-null `source` come from an import pipeline (ABWS
-  // today), not from this route's own flat `sessions: Date[]` model — that
-  // model has no way to represent `source`/`externalId`/`buyUrl`/price, so
-  // replacing sessions here would silently discard them. Same fix as
-  // PR #298 (src/app/api/business/events/[id]/route.ts's
-  // hasImportedSessions), applied here because this older route was never
-  // covered by that fix (BACKLOG-153) — once any imported session exists,
-  // this route must not touch sessions at all.
-  //
-  // The read above and the delete below are not atomic — a concurrent ABWS
-  // upsert landing an imported session between them is possible (same race
-  // found by automated review on PR #303's shared-function equivalent of
-  // this guard). Rather than requiring a serializable transaction, the
-  // delete itself is scoped to source: null so it can never remove an
-  // imported row regardless of timing.
-  let applySessionsUpdate = sessions !== undefined;
-  if (applySessionsUpdate) {
-    const existingSessions = await prisma.activitySession.findMany({
-      where: { activityId },
-      select: { source: true },
-    });
+  const activity = await prismaBase.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${activityId} FOR UPDATE`;
+    const existingActivity = await tx.activity.findUnique({where:{id:activityId},select:{status:true}});
+    if (!existingActivity || existingActivity.status==="DELETED") throw new Error("Activity not found");
+    let applySessionsUpdate = sessions !== undefined;
+    const existingSessions = applySessionsUpdate ? await tx.activitySession.findMany({
+      where: { activityId }, select: { id:true, source:true, startsAt:true, withdrawnAt:true },
+    }) : [];
     const hasImportedSessions = existingSessions.some((s) => s.source != null);
     if (hasImportedSessions) {
       applySessionsUpdate = false;
     }
-  }
-
-  if (applySessionsUpdate) {
-    // Delete existing sessions — scoped to source: null, see comment above.
-    await prisma.activitySession.deleteMany({
-      where: { activityId, source: null },
+    if (applySessionsUpdate) {
+      const now = new Date();
+      const desired = new Map((sessions ?? []).map(date => [date.getTime(), date]));
+      const retired: string[] = [];
+      const reactivated: string[] = [];
+      for (const session of existingSessions) {
+        if (desired.delete(session.startsAt.getTime())) {
+          if (session.withdrawnAt) reactivated.push(session.id);
+        } else if (!session.withdrawnAt) retired.push(session.id);
+      }
+      if (retired.length) {
+        const where = { activityId, source: null, id:{in:retired} };
+        await tx.activitySession.deleteMany({where:{...where,startsAt:{gt:now},bookingRequests:{none:{}},allocations:{none:{}}}});
+        await tx.activitySession.updateMany({where,data:{withdrawnAt:now}});
+      }
+      if (reactivated.length) await tx.activitySession.updateMany({
+        where:{activityId,source:null,id:{in:reactivated}},data:{withdrawnAt:null},
+      });
+      if (desired.size) await tx.activitySession.createMany({data:[...desired.values()].map(startsAt=>({activityId,startsAt}))});
+    }
+    return tx.activity.update({
+      where:{id:activityId},data:activityData,
+      include:{sessions:{where:{withdrawnAt:null},orderBy:{startsAt:"asc"}}},
     });
-  }
-
-  const activity = await prisma.activity.update({
-    where: { id: activityId },
-    data: {
-      ...activityData,
-      sessions:
-        applySessionsUpdate
-          ? {
-              create: (sessions as Date[]).map((startsAt) => ({ startsAt })),
-            }
-          : undefined,
-    },
-    include: {
-      sessions: {
-        orderBy: { startsAt: "asc" },
-      },
-    },
   });
+  await searchIndexer.upsertActivity(activityId);
 
   return activity as ActivityWithSessions;
 }
@@ -225,6 +213,9 @@ export async function deleteActivity(
             where: { entityType: "EVENT", entityId: activityId }, select: { id: true },
           }));
         if (hasHistory) {
+          if (await tx.eventConsolidation.findFirst({where:{OR:[{sourceActivityId:activityId},{targetActivityId:activityId}]},select:{sourceActivityId:true}})) throw operationError("Событие связано с объединённой публикацией; требуется отдельное решение администратора", "EVENT_CONSOLIDATION_LINKED");
+          const seoBlock = await eventSeoDeletionBlockReason(tx,activityId);
+          if (seoBlock) throw operationError(seoBlock,"EVENT_SEO_REVIEW_REQUIRED");
           await reserveDeletedEventUrls(tx,activityId);
           await tx.deletedEventPublication.create({
             data: { id: activityId, businessId, title: activity.title, createdAt: activity.createdAt },

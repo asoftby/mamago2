@@ -8,6 +8,18 @@ import { getBusinessPublicationsPerformance } from "./business/businessWorkspace
 import { businessOwnsPublication } from "./business/businessAnalyticsAccess";
 import { getPublicationAnalyticsDetail } from "./analytics/analyticsContentPerformance.service";
 
+import { eventAddressHash } from "@/server/services/events/eventSeoDeletionReview";
+import { listEventPublicAddresses as reviewAddresses } from "@/server/services/events/eventSeoHistory";
+import { ptDateYmd, shiftYmd } from "@/server/ops/metrics/collectors/googleSearchConsole";
+
+const testProperty = "sc-domain:mamago.by";
+process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL = testProperty;
+async function mockVerifiedSeoReview(id: string) {
+  const paths = (await reviewAddresses(db,id)).map(a=>a.path);
+  const endDate = shiftYmd(ptDateYmd(new Date()),-3);
+  await db.eventSeoDeletionReview.create({data:{activityId:id,property:testProperty,addressHash:eventAddressHash(paths),startDate:shiftYmd(endDate,-364),endDate,clicks:0,impressions:0}});
+}
+
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || !["localhost", "127.0.0.1"].includes(new URL(databaseUrl).hostname)) {
   throw new Error("Event deletion history tests require a disposable localhost database");
@@ -57,6 +69,8 @@ test("hard-delete archived event without losing history or granting foreign acce
     assert.ok(before);
     await assert.rejects(deleteActivity(event.id, outsider), blockedWith("EVENT_NOT_FOUND"));
     await assert.rejects(deleteActivity(event.id, { id: owner.id, role: "MODERATOR" }), blockedWith("CONTENT_DELETE_ARCHIVED_ADMIN_ONLY"));
+    await assert.rejects(deleteActivity(event.id, owner), blockedWith("EVENT_SEO_REVIEW_REQUIRED"));
+    await mockVerifiedSeoReview(event.id);
     await deleteActivity(event.id, owner);
 
     assert.equal(await db.activity.findUnique({ where: { id: event.id } }), null);
@@ -111,6 +125,7 @@ test("hard-delete archived event without losing history or granting foreign acce
     await db.boost.deleteMany({ where: { activityId: { in: ids } } });
     await db.userEvent.deleteMany({ where: { entityType: "EVENT", entityId: { in: ids } } });
     await db.searchDocument.deleteMany({ where: { entityType: "activity", entityId: { in: ids } } });
+    await db.eventSeoDeletionReview.deleteMany({where:{activityId:{in:ids}}});
     await db.deletedEventUrl.deleteMany({ where: { activityId: { in: ids } } });
     await db.deletedEventPublication.deleteMany({ where: { id: { in: ids } } });
     await db.activity.deleteMany({ where: { id: { in: ids } } });

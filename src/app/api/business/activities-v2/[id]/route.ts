@@ -61,7 +61,7 @@ export async function PATCH(
       where: { id },
       select: { status: true, businessId: true },
     });
-    if (!existing) return NextResponse.json({ error: "Activity not found" }, { status: 404 });
+    if (!existing || existing.status === "DELETED") return NextResponse.json({ error: "Activity not found" }, { status: 404 });
     if (!(await canManageActivityById(user, id))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }

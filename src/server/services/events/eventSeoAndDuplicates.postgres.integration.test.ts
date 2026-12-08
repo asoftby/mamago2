@@ -5,10 +5,25 @@ import { prismaBase as db } from "@/lib/prisma";
 import { capturePublishedEventSeoArchive, loadArchivedEventSeoPage, archivedEventSeoWhere, isDeletedEventPublicPath } from "./eventSeoHistory";
 import { findBusinessEventSuggestions, assertNoDuplicateEventOccurrence, DuplicateEventOccurrenceError } from "../business/businessEventDuplicates";
 import { deleteActivity } from "../activity.service";
+import { resolveDeletedEventUrl } from "./eventDeletedUrlResolution";
+import { planEventConsolidation, consolidateVerifiedEvent } from "./eventConsolidation";
+import { prestreamEventGone, eventGoneHttpResponse } from "@/lib/routing/prestreamEventGone";
 import { approveActivity } from "../moderation.service";
 import { getPublicActivityDetailWhere, getPublicListingActivityWhere } from "@/server/public/publicContentVisibility";
 import sitemap from "@/app/sitemap";
 import { generateActivitySlugFromTitle, updateActivitySlug } from "@/lib/slug/activitySlugService";
+
+import { eventAddressHash } from "@/server/services/events/eventSeoDeletionReview";
+import { listEventPublicAddresses as reviewAddresses } from "@/server/services/events/eventSeoHistory";
+import { ptDateYmd, shiftYmd } from "@/server/ops/metrics/collectors/googleSearchConsole";
+
+const testProperty = "sc-domain:mamago.by";
+process.env.GOOGLE_SEARCH_CONSOLE_SITE_URL = testProperty;
+async function mockVerifiedSeoReview(id: string) {
+  const paths = (await reviewAddresses(db,id)).map(a=>a.path);
+  const endDate = shiftYmd(ptDateYmd(new Date()),-3);
+  await db.eventSeoDeletionReview.create({data:{activityId:id,property:testProperty,addressHash:eventAddressHash(paths),startDate:shiftYmd(endDate,-364),endDate,clicks:0,impressions:0}});
+}
 
 const url = process.env.DATABASE_URL;
 if (!url || !["localhost", "127.0.0.1"].includes(new URL(url).hostname)) throw new Error("Disposable localhost PostgreSQL required");
@@ -99,6 +114,10 @@ test("archive SEO, duplicate scopes and permanent URL reservation", async () => 
     const neverPublic = await create(`private-${marker}`,"DRAFT");
     await db.$transaction(tx=>capturePublishedEventSeoArchive(tx,neverPublic.id));
     assert.equal(await db.eventSeoArchive.count({where:{activityId:neverPublic.id}}),0);
+    await mockVerifiedSeoReview(original.id);
+    await db.eventSeoDeletionReview.update({where:{activityId:original.id},data:{impressions:100}});
+    await assert.rejects(deleteActivity(original.id,owner), /поисковые показы/);
+    await db.eventSeoDeletionReview.update({where:{activityId:original.id},data:{impressions:0}});
     await deleteActivity(original.id,owner);
     assert.equal(await db.eventSeoArchive.count({where:{activityId:original.id}}),0);
     assert.equal(await db.activity.count({where:{id:original.id}}),0);
@@ -106,9 +125,56 @@ test("archive SEO, duplicate scopes and permanent URL reservation", async () => 
     assert.equal(await isDeletedEventPublicPath(city.slug,oldSlug),true);
     assert.equal(await isDeletedEventPublicPath(city.slug,original.slug!),true);
     assert.equal(await sitemapHas(originalPath),false,"manual deletion removes URL from sitemap");
+    assert.deepEqual(await prestreamEventGone({pathname:originalPath,method:"GET"},resolveDeletedEventUrl),{kind:"gone"});
+    const gone=await prestreamEventGone({pathname:originalPath,method:"GET"},resolveDeletedEventUrl);
+    assert.ok(gone);
+    const goneResponse=eventGoneHttpResponse(gone,"https://mamago.by","GET");
+    assert.equal(goneResponse.status,410);
+    assert.equal(goneResponse.headers.get("location"),null);
+    assert.equal(goneResponse.headers.get("x-robots-tag"),"noindex");
+    const headResponse=eventGoneHttpResponse(gone,"https://mamago.by","HEAD");
+    assert.equal(headResponse.status,410);
+    assert.equal(await headResponse.text(),"");
+    assert.equal(await prestreamEventGone({pathname:originalPath,method:"POST"},resolveDeletedEventUrl),null);
     assert.notEqual(await updateActivitySlug(newDate.id,original.slug!),original.slug);
     assert.notEqual(await generateActivitySlugFromTitle(oldSlug,city.id),oldSlug);
+
+    const main = await create(`main-${marker}`,"PUBLISHED",new Date("2028-01-02T12:00:00Z"));
+    const copy = await create(`copy-${marker}`,"ARCHIVED",new Date("2028-01-02T12:00:00Z"));
+    const admin = await db.user.create({data:{email:`event-consolidation-admin-${marker}@example.invalid`,role:"ADMIN"}});
+    try {
+      await assert.rejects(planEventConsolidation(copy.id,main.id,owner.id),/администратор/);
+      const legacy = await create(`legacy-${marker}`,"ARCHIVED");
+      await db.$transaction(tx=>capturePublishedEventSeoArchive(tx,legacy.id,{verifiedArchiveBy:owner.id,evidence:"Not a valid review"}));
+      assert.equal(await db.eventSeoArchive.count({where:{activityId:legacy.id}}),0);
+      await db.$transaction(tx=>capturePublishedEventSeoArchive(tx,legacy.id,{verifiedArchiveBy:admin.id,evidence:"Verified public version from archival evidence"}));
+      const verified=await db.eventSeoArchive.findUniqueOrThrow({where:{activityId:legacy.id}});
+      assert.equal(verified.verifiedArchiveBy,admin.id);
+      assert.equal(verified.verificationEvidence,"Verified public version from archival evidence");
+      const before = await db.activitySession.findFirstOrThrow({where:{activityId:copy.id}});
+      await db.userEvent.create({data:{entityId:copy.id,entityType:"EVENT",eventType:"DETAIL_OPEN"}});
+      const plan = await planEventConsolidation(copy.id,main.id,admin.id);
+      assert.equal(plan.preservedSourceSessions,1);
+      assert.equal((await db.activity.findUniqueOrThrow({where:{id:copy.id}})).status,"ARCHIVED");
+      await consolidateVerifiedEvent({sourceId:copy.id,targetId:main.id,adminId:admin.id,reason:"Подтверждена полная идентичность публикаций и сеансов"});
+      assert.equal((await db.activity.findUniqueOrThrow({where:{id:copy.id}})).status,"DELETED");
+      assert.ok(await db.activitySession.findUnique({where:{id:before.id}}));
+      assert.equal(await db.userEvent.count({where:{entityType:"EVENT",entityId:copy.id}}),1);
+      assert.deepEqual(await resolveDeletedEventUrl(`/${city.slug}/events/${copy.slug}`),{kind:"redirect",path:`/${city.slug}/events/${main.slug}`});
+      const redirect=await resolveDeletedEventUrl(`/${city.slug}/events/${copy.slug}`);
+      assert.ok(redirect);
+      const redirectResponse=eventGoneHttpResponse(redirect,"https://mamago.by","GET");
+      assert.equal(redirectResponse.status,301);
+      assert.equal(redirectResponse.headers.get("location"),`https://mamago.by/${city.slug}/events/${main.slug}`);
+      await db.activity.update({where:{id:main.id},data:{status:"ARCHIVED"}});
+      assert.deepEqual(await resolveDeletedEventUrl(`/${city.slug}/events/${copy.slug}`),{kind:"gone"});
+    } finally {
+      await db.eventConsolidation.deleteMany({where:{sourceActivityId:copy.id}});
+      await db.userEvent.deleteMany({where:{entityType:"EVENT",entityId:copy.id}});
+      await db.user.delete({where:{id:admin.id}});
+    }
   } finally {
+    await db.eventSeoDeletionReview.deleteMany({where:{activityId:{in:ids}}});
     await db.deletedEventUrl.deleteMany({where:{activityId:{in:ids}}});
     await db.deletedEventPublication.deleteMany({where:{id:{in:ids}}});
     await db.searchDocument.deleteMany({where:{entityType:"activity",entityId:{in:ids}}});

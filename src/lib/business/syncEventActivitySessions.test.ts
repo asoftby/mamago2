@@ -36,6 +36,7 @@ function makeFakePrisma(existingSessions: FakeSession[]) {
   }));
 
   const calls = {
+    updates: [] as unknown[],
     deleteManyCalled: false,
     createManyCalled: false,
     deleteManyWhere: undefined as unknown,
@@ -44,7 +45,7 @@ function makeFakePrisma(existingSessions: FakeSession[]) {
   const prisma = {
     activitySession: {
       findMany: async () => normalizedSessions,
-      updateMany: async () => ({ count: 0 }),
+      updateMany: async (args: unknown) => { calls.updates.push(args); return { count: 0 }; },
       deleteMany: async (args: { where: unknown }) => {
         calls.deleteManyCalled = true;
         calls.deleteManyWhere = args.where;
@@ -112,12 +113,14 @@ async function testDeleteIsScopedToSourceNull() {
     prisma: prisma as never,
     activityId: "activity-race",
     scheduleJson: SIMPLE_SCHEDULE,
+    now: new Date("2026-09-01T00:00:00Z"),
   });
 
   assert.deepEqual(calls.deleteManyWhere, {
     activityId: "activity-race",
     source: null,
     id: { in: ["session-0"] },
+    startsAt: { gt: new Date("2026-09-01T00:00:00Z") },
     bookingRequests: { none: {} },
     allocations: { none: {} },
   });
@@ -171,7 +174,16 @@ async function testDoesNotMoveTicketMetadataToChangedInstant() {
   ]);
 }
 
+async function testPastSessionsAreRetiredNotDestroyed() {
+  const { prisma, calls } = makeFakePrisma([{source:null, startsAt:new Date("2026-09-01T10:00:00Z")}]);
+  const now = new Date("2026-10-01T00:00:00Z");
+  await replaceActivitySessionsFromScheduleJson({prisma:prisma as never,activityId:"historical",scheduleJson:SIMPLE_SCHEDULE,now});
+  assert.deepEqual((calls.deleteManyWhere as {startsAt:unknown}).startsAt,{gt:now});
+  assert.deepEqual(calls.updates,[{where:{activityId:"historical",source:null,id:{in:["session-0"]}},data:{withdrawnAt:now}}]);
+}
+
 async function main() {
+  await testPastSessionsAreRetiredNotDestroyed();
   await testSkipsEntirelyWhenAnyImportedSessionExists();
   await testProceedsNormallyWhenNoSessionHasSource();
   await testProceedsNormallyWhenNoSessionsExistYet();

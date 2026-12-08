@@ -33,18 +33,8 @@ assert.match(
   "must force applySessionsUpdate to false whenever any existing session has a non-null source",
 );
 
-assert.match(
-  source,
-  /if \(applySessionsUpdate\) \{\s*\n\s*\/\/ Delete existing sessions[^\n]*\n\s*await prisma\.activitySession\.deleteMany\(\{\s*\n\s*where: \{ activityId, source: null \},\s*\n\s*\}\);/,
-  "the deleteMany must be gated behind applySessionsUpdate AND scoped to source: null — a concurrent " +
-    "ABWS upsert landing between the read and this delete (found by automated review on PR #302/#303) " +
-    "must never be removed by it, regardless of timing",
-);
-
-assert.match(
-  source,
-  /sessions:\s*\n\s*applySessionsUpdate\s*\n\s*\?\s*\{\s*\n\s*create: \(sessions as Date\[\]\)\.map/,
-  "the relational recreate must also be gated behind the same applySessionsUpdate flag — both halves must move together",
-);
-
+assert.match(source, /if \(applySessionsUpdate\) \{[\s\S]*?const where = \{ activityId, source: null, id:\{in:retired\} \}/);
+assert.match(source, /tx\.activitySession\.deleteMany\(\{where:\{\.\.\.where,startsAt:\{gt:now\},bookingRequests:\{none:\{\}\},allocations:\{none:\{\}\}/);
+assert.match(source, /tx\.activitySession\.updateMany\(\{where,data:\{withdrawnAt:now\}\}/);
+assert.match(source, /if \(desired.size\) await tx\.activitySession\.createMany/);
 console.log("activity.service readonly-import-sessions wiring test: OK");
