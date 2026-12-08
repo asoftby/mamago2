@@ -25,8 +25,9 @@ import type { EventOrganizerInput } from "@/lib/business/eventOrganizer";
 import { DEFAULT_ACTIVITY_FORMAT, normalizeActivityFormat } from "@/domain/activities/activity-format";
 import { normalizeRichTextEditorValue } from "@/lib/richtext/utils";
 import { expandScheduleItemDates } from "@/lib/event/expandScheduleItemDates";
-import { normalizeRichTextCurrency, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
-import { parsePriceData } from "@/lib/priceItems";
+import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
+import { emptyPriceData } from "@/lib/priceItems";
+import { minLegacyPrice, priceNotesHtmlForEditor } from "@/lib/richtext/priceNotesHtml";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { resolveEventContacts } from "./contactsSource";
 
@@ -474,11 +475,23 @@ export function mapEventToFormData(event: ActivityWithRelations): EventFormData 
           ? priceTextRaw
           : "";
   }
-  formData.priceDetails =
-    typeof scheduleJson.priceDetails === "string"
-      ? normalizeRichTextEditorValue(normalizeRichTextCurrency(scheduleJson.priceDetails))
-      : "";
-  formData.priceItems = parsePriceData((event as { priceItems?: unknown }).priceItems);
+  // Одно поле «Подробнее о стоимости»: старые строки «Детализации цен» и
+  // заметка переносятся в HTML редактора (таблица + мелкий текст) и при
+  // сохранении уходят вместе с ним; priceItems очищается.
+  const rawPriceItems = (event as { priceItems?: unknown }).priceItems;
+  formData.priceDetails = priceNotesHtmlForEditor(
+    typeof scheduleJson.priceDetails === "string" ? scheduleJson.priceDetails : "",
+    rawPriceItems,
+  );
+  formData.priceItems = emptyPriceData();
+  if (
+    (formData.pricingMode === "fixed" || formData.pricingMode === "from") &&
+    !formData.price.trim()
+  ) {
+    // Раньше «Цена от» могла выводиться из строк priceItems; не теряем её.
+    const legacyMin = minLegacyPrice(rawPriceItems);
+    if (legacyMin != null) formData.price = String(legacyMin);
+  }
   formData.faqItems = normalizeFaqItems((event as { faqItems?: unknown }).faqItems);
   formData.ctaStepDraft =
     scheduleJson.ctaStepDraft &&

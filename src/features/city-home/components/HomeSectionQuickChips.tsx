@@ -13,8 +13,9 @@ export function HomeSectionQuickChips({ chips, label }: { chips: HomeQuickChip[]
   const { applied } = useDiscoveryFilters();
   if (chips.length === 0) return null;
   // Inner padding keeps the festive chip's shadow inside the scroll clip; negative/zero margins preserve the row's outer spacing.
+  // Mobile: 24px from the row header to the chips (18 header margin − 2 + 8 pt) and 24px from the chips to the cards (pb-6, no mb).
   return (
-    <nav aria-label={label} className="no-scrollbar -mx-4 -mt-1 mb-[3px] flex gap-2 overflow-x-auto overflow-y-hidden px-5 pb-6 pt-2 [scrollbar-width:none]">
+    <nav aria-label={label} className="no-scrollbar -mx-4 -mt-0.5 mb-0 flex gap-2 overflow-x-auto overflow-y-hidden px-5 pb-6 pt-2 sm:-mt-1 sm:mb-[3px] [scrollbar-width:none]">
       {chips.map(chip => {
         const [path, query] = chip.href.split("?");
         const params = new URLSearchParams(query ?? "");
