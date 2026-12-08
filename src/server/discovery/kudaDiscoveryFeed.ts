@@ -297,7 +297,7 @@ export async function getKudaDiscoveryFeed(
   if (!options?.rankOnly) {
     const visible = selected.flatMap(card => {
       const row = byId.get(card.id);
-      return row && !card.cta && row.bookingMode === "USE_PUBLICATION_SLOTS" ? [row] : [];
+      return row && !card.cta && (row.bookingMode === "USE_PUBLICATION_SLOTS" || row.bookingMode === "REQUEST_ONLY") ? [row] : [];
     });
     const bookable = await loadBookableEventCardIds(visible, now);
     selected = selected.map(card => {

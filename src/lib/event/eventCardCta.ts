@@ -36,6 +36,7 @@ export type EventCardCtaSource = {
   bookingMode?: string | null;
   businessId?: string | null;
   scheduleJson?: unknown;
+  /** Server-verified future session or eligible open-ended request date. */
   hasBookableSlot?: boolean;
 };
 
@@ -85,7 +86,7 @@ export function resolveEventCardCta(source: EventCardCtaSource, now: Date = new 
   if (!source.bookingEnabled || !source.businessId) return null;
   if (source.bookingMode === "REQUEST_ONLY" &&
     (mode === "request" || mode === "simple-booking" || mode == null || prebookMethod === "internal")) {
-    return BOOKING;
+    return source.hasBookableSlot ? BOOKING : null;
   }
   const configured = getEventBookingSchedule(source.scheduleJson, source.bookingMode);
   const legacyScheduled = (mode == null || mode === "walk-in") && configured.size > 0;

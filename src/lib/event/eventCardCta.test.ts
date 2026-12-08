@@ -6,7 +6,7 @@ const own = { bookingEnabled: true, businessId: "b1" };
 
 // Own booking form for request and simple booking.
 for (const participationMode of ["request", "simple-booking"] as const) {
-  assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", scheduleJson: { participationMode } }),
+  assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", hasBookableSlot: true, scheduleJson: { participationMode } }),
     { kind: "booking", label: "Записаться" }, participationMode);
 }
 // Time slots / dates: only while a configured slot is ahead (same rule as the event page form).
@@ -23,11 +23,16 @@ assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_DAT
 assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-01", "10:00") }, now), null, "only past slots");
 assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-19", "10:00", 0) }, now), null, "no seats");
 assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: { participationMode: "time-slots" } }, now), null, "nothing configured");
-assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", scheduleJson: { participationMode: "prebook", prebookMethod: "internal" } }),
+assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", hasBookableSlot: true, scheduleJson: { participationMode: "prebook", prebookMethod: "internal" } }),
   { kind: "booking", label: "Записаться" });
 // Legacy request without participationMode keeps its button.
-assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", scheduleJson: {} }),
+assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", hasBookableSlot: true, scheduleJson: {} }),
   { kind: "booking", label: "Записаться" });
+
+// An internal request without a server-verified date must not expose a dead CTA.
+for (const scheduleJson of [{ participationMode: "request" }, { participationMode: "prebook", prebookMethod: "internal" }, {}]) {
+  assert.equal(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", scheduleJson }, now), null);
+}
 
 // Tickets and outside registration open the outside page.
 assert.deepEqual(resolveEventCardCta({ scheduleJson: { participationMode: "external-link", ticketLink: "https://tickets.example/e/1" } }),

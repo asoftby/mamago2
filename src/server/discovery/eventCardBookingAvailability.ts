@@ -1,5 +1,8 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, ScheduleMode } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
+import { requestOnlyAllowsFreeDate } from "@/lib/event/requestOnlyBookingDates";
+import { getActivityNotExpiredForPublicWhere } from "@/server/public/publicContentVisibility";
 import { getConfiguredFutureSlotStarts, type EventCardCtaSource } from "@/lib/event/eventCardCta";
 
 type Source = EventCardCtaSource & { id: string };
@@ -20,13 +23,32 @@ function matchingMinutes(minutes: ReturnType<typeof configuredMinutes>, now: Dat
       AND s."withdrawnAt" IS NULL AND s."isSaleOpen" IS DISTINCT FROM false`;
 }
 
-/** One batched query for visible slot-booking cards, no history/session fan-out. */
+/** At most two batched queries, only for visible cards that need live
+ * availability. REQUEST_ONLY uses the same expiry and open-day rules as POST.
+ * No session history is returned to the application.
+ */
 export async function loadBookableEventCardIds(sources: Source[], now: Date): Promise<Set<string>> {
   const minutes = configuredMinutes(sources, now);
-  if (!minutes.length) return new Set();
-  const rows = await prisma.$queryRaw<{ activityId: string }[]>(Prisma.sql`
-    SELECT DISTINCT s."activityId" ${matchingMinutes(minutes, now)}`);
-  return new Set(rows.map(row => row.activityId));
+  const requestIds = [...new Set(sources.filter(source => source.bookingEnabled && source.businessId && source.bookingMode === "REQUEST_ONLY").map(source => source.id))];
+  const cutoff = localWallClockToUtc(getLocalDateKey(now), "00:00");
+  const [slots, requests] = await Promise.all([
+    minutes.length ? prisma.$queryRaw<{ activityId: string }[]>(Prisma.sql`
+      SELECT DISTINCT s."activityId" ${matchingMinutes(minutes, now)}`) : Promise.resolve([]),
+    requestIds.length ? prisma.activity.findMany({
+      where: {
+        id: { in: requestIds }, bookingEnabled: true, bookingMode: "REQUEST_ONLY", businessId: { not: null },
+        AND: [
+          { OR: [getActivityNotExpiredForPublicWhere(cutoff), { sessions: { none: {} } }] },
+          { OR: [
+            { sessions: { some: { startsAt: { gt: now }, withdrawnAt: null, OR: [{ isSaleOpen: true }, { isSaleOpen: null }] } } },
+            { scheduleMode: { in: Object.values(ScheduleMode).filter(mode => requestOnlyAllowsFreeDate(mode, 0)) } },
+          ] },
+        ],
+      },
+      select: { id: true },
+    }) : Promise.resolve([]),
+  ]);
+  return new Set([...slots.map(row => row.activityId), ...requests.map(row => row.id)]);
 }
 
 /** Match before the cap so unrelated or withdrawn sessions cannot hide a valid slot. */

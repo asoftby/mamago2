@@ -28,6 +28,19 @@ test("card availability matches persisted configured future open sessions before
     assert.deepEqual([...await loadBookableEventCardIds([source, source], now)], [source.id]);
     assert.deepEqual((await loadMatchingEventCardSessions(source, now)).map(s => s.id), [open.id]);
     assert.deepEqual([...await loadBookableEventCardIds([source], new Date(startsAt.getTime() + 30_000))], []);
+    const request = await prisma.activity.create({ data: { ownerUserId: owner.id, businessId: business.id, status: "DRAFT", title: "Request test", shortDesc: "Test", type: "EVENT", scheduleMode: "ONE_TIME", bookingEnabled: true, bookingMode: "REQUEST_ONLY", scheduleJson: { participationMode: "request" } } });
+    assert.equal((await loadBookableEventCardIds([request], now)).has(request.id), false);
+    await prisma.activitySession.create({ data: { activityId: request.id, startsAt, isSaleOpen: false } });
+    assert.equal((await loadBookableEventCardIds([request], now)).has(request.id), false);
+    await prisma.activitySession.create({ data: { activityId: request.id, startsAt: new Date(startsAt.getTime() + 60_000), withdrawnAt: now } });
+    assert.equal((await loadBookableEventCardIds([request], now)).has(request.id), false);
+    await prisma.activitySession.create({ data: { activityId: request.id, startsAt: new Date(startsAt.getTime() + 120_000) } });
+    assert.equal((await loadBookableEventCardIds([request], now)).has(request.id), true);
+    const after = new Date(startsAt.getTime() + 86_400_000);
+    assert.equal((await loadBookableEventCardIds([request], after)).has(request.id), false);
+    const openEnded = await prisma.activity.create({ data: { ownerUserId: owner.id, businessId: business.id, status: "DRAFT", title: "Open day test", shortDesc: "Test", type: "EVENT", scheduleMode: "ALWAYS", bookingEnabled: true, bookingMode: "REQUEST_ONLY", scheduleJson: { participationMode: "request" } } });
+    assert.equal((await loadBookableEventCardIds([openEnded], now)).has(openEnded.id), true);
+    assert.deepEqual(new Set(await loadBookableEventCardIds([source, request, openEnded], now)), new Set([source.id, request.id, openEnded.id]));
   } finally {
     await prisma.activity.deleteMany({ where: { businessId: business.id } });
     await prisma.business.delete({ where: { id: business.id } });
