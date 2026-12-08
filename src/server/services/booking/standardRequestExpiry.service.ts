@@ -4,7 +4,7 @@ import prisma from "@/lib/prisma";
 import { BookingStatus } from "@prisma/client";
 import { mapParentBookingRow, PARENT_BOOKING_SELECT } from "./parentBookings.service";
 import { notifyUserBookingExpired } from "@/server/services/notification.service";
-import { releaseDeclinedBookingPlanItem } from "@/server/family/planBooking.service";
+import { lockPlanItemForBooking, releaseDeclinedBookingPlanItem } from "@/server/family/planBooking.service";
 
 /**
  * Expire unanswered STANDARD requests by server time (cron, never a browser
@@ -30,11 +30,15 @@ export async function expireStandardRequests(
     },
     orderBy: { responseDueAt: "asc" },
     take: Math.min(100, Math.max(1, limit)),
-    select: { id: true },
+    select: { id: true, planItemId: true, publicationType: true, activityId: true },
   });
   let expired = 0;
   for (const request of due) {
     const didExpire = await prisma.$transaction(async (tx) => {
+      if (request.publicationType === "EVENT" && request.activityId) {
+        await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${request.activityId} FOR UPDATE`;
+      }
+      if (request.planItemId) await lockPlanItemForBooking(tx, request.planItemId);
       const changed = await tx.bookingRequest.updateMany({
         where: {
           id: request.id, kind: "STANDARD", status: BookingStatus.NEW,

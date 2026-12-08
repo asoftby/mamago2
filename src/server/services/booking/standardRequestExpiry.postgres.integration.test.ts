@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 import { BookingStatus, PublicationType } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { expireStandardRequests } from "./standardRequestExpiry.service";
+import { updateBookingStatus } from "./bookingQuery.service";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || !["localhost", "127.0.0.1"].includes(new URL(databaseUrl).hostname)) {
@@ -121,4 +122,17 @@ test("an expired request takes the plan item it created out of the plan", async 
   await expireStandardRequests(100);
   assert.equal(await statusOf(due.id), BookingStatus.EXPIRED);
   assert.equal(await prisma.planItem.findUnique({ where: { id: item.id } }), null);
+});
+
+
+test("expiry and decline of sibling requests remove the auto-created item once", async () => {
+  await fixture();
+  const item = await prisma.planItem.create({ data: { userId: clientId, date: "2026-12-05", title: "shared auto", addedByBooking: true } });
+  const [due, pending] = await Promise.all([create({ responseDueAt: past(), userId: clientId }), create({ responseDueAt: future(), userId: clientId })]);
+  await prisma.bookingRequest.updateMany({ where: { id: { in: [due.id, pending.id] } }, data: { planItemId: item.id } });
+  await Promise.all([expireStandardRequests(100), updateBookingStatus(pending.id, businessId, BookingStatus.REJECTED)]);
+  assert.equal(await statusOf(due.id), BookingStatus.EXPIRED);
+  assert.equal(await statusOf(pending.id), BookingStatus.REJECTED);
+  assert.equal(await prisma.planItem.findUnique({ where: { id: item.id } }), null);
+  assert.equal(await prisma.bookingRequest.count({ where: { id: { in: [due.id, pending.id] }, planItemId: null } }), 2);
 });

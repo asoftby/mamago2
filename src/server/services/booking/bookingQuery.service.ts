@@ -27,7 +27,7 @@ import {
   notifyUserBookingCompleted,
   notifyUserBookingFeedbackRequest,
 } from "@/server/services/notification.service";
-import { releaseDeclinedBookingPlanItem } from "@/server/family/planBooking.service";
+import { lockPlanItemForBooking, releaseDeclinedBookingPlanItem } from "@/server/family/planBooking.service";
 import {
   trackBookingConfirmed,
   trackBookingCompleted,
@@ -596,6 +596,7 @@ export async function updateBookingStatus(
       kind: true,
       publicationType: true,
       activityId: true,
+      planItemId: true,
       classGroupId: true, offerSessionId: true, startsAt: true,
       allocations: { select: { bookingUnitId: true } },
       status: true,
@@ -658,11 +659,10 @@ export async function updateBookingStatus(
   // Keep the request status and its resource allocation in one transaction.
   // A confirmed booking must never lose its resource when the original hold expires.
   const updated = await prisma.$transaction(async (tx) => {
-    // Lock Activity first, exactly like event booking creation, to prevent
-    // confirmations racing a new booking or event-capacity edits. Locking a
-    // request first and Activity second risks a deadlock with the create path.
-    if (newStatus === BookingStatus.CONFIRMED &&
-        existing.publicationType === PublicationType.EVENT && existing.activityId) {
+    // Use the same Activity -> PlanItem -> BookingRequest order as creation
+    // for every event transition. FK checks during plan cleanup can acquire
+    // an Activity lock even when the status change does not change capacity.
+    if (existing.publicationType === PublicationType.EVENT && existing.activityId) {
       await tx.$queryRaw`SELECT "id" FROM "Activity"
         WHERE "id" = ${existing.activityId} AND "businessId" = ${businessId} FOR UPDATE`;
     }
@@ -682,6 +682,9 @@ export async function updateBookingStatus(
             AND "startAt" = (${existing.startsAt}::timestamptz AT TIME ZONE 'UTC') FOR UPDATE`;
       }
     }
+    // Lock the shared plan item before any request row. Deletion sets the FK
+    // of sibling requests to null; taking request locks first can deadlock.
+    if (existing.planItemId) await lockPlanItemForBooking(tx, existing.planItemId);
     // Serialize concurrent status updates for the same request before reading state.
     await tx.$queryRaw`SELECT "id" FROM "BookingRequest" WHERE "id" = ${bookingId} FOR UPDATE`;
     const current = await tx.bookingRequest.findUnique({
