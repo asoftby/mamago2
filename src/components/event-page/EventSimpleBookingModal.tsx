@@ -96,7 +96,7 @@ export function EventSimpleBookingModal({
 
   const [phase, setPhase]       = useState<Phase>("form");
   const [apiError, setApiError] = useState<string | null>(null);
-  const [createdBookingId, setCreatedBookingId] = useState<string | null>(null);
+  const [createdRequestNumber, setCreatedRequestNumber] = useState<number | null>(null);
   const [dateId, setDateId] = useState("");
   const [timeId, setTimeId] = useState("");
   const [participantsDraft, setParticipants] = useState<ParticipantsDraft>(INITIAL_PARTICIPANTS_DRAFT);
@@ -191,9 +191,9 @@ export function EventSimpleBookingModal({
           ...participantsDraftToPayload(participants),
         }),
       });
-      const json = await res.json() as { error?: string; id?: string };
+      const json = await res.json() as { error?: string; id?: string; requestNumber?: number };
       if (!res.ok) { setApiError(json.error ?? "Не удалось отправить заявку."); setPhase("error"); return; }
-      setCreatedBookingId(json.id ?? null);
+      setCreatedRequestNumber(typeof json.requestNumber === "number" ? json.requestNumber : null);
       setPhase("success");
       if (json.id) onBooked?.(json.id);
     } catch {
@@ -207,7 +207,7 @@ export function EventSimpleBookingModal({
   function handleClose(val: boolean) {
     if (!val && inFlight.current) return;
     if (!val) {
-      reset(); setPhase("form"); setApiError(null); setCreatedBookingId(null);
+      reset(); setPhase("form"); setApiError(null); setCreatedRequestNumber(null);
       setDateId("");
       setTimeId("");
       setParticipants(INITIAL_PARTICIPANTS_DRAFT);
@@ -235,9 +235,9 @@ export function EventSimpleBookingModal({
           title="Заявка принята"
           text="Она ожидает подтверждения организатора. Это ещё не подтверждённая бронь."
         >
-          {createdBookingId && (
+          {createdRequestNumber !== null && (
             <p className="my-3 text-center text-sm text-stone-600">
-              Номер заявки: <span className="font-semibold">{createdBookingId}</span>
+              <span className="font-semibold">Заявка № {createdRequestNumber}</span>
             </p>
           )}
           {isAuthenticated ? (
