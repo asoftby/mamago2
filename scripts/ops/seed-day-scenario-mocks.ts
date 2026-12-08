@@ -13,8 +13,8 @@
  * the sessions relative to the apply date. It refuses to touch a database unless
  * APP_ENV is dev/local and --confirm-host equals the database host.
  *
- * Writes use the plain Prisma client (no search indexing): mocks are visible to the
- * public listing predicates and to the engine, not to the search index.
+ * Writes use the plain Prisma client (no search indexing). The day-builder pool and public
+ * search hide these rows unless DAY_SCENARIO_INCLUDE_MOCKS=1 (src/lib/devMock/devMockContent.ts).
  */
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { fromZonedTime } from "date-fns-tz";
@@ -22,9 +22,9 @@ import { geoCellsFor } from "../../src/lib/geo/geoCell";
 import { CLUSTER_LABEL, MOCK_PLACES, type ClusterKey, type MockPlaceSpec } from "./day-scenario-mocks/places.data";
 import { DAY_SLOTS, MOCK_EVENTS, type DaySlot, type MockEventSpec } from "./day-scenario-mocks/events.data";
 
-export const MOCK_SOURCE = "day-scenario-mock";
-export const MOCK_SLUG_PREFIX = "mock-dsm-";
-export const MOCK_TITLE_PREFIX = "[MOCK]";
+import { MOCK_SLUG_PREFIX, MOCK_SOURCE, MOCK_TITLE_PREFIX } from "../../src/lib/devMock/devMockContent";
+
+export { MOCK_SLUG_PREFIX, MOCK_SOURCE, MOCK_TITLE_PREFIX };
 const TZ = "Europe/Minsk";
 const DEFAULT_OWNER_EMAIL = "baseline-test+20261107@mamago.by";
 const HOURS_NOTE = "day-scenario-mock";
