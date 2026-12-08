@@ -14,6 +14,7 @@ import { MOCK_SLUG_PREFIX, MOCK_TITLE_PREFIX } from "../../../scripts/ops/seed-d
 import { loadDayScenarioPool } from "@/server/services/dayScenarioEngine/pool";
 import { GET as searchGET } from "@/app/api/search/route";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
+import { resolveTerritoryScope } from "@/server/territory/territoryScope";
 
 function pure() {
   assert.equal(MOCK_SLUG_PREFIX, "mock-dsm-", "seed script re-exports the shared marker");
@@ -45,7 +46,12 @@ async function withDb() {
   const city = { id: existing?.id ?? createdCityId! };
   const marker = `nomock${Date.now()}`;
   const user = await prisma.user.create({ data: { email: `${marker}@example.invalid` } });
-  const base = { shortDesc: "test", status: "PUBLISHED" as const, createdByUserId: user.id, cityId: city.id, lat: 53.9006, lng: 27.559 };
+  // The pool scopes places by territory when the city has one (CI seeds territories via migrations).
+  const scope = await resolveTerritoryScope("minsk");
+  const territoryId = scope
+    ? ((await prisma.territory.findFirst({ where: { slug: "minsk", id: { in: [...scope.territoryIds] } }, select: { id: true } }))?.id ?? scope.territoryIds[0])
+    : undefined;
+  const base = { shortDesc: "test", status: "PUBLISHED" as const, createdByUserId: user.id, cityId: city.id, lat: 53.9006, lng: 27.559, ...(territoryId ? { territoryId } : {}) };
   const real = await prisma.place.create({ data: { ...base, title: `Реальный парк ${marker}`, slug: null } });
   const mockBySlug = await prisma.place.create({ data: { ...base, title: `Парк ${marker}`, slug: `${MOCK_SLUG_PREFIX}${marker}` } });
   const mockByTitle = await prisma.place.create({ data: { ...base, title: `${MOCK_TITLE_PREFIX} Кафе ${marker}`, slug: `cafe-${marker}` } });
