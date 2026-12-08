@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, RefreshCw, Undo2 } from "lucide-react";
+import { Car, Footprints, Plus, RefreshCw, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PlanScreenHeader } from "../v3/PlanScreenHeader";
 import {
@@ -59,7 +59,7 @@ type StackView =
   | { kind: "replace" }
   | { kind: "pick"; option: ReplaceOption };
 
-const PRIMARY_BTN = `mp-font-ui flex min-h-[62px] w-full items-center justify-center gap-2 rounded-full bg-[var(--mp-tx)] px-6 text-[18px] font-semibold text-[var(--surface)] transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 ${PLAN_FOCUS}`;
+const PRIMARY_BTN = `mp-font-ui flex min-h-[62px] w-full items-center justify-center gap-2 rounded-full bg-primary px-6 text-[18px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40 ${PLAN_FOCUS}`;
 const QUIET_BTN = `mp-font-ui flex min-h-[52px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--mp-line-strong)] bg-[var(--surface)] px-2.5 text-[14px] font-semibold text-[var(--mp-tx)] transition-colors hover:border-[var(--mp-tx)] disabled:cursor-not-allowed disabled:opacity-40 ${PLAN_FOCUS}`;
 
 /**
@@ -287,7 +287,7 @@ export function DayScenarioScreen({
     <div className="relative h-full min-h-0 bg-[var(--mp-bg)]">
       {/* The draft stays mounted under the stack (scroll, filters, history survive) but is inert while a screen is over it. */}
       <div className="flex h-full min-h-0 flex-col" inert={views.length > 0} aria-hidden={views.length > 0 ? true : undefined}>
-      <PlanScreenHeader kicker={kicker} title={title} onBack={handleBack} onClose={onClose} backLabel={isGuest && phase === "draft" ? "Назад к вопросам" : "Назад в план"} />
+      <PlanScreenHeader kicker={kicker} kickerTone="primary" title={title} onBack={handleBack} onClose={onClose} backLabel={isGuest && phase === "draft" ? "Назад к вопросам" : "Назад в план"} />
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-40 pt-0 md:px-8">
         {phase === "params" ? (
@@ -312,7 +312,6 @@ export function DayScenarioScreen({
               </div>
             ) : null}
 
-            {dates.length > 1 && <p role="status" className="mb-3 text-sm text-[var(--mp-tx2)]">Готово дней: {dates.filter(date => api.byDate[date]?.history.current).length} из {dates.length}{api.pending ? " · собираем остальные…" : ""}</p>}
             {!isGuest && people.length > 1 ? (
               <div>
                 <p id="scenario-who" className="mp-font-ui m-0 mb-2 text-[15px] font-semibold text-[var(--mp-tx)]">С кем идём?</p>
@@ -329,9 +328,11 @@ export function DayScenarioScreen({
               </div>
             ) : null}
 
-            <div role="group" aria-label="Как добираемся" className={cn(PLAN_SEG, "mt-3")}>
-              {([["car", "На машине"], ["walk", "Пешком"]] as const).map(([value, label]) => (
-                <button key={value} type="button" disabled={saving} aria-pressed={mode === value} onClick={() => setMode(value)} className={cn(PLAN_SEG_BTN, mode === value ? PLAN_SEG_ON : PLAN_SEG_OFF)}>
+            {/* Chips, not a segmented control: the day tabs above already use the segment look. */}
+            <div role="group" aria-label="Как добираемся" className="mt-3 flex flex-wrap gap-2">
+              {([["car", "На машине", Car], ["walk", "Пешком", Footprints]] as const).map(([value, label, Icon]) => (
+                <button key={value} type="button" disabled={saving} aria-pressed={mode === value} onClick={() => setMode(value)} className={cn(PLAN_CHIP, mode === value ? PLAN_CHIP_ON : PLAN_CHIP_OFF)}>
+                  <Icon className="h-4 w-4" aria-hidden />
                   {label}
                 </button>
               ))}
