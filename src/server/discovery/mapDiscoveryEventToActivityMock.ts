@@ -1,4 +1,4 @@
-import { resolveEventCardCta } from "@/lib/event/eventCardCta";
+import { resolveEventCardCta, withEventCardPlanDate } from "@/lib/event/eventCardCta";
 import type { ActivityFormat, PublicationPriceMode } from "@prisma/client";
 import { resolveActivityCoverUrl } from "@/lib/event/resolveActivityCoverUrl";
 import { ageBoundsFromActivityFields } from "@/lib/event/activityAgeBounds";
@@ -143,6 +143,6 @@ export function mapDiscoveryEventToActivityMock(
     geoBadge,
     engagementScore,
     reviewsCount: 0,
-    cta: resolveEventCardCta(a),
+    cta: withEventCardPlanDate(resolveEventCardCta(a), a.nextOccurrenceAt ?? a.sessions[0]?.startsAt ?? null),
   };
 }

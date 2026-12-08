@@ -681,7 +681,10 @@ export function buildEventPageDataFromPrismaActivity(
     faqItems: normalizeFaqItems(activity.faqItems),
     cta: {
       planLabel: "В план",
-      buyLabel: activity.format === "ONLINE" ? "Участвовать онлайн" : "Купить билет",
+      // Pre-registration on the organiser's site is «Записаться», like on the card.
+      buyLabel: getScheduleJsonString(activity, "participationMode") === "prebook"
+        ? "Записаться"
+        : activity.format === "ONLINE" ? "Участвовать онлайн" : "Купить билет",
       saveLabel: "В идеи",
       purchaseUrl: resolvePurchaseUrl(activity),
       simpleBooking,

@@ -1,4 +1,5 @@
 import { decorateStoredTicketLink } from "@/lib/abws/saleframeUrl";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
 
 /**
  * Action shown at the bottom of an event card in lists (decision 2026-12-08).
@@ -15,7 +16,17 @@ import { decorateStoredTicketLink } from "@/lib/abws/saleframeUrl";
  */
 export type EventCardCta =
   | { kind: "booking"; label: "Записаться" }
-  | { kind: "link"; label: "Купить билет" | "Записаться"; url: string };
+  | {
+      kind: "link";
+      label: "Купить билет" | "Записаться";
+      url: string;
+      /**
+       * Nearest upcoming day (YYYY-MM-DD, Minsk). When set, a tap on the link
+       * also puts the event in the parent's plan on that day — we cannot know
+       * whether they bought a ticket outside, but the plan keeps a reminder.
+       */
+      planDate?: string;
+    };
 
 export type EventCardCtaSource = {
   bookingEnabled?: boolean | null;
@@ -59,4 +70,21 @@ export function resolveEventCardCta(source: EventCardCtaSource): EventCardCta | 
   if (mode === "walk-in" || mode === "info-only") return null;
   if (!source.bookingEnabled || !source.businessId || !OWN_BOOKING_MODES.has(source.bookingMode ?? "")) return null;
   return { kind: "booking", label: "Записаться" };
+}
+
+/** Adds the plan day to an outside link, from the event's next occurrence (if it is still ahead). */
+export function withEventCardPlanDate(
+  cta: EventCardCta | null,
+  nextAt: Date | null | undefined,
+  now: Date = new Date(),
+): EventCardCta | null {
+  if (!cta || cta.kind !== "link" || !nextAt || nextAt.getTime() < now.getTime()) return cta;
+  return { ...cta, planDate: getLocalDateKey(nextAt) };
+}
+
+/** Caption after an outside link put the event in the plan (decision 2026-12-08). */
+export function linkedEventPlanCaption(label: string): string {
+  return label === "Записаться"
+    ? "Мы не знаем, записались ли вы, но добавили событие в План, чтобы не забыть"
+    : "Мы не знаем, купили ли вы билет, но добавили событие в План, чтобы не забыть";
 }

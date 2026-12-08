@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useState } from "react";
 import type { EventCardCta } from "@/lib/event/eventCardCta";
+import { addLinkedEventToPlan } from "@/lib/my-plan/addLinkedEventToPlan";
 
 // The booking form and its data load only after a tap, never with the list.
 const EventCardBookingLauncher = dynamic(
@@ -15,17 +16,22 @@ const BUTTON_CLASS =
   "text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none " +
   "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
 
-export function EventCardCtaButton({ eventId, eventTitle, cta }: {
+export function EventCardCtaButton({ eventId, eventTitle, cta, onBooked }: {
   eventId: string;
   eventTitle: string;
   cta: EventCardCta;
+  /** Called after our own booking form sent a request (e.g. to refresh «Мой план»). */
+  onBooked?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   if (cta.kind === "link") {
     return (
       <a href={cta.url} target="_blank" rel="noopener noreferrer" className={BUTTON_CLASS}
-        aria-label={`${cta.label}: ${eventTitle}`}>
+        aria-label={`${cta.label}: ${eventTitle}`}
+        onClick={() => {
+          if (cta.planDate) addLinkedEventToPlan({ activityId: eventId, dateISO: cta.planDate, label: cta.label, title: eventTitle });
+        }}>
         {cta.label}
       </a>
     );
@@ -36,7 +42,7 @@ export function EventCardCtaButton({ eventId, eventTitle, cta }: {
         aria-label={`${cta.label}: ${eventTitle}`}>
         {cta.label}
       </button>
-      {open ? <EventCardBookingLauncher eventId={eventId} onClose={close} /> : null}
+      {open ? <EventCardBookingLauncher eventId={eventId} onClose={close} onBooked={onBooked} /> : null}
     </>
   );
 }

@@ -56,6 +56,7 @@ import { PublicationSection } from "@/components/publication-page/PublicationSec
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { getEventSaveStatusLabel } from "@/lib/event/eventSaveStatusLabel";
 import { toastAddedToPlan } from "@/lib/my-plan/toastAddedToPlan";
+import { addLinkedEventToPlan } from "@/lib/my-plan/addLinkedEventToPlan";
 import { useUpcomingSessions } from "./useUpcomingSessions";
 import { formatVenueAddressForPublicDisplay } from "@/lib/event/formatVenueAddressForDisplay";
 
@@ -297,6 +298,7 @@ export function EventPageView({
     });
   }, [sessions]);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [bookingModalOpen, setBookingModalOpen] = useState(false);
   const [planDateChooserOpen, setPlanDateChooserOpen] = useState(false);
   const [isPrimaryLoading, setIsPrimaryLoading] = useState(false);
   const [isSecondaryLoading, setIsSecondaryLoading] = useState(false);
@@ -468,6 +470,17 @@ export function EventPageView({
 
   useRegisterHeaderSaveAction(saveStatus.inPlan || saveStatus.isIdea, handlePlan, data.title);
 
+  // «В план» on an event that needs pre-registration: the toast offers «Записаться» (decision 2026-12-08).
+  const purchaseUrl = data.cta.purchaseUrl;
+  const prebookAction = useMemo(() => {
+    if (displayedBooking) return undefined;
+    if (data.cta.simpleBooking) return { onBook: () => setBookingModalOpen(true) };
+    if (purchaseUrl && data.cta.buyLabel === "Записаться") {
+      return { onBook: () => { window.open(purchaseUrl, "_blank", "noopener,noreferrer"); } };
+    }
+    return undefined;
+  }, [data.cta.buyLabel, data.cta.simpleBooking, displayedBooking, purchaseUrl]);
+
   const handleSaveToPlanConfirm = useCallback(
     async (result: SaveToPlanResult) => {
       setIsPrimaryLoading(true);
@@ -487,7 +500,7 @@ export function EventPageView({
             }),
           });
           if (!res.ok) throw new Error("plan_save_failed");
-          toastAddedToPlan(result.dateISO);
+          toastAddedToPlan(result.dateISO, prebookAction);
           requestPlanRefetchForDate(result.dateISO);
         } else if (result.action === "ideas") {
           const res = await fetch("/api/save/idea", {
@@ -515,7 +528,7 @@ export function EventPageView({
         setIsPrimaryLoading(false);
       }
     },
-    [data.id, data.media.posterUrl, data.title, formatPlanDateRu, loadSaveStatus],
+    [data.id, data.media.posterUrl, data.title, formatPlanDateRu, loadSaveStatus, prebookAction],
   );
 
   const addToPlanByDate = useCallback(
@@ -534,15 +547,15 @@ export function EventPageView({
         if (!res.ok) throw new Error("plan_save_failed");
         await loadSaveStatus();
         requestPlanRefetchForDate(dateISO);
-        toastAddedToPlan(dateISO);
+        toastAddedToPlan(dateISO, prebookAction);
       } catch {
         toast.error("Не получилось выполнить действие", { description: "Попробуйте еще раз" });
       }
     },
-    [data.id, data.media.posterUrl, data.title, formatPlanDateRu, loadSaveStatus],
+    [data.id, data.media.posterUrl, data.title, formatPlanDateRu, loadSaveStatus, prebookAction],
   );
 
-  const handleBuy = useCallback(() => {
+  const handleBuy = useCallback((sessionId?: string) => {
     void postAnalyticsEvent({
       eventType: "CTA_CLICK",
       entityType: "EVENT",
@@ -551,7 +564,22 @@ export function EventPageView({
       citySlug: data.citySlug,
       meta: { source: "detail", section: "afisha", targetAction: "buy" },
     });
-  }, [data.citySlug, data.id]);
+    // An outside ticket / registration link also keeps the event in the plan (never moves an existing item).
+    if (!isAuthenticated || saveStatus.inPlan) return;
+    // Hero / sticky buttons pass their click event here, so only a string is a session id.
+    const session = (typeof sessionId === "string" ? sessions.find((s) => s.id === sessionId) : undefined) ?? selectedSession;
+    const dateISO = session?.startsAt ? getLocalDateKey(new Date(session.startsAt)) : availablePlanDates[0];
+    if (!dateISO) return;
+    addLinkedEventToPlan({
+      activityId: data.id,
+      dateISO,
+      label: data.cta.buyLabel,
+      title: data.title,
+      coverImageUrl: data.media.posterUrl,
+      onAdded: () => { void loadSaveStatus(); requestPlanRefetchForDate(dateISO); },
+    });
+  }, [availablePlanDates, data.citySlug, data.cta.buyLabel, data.id, data.media.posterUrl, data.title,
+    isAuthenticated, loadSaveStatus, saveStatus.inPlan, selectedSession, sessions]);
 
   const handleSave = useCallback(() => {
     const was = isFavorite(data.id);
@@ -575,7 +603,6 @@ export function EventPageView({
   const hasPurchaseUrl = Boolean(data.cta.purchaseUrl);
   const hasSimpleBooking = Boolean(data.cta.simpleBooking);
   const saveStatusLabel = getEventSaveStatusLabel(saveStatus);
-  const [bookingModalOpen, setBookingModalOpen] = useState(false);
   const handleBook = useCallback(() => setBookingModalOpen(true), []);
   // Сервер ранжирует по всей семье и не знает, кого пользователь выбрал в шапке («Я» / ребёнок / свободный
   // поиск), поэтому подходящих по аудитории оставляем на клиенте. Пока персоны грузятся — показываем всех.
@@ -732,6 +759,7 @@ export function EventPageView({
             priceLabel={data.priceLabel}
             purchaseUrl={data.cta.purchaseUrl}
             buyLabel={data.cta.buyLabel}
+            onBuy={hasPurchaseUrl ? handleBuy : undefined}
           />
         </PublicationSection>
       )}

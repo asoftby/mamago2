@@ -20,6 +20,9 @@ import {
   type FamilyView,
 } from "@/features/my-plan/lib/planVisibilityView";
 import { bookingCaption } from "@/server/family/planBookingPure";
+import { EventCardCtaButton } from "@/components/events/EventCardCtaButton";
+import { planCardCta } from "@/features/my-plan/lib/planCardCta";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
 import type { SerializedPlanItem } from "./PlanPageClient";
 import { buildFamilyCalendarItemPresentation } from "@/features/my-plan/lib/familyCalendar";
 
@@ -88,6 +91,14 @@ export function PlanItemCard({
   const metaParts = [timeLabel, placeLabel].filter(Boolean) as string[];
   const hasMeta = metaParts.length > 0 || Boolean(price);
   const bookingConfirmed = item.booking?.status === "CONFIRMED";
+  const cardCta = planCardCta({
+    cta: item.activity?.cta,
+    bookingStatus: item.booking?.status ?? null,
+    unavailable,
+    itemStatus: item.status ?? null,
+    date: item.date,
+    todayKey: getLocalDateKey(),
+  });
 
   const handleRemove = async () => {
     if (removing) return;
@@ -354,6 +365,16 @@ export function PlanItemCard({
         <span className="mt-0.5 text-[12px] font-medium text-[#6B6258]">{participantName || "Вся семья"}</span>
         {hasConflict ? (
           <span className="text-xs font-medium text-amber-700">Пересекается по времени</span>
+        ) : null}
+        {cardCta && item.activityId ? (
+          <div>
+            <EventCardCtaButton
+              eventId={item.activityId}
+              eventTitle={title}
+              cta={cardCta}
+              onBooked={() => router.refresh()}
+            />
+          </div>
         ) : null}
       </div>
 

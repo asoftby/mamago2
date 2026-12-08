@@ -1,4 +1,5 @@
 import { PlanEntryType, PlanItemSource, Prisma } from "@prisma/client";
+import { resolveEventCardCta, type EventCardCta } from "@/lib/event/eventCardCta";
 import { prisma } from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import type { PlanOwner } from "@/server/services/planOwner";
@@ -82,6 +83,11 @@ const calendarActivitySelect = {
   priceText: true,
   currency: true,
   status: true,
+  // Card action («Записаться» / «Купить билет»); scheduleJson is read on the server only.
+  bookingEnabled: true,
+  bookingMode: true,
+  businessId: true,
+  scheduleJson: true,
   owner: { select: { business: { select: { operationalStatus: true } } } },
   place: {
     select: {
@@ -190,6 +196,8 @@ export type FamilyCalendarItemDto = {
     priceLabel: string | null;
     venueName: string | null;
     venueAddress: string | null;
+    /** Events only: registration / ticket action shown on the plan card. */
+    cta: EventCardCta | null;
   };
 };
 
@@ -588,6 +596,7 @@ export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | n
       priceLabel: presentation?.priceLabel ?? null,
       venueName: presentation?.venueName ?? null,
       venueAddress: presentation?.venueAddress ?? null,
+      cta: row.activity.type === "EVENT" ? resolveEventCardCta(row.activity) : null,
     } : null,
   };
 }
