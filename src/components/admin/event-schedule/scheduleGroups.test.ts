@@ -75,3 +75,27 @@ test("new default time is distinct even when another rule uses the same date", (
   assert.equal(nextSessionTimes([a], [{...a, allDay: true}], 60), null);
   assert.equal(nextSessionTimes([a], [{...a, isMultiDay: true}], 60), null);
 });
+
+test("switching all-day back to timed applies duration only to that item", () => {
+  const allDay = item("day", "10:00", { allDay: true, endTime: "18:00" });
+  const timed = item("timed", "15:00", { endTime: "16:15" });
+  const source = [allDay, timed];
+  const next = updateScheduleGroup(source, groupScheduleItems(source)[0], { allDay: false }, 90);
+  assert.deepEqual(next[0], { ...allDay, allDay: false, endTime: "11:30" });
+  assert.equal(next[1], timed);
+  assert.equal(source[0].endTime, "18:00");
+});
+
+test("all-day toggle respects midnight and keeps end time when duration is unavailable", () => {
+  const original = item("day", "23:30", { allDay: true, endTime: "18:00" });
+  const next = updateScheduleGroup([original], [original], { allDay: false }, 90);
+  assert.equal(next[0].endTime, "01:00");
+  for (const duration of [undefined, 0, -1, NaN, 1.5, 1440]) {
+    assert.equal(updateScheduleGroup([original], [original], { allDay: false }, duration)[0].endTime, "18:00");
+  }
+  const timed = item("timed", "10:00", { endTime: "12:45" });
+  assert.equal(updateScheduleGroup([timed], [timed], { allDay: true }, 90)[0].endTime, "12:45");
+  assert.equal(updateScheduleGroup([timed], [timed], { date: "2026-12-11" }, 90)[0].endTime, "12:45");
+  const invalid = item("invalid", "", { allDay: true });
+  assert.equal(updateScheduleGroup([invalid], [invalid], { allDay: false }, 90)[0].endTime, invalid.endTime);
+});

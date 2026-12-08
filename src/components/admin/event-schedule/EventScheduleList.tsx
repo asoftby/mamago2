@@ -108,7 +108,7 @@ export function EventScheduleList({
         <EventScheduleCard
           key={group[0].id}
           items={group}
-          onChange={(updates) => onChange(updateScheduleGroup(items, group, updates))}
+          onChange={(updates) => onChange(updateScheduleGroup(items, group, updates, durationMinutes))}
           onSessionChange={handleSessionChange}
           onSessionRemove={handleSessionRemove}
           onAddSession={() => handleAddSession(group)}

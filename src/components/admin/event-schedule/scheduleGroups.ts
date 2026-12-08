@@ -36,6 +36,7 @@ export function updateScheduleGroup(
   items: readonly EventScheduleItem[],
   group: readonly EventScheduleItem[],
   updates: ScheduleGroupUpdates,
+  durationMinutes?: number,
 ): EventScheduleItem[] {
   const ids = new Set(group.map((item) => item.id));
   const shared: ScheduleGroupUpdates = { ...updates };
@@ -48,7 +49,18 @@ export function updateScheduleGroup(
       ? group[0].recurrenceUntil
       : updates.recurrenceUntil;
   }
-  return items.map((item) => ids.has(item.id) ? { ...item, ...shared } : item);
+  return items.map((item) => {
+    if (!ids.has(item.id)) return item;
+    const next = { ...item, ...shared };
+    // Only recalculate the item transitioning back to timed mode. The global
+    // duration effect deliberately does not run on ordinary session edits.
+    if (item.allDay && !next.allDay && typeof durationMinutes === "number" &&
+      Number.isInteger(durationMinutes) && durationMinutes > 0 && durationMinutes < 1440) {
+      const start = minutes(next.startTime);
+      if (start !== null) next.endTime = clock(start + durationMinutes);
+    }
+    return next;
+  });
 }
 
 function minutes(time: string): number | null {
