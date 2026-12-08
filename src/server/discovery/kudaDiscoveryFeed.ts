@@ -1,3 +1,5 @@
+import { resolveEventCardCta } from "@/lib/event/eventCardCta";
+import { loadBookableEventCardIds } from "./eventCardBookingAvailability";
 import { ActivityFormat, ActivityType, OccasionType, ScheduleMode } from "@prisma/client";
 import { eventTemporalScore, KUDA_DEFAULT_HORIZON_DAYS, KUDA_SEASONAL_HORIZON_DAYS } from "@/server/discovery/eventTemporalRanking";
 import type { Prisma } from "@prisma/client";
@@ -292,6 +294,17 @@ export async function getKudaDiscoveryFeed(
     card => freeBoostIds.has(card.id),
   );
   let selected: ActivityMock[] = options?.allCandidates ? composed : composed.slice(0, take);
+  if (!options?.rankOnly) {
+    const visible = selected.flatMap(card => {
+      const row = byId.get(card.id);
+      return row && !card.cta && row.bookingMode === "USE_PUBLICATION_SLOTS" ? [row] : [];
+    });
+    const bookable = await loadBookableEventCardIds(visible, now);
+    selected = selected.map(card => {
+      const row = byId.get(card.id);
+      return row && bookable.has(card.id) ? { ...card, cta: resolveEventCardCta({ ...row, hasBookableSlot: true }, now) } : card;
+    });
+  }
   // Do not broaden strict catalog geographic filters or exact-ID hydration.
   // Only the automatic HOME preview can fill missing local slots. External
   // candidates are ordered after local ones and never bypass visibility/date.
