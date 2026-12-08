@@ -1,3 +1,4 @@
+import { addPublicationMetricCount, emptyPublicationMetricCounts, publicationRates } from "@/lib/business/publicationMetricCounts";
 import { Prisma, type AnalyticsEntityType, type UserEventType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewTypes";
@@ -493,19 +494,8 @@ export async function getPublicationAnalyticsDetail(params: {
     }),
   ]);
 
-  let impressions = 0;
-  let opens = 0;
-  let saves = 0;
-  let planAdds = 0;
-  let ctaClicks = 0;
-  for (const r of countRows) {
-    const c = r._count._all;
-    if (r.eventType === FEED_IMPRESSION_EVENT) impressions += c;
-    else if (r.eventType === "DETAIL_OPEN") opens += c;
-    else if (r.eventType === "SAVE") saves += c;
-    else if (r.eventType === "PLAN_ADD") planAdds += c;
-    else if (r.eventType === "CTA_CLICK") ctaClicks += c;
-  }
+  const metrics = emptyPublicationMetricCounts();
+  for (const r of countRows) addPublicationMetricCount(metrics, r.eventType, r._count._all);
 
   const cityName = latestEvent?.cityId
     ? ((await prisma.city.findUnique({
@@ -535,13 +525,8 @@ export async function getPublicationAnalyticsDetail(params: {
     vertical: latestEvent?.vertical ?? null,
     cityName,
     range: { start: start.toISOString(), end: end.toISOString() },
-    metrics: { impressions, opens, saves, planAdds, ctaClicks },
-    rates: {
-      openRate: rate(opens, impressions),
-      saveRate: rate(saves, opens),
-      planRate: rate(planAdds, saves),
-      ctaRateVsOpens: rate(ctaClicks, opens),
-    },
+    metrics,
+    rates: publicationRates(metrics),
     ctaBreakdown,
   };
 }
