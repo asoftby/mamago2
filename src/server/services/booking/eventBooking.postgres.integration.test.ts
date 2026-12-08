@@ -9,6 +9,7 @@ import { replaceActivitySessionsFromScheduleJson } from "@/lib/business/syncEven
 import { addDaysLocal, getLocalDateKey } from "@/lib/date/localDateKey";
 import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
 import { buildEventPageDataFromPrismaActivity } from "@/lib/event/buildEventPageDataFromPrisma";
+import { loadPublicActivityForCityPage } from "@/lib/event/loadPublicActivityForCityPage";
 import { createManualBooking, createPublicBooking } from "./booking.service";
 import { getEventSlotAvailability } from "./eventSlotAvailability";
 import { getBusinessBookingDecisionAvailability } from "./bookingDecisionAvailability.service";
@@ -24,6 +25,8 @@ if (!databaseUrl || !["localhost", "127.0.0.1"].includes(new URL(databaseUrl).ho
 
 test("event booking uses persisted sessions, serializes requests and appears in both business views", async () => {
   const suffix = randomUUID();
+  const country = await prisma.country.upsert({ where: { isoCode: "BY" }, create: { name: "Беларусь", slug: "belarus", isoCode: "BY" }, update: {} });
+  const city = await prisma.city.create({ data: { countryId: country.id, name: "Booking test city", slug: `booking-${suffix}` } });
   const owner = await prisma.user.create({ data: { email: `event-${suffix}@example.test` } });
   const business = await prisma.business.create({ data: { ownerUserId: owner.id, name: "Event booking test" } });
   const date = addDaysLocal(new Date(), 7);
@@ -342,7 +345,9 @@ test("event booking uses persisted sessions, serializes requests and appears in 
       where: { id: openEnded.id }, data: { scheduleMode: "ALWAYS" },
       include: { sessions: { orderBy: { startsAt: "asc" } } },
     });
-    const openSlots = page(openEndedEvent).cta.simpleBooking?.slots ?? [];
+    const publicOpenEnded = await loadPublicActivityForCityPage(city.slug, openEndedEvent.id);
+    assert.ok(publicOpenEnded);
+    const openSlots = buildEventPageDataFromPrismaActivity(publicOpenEnded).cta.simpleBooking?.slots ?? [];
     assert.equal(openSlots.length, 30);
     assert.deepEqual(openSlots[0], { id: today, isoDate: today, startTime: "" });
     const openInput = {
@@ -352,6 +357,10 @@ test("event booking uses persisted sessions, serializes requests and appears in 
     await assert.rejects(createPublicBooking(openInput), /Выберите дату/);
     await assert.rejects(createPublicBooking({ ...openInput, requestedDate: addDaysLocal(today, 30) }), /Дата недоступна/);
     await assert.rejects(createPublicBooking({ ...openInput, requestedDate: addDaysLocal(today, -1) }), /Дата недоступна/);
+    await prisma.activitySession.create({ data: { activityId: openEnded.id, startsAt: new Date(Date.now() + 7 * 86_400_000), isSaleOpen: false } });
+    const closedSessionPage = await loadPublicActivityForCityPage(city.slug, openEnded.id);
+    assert.ok(closedSessionPage);
+    assert.equal(buildEventPageDataFromPrismaActivity(closedSessionPage).cta.simpleBooking?.slots?.length, 30);
     const openBooking = await createPublicBooking({ ...openInput, requestedDate: addDaysLocal(today, 3), requestedTime: "18:00" });
     const openRow = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: openBooking.bookingId } });
     assert.equal(openRow.requestedDate?.toISOString().slice(0, 10), addDaysLocal(today, 3));
@@ -561,6 +570,7 @@ test("event booking uses persisted sessions, serializes requests and appears in 
     await prisma.activity.deleteMany({ where: { businessId: business.id } });
     await prisma.business.delete({ where: { id: business.id } });
     await prisma.user.delete({ where: { id: owner.id } });
+    await prisma.city.delete({ where: { id: city.id } });
     await prisma.$disconnect();
   }
 });

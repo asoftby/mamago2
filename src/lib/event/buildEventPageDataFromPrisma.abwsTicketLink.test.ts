@@ -151,6 +151,7 @@ import { ABWS_DISTRIBUTOR_COMPANY_ID } from "@/lib/abws/saleframeUrl";
   // A request always names a date: no upcoming session and a one-time schedule mean no booking.
   assert.equal(resolveSimpleBooking(request.id, { ...request, sessions: [], scheduleMode: "ONE_TIME" }), undefined);
   assert.equal(resolveSimpleBooking(request.id, { ...request, sessions: [], scheduleMode: "ALWAYS" })?.slots?.length, 30);
+  assert.equal(resolveSimpleBooking(request.id, { ...request, scheduleMode: "ALWAYS", sessions: [{ ...request.sessions[0]!, isSaleOpen: false }] })?.slots?.length, 30);
 }
 
 console.log("buildEventPageDataFromPrisma abws-ticketLink tests: OK");

@@ -842,7 +842,7 @@ async function createPublicationBooking(
       let requestOnlyFreeDate = false;
       if (!manual && activity.bookingMode === BookingMode.REQUEST_ONLY && !input.selectedSessionId) {
         const upcomingSessions = await tx.activitySession.count({
-          where: { activityId: activity.id, withdrawnAt: null, startsAt: { gt: new Date() } },
+          where: { activityId: activity.id, withdrawnAt: null, startsAt: { gt: new Date() }, OR: [{ isSaleOpen: true }, { isSaleOpen: null }] },
         });
         const dateKey = requestedDate?.toISOString().slice(0, 10) ?? "";
         if (!requestOnlyAllowsFreeDate(activity.scheduleMode, upcomingSessions)) {
