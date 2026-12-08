@@ -18,8 +18,9 @@ export function HomeJournalCategoryChips({ citySlug, categories }: {
   categories: CityBlogCategory[];
 }) {
   const covers = categories.map(category => category.thumbnailUrl).filter((url): url is string => Boolean(url)).slice(0, 4);
+  // Phone: 24px header→chips (18 + pt-1.5) and 24px chips→first row text (pb-2 + row py-4).
   return (
-    <nav aria-label="Категории журнала" className="no-scrollbar mb-[23px] flex w-full gap-2 overflow-x-auto overflow-y-hidden pb-[9px] pt-1 whitespace-nowrap [scrollbar-width:none]">
+    <nav aria-label="Категории журнала" className="no-scrollbar mb-0 flex w-full gap-2 overflow-x-auto overflow-y-hidden pb-2 pt-1.5 whitespace-nowrap [scrollbar-width:none] sm:mb-[23px] sm:pb-[9px] sm:pt-1">
       <Link href={`/${citySlug}/blog`} className={`${JOURNAL_CHIP} border-primary bg-primary text-primary-foreground`}>
         <span className={`${JOURNAL_CHIP_THUMB} grid grid-cols-2 grid-rows-2 gap-px bg-background`} aria-hidden>
           {covers.length ? Array.from({ length: 4 }, (_, i) => (

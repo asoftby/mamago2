@@ -17,8 +17,9 @@ assert.deepEqual(groupSearchResults([]), []);
 
 const links = buildSearchQuickLinks("minsk");
 assert.equal(links[0].href, "/minsk/events?preset=today");
-assert.ok(links.some((l) => l.href === "/me/plan"));
-assert.deepEqual(buildSearchQuickLinks(null).map((l) => l.href), ["/me/plan"]);
+assert.deepEqual(links.map((l) => l.label), ["Куда пойти сегодня", "Завтра", "На выходных", "Журнал"]);
+assert.ok(!links.some((l) => l.href === "/me/plan"), "quick links must not include «Мой план»");
+assert.deepEqual(buildSearchQuickLinks(null), []);
 
 // Source contract: navigation closes the outer sheet, not merely its autocomplete.
 const mobileSearch = readFileSync(new URL("../../components/mobile/MobileSearch.tsx", import.meta.url), "utf8");

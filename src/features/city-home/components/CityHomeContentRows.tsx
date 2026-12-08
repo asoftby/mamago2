@@ -334,15 +334,15 @@ export function CityHomeJournalSection({
             >
               <div className="sm:hidden">
                 <JournalListRow href={a.href} title={a.title} imageUrl={a.coverImageUrl}
-                  categoryLabel={a.category?.name} readTime={a.readTime} tone={index} />
+                  categoryLabel={a.category?.name} tone={index} />
               </div>
               <div className="hidden sm:block">
                 <JournalCard href={a.href} title={a.title} imageUrl={a.coverImageUrl}
                   categoryLabel={a.category?.name} geographyLabel={a.geographyLabel} readTime={a.readTime} tone={index} homeCard />
               </div>
             </AnalyticsCardViewTracker>
-            {/* A single save control persists across breakpoints; no duplicate local status. */}
-            <div className="pointer-events-none absolute bottom-[18px] right-1 z-10 sm:bottom-auto sm:right-3 sm:top-3">
+            {/* A single save control persists across breakpoints; no duplicate local status. Phone: top-right corner of the 120px left cover, 8px from its top and right edges (120 − 44 − 8; row py-4 + 8). */}
+            <div className="pointer-events-none absolute left-[68px] top-6 z-10 sm:left-auto sm:right-3 sm:top-3">
               <div className="pointer-events-auto">
                 <ArticleSaveHeart
                   articleId={a.id}

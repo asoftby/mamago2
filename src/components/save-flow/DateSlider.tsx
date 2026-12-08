@@ -10,9 +10,11 @@ export interface DateSliderProps {
   selISO: string | null;
   onSelect: (iso: string) => void;
   sessionCountsByDate?: Record<string, number>;
+  /** Optional last day of a selected period (inclusive); days from `selISO` to it are shown selected. */
+  rangeEndISO?: string | null;
 }
 
-export function DateSlider({ options, selISO, onSelect, sessionCountsByDate }: DateSliderProps) {
+export function DateSlider({ options, selISO, onSelect, sessionCountsByDate, rangeEndISO }: DateSliderProps) {
   const sliderRef = React.useRef<HTMLDivElement>(null);
 
   const scrollBy = (dir: number) => {
@@ -75,14 +77,16 @@ export function DateSlider({ options, selISO, onSelect, sessionCountsByDate }: D
         <style>{`.stp-slider::-webkit-scrollbar{display:none}`}</style>
         {options.map((iso) => {
           const chip = fmtDateChip(iso);
-          const isSel = iso === selISO;
+          const isSel = iso === selISO || (!!selISO && !!rangeEndISO && iso > selISO && iso <= rangeEndISO);
           const sessionsCount = sessionCountsByDate?.[iso] ?? 0;
           const dotsCount = Math.min(sessionsCount, 3);
           const dotsLabel = sessionsCount > 0 ? formatSessionDotsLabel(sessionsCount) : null;
           return (
             <button
               key={iso}
+              type="button"
               data-iso={iso}
+              aria-pressed={isSel}
               onClick={() => onSelect(iso)}
               style={{
                 flexShrink: 0, scrollSnapAlign: "center",
