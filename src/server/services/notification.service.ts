@@ -1234,6 +1234,24 @@ export async function resolveNotificationActionById(
   }
 
   const action = resolveNotificationAction(notification);
+  if (notification.entityType === "PLAN_ITEM" &&
+      ["REMINDER", "PLAN_REMINDER", "UPCOMING_EVENT"].includes(notification.type)) {
+    const item = notification.entityId ? await prisma.planItem.findFirst({
+      where: { id: notification.entityId, userId },
+      select: { date: true },
+    }) : null;
+    const oldDate = (notification.ctaAction ?? notification.actionUrl ?? "").match(/^\/me\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
+    const storedDate = (notification.ctaAction ?? notification.actionUrl ?? "").match(/^\/me\/plan\?date=(\d{4}-\d{2}-\d{2})(?:&|$)/)?.[1];
+    const date = item?.date ?? oldDate ?? storedDate;
+    action.actionMode = "PAGE";
+    action.actionUrl = date
+      ? `/me/plan?date=${encodeURIComponent(date)}${notification.entityId ? `&focus=${encodeURIComponent(notification.entityId)}` : ""}`
+      : "/me/plan";
+  } else if (notification.type === "PLAN_TOMORROW_DIGEST" && notification.entityId &&
+      /^\d{4}-\d{2}-\d{2}$/.test(notification.entityId)) {
+    action.actionMode = "PAGE";
+    action.actionUrl = `/me/plan?date=${encodeURIComponent(notification.entityId)}`;
+  }
   // Historical business Direct notifications were stored with a /me/direct
   // URL during Phase 3.2. Resolve them in the business cabinet without a
   // destructive data migration or accidentally rerouting personal messages.

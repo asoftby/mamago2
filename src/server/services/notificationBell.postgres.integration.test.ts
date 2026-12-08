@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import prisma from "@/lib/prisma";
+import { archiveExpiredReadNotifications } from "@/server/notifications/jobs/archive-read-notifications";
 import { archiveNotification, countUserArchived, getUnreadCount, getUserArchived, getUserInbox, resolveNotificationActionById } from "./notification.service";
 
 assert.ok(["localhost", "127.0.0.1"].includes(new URL(process.env.DATABASE_URL ?? "http://invalid").hostname), "Disposable local PostgreSQL required");
@@ -35,6 +36,40 @@ test("unread bell is newest first for user/business/admin, read and archive pres
     await prisma.bookingRequest.deleteMany({ where: { businessId: business.id } });
     await prisma.business.delete({ where: { id: business.id } });
     await prisma.user.deleteMany({ where: { id: { in: [user.id, foreign.id] } } });
+    await prisma.$disconnect();
+  }
+});
+
+test("14-day archive retains unread, recent and action-required rows; preserves history", async () => {
+  const user = await prisma.user.create({ data: { email: "retention-" + randomUUID() + "@example.test" } });
+  const now = new Date();
+  const day = 86400000;
+  const old = new Date(now.getTime() - 15 * day);
+  const recent = new Date(now.getTime() - 13 * day);
+  const boundary = new Date(now.getTime() - 14 * day);
+  const make = (data: { createdAt: Date; readAt: Date | null; type?: "SYSTEM" | "SYSTEM_INFO" | "BOOKING_CREATED"; entityId?: string; metadata?: { kind: string } }) =>
+    prisma.notification.create({ data: { userId: user.id, audience: "USER", title: "Synthetic retention", body: "Synthetic", type: "SYSTEM_INFO", ...data } });
+  try {
+    const [expired, unread, fresh, exactBoundary, action, metadataAction, booking] = await Promise.all([
+      make({ createdAt: old, readAt: now }),
+      make({ createdAt: old, readAt: null }),
+      make({ createdAt: recent, readAt: now }),
+      make({ createdAt: boundary, readAt: now }),
+      make({ createdAt: old, readAt: now, type: "SYSTEM", entityId: "VERIFY_EMAIL" }),
+      make({ createdAt: old, readAt: now, type: "SYSTEM", metadata: { kind: "CONNECT_TELEGRAM" } }),
+      make({ createdAt: old, readAt: now, type: "BOOKING_CREATED" }),
+    ]);
+    await archiveExpiredReadNotifications(now);
+    await archiveExpiredReadNotifications(now);
+    const rows = await prisma.notification.findMany({ where: { userId: user.id } });
+    assert.equal(rows.length, 7);
+    assert.ok(rows.find((row) => row.id === expired.id)?.archivedAt);
+    for (const retained of [unread, fresh, exactBoundary, action, metadataAction, booking]) {
+      assert.equal(rows.find((row) => row.id === retained.id)?.archivedAt, null);
+    }
+    assert.equal(rows.find((row) => row.id === unread.id)?.readAt, null);
+  } finally {
+    await prisma.user.delete({ where: { id: user.id } });
     await prisma.$disconnect();
   }
 });

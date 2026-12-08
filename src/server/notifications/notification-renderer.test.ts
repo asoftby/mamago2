@@ -18,7 +18,7 @@ import { renderNotificationContentCore } from "./notification-renderer-core";
     "В 15:00: Мастер-класс по рисованию",
   );
   assert.equal(rendered.ctaLabel, "Открыть план");
-  assert.equal(rendered.ctaUrl, "/me/day/2026-04-24");
+  assert.equal(rendered.ctaUrl, "/me/plan?date=2026-04-24&focus=plan_1");
 }
 
 {
@@ -29,7 +29,7 @@ import { renderNotificationContentCore } from "./notification-renderer-core";
     timeZone: "Europe/Amsterdam",
   });
   assert.equal(rendered.body, "В 00:30: DST test");
-  assert.equal(rendered.ctaUrl, "/me/day/2026-03-30");
+  assert.equal(rendered.ctaUrl, "/me/plan?date=2026-03-30&focus=plan_dst");
 }
 
 {
@@ -63,7 +63,7 @@ import { renderNotificationContentCore } from "./notification-renderer-core";
     "11:00 — Детский спектакль\n📍 Театр кукол\n\nМастер-класс",
   );
   assert.equal(rendered.ctaLabel, "Открыть мой план");
-  assert.equal(rendered.ctaUrl, "/me/plan");
+  assert.equal(rendered.ctaUrl, "/me/plan?date=2026-05-15");
 }
 
 console.log("notification-renderer tests: OK");

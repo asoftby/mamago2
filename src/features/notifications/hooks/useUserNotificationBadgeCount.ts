@@ -17,7 +17,7 @@ export function useUserNotificationBadgeCount() {
   const unreadCount = useNotificationStore((s) => s.unreadCount);
 
   const refreshUnreadCount = useCallback(async () => {
-    await useNotificationStore.getState().refreshUnreadOnly();
+    await useNotificationStore.getState().refreshUnreadOnly({ force: true });
   }, []);
 
   const displayUnreadCount = useMemo(

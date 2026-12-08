@@ -36,7 +36,7 @@ function renderPlanEvent2hBefore(
   const planContext = context as PlanEventReminderContext;
   const timeZone = planContext.timeZone ?? DEFAULT_NOTIFICATION_TIME_ZONE;
   const startsAtLabel = formatTime(planContext.startsAt, timeZone);
-  const ctaUrl = `/me/day/${formatDateKey(planContext.startsAt, timeZone)}`;
+  const ctaUrl = `/me/plan?date=${formatDateKey(planContext.startsAt, timeZone)}&focus=${encodeURIComponent(planContext.planItemId)}`;
 
   return {
     title: "Скоро в плане",
@@ -84,7 +84,7 @@ function renderPlanTomorrowDigest(
     title: "Завтра в плане",
     body,
     ctaLabel: "Открыть мой план",
-    ctaUrl: "/me/plan",
+    ctaUrl: `/me/plan?date=${encodeURIComponent(context.digestDate)}`,
   };
 }
 
