@@ -77,6 +77,7 @@ type Props = {
   eventImageUrl?: string | null;
   eventVenue?: string | null;
   booking: EventSimpleBookingData;
+  planItemId?: string;
   initialSessionId?: string | null;
   isAuthenticated?: boolean;
   onBooked?: (bookingId: string) => void;
@@ -85,7 +86,7 @@ type Props = {
 export function EventSimpleBookingModal({
   open, onOpenChange,
   eventTitle, eventCategory, priceLabel, eventImageUrl, eventVenue,
-  booking, initialSessionId, isAuthenticated = false, onBooked,
+  booking, planItemId, initialSessionId, isAuthenticated = false, onBooked,
 }: Props) {
   const slots = useMemo(() => booking.slots ?? [], [booking.slots]);
   // «Оставить заявку»: заявка на участие без выбора времени — другие слова, чем у записи на слот.
@@ -176,6 +177,7 @@ export function EventSimpleBookingModal({
         body: JSON.stringify({
           publicationType: "EVENT",
           publicationId: booking.activityId,
+          ...(planItemId ? { planItemId } : {}),
           selectedSessionId: selectedSlot?.startTime ? selectedSlot.id : undefined,
           requestedDate: selectedSlot?.isoDate ?? booking.date,
           requestedTime: selectedSlot?.startTime || booking.time,

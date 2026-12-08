@@ -49,4 +49,9 @@ assert.match(toastFile, /label: "Записаться"/);
 const page = read("../../components/event-page/EventPageView.tsx");
 assert.equal((page.match(/toastAddedToPlan\([^)]*prebookAction\)/g) ?? []).length, 2);
 
+// Keep the plan occurrence identity through the lazy booking form and POST.
+assert.match(read("../../app/(public)/me/plan/PlanItemCard.tsx"), /<EventCardCtaButton[\s\S]*?planItemId=\{item.id\}/);
+assert.match(read("../../components/events/EventCardCtaButton.tsx"), /<EventCardBookingLauncher[\s\S]*?planItemId=\{planItemId\}/);
+assert.match(read("../../components/events/EventCardBookingLauncher.tsx"), /<EventSimpleBookingModal[\s\S]*?planItemId=\{planItemId\}/);
+assert.match(read("../../components/event-page/EventSimpleBookingModal.tsx"), /publicationId: booking.activityId,\s*\.\.\.\(planItemId \? \{ planItemId \} : \{\}\)/);
 console.log("prebook plan tests: OK");

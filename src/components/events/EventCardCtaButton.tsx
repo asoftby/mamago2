@@ -16,10 +16,11 @@ const BUTTON_CLASS =
   "text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-none " +
   "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
 
-export function EventCardCtaButton({ eventId, eventTitle, cta, onBooked }: {
+export function EventCardCtaButton({ eventId, eventTitle, cta, planItemId, onBooked }: {
   eventId: string;
   eventTitle: string;
   cta: EventCardCta;
+  planItemId?: string;
   /** Called after our own booking form sent a request (e.g. to refresh «Мой план»). */
   onBooked?: () => void;
 }) {
@@ -42,7 +43,7 @@ export function EventCardCtaButton({ eventId, eventTitle, cta, onBooked }: {
         aria-label={`${cta.label}: ${eventTitle}`}>
         {cta.label}
       </button>
-      {open ? <EventCardBookingLauncher eventId={eventId} onClose={close} onBooked={onBooked} /> : null}
+      {open ? <EventCardBookingLauncher eventId={eventId} planItemId={planItemId} onClose={close} onBooked={onBooked} /> : null}
     </>
   );
 }

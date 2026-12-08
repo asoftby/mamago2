@@ -15,8 +15,9 @@ type CardBookingResponse = {
 };
 
 /** Loads the booking form for one event card on tap and opens the shared modal. */
-export function EventCardBookingLauncher({ eventId, onClose, onBooked }: {
+export function EventCardBookingLauncher({ eventId, planItemId, onClose, onBooked }: {
   eventId: string;
+  planItemId?: string;
   onClose: () => void;
   onBooked?: () => void;
 }) {
@@ -57,6 +58,7 @@ export function EventCardBookingLauncher({ eventId, onClose, onBooked }: {
       eventImageUrl={data.imageUrl}
       eventVenue={data.venue}
       booking={data.booking}
+      planItemId={planItemId}
       isAuthenticated={data.isAuthenticated}
       onBooked={onBooked ? () => onBooked() : undefined}
     />

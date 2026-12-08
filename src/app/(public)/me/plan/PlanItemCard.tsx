@@ -370,6 +370,7 @@ export function PlanItemCard({
           <div>
             <EventCardCtaButton
               eventId={item.activityId}
+              planItemId={item.id}
               eventTitle={title}
               cta={cardCta}
               onBooked={() => router.refresh()}
