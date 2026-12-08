@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import prisma from "@/lib/prisma";
-import { getPromotionPerformanceByActivityIds } from "./boostPerformance.service";
+import { getBusinessPublicationBookingCounts } from "../business/businessPublicationBookings";
+import { getPublicationPromotionPeriods, getPromotionPerformanceByActivityIds } from "./boostPerformance.service";
 
 const prefix = `boost-performance-${Date.now()}`;
 let ownerUserId = "";
@@ -10,7 +11,7 @@ let activityId = "";
 
 async function recordEvents(
   createdAt: Date,
-  events: Array<"CARD_VIEW" | "SAVE" | "PLAN_ADD" | "CTA_CLICK">,
+  events: Array<"PAGE_VIEW" | "CARD_VIEW" | "DETAIL_OPEN" | "SAVE" | "PLAN_ADD" | "CTA_CLICK">,
 ) {
   await prisma.userEvent.createMany({
     data: events.map((eventType) => ({
@@ -84,11 +85,14 @@ test.before(async () => {
     "CARD_VIEW",
     "CARD_VIEW",
     "CARD_VIEW",
+    "PAGE_VIEW",
+    "DETAIL_OPEN",
     "PLAN_ADD",
   ]);
 });
 
 test.after(async () => {
+  await prisma.bookingRequest.deleteMany({ where: { activityId } });
   await prisma.userEvent.deleteMany({ where: { entityId: activityId } });
   await prisma.boost.deleteMany({ where: { activityId } });
   await prisma.activity.deleteMany({ where: { id: activityId } });
@@ -111,6 +115,7 @@ test("returns sorted Boost history with per-period metrics and an equal precedin
   const [active, completed] = performance.periods;
   assert.equal(active?.isActive, true);
   assert.equal(active?.metrics.views, 3);
+  assert.equal(active?.metrics.opens, 1);
   assert.equal(active?.metrics.planAdds, 1);
   assert.equal(active?.baselineMetrics.views, 1);
   assert.equal(active?.baselineMetrics.planAdds, 0);
@@ -138,4 +143,20 @@ test("returns an empty, non-promoted shape for events without Boost history", as
     latestPeriod: null,
     isPromoted: false,
   });
+});
+
+test("publication boost and booking reports are scoped to business and real client requests", async () => {
+  const now = new Date("2026-08-21T12:00:00.000Z");
+  const periods = await getPublicationPromotionPeriods({entityType:"EVENT",entityId:activityId,businessId,now});
+  assert.equal(periods.length,2);
+  assert.equal(periods[0]?.metrics.views,3);
+  assert.equal((await getPublicationPromotionPeriods({entityType:"EVENT",entityId:activityId,businessId:"foreign",now})).length,0);
+  const base = {businessId,activityId,publicationType:"EVENT" as const,customerName:"Fixture",customerPhone:"+375291110000",createdAt:now};
+  await prisma.bookingRequest.createMany({data:[
+    {...base,status:"NEW"},{...base,status:"CONFIRMED"},{...base,status:"COMPLETED"},{...base,status:"NEW",source:"MANUAL",manualRequestKey:"fixture-manual",manualRequestHash:"fixture"},
+  ]});
+  const publications=[{entityType:"EVENT" as const,entityId:activityId}];
+  const range={start:now,end:now};
+  assert.deepEqual((await getBusinessPublicationBookingCounts({businessId,publications,range})).get("EVENT:"+activityId),{requests:3,confirmed:2,completed:1});
+  assert.equal((await getBusinessPublicationBookingCounts({businessId:"foreign",publications,range})).size,0);
 });

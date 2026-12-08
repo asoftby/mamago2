@@ -1,8 +1,10 @@
 import { AnalyticsEntityType, UserEventType } from "@prisma/client";
+import { PUBLICATION_METRIC_EVENT_TYPES, addPublicationMetricCount, emptyPublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
 import prisma from "@/lib/prisma";
 
 export type PromotionPeriodMetrics = {
   views: number;
+  opens: number;
   saves: number;
   planAdds: number;
   ctaClicks: number;
@@ -15,7 +17,8 @@ export type PromotionPeriodComparison = {
 
 export type PromotionPeriod = {
   id: string;
-  activityId: string;
+  activityId: string | null;
+  offerId: string | null;
   startAt: Date;
   endAt: Date;
   measuredUntil: Date;
@@ -33,20 +36,15 @@ export type ActivityPromotionPerformance = {
   isPromoted: boolean;
 };
 
-const TRACKED_EVENT_TYPES: UserEventType[] = [
-  UserEventType.PAGE_VIEW,
-  UserEventType.CARD_VIEW,
-  UserEventType.SAVE,
-  UserEventType.PLAN_ADD,
-  UserEventType.CTA_CLICK,
-];
+const TRACKED_EVENT_TYPES: UserEventType[] = [...PUBLICATION_METRIC_EVENT_TYPES];
 
 function emptyMetrics(): PromotionPeriodMetrics {
-  return { views: 0, saves: 0, planAdds: 0, ctaClicks: 0 };
+  return { views: 0, opens: 0, saves: 0, planAdds: 0, ctaClicks: 0 };
 }
 
-async function getActivityMetricsForRange(params: {
-  activityId: string;
+async function getPublicationMetricsForRange(params: {
+  entityType: AnalyticsEntityType;
+  entityId: string;
   start: Date;
   end: Date;
 }): Promise<PromotionPeriodMetrics> {
@@ -55,8 +53,8 @@ async function getActivityMetricsForRange(params: {
   const rows = await prisma.userEvent.groupBy({
     by: ["eventType"],
     where: {
-      entityType: AnalyticsEntityType.EVENT,
-      entityId: params.activityId,
+      entityType: params.entityType,
+      entityId: params.entityId,
       eventType: { in: TRACKED_EVENT_TYPES },
       createdAt: { gte: params.start, lt: params.end },
     },
@@ -66,15 +64,13 @@ async function getActivityMetricsForRange(params: {
   const metrics = emptyMetrics();
   for (const row of rows) {
     const count = row._count._all;
-    if (row.eventType === UserEventType.PAGE_VIEW || row.eventType === UserEventType.CARD_VIEW) {
-      metrics.views += count;
-    } else if (row.eventType === UserEventType.SAVE) {
-      metrics.saves += count;
-    } else if (row.eventType === UserEventType.PLAN_ADD) {
-      metrics.planAdds += count;
-    } else if (row.eventType === UserEventType.CTA_CLICK) {
-      metrics.ctaClicks += count;
-    }
+    const counts = emptyPublicationMetricCounts();
+    addPublicationMetricCount(counts, row.eventType, count);
+    metrics.views += counts.impressions;
+    metrics.opens += counts.opens;
+    metrics.saves += counts.saves;
+    metrics.planAdds += counts.planAdds;
+    metrics.ctaClicks += counts.ctaClicks;
   }
 
   return metrics;
@@ -117,46 +113,7 @@ export async function getPromotionPerformanceByActivityIds(
     orderBy: [{ startAt: "desc" }, { createdAt: "desc" }],
   });
 
-  const periods = await Promise.all(
-    boosts.flatMap((boost) => {
-      if (!boost.activityId) return [];
-
-      const measuredUntil = boost.endAt > now ? now : boost.endAt;
-      const elapsedMs = Math.max(measuredUntil.getTime() - boost.startAt.getTime(), 0);
-      const baselineStart = new Date(boost.startAt.getTime() - elapsedMs);
-      const isActive = boost.startAt <= now && boost.endAt > now;
-
-      return [
-        Promise.all([
-          getActivityMetricsForRange({
-            activityId: boost.activityId,
-            start: boost.startAt,
-            end: measuredUntil,
-          }),
-          getActivityMetricsForRange({
-            activityId: boost.activityId,
-            start: baselineStart,
-            end: boost.startAt,
-          }),
-        ]).then(([metrics, baselineMetrics]): PromotionPeriod => ({
-          id: boost.id,
-          activityId: boost.activityId!,
-          startAt: boost.startAt,
-          endAt: boost.endAt,
-          measuredUntil,
-          durationMs: Math.max(boost.endAt.getTime() - boost.startAt.getTime(), 0),
-          elapsedMs,
-          isActive,
-          metrics,
-          baselineMetrics,
-          comparison: {
-            viewsMultiplier: multiplier(metrics.views, baselineMetrics.views),
-            planAddsPercentChange: percentChange(metrics.planAdds, baselineMetrics.planAdds),
-          },
-        })),
-      ];
-    }),
-  );
+  const periods = await buildPromotionPeriods(boosts.map(boost=>({...boost,offerId:null})), now);
 
   const result = new Map<string, ActivityPromotionPerformance>();
   for (const activityId of uniqueActivityIds) {
@@ -169,4 +126,37 @@ export async function getPromotionPerformanceByActivityIds(
   }
 
   return result;
+}
+
+
+async function buildPromotionPeriods(boosts: Array<{id:string;activityId:string|null;offerId:string|null;startAt:Date;endAt:Date}>, now: Date): Promise<PromotionPeriod[]> {
+  return Promise.all(boosts.flatMap(boost => {
+    const entityId = boost.activityId ?? boost.offerId;
+    if (!entityId) return [];
+    const entityType = boost.activityId ? AnalyticsEntityType.EVENT : AnalyticsEntityType.OFFER;
+    const measuredUntil = boost.endAt > now ? now : boost.endAt;
+    const elapsedMs = Math.max(measuredUntil.getTime() - boost.startAt.getTime(), 0);
+    const baselineStart = new Date(boost.startAt.getTime() - elapsedMs);
+    return [Promise.all([
+      getPublicationMetricsForRange({entityType, entityId, start:boost.startAt,end:measuredUntil}),
+      getPublicationMetricsForRange({entityType, entityId, start:baselineStart,end:boost.startAt}),
+    ]).then(([metrics, baselineMetrics]) => ({
+      ...boost, measuredUntil, elapsedMs,
+      durationMs: Math.max(boost.endAt.getTime() - boost.startAt.getTime(), 0),
+      isActive: boost.startAt <= now && boost.endAt > now,
+      metrics, baselineMetrics,
+      comparison: { viewsMultiplier: multiplier(metrics.views, baselineMetrics.views), planAddsPercentChange: percentChange(metrics.planAdds, baselineMetrics.planAdds) },
+    }))];
+  }));
+}
+
+/** Ownership must be verified by the caller; Boost history is additionally scoped to the current business. */
+export async function getPublicationPromotionPeriods(params:{entityType:"EVENT"|"OFFER";entityId:string;businessId:string;now?:Date}) {
+  const now = params.now ?? new Date();
+  const boosts = await prisma.boost.findMany({
+    where: { businessId:params.businessId, startAt:{lte:now}, ...(params.entityType === "EVENT" ? {activityId:params.entityId} : {offerId:params.entityId}) },
+    select:{id:true,activityId:true,offerId:true,startAt:true,endAt:true},
+    orderBy:[{startAt:"desc"},{createdAt:"desc"}],
+  });
+  return buildPromotionPeriods(boosts,now);
 }
