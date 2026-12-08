@@ -29,7 +29,7 @@ export type NotificationsPanelProps = {
   onClose: () => void;
   stream?: "user" | "business";
   pageHref?: string;
-  onNotificationRead?: () => void;
+  onNotificationRead?: () => void | Promise<void>;
   /** Родительское открытие — при закрытии сбрасываем list/settings */
   open?: boolean;
   /** В dropdown (popover) закрытие снаружи — кнопку X в шапке не показываем */
@@ -212,9 +212,7 @@ export function NotificationsPanel({
         await handleNotificationClick({
           notification,
           router,
-          onAfterRead: () => {
-            void markItemAsReadLocally(notification);
-          },
+          onAfterRead: () => markItemAsReadLocally(notification),
           onModal: setDetailAction,
           onClose,
         });
@@ -232,9 +230,7 @@ export function NotificationsPanel({
         await handleNotificationClick({
           notification,
           router,
-          onAfterRead: () => {
-            void markItemAsReadLocally(notification);
-          },
+          onAfterRead: () => markItemAsReadLocally(notification),
           onModal: setDetailAction,
           onClose,
         });

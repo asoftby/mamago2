@@ -1234,6 +1234,22 @@ export async function resolveNotificationActionById(
   }
 
   const action = resolveNotificationAction(notification);
+  // Both POST resolve-action and the external /n/:id resolver use this service.
+  if (notification.entityType === "PLACE" && notification.entityId &&
+      (notification.type === "PLACE_APPROVED" || notification.type === "PLACE_UPDATE_APPROVED")) {
+    const place = await prisma.place.findUnique({
+      where: { id: notification.entityId },
+      select: { slug: true, city: { select: { slug: true } } },
+    });
+    action.actionUrl = resolveNotificationPageUrl({
+      type: notification.type,
+      entityType: notification.entityType,
+      entityId: notification.entityId,
+      actionUrl: notification.actionUrl,
+      placeSlug: place?.slug,
+      citySlug: place?.city?.slug,
+    });
+  }
   if (notification.entityType === "PLAN_ITEM" &&
       ["REMINDER", "PLAN_REMINDER", "UPCOMING_EVENT"].includes(notification.type)) {
     const item = notification.entityId ? await prisma.planItem.findFirst({
@@ -1245,7 +1261,7 @@ export async function resolveNotificationActionById(
     const date = item?.date ?? oldDate ?? storedDate;
     action.actionMode = "PAGE";
     action.actionUrl = date
-      ? `/me/plan?date=${encodeURIComponent(date)}${notification.entityId ? `&focus=${encodeURIComponent(notification.entityId)}` : ""}`
+      ? `/me/plan?date=${encodeURIComponent(date)}${item && notification.entityId ? `&focus=${encodeURIComponent(notification.entityId)}` : ""}`
       : "/me/plan";
   } else if (notification.type === "PLAN_TOMORROW_DIGEST" && notification.entityId &&
       /^\d{4}-\d{2}-\d{2}$/.test(notification.entityId)) {
@@ -1263,9 +1279,14 @@ export async function resolveNotificationActionById(
     action.actionUrl = action.actionUrl.replace(/^\/me\/direct\//, "/business/direct/");
   }
 
+  // Historical records often have NONE despite a known destination.
+  if (action.actionUrl && action.actionMode === "NONE") {
+    action.actionMode = /^https?:\/\//i.test(action.actionUrl) ? "EXTERNAL_URL" : "PAGE";
+  }
+
   if (notification.readAt == null) {
-    await prisma.notification.update({
-      where: { id: notification.id },
+    await prisma.notification.updateMany({
+      where: { id: notification.id, userId, readAt: null },
       data: {
         readAt: new Date(),
         seenAt: notification.seenAt ?? new Date(),

@@ -73,3 +73,33 @@ test("14-day archive retains unread, recent and action-required rows; preserves 
     await prisma.$disconnect();
   }
 });
+
+test("legacy and new reminder actions open the actual plan date and persist read exactly once", async () => {
+  const user = await prisma.user.create({ data: { email: "reminder-" + randomUUID() + "@example.test" } });
+  try {
+    const item = await prisma.planItem.create({ data: { userId: user.id, date: "2026-12-12", title: "Synthetic event" } });
+    const create = (data: { type: "REMINDER" | "PLAN_TOMORROW_DIGEST"; entityType: "PLAN_ITEM" | "PLAN_DIGEST"; entityId: string; ctaAction?: string; actionUrl?: string }) =>
+      prisma.notification.create({ data: { userId: user.id, audience: "USER", title: "Synthetic reminder", body: "Synthetic", ...data } });
+    const legacy = await create({ type: "REMINDER", entityType: "PLAN_ITEM", entityId: item.id, ctaAction: "/me/day/2026-12-11" });
+    const modern = await create({ type: "REMINDER", entityType: "PLAN_ITEM", entityId: item.id, actionUrl: "/me/plan?date=2026-12-11&focus=" + item.id });
+    const digest = await create({ type: "PLAN_TOMORROW_DIGEST", entityType: "PLAN_DIGEST", entityId: "2026-12-13" });
+    const removed = await create({ type: "REMINDER", entityType: "PLAN_ITEM", entityId: "missing-plan-item", ctaAction: "/me/day/2026-12-14" });
+    for (const notification of [legacy, modern]) {
+      const action = await resolveNotificationActionById(user.id, notification.id);
+      assert.equal(action.actionMode, "PAGE");
+      assert.equal(action.actionUrl, "/me/plan?date=2026-12-12&focus=" + item.id);
+      const firstRead = (await prisma.notification.findUniqueOrThrow({ where: { id: notification.id } })).readAt;
+      assert.ok(firstRead);
+      await resolveNotificationActionById(user.id, notification.id);
+      assert.deepEqual((await prisma.notification.findUniqueOrThrow({ where: { id: notification.id } })).readAt, firstRead);
+    }
+    assert.equal((await resolveNotificationActionById(user.id, digest.id)).actionUrl, "/me/plan?date=2026-12-13");
+    assert.equal((await resolveNotificationActionById(user.id, removed.id)).actionUrl, "/me/plan?date=2026-12-14");
+    assert.equal(await getUnreadCount(user.id), 0);
+    assert.equal(await prisma.notification.count({ where: { userId: user.id, archivedAt: null } }), 4);
+  } finally {
+    await prisma.planItem.deleteMany({ where: { userId: user.id } });
+    await prisma.user.delete({ where: { id: user.id } });
+    await prisma.$disconnect();
+  }
+});

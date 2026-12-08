@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import type { NotificationEntityType, NotificationType } from "@prisma/client";
@@ -102,6 +102,15 @@ export function NotificationListItem({
     notification.actionMode === "PAGE" ||
     notification.actionMode === "EXTERNAL_URL";
 
+  // Preserve native open-in-new-tab behavior but ordinary clicks use the POST
+  // resolver and update the live bell before navigating.
+  const handleLinkClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey ||
+        event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    void onClick(notification);
+  };
+
   const content = (
     <div className="flex gap-3">
       <div className={cn("shrink-0", compact ? "text-xl" : "text-2xl")}>{icon}</div>
@@ -164,11 +173,9 @@ export function NotificationListItem({
     >
       <div className="flex items-start gap-3">
         {isNavigable ? (
-          // Navigate through the /n/[id] resolver: it marks the notification as
-          // read and redirects to the destination server-side, so we do NOT
-          // attach onClick here (no duplicate resolve-action call).
+          // External / modified clicks retain the shared server-side resolver.
           <Link
-            href={`/n/${notification.id}`}
+            href={`/n/${notification.id}`} prefetch={false} onClick={handleLinkClick}
             className="min-w-0 flex-1 cursor-pointer text-left"
           >
             {content}
@@ -191,10 +198,10 @@ export function NotificationListItem({
       {isNavigable && !showCta && !compact ? (
         // Full-page feed: single navigate-through CTA. Rendered as a sibling of
         // the card <Link> (not nested inside the anchor) and is itself a link to
-        // the /n/[id] resolver, so it marks read + redirects like the card body.
+        // the same click handler / external fallback as the card body.
         <div className="mt-2 pl-9">
           <Button asChild type="button" variant="outline" size="xs">
-            <Link href={`/n/${notification.id}`}>
+            <Link href={`/n/${notification.id}`} prefetch={false} onClick={handleLinkClick}>
               {resolveNavigableCtaLabel(notification.type)}
             </Link>
           </Button>
