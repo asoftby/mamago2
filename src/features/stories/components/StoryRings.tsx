@@ -8,6 +8,7 @@ import { useStoryViewer } from "../hooks/useStoryViewer";
 import { resolveStoryRingCoverUrl } from "../lib/resolveStoryRingCoverUrl";
 import type { StoryCollection } from "../types/story";
 import { unseenCount } from "../lib/seen";
+import { storyTransitionLabel } from "../lib/storyTransitionLabel";
 import {
   WEATHER_STORY_FINISHED_EVENT,
   subscribeWeatherStory,
@@ -48,7 +49,7 @@ export function StoryRings({ stories }: StoryRingsProps) {
     window.addEventListener(WEATHER_STORY_FINISHED_EVENT, onFinished);
     return () => window.removeEventListener(WEATHER_STORY_FINISHED_EVENT, onFinished);
   }, []);
-  const firstStoryTitle = orderedStories[0]?.title;
+  const firstStoryTitle = storyTransitionLabel(orderedStories[0]);
   useEffect(() => {
     if (!afterWeather) return;
     const timeout = window.setTimeout(() => {
@@ -98,7 +99,12 @@ export function StoryRings({ stories }: StoryRingsProps) {
         <div role="dialog" aria-modal="true" aria-label="Следующая тема" className="fixed inset-0 z-[110] flex flex-col items-center justify-center bg-black/85 px-6 text-center text-white">
           <div className="space-y-3" aria-live="polite">
             <p className="text-sm text-white/60">Вы просмотрели Погоду</p>
-            {firstStoryTitle ? <h2 className="font-heading text-2xl">Далее — {firstStoryTitle}</h2> : null}
+            {firstStoryTitle ? (
+              <div className="space-y-1">
+                <p className="text-base font-normal text-white">Далее</p>
+                <h2 className="font-heading text-2xl">{firstStoryTitle}</h2>
+              </div>
+            ) : null}
           </div>
         </div>
       )}
@@ -111,8 +117,11 @@ export function StoryRings({ stories }: StoryRingsProps) {
             </>
           ) : (
             <div className="space-y-3" aria-live="polite">
-              <p className="text-sm text-white/60">Вы просмотрели {activeStory.title}</p>
-              <h2 className="font-heading text-2xl">Далее — {nextStory?.title}</h2>
+              <p className="text-sm text-white/60">Вы просмотрели {storyTransitionLabel(activeStory)}</p>
+              <div className="space-y-1">
+                <p className="text-base font-normal text-white">Далее</p>
+                <h2 className="font-heading text-2xl">{storyTransitionLabel(nextStory)}</h2>
+              </div>
             </div>
           )}
         </div>
