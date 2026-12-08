@@ -66,3 +66,6 @@ const expiry = read("src/server/services/booking/standardRequestExpiry.service.t
 assert.ok(expiry.indexOf("await lockPlanItemForBooking(tx, request.planItemId)") < expiry.indexOf("await tx.bookingRequest.updateMany"));
 assert.match(svc, /FROM "PlanItem" WHERE "id" = \$\{planItemId\} FOR UPDATE/);
 assert.match(svc, /await lockPlanItemForBooking\(tx, candidate.id\)/);
+
+assert.ok(query.indexOf('FROM "Activity"') < query.indexOf("await lockPlanItemForBooking(tx, existing.planItemId)"));
+assert.ok(expiry.indexOf('FROM "Activity"') < expiry.indexOf("await lockPlanItemForBooking(tx, request.planItemId)"));

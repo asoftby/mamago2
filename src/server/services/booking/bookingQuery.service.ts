@@ -659,11 +659,10 @@ export async function updateBookingStatus(
   // Keep the request status and its resource allocation in one transaction.
   // A confirmed booking must never lose its resource when the original hold expires.
   const updated = await prisma.$transaction(async (tx) => {
-    // Lock Activity first, exactly like event booking creation, to prevent
-    // confirmations racing a new booking or event-capacity edits. Locking a
-    // request first and Activity second risks a deadlock with the create path.
-    if (newStatus === BookingStatus.CONFIRMED &&
-        existing.publicationType === PublicationType.EVENT && existing.activityId) {
+    // Use the same Activity -> PlanItem -> BookingRequest order as creation
+    // for every event transition. FK checks during plan cleanup can acquire
+    // an Activity lock even when the status change does not change capacity.
+    if (existing.publicationType === PublicationType.EVENT && existing.activityId) {
       await tx.$queryRaw`SELECT "id" FROM "Activity"
         WHERE "id" = ${existing.activityId} AND "businessId" = ${businessId} FOR UPDATE`;
     }

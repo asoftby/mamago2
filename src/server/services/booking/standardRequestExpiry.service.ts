@@ -30,11 +30,14 @@ export async function expireStandardRequests(
     },
     orderBy: { responseDueAt: "asc" },
     take: Math.min(100, Math.max(1, limit)),
-    select: { id: true, planItemId: true },
+    select: { id: true, planItemId: true, publicationType: true, activityId: true },
   });
   let expired = 0;
   for (const request of due) {
     const didExpire = await prisma.$transaction(async (tx) => {
+      if (request.publicationType === "EVENT" && request.activityId) {
+        await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${request.activityId} FOR UPDATE`;
+      }
       if (request.planItemId) await lockPlanItemForBooking(tx, request.planItemId);
       const changed = await tx.bookingRequest.updateMany({
         where: {
