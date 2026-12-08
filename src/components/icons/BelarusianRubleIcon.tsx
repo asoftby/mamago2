@@ -18,8 +18,8 @@ const ICON_SIZE = {
   mono: { width: "0.59em", height: "0.73em", align: "baseline", translateY: undefined },
   /** Event and offer card prices: 1px taller than the previous 12px caption glyph. */
   card: { width: "calc(0.56em + 0.78px)", height: "calc(0.72em + 1px)", align: "middle", translateY: "-0.03em" },
-  /** Story modal price: visually matches the cap height of 17px price text. */
-  storyPrice: { width: "0.69em", height: "0.86em", align: "-0.08em", translateY: undefined },
+  /** Story modal price: same height as the price digits, sitting on their baseline. */
+  storyPrice: { width: "0.58em", height: "0.72em", align: "baseline", translateY: undefined },
 } as const;
 
 const BASELINE_SIZES: ReadonlySet<keyof typeof ICON_SIZE> = new Set(["text", "xs", "storyPrice", "md", "mono"]);
