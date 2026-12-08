@@ -89,7 +89,7 @@ type ManualReservation = {
   childrenCount: number;
 };
 
-export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReservation): Promise<{ bookingId: string; holdUntil: Date; replayed: boolean; status: BookingStatus }> {
+export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReservation): Promise<{ bookingId: string; requestNumber: number; holdUntil: Date; replayed: boolean; status: BookingStatus }> {
   const seats = input.seats ?? 1;
   const holdMinutes = input.holdMinutes ?? 24 * 60;
   const requestedUnits = input.unitIds;
@@ -137,14 +137,14 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
         `;
         const previous = await tx.bookingRequest.findFirst({
           where: { offerId: input.offerId, slotIdempotencyKey: input.idempotencyKey },
-          select: { id: true, slotRequestHash: true, holdUntil: true, status: true },
+          select: { id: true, requestNumber: true, slotRequestHash: true, holdUntil: true, status: true },
         });
         if (previous) {
           if (previous.slotRequestHash !== intentHash || !previous.holdUntil) {
             throw new SlotReservationError("INVALID_SLOT", "Ключ уже использован для другой заявки");
           }
           // Even when a hold expired, replay must not create a fresh booking.
-          return { bookingId: previous.id, holdUntil: previous.holdUntil, replayed: true, status: previous.status };
+          return { bookingId: previous.id, requestNumber: previous.requestNumber, holdUntil: previous.holdUntil, replayed: true, status: previous.status };
         }
       }
       const groups = offer.classGroups.filter((group) => group.active);
@@ -320,7 +320,7 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
           customerComment: input.customerComment?.trim() || null,
           lastActivityAt: now,
         },
-        select: { id: true },
+        select: { id: true, requestNumber: true },
       });
       await tx.bookingActivity.create({
         data: { bookingId: booking.id, type: "CREATED", actorType: manual ? "BUSINESS" : "SYSTEM", actorId: manual?.actorId, payload: Prisma.JsonNull, createdAt: now },
@@ -340,7 +340,7 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
           })),
         });
       }
-      return { bookingId: booking.id, holdUntil, replayed: false, status };
+      return { bookingId: booking.id, requestNumber: booking.requestNumber, holdUntil, replayed: false, status };
     }
     return manual ? await reserve(manual.tx) : await prisma.$transaction(reserve, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 });
   } catch (error) {
