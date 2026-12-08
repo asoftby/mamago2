@@ -5,7 +5,7 @@ import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { businessStatsSearchParams, DEFAULT_BUSINESS_STATS_SELECTION, minskDateKey, type BusinessStatsSelection } from "@/lib/business/publicationAnalyticsRange";
 import type { PublicationAnalyticsDetail } from "@/lib/analytics/analyticsContentPerformanceTypes";
 import type { PublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
-import type { PromotionPeriod } from "@/server/services/promotion/boostPerformance.service";
+import type { PromotionHistoryPage } from "@/server/services/promotion/boostPerformance.service";
 import { BusinessAnalyticsBookings } from "../analytics/BusinessAnalyticsBookings";
 import type { PublicationBookingCounts } from "@/lib/business/publicationBookingCounts";
 import { BusinessAnalyticsPeriod } from "../analytics/BusinessAnalyticsPeriod";
@@ -15,7 +15,6 @@ import { PromotionResultsSection } from "./PromotionResultsSection";
 type Detail = PublicationAnalyticsDetail & {
   bookings: PublicationBookingCounts;
   daily: Array<PublicationMetricCounts & { day: string }>;
-  promotionPeriods: PromotionPeriod[];
 };
 type Props = {
   open: boolean; onOpenChange: (open: boolean) => void;
@@ -24,6 +23,51 @@ type Props = {
 };
 const TYPE_LABELS = { EVENT: "Событие", OFFER: "Предложение", PLACE: "Место" };
 const percent = (value: number | null) => value === null ? "—" : (value * 100).toLocaleString("ru-RU", {maximumFractionDigits: 1}) + "%";
+
+/** Mounted for the lifetime of this dialog, independent of date filters. */
+function PromotionHistory({ entityType, entityId }: { entityType: "EVENT" | "OFFER"; entityId: string }) {
+  const [started, setStarted] = useState(false);
+  const [cursors, setCursors] = useState<Array<string | null>>([null]);
+  const [retry, setRetry] = useState(0);
+  const cursor = cursors.at(-1) ?? null;
+  const key = `${cursor ?? "first"}:${retry}`;
+  const [result, setResult] = useState<{ key: string; data: PromotionHistoryPage } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!started) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ section: "boost" });
+    if (cursor) params.set("cursor", cursor);
+    async function load() {
+      try {
+        const response = await fetch(`/api/business/analytics/publications/${entityType}/${encodeURIComponent(entityId)}?${params}`, { credentials: "include", signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Не удалось загрузить результаты продвижения");
+        const data = await response.json() as PromotionHistoryPage;
+        if (!controller.signal.aborted) setResult({ key, data });
+      } catch {
+        if (!controller.signal.aborted) setError(key);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [started, cursor, entityType, entityId, key]);
+  const page = result?.key === key ? result.data : null;
+  return <details className="rounded-2xl border border-stone-200 bg-white p-4" onToggle={event => { if (event.currentTarget.open) setStarted(true); }}>
+    <summary className="cursor-pointer font-semibold">Результаты продвижения</summary>
+    <div className="mt-4 space-y-3">
+      <p className="text-xs text-stone-500">Полные периоды Boost отдельно от выбранных дат. Сравнение не доказывает причинный эффект.</p>
+      {started && (error === key ? <div role="alert" className="text-sm text-red-700">Не удалось загрузить результаты продвижения. <button type="button" className="underline" onClick={() => setRetry(v => v + 1)}>Повторить</button></div>
+        : !page ? <p aria-busy="true" className="text-sm text-stone-500">Загрузка…</p>
+        : <>
+          <PromotionResultsSection periods={page.periods.map(p => ({ ...p, startAt: new Date(p.startAt), endAt: new Date(p.endAt), measuredUntil: new Date(p.measuredUntil) }))} repeatPromotionHref="/dashboard" startIndex={(cursors.length - 1) * page.pageSize}/>
+          {(cursors.length > 1 || page.nextCursor) && <div className="flex justify-between gap-3 text-sm">
+            <button type="button" className="underline disabled:opacity-40" disabled={cursors.length === 1} onClick={() => setCursors(prev => prev.slice(0, -1))}>Новее</button>
+            <button type="button" className="underline disabled:opacity-40" disabled={!page.nextCursor} onClick={() => { if (page.nextCursor) setCursors(prev => [...prev, page.nextCursor]); }}>Старше</button>
+          </div>}
+        </>)}
+    </div>
+  </details>;
+}
 
 function Details({ entityType, entityId, initialSelection }: Omit<Props, "open" | "onOpenChange">) {
   const [selection, setSelection] = useState(initialSelection ?? DEFAULT_BUSINESS_STATS_SELECTION);
@@ -83,13 +127,8 @@ function Details({ entityType, entityId, initialSelection }: Omit<Props, "open" 
           <p className="text-xs text-stone-500">Нажатия на кнопки не подтверждают факт покупки, звонка или записи.</p>
         </section>
         <BusinessAnalyticsBookings bookings={data.bookings}/>
-        {entityType !== "PLACE" && <details className="rounded-2xl border border-stone-200 bg-white p-4">
-          <summary className="cursor-pointer font-semibold">Результаты продвижения</summary>
-          <div className="mt-4"><p className="mb-3 text-xs text-stone-500">Полные периоды Boost отдельно от выбранных дат. Сравнение не доказывает причинный эффект.</p>
-            <PromotionResultsSection periods={data.promotionPeriods.map(p=>({...p,startAt:new Date(p.startAt),endAt:new Date(p.endAt),measuredUntil:new Date(p.measuredUntil)}))} repeatPromotionHref="/dashboard"/>
-          </div>
-        </details>}
       </>}
+    {entityType !== "PLACE" && <PromotionHistory entityType={entityType} entityId={entityId}/>}
   </div>;
 }
 

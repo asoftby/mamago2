@@ -1,4 +1,4 @@
-import { AnalyticsEntityType, UserEventType } from "@prisma/client";
+import { AnalyticsEntityType, Prisma } from "@prisma/client";
 import { PUBLICATION_METRIC_EVENT_TYPES, addPublicationMetricCount, emptyPublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
 import prisma from "@/lib/prisma";
 
@@ -30,50 +30,22 @@ export type PromotionPeriod = {
   comparison: PromotionPeriodComparison;
 };
 
-export type ActivityPromotionPerformance = {
-  periods: PromotionPeriod[];
-  latestPeriod: PromotionPeriod | null;
-  isPromoted: boolean;
-};
+export const PROMOTION_HISTORY_PAGE_SIZE = 10;
+export type PromotionHistoryCursor = { startAt: Date; id: string };
+export type PromotionHistoryPage = { periods: PromotionPeriod[]; nextCursor: string | null; pageSize: number };
 
-const TRACKED_EVENT_TYPES: UserEventType[] = [...PUBLICATION_METRIC_EVENT_TYPES];
+type BoostPeriod = { id: string; activityId: string | null; offerId: string | null; startAt: Date; endAt: Date };
 
 function emptyMetrics(): PromotionPeriodMetrics {
   return { views: 0, opens: 0, saves: 0, planAdds: 0, ctaClicks: 0 };
 }
 
-async function getPublicationMetricsForRange(params: {
-  entityType: AnalyticsEntityType;
-  entityId: string;
-  start: Date;
-  end: Date;
-}): Promise<PromotionPeriodMetrics> {
-  if (params.end <= params.start) return emptyMetrics();
-
-  const rows = await prisma.userEvent.groupBy({
-    by: ["eventType"],
-    where: {
-      entityType: params.entityType,
-      entityId: params.entityId,
-      eventType: { in: TRACKED_EVENT_TYPES },
-      createdAt: { gte: params.start, lt: params.end },
-    },
-    _count: { _all: true },
-  });
-
-  const metrics = emptyMetrics();
-  for (const row of rows) {
-    const count = row._count._all;
-    const counts = emptyPublicationMetricCounts();
-    addPublicationMetricCount(counts, row.eventType, count);
-    metrics.views += counts.impressions;
-    metrics.opens += counts.opens;
-    metrics.saves += counts.saves;
-    metrics.planAdds += counts.planAdds;
-    metrics.ctaClicks += counts.ctaClicks;
-  }
-
-  return metrics;
+export function parsePromotionHistoryCursor(value: string): PromotionHistoryCursor | null {
+  if (value.length > 200) return null;
+  const [stamp, id, extra] = value.split("|");
+  if (!stamp || !id || extra !== undefined || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) return null;
+  const startAt = new Date(stamp);
+  return Number.isFinite(startAt.getTime()) && startAt.toISOString() === stamp ? { startAt, id } : null;
 }
 
 function percentChange(value: number, baseline: number): number | null {
@@ -86,77 +58,87 @@ function multiplier(value: number, baseline: number): number | null {
   return value / baseline;
 }
 
-/**
- * Returns each persisted Boost as its own promotion period. Metrics are counted
- * from timestamped UserEvent rows, while the comparison window has the same
- * duration immediately preceding the period. This is a comparison, not causal
- * attribution.
+/** Event list needs only the live countdown, never full historical statistics.
+ * One grouped read; output is bounded by the requested activity IDs.
  */
-export async function getPromotionPerformanceByActivityIds(
-  activityIds: string[],
-  now = new Date(),
-): Promise<Map<string, ActivityPromotionPerformance>> {
-  const uniqueActivityIds = [...new Set(activityIds)];
-  if (uniqueActivityIds.length === 0) return new Map();
-
-  const boosts = await prisma.boost.findMany({
-    where: {
-      activityId: { in: uniqueActivityIds },
-      startAt: { lte: now },
-    },
-    select: {
-      id: true,
-      activityId: true,
-      startAt: true,
-      endAt: true,
-    },
-    orderBy: [{ startAt: "desc" }, { createdAt: "desc" }],
+export async function getActiveBoostEndByActivityIds(activityIds: string[], now = new Date()): Promise<Map<string, Date>> {
+  if (activityIds.length === 0) return new Map();
+  const rows = await prisma.boost.groupBy({
+    by: ["activityId"],
+    where: { activityId: { in: [...new Set(activityIds)] }, startAt: { lte: now }, endAt: { gt: now } },
+    _max: { endAt: true },
   });
-
-  const periods = await buildPromotionPeriods(boosts.map(boost=>({...boost,offerId:null})), now);
-
-  const result = new Map<string, ActivityPromotionPerformance>();
-  for (const activityId of uniqueActivityIds) {
-    const activityPeriods = periods.filter((period) => period.activityId === activityId);
-    result.set(activityId, {
-      periods: activityPeriods,
-      latestPeriod: activityPeriods[0] ?? null,
-      isPromoted: activityPeriods.some((period) => period.isActive),
-    });
-  }
-
-  return result;
+  return new Map(rows.flatMap(row => row.activityId && row._max.endAt ? [[row.activityId, row._max.endAt] as const] : []));
 }
 
-
-async function buildPromotionPeriods(boosts: Array<{id:string;activityId:string|null;offerId:string|null;startAt:Date;endAt:Date}>, now: Date): Promise<PromotionPeriod[]> {
-  return Promise.all(boosts.flatMap(boost => {
-    const entityId = boost.activityId ?? boost.offerId;
-    if (!entityId) return [];
-    const entityType = boost.activityId ? AnalyticsEntityType.EVENT : AnalyticsEntityType.OFFER;
+/** One range aggregate for a bounded page, including overlapping periods.
+ * Each Boost has its own equal-length preceding baseline; comparisons are not causal.
+ */
+async function buildPromotionPeriods(boosts: BoostPeriod[], entityType: AnalyticsEntityType, entityId: string, now: Date): Promise<PromotionPeriod[]> {
+  const periods = boosts.map(boost => {
     const measuredUntil = boost.endAt > now ? now : boost.endAt;
     const elapsedMs = Math.max(measuredUntil.getTime() - boost.startAt.getTime(), 0);
-    const baselineStart = new Date(boost.startAt.getTime() - elapsedMs);
-    return [Promise.all([
-      getPublicationMetricsForRange({entityType, entityId, start:boost.startAt,end:measuredUntil}),
-      getPublicationMetricsForRange({entityType, entityId, start:baselineStart,end:boost.startAt}),
-    ]).then(([metrics, baselineMetrics]) => ({
+    return {
       ...boost, measuredUntil, elapsedMs,
+      baselineStart: new Date(boost.startAt.getTime() - elapsedMs),
       durationMs: Math.max(boost.endAt.getTime() - boost.startAt.getTime(), 0),
       isActive: boost.startAt <= now && boost.endAt > now,
-      metrics, baselineMetrics,
-      comparison: { viewsMultiplier: multiplier(metrics.views, baselineMetrics.views), planAddsPercentChange: percentChange(metrics.planAdds, baselineMetrics.planAdds) },
-    }))];
+      metrics: emptyMetrics(), baselineMetrics: emptyMetrics(),
+    };
+  });
+  if (periods.length === 0) return [];
+  const windows = Prisma.join(periods.map(p => Prisma.sql`(${p.id}::text, ${p.baselineStart}::timestamp, ${p.startAt}::timestamp, ${p.measuredUntil}::timestamp)`));
+  const rows = await prisma.$queryRaw<Array<{ id: string; eventType: string; during: bigint; before: bigint }>>(Prisma.sql`
+    WITH windows(id, baseline_start, start_at, end_at) AS (VALUES ${windows})
+    SELECT w.id, e."eventType",
+      COUNT(*) FILTER (WHERE e."createdAt" >= w.start_at) AS "during",
+      COUNT(*) FILTER (WHERE e."createdAt" < w.start_at) AS "before"
+    FROM windows w
+    JOIN "UserEvent" e ON e."entityType" = ${entityType}::"AnalyticsEntityType" AND e."entityId" = ${entityId}
+      AND e."createdAt" >= w.baseline_start AND e."createdAt" < w.end_at
+      AND e."eventType" IN (${Prisma.join(PUBLICATION_METRIC_EVENT_TYPES.map(type => Prisma.sql`${type}::"UserEventType"`))})
+    GROUP BY w.id, e."eventType"
+  `);
+  const byId = new Map(periods.map(p => [p.id, p]));
+  for (const row of rows) {
+    const p = byId.get(row.id);
+    if (!p) continue;
+    for (const [metrics, count] of [[p.metrics, row.during], [p.baselineMetrics, row.before]] as const) {
+      const counts = emptyPublicationMetricCounts();
+      addPublicationMetricCount(counts, row.eventType, Number(count));
+      metrics.views += counts.impressions;
+      metrics.opens += counts.opens;
+      metrics.saves += counts.saves;
+      metrics.planAdds += counts.planAdds;
+      metrics.ctaClicks += counts.ctaClicks;
+    }
+  }
+  return periods.map(({ baselineStart: _baselineStart, ...p }) => ({
+    ...p,
+    comparison: { viewsMultiplier: multiplier(p.metrics.views, p.baselineMetrics.views), planAddsPercentChange: percentChange(p.metrics.planAdds, p.baselineMetrics.planAdds) },
   }));
 }
 
-/** Ownership must be verified by the caller; Boost history is additionally scoped to the current business. */
-export async function getPublicationPromotionPeriods(params:{entityType:"EVENT"|"OFFER";entityId:string;businessId:string;now?:Date}) {
+/** Caller verifies ownership; history is additionally scoped to the current business.
+ * Stable keyset pagination: at most 11 Boost rows + one bounded aggregate per request.
+ */
+export async function getPublicationPromotionPeriods(params: { entityType: "EVENT" | "OFFER"; entityId: string; businessId: string; now?: Date; cursor?: PromotionHistoryCursor }): Promise<PromotionHistoryPage> {
   const now = params.now ?? new Date();
+  const cursor = params.cursor;
   const boosts = await prisma.boost.findMany({
-    where: { businessId:params.businessId, startAt:{lte:now}, ...(params.entityType === "EVENT" ? {activityId:params.entityId} : {offerId:params.entityId}) },
-    select:{id:true,activityId:true,offerId:true,startAt:true,endAt:true},
-    orderBy:[{startAt:"desc"},{createdAt:"desc"}],
+    where: { businessId: params.businessId, startAt: { lte: now },
+      ...(params.entityType === "EVENT" ? { activityId: params.entityId } : { offerId: params.entityId }),
+      ...(cursor ? { OR: [{ startAt: { lt: cursor.startAt } }, { startAt: cursor.startAt, id: { lt: cursor.id } }] } : {}),
+    },
+    select: { id: true, activityId: true, offerId: true, startAt: true, endAt: true },
+    orderBy: [{ startAt: "desc" }, { id: "desc" }],
+    take: PROMOTION_HISTORY_PAGE_SIZE + 1,
   });
-  return buildPromotionPeriods(boosts,now);
+  const page = boosts.slice(0, PROMOTION_HISTORY_PAGE_SIZE);
+  const last = page.at(-1);
+  return {
+    periods: await buildPromotionPeriods(page, params.entityType, params.entityId, now),
+    pageSize: PROMOTION_HISTORY_PAGE_SIZE,
+    nextCursor: boosts.length > PROMOTION_HISTORY_PAGE_SIZE && last ? `${last.startAt.toISOString()}|${last.id}` : null,
+  };
 }

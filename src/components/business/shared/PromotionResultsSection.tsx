@@ -170,9 +170,11 @@ function PeriodCard({
 export function PromotionResultsSection({
   periods,
   repeatPromotionHref,
+  startIndex = 0,
 }: {
   periods: PromotionPeriod[];
   repeatPromotionHref?: string;
+  startIndex?: number;
 }) {
   return (
     <section className="space-y-3">
@@ -189,7 +191,7 @@ export function PromotionResultsSection({
             <PeriodCard
               key={period.id}
               period={period}
-              index={index}
+              index={startIndex + index}
               repeatPromotionHref={repeatPromotionHref}
             />
           ))}

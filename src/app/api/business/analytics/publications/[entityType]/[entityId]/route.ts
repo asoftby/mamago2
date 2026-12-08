@@ -19,7 +19,7 @@ import { AnalyticsEntityType } from "@prisma/client";
 import { getBusinessPublicationBookingCounts } from "@/server/services/business/businessPublicationBookings";
 import { emptyPublicationBookingCounts } from "@/lib/business/publicationBookingCounts";
 import { resolveBusinessStatsRange } from "@/lib/business/publicationAnalyticsRange";
-import { getPublicationPromotionPeriods } from "@/server/services/promotion/boostPerformance.service";
+import { getPublicationPromotionPeriods, parsePromotionHistoryCursor } from "@/server/services/promotion/boostPerformance.service";
 import { getBusinessPublicationDailyMetrics } from "@/server/services/business/businessPublicationDailyMetrics";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
@@ -61,12 +61,24 @@ export async function GET(
       return NextResponse.json({ error: "Publication not found" }, { status: 404 });
     }
 
+    // History is independent of the selected statistics period and fetched only on demand.
+    if (request.nextUrl.searchParams.get("section") === "boost") {
+      if (entityType !== "EVENT" && entityType !== "OFFER") {
+        return NextResponse.json({ error: "invalid_entity" }, { status: 400 });
+      }
+      const rawCursor = request.nextUrl.searchParams.get("cursor");
+      const cursor = rawCursor === null ? undefined : parsePromotionHistoryCursor(rawCursor);
+      if (cursor === null) return NextResponse.json({ error: "Некорректная страница" }, { status: 400 });
+      const history = await getPublicationPromotionPeriods({ entityType, entityId, businessId: business.id, cursor });
+      return NextResponse.json(history, { headers: { "Cache-Control": "private, no-store" } });
+    }
+
     const range = resolveBusinessStatsRange(request.nextUrl.searchParams);
     if (!range) {
       return NextResponse.json({ error: "Проверьте даты (не более 366 дней)" }, { status: 400 });
     }
 
-    const [data, daily, promotion, bookings] = await Promise.all([
+    const [data, daily, bookings] = await Promise.all([
       getPublicationAnalyticsDetail({
         entityType: entityType as AnalyticsEntityType,
         entityId,
@@ -74,9 +86,6 @@ export async function GET(
         rangeOverride: range,
       }),
       getBusinessPublicationDailyMetrics(entityType as AnalyticsEntityType, entityId, range),
-      entityType === "EVENT" || entityType === "OFFER"
-        ? getPublicationPromotionPeriods({ entityType, entityId, businessId: business.id })
-        : Promise.resolve([]),
       getBusinessPublicationBookingCounts({
         businessId: business.id,
         publications: [{ entityType: entityType as "EVENT" | "OFFER" | "PLACE", entityId }],
@@ -86,7 +95,6 @@ export async function GET(
     return NextResponse.json({
       ...data,
       daily,
-      promotionPeriods: promotion,
       bookings: bookings.get(`${entityType}:${entityId}`) ?? emptyPublicationBookingCounts(),
     });
   } catch (err) {

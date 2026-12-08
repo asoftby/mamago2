@@ -38,10 +38,8 @@ import { publicActivityPath, toAbsolutePublicUrl } from "@/lib/business/eventPub
 import { activityTypeLabelRu } from "@/lib/activity/activityTypeLabelsRu";
 import { BUSINESS_DASHBOARD_MVP } from "@/config/businessDashboardMvp";
 import { BoostLauncher } from "@/components/business/promotion/BoostLauncher";
-import { getActiveBoostEndAt } from "@/lib/promotion/boostCountdown";
 import { EVENT_PROMOTE_BLOCK_TITLE, getEventPromoteBlockReason } from "@/lib/promotion/canPromoteEvent";
 import type { EventTemporalState } from "@/lib/events/eventTemporalState";
-import type { ActivityPromotionPerformance } from "@/server/services/promotion/boostPerformance.service";
 import { getPlaceSearchAddressMetaLine } from "@/lib/placeLocationString";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import {
@@ -96,7 +94,7 @@ interface Activity {
   /** Eligibility must come from the server, not from client-side status. */
   boostDisabled?: boolean;
   boostNextFreeAt?: string | null;
-  promotionPerformance?: ActivityPromotionPerformance | null;
+  boostEndsAt?: Date | string | null;
   /** Historical EVENT bookings, including cancelled/rejected ones. */
   hasBookingHistory?: boolean;
   metrics?: {
@@ -269,7 +267,7 @@ export function EventCardHorizontal({
       }
     : null;
 
-  const boostEndsAt = getActiveBoostEndAt(activity.promotionPerformance);
+  const boostEndsAt = activity.boostEndsAt ?? null;
   const isBoostActive = Boolean(activity.isPromoted);
 
   const statusRow = (
