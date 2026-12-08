@@ -371,6 +371,7 @@ export function PlanItemCard({
             <EventCardCtaButton
               eventId={item.activityId}
               planItemId={item.id}
+              planOccurrence={{ date: item.date, startsAt: item.startsAt }}
               eventTitle={title}
               cta={cardCta}
               onBooked={() => router.refresh()}

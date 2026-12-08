@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EventSimpleBookingModal } from "@/components/event-page/EventSimpleBookingModal";
+import type { PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import type { EventSimpleBookingData } from "@/lib/event/eventPageTypes";
 import { toast } from "@/lib/toast";
 
@@ -15,13 +16,15 @@ type CardBookingResponse = {
 };
 
 /** Loads the booking form for one event card on tap and opens the shared modal. */
-export function EventCardBookingLauncher({ eventId, planItemId, onClose, onBooked }: {
+export function EventCardBookingLauncher({ eventId, planItemId, planOccurrence, onClose, onBooked }: {
   eventId: string;
   planItemId?: string;
+  planOccurrence?: PlanBookingOccurrence;
   onClose: () => void;
   onBooked?: () => void;
 }) {
   const [data, setData] = useState<CardBookingResponse | null>(null);
+  const booked = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,15 +55,20 @@ export function EventCardBookingLauncher({ eventId, planItemId, onClose, onBooke
   return (
     <EventSimpleBookingModal
       open
-      onOpenChange={(next) => { if (!next) onClose(); }}
+      onOpenChange={(next) => {
+        if (next) return;
+        onClose();
+        if (booked.current) onBooked?.();
+      }}
       eventTitle={data.title}
       priceLabel={data.priceLabel ?? undefined}
       eventImageUrl={data.imageUrl}
       eventVenue={data.venue}
       booking={data.booking}
       planItemId={planItemId}
+      planOccurrence={planOccurrence}
       isAuthenticated={data.isAuthenticated}
-      onBooked={onBooked ? () => onBooked() : undefined}
+      onBooked={() => { booked.current = true; }}
     />
   );
 }

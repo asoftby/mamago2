@@ -4,6 +4,7 @@ import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAva
 import { prisma } from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import type { PlanOwner } from "@/server/services/planOwner";
+import { isPublicActivityDetailVisible } from "@/server/public/publicContentVisibility";
 import { getPlanActivityPublicAvailability } from "@/lib/plan/publicVisibility";
 import { buildPlanCardPresentation } from "@/features/my-plan/lib/planPagePresentation";
 import { activeFamilyUserIds, activePlanScopeFor, childScopeFor, familyIdForWrite } from "@/server/family/familyAccess";
@@ -543,7 +544,7 @@ export async function listFamilyCalendarItems(input: {
   });
   const now = new Date();
   const today = getLocalDateKey(now);
-  const activities = rows.flatMap(row => row.date && row.date >= today && row.activity?.type === "EVENT" ? [row.activity] : []);
+  const activities = rows.flatMap(row => row.date && row.date >= today && row.activity?.type === "EVENT" && isPublicActivityDetailVisible(row.activity) ? [row.activity] : []);
   const [authors, bookable] = await Promise.all([
     prisma.user.findMany({
       where: { id: { in: [...new Set(rows.map((row) => row.userId))] } },
@@ -603,7 +604,7 @@ export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | n
       priceLabel: presentation?.priceLabel ?? null,
       venueName: presentation?.venueName ?? null,
       venueAddress: presentation?.venueAddress ?? null,
-      cta: row.activity.type === "EVENT" ? resolveEventCardCta({ ...row.activity, hasBookableSlot }) : null,
+      cta: row.activity.type === "EVENT" && isPublicActivityDetailVisible(row.activity) ? resolveEventCardCta({ ...row.activity, hasBookableSlot }) : null,
     } : null,
   };
 }

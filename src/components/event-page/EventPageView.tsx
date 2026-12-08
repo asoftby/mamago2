@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import type { PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import type { EventPageData } from "@/lib/event/eventPageTypes";
 import { formatRuSessionHero } from "@/lib/event/eventPageFormat";
 import { formatHHMM } from "@/lib/formatters/date";
@@ -299,6 +300,7 @@ export function EventPageView({
   }, [sessions]);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const [planBookingContext, setPlanBookingContext] = useState<(PlanBookingOccurrence & { planItemId: string }) | null>(null);
   const [planDateChooserOpen, setPlanDateChooserOpen] = useState(false);
   const [isPrimaryLoading, setIsPrimaryLoading] = useState(false);
   const [isSecondaryLoading, setIsSecondaryLoading] = useState(false);
@@ -472,9 +474,12 @@ export function EventPageView({
 
   // «В план» on an event that needs pre-registration: the toast offers «Записаться» (decision 2026-12-08).
   const purchaseUrl = data.cta.purchaseUrl;
-  const prebookAction = useMemo(() => {
+  const prebookAction = useCallback((planItemId: string | undefined, date: string, startsAt?: string | null) => {
     if (displayedBooking) return undefined;
-    if (data.cta.simpleBooking) return { onBook: () => setBookingModalOpen(true) };
+    if (data.cta.simpleBooking && planItemId) return { onBook: () => {
+      setPlanBookingContext({ planItemId, date, startsAt });
+      setBookingModalOpen(true);
+    } };
     if (purchaseUrl && data.cta.buyLabel === "Записаться") {
       return { onBook: () => { window.open(purchaseUrl, "_blank", "noopener,noreferrer"); } };
     }
@@ -500,7 +505,9 @@ export function EventPageView({
             }),
           });
           if (!res.ok) throw new Error("plan_save_failed");
-          toastAddedToPlan(result.dateISO, prebookAction);
+          const saved = await res.json() as { planItem?: { id?: string } };
+          const savedSession = sessions.find(session => session.id === result.timeSlotId && getLocalDateKey(new Date(session.startsAt)) === result.dateISO);
+          toastAddedToPlan(result.dateISO, prebookAction(saved.planItem?.id, result.dateISO, savedSession?.startsAt));
           requestPlanRefetchForDate(result.dateISO);
         } else if (result.action === "ideas") {
           const res = await fetch("/api/save/idea", {
@@ -528,7 +535,7 @@ export function EventPageView({
         setIsPrimaryLoading(false);
       }
     },
-    [data.id, data.media.posterUrl, data.title, formatPlanDateRu, loadSaveStatus, prebookAction],
+    [data.id, data.media.posterUrl, data.title, formatPlanDateRu, loadSaveStatus, prebookAction, sessions],
   );
 
   const addToPlanByDate = useCallback(
@@ -547,7 +554,8 @@ export function EventPageView({
         if (!res.ok) throw new Error("plan_save_failed");
         await loadSaveStatus();
         requestPlanRefetchForDate(dateISO);
-        toastAddedToPlan(dateISO, prebookAction);
+        const saved = await res.json() as { planItem?: { id?: string } };
+        toastAddedToPlan(dateISO, prebookAction(saved.planItem?.id, dateISO));
       } catch {
         toast.error("Не получилось выполнить действие", { description: "Попробуйте еще раз" });
       }
@@ -603,7 +611,7 @@ export function EventPageView({
   const hasPurchaseUrl = Boolean(data.cta.purchaseUrl);
   const hasSimpleBooking = Boolean(data.cta.simpleBooking);
   const saveStatusLabel = getEventSaveStatusLabel(saveStatus);
-  const handleBook = useCallback(() => setBookingModalOpen(true), []);
+  const handleBook = useCallback(() => { setPlanBookingContext(null); setBookingModalOpen(true); }, []);
   // Сервер ранжирует по всей семье и не знает, кого пользователь выбрал в шапке («Я» / ребёнок / свободный
   // поиск), поэтому подходящих по аудитории оставляем на клиенте. Пока персоны грузятся — показываем всех.
   const familyPersona = useFamilyPersona();
@@ -809,13 +817,15 @@ export function EventPageView({
       {data.cta.simpleBooking && (
         <EventSimpleBookingModal
           open={bookingModalOpen}
-          onOpenChange={setBookingModalOpen}
+          onOpenChange={(open) => { setBookingModalOpen(open); if (!open) setPlanBookingContext(null); }}
           eventTitle={data.title}
           eventImageUrl={data.media?.posterUrl}
           eventVenue={data.venue?.name}
           eventCategory={data.categoryLabel}
           priceLabel={data.priceLabel}
           booking={data.cta.simpleBooking}
+          planItemId={planBookingContext?.planItemId}
+          planOccurrence={planBookingContext ?? undefined}
           initialSessionId={selectedId}
           isAuthenticated={isAuthenticated}
           onBooked={handleBookingSuccess}

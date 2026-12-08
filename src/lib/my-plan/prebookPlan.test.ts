@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { linkedEventPlanCaption, withEventCardPlanDate, type EventCardCta } from "@/lib/event/eventCardCta";
+import { restrictPlanBookingSlots } from "@/lib/event/planBookingOccurrence";
 import { planCardCta } from "@/features/my-plan/lib/planCardCta";
 
 const ticket: EventCardCta = { kind: "link", label: "Купить билет", url: "https://tickets.example/e/1" };
@@ -40,7 +41,7 @@ assert.match(helper, /keepExisting: true/);
 assert.match(helper, /if \(!res\.ok\) return;/, "401 for guests stays silent");
 // Plan DTO exposes only the small action, never scheduleJson.
 const dto = read("../../server/services/manualPlanEntry.service.ts");
-assert.match(dto, /cta: row\.activity\.type === "EVENT" \? resolveEventCardCta\(\{ \.\.\.row\.activity, hasBookableSlot \}\) : null/);
+assert.match(dto, /cta: row\.activity\.type === "EVENT" && isPublicActivityDetailVisible\(row\.activity\) \? resolveEventCardCta\(\{ \.\.\.row\.activity, hasBookableSlot \}\) : null/);
 assert.match(dto, /loadBookableEventCardIds\(activities, now\)/);
 assert.doesNotMatch(dto.slice(dto.indexOf("export function toFamilyCalendarItemDto")), /scheduleJson: row/);
 // «В план» on an event that needs registration offers «Записаться».
@@ -48,11 +49,24 @@ const toastFile = read("./toastAddedToPlan.ts");
 assert.match(toastFile, /description: "Нужна предварительная запись"/);
 assert.match(toastFile, /label: "Записаться"/);
 const page = read("../../components/event-page/EventPageView.tsx");
-assert.equal((page.match(/toastAddedToPlan\([^)]*prebookAction\)/g) ?? []).length, 2);
+assert.equal((page.match(/prebookAction\(saved.planItem\?\.id,/g) ?? []).length, 2);
+assert.match(page, /planItemId=\{planBookingContext\?\.planItemId\}/);
 
 // Keep the plan occurrence identity through the lazy booking form and POST.
 assert.match(read("../../app/(public)/me/plan/PlanItemCard.tsx"), /<EventCardCtaButton[\s\S]*?planItemId=\{item.id\}/);
 assert.match(read("../../components/events/EventCardCtaButton.tsx"), /<EventCardBookingLauncher[\s\S]*?planItemId=\{planItemId\}/);
 assert.match(read("../../components/events/EventCardBookingLauncher.tsx"), /<EventSimpleBookingModal[\s\S]*?planItemId=\{planItemId\}/);
 assert.match(read("../../components/event-page/EventSimpleBookingModal.tsx"), /publicationId: booking.activityId,\s*\.\.\.\(planItemId \? \{ planItemId \} : \{\}\)/);
+const slots = [
+  { id: "earlier", isoDate: "2026-12-10", startTime: "10:00" },
+  { id: "planned", isoDate: "2026-12-13", startTime: "15:00" },
+  { id: "later", isoDate: "2026-12-13", startTime: "17:00" },
+];
+assert.deepEqual(restrictPlanBookingSlots(slots, { date: "2026-12-13", startsAt: "2026-12-13T12:00:00Z" }).map(s => s.id), ["planned"]);
+assert.deepEqual(restrictPlanBookingSlots(slots, { date: "2026-12-13" }).map(s => s.id), ["planned", "later"]);
+assert.deepEqual(restrictPlanBookingSlots(slots, { date: "2026-12-12" }), []);
+assert.deepEqual(restrictPlanBookingSlots([{ id: "day", isoDate: "2026-12-13", startTime: "" }], { date: "2026-12-13", startsAt: "2026-12-13T12:00:00Z" }).map(s => s.id), ["day"]);
+const launcher = read("../../components/events/EventCardBookingLauncher.tsx");
+assert.match(launcher, /onBooked=\{\(\) => \{ booked.current = true; \}\}/);
+assert.match(launcher, /onClose\(\);\s*if \(booked.current\) onBooked\?\.\(\)/);
 console.log("prebook plan tests: OK");

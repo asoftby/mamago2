@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { RS, RsChip, RsChipRow, RsConfirmBar, RsDateCards, RsInput, RsSection, RsSuccess, RsTextarea, RequestSheetFrame } from "@/components/request/requestSheetKit";
+import { restrictPlanBookingSlots, type PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import type { EventSimpleBookingData, EventBookingSlot } from "@/lib/event/eventPageTypes";
 import { BookingParticipantsField } from "./BookingParticipantsField";
 import { getEventSeatError, occupiedEventSeats, type EventSeatAvailability } from "@/lib/booking/eventSeatPolicy";
@@ -78,6 +79,7 @@ type Props = {
   eventVenue?: string | null;
   booking: EventSimpleBookingData;
   planItemId?: string;
+  planOccurrence?: PlanBookingOccurrence;
   initialSessionId?: string | null;
   isAuthenticated?: boolean;
   onBooked?: (bookingId: string) => void;
@@ -86,9 +88,10 @@ type Props = {
 export function EventSimpleBookingModal({
   open, onOpenChange,
   eventTitle, eventCategory, priceLabel, eventImageUrl, eventVenue,
-  booking, planItemId, initialSessionId, isAuthenticated = false, onBooked,
+  booking, planItemId, planOccurrence, initialSessionId, isAuthenticated = false, onBooked,
 }: Props) {
-  const slots = useMemo(() => booking.slots ?? [], [booking.slots]);
+  const slots = useMemo(() => restrictPlanBookingSlots(booking.slots ?? [], planOccurrence), [booking.slots, planOccurrence]);
+  const occurrenceUnavailable = Boolean(planOccurrence && booking.slots?.length && slots.length === 0);
   // «Оставить заявку»: заявка на участие без выбора времени — другие слова, чем у записи на слот.
   const isRequest = booking.label === "Оставить заявку";
   const isPrebooking = booking.label === "Предварительная запись";
@@ -116,7 +119,7 @@ export function EventSimpleBookingModal({
   const requestedPlaces = occupiedEventSeats(seatMode, participants.adults, childrenCount);
   const seatError = getEventSeatError(selectedSeats, participants.adults, childrenCount, seatMode);
   // Advisory UX; transactional write remains authoritative.
-  const valid = (slots.length === 0 || Boolean(selectedSlot)) && !seatError;
+  const valid = !occurrenceUnavailable && (slots.length === 0 || Boolean(selectedSlot)) && !seatError;
 
   // Fetch advisory availability when the booking sheet opens, not during page view.
   const hasBookableSlots = slots.length > 0;
@@ -252,6 +255,7 @@ export function EventSimpleBookingModal({
       ) : (
         <form onSubmit={handleSubmit(onSubmit)} noValidate>
           {apiError ? <p ref={errorRef} tabIndex={-1} role="alert" className="mb-4 rounded-2xl bg-[#FDECEA] px-4 py-3 text-sm font-semibold text-[#8C2A20]">{apiError}</p> : null}
+          {occurrenceUnavailable && <p role="alert" className="mb-4 text-sm text-red-700">На выбранную дату или время запись недоступна. Выберите другое событие или измените дату в плане.</p>}
           {dateGroups.length > 0 ? (
             <>
               <RsSection label="Дата">
