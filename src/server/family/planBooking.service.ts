@@ -100,8 +100,21 @@ export async function ensureEventBookingPlanItem(
   if (input.linkedPlanItemId) {
     if (!await lockPlanItemForBooking(tx, input.linkedPlanItemId)) return null;
     // The pre-transaction access check may be stale after waiting for cleanup.
-    const linked = await tx.planItem.findFirst({ where: { ...scope, id: input.linkedPlanItemId }, select: { id: true } });
-    return linked?.id ?? null;
+    const linked = await tx.planItem.findFirst({
+      where: { ...scope, id: input.linkedPlanItemId, activityId: input.activityId },
+      select: {
+        id: true, date: true, startsAt: true,
+        bookingRequests: { where: { status: { in: ["NEW", "CONFIRMED", "COMPLETED"] } }, select: { id: true }, take: 1 },
+      },
+    });
+    if (!linked || (input.date && linked.date !== input.date.toISOString().slice(0, 10))) return null;
+    if (input.startsAt && linked.startsAt &&
+        Math.floor(linked.startsAt.getTime() / 60_000) !== Math.floor(input.startsAt.getTime() / 60_000)) return null;
+    if (input.startsAt && linked.startsAt?.getTime() !== input.startsAt.getTime()) {
+      if (linked.bookingRequests.length > 0) return null;
+      await tx.planItem.update({ where: { id: linked.id }, data: { startsAt: input.startsAt, endsAt: null } });
+    }
+    return linked.id;
   }
   if (!input.date) return null;
 
