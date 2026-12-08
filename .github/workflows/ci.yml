@@ -684,6 +684,7 @@ jobs:
           pnpm exec tsx src/server/services/telegram/bookingReofferTelegram.test.ts
           pnpm exec tsx src/server/services/booking/bookingReoffer.postgres.integration.test.ts
           pnpm exec tsx src/server/services/booking/bookingReofferApi.postgres.integration.test.ts
+          pnpm exec tsx src/server/services/booking/eventBookingQuota.postgres.integration.test.ts
 
       - name: Business support PostgreSQL isolation
         env:

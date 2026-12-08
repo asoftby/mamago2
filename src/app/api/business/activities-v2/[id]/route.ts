@@ -5,6 +5,12 @@ import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
 import { ActivityType, ScheduleMode, Prisma } from "@prisma/client";
 import {
+  assertEventBookingQuotaAfterMutation,
+  captureEventBookingQuotaState,
+  EventBookingQuotaError,
+  isEventBookingQuotaEnabled,
+} from "@/server/services/booking/eventBookingQuota.service";
+import {
   canManageActivityById,
   coalesceActivityBusinessIdFromPlace,
 } from "@/lib/auth/activityAccess";
@@ -139,7 +145,7 @@ export async function PATCH(
       }
     }
 
-    const activity = await prisma.activity.update({
+    const saveActivity = (db: Pick<Prisma.TransactionClient, "activity">) => db.activity.update({
       where: { id },
       data: updateData,
       include: {
@@ -147,6 +153,16 @@ export async function PATCH(
         images: { orderBy: { sortOrder: "asc" } },
       },
     });
+    const quotaRelevantWrite = isEventBookingQuotaEnabled() &&
+      (updateData.type !== undefined || updateData.business !== undefined || updateData.scheduleJson !== undefined);
+    const activity = quotaRelevantWrite
+      ? await prisma.$transaction(async (tx) => {
+          const quotaBefore = await captureEventBookingQuotaState(tx, id);
+          const updated = await saveActivity(tx);
+          await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
+          return updated;
+        })
+      : await saveActivity(prisma);
 
     if (body.title !== undefined && typeof body.title === "string" && body.title.trim()) {
       await assignActivitySlugIfMissing(id, body.title.trim());
@@ -154,6 +170,9 @@ export async function PATCH(
 
     return NextResponse.json({ activity });
   } catch (error) {
+    if (error instanceof EventBookingQuotaError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
+    }
     console.error("Update activity error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

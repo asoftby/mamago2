@@ -59,6 +59,12 @@ import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { normalizePublicationPrice } from "@/domain/pricing/normalizedPrice";
 import { validateSchedulingCompleteness } from "@/lib/event/schedulingCompleteness";
 import { validateEventSeatConfiguration } from "@/lib/booking/eventSeatPolicy";
+import {
+  assertEventBookingQuotaAfterMutation,
+  captureEventBookingQuotaState,
+  EventBookingQuotaError,
+  isEventBookingQuotaEnabled,
+} from "@/server/services/booking/eventBookingQuota.service";
 
 /**
  * GET /api/business/events/[id]
@@ -698,12 +704,20 @@ export async function PATCH(
       slug: existing.slug,
       coverImageId: existing.coverImageId,
     };
-    if (activitySessionsNeedResync) {
+    const quotaRelevantWrite = isEventBookingQuotaEnabled() &&
+      (activitySessionsNeedResync || scheduleJsonDirty || requestBookingPatch !== null || updateData.businessId !== undefined);
+    if (activitySessionsNeedResync || quotaRelevantWrite) {
       saved = await prisma.$transaction(async (tx) => {
+        const quotaBefore = quotaRelevantWrite ? await captureEventBookingQuotaState(tx, id) : null;
         // Both configuration and sessions become visible to booking together.
-        await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
+        if (activitySessionsNeedResync && !quotaBefore) {
+          await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
+        }
         const activity = hasPrismaWrites ? await saveActivity(tx) : unchangedActivity;
-        await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: id, scheduleJson: nextScheduleJson });
+        if (activitySessionsNeedResync) {
+          await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: id, scheduleJson: nextScheduleJson });
+        }
+        await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
         return activity;
       });
     } else {
@@ -950,6 +964,9 @@ export async function PATCH(
 
     return NextResponse.json(responsePayload);
   } catch (error: unknown) {
+    if (error instanceof EventBookingQuotaError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
+    }
     console.error("Update event error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

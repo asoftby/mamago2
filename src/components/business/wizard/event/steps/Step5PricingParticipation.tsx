@@ -11,6 +11,8 @@ import {
   type PublicationAccessTimeSlot,
 } from "@/features/publication-access";
 import type { EventFormData } from "../types";
+import type { EventBookingQuotaInfo } from "@/server/services/booking/eventBookingQuota.service";
+import { BUSINESS_BILLING_PLAN_HREF } from "@/lib/business/navigation";
 import { PriceListEditor } from "@/components/shared/PriceListEditor";
 import { BYN_SYMBOL, normalizeRichTextCurrency } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
@@ -31,6 +33,7 @@ interface Step5PricingParticipationProps {
   ctaStepEnabled?: boolean;
   /** Whether this event has a compatible booking inbox recipient. */
   hasBookingRecipient?: boolean;
+  eventBookingQuota?: EventBookingQuotaInfo | null;
 }
 
 function needsBookingRecipient(data: EventFormData): boolean {
@@ -184,6 +187,7 @@ export function Step5PricingParticipation({
   eventId,
   ctaStepEnabled,
   hasBookingRecipient,
+  eventBookingQuota,
 }: Step5PricingParticipationProps) {
   const publicationAccess = useMemo(
     () => getPublicationAccessFromEvent(data),
@@ -211,6 +215,8 @@ export function Step5PricingParticipation({
       }),
     [data.scheduleItems],
   );
+  const selectsCalendarBooking =
+    ctaStepValue.requestMode === "CALENDAR" || publicationAccess.method === "timeslots";
   const currencyMark = renderCurrencyText(BYN_SYMBOL, { iconSize: "sm" });
   // Placeholder редактора деталей — рич-текст-канон (текст BYN), без PUA-тофу.
   const pricingDetailsExample = normalizeRichTextCurrency(
@@ -359,6 +365,22 @@ export function Step5PricingParticipation({
             нет подключённого получателя. Привяжите собственный бизнес автора
             или выберите внешний способ связи до устранения ограничения.
           </p>
+        </div>
+      )}
+
+      {eventBookingQuota && eventBookingQuota !== "unlimited" && (
+        <div role="status" className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          {eventBookingQuota === "used" && selectsCalendarBooking ? (
+            <>
+              <p className="font-medium text-foreground">Бесплатная онлайн-запись уже используется</p>
+              <p className="mt-1">Для ещё одного активного события с датами или слотами нужен бизнес-тариф. Можно продолжить с обычной заявкой, телефоном или внешней ссылкой.</p>
+              <a href={BUSINESS_BILLING_PLAN_HREF} className="mt-1 inline-block font-medium text-foreground underline underline-offset-2">Условия бизнес-тарифа</a>
+            </>
+          ) : eventBookingQuota === "existing" ? (
+            <p>Онлайн-запись уже подключена к этому событию. Существующие записи сохраняются.</p>
+          ) : (
+            <p>На бесплатном тарифе онлайн-запись с датами или слотами доступна для одного активного события.</p>
+          )}
         </div>
       )}
 

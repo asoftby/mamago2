@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
+import { EventBookingQuotaError } from "@/server/services/booking/eventBookingQuota.service";
 import {
   getActivityById,
   updateActivity,
@@ -78,6 +79,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json({ success: true, activity });
   } catch (error) {
+    if (error instanceof EventBookingQuotaError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
+    }
     console.error("Update activity error:", error);
     return NextResponse.json(
       { error: "Internal server error" },
