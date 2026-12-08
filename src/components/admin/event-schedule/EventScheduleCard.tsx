@@ -244,9 +244,9 @@ export function EventScheduleCard({
   };
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <div className="bg-white border border-gray-200 rounded-xl min-w-0 w-full overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+      <div className="flex items-center justify-between px-3 py-4 sm:px-6 border-b border-gray-100">
         <h3 className="text-base font-medium text-gray-900">Дата</h3>
         <div className="flex items-center gap-2">
           {canRemove && (hasMultipleSessions ? (
@@ -296,7 +296,7 @@ export function EventScheduleCard({
 
       {/* Collapsed Summary */}
       {isCollapsed && (
-        <div className="px-6 py-4 text-sm text-gray-600 space-y-1">
+        <div className="px-3 py-4 text-sm text-gray-600 space-y-1 break-words sm:px-6">
           <p>
             {item.date || "Дата не выбрана"}
             {item.allDay ? " (весь день)" : hasMultipleSessions ? ` · ${items.map((session) => session.startTime).join(", ")}` : ` ${item.startTime} - ${item.endTime}`}
@@ -312,7 +312,7 @@ export function EventScheduleCard({
 
       {/* Body */}
       {!isCollapsed && (
-        <div className="px-6 py-6 space-y-6">
+        <div className="min-w-0 px-3 py-4 space-y-6 sm:px-6 sm:py-6">
           {/* Multi-day Switch */}
           <div className="flex items-center justify-between">
             <Label htmlFor={`multiday-${item.id}`} className="text-sm font-normal text-gray-700">
@@ -465,7 +465,7 @@ export function EventScheduleCard({
               </div>
             )}
             {items.map((session, index) => (
-              <div key={session.id} className={cn("space-y-3", index > 0 && "border-t border-border pt-4")}>
+              <div key={session.id} className={cn("min-w-0 space-y-3", index > 0 && "border-t border-border pt-4")}>
                 {hasMultipleSessions && (
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-text-muted">Сеанс {index + 1}</span>
@@ -508,7 +508,7 @@ export function EventScheduleCard({
           {item.recurringEnabled && (
             <div className="space-y-4 pl-4 border-l-2 border-primary/20">
               {/* Repeat Every */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
                 <div className="space-y-2">
                   <Label htmlFor={`interval-${item.id}`} className="text-sm font-medium text-gray-900">
                     Повторять каждые
@@ -535,7 +535,7 @@ export function EventScheduleCard({
                       handleUpdate({ recurrenceUnit: value as import("./types").RecurrenceUnit })
                     }
                   >
-                    <SelectTrigger id={`unit-${item.id}`}>
+                    <SelectTrigger id={`unit-${item.id}`} className="w-full min-w-0 max-w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -613,7 +613,7 @@ function EventSessionFields({
     <>
       {/* Time Fields */}
       {!item.allDay && (
-        <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid w-full min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
           <div className="min-w-0 space-y-2">
             <Label htmlFor={`start-${item.id}`} className="text-sm font-medium text-gray-900">
               Начало
@@ -621,7 +621,7 @@ function EventSessionFields({
             <Input
               id={`start-${item.id}`}
               type="time"
-              className="box-border h-11 min-w-0 max-w-full rounded-lg border-gray-300 px-4 py-2 text-base"
+              className="block box-border h-11 w-full min-w-0 max-w-full appearance-none rounded-lg border-gray-300 px-3 py-2 text-left text-base [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left sm:appearance-auto sm:px-4"
               disabled={disabled}
               value={item.startTime}
               aria-invalid={duplicateStart || undefined}
@@ -643,7 +643,7 @@ function EventSessionFields({
             <Input
               id={`end-${item.id}`}
               type="time"
-              className="box-border h-11 min-w-0 max-w-full rounded-lg border-gray-300 px-4 py-2 text-base"
+              className="block box-border h-11 w-full min-w-0 max-w-full appearance-none rounded-lg border-gray-300 px-3 py-2 text-left text-base [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left sm:appearance-auto sm:px-4"
               disabled={disabled}
               value={item.endTime}
               onChange={(e) => handleUpdate({ endTime: e.target.value })}

@@ -44,3 +44,15 @@ test("duplicate start time is explicitly flagged, not presented as distinct mate
   assert.equal((html.match(/Сеансы с одинаковым началом объединяются/g) ?? []).length, 2);
   assert.match(html, /aria-invalid="true"/);
 });
+
+test("every rendered session time field is shrinkable on narrow WebKit screens", () => {
+  const html = render([item("a", "12:00"), item("b", "15:00")]);
+  const fields = html.match(/<input[^>]*type="time"[^>]*>/g) ?? [];
+  assert.equal(fields.length, 4);
+  for (const field of fields) {
+    for (const token of ["w-full", "min-w-0", "max-w-full", "appearance-none", "text-left", "[&amp;::-webkit-date-and-time-value]:min-w-0"]) {
+      assert.ok(field.includes(token), "missing time field width contract: " + token);
+    }
+  }
+  assert.match(html, /min-w-0 px-3 py-4 space-y-6 sm:px-6 sm:py-6/);
+});
