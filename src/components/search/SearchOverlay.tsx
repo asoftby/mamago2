@@ -178,15 +178,8 @@ export function SearchOverlay({
               <button
                 type="button"
                 onClick={close}
-                className="h-11 shrink-0 text-sm font-medium text-primary sm:hidden"
-              >
-                Отмена
-              </button>
-              <button
-                type="button"
-                onClick={close}
                 aria-label="Закрыть поиск"
-                className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 sm:inline-flex"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 sm:h-10 sm:w-10"
               >
                 <X className="h-5 w-5" aria-hidden />
               </button>

@@ -107,7 +107,7 @@ export function SavedDayMenu({
           </button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-[250px] rounded-2xl border border-[var(--mp-line)] bg-[var(--surface)] p-1.5 shadow-lg">
-          <p className="mp-font-ui m-0 px-3 pb-1 pt-1.5 text-[12.5px] font-semibold text-[var(--mp-ac-dark)]">✦ {label}</p>
+          <p className="mp-font-ui m-0 px-3 pb-1 pt-1.5 text-[12.5px] font-semibold text-primary">✦ {label}</p>
           {pair ? (
             <button
               type="button"
