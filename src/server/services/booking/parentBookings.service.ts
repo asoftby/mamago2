@@ -513,43 +513,28 @@ export function mapParentBookingRow(raw: {
   };
 }
 
-/** Max sessions read to date undated event requests; one query per page, not per card. */
-const EVENT_DATE_SESSION_LIMIT = 2000;
-
-/** Pick the event date for an undated request: first session at/after the request, else the last one. */
-export function pickEventDate(sessionStarts: readonly string[], createdAt: string): string | null {
-  if (sessionStarts.length === 0) return null;
-  const sorted = [...sessionStarts].sort();
-  return sorted.find((startsAt) => startsAt >= createdAt) ?? sorted[sorted.length - 1]!;
-}
-
-/**
- * Fill `eventDate` for event requests without a date of their own. Runs one bounded query for the
- * whole page and only when such requests exist.
+/** Resolve at most one date per undated booking in a single user-scoped query.
+ * The page is bounded to 100 bookings. Each booking chooses the first active
+ * occurrence at/after its creation, otherwise its last active occurrence.
+ * No global session limit may let a different event consume its results.
  */
-async function withEventDates(items: ParentBookingItem[]): Promise<ParentBookingItem[]> {
+async function withEventDates(items: ParentBookingItem[], userId: string): Promise<ParentBookingItem[]> {
   const undated = items.filter(
     (b) => b.activity && !b.requestedDate && !b.campShiftDateFrom && !b.eventDate,
   );
   if (undated.length === 0) return items;
-  const undatedSet = new Set(undated);
-  const sessions = await prisma.activitySession.findMany({
-    where: { activityId: { in: [...new Set(undated.map((b) => b.activity!.id))] }, withdrawnAt: null },
-    select: { activityId: true, startsAt: true },
-    orderBy: { startsAt: "asc" },
-    take: EVENT_DATE_SESSION_LIMIT,
-  });
-  const byActivity = new Map<string, string[]>();
-  for (const s of sessions) {
-    const list = byActivity.get(s.activityId) ?? [];
-    list.push(s.startsAt.toISOString());
-    byActivity.set(s.activityId, list);
-  }
-  return items.map((b) =>
-    undatedSet.has(b)
-      ? { ...b, eventDate: pickEventDate(byActivity.get(b.activity!.id) ?? [], b.createdAt) }
-      : b,
-  );
+  const dates = await prisma.$queryRaw<Array<{ id: string; eventDate: Date | null }>>(Prisma.sql`
+    SELECT b."id", COALESCE(
+      MIN(s."startsAt") FILTER (WHERE s."startsAt" >= b."createdAt"),
+      MAX(s."startsAt")
+    ) AS "eventDate"
+    FROM "BookingRequest" b
+    LEFT JOIN "ActivitySession" s ON s."activityId" = b."activityId" AND s."withdrawnAt" IS NULL
+    WHERE b."userId" = ${userId} AND b."id" IN (${Prisma.join(undated.map((b) => b.id))})
+    GROUP BY b."id"
+  `);
+  const byBooking = new Map(dates.map((row) => [row.id, row.eventDate?.toISOString() ?? null]));
+  return items.map((b) => byBooking.has(b.id) ? { ...b, eventDate: byBooking.get(b.id) ?? null } : b);
 }
 
 export async function getParentBookings(userId: string): Promise<ParentBookingsResult> {
@@ -560,7 +545,7 @@ export async function getParentBookings(userId: string): Promise<ParentBookingsR
     take: 100,
   });
 
-  const items = await withEventDates(rows.map(mapParentBookingRow));
+  const items = await withEventDates(rows.map(mapParentBookingRow), userId);
 
   const active = items
     .filter((b) => b.status === BookingStatus.NEW || b.status === BookingStatus.CONFIRMED)
