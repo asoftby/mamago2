@@ -27,6 +27,7 @@ import {
   notifyUserBookingCompleted,
   notifyUserBookingFeedbackRequest,
 } from "@/server/services/notification.service";
+import { releaseDeclinedBookingPlanItem } from "@/server/family/planBooking.service";
 import {
   trackBookingConfirmed,
   trackBookingCompleted,
@@ -739,6 +740,9 @@ export async function updateBookingStatus(
         throw new BookingHoldExpiredError();
       }
       throw new BookingStatusTransitionError(current.status, newStatus);
+    }
+    if (newStatus === BookingStatus.REJECTED || newStatus === BookingStatus.CANCELLED) {
+      await releaseDeclinedBookingPlanItem(tx, bookingId);
     }
     if (recordDecisionHistory) {
       // Persist before commit. Fire-and-forget status history can race with

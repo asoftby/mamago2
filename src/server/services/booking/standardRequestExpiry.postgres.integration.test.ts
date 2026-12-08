@@ -21,6 +21,7 @@ after(async () => {
     await prisma.business.delete({ where: { id: businessId } });
   }
   await prisma.notification.deleteMany({ where: { userId: clientId } });
+  await prisma.planItem.deleteMany({ where: { userId: clientId } });
   await prisma.user.deleteMany({ where: { id: { in: [ownerId, clientId] } } });
   await prisma.$disconnect();
 });
@@ -110,4 +111,14 @@ test("a failed notification is retried on the next run without duplicates", asyn
 
   await expireStandardRequests(100);
   assert.equal(await prisma.notification.count({ where: { userId: clientId, entityId: booking.id } }), 1);
+});
+
+test("an expired request takes the plan item it created out of the plan", async () => {
+  await fixture();
+  const item = await prisma.planItem.create({ data: { userId: clientId, date: "2026-12-05", title: "auto", addedByBooking: true } });
+  const due = await create({ responseDueAt: past(), userId: clientId });
+  await prisma.bookingRequest.update({ where: { id: due.id }, data: { planItemId: item.id } });
+  await expireStandardRequests(100);
+  assert.equal(await statusOf(due.id), BookingStatus.EXPIRED);
+  assert.equal(await prisma.planItem.findUnique({ where: { id: item.id } }), null);
 });

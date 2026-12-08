@@ -136,10 +136,54 @@ export async function ensureEventBookingPlanItem(
       startsAt: input.startsAt,
       title: input.title,
       coverImageUrl: input.coverImageUrl,
+      addedByBooking: true,
     },
     select: { id: true },
   });
   return created.id;
+}
+
+/** Statuses that end a request without a visit: the plan must not keep it. */
+const DECLINED_STATUSES = new Set(["REJECTED", "CANCELLED", "EXPIRED"]);
+const ACTIVE_BOOKING_STATUSES = ["NEW", "CONFIRMED", "COMPLETED"] as const;
+
+/**
+ * Call inside the transaction that moved a request to REJECTED, CANCELLED or
+ * EXPIRED. Another active request on the same item keeps it untouched.
+ * Otherwise an item the request itself created leaves the plan; an item the
+ * user had saved before stays saved, only the request link (and so its status
+ * label) is dropped. Returns what happened, for tests and logs.
+ */
+export async function releaseDeclinedBookingPlanItem(
+  tx: Prisma.TransactionClient,
+  bookingId: string,
+): Promise<"none" | "kept" | "removed" | "unlinked"> {
+  const booking = await tx.bookingRequest.findUnique({
+    where: { id: bookingId },
+    select: {
+      status: true,
+      planItemId: true,
+      planItem: {
+        select: {
+          addedByBooking: true,
+          bookingRequests: {
+            where: { id: { not: bookingId }, status: { in: [...ACTIVE_BOOKING_STATUSES] } },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      },
+    },
+  });
+  if (!booking?.planItemId || !booking.planItem || !DECLINED_STATUSES.has(booking.status)) return "none";
+  if (booking.planItem.bookingRequests.length > 0) return "kept";
+  if (booking.planItem.addedByBooking) {
+    // The FK is ON DELETE SET NULL: the request itself stays in «Мои записи».
+    await tx.planItem.delete({ where: { id: booking.planItemId } });
+    return "removed";
+  }
+  await tx.bookingRequest.update({ where: { id: bookingId }, data: { planItemId: null } });
+  return "unlinked";
 }
 
 /**

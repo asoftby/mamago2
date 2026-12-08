@@ -113,6 +113,36 @@ test("event booking uses persisted sessions, serializes requests and appears in 
       userId: owner.id,
     }), /уже существует/);
     assert.equal(await prisma.planItem.count({ where: { userId: owner.id, activityId: planEvent.id } }), 1);
+
+    // A declined request: an occurrence the user saved before booking stays
+    // saved; only the request link (and its status label) goes away.
+    assert.equal(planItem.addedByBooking, false);
+    await updateBookingStatus(planBooking.bookingId, business.id, "REJECTED");
+    assert.ok(await prisma.planItem.findUnique({ where: { id: savedOccurrence.id } }), "a saved event stays in the plan");
+    assert.equal((await prisma.bookingRequest.findUniqueOrThrow({ where: { id: planBooking.bookingId } })).planItemId, null);
+    assert.equal((await getPlanBookingStates(owner.id, [savedOccurrence.id])).size, 0, "no stale declined label");
+
+    // An occurrence the request itself created leaves the plan once the request
+    // is cancelled; the request stays for «Мои записи».
+    await prisma.planItem.delete({ where: { id: savedOccurrence.id } });
+    const autoBooking = await createPublicBooking({
+      publicationType: "EVENT",
+      publicationId: planEvent.id,
+      selectedSessionId: planEvent.sessions[0]!.id,
+      customerName: "Parent",
+      customerPhone: "+375291119999",
+      userId: owner.id,
+    });
+    const autoItemId = (await prisma.bookingRequest.findUniqueOrThrow({ where: { id: autoBooking.bookingId } })).planItemId;
+    assert.ok(autoItemId);
+    assert.equal((await prisma.planItem.findUniqueOrThrow({ where: { id: autoItemId! } })).addedByBooking, true);
+    await updateBookingStatus(autoBooking.bookingId, business.id, "CONFIRMED");
+    assert.ok(await prisma.planItem.findUnique({ where: { id: autoItemId! } }), "a confirmed request stays in the plan");
+    await updateBookingStatus(autoBooking.bookingId, business.id, "CANCELLED");
+    assert.equal(await prisma.planItem.findUnique({ where: { id: autoItemId! } }), null, "a cancelled request leaves the plan");
+    const cancelledRequest = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: autoBooking.bookingId } });
+    assert.equal(cancelledRequest.status, "CANCELLED");
+    assert.equal(cancelledRequest.planItemId, null);
     const nativePrebook = await makeEvent({
       participationMode: "prebook", prebookMethod: "internal",
     });

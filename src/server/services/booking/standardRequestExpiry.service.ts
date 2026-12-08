@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { BookingStatus } from "@prisma/client";
 import { mapParentBookingRow, PARENT_BOOKING_SELECT } from "./parentBookings.service";
 import { notifyUserBookingExpired } from "@/server/services/notification.service";
+import { releaseDeclinedBookingPlanItem } from "@/server/family/planBooking.service";
 
 /**
  * Expire unanswered STANDARD requests by server time (cron, never a browser
@@ -42,6 +43,7 @@ export async function expireStandardRequests(
         data: { status: BookingStatus.EXPIRED, lastActivityAt: now },
       });
       if (changed.count !== 1) return false;
+      await releaseDeclinedBookingPlanItem(tx, request.id);
       await tx.bookingAllocation.updateMany({
         where: { bookingRequestId: request.id, status: "HELD" },
         data: { status: "RELEASED" },

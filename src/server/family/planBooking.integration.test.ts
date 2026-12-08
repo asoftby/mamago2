@@ -54,7 +54,11 @@ async function ensureBusiness() {
   return businessId;
 }
 
-async function mkBooking(userId: string, planItemId: string | null, status: "NEW" | "CONFIRMED" = "NEW") {
+async function mkBooking(
+  userId: string,
+  planItemId: string | null,
+  status: "NEW" | "CONFIRMED" | "REJECTED" | "CANCELLED" | "EXPIRED" = "NEW",
+) {
   return db.bookingRequest.create({
     data: {
       businessId: await ensureBusiness(),
@@ -117,4 +121,35 @@ test("explicit link must be visible to the booker; auto-link only when unambiguo
     await mkBooking(a, one.id);
     assert.equal((await resolveBookingPlanItem({ ...base, publicationId: act.id, userId: b })).planItemId, null, "already booked");
   }
+});
+
+test("a declined request removes only the plan item it created, and only when no other request is active", async () => {
+  const { releaseDeclinedBookingPlanItem } = await import("./planBooking.service");
+  const { a, familyId } = await mkFamily();
+  const release = (bookingId: string) => db.$transaction((tx) => releaseDeclinedBookingPlanItem(tx, bookingId));
+
+  for (const status of ["REJECTED", "CANCELLED", "EXPIRED"] as const) {
+    const created = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-05", title: status, addedByBooking: true } });
+    const booking = await mkBooking(a, created.id, status);
+    assert.equal(await release(booking.id), "removed", status);
+    assert.equal(await db.planItem.findUnique({ where: { id: created.id } }), null, `${status}: created item leaves the plan`);
+    assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: booking.id } })).planItemId, null, "request survives");
+  }
+
+  const saved = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-05", title: "saved" } });
+  const savedBooking = await mkBooking(a, saved.id, "REJECTED");
+  assert.equal(await release(savedBooking.id), "unlinked");
+  assert.ok(await db.planItem.findUnique({ where: { id: saved.id } }), "a user-saved item stays");
+  assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: savedBooking.id } })).planItemId, null);
+
+  const shared = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-05", title: "shared", addedByBooking: true } });
+  const declined = await mkBooking(a, shared.id, "REJECTED");
+  await mkBooking(a, shared.id, "CONFIRMED");
+  assert.equal(await release(declined.id), "kept", "another active request keeps the occurrence");
+  assert.ok(await db.planItem.findUnique({ where: { id: shared.id } }));
+
+  const pending = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-05", title: "pending", addedByBooking: true } });
+  const active = await mkBooking(a, pending.id, "NEW");
+  assert.equal(await release(active.id), "none", "an active request never touches the plan");
+  assert.ok(await db.planItem.findUnique({ where: { id: pending.id } }));
 });
