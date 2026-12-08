@@ -79,6 +79,10 @@ jobs:
         env:
           NODE_OPTIONS: "--conditions=react-server"
         run: pnpm exec tsx src/server/services/booking/parentBookingExpiredContacts.test.ts
+      - name: Undated event requests show the event date in «Мои записи»
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx src/server/services/booking/parentBookingEventDate.test.ts
       - name: STANDARD request auto-expiry (idempotent, releases holds, notifies once)
         env:
           NODE_OPTIONS: "--conditions=react-server"

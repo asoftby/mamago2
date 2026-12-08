@@ -68,6 +68,12 @@ export interface ParentBookingItem {
   // Date/time
   requestedDate: string | null;
   requestedTime: string | null;
+  /**
+   * Event date for requests that carry no date of their own (request-only events): the selected
+   * session, else the event's first session after the request, else its last one. Null when the
+   * event has no sessions at all.
+   */
+  eventDate: string | null;
 
   // Feedback
   hasFeedback: boolean;
@@ -498,12 +504,52 @@ export function mapParentBookingRow(raw: {
     childAge: raw.childAge,
     requestedDate,
     requestedTime: raw.requestedTime,
+    eventDate: session?.startsAt ?? null,
     hasFeedback: raw.feedback !== null,
     feedbackRating: raw.feedback?.rating ?? null,
     directThreadId: null,
     directAvailable: false,
     directPublicationType: raw.offerId ? "OFFER" : raw.activityId ? "EVENT" : raw.placeId ? "PLACE" : null,
   };
+}
+
+/** Max sessions read to date undated event requests; one query per page, not per card. */
+const EVENT_DATE_SESSION_LIMIT = 2000;
+
+/** Pick the event date for an undated request: first session at/after the request, else the last one. */
+export function pickEventDate(sessionStarts: readonly string[], createdAt: string): string | null {
+  if (sessionStarts.length === 0) return null;
+  const sorted = [...sessionStarts].sort();
+  return sorted.find((startsAt) => startsAt >= createdAt) ?? sorted[sorted.length - 1]!;
+}
+
+/**
+ * Fill `eventDate` for event requests without a date of their own. Runs one bounded query for the
+ * whole page and only when such requests exist.
+ */
+async function withEventDates(items: ParentBookingItem[]): Promise<ParentBookingItem[]> {
+  const undated = items.filter(
+    (b) => b.activity && !b.requestedDate && !b.campShiftDateFrom && !b.eventDate,
+  );
+  if (undated.length === 0) return items;
+  const undatedSet = new Set(undated);
+  const sessions = await prisma.activitySession.findMany({
+    where: { activityId: { in: [...new Set(undated.map((b) => b.activity!.id))] }, withdrawnAt: null },
+    select: { activityId: true, startsAt: true },
+    orderBy: { startsAt: "asc" },
+    take: EVENT_DATE_SESSION_LIMIT,
+  });
+  const byActivity = new Map<string, string[]>();
+  for (const s of sessions) {
+    const list = byActivity.get(s.activityId) ?? [];
+    list.push(s.startsAt.toISOString());
+    byActivity.set(s.activityId, list);
+  }
+  return items.map((b) =>
+    undatedSet.has(b)
+      ? { ...b, eventDate: pickEventDate(byActivity.get(b.activity!.id) ?? [], b.createdAt) }
+      : b,
+  );
 }
 
 export async function getParentBookings(userId: string): Promise<ParentBookingsResult> {
@@ -514,7 +560,7 @@ export async function getParentBookings(userId: string): Promise<ParentBookingsR
     take: 100,
   });
 
-  const items = rows.map(mapParentBookingRow);
+  const items = await withEventDates(rows.map(mapParentBookingRow));
 
   const active = items
     .filter((b) => b.status === BookingStatus.NEW || b.status === BookingStatus.CONFIRMED)
