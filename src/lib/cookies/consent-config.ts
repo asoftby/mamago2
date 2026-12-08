@@ -14,7 +14,7 @@ type RunConfig = Parameters<typeof import("vanilla-cookieconsent").run>[0];
 
 export const BANNER = {
   title: "Мы используем cookies",
-  description: "Они нужны, чтобы сайт работал и становился удобнее для вас.",
+  description: "Чтобы сайт работал и становился удобнее для вас.",
   acceptAll: "Принять все",
   necessaryOnly: "Только необходимые",
   customize: "Настроить",
