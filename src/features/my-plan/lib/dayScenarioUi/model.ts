@@ -63,6 +63,16 @@ export function dayTitle(iso: string): string {
   return `${WEEKDAYS[weekdayOf(iso)]}, ${Number(iso.slice(8, 10))} ${MONTHS_GEN[month]}`;
 }
 
+/** Selected period under the calendar: «18 декабря», «18–20 декабря», «30 декабря – 2 января»; the year is added only when the years differ. */
+export function periodLabel(fromIso: string, toIso: string): string {
+  const part = (iso: string, withYear: boolean) =>
+    `${Number(iso.slice(8, 10))} ${MONTHS_GEN[Number(iso.slice(5, 7)) - 1]}${withYear ? ` ${iso.slice(0, 4)}` : ""}`;
+  if (fromIso === toIso) return part(fromIso, false);
+  if (fromIso.slice(0, 7) === toIso.slice(0, 7)) return `${Number(fromIso.slice(8, 10))}–${part(toIso, false)}`;
+  const years = fromIso.slice(0, 4) !== toIso.slice(0, 4);
+  return `${part(fromIso, years)} – ${part(toIso, years)}`;
+}
+
 /** "Сб · 14 ноября" for the weekend tabs. */
 export function dayTabLabel(iso: string): string {
   const month = Number(iso.slice(5, 7)) - 1;
