@@ -313,6 +313,7 @@ function EventWizardInner({
     "idle" | "validating" | "submitting" | "success" | "error"
   >("idle");
   const [nextAttemptedStep, setNextAttemptedStep] = useState<number | null>(null);
+  const lastContinueAtRef = useRef<number | null>(null);
   const [currentStep, setCurrentStep] = useState(() => {
     if (
       mode === "edit" &&
@@ -908,6 +909,8 @@ function EventWizardInner({
   // they are blocked; staff navigation does not depend on completion.
   const handleNext = () => {
     if (currentStep >= TOTAL_STEPS) return;
+    const now = performance.now();
+    if (lastContinueAtRef.current !== null && now - lastContinueAtRef.current < 350) return;
 
     const result = evaluateEventStepNavigation({
       role: userRole,
@@ -921,8 +924,9 @@ function EventWizardInner({
       return;
     }
 
+    lastContinueAtRef.current = now;
     setNextAttemptedStep(null);
-    setCurrentStep((prev) => Math.min(prev + 1, TOTAL_STEPS));
+    setCurrentStep(Math.min(currentStep + 1, TOTAL_STEPS));
   };
 
   const handlePrev = () => {
@@ -1548,6 +1552,7 @@ function EventWizardInner({
         isReviewStep={isReviewStep}
         onContinue={!isReviewStep ? handleNext : undefined}
         continueDisabled={isSaving || isSubmitting}
+        preserveContinueFocus
         continueHint={continueHint}
         onSubmit={
           isReviewStep
