@@ -66,7 +66,7 @@ export function CityHomeBirthdayOffers({ offers }: { offers: BirthdayCatalogItem
               categoryLabel={offer.productType === "PARTY_PACKAGE" ? "Праздник под ключ" : offer.category ? CATEGORY_LABELS[offer.category] : "Для праздника"}
               dateLabel={formatCardAge(offer.ageMinMonths != null ? Math.floor(offer.ageMinMonths / 12) : null, offer.ageMaxMonths != null ? Math.ceil(offer.ageMaxMonths / 12) : null)}
               priceLabel={formatPublicCardPrice({ priceMode: offer.priceMode as Parameters<typeof formatPublicCardPrice>[0]["priceMode"], priceFrom: offer.priceFrom, priceTo: null, currency: offer.currency }) ?? undefined}
-              hideSave
+              saveSource="city-home-birthday"
             />
           </div>
           </Fragment>

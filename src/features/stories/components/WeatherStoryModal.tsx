@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarDays, Thermometer, Umbrella, Wind } from "lucide-react";
+import { CalendarDays, ChevronRight, Thermometer, Umbrella, Wind } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { HeroMoodIcon } from "@/features/hero-weather/ui/HeroMoodIcon";
@@ -45,10 +45,11 @@ export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryMo
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
+      if (event.key === "ArrowRight") (onComplete ?? onClose)();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, onComplete]);
 
   const handleBackdropClick = useCallback(
     (e: React.MouseEvent) => {
@@ -145,6 +146,20 @@ export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryMo
             aria-label={paused ? "Продолжить сторис" : "Поставить сторис на паузу"}
             aria-pressed={paused}
           />
+
+          {/* Next-story arrow, same look as the regular stories viewer. */}
+          <button
+            type="button"
+            onClick={onComplete ?? onClose}
+            className={cn(
+              "absolute right-3 top-1/2 z-[7] -translate-y-1/2",
+              "flex h-11 w-11 items-center justify-center rounded-full md:h-9 md:w-9",
+              "border border-white/10 bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50",
+            )}
+            aria-label="Вперёд"
+          >
+            <ChevronRight className="h-5 w-5 md:h-4 md:w-4" />
+          </button>
         </div>
 
         {/* ══ Content zone ══ */}
@@ -182,7 +197,7 @@ export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryMo
               <Link
                 href={`/${model.citySlug}/events?preset=today`}
                 onClick={onClose}
-                className="flex h-11 w-full items-center justify-center rounded-2xl bg-neutral-900 text-[14px] font-semibold text-white transition-all hover:bg-neutral-800 active:scale-[0.98]"
+                className="flex h-11 w-full items-center justify-center rounded-2xl bg-primary text-[14px] font-semibold text-primary-foreground transition-all hover:bg-primary-hover active:scale-[0.98]"
               >
                 Куда пойти сегодня
               </Link>
