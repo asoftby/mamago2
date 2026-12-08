@@ -76,6 +76,7 @@ export type DiscoveryEventCardRow = {
   images: Array<{ id: string; url: string; mediaAssetId: string | null }>;
   sessions: Array<{ startsAt: Date }>;
   /** Already loaded by the listing query (scalar columns); used for the card button. */
+  hasBookableSlot?: boolean;
   bookingEnabled?: boolean | null;
   bookingMode?: string | null;
   businessId?: string | null;

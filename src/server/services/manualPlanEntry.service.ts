@@ -1,5 +1,6 @@
 import { PlanEntryType, PlanItemSource, Prisma } from "@prisma/client";
 import { resolveEventCardCta, type EventCardCta } from "@/lib/event/eventCardCta";
+import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAvailability";
 import { prisma } from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import type { PlanOwner } from "@/server/services/planOwner";
@@ -540,15 +541,21 @@ export async function listFamilyCalendarItems(input: {
       { createdAt: "asc" },
     ],
   });
-  const authors = await prisma.user.findMany({
-    where: { id: { in: [...new Set(rows.map((row) => row.userId))] } },
-    select: { id: true, displayName: true },
-  });
+  const now = new Date();
+  const today = getLocalDateKey(now);
+  const activities = rows.flatMap(row => row.date && row.date >= today && row.activity?.type === "EVENT" ? [row.activity] : []);
+  const [authors, bookable] = await Promise.all([
+    prisma.user.findMany({
+      where: { id: { in: [...new Set(rows.map((row) => row.userId))] } },
+      select: { id: true, displayName: true },
+    }),
+    loadBookableEventCardIds(activities, now),
+  ]);
   const names = new Map(authors.map((author) => [author.id, author.displayName]));
-  return rows.map((row) => toFamilyCalendarItemDto(row, names.get(row.userId) ?? null));
+  return rows.map((row) => toFamilyCalendarItemDto(row, names.get(row.userId) ?? null, row.activityId != null && bookable.has(row.activityId)));
 }
 
-export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | null = null): FamilyCalendarItemDto {
+export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | null = null, hasBookableSlot = false): FamilyCalendarItemDto {
   if (row.date == null) {
     throw new ManualPlanEntryError("NOT_FOUND", "calendar_item_has_no_date");
   }
@@ -596,7 +603,7 @@ export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | n
       priceLabel: presentation?.priceLabel ?? null,
       venueName: presentation?.venueName ?? null,
       venueAddress: presentation?.venueAddress ?? null,
-      cta: row.activity.type === "EVENT" ? resolveEventCardCta(row.activity) : null,
+      cta: row.activity.type === "EVENT" ? resolveEventCardCta({ ...row.activity, hasBookableSlot }) : null,
     } : null,
   };
 }

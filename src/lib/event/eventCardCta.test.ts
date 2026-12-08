@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { resolveEventCardCta } from "./eventCardCta";
+import { getConfiguredFutureSlotStarts, resolveEventCardCta } from "./eventCardCta";
 
 const own = { bookingEnabled: true, businessId: "b1" };
 
@@ -13,8 +13,11 @@ for (const participationMode of ["request", "simple-booking"] as const) {
 const now = new Date("2026-12-08T10:00:00Z");
 const timeSlots = (isoDate: string, startTime: string, capacity?: number) =>
   ({ participationMode: "time-slots", timeSlots: { dates: [{ isoDate, slots: [{ startTime, endTime: startTime ? "12:00" : "", capacity }] }] } });
-assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-19", "10:00") }, now),
+assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", hasBookableSlot: true, scheduleJson: timeSlots("2026-12-19", "10:00") }, now),
   { kind: "booking", label: "Записаться" });
+assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-19", "10:00") }, now), null, "configuration alone cannot prove live availability");
+assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", hasBookableSlot: true, scheduleJson: timeSlots("2026-12-08", "10:00") }, now), null, "past time today is not bookable");
+assert.deepEqual(getConfiguredFutureSlotStarts({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-19", "10:00") }, now).map(d => d.toISOString()), ["2026-12-19T07:00:00.000Z"]);
 assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_DATES", scheduleJson: timeSlots("2026-12-19", "") }, now),
   { kind: "booking", label: "Записаться" });
 assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-01", "10:00") }, now), null, "only past slots");

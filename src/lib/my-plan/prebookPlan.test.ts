@@ -40,7 +40,8 @@ assert.match(helper, /keepExisting: true/);
 assert.match(helper, /if \(!res\.ok\) return;/, "401 for guests stays silent");
 // Plan DTO exposes only the small action, never scheduleJson.
 const dto = read("../../server/services/manualPlanEntry.service.ts");
-assert.match(dto, /cta: row\.activity\.type === "EVENT" \? resolveEventCardCta\(row\.activity\) : null/);
+assert.match(dto, /cta: row\.activity\.type === "EVENT" \? resolveEventCardCta\(\{ \.\.\.row\.activity, hasBookableSlot \}\) : null/);
+assert.match(dto, /loadBookableEventCardIds\(activities, now\)/);
 assert.doesNotMatch(dto.slice(dto.indexOf("export function toFamilyCalendarItemDto")), /scheduleJson: row/);
 // «В план» on an event that needs registration offers «Записаться».
 const toastFile = read("./toastAddedToPlan.ts");

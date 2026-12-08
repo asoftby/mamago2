@@ -1,3 +1,4 @@
+import { loadMatchingEventCardSessions } from "@/server/discovery/eventCardBookingAvailability";
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/server";
@@ -39,7 +40,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         priceTo: true,
         place: { select: { title: true } },
         sessions: {
-          where: { startsAt: { gt: now }, withdrawnAt: null },
+          where: { startsAt: { gt: now }, withdrawnAt: null, OR: [{ isSaleOpen: true }, { isSaleOpen: null }] },
           orderBy: { startsAt: "asc" },
           select: { id: true, startsAt: true, isSaleOpen: true, withdrawnAt: true },
           take: 200,
@@ -50,7 +51,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   ]);
   if (!activity) return NextResponse.json({ error: "Событие недоступно" }, { status: 404 });
 
-  const booking = resolveSimpleBookingWithAgeRule(activity.id, activity as unknown as ActivityForEventPageInput);
+  const sessions = activity.bookingMode === "USE_PUBLICATION_SLOTS"
+    ? await loadMatchingEventCardSessions(activity, now)
+    : activity.sessions;
+  const booking = resolveSimpleBookingWithAgeRule(activity.id, { ...activity, sessions } as unknown as ActivityForEventPageInput);
   return NextResponse.json(
     {
       booking: booking ?? null,

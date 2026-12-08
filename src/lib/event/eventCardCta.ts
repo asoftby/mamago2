@@ -1,5 +1,5 @@
 import { decorateStoredTicketLink } from "@/lib/abws/saleframeUrl";
-import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { getEventBookingSchedule } from "@/lib/event/eventBookingSchedule";
 
 const BOOKING: EventCardCta = { kind: "booking", label: "Записаться" };
@@ -36,6 +36,7 @@ export type EventCardCtaSource = {
   bookingMode?: string | null;
   businessId?: string | null;
   scheduleJson?: unknown;
+  hasBookableSlot?: boolean;
 };
 
 function scheduleString(scheduleJson: unknown, key: string): string | null {
@@ -52,6 +53,17 @@ function httpUrl(value: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+/** Exact configured slot minutes in the publication time zone. The server
+ * verifies these against live ActivitySession rows, not ranking projections. */
+export function getConfiguredFutureSlotStarts(source: EventCardCtaSource, now: Date): Date[] {
+  if (!source.bookingEnabled || !source.businessId || source.bookingMode !== "USE_PUBLICATION_SLOTS") return [];
+  const today = getLocalDateKey(now);
+  return [...getEventBookingSchedule(source.scheduleJson, source.bookingMode).values()]
+    .filter(slot => slot.startTime && slot.capacity !== 0 && slot.date >= today)
+    .map(slot => localWallClockToUtc(slot.date, slot.startTime))
+    .filter(start => start.getTime() + 60_000 > now.getTime());
 }
 
 /**
@@ -80,9 +92,11 @@ export function resolveEventCardCta(source: EventCardCtaSource, now: Date = new 
   if (mode !== "time-slots" && mode !== "simple-booking" && !legacyScheduled) return null;
   if (source.bookingMode !== "USE_PUBLICATION_DATES" && source.bookingMode !== "USE_PUBLICATION_SLOTS") return null;
   const today = getLocalDateKey(now);
-  const wantsTime = source.bookingMode === "USE_PUBLICATION_SLOTS";
+  if (source.bookingMode === "USE_PUBLICATION_SLOTS") {
+    return source.hasBookableSlot && getConfiguredFutureSlotStarts(source, now).length > 0 ? BOOKING : null;
+  }
   for (const slot of configured.values()) {
-    if (slot.date >= today && slot.capacity !== 0 && Boolean(slot.startTime) === wantsTime) return BOOKING;
+    if (slot.date >= today && slot.capacity !== 0 && !slot.startTime) return BOOKING;
   }
   return null;
 }
