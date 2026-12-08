@@ -2,8 +2,13 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
-import prisma from "@/lib/prisma";
+import prisma, { prismaBase, searchIndexer } from "@/lib/prisma";
 import { ContentStatus } from "@prisma/client";
+import {
+  assertEventBookingQuotaAfterMutation,
+  captureEventBookingQuotaState,
+  EventBookingQuotaError,
+} from "@/server/services/booking/eventBookingQuota.service";
 import { isPlaceRequired } from "@/lib/activity/classification";
 import {
   canManageActivityById,
@@ -110,12 +115,14 @@ export async function POST(
       return NextResponse.json(response, { status: 400 });
     }
 
-    await prisma.$transaction([
-      prisma.activity.update({
+    await prismaBase.$transaction(async (tx) => {
+      const quotaBefore = await captureEventBookingQuotaState(tx, id);
+      await tx.activity.update({
         where: { id },
         data: { status: ContentStatus.PENDING },
-      }),
-      prisma.moderationLog.create({
+      });
+      await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
+      await tx.moderationLog.create({
         data: {
           entityType: "ACTIVITY",
           entityId: id,
@@ -123,9 +130,10 @@ export async function POST(
           message: "Submitted for moderation",
           reviewedByUserId: null,
         },
-      }),
-    ]);
+      });
+    });
 
+    await searchIndexer.upsertActivity(id);
     const updatedActivity = await prisma.activity.findUnique({
       where: { id },
       include: {
@@ -136,6 +144,9 @@ export async function POST(
 
     return NextResponse.json({ success: true, activity: updatedActivity });
   } catch (error) {
+    if (error instanceof EventBookingQuotaError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
+    }
     console.error("Submit activity error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

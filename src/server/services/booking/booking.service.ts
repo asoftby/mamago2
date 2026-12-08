@@ -403,7 +403,7 @@ export async function createPublicClassSlotBooking(input: {
   childId?: string | null;
   /** Trusted client IP (getTrustedClientIp) for guest hold quotas; never stored. */
   trustedIp?: string | null;
-}): Promise<{ bookingId: string; holdUntil: Date; status: BookingStatus }> {
+}): Promise<{ bookingId: string; requestNumber: number; holdUntil: Date; status: BookingStatus }> {
   if (isNewRequestSectionPaused("classes")) throw new NewRequestsPausedError();
   const { customerName, customerPhone } = validateBookingCustomer(input);
   const isGuest = !input.userId;
@@ -525,7 +525,7 @@ export async function createPublicClassSlotBooking(input: {
     metadata: { source: "public_class_slot", startsAt: input.startsAt.toISOString(), seats: input.seats },
   });
   }
-  return { bookingId: result.bookingId, holdUntil: result.holdUntil, status: result.status };
+  return { bookingId: result.bookingId, requestNumber: result.requestNumber, holdUntil: result.holdUntil, status: result.status };
 }
 
 // ─── Generic public booking ──────────────────────────────────────────────────

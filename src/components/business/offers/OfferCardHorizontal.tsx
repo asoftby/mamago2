@@ -316,8 +316,8 @@ export function OfferCardHorizontal({
         open={statisticsOpen}
         onOpenChange={setStatisticsOpen}
         title={offer.title}
-        entityLabel="предложения"
-        metrics={offer.metrics}
+        entityType="OFFER"
+        entityId={offer.id}
       />
     </>
   );
