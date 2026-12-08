@@ -137,6 +137,32 @@ test("event booking uses persisted sessions, serializes requests and appears in 
       customerName: "External visitor", customerPhone: "+375291110057",
     }), /недоступна|недоступно/);
 
+    // A request-only event whose sessions are all over must not accept new public requests;
+    // once it has a future session it does again.
+    const pastPrebook = await makeEvent({ participationMode: "prebook", prebookMethod: "internal" });
+    await prisma.activitySession.create({
+      data: { activityId: pastPrebook.id, startsAt: new Date(Date.now() - 7 * 24 * 3600 * 1000) },
+    });
+    await assert.rejects(createPublicBooking({
+      publicationType: "EVENT", publicationId: pastPrebook.id,
+      customerName: "Late visitor", customerPhone: "+375291110058",
+    }), /уже прошло/);
+    assert.equal(await prisma.bookingRequest.count({ where: { activityId: pastPrebook.id } }), 0);
+    const pastPage = await prisma.activity.findUniqueOrThrow({
+      where: { id: pastPrebook.id }, include: { sessions: { orderBy: { startsAt: "asc" } } },
+    });
+    assert.equal(buildEventPageDataFromPrismaActivity({
+      ...pastPage, images: [], place: null, venue: null, eventCategory: null,
+    }).cta.simpleBooking, undefined, "a past event page offers no booking button");
+    await prisma.activitySession.create({
+      data: { activityId: pastPrebook.id, startsAt: new Date(Date.now() + 7 * 24 * 3600 * 1000) },
+    });
+    const upcomingRequest = await createPublicBooking({
+      publicationType: "EVENT", publicationId: pastPrebook.id,
+      customerName: "Early visitor", customerPhone: "+375291110059",
+    });
+    assert.ok(upcomingRequest.bookingId);
+
 
     // Authorship is not family access: reuse only active occurrences visible
     // in the booker's current family, never retained former-family history.
