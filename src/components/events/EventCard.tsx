@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 import { SaveHeart } from "@/features/save/SaveHeart";
 import type { HomePlanAttribution } from "@/features/save/planAttribution";
 import { resolvePosterFrame } from "@/lib/media/posterFrame";
+import type { EventCardCta } from "@/lib/event/eventCardCta";
+import { EventCardCtaButton } from "./EventCardCtaButton";
 
 // ─── Public props ────────────────────────────────────────────────────────────
 
@@ -37,6 +39,8 @@ export type EventCardProps = {
   framing?: "fixed" | "poster";
   /** Override `sizes` when the card is not in the carousel shell. */
   imageSizes?: string;
+  /** Кнопка «Записаться» / «Купить билет» внизу карточки; null — без кнопки. */
+  cta?: EventCardCta | null;
   saveMeta?: {
     dateISO?: string | null;
     dateEndISO?: string | null;
@@ -65,6 +69,7 @@ export function EventCard({
   framing = "fixed",
   imageSizes,
   saveMeta,
+  cta,
   className,
 }: EventCardProps) {
   const poster = framing === "poster" ? resolvePosterFrame(imageWidth, imageHeight) : null;
@@ -85,6 +90,8 @@ export function EventCard({
         <PublicCatalogCardDetails title={title} label={metaLabel} priceLabel={priceLabel}
           category={categoryLabel ? <PublicCatalogCardCategory label={categoryLabel} /> : null} />
       </Link>
+
+      {cta ? <EventCardCtaButton eventId={id} eventTitle={title} cta={cta} /> : null}
 
       {/* SaveHeart — outside Link to prevent navigation */}
       {saveMeta && (
