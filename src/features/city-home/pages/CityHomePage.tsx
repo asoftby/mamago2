@@ -197,10 +197,11 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
     <div className="min-h-screen pb-20">
       {/* Mobile (< lg, where MobileHeader has no section tabs): the header's categories sit right under it. */}
       <Container className="pt-6 lg:pt-[30px]">
-        <div className="mb-6 lg:hidden">
+        <div className="mb-10 lg:hidden">
           <DiscoveryIntentTabs city={city.slug} currentIntent={null} variant="chips" />
         </div>
-        <div className="space-y-[53px]">
+        {/* Mobile: 40px above and below the stories row (≈28px box gap + the heading's own line-height offset). */}
+        <div className="space-y-[53px] max-lg:[&>*:first-child]:mb-[28px]">
         <StoriesSection cityId={city.id} citySlug={city.slug}
           leading={
             <Suspense fallback={<WeatherStoryRingSkeleton />}>
