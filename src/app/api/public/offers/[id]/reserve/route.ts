@@ -64,6 +64,7 @@ export async function POST(
     });
     return NextResponse.json({
       bookingId: result.bookingId,
+      requestNumber: result.requestNumber,
       status: result.status,
       holdUntil: result.holdUntil.toISOString(),
     }, { status: 201 });
