@@ -103,3 +103,39 @@ test("legacy and new reminder actions open the actual plan date and persist read
     await prisma.$disconnect();
   }
 });
+
+test("plan reminder for a family adult resolves the shared item through family ACL", async () => {
+  const previous = process.env.FAMILY_CORE_READS;
+  process.env.FAMILY_CORE_READS = "1";
+  const tag = randomUUID();
+  const [owner, adult, outsider] = await Promise.all(["owner", "adult", "outsider"].map((label) =>
+    prisma.user.create({ data: { email: `bell-family-${label}-${tag}@example.test` } })));
+  const family = await prisma.family.create({ data: { name: `bell-family-${tag}` } });
+  try {
+    const joinedAt = new Date("2026-01-01T00:00:00Z");
+    await prisma.familyMembership.createMany({ data: [
+      { userId: owner.id, familyId: family.id, role: "OWNER", historyAccess: "ALL", joinedAt },
+      { userId: adult.id, familyId: family.id, role: "ADULT", historyAccess: "ALL", joinedAt },
+    ] });
+    const item = await prisma.planItem.create({ data: {
+      userId: owner.id, familyId: family.id, visibility: "FAMILY", date: "2026-12-20",
+      source: "MANUAL", entryType: "TASK", title: `bell-family-${tag}`,
+    } });
+    const remind = (userId: string) => prisma.notification.create({ data: {
+      userId, audience: "USER", type: "REMINDER", title: "Synthetic", body: "Synthetic",
+      entityType: "PLAN_ITEM", entityId: item.id, actionUrl: "/me/plan?date=2026-12-18",
+    } });
+    const shared = await resolveNotificationActionById(adult.id, (await remind(adult.id)).id);
+    assert.equal(shared.actionUrl, `/me/plan?date=2026-12-20&focus=${item.id}`);
+    const foreign = await resolveNotificationActionById(outsider.id, (await remind(outsider.id)).id);
+    assert.equal(foreign.actionUrl, "/me/plan?date=2026-12-18");
+  } finally {
+    if (previous === undefined) delete process.env.FAMILY_CORE_READS; else process.env.FAMILY_CORE_READS = previous;
+    await prisma.planItem.deleteMany({ where: { familyId: family.id } });
+    await prisma.familyMembership.deleteMany({ where: { familyId: family.id } });
+    await prisma.notification.deleteMany({ where: { userId: { in: [owner.id, adult.id, outsider.id] } } });
+    await prisma.family.delete({ where: { id: family.id } });
+    await prisma.user.deleteMany({ where: { id: { in: [owner.id, adult.id, outsider.id] } } });
+    await prisma.$disconnect();
+  }
+});

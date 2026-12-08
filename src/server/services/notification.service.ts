@@ -20,6 +20,7 @@ import {
   NotificationArchiveBlockedError,
 } from "@/server/notifications/notification-lifecycle";
 import { getTelegramLinkStatus } from "@/server/services/telegramLink.service";
+import { planScopeFor } from "@/server/family/familyAccess";
 import {
   DirectActorType,
   Prisma,
@@ -1252,8 +1253,10 @@ export async function resolveNotificationActionById(
   }
   if (notification.entityType === "PLAN_ITEM" &&
       ["REMINDER", "PLAN_REMINDER", "UPCOMING_EVENT"].includes(notification.type)) {
+    // Family reminders fan out to adults who did not create the item: resolve
+    // it through the same plan ACL so focus and the current date are kept.
     const item = notification.entityId ? await prisma.planItem.findFirst({
-      where: { id: notification.entityId, userId },
+      where: { AND: [{ id: notification.entityId }, await planScopeFor(userId)] },
       select: { date: true },
     }) : null;
     const oldDate = (notification.ctaAction ?? notification.actionUrl ?? "").match(/^\/me\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
