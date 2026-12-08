@@ -2,6 +2,7 @@ import { prisma, prismaBase, searchIndexer } from "@/lib/prisma";
 import type { Activity, ActivitySession, ActivityType, ScheduleMode, User } from "@prisma/client";
 import { ContentStatus, Prisma } from "@prisma/client";
 import { canManageActivityById, resolveCanonicalActivityBusinessId } from "@/lib/auth/activityAccess";
+import { reserveDeletedEventUrls } from "@/server/services/events/eventSeoHistory";
 import { detachImportedRecordsForCatalogEntity } from "@/server/modules/import/services/import-link-reconciliation.service";
 import { assertContentLifecycleOperationAllowed, ContentLifecycleOperationError } from "@/server/services/contentLifecycleOperation.service";
 
@@ -185,6 +186,7 @@ export async function deleteActivity(
         select: {
           id: true, type: true, status: true, title: true, createdAt: true,
           businessId: true, placeId: true, place: { select: { ownerBusinessId: true } },
+          seoArchive: { select: { activityId: true } },
         },
       });
       if (!activity) throw operationError("Событие не найдено", "EVENT_NOT_FOUND", 404);
@@ -218,11 +220,12 @@ export async function deleteActivity(
       if (activity.type === "EVENT") {
         // UserEvent deliberately has no Activity FK. Preserve its immutable reporting identity,
         // including archived events with no actions yet and drafts with existing analytics.
-        const hasHistory = activity.status === ContentStatus.ARCHIVED ||
+        const hasHistory = Boolean(activity.seoArchive) || activity.status === ContentStatus.ARCHIVED ||
           Boolean(await tx.userEvent.findFirst({
             where: { entityType: "EVENT", entityId: activityId }, select: { id: true },
           }));
         if (hasHistory) {
+          await reserveDeletedEventUrls(tx,activityId);
           await tx.deletedEventPublication.create({
             data: { id: activityId, businessId, title: activity.title, createdAt: activity.createdAt },
           });

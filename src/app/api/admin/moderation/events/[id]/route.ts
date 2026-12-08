@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { deleteActivity } from "@/server/services/activity.service";
+import { DuplicateEventOccurrenceError } from "@/server/services/business/businessEventDuplicates";
 import { fetchActivityEventRowSummary } from "@/lib/activity/fetchActivityEventRowSummary";
 import { revalidateEventMutationPaths, resolveEventRevalidationTargets } from "@/lib/business/eventMutationSideEffects";
 import { syncEventHomeStories } from "@/server/stories/homeStoryItems";
@@ -60,6 +61,7 @@ export async function POST(
       }
       timer.mark("status");
     } catch (serviceError) {
+      if (serviceError instanceof DuplicateEventOccurrenceError) return NextResponse.json({ error: serviceError.message, code: "DUPLICATE_EVENT_OCCURRENCE", existingEventId: serviceError.eventId }, { status: 409 });
       return NextResponse.json(
         { error: serviceError instanceof Error ? serviceError.message : "Moderation failed" },
         { status: 400 },

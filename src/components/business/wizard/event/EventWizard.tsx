@@ -1427,6 +1427,8 @@ function EventWizardInner({
       return (
         <StepComponent
           {...commonProps}
+          checkDuplicates={mode === "create" && surface === "business"}
+          eventId={eventId ?? event?.id}
           allowAgeAutoApplyFromDetection={mode === "create"}
           initialTaxonomies={initialStep1Taxonomies}
           aiEnrichment={aiEnrichment}

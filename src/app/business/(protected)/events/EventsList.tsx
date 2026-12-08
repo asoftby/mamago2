@@ -66,7 +66,7 @@ interface Activity {
 
 interface EventsListProps {
   activities: Activity[];
-  currentView: "active" | "archived";
+  currentView: "active" | "completed" | "archived";
 }
 
 export function EventsList({ activities, currentView }: EventsListProps) {
@@ -138,25 +138,27 @@ export function EventsList({ activities, currentView }: EventsListProps) {
     <BusinessContentList
       items={activities}
       currentView={currentView}
+      enableCompletedView
       emptyIcon={<Calendar className="w-8 h-8 text-gray-400" />}
       emptyTitle="Событий пока нет"
       emptyDescription="Добавьте первое событие, чтобы запустить спрос и увидеть, что именно сохраняют семьи и куда они переходят дальше."
       addButtonText="Добавить событие"
       addButtonHref="/business/events/new"
       renderItem={(activity, handlers) => (
-        <EventCardHorizontal
-          key={activity.id}
-          activity={activity}
-          onDelete={handlers.onDelete}
-          onArchive={handlers.onArchive}
-          onUnarchive={handlers.onUnarchive}
-        />
+        <div key={activity.id} id={`event-${activity.id}`}>
+          <EventCardHorizontal
+            activity={activity}
+            onDelete={handlers.onDelete}
+            onArchive={handlers.onArchive}
+            onUnarchive={handlers.onUnarchive}
+          />
+        </div>
       )}
       onDelete={handleDelete}
       deleteEntityLabel="событие"
-      archivedDeleteDescription="Публикация будет удалена без возможности восстановления. Историческая статистика сохранится."
+      archivedDeleteDescription="Публичная страница и публикация будут удалены без возможности восстановления. Старые ссылки перестанут работать; поисковый трафик может быть потерян. Историческая статистика сохранится."
       getDeleteEntityName={(a) => a.title}
-      onArchive={currentView === "active" ? handleArchive : undefined}
+      onArchive={currentView !== "archived" ? handleArchive : undefined}
       onUnarchive={currentView === "archived" ? handleUnarchive : undefined}
     />
   );

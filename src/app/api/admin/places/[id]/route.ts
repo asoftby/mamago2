@@ -178,11 +178,12 @@ export async function DELETE(
       });
       if (draftEvents.length) {
         const draftIds = draftEvents.map((event) => event.id);
-        const [dependencies, history] = await Promise.all([
+        const [dependencies, history, archivedSeo] = await Promise.all([
           getActivitiesDependencySummariesBatch(draftIds, tx),
           tx.userEvent.findFirst({ where: { entityType: "EVENT", entityId: { in: draftIds } }, select: { id: true } }),
+          tx.eventSeoArchive.findFirst({ where: { activityId: { in: draftIds } }, select: { activityId: true } }),
         ]);
-        if (history || [...dependencies.values()].some((summary) => summary.blockingTotal > 0)) {
+        if (history || archivedSeo || [...dependencies.values()].some((summary) => summary.blockingTotal > 0)) {
           throw new ContentLifecycleOperationError({
             code: "CONTENT_HARD_DELETE_BLOCKED", message: "Нельзя удалить место: у связанных черновиков событий есть история.",
             statusCode: 409, operation: deleteOperation, destructiveLevel: "hard",

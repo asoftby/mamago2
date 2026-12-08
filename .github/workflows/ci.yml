@@ -694,7 +694,10 @@ jobs:
           pnpm exec prisma migrate deploy
           pnpm exec tsx src/server/services/contentLifecycleOperation.service.test.ts
           pnpm exec tsx src/lib/contentLifecycle/contentLifecycleViewModel.test.ts
+          pnpm exec tsx --test src/lib/events/eventDuplicatePolicy.test.ts
           pnpm exec tsx --test src/server/services/eventDeletionHistory.postgres.integration.test.ts
+          pnpm exec tsx --test src/server/services/events/eventSeoAndDuplicates.postgres.integration.test.ts
+          pnpm exec tsx --test src/server/services/business/businessEventsList.service.test.ts
 
       - name: Business support PostgreSQL isolation
         env:

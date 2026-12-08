@@ -22,6 +22,7 @@ export async function loadPublicActivityForCityPage(
   | (ActivityForEventPageInput & {
       cityId: string;
       status: ContentStatus;
+      scheduleMode: import("@prisma/client").ScheduleMode;
       slug: string | null;
       seoTitle: string | null;
       seoDescription: string | null;
@@ -195,6 +196,7 @@ export async function loadPublicActivityForCityPage(
     cityId: city.id,
     id: activity.id,
     status: activity.status,
+    scheduleMode: activity.scheduleMode,
     slug: activity.slug,
     seoTitle: activity.seoTitle,
     seoDescription: activity.seoDescription,

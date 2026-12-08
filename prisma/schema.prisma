@@ -1499,6 +1499,7 @@ model Activity {
   programCategoryLinks ActivityProgramCategory[]
   sessions             ActivitySession[]
   slugHistory          ActivitySlugHistory[]
+  seoArchive           EventSeoArchive?
   venue                EventVenue?
   importedRecords      ImportedRecord[]          @relation("ImportedRecordActivity")
   planItems            PlanItem[]
@@ -1628,6 +1629,38 @@ model DeletedEventPublication {
   deletedAt  DateTime @default(now())
 
   @@index([businessId, deletedAt])
+}
+
+/// Immutable-at-read snapshot of the last verified public version, captured on archive.
+model EventSeoArchive {
+  activityId    String   @id
+  citySlug      String
+  cityId        String?
+  slug          String
+  title         String
+  shortDesc     String
+  description   String?
+  coverImageUrl String?
+  seoTitle      String?
+  seoDescription String?
+  seoRobots     String?
+  lastSessionAt DateTime?
+  archivedAt    DateTime @default(now())
+  activity      Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([citySlug, slug])
+}
+
+/// Reserved public address of a manually deleted event. Never redirects by itself.
+model DeletedEventUrl {
+  path       String   @id
+  activityId String
+  cityId     String?
+  slug       String
+  deletedAt  DateTime @default(now())
+
+  @@index([slug, cityId])
+  @@index([activityId])
 }
 
 model ActivitySession {

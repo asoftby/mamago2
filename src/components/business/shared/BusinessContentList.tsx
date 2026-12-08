@@ -10,7 +10,8 @@ import { BusinessEmptyState } from "@/components/business/ui/BusinessEmptyState"
 
 interface BusinessContentListProps<T> {
   items: T[];
-  currentView: "active" | "archived";
+  currentView: "active" | "completed" | "archived";
+  enableCompletedView?: boolean;
   emptyIcon: ReactNode;
   emptyTitle: string;
   emptyDescription: string;
@@ -36,6 +37,7 @@ export interface ItemHandlers {
 export function BusinessContentList<T extends { id: string }>({
   items: initialItems,
   currentView,
+  enableCompletedView = false,
   emptyIcon,
   emptyTitle,
   emptyDescription,
@@ -125,51 +127,48 @@ export function BusinessContentList<T extends { id: string }>({
     }
   };
 
-  const handleViewChange = (view: "active" | "archived") => {
+  const handleViewChange = (view: "active" | "completed" | "archived") => {
     const currentPath = window.location.pathname;
     router.push(`${currentPath}?view=${view}`);
   };
 
   const handlers: ItemHandlers = {
     onDelete: requestDelete,
-    onArchive: currentView === "active" ? handleArchive : undefined,
+    onArchive: currentView !== "archived" ? handleArchive : undefined,
     onUnarchive: currentView === "archived" ? handleUnarchive : undefined,
   };
+
+  const tabs = [
+    { view: "active" as const, label: "Активные" },
+    ...(enableCompletedView ? [{ view: "completed" as const, label: "Завершённые" }] : []),
+    { view: "archived" as const, label: "Архив" },
+  ];
+  const renderTabs = () => (
+    <div className="flex flex-wrap gap-1 border-b border-stone-200">
+      {tabs.map(tab => (
+        <button key={tab.view} type="button" onClick={() => handleViewChange(tab.view)}
+          className={`px-3 py-2 font-medium transition-colors ${currentView === tab.view
+            ? "border-b-2 border-stone-900 text-stone-950"
+            : "text-stone-500 hover:text-stone-900"}`}>
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
 
   if (items.length === 0) {
     return (
       <div className="space-y-5">
         {/* Filter Tabs */}
-        <div className="flex gap-2 border-b border-stone-200">
-          <button
-            onClick={() => handleViewChange("active")}
-            className={`px-4 py-2 font-medium transition-colors ${
-              currentView === "active"
-                ? "border-b-2 border-stone-900 text-stone-950"
-                : "text-stone-500 hover:text-stone-900"
-            }`}
-          >
-            Активные
-          </button>
-          <button
-            onClick={() => handleViewChange("archived")}
-            className={`px-4 py-2 font-medium transition-colors ${
-              currentView === "archived"
-                ? "border-b-2 border-stone-900 text-stone-950"
-                : "text-stone-500 hover:text-stone-900"
-            }`}
-          >
-            Архив
-          </button>
-        </div>
+        {renderTabs()}
 
         <BusinessEmptyState
           icon={emptyIcon}
-          title={currentView === "active" ? emptyTitle : "Пока нет архивных элементов"}
+          title={currentView === "active" ? emptyTitle : currentView === "completed" ? "Пока нет завершённых событий" : "Пока нет архивных элементов"}
           description={
             currentView === "active"
               ? emptyDescription
-              : "Архивные элементы будут появляться здесь, когда вы решите временно убрать их из активной работы."
+              : currentView === "completed" ? "События с завершившимся расписанием появятся здесь автоматически. Их страницы и история сохранятся." : "Архивные элементы будут появляться здесь, когда вы решите временно убрать их из активной работы."
           }
           ctaLabel={allowCreate && currentView === "active" ? addButtonText : undefined}
           ctaHref={allowCreate && currentView === "active" ? addButtonHref : undefined}
@@ -193,28 +192,7 @@ export function BusinessContentList<T extends { id: string }>({
         onCancel={() => setPendingDeleteId(null)}
       />
       {/* Filter Tabs */}
-      <div className="flex gap-2 border-b border-stone-200">
-        <button
-          onClick={() => handleViewChange("active")}
-          className={`px-4 py-2 font-medium transition-colors ${
-            currentView === "active"
-              ? "border-b-2 border-stone-900 text-stone-950"
-              : "text-stone-500 hover:text-stone-900"
-          }`}
-        >
-          Активные
-        </button>
-        <button
-          onClick={() => handleViewChange("archived")}
-          className={`px-4 py-2 font-medium transition-colors ${
-            currentView === "archived"
-              ? "border-b-2 border-stone-900 text-stone-950"
-              : "text-stone-500 hover:text-stone-900"
-          }`}
-        >
-          Архив
-        </button>
-      </div>
+      {renderTabs()}
 
       {/* Add Button */}
       {allowCreate && currentView === "active" && (

@@ -111,6 +111,7 @@ test("hard-delete archived event without losing history or granting foreign acce
     await db.boost.deleteMany({ where: { activityId: { in: ids } } });
     await db.userEvent.deleteMany({ where: { entityType: "EVENT", entityId: { in: ids } } });
     await db.searchDocument.deleteMany({ where: { entityType: "activity", entityId: { in: ids } } });
+    await db.deletedEventUrl.deleteMany({ where: { activityId: { in: ids } } });
     await db.deletedEventPublication.deleteMany({ where: { id: { in: ids } } });
     await db.activity.deleteMany({ where: { id: { in: ids } } });
     await db.business.deleteMany({ where: { id: { in: [business.id, otherBusiness.id] } } });

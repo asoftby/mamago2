@@ -1,6 +1,8 @@
 import prisma, { prismaBase, searchIndexer } from "@/lib/prisma";
 import { ContentStatus, ModerationEntityType, ModerationAction, Prisma } from "@prisma/client";
 import { createPublishTimer } from "@/server/utils/publishPipeline";
+import { resolveCanonicalActivityBusinessId } from "@/lib/auth/activityAccess";
+import { assertNoDuplicateEventOccurrence } from "@/server/services/business/businessEventDuplicates";
 
 /**
  * Log a moderation action
@@ -322,7 +324,7 @@ export async function approveActivity(
   const timer = createPublishTimer("publish:event");
   const activity = await prisma.activity.findUnique({
     where: { id: activityId },
-    select: { status: true, title: true, businessId: true, scheduleJson: true, ownerUserId: true, slug: true },
+    select: { status: true, title: true, businessId: true, scheduleJson: true, ownerUserId: true, slug: true, type: true, placeId: true, place: { select: { ownerBusinessId: true } } },
   });
 
   if (!activity) throw new Error("Activity not found");
@@ -355,6 +357,9 @@ export async function approveActivity(
         activity.businessId ?? null,
       );
 
+      const effectivePlace = result.placeId !== null ? await tx.place.findUnique({ where: { id: result.placeId }, select: { ownerBusinessId: true } }) : activity.place;
+      const duplicateBusinessId = activity.type === "EVENT" ? resolveCanonicalActivityBusinessId({ placeId: result.placeId ?? activity.placeId, businessId: activity.businessId }, effectivePlace) : null;
+      if (duplicateBusinessId) await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${duplicateBusinessId} FOR UPDATE`;
       await tx.activity.update({
         where: { id: activityId },
         data: {
@@ -364,6 +369,7 @@ export async function approveActivity(
         },
       });
 
+      if (duplicateBusinessId) await assertNoDuplicateEventOccurrence(tx, { id: activityId, businessId: duplicateBusinessId });
       await tx.moderationLog.create({
         data: {
           entityType: "ACTIVITY",
