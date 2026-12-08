@@ -21,14 +21,6 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "CANCELLED", label: "Отменённые" },
 ];
 
-function pluralBookings(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return "запись";
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "записи";
-  return "записей";
-}
-
 export function ParentBookingsClient({ bookings }: Props) {
   const { active, completed, cancelled } = bookings;
   const [filter, setFilter] = useState<Filter>("ALL");
@@ -61,11 +53,6 @@ export function ParentBookingsClient({ bookings }: Props) {
   return (
     <AccountPage
       title="Мои записи"
-      lead={
-        total > 0
-          ? `Заявки на занятия, лагеря и мероприятия. Всего ${total} ${pluralBookings(total)}: ${counts.ACTIVE} активны, ${counts.COMPLETED} завершены. Мы напомним накануне каждой.`
-          : "Заявки на занятия, лагеря и мероприятия. Следите за статусом — мы напомним накануне каждой."
-      }
     >
       <div className={styles.page}>
         {total > 0 ? (
