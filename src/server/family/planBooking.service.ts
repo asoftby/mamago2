@@ -100,8 +100,21 @@ export async function ensureEventBookingPlanItem(
   if (input.linkedPlanItemId) {
     if (!await lockPlanItemForBooking(tx, input.linkedPlanItemId)) return null;
     // The pre-transaction access check may be stale after waiting for cleanup.
-    const linked = await tx.planItem.findFirst({ where: { ...scope, id: input.linkedPlanItemId }, select: { id: true } });
-    return linked?.id ?? null;
+    const linked = await tx.planItem.findFirst({
+      where: { ...scope, id: input.linkedPlanItemId, activityId: input.activityId },
+      select: {
+        id: true, date: true, startsAt: true,
+        bookingRequests: { where: { status: { in: ["NEW", "CONFIRMED", "COMPLETED"] } }, select: { id: true }, take: 1 },
+      },
+    });
+    if (!linked || (input.date && linked.date !== input.date.toISOString().slice(0, 10))) return null;
+    if (input.startsAt && linked.startsAt &&
+        Math.floor(linked.startsAt.getTime() / 60_000) !== Math.floor(input.startsAt.getTime() / 60_000)) return null;
+    if (input.startsAt && linked.startsAt?.getTime() !== input.startsAt.getTime()) {
+      if (linked.bookingRequests.length > 0) return null;
+      await tx.planItem.update({ where: { id: linked.id }, data: { startsAt: input.startsAt, endsAt: null } });
+    }
+    return linked.id;
   }
   if (!input.date) return null;
 
@@ -190,10 +203,12 @@ export async function releaseDeclinedBookingPlanItem(
     where: { id: bookingId },
     select: {
       status: true,
+      activityId: true,
       planItemId: true,
       planItem: {
         select: {
           addedByBooking: true,
+          activityId: true,
           bookingRequests: {
             where: { id: { not: bookingId }, status: { in: [...ACTIVE_BOOKING_STATUSES] } },
             select: { id: true },
@@ -204,6 +219,13 @@ export async function releaseDeclinedBookingPlanItem(
     },
   });
   if (!booking?.planItemId || !booking.planItem || !DECLINED_STATUSES.some(status => status === booking.status)) return "none";
+  // A legacy replacement may still carry the old booking link and provenance.
+  // Never remove an occurrence that now represents a different activity.
+  if (booking.planItem.activityId !== booking.activityId) {
+    await tx.planItem.update({ where: { id: booking.planItemId }, data: { addedByBooking: false } });
+    await tx.bookingRequest.update({ where: { id: bookingId }, data: { planItemId: null } });
+    return "unlinked";
+  }
   if (booking.planItem.addedByBooking) {
     if (booking.planItem.bookingRequests.length > 0) return "kept";
     // The FK is ON DELETE SET NULL: the request itself stays in «Мои записи».
