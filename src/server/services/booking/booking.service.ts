@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { resolveStandardSlotStart, standardResponseDeadline } from "@/lib/booking/standardResponseDeadline";
 import prisma from "@/lib/prisma";
 import { addDaysLocal, getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
+import { isRequestOnlyFreeDateAllowed, requestOnlyAllowsFreeDate } from "@/lib/event/requestOnlyBookingDates";
 import { getEventSeatPolicy, calculateEventSeatAvailability, getEventSeatError } from "@/lib/booking/eventSeatPolicy";
 import { eventBookingSlotKey, getEventBookingSchedule } from "@/lib/event/eventBookingSchedule";
 import { formatHHMM } from "@/lib/formatters/date";
@@ -53,7 +54,7 @@ import {
   PublicationType,
 } from "@prisma/client";
 import { notifyBookingCreated, notifyUserBookingSubmitted } from "@/server/services/notification.service";
-import { ensureEventBookingPlanItem, resolveBookingPlanItem } from "@/server/family/planBooking.service";
+import { ensureEventBookingPlanItem, lockPlanItemForBooking, resolveBookingPlanItem } from "@/server/family/planBooking.service";
 import { trackBookingCreated } from "@/server/analytics/trackBookingEvent";
 import {
   getActivityNotExpiredForPublicWhere,
@@ -245,6 +246,11 @@ async function createBookingWithInitialActivity(
       ? initialResponseDeadline(now, data)
       : undefined;
   async function create(tx: Prisma.TransactionClient) {
+    // EVENT links are already locked by ensureEventBookingPlanItem. Other
+    // standard publication bookings must not race deletion of the linked item.
+    if (data.planItemId && data.publicationType !== PublicationType.EVENT && !await lockPlanItemForBooking(tx, data.planItemId)) {
+      throw new BookingValidationError("planItemId", "Запись плана недоступна");
+    }
     const booking = await tx.bookingRequest.create({
       data: { ...data, ...(responseDueAt ? { responseDueAt } : {}), lastActivityAt: now },
       select: { id: true, status: true },
@@ -806,6 +812,7 @@ async function createPublicationBooking(
           bookingMode: true,
           bookingCapacityPerSlot: true,
           scheduleJson: true,
+          scheduleMode: true,
           businessId: true,
           business: { select: { ownerUserId: true } },
         },
@@ -856,16 +863,39 @@ async function createPublicationBooking(
       if (manual && activity.bookingMode === BookingMode.REQUEST_ONLY && (requestedDate || requestedTime || input.selectedSessionId)) {
         throw new BookingValidationError("requestedDate", "Для заявки дата и время не указываются");
       }
+      // A public request always names a date (decision 2026-12-08): one of the
+      // upcoming sessions, or, for an open-ended schedule without sessions, a
+      // day within the request horizon. The event page offers exactly these.
+      let requestOnlyFreeDate = false;
+      if (!manual && activity.bookingMode === BookingMode.REQUEST_ONLY && !input.selectedSessionId) {
+        const upcomingSessions = await tx.activitySession.count({
+          where: { activityId: activity.id, withdrawnAt: null, startsAt: { gt: new Date() }, OR: [{ isSaleOpen: true }, { isSaleOpen: null }] },
+        });
+        const dateKey = requestedDate?.toISOString().slice(0, 10) ?? "";
+        if (!requestOnlyAllowsFreeDate(activity.scheduleMode, upcomingSessions)) {
+          throw new BookingValidationError(
+            upcomingSessions > 0 ? "selectedSessionId" : "requestedDate",
+            upcomingSessions > 0 ? "Выберите дату и время" : "Нет доступных дат для записи",
+          );
+        }
+        if (!dateKey) throw new BookingValidationError("requestedDate", "Выберите дату");
+        if (!isRequestOnlyFreeDateAllowed(dateKey, getLocalDateKey())) {
+          throw new BookingValidationError("requestedDate", "Дата недоступна для записи");
+        }
+        requestOnlyFreeDate = true;
+      }
       let date = requestedDate;
-      let time = requestedTime;
+      let time = requestOnlyFreeDate ? null : requestedTime;
       let capacity: number | undefined;
       let slotStart: Date | undefined;
       const schedule = activity.scheduleJson as Record<string, unknown> | null;
       const configuredCalendar = getEventBookingSchedule(schedule, activity.bookingMode);
       // The public CTA and the write path must validate the same stored
       // slots, including legacy booking calendars with no participationMode.
+      // A REQUEST_ONLY simple-booking event has no separate calendar: its public
+      // dates are the event's own sessions, validated by session ID above.
       const wizardCalendar = schedule?.participationMode === "time-slots" ||
-        schedule?.participationMode === "simple-booking" ||
+        (schedule?.participationMode === "simple-booking" && activity.bookingMode !== BookingMode.REQUEST_ONLY) ||
         (activity.bookingMode !== BookingMode.REQUEST_ONLY && configuredCalendar.size > 0);
       if (wizardCalendar && activity.bookingMode === BookingMode.USE_PUBLICATION_DATES) {
         const dateKey = date?.toISOString().slice(0, 10) ?? "";
@@ -965,13 +995,16 @@ async function createPublicationBooking(
       const linkedPlanItemId = manual ? null : await ensureEventBookingPlanItem(tx, {
         userId: input.userId,
         activityId: activity.id,
-        // An undated REQUEST_ONLY enquiry is not a planned event occurrence.
-        date: activity.bookingMode === BookingMode.REQUEST_ONLY ? null : date,
+        // Every public request now names a date, so it lands in the plan too.
+        date,
         startsAt: slotStart ?? null,
         title: activity.title,
         coverImageUrl: activity.coverImageUrl,
         linkedPlanItemId: planLink.planItemId,
       });
+      if (planLink.planItemId && !linkedPlanItemId) {
+        throw new BookingValidationError("planItemId", "Запись плана недоступна");
+      }
       const result = await createBookingWithInitialActivity({
         planItemId: linkedPlanItemId ?? undefined,
         businessId: activity.businessId,

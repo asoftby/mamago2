@@ -116,14 +116,82 @@ test("event booking uses persisted sessions, serializes requests and appears in 
       userId: owner.id,
     }), /уже существует/);
     assert.equal(await prisma.planItem.count({ where: { userId: owner.id, activityId: planEvent.id } }), 1);
+
+    // A declined request: an occurrence the user saved before booking stays
+    // saved; only the request link (and its status label) goes away.
+    assert.equal(planItem.addedByBooking, false);
+    await updateBookingStatus(planBooking.bookingId, business.id, "REJECTED");
+    assert.ok(await prisma.planItem.findUnique({ where: { id: savedOccurrence.id } }), "a saved event stays in the plan");
+    assert.equal((await prisma.bookingRequest.findUniqueOrThrow({ where: { id: planBooking.bookingId } })).planItemId, null);
+    assert.equal((await getPlanBookingStates(owner.id, [savedOccurrence.id])).size, 0, "no stale declined label");
+
+    // An occurrence the request itself created leaves the plan once the request
+    // is cancelled; the request stays for «Мои записи».
+    await prisma.planItem.delete({ where: { id: savedOccurrence.id } });
+    const autoBooking = await createPublicBooking({
+      publicationType: "EVENT",
+      publicationId: planEvent.id,
+      selectedSessionId: planEvent.sessions[0]!.id,
+      customerName: "Parent",
+      customerPhone: "+375291119999",
+      userId: owner.id,
+    });
+    const autoItemId = (await prisma.bookingRequest.findUniqueOrThrow({ where: { id: autoBooking.bookingId } })).planItemId;
+    assert.ok(autoItemId);
+    assert.equal((await prisma.planItem.findUniqueOrThrow({ where: { id: autoItemId! } })).addedByBooking, true);
+    await updateBookingStatus(autoBooking.bookingId, business.id, "CONFIRMED");
+    assert.ok(await prisma.planItem.findUnique({ where: { id: autoItemId! } }), "a confirmed request stays in the plan");
+    await updateBookingStatus(autoBooking.bookingId, business.id, "CANCELLED");
+    assert.equal(await prisma.planItem.findUnique({ where: { id: autoItemId! } }), null, "a cancelled request leaves the plan");
+    const cancelledRequest = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: autoBooking.bookingId } });
+    assert.equal(cancelledRequest.status, "CANCELLED");
+    assert.equal(cancelledRequest.planItemId, null);
+    // Two requests can share the same auto-created occurrence. Both declines
+    // must finish, and the final one must remove the item atomically.
+    const bookSameOccurrence = (phone: string) => createPublicBooking({
+      publicationType: "EVENT", publicationId: planEvent.id,
+      selectedSessionId: planEvent.sessions[0]!.id, customerName: "Concurrent parent", customerPhone: phone, userId: owner.id,
+    });
+    const [concurrentA, concurrentB] = await Promise.all([bookSameOccurrence("+375291110081"), bookSameOccurrence("+375291110082")]);
+    const concurrentRows = await prisma.bookingRequest.findMany({ where: { id: { in: [concurrentA.bookingId, concurrentB.bookingId] } } });
+    const sharedItemId = concurrentRows[0]!.planItemId;
+    assert.ok(sharedItemId);
+    assert.equal(concurrentRows[1]!.planItemId, sharedItemId);
+    await Promise.all([
+      updateBookingStatus(concurrentA.bookingId, business.id, "REJECTED"),
+      updateBookingStatus(concurrentB.bookingId, business.id, "REJECTED"),
+    ]);
+    assert.equal(await prisma.planItem.findUnique({ where: { id: sharedItemId } }), null);
+    assert.equal(await prisma.bookingRequest.count({ where: { id: { in: [concurrentA.bookingId, concurrentB.bookingId] }, status: "REJECTED", planItemId: null } }), 2);
+
+    const oldRequest = await bookSameOccurrence("+375291110083");
+    const [newRequest] = await Promise.all([
+      bookSameOccurrence("+375291110084"),
+      updateBookingStatus(oldRequest.bookingId, business.id, "REJECTED"),
+    ]);
+    const newRow = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: newRequest.bookingId } });
+    assert.ok(newRow.planItemId, "new booking is never left unlinked by concurrent cleanup");
+    assert.ok(await prisma.planItem.findUnique({ where: { id: newRow.planItemId } }));
+    assert.equal(await prisma.planItem.count({ where: { activityId: planEvent.id, userId: owner.id } }), 1);
+    await updateBookingStatus(newRequest.bookingId, business.id, "REJECTED");
+
     const nativePrebook = await makeEvent({
-      participationMode: "prebook", prebookMethod: "internal",
+      participationMode: "prebook", prebookMethod: "internal", dates: [date], startTime: "11:00",
     });
     const legacyPrebook = await makeEvent({
       participationMode: "prebook", prebookMethod: "phone", prebookPhone: "+375291112233",
     });
-    const internalBooking = await createPublicBooking({
+    // Decision 2026-12-08: a pre-registration always names a date.
+    await assert.rejects(createPublicBooking({
       publicationType: "EVENT", publicationId: nativePrebook.id,
+      customerName: "Prebooking visitor", customerPhone: "+375291110056",
+    }), /Выберите дату и время/);
+    await assert.rejects(createPublicBooking({
+      publicationType: "EVENT", publicationId: nativePrebook.id, requestedDate: date,
+      customerName: "Prebooking visitor", customerPhone: "+375291110056",
+    }), /Выберите дату и время/, "an event with sessions takes a session, not a free day");
+    const internalBooking = await createPublicBooking({
+      publicationType: "EVENT", publicationId: nativePrebook.id, selectedSessionId: nativePrebook.sessions[0]!.id,
       customerName: "Prebooking visitor", customerPhone: "+375291110056",
     });
     const internalRow = await prisma.bookingRequest.findUniqueOrThrow({
@@ -134,6 +202,9 @@ test("event booking uses persisted sessions, serializes requests and appears in 
     assert.equal(internalRow.publicationType, "EVENT");
     assert.equal(internalRow.activityId, nativePrebook.id);
     assert.equal(internalRow.businessId, business.id);
+    assert.equal(internalRow.selectedSessionId, nativePrebook.sessions[0]!.id);
+    assert.equal(internalRow.requestedDate?.toISOString().slice(0, 10), date);
+    assert.equal(internalRow.requestedTime, "11:00");
     assert.equal(legacyPrebook.bookingEnabled, false);
     await assert.rejects(createPublicBooking({
       publicationType: "EVENT", publicationId: legacyPrebook.id,
@@ -162,7 +233,7 @@ test("event booking uses persisted sessions, serializes requests and appears in 
     assert.equal(publicPast.sessions.length, 0);
     assert.equal(publicPast.bookingClosedAsPast, true);
     assert.equal(buildEventPageDataFromPrismaActivity(publicPast).cta.simpleBooking, undefined);
-    await prisma.activitySession.create({
+    const futureSession = await prisma.activitySession.create({
       data: { activityId: pastPrebook.id, startsAt: new Date(Date.now() + 7 * 24 * 3600 * 1000) },
     });
     const publicUpcoming = await loadPublicActivityForCityPage(city.slug, pastPrebook.id);
@@ -170,7 +241,7 @@ test("event booking uses persisted sessions, serializes requests and appears in 
     assert.equal(publicUpcoming.bookingClosedAsPast, false);
     assert.ok(buildEventPageDataFromPrismaActivity(publicUpcoming).cta.simpleBooking);
     const upcomingRequest = await createPublicBooking({
-      publicationType: "EVENT", publicationId: pastPrebook.id,
+      publicationType: "EVENT", publicationId: pastPrebook.id, selectedSessionId: futureSession.id,
       customerName: "Early visitor", customerPhone: "+375291110059",
     });
     assert.ok(upcomingRequest.bookingId);
@@ -269,7 +340,7 @@ test("event booking uses persisted sessions, serializes requests and appears in 
       else process.env.FAMILY_CORE_READS = familyFlagBefore;
     }
 
-    const request = await makeEvent({ participationMode: "request", dates: [date] });
+    const request = await makeEvent({ participationMode: "request", dates: [date], startTime: "10:00" });
     const simple = await makeEvent({
       participationMode: "simple-booking", simpleBookingDate: date, simpleBookingTime: "12:00–13:00",
     });
@@ -358,7 +429,51 @@ test("event booking uses persisted sessions, serializes requests and appears in 
       ...event, images: [], place: null, venue: null, eventCategory: null,
     });
     assert.equal(page(request).cta.simpleBooking?.label, "Оставить заявку");
+    assert.deepEqual(page(request).cta.simpleBooking?.slots?.map(({ id }) => id), request.sessions.map(({ id }) => id));
     assert.equal(page(nativePrebook).cta.simpleBooking?.label, "Предварительная запись");
+    assert.equal(page(nativePrebook).cta.simpleBooking?.slots?.[0]?.startTime, "11:00");
+
+    // An open-ended request event without sessions offers the next 30 days.
+    const openEnded = await makeEvent({ participationMode: "request" });
+    const openEndedEvent = await prisma.activity.update({
+      where: { id: openEnded.id }, data: { scheduleMode: "ALWAYS" },
+      include: { sessions: { orderBy: { startsAt: "asc" } } },
+    });
+    const publicOpenEnded = await loadPublicActivityForCityPage(city.slug, openEndedEvent.id);
+    assert.ok(publicOpenEnded);
+    const openSlots = buildEventPageDataFromPrismaActivity(publicOpenEnded).cta.simpleBooking?.slots ?? [];
+    assert.equal(openSlots.length, 30);
+    assert.deepEqual(openSlots[0], { id: today, isoDate: today, startTime: "" });
+    const openInput = {
+      publicationType: "EVENT" as const, publicationId: openEnded.id,
+      customerName: "Open day parent", customerPhone: "+375291110071",
+    };
+    await assert.rejects(createPublicBooking(openInput), /Выберите дату/);
+    await assert.rejects(createPublicBooking({ ...openInput, requestedDate: addDaysLocal(today, 30) }), /Дата недоступна/);
+    await assert.rejects(createPublicBooking({ ...openInput, requestedDate: addDaysLocal(today, -1) }), /Дата недоступна/);
+    await prisma.activitySession.create({ data: { activityId: openEnded.id, startsAt: new Date(Date.now() + 7 * 86_400_000), isSaleOpen: false } });
+    const closedSessionPage = await loadPublicActivityForCityPage(city.slug, openEnded.id);
+    assert.ok(closedSessionPage);
+    assert.equal(buildEventPageDataFromPrismaActivity(closedSessionPage).cta.simpleBooking?.slots?.length, 30);
+    const openBooking = await createPublicBooking({ ...openInput, requestedDate: addDaysLocal(today, 3), requestedTime: "18:00" });
+    const openRow = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: openBooking.bookingId } });
+    assert.equal(openRow.requestedDate?.toISOString().slice(0, 10), addDaysLocal(today, 3));
+    assert.equal(openRow.requestedTime, null, "a free day carries no invented time");
+    // simple-booking with ordinary sessions and no separate calendar is REQUEST_ONLY:
+    // the visitor picks one of the sessions and the request goes through (review on #1445).
+    const simpleSessions = await makeEvent({ participationMode: "simple-booking", dates: [date], startTime: "15:00" });
+    assert.equal(simpleSessions.bookingMode, "REQUEST_ONLY");
+    assert.ok(simpleSessions.sessions[0], "the event has a session");
+    assert.deepEqual(page(simpleSessions).cta.simpleBooking?.slots?.map(({ id }) => id), [simpleSessions.sessions[0]!.id]);
+    const simpleSessionBooking = await createPublicBooking({
+      publicationType: "EVENT", publicationId: simpleSessions.id, selectedSessionId: simpleSessions.sessions[0]!.id,
+      customerName: "Simple session parent", customerPhone: "+375291110073",
+    });
+    assert.ok(simpleSessionBooking.bookingId);
+    // A one-time event whose sessions are gone has nothing to book.
+    const noDates = await makeEvent({ participationMode: "request" });
+    assert.equal(page(noDates).cta.simpleBooking, undefined);
+    await assert.rejects(createPublicBooking({ ...openInput, publicationId: noDates.id, requestedDate: today }), /Нет доступных дат/);
     assert.equal(page(legacyPrebook).cta.simpleBooking, undefined);
     assert.equal(page(simple).cta.simpleBooking?.slots?.[0]?.id, simple.sessions[0]?.id);
     assert.deepEqual(page(calendar).cta.simpleBooking?.slots?.map(({ id }) => id), calendar.sessions.map(({ id }) => id));
@@ -404,7 +519,7 @@ test("event booking uses persisted sessions, serializes requests and appears in 
     const first = calendar.sessions[0]!;
     const second = calendar.sessions[1]!;
     const [requestBooking, simpleBooking] = await Promise.all([
-      submit(request.id, 1),
+      submit(request.id, 1, request.sessions[0]!.id),
       submit(simple.id, 1, simple.sessions[0]!.id),
     ]);
     const businessNotice = await prisma.notification.findMany({
@@ -416,6 +531,7 @@ test("event booking uses persisted sessions, serializes requests and appears in 
       const submitted = await createPublicBooking({
         publicationType: "EVENT",
         publicationId: request.id,
+        selectedSessionId: request.sessions[0]!.id,
         customerName: "Test Customer",
         customerPhone: "+375291110099",
         userId: client.id,
@@ -426,8 +542,15 @@ test("event booking uses persisted sessions, serializes requests and appears in 
       assert.equal(userNotice.length, 1, "user must receive a submission acknowledgement");
       assert.equal(userNotice[0]?.audience, "USER");
       assert.equal(userNotice[0]?.ctaAction, "/me/bookings");
+      // A signed-in request now lands in «Мой план» on its date.
+      const submittedRow = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: submitted.bookingId } });
+      assert.ok(submittedRow.planItemId, "the request is added to the plan");
+      const requestItem = await prisma.planItem.findUniqueOrThrow({ where: { id: submittedRow.planItemId! } });
+      assert.equal(requestItem.date, date);
+      assert.equal(requestItem.startsAt?.toISOString(), request.sessions[0]!.startsAt.toISOString());
     } finally {
       await prisma.bookingRequest.deleteMany({ where: { userId: client.id } });
+      await prisma.planItem.deleteMany({ where: { userId: client.id } });
       await prisma.notification.deleteMany({ where: { userId: client.id } });
       await prisma.user.delete({ where: { id: client.id } });
     }
