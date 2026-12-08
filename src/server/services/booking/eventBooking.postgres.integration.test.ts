@@ -400,6 +400,17 @@ test("event booking uses persisted sessions, serializes requests and appears in 
     const openRow = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: openBooking.bookingId } });
     assert.equal(openRow.requestedDate?.toISOString().slice(0, 10), addDaysLocal(today, 3));
     assert.equal(openRow.requestedTime, null, "a free day carries no invented time");
+    // simple-booking with ordinary sessions and no separate calendar is REQUEST_ONLY:
+    // the visitor picks one of the sessions and the request goes through (review on #1445).
+    const simpleSessions = await makeEvent({ participationMode: "simple-booking", dates: [date], startTime: "15:00" });
+    assert.equal(simpleSessions.bookingMode, "REQUEST_ONLY");
+    assert.ok(simpleSessions.sessions[0], "the event has a session");
+    assert.deepEqual(page(simpleSessions).cta.simpleBooking?.slots?.map(({ id }) => id), [simpleSessions.sessions[0]!.id]);
+    const simpleSessionBooking = await createPublicBooking({
+      publicationType: "EVENT", publicationId: simpleSessions.id, selectedSessionId: simpleSessions.sessions[0]!.id,
+      customerName: "Simple session parent", customerPhone: "+375291110073",
+    });
+    assert.ok(simpleSessionBooking.bookingId);
     // A one-time event whose sessions are gone has nothing to book.
     const noDates = await makeEvent({ participationMode: "request" });
     assert.equal(page(noDates).cta.simpleBooking, undefined);

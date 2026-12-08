@@ -887,8 +887,10 @@ async function createPublicationBooking(
       const configuredCalendar = getEventBookingSchedule(schedule, activity.bookingMode);
       // The public CTA and the write path must validate the same stored
       // slots, including legacy booking calendars with no participationMode.
+      // A REQUEST_ONLY simple-booking event has no separate calendar: its public
+      // dates are the event's own sessions, validated by session ID above.
       const wizardCalendar = schedule?.participationMode === "time-slots" ||
-        schedule?.participationMode === "simple-booking" ||
+        (schedule?.participationMode === "simple-booking" && activity.bookingMode !== BookingMode.REQUEST_ONLY) ||
         (activity.bookingMode !== BookingMode.REQUEST_ONLY && configuredCalendar.size > 0);
       if (wizardCalendar && activity.bookingMode === BookingMode.USE_PUBLICATION_DATES) {
         const dateKey = date?.toISOString().slice(0, 10) ?? "";
