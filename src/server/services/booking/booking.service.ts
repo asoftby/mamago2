@@ -57,6 +57,7 @@ import { notifyBookingCreated, notifyUserBookingSubmitted } from "@/server/servi
 import { ensureEventBookingPlanItem, resolveBookingPlanItem } from "@/server/family/planBooking.service";
 import { trackBookingCreated } from "@/server/analytics/trackBookingEvent";
 import {
+  getActivityNotExpiredForPublicWhere,
   getPublicActivityDetailWhere,
   getPublicPublishedOfferWhere,
   getPublicPublishedPlaceWhere,
@@ -782,7 +783,20 @@ async function createPublicationBooking(
       await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${input.publicationId}
         ${manual ? Prisma.sql`AND "businessId" = ${manual.businessId}` : Prisma.empty} FOR UPDATE`;
       const activity = await tx.activity.findFirst({
-        where: { ...getPublicActivityDetailWhere(), id: input.publicationId, type: "EVENT", ...(manual ? { businessId: manual.businessId } : {}) },
+        where: {
+          AND: [
+            getPublicActivityDetailWhere(),
+            // Public requests only for events that still happen: a session from today on (day-level
+            // bookings for today stay open) or an ongoing schedule. Undated events keep accepting requests.
+            ...(manual ? [] : [{ OR: [
+              getActivityNotExpiredForPublicWhere(localWallClockToUtc(getLocalDateKey(), "00:00")),
+              { sessions: { none: {} } },
+            ] }]),
+          ],
+          id: input.publicationId,
+          type: "EVENT",
+          ...(manual ? { businessId: manual.businessId } : {}),
+        },
         select: {
           id: true,
           title: true,
@@ -799,7 +813,15 @@ async function createPublicationBooking(
         },
       });
 
-      if (!activity) throw new BookingNotFoundError("Событие недоступно для записи");
+      if (!activity) {
+        // Only on the failure path: tell a visitor that the event is over instead of "unavailable".
+        const past = manual ? null : await tx.activity.findFirst({
+          where: { ...getPublicActivityDetailWhere(), id: input.publicationId, type: "EVENT" },
+          select: { id: true },
+        });
+        if (past) throw new BookingValidationError("publicationId", "Это событие уже прошло");
+        throw new BookingNotFoundError("Событие недоступно для записи");
+      }
       // The event is locked first; reoffer is locked second. This preserves the
       // same lock order as capacity changes and makes consent+creation atomic.
       if (input.reofferId) {
