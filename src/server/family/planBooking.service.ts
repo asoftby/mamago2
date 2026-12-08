@@ -192,13 +192,8 @@ export async function releaseDeclinedBookingPlanItem(
   tx: Prisma.TransactionClient,
   bookingId: string,
 ): Promise<"none" | "kept" | "removed" | "unlinked"> {
-  // Serialize with other declines on the same plan item: two requests declined
-  // at once must not both see the other as still active and leave an empty
-  // item behind. Each caller has already written its own status, so after the
-  // lock a fresh read (READ COMMITTED) sees the other request's final status.
-  const link = await tx.bookingRequest.findUnique({ where: { id: bookingId }, select: { planItemId: true } });
-  if (!link?.planItemId) return "none";
-  await tx.$queryRaw`SELECT "id" FROM "PlanItem" WHERE "id" = ${link.planItemId} FOR UPDATE`;
+  // The caller already holds the PlanItem row lock. Acquiring it here,
+  // after the BookingRequest status write, would permit inverted lock order.
   const booking = await tx.bookingRequest.findUnique({
     where: { id: bookingId },
     select: {

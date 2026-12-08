@@ -175,24 +175,19 @@ test("a declined request removes only the plan item it created, and only when no
   const both = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-05", title: "both", addedByBooking: true } });
   const first = await mkBooking(a, both.id, "NEW");
   const second = await mkBooking(a, both.id, "NEW");
-  // Barriers: both statuses are written before either cleanup runs, and each
-  // transaction waits (up to 500 ms) for the other cleanup before committing.
-  // Without the plan-item lock both cleanups read the other request as active.
-  const barrier = () => { let open!: () => void; const ready = new Promise<void>((resolve) => { open = resolve; }); return { open, ready }; };
-  const written = [barrier(), barrier()];
-  const released = [barrier(), barrier()];
-  const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-  const decline = (bookingId: string, me: 0 | 1) => db.$transaction(async (tx) => {
-    const other = me === 0 ? 1 : 0;
+  // Start both transactions together, then follow the production lock order.
+  // The first one keeps the item; the second sees the committed decline and removes it.
+  let arrivals = 0;
+  let open!: () => void;
+  const ready = new Promise<void>(resolve => { open = resolve; });
+  const decline = (bookingId: string) => db.$transaction(async (tx) => {
+    if (++arrivals === 2) open();
+    await ready;
+    assert.equal(await lockPlanItemForBooking(tx, both.id), true);
     await tx.bookingRequest.update({ where: { id: bookingId }, data: { status: "REJECTED" } });
-    written[me]!.open();
-    await written[other]!.ready;
-    const result = await releaseDeclinedBookingPlanItem(tx, bookingId);
-    released[me]!.open();
-    await Promise.race([released[other]!.ready, pause(500)]);
-    return result;
+    return releaseDeclinedBookingPlanItem(tx, bookingId);
   }, { timeout: 15_000 });
-  const results = await Promise.all([decline(first.id, 0), decline(second.id, 1)]);
+  const results = await Promise.all([decline(first.id), decline(second.id)]);
   assert.deepEqual([...results].sort(), ["kept", "removed"], "exactly one cleanup sees the other decline");
   assert.equal(await db.planItem.findUnique({ where: { id: both.id } }), null, "no empty item is left behind");
 });

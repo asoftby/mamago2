@@ -74,3 +74,6 @@ assert.match(svc, /booking.planItem.activityId !== booking.activityId/);
 const scenario = read("src/app/api/plan/scenario/route.ts");
 assert.match(scenario, /data: \{ activityId: activity.id,[^\n]+addedByBooking: false/);
 assert.match(scenario, /planItemId: replacement.planItemId, publicationType: "EVENT"/);
+
+// Do not introduce the inverse lock order inside cleanup after the status write.
+assert.doesNotMatch(svc.slice(svc.indexOf("export async function releaseDeclinedBookingPlanItem"), svc.indexOf("export async function getPlanBookingStates")), /FOR UPDATE|await lockPlanItemForBooking/);
