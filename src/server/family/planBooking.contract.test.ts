@@ -69,3 +69,8 @@ assert.match(svc, /await lockPlanItemForBooking\(tx, candidate.id\)/);
 
 assert.ok(query.indexOf('FROM "Activity"') < query.indexOf("await lockPlanItemForBooking(tx, existing.planItemId)"));
 assert.ok(expiry.indexOf('FROM "Activity"') < expiry.indexOf("await lockPlanItemForBooking(tx, request.planItemId)"));
+
+assert.match(svc, /booking.planItem.activityId !== booking.activityId/);
+const scenario = read("src/app/api/plan/scenario/route.ts");
+assert.match(scenario, /data: \{ activityId: activity.id,[^\n]+addedByBooking: false/);
+assert.match(scenario, /planItemId: replacement.planItemId, publicationType: "EVENT"/);

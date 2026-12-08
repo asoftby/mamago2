@@ -183,10 +183,12 @@ export async function releaseDeclinedBookingPlanItem(
     where: { id: bookingId },
     select: {
       status: true,
+      activityId: true,
       planItemId: true,
       planItem: {
         select: {
           addedByBooking: true,
+          activityId: true,
           bookingRequests: {
             where: { id: { not: bookingId }, status: { in: [...ACTIVE_BOOKING_STATUSES] } },
             select: { id: true },
@@ -197,6 +199,13 @@ export async function releaseDeclinedBookingPlanItem(
     },
   });
   if (!booking?.planItemId || !booking.planItem || !DECLINED_STATUSES.some(status => status === booking.status)) return "none";
+  // A legacy replacement may still carry the old booking link and provenance.
+  // Never remove an occurrence that now represents a different activity.
+  if (booking.planItem.activityId !== booking.activityId) {
+    await tx.planItem.update({ where: { id: booking.planItemId }, data: { addedByBooking: false } });
+    await tx.bookingRequest.update({ where: { id: bookingId }, data: { planItemId: null } });
+    return "unlinked";
+  }
   if (booking.planItem.addedByBooking) {
     if (booking.planItem.bookingRequests.length > 0) return "kept";
     // The FK is ON DELETE SET NULL: the request itself stays in «Мои записи».
