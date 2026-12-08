@@ -58,6 +58,8 @@ export type ActivityForEventPageInput = {
   businessId?: string | null;
   bookingEnabled?: boolean | null;
   bookingMode?: string | null;
+  /** Public loader evaluates expiry against the full session relation. */
+  bookingClosedAsPast?: boolean;
   /** Денормализованный URL обложки; может дублировать запись по coverImageId в images */
   coverImageUrl: string | null;
   /** Primary media asset id for cover image. */
@@ -603,7 +605,8 @@ export function buildEventPageDataFromPrismaActivity(
   // Same cutoff as the booking write path: once every session is before today, no new requests.
   const bookingCutoffMs = localWallClockToUtc(getLocalDateKey(), "00:00").getTime();
   const bookingClosedAsPast =
-    activity.sessions.length > 0 && activity.sessions.every((s) => s.startsAt.getTime() < bookingCutoffMs);
+    activity.bookingClosedAsPast ??
+    (activity.sessions.length > 0 && activity.sessions.every((s) => s.startsAt.getTime() < bookingCutoffMs));
   const simpleBooking = bookingClosedAsPast ? undefined : resolveSimpleBookingWithAgeRule(activity.id, activity);
   const sessions: EventPageData["sessions"] = activity.sessions.map((s) => ({
     id: s.id,
