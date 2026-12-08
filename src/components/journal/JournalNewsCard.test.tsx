@@ -10,7 +10,7 @@ import { HorizontalCardRow } from "@/features/city-home/components/HorizontalCar
 const article = {
   id: "news-1", title: "Открылась новая площадка для всей семьи", href: "/minsk/blog/news-1",
   coverImageUrl: "/news-cover.jpg", publicationType: "BREAKING_NEWS",
-  publishedAt: "2026-12-08T12:58:00+03:00",
+  publishedAt: new Date("2026-12-08T12:58:00+03:00"),
   excerpt: "Описание не должно появляться",
 } as unknown as CityHomeJournalArticle;
 
@@ -27,7 +27,7 @@ test("news story keeps the article link, cover and relative time without extra m
 
 test("news story uses Minsk calendar day at midnight", (context) => {
   context.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-09T00:01:00+03:00") });
-  const html = renderToStaticMarkup(<JournalNewsCard article={{ ...article, publishedAt: "2026-12-08T23:59:00+03:00" }} />);
+  const html = renderToStaticMarkup(<JournalNewsCard article={{ ...article, publishedAt: new Date("2026-12-08T23:59:00+03:00") }} />);
   assert.match(html, /вчера/);
   assert.doesNotMatch(html, /2 мин назад/);
 });
