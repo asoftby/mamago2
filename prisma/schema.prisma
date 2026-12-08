@@ -4107,7 +4107,7 @@ model UserNotificationSchedule {
   timeZone                  String   @default("Europe/Minsk")
   timeZoneMode              String   @default("AUTO")
   planEveningEnabled        Boolean  @default(true)
-  planEveningTime           String   @default("19:00")
+  planEveningTime           String   @default("20:00")
   planEveningNextRunAt      DateTime
   planReminderEnabled       Boolean  @default(true)
   planReminderOffsetMinutes Int      @default(120)
