@@ -71,7 +71,7 @@ export type DashboardData = {
       publicationTitle: string;
       startAt: string;
       endAt: string;
-      metrics: { views: number; saves: number; ctaClicks: number };
+      metrics: { views: number; saves: number; planAdds: number; ctaClicks: number };
     };
   };
   // Inbox preview
@@ -395,10 +395,10 @@ function PublicationsSection({
   const hasEvents = items.some((item) => item.type === "event");
   const hasOffers = items.some((item) => item.type === "offer");
   const actionColumnLabel = hasEvents && hasOffers
-    ? "В план / Лиды"
+    ? "В план / Действия"
     : hasEvents
       ? "Добавили в план"
-      : "Лиды";
+      : "Действия";
 
   return (
     <BusinessSurfaceCard className="p-6">
@@ -428,7 +428,7 @@ function PublicationsSection({
             <thead>
               <tr className="border-b border-stone-100">
                 <th className="pb-3 text-left text-xs font-medium text-stone-400">Название</th>
-                <th className="w-36 pb-3 text-center text-xs font-medium text-stone-400">Просмотры</th>
+                <th className="w-36 pb-3 text-center text-xs font-medium text-stone-400">Показы</th>
                 <th className="w-36 pb-3 text-center text-xs font-medium text-stone-400">{actionColumnLabel}</th>
                 <th className="w-36 pb-3 text-center text-xs font-medium text-stone-400">Сохранения</th>
               </tr>

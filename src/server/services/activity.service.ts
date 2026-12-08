@@ -1,6 +1,11 @@
-import { prisma } from "@/lib/prisma";
-import type { Activity, ActivitySession, ActivityType, ScheduleMode, User } from "@prisma/client";
+import { prisma, prismaBase, searchIndexer } from "@/lib/prisma";
+import type { Activity, ActivitySession, ActivityType, ScheduleMode, User, Prisma } from "@prisma/client";
 import { ContentStatus } from "@prisma/client";
+import {
+  assertEventBookingQuotaAfterMutation,
+  captureEventBookingQuotaState,
+  isEventBookingQuotaEnabled,
+} from "@/server/services/booking/eventBookingQuota.service";
 import { canManageActivityById } from "@/lib/auth/activityAccess";
 import { detachImportedRecordsForCatalogEntity } from "@/server/modules/import/services/import-link-reconciliation.service";
 import { assertContentLifecycleOperationAllowed } from "@/server/services/contentLifecycleOperation.service";
@@ -74,59 +79,72 @@ export async function updateActivity(
 ): Promise<ActivityWithSessions> {
   const { sessions, ...activityData } = input;
 
-  // Sessions with a non-null `source` come from an import pipeline (ABWS
-  // today), not from this route's own flat `sessions: Date[]` model — that
-  // model has no way to represent `source`/`externalId`/`buyUrl`/price, so
-  // replacing sessions here would silently discard them. Same fix as
-  // PR #298 (src/app/api/business/events/[id]/route.ts's
-  // hasImportedSessions), applied here because this older route was never
-  // covered by that fix (BACKLOG-153) — once any imported session exists,
-  // this route must not touch sessions at all.
-  //
-  // The read above and the delete below are not atomic — a concurrent ABWS
-  // upsert landing an imported session between them is possible (same race
-  // found by automated review on PR #303's shared-function equivalent of
-  // this guard). Rather than requiring a serializable transaction, the
-  // delete itself is scoped to source: null so it can never remove an
-  // imported row regardless of timing.
-  let applySessionsUpdate = sessions !== undefined;
-  if (applySessionsUpdate) {
-    const existingSessions = await prisma.activitySession.findMany({
-      where: { activityId },
-      select: { source: true },
-    });
-    const hasImportedSessions = existingSessions.some((s) => s.source != null);
-    if (hasImportedSessions) {
-      applySessionsUpdate = false;
+  const save = async (db: Pick<Prisma.TransactionClient, "activity" | "activitySession">) => {
+    // Sessions with a non-null `source` come from an import pipeline (ABWS
+    // today), not from this route's own flat `sessions: Date[]` model — that
+    // model has no way to represent `source`/`externalId`/`buyUrl`/price, so
+    // replacing sessions here would silently discard them. Same fix as
+    // PR #298 (src/app/api/business/events/[id]/route.ts's
+    // hasImportedSessions), applied here because this older route was never
+    // covered by that fix (BACKLOG-153) — once any imported session exists,
+    // this route must not touch sessions at all.
+    //
+    // The read above and the delete below are not atomic — a concurrent ABWS
+    // upsert landing an imported session between them is possible (same race
+    // found by automated review on PR #303's shared-function equivalent of
+    // this guard). Rather than requiring a serializable transaction, the
+    // delete itself is scoped to source: null so it can never remove an
+    // imported row regardless of timing.
+    let applySessionsUpdate = sessions !== undefined;
+    if (applySessionsUpdate) {
+      const existingSessions = await db.activitySession.findMany({
+        where: { activityId },
+        select: { source: true },
+      });
+      const hasImportedSessions = existingSessions.some((s) => s.source != null);
+      if (hasImportedSessions) {
+        applySessionsUpdate = false;
+      }
     }
-  }
 
-  if (applySessionsUpdate) {
-    // Delete existing sessions — scoped to source: null, see comment above.
-    await prisma.activitySession.deleteMany({
-      where: { activityId, source: null },
-    });
-  }
+    if (applySessionsUpdate) {
+      // Delete existing sessions — scoped to source: null, see comment above.
+      await db.activitySession.deleteMany({
+        where: { activityId, source: null },
+      });
+    }
 
-  const activity = await prisma.activity.update({
-    where: { id: activityId },
-    data: {
-      ...activityData,
-      sessions:
-        applySessionsUpdate
-          ? {
-              create: (sessions as Date[]).map((startsAt) => ({ startsAt })),
-            }
-          : undefined,
-    },
-    include: {
-      sessions: {
-        orderBy: { startsAt: "asc" },
+    const activity = await db.activity.update({
+      where: { id: activityId },
+      data: {
+        ...activityData,
+        sessions:
+          applySessionsUpdate
+            ? {
+                create: (sessions as Date[]).map((startsAt) => ({ startsAt })),
+              }
+            : undefined,
       },
-    },
-  });
+      include: {
+        sessions: {
+          orderBy: { startsAt: "asc" },
+        },
+      },
+    });
 
-  return activity as ActivityWithSessions;
+    return activity as ActivityWithSessions;
+  };
+  if (sessions === undefined || !isEventBookingQuotaEnabled()) return save(prisma);
+
+  // The search extension uses a separate connection; do not dispatch before commit.
+  const updated = await prismaBase.$transaction(async (tx) => {
+    const before = await captureEventBookingQuotaState(tx, activityId);
+    const updated = await save(tx);
+    await assertEventBookingQuotaAfterMutation(tx, activityId, before);
+    return updated;
+  });
+  await searchIndexer.upsertActivity(activityId);
+  return updated;
 }
 
 /**

@@ -54,7 +54,7 @@ import {
   PublicationType,
 } from "@prisma/client";
 import { notifyBookingCreated, notifyUserBookingSubmitted } from "@/server/services/notification.service";
-import { ensureEventBookingPlanItem, resolveBookingPlanItem } from "@/server/family/planBooking.service";
+import { ensureEventBookingPlanItem, lockPlanItemForBooking, resolveBookingPlanItem } from "@/server/family/planBooking.service";
 import { trackBookingCreated } from "@/server/analytics/trackBookingEvent";
 import {
   getActivityNotExpiredForPublicWhere,
@@ -246,6 +246,11 @@ async function createBookingWithInitialActivity(
       ? initialResponseDeadline(now, data)
       : undefined;
   async function create(tx: Prisma.TransactionClient) {
+    // EVENT links are already locked by ensureEventBookingPlanItem. Other
+    // standard publication bookings must not race deletion of the linked item.
+    if (data.planItemId && data.publicationType !== PublicationType.EVENT && !await lockPlanItemForBooking(tx, data.planItemId)) {
+      throw new BookingValidationError("planItemId", "Запись плана недоступна");
+    }
     const booking = await tx.bookingRequest.create({
       data: { ...data, ...(responseDueAt ? { responseDueAt } : {}), lastActivityAt: now },
       select: { id: true, status: true },
@@ -887,8 +892,10 @@ async function createPublicationBooking(
       const configuredCalendar = getEventBookingSchedule(schedule, activity.bookingMode);
       // The public CTA and the write path must validate the same stored
       // slots, including legacy booking calendars with no participationMode.
+      // A REQUEST_ONLY simple-booking event has no separate calendar: its public
+      // dates are the event's own sessions, validated by session ID above.
       const wizardCalendar = schedule?.participationMode === "time-slots" ||
-        schedule?.participationMode === "simple-booking" ||
+        (schedule?.participationMode === "simple-booking" && activity.bookingMode !== BookingMode.REQUEST_ONLY) ||
         (activity.bookingMode !== BookingMode.REQUEST_ONLY && configuredCalendar.size > 0);
       if (wizardCalendar && activity.bookingMode === BookingMode.USE_PUBLICATION_DATES) {
         const dateKey = date?.toISOString().slice(0, 10) ?? "";
@@ -995,6 +1002,9 @@ async function createPublicationBooking(
         coverImageUrl: activity.coverImageUrl,
         linkedPlanItemId: planLink.planItemId,
       });
+      if (planLink.planItemId && !linkedPlanItemId) {
+        throw new BookingValidationError("planItemId", "Запись плана недоступна");
+      }
       const result = await createBookingWithInitialActivity({
         planItemId: linkedPlanItemId ?? undefined,
         businessId: activity.businessId,

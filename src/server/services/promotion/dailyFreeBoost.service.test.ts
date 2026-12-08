@@ -218,6 +218,7 @@ test("server allows exactly one free boost per Business rolling 24h window", asy
   assert.deepEqual(measured.boost?.metrics, {
     views: 1,
     saves: 1,
+    planAdds: 0,
     ctaClicks: 1,
   });
 });
