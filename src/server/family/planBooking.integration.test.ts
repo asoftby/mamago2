@@ -124,9 +124,13 @@ test("explicit link must be visible to the booker; auto-link only when unambiguo
 });
 
 test("a declined request removes only the plan item it created, and only when no other request is active", async () => {
-  const { releaseDeclinedBookingPlanItem } = await import("./planBooking.service");
+  const { lockPlanItemForBooking, releaseDeclinedBookingPlanItem } = await import("./planBooking.service");
   const { a, familyId } = await mkFamily();
-  const release = (bookingId: string) => db.$transaction((tx) => releaseDeclinedBookingPlanItem(tx, bookingId));
+  const release = (bookingId: string) => db.$transaction(async (tx) => {
+    const booking = await tx.bookingRequest.findUniqueOrThrow({ where: { id: bookingId }, select: { planItemId: true } });
+    if (booking.planItemId) await lockPlanItemForBooking(tx, booking.planItemId);
+    return releaseDeclinedBookingPlanItem(tx, bookingId);
+  });
 
   for (const status of ["REJECTED", "CANCELLED", "EXPIRED"] as const) {
     const created = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-05", title: status, addedByBooking: true } });

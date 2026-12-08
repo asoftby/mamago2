@@ -27,7 +27,7 @@ import {
   notifyUserBookingCompleted,
   notifyUserBookingFeedbackRequest,
 } from "@/server/services/notification.service";
-import { releaseDeclinedBookingPlanItem } from "@/server/family/planBooking.service";
+import { lockPlanItemForBooking, releaseDeclinedBookingPlanItem } from "@/server/family/planBooking.service";
 import {
   trackBookingConfirmed,
   trackBookingCompleted,
@@ -596,6 +596,7 @@ export async function updateBookingStatus(
       kind: true,
       publicationType: true,
       activityId: true,
+      planItemId: true,
       classGroupId: true, offerSessionId: true, startsAt: true,
       allocations: { select: { bookingUnitId: true } },
       status: true,
@@ -682,6 +683,9 @@ export async function updateBookingStatus(
             AND "startAt" = (${existing.startsAt}::timestamptz AT TIME ZONE 'UTC') FOR UPDATE`;
       }
     }
+    // Lock the shared plan item before any request row. Deletion sets the FK
+    // of sibling requests to null; taking request locks first can deadlock.
+    if (existing.planItemId) await lockPlanItemForBooking(tx, existing.planItemId);
     // Serialize concurrent status updates for the same request before reading state.
     await tx.$queryRaw`SELECT "id" FROM "BookingRequest" WHERE "id" = ${bookingId} FOR UPDATE`;
     const current = await tx.bookingRequest.findUnique({

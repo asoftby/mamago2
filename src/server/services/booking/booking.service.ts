@@ -53,7 +53,7 @@ import {
   PublicationType,
 } from "@prisma/client";
 import { notifyBookingCreated, notifyUserBookingSubmitted } from "@/server/services/notification.service";
-import { ensureEventBookingPlanItem, resolveBookingPlanItem } from "@/server/family/planBooking.service";
+import { ensureEventBookingPlanItem, lockPlanItemForBooking, resolveBookingPlanItem } from "@/server/family/planBooking.service";
 import { trackBookingCreated } from "@/server/analytics/trackBookingEvent";
 import {
   getPublicActivityDetailWhere,
@@ -244,6 +244,11 @@ async function createBookingWithInitialActivity(
       ? initialResponseDeadline(now, data)
       : undefined;
   async function create(tx: Prisma.TransactionClient) {
+    // EVENT links are already locked by ensureEventBookingPlanItem. Other
+    // standard publication bookings must not race deletion of the linked item.
+    if (data.planItemId && data.publicationType !== PublicationType.EVENT && !await lockPlanItemForBooking(tx, data.planItemId)) {
+      throw new BookingValidationError("planItemId", "Запись плана недоступна");
+    }
     const booking = await tx.bookingRequest.create({
       data: { ...data, ...(responseDueAt ? { responseDueAt } : {}), lastActivityAt: now },
       select: { id: true, status: true },
@@ -950,6 +955,9 @@ async function createPublicationBooking(
         coverImageUrl: activity.coverImageUrl,
         linkedPlanItemId: planLink.planItemId,
       });
+      if (planLink.planItemId && !linkedPlanItemId) {
+        throw new BookingValidationError("planItemId", "Запись плана недоступна");
+      }
       const result = await createBookingWithInitialActivity({
         planItemId: linkedPlanItemId ?? undefined,
         businessId: activity.businessId,

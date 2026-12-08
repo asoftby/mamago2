@@ -143,6 +143,35 @@ test("event booking uses persisted sessions, serializes requests and appears in 
     const cancelledRequest = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: autoBooking.bookingId } });
     assert.equal(cancelledRequest.status, "CANCELLED");
     assert.equal(cancelledRequest.planItemId, null);
+    // Two requests can share the same auto-created occurrence. Both declines
+    // must finish, and the final one must remove the item atomically.
+    const bookSameOccurrence = (phone: string) => createPublicBooking({
+      publicationType: "EVENT", publicationId: planEvent.id,
+      selectedSessionId: planEvent.sessions[0]!.id, customerName: "Concurrent parent", customerPhone: phone, userId: owner.id,
+    });
+    const [concurrentA, concurrentB] = await Promise.all([bookSameOccurrence("+375291110081"), bookSameOccurrence("+375291110082")]);
+    const concurrentRows = await prisma.bookingRequest.findMany({ where: { id: { in: [concurrentA.bookingId, concurrentB.bookingId] } } });
+    const sharedItemId = concurrentRows[0]!.planItemId;
+    assert.ok(sharedItemId);
+    assert.equal(concurrentRows[1]!.planItemId, sharedItemId);
+    await Promise.all([
+      updateBookingStatus(concurrentA.bookingId, business.id, "REJECTED"),
+      updateBookingStatus(concurrentB.bookingId, business.id, "REJECTED"),
+    ]);
+    assert.equal(await prisma.planItem.findUnique({ where: { id: sharedItemId } }), null);
+    assert.equal(await prisma.bookingRequest.count({ where: { id: { in: [concurrentA.bookingId, concurrentB.bookingId] }, status: "REJECTED", planItemId: null } }), 2);
+
+    const oldRequest = await bookSameOccurrence("+375291110083");
+    const [newRequest] = await Promise.all([
+      bookSameOccurrence("+375291110084"),
+      updateBookingStatus(oldRequest.bookingId, business.id, "REJECTED"),
+    ]);
+    const newRow = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: newRequest.bookingId } });
+    assert.ok(newRow.planItemId, "new booking is never left unlinked by concurrent cleanup");
+    assert.ok(await prisma.planItem.findUnique({ where: { id: newRow.planItemId } }));
+    assert.equal(await prisma.planItem.count({ where: { activityId: planEvent.id, userId: owner.id } }), 1);
+    await updateBookingStatus(newRequest.bookingId, business.id, "REJECTED");
+
     const nativePrebook = await makeEvent({
       participationMode: "prebook", prebookMethod: "internal",
     });

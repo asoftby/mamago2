@@ -58,3 +58,11 @@ assert.match(heroModal, /onBooked=\{onBooked\}/);
 assert.match(heroModal, /initialSessionId=\{initialSessionId\}/);
 
 console.log("planBooking transaction linkage and hero booking context: ok");
+
+// PlanItem is locked before any request status write, not after it.
+const query = read("src/server/services/booking/bookingQuery.service.ts");
+assert.ok(query.indexOf("await lockPlanItemForBooking(tx, existing.planItemId)") < query.indexOf('FROM "BookingRequest" WHERE "id" = ${bookingId} FOR UPDATE'));
+const expiry = read("src/server/services/booking/standardRequestExpiry.service.ts");
+assert.ok(expiry.indexOf("await lockPlanItemForBooking(tx, request.planItemId)") < expiry.indexOf("await tx.bookingRequest.updateMany"));
+assert.match(svc, /FROM "PlanItem" WHERE "id" = \$\{planItemId\} FOR UPDATE/);
+assert.match(svc, /await lockPlanItemForBooking\(tx, candidate.id\)/);
