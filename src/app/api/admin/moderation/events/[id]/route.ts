@@ -9,7 +9,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { deleteActivity } from "@/server/services/activity.service";
 import { fetchActivityEventRowSummary } from "@/lib/activity/fetchActivityEventRowSummary";
-import { revalidateEventMutationPaths } from "@/lib/business/eventMutationSideEffects";
+import { revalidateEventMutationPaths, resolveEventRevalidationTargets } from "@/lib/business/eventMutationSideEffects";
+import { syncEventHomeStories } from "@/server/stories/homeStoryItems";
+import { revalidatePath } from "next/cache";
 import {
   isContentLifecycleOperationError,
   lifecycleErrorResponsePayload,
@@ -100,8 +102,16 @@ export async function DELETE(
       );
     }
 
-    await deleteActivity(id, user.role);
-    await revalidateEventMutationPaths(id, "visibility-change");
+    const previousTargets = await resolveEventRevalidationTargets(id);
+    await deleteActivity(id, user);
+    try {
+      await syncEventHomeStories(id);
+      await revalidateEventMutationPaths(id, "visibility-change", previousTargets);
+      revalidatePath("/business/analytics");
+      revalidatePath("/business/dashboard");
+    } catch (error) {
+      console.error("Event deleted; cache invalidation failed", error);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {

@@ -262,6 +262,13 @@ export async function loadAllEntityTitles(
       : [],
   ]);
   for (const a of acts) map.set(`EVENT:${a.id}`, a.title);
+  const missingEventIds = eventIds.filter((id) => !map.has(`EVENT:${id}`));
+  if (missingEventIds.length) {
+    const deletedEvents = await prisma.deletedEventPublication.findMany({
+      where: { id: { in: missingEventIds } }, select: { id: true, title: true },
+    });
+    for (const a of deletedEvents) map.set(`EVENT:${a.id}`, a.title);
+  }
   for (const p of places) map.set(`PLACE:${p.id}`, p.title);
   for (const o of offers) map.set(`OFFER:${o.id}`, o.title);
   for (const r of routes) map.set(`ROUTE:${r.id}`, r.title);

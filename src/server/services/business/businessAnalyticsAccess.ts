@@ -32,7 +32,10 @@ export async function businessOwnsPublication(params: {
       },
       select: { id: true },
     });
-    return !!row;
+    if (row) return true;
+    return Boolean(await prisma.deletedEventPublication.findFirst({
+      where: { id: entityId, businessId }, select: { id: true },
+    }));
   }
 
   if (entityType === "OFFER") {

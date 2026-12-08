@@ -115,7 +115,7 @@ interface EventCardHorizontalProps {
 }
 
 export function canShowEventDeleteAction(status: ContentStatus): boolean {
-  return status === ContentStatus.DRAFT;
+  return status === ContentStatus.DRAFT || status === ContentStatus.ARCHIVED;
 }
 
 export function canShowEventArchiveAction(status: ContentStatus): boolean {
@@ -425,8 +425,8 @@ export function EventCardHorizontal({
                   type="button"
                   onClick={() => void onDelete(activity.id)}
                   className={BUSINESS_PUBLICATION_ACTION_DANGER_ICON}
-                  title="Удалить черновик"
-                  aria-label="Удалить черновик"
+                  title={activity.status === ContentStatus.ARCHIVED ? "Удалить навсегда" : "Удалить черновик"}
+                  aria-label={activity.status === ContentStatus.ARCHIVED ? "Удалить навсегда" : "Удалить черновик"}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

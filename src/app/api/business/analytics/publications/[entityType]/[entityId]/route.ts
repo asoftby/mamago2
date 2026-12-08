@@ -81,7 +81,8 @@ export async function GET(
     // Activity/Place have no publishedAt column; creation is the earliest
     // verifiable boundary. Offer has an explicit publishedAt when available.
     const publication = entityType === "EVENT"
-      ? await prisma.activity.findUnique({ where: { id: entityId }, select: { createdAt: true } })
+      ? (await prisma.activity.findUnique({ where: { id: entityId }, select: { createdAt: true } }) ??
+        await prisma.deletedEventPublication.findFirst({ where: { id: entityId, businessId: business.id }, select: { createdAt: true } }))
       : entityType === "OFFER"
         ? await prisma.offer.findUnique({ where: { id: entityId }, select: { createdAt: true, publishedAt: true } })
         : await prisma.place.findUnique({ where: { id: entityId }, select: { createdAt: true } });

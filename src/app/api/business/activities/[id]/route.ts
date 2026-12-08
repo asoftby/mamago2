@@ -101,7 +101,7 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    await deleteActivity(id, user.role);
+    await deleteActivity(id, user);
 
     return NextResponse.json({ success: true });
   } catch (error) {

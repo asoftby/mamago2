@@ -77,6 +77,14 @@ export function EventsList({ activities, currentView }: EventsListProps) {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
+      const items = error.dependencySummary?.items;
+      if (Array.isArray(items)) {
+        const labels = items.filter((item: { blocking?: boolean; label?: string }) => item.blocking && typeof item.label === "string")
+          .map((item: { label: string }) => item.label);
+        if (labels.length) {
+          throw new Error(`Нельзя удалить без потери истории: ${labels.join(", ")}. Событие останется в архиве.`);
+        }
+      }
       throw new Error(
         typeof error.message === "string"
           ? error.message
@@ -146,6 +154,7 @@ export function EventsList({ activities, currentView }: EventsListProps) {
       )}
       onDelete={handleDelete}
       deleteEntityLabel="событие"
+      archivedDeleteDescription="Публикация будет удалена без возможности восстановления. Историческая статистика сохранится."
       getDeleteEntityName={(a) => a.title}
       onArchive={currentView === "active" ? handleArchive : undefined}
       onUnarchive={currentView === "archived" ? handleUnarchive : undefined}

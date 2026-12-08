@@ -1,5 +1,6 @@
 import { AnalyticsEntityType, BillingTransactionType, type UserEventType } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { loadDeletedEventAnalyticsRows, mergeEventAnalyticsRows } from "./deletedEventAnalytics";
 import { getUserInbox } from "@/server/notifications/notification.service";
 import { getBusinessBillingSummary } from "@/server/services/billing/billingBusiness.service";
 import { getPromotionOverviewData } from "@/server/services/promotion/promotion.service";
@@ -168,7 +169,7 @@ export async function getBusinessWorkspaceData(params: {
   const periodTo = params.dateRange?.end ?? presetRange.to;
   const currentMonthStart = monthStart();
 
-  const [billingSummary, places, events, placeOffers, promotionSummary] = await Promise.all([
+  const [billingSummary, places, events, placeOffers, promotionSummary, deletedEvents] = await Promise.all([
     getBusinessBillingSummary(params.businessId),
     prisma.place.findMany({
       where: {
@@ -217,10 +218,11 @@ export async function getBusinessWorkspaceData(params: {
       orderBy: { updatedAt: "desc" },
     }),
     getPromotionOverviewData(params.businessId),
+    loadDeletedEventAnalyticsRows(params.businessId),
   ]);
 
   const metricsByEntity = await getPerformanceMetricsByEntity({
-    events,
+    events: mergeEventAnalyticsRows<{ id: string; title: string; updatedAt: Date; status: string }>(events, deletedEvents),
     offers: placeOffers,
     dateRange: { start: periodFrom, end: periodTo },
   });
@@ -438,7 +440,7 @@ export async function getBusinessPublicationsPerformance(params: {
   businessId: string;
   dateRange?: { start: Date; end: Date };
 }): Promise<BusinessPublicationRow[]> {
-  const [events, offers, places] = await Promise.all([
+  const [liveEvents, offers, places, deletedEvents] = await Promise.all([
     prisma.activity.findMany({
       where: {
         OR: [{ businessId: params.businessId }, { ownerUserId: params.userId }],
@@ -465,7 +467,9 @@ export async function getBusinessPublicationsPerformance(params: {
       select: { id: true, title: true, updatedAt: true, status: true },
       orderBy: { updatedAt: "desc" },
     }),
+    loadDeletedEventAnalyticsRows(params.businessId),
   ]);
+  const events = mergeEventAnalyticsRows<{ id: string; title: string; updatedAt: Date; status: string }>(liveEvents, deletedEvents);
 
   const metricsByEntity = await getPerformanceMetricsByEntity({
     events,

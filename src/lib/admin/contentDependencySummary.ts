@@ -66,6 +66,9 @@ export function hardDeleteBlockMessage(reasons: string[]): string {
   if (reasons.includes("packageComponents")) {
     return "Нельзя удалить: предложение входит в пакет или содержит компоненты пакета.";
   }
+  if (reasons.some((reason) => ["eventBoosts", "promotions", "ideas", "journalLinks", "directThreads", "bookingReoffers", "importedRecords", "sessionHistory", "feedbackReactions"].includes(reason))) {
+    return "Нельзя удалить событие без потери связанных данных. Оставьте его в архиве.";
+  }
   if (reasons.includes("planItems")) {
     return "Нельзя удалить: событие добавлено в планы пользователей.";
   }

@@ -23,6 +23,7 @@ interface BusinessContentListProps<T> {
   onArchive?: (id: string) => Promise<void>;
   onUnarchive?: (id: string) => Promise<void>;
   deleteEntityLabel?: string;
+  archivedDeleteDescription?: string;
   getDeleteEntityName?: (item: T) => string | undefined;
 }
 
@@ -47,6 +48,7 @@ export function BusinessContentList<T extends { id: string }>({
   onArchive: onArchiveProp,
   onUnarchive: onUnarchiveProp,
   getDeleteEntityName,
+  archivedDeleteDescription,
 }: BusinessContentListProps<T>) {
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
@@ -97,6 +99,8 @@ export function BusinessContentList<T extends { id: string }>({
             : undefined,
           duration: 8000,
         });
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Не удалось удалить публикацию");
       } finally {
         setDeleteLoading(false);
         setDeleteDialogOpen(false);
@@ -179,8 +183,11 @@ export function BusinessContentList<T extends { id: string }>({
       <ConfirmDestructiveActionDialog
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}
-        title="Удалить черновик?"
-        description="Это действие нельзя отменить."
+        title={currentView === "archived" ? "Удалить навсегда?" : "Удалить черновик?"}
+        description={currentView === "archived"
+          ? archivedDeleteDescription ?? "Это действие нельзя отменить."
+          : "Это действие нельзя отменить."}
+        confirmText={currentView === "archived" ? "Удалить навсегда" : "Удалить"}
         loading={deleteLoading}
         onConfirm={() => (pendingDeleteId ? handleDelete(pendingDeleteId) : undefined)}
         onCancel={() => setPendingDeleteId(null)}

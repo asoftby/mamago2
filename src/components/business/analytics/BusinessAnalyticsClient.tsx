@@ -126,7 +126,7 @@ export function BusinessAnalyticsClient() {
                   <BusinessChip tone="muted" size="compact">
                     {ENTITY_TYPE_LABEL_RU[row.entityType] ?? row.entityType}
                   </BusinessChip>
-                  <span className="text-xs text-stone-400">{row.status}</span>
+                  <span className="text-xs text-stone-400">{row.status === "DELETED" ? "Удалено" : row.status}</span>
                 </div>
                 <p className="mt-2 truncate text-base font-semibold text-stone-950 md:text-lg">
                   {row.title}

@@ -10,8 +10,8 @@ import {
 } from "@/lib/auth/activityAccess";
 import { canManagePlaceAsync } from "@/lib/auth/placeAccess";
 import { assignActivitySlugIfMissing } from "@/lib/slug/activitySlugService";
+import { deleteActivity } from "@/server/services/activity.service";
 import {
-  assertContentLifecycleOperationAllowed,
   isContentLifecycleOperationError,
   lifecycleErrorResponsePayload,
 } from "@/server/services/contentLifecycleOperation.service";
@@ -179,14 +179,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    await assertContentLifecycleOperationAllowed({
-      contentType: "ACTIVITY",
-      contentId: id,
-      operation: "deleteDraft",
-      status: activity.status,
-      prisma,
-    });
-    await prisma.activity.delete({ where: { id } });
+    await deleteActivity(id, user, { draftOnly: true });
 
     return NextResponse.json({ success: true });
   } catch (error) {

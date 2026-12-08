@@ -583,6 +583,7 @@ model Idea {
 
   @@unique([userId, activityId])
   @@index([userId])
+  @@index([activityId])
 }
 
 enum PlanItemSource {
@@ -1615,6 +1616,18 @@ model EventVenue {
   @@index([placeId])
   @@index([kind])
   @@index([territoryId])
+}
+
+/// Immutable identity of a deleted event for historical analytics.
+/// No Activity FK: the catalog publication is physically deleted.
+model DeletedEventPublication {
+  id         String   @id
+  businessId String?
+  title      String
+  createdAt  DateTime
+  deletedAt  DateTime @default(now())
+
+  @@index([businessId, deletedAt])
 }
 
 model ActivitySession {
@@ -6511,6 +6524,7 @@ model BookingReoffer {
 
   @@index([customerUserId, status, expiresAt])
   @@index([businessId, status, createdAt])
+  @@index([activityId])
 }
 
 /// Тип события в истории заявки
