@@ -5,7 +5,8 @@ import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EventScheduleCard } from "./EventScheduleCard";
 import { randomId } from "@/lib/utils/randomId";
-import type { EventScheduleItem, EventScheduleListProps } from "./types";
+import type { EventScheduleItem, EventScheduleListProps, ScheduleSessionUpdates } from "./types";
+import { groupScheduleItems, nextSessionTimes, updateScheduleGroup } from "./scheduleGroups";
 
 function addMinutesToTime(time: string, durationMinutes?: number): string {
   if (!durationMinutes || durationMinutes < 1) return "18:00";
@@ -37,14 +38,13 @@ export function EventScheduleList({
   disabled = false,
   durationMinutes,
 }: EventScheduleListProps) {
-  const lastDurationInput = useRef<string | null>(null);
+  const lastDurationInput = useRef<number | null | undefined>(null);
 
   useEffect(() => {
-    const inputKey = `${durationMinutes ?? ""}|${items
-      .map((item) => `${item.id}:${item.startTime}:${item.allDay}`)
-      .join("|")}`;
-    if (lastDurationInput.current === inputKey) return;
-    lastDurationInput.current = inputKey;
+    if (disabled || lastDurationInput.current === durationMinutes) return;
+    // The global duration is applied on mount/change. Adding or editing one
+    // session already calculates its own end; do not overwrite its siblings.
+    lastDurationInput.current = durationMinutes;
     if (!durationMinutes || durationMinutes < 1) return;
 
     let changed = false;
@@ -57,33 +57,64 @@ export function EventScheduleList({
     });
 
     if (changed) onChange(nextItems);
-  }, [durationMinutes, items, onChange]);
+  }, [disabled, durationMinutes, items, onChange]);
 
-  const handleItemChange = (index: number, updatedItem: EventScheduleItem) => {
-    const newItems = [...items];
-    newItems[index] = updatedItem;
-    onChange(newItems);
+  const handleSessionChange = (id: string, updates: ScheduleSessionUpdates) => {
+    onChange(items.map((item) => item.id === id ? { ...item, ...updates } : item));
   };
 
-  const handleItemRemove = (index: number) => {
-    const newItems = items.filter((_, i) => i !== index);
-    onChange(newItems);
+  const handleSessionRemove = (id: string) => {
+    onChange(items.filter((item) => item.id !== id));
+  };
+
+  const handleGroupRemove = (group: EventScheduleItem[]) => {
+    const ids = new Set(group.map((item) => item.id));
+    onChange(items.filter((item) => !ids.has(item.id)));
+  };
+
+  const handleAddSession = (group: EventScheduleItem[]) => {
+    const times = nextSessionTimes(items, group, durationMinutes);
+    if (!times) return;
+    const first = group[0];
+    const newItem: EventScheduleItem = {
+      ...first,
+      ...times,
+      id: `schedule-${randomId()}`,
+      title: null,
+      isCollapsed: false,
+    };
+    const lastId = group[group.length - 1].id;
+    const lastIndex = items.findIndex((item) => item.id === lastId);
+    onChange([...items.slice(0, lastIndex + 1), newItem, ...items.slice(lastIndex + 1)]);
   };
 
   const handleAddItem = () => {
     onChange([...items, createNewScheduleItem(durationMinutes)]);
   };
 
+  // Build once per render rather than scanning the entire schedule per card.
+  const occupiedByDate = new Map<string, Set<string>>();
+  for (const item of items) {
+    if (!item.date || item.allDay || !/^([01]\d|2[0-3]):([0-5]\d)$/.test(item.startTime)) continue;
+    const occupied = occupiedByDate.get(item.date) ?? new Set<string>();
+    occupied.add(item.startTime);
+    occupiedByDate.set(item.date, occupied);
+  }
+
   return (
     <div className="space-y-4">
       {/* Schedule Cards */}
-      {items.map((item, index) => (
+      {groupScheduleItems(items).map((group) => (
         <EventScheduleCard
-          key={item.id}
-          item={item}
-          onChange={(updated) => handleItemChange(index, updated)}
-          onRemove={() => handleItemRemove(index)}
-          canRemove={items.length > 1}
+          key={group[0].id}
+          items={group}
+          onChange={(updates) => onChange(updateScheduleGroup(items, group, updates, durationMinutes))}
+          onSessionChange={handleSessionChange}
+          onSessionRemove={handleSessionRemove}
+          onAddSession={() => handleAddSession(group)}
+          canAddSession={Boolean(group[0].date) && (occupiedByDate.get(group[0].date ?? "")?.size ?? 0) < 1440}
+          onRemove={() => handleGroupRemove(group)}
+          canRemove={items.length > group.length}
           disabled={disabled}
           durationMinutes={durationMinutes}
         />
