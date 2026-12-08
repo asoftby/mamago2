@@ -79,6 +79,12 @@ jobs:
         env:
           NODE_OPTIONS: "--conditions=react-server"
         run: pnpm exec tsx src/server/services/booking/parentBookingExpiredContacts.test.ts
+      - name: Undated event requests show the event date in «Мои записи»
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: |
+          pnpm exec tsx src/server/services/booking/parentBookingEventDate.test.ts
+          pnpm exec tsx --test src/server/services/booking/parentBookingEventDate.postgres.integration.test.ts
       - name: STANDARD request auto-expiry (idempotent, releases holds, notifies once)
         env:
           NODE_OPTIONS: "--conditions=react-server"
@@ -95,6 +101,10 @@ jobs:
         env:
           NODE_OPTIONS: "--conditions=react-server"
         run: pnpm exec tsx --test src/server/services/booking/eventBooking.postgres.integration.test.ts
+      - name: Declined, cancelled or expired requests leave the plan only when they created the item
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx --test src/server/family/planBooking.integration.test.ts
 
       - name: Guest decision SMS queue, concurrency, safe retry and mock provider
         env:
