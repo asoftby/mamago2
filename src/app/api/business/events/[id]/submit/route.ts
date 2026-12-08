@@ -6,7 +6,7 @@ import {
 } from "@/server/services/booking/eventBookingQuota.service";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
-import prisma from "@/lib/prisma";
+import prisma, { searchIndexer } from "@/lib/prisma";
 import { ActivityType, ContentStatus, Prisma } from "@prisma/client";
 import { fetchActivityEventRowSummary } from "@/lib/activity/fetchActivityEventRowSummary";
 import { canPublishContentDirectly } from "@/lib/auth/businessContentAccess";
@@ -311,6 +311,10 @@ export async function POST(
     } else {
       perf.mark("slug-ensure-published");
     }
+
+    // The publication transaction may have dispatched an earlier index job.
+    // Queue the final committed status and slug after commit.
+    await searchIndexer.upsertActivity(id);
 
     // Operational alert only for manual business submissions that actually
     // enter moderation. Import/parser pipelines do not use this business route.

@@ -26,7 +26,7 @@ import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
 import { shouldFetchOwnSaveStatus, shouldRefetchAfterFlowClose } from "@/features/save/saveStatusFetchGuard";
 import { LocationBlock } from "@/components/shared/LocationBlock";
-import { PriceListBlock } from "@/components/shared/PriceListBlock";
+import { EventPriceNotes } from "@/components/event-page/EventPriceNotes";
 import { EventRichDescription } from "./EventRichDescription";
 import { EventDecisionPanel } from "./EventDecisionPanel";
 import { EventSessionSelector } from "./EventSessionSelector";
@@ -679,7 +679,7 @@ export function EventPageView({
         descriptionHtml={data.about.descriptionHtml}
       />
 
-      {(Boolean(data.priceDetails?.trim()) || (data.priceItems?.length ?? 0) > 0 || Boolean(data.priceNote?.trim())) && (
+      {Boolean(data.priceNotesHtml) && (
         <PublicationSection className="py-14 md:py-16">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -696,12 +696,7 @@ export function EventPageView({
               </h2>
             </div>
           </div>
-          <PriceListBlock
-            items={data.priceItems ?? []}
-            detailsHtml={data.priceDetails}
-            note={data.priceNote}
-            showHeader={false}
-          />
+          <EventPriceNotes html={data.priceNotesHtml ?? ""} />
         </PublicationSection>
       )}
 

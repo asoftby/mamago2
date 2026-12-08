@@ -4,7 +4,6 @@ import { useMemo } from "react";
 import { CtaStep } from "@/components/business/wizard/shared/CtaStep";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { WizardRichTextField } from "@/components/business/wizard/shared/WizardRichTextField";
 import {
   PublicationAccessEditor,
   type PublicationAccess,
@@ -13,8 +12,8 @@ import {
 import type { EventFormData } from "../types";
 import type { EventBookingQuotaInfo } from "@/server/services/booking/eventBookingQuota.service";
 import { BUSINESS_BILLING_PLAN_HREF } from "@/lib/business/navigation";
-import { PriceListEditor } from "@/components/shared/PriceListEditor";
-import { BYN_SYMBOL, normalizeRichTextCurrency } from "@/lib/formatters/format-price";
+import { PriceNotesEditor } from "@/components/editor/PriceNotesEditor";
+import { BYN_SYMBOL } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import {
   mapCtaStepValueToEventFormPatch,
@@ -218,10 +217,6 @@ export function Step5PricingParticipation({
   const selectsCalendarBooking =
     ctaStepValue.requestMode === "CALENDAR" || publicationAccess.method === "timeslots";
   const currencyMark = renderCurrencyText(BYN_SYMBOL, { iconSize: "sm" });
-  // Placeholder редактора деталей — рич-текст-канон (текст BYN), без PUA-тофу.
-  const pricingDetailsExample = normalizeRichTextCurrency(
-    "Дети — 30 BYN\nВзрослые — 50 BYN\nСемейный билет — 80 BYN",
-  );
   const handleCtaStepChange = (
     nextValue: ReturnType<typeof mapEventFormDataToCtaStepValue>,
   ) => {
@@ -289,10 +284,11 @@ export function Step5PricingParticipation({
               type="button"
               onClick={() => {
                 const pricingMode = mode.value as EventFormData["pricingMode"];
+                // «Подробнее о стоимости» не сбрасываем при смене режима:
+                // текст автора нужен в любом режиме и не должен теряться.
                 onChange({
                   pricingMode,
-                  ...(pricingMode === "on_request" ? { price: "", priceItems: { items: [], note: "" } } : {}),
-                  ...(pricingMode !== "from" ? { priceDetails: "" } : {}),
+                  ...(pricingMode === "on_request" ? { price: "" } : {}),
                 });
               }}
               disabled={!isEditable}
@@ -324,36 +320,24 @@ export function Step5PricingParticipation({
                 disabled={!isEditable}
               />
             </div>
-
-            {data.pricingMode === "from" && (
-              <div className="space-y-2">
-                <WizardRichTextField
-                  label="Детали стоимости"
-                  helperText="Если есть разные цены или условия, укажите их здесь."
-                  value={data.priceDetails}
-                  onChange={(value) => onChange({ priceDetails: value })}
-                  placeholder={pricingDetailsExample}
-                  disabled={!isEditable}
-                  minHeight={140}
-                />
-              </div>
-            )}
           </div>
         )}
-      </div>
 
-      <div className="space-y-3">
-        <div>
-          <h3 className="text-base font-semibold text-gray-900">Детализация цен</h3>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Добавьте отдельные строки с ценами для разных категорий участников.
-          </p>
+        <div className="space-y-2">
+          <div className="space-y-1">
+            <Label htmlFor="event-price-notes">Подробнее о стоимости</Label>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Необязательно. Цены по дням, что входит в билет, скидки. Для тарифов
+              добавьте таблицу, для условий со звёздочкой — мелкий текст.
+            </p>
+          </div>
+          <PriceNotesEditor
+            id="event-price-notes"
+            value={data.priceDetails}
+            onChange={(value) => onChange({ priceDetails: value })}
+            disabled={!isEditable}
+          />
         </div>
-        <PriceListEditor
-          value={data.priceItems}
-          onChange={(priceItems) => onChange({ priceItems })}
-          disabled={!isEditable}
-        />
       </div>
 
       {showNoRecipientWarning && (

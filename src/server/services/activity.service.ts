@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { prisma, prismaBase, searchIndexer } from "@/lib/prisma";
 import type { Activity, ActivitySession, ActivityType, ScheduleMode, User, Prisma } from "@prisma/client";
 import { ContentStatus } from "@prisma/client";
 import {
@@ -136,12 +136,15 @@ export async function updateActivity(
   };
   if (sessions === undefined || !isEventBookingQuotaEnabled()) return save(prisma);
 
-  return prisma.$transaction(async (tx) => {
+  // The search extension uses a separate connection; do not dispatch before commit.
+  const updated = await prismaBase.$transaction(async (tx) => {
     const before = await captureEventBookingQuotaState(tx, activityId);
     const updated = await save(tx);
     await assertEventBookingQuotaAfterMutation(tx, activityId, before);
     return updated;
   });
+  await searchIndexer.upsertActivity(activityId);
+  return updated;
 }
 
 /**

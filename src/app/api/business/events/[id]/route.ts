@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { foldLegacyPriceItemsOnClear, sanitizeScheduleJsonPriceDetails } from "@/lib/richtext/priceNotesHtml";
 import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
 import { resolveActivityBusinessIdForPatch } from "@/lib/auth/activityBusinessResolution";
 import { revalidatePath } from "next/cache";
@@ -47,7 +48,7 @@ import {
   syncActivityNextOccurrenceAt,
 } from "@/lib/business/eventMutationSideEffects";
 import { stableJsonStringify } from "@/lib/json/stableJsonStringify";
-import { prismaBase } from "@/lib/prisma";
+import { prismaBase, searchIndexer } from "@/lib/prisma";
 import { DEFAULT_ACTIVITY_FORMAT, normalizeActivityFormat } from "@/domain/activities/activity-format";
 import { createRequestPerf, isServerSavePerfEnabled } from "@/server/utils/requestPerf";
 import { syncActivityMediaUsage } from "@/server/services/media/media-usage.service";
@@ -323,9 +324,18 @@ export async function PATCH(
       body.scheduleJson !== undefined
         ? mergeEventScheduleJson(
             (existing.scheduleJson ?? {}) as Record<string, unknown>,
-            (body.scheduleJson ?? {}) as Record<string, unknown>,
+            // HTML «Подробнее о стоимости» санитайзится до записи (allowlist редактора).
+            sanitizeScheduleJsonPriceDetails((body.scheduleJson ?? {}) as Record<string, unknown>),
           )
         : ((existing.scheduleJson ?? {}) as Record<string, unknown>);
+    // Очистка старых priceItems без нового HTML (частичное автосохранение)
+    // не должна терять цены: переносим их в priceDetails в этой же записи.
+    nextScheduleJson = foldLegacyPriceItemsOnClear({
+      scheduleJsonProvided: body.scheduleJson !== undefined,
+      incomingPriceItems: body.priceItems,
+      existingPriceItems: existing.priceItems,
+      nextScheduleJson,
+    });
 
     // Only assign a booking recipient when internal booking is requested.
     // A normal informational event must not silently join a Business.
@@ -707,7 +717,8 @@ export async function PATCH(
     const quotaRelevantWrite = isEventBookingQuotaEnabled() &&
       (activitySessionsNeedResync || scheduleJsonDirty || requestBookingPatch !== null || updateData.businessId !== undefined);
     if (activitySessionsNeedResync || quotaRelevantWrite) {
-      saved = await prisma.$transaction(async (tx) => {
+      // Index only committed activity/session data.
+      saved = await prismaBase.$transaction(async (tx) => {
         const quotaBefore = quotaRelevantWrite ? await captureEventBookingQuotaState(tx, id) : null;
         // Both configuration and sessions become visible to booking together.
         if (activitySessionsNeedResync && !quotaBefore) {
@@ -720,6 +731,7 @@ export async function PATCH(
         await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
         return activity;
       });
+      await searchIndexer.upsertActivity(id);
     } else {
       saved = hasPrismaWrites ? await saveActivity(prisma) : unchangedActivity;
     }

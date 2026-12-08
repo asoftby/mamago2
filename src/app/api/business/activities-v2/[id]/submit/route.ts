@@ -2,7 +2,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
-import prisma from "@/lib/prisma";
+import prisma, { prismaBase, searchIndexer } from "@/lib/prisma";
 import { ContentStatus } from "@prisma/client";
 import {
   assertEventBookingQuotaAfterMutation,
@@ -115,7 +115,7 @@ export async function POST(
       return NextResponse.json(response, { status: 400 });
     }
 
-    await prisma.$transaction(async (tx) => {
+    await prismaBase.$transaction(async (tx) => {
       const quotaBefore = await captureEventBookingQuotaState(tx, id);
       await tx.activity.update({
         where: { id },
@@ -133,6 +133,7 @@ export async function POST(
       });
     });
 
+    await searchIndexer.upsertActivity(id);
     const updatedActivity = await prisma.activity.findUnique({
       where: { id },
       include: {

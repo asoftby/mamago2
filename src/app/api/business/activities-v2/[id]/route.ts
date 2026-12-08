@@ -2,7 +2,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
-import prisma from "@/lib/prisma";
+import prisma, { prismaBase, searchIndexer } from "@/lib/prisma";
 import { ActivityType, ScheduleMode, Prisma } from "@prisma/client";
 import {
   assertEventBookingQuotaAfterMutation,
@@ -156,13 +156,14 @@ export async function PATCH(
     const quotaRelevantWrite = isEventBookingQuotaEnabled() &&
       (updateData.type !== undefined || updateData.business !== undefined || updateData.scheduleJson !== undefined);
     const activity = quotaRelevantWrite
-      ? await prisma.$transaction(async (tx) => {
+      ? await prismaBase.$transaction(async (tx) => {
           const quotaBefore = await captureEventBookingQuotaState(tx, id);
           const updated = await saveActivity(tx);
           await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
           return updated;
         })
       : await saveActivity(prisma);
+    if (quotaRelevantWrite) await searchIndexer.upsertActivity(id);
 
     if (body.title !== undefined && typeof body.title === "string" && body.title.trim()) {
       await assignActivitySlugIfMissing(id, body.title.trim());

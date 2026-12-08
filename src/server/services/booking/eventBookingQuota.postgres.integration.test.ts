@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { PrismaClient, type BookingMode, type ContentStatus } from "@prisma/client";
 import { updateActivity } from "@/server/services/activity.service";
+import { searchIndexer } from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import {
   assertEventBookingQuotaAfterMutation,
@@ -95,9 +96,21 @@ test("event booking quota is atomic, tenant-scoped, subscription-aware and prese
     // Finished events free the allowance, with no deletion or mutation of bookings.
     await db.activitySession.updateMany({ where: { activityId: winner.id }, data: { startsAt: past } });
     await activate(loser.id);
-    await assert.rejects(updateActivity(winner.id, { sessions: [future] }), EventBookingQuotaError);
+    await searchIndexer.upsertActivity(winner.id);
+    const searchKey = { entityType_entityId: { entityType: "activity" as const, entityId: winner.id } };
+    const beforeIndex = await db.searchDocument.findUniqueOrThrow({ where: searchKey });
+    await assert.rejects(updateActivity(winner.id, { sessions: [future], title: "Rejected edit" }), EventBookingQuotaError);
+    await searchIndexer.drain();
+    assert.equal((await db.searchDocument.findUniqueOrThrow({ where: searchKey })).title, beforeIndex.title);
+    assert.equal((await db.activity.findUniqueOrThrow({ where: { id: winner.id } })).title, beforeIndex.title);
     assert.equal(await db.activitySession.count({ where: { activityId: winner.id, startsAt: past } }), 2);
     await db.activity.update({ where: { id: loser.id }, data: { status: "ARCHIVED" } });
+    // Successful session + searchable text update must index the committed row.
+    await updateActivity(winner.id, { sessions: [future], title: "Committed quota edit", description: "Committed quota description" });
+    const updatedIndex = await db.searchDocument.findUniqueOrThrow({ where: searchKey });
+    assert.equal(updatedIndex.title, "Committed quota edit");
+    assert.match(updatedIndex.searchText, /Committed quota description/i);
+    await db.activity.update({ where: { id: winner.id }, data: { status: "ARCHIVED" } });
     const dateToday = localWallClockToUtc(getLocalDateKey(), "00:00");
     const today = await event(org, "USE_PUBLICATION_DATES", dateToday);
     await activate(today.id);
@@ -145,6 +158,9 @@ test("event booking quota is atomic, tenant-scoped, subscription-aware and prese
   } finally {
     if (priorFlag === undefined) delete process.env.ENABLE_EVENT_BOOKING_QUOTA;
     else process.env.ENABLE_EVENT_BOOKING_QUOTA = priorFlag;
+    await searchIndexer.drain();
+    const activities = await db.activity.findMany({ where: { businessId: { in: businessIds } }, select: { id: true } });
+    await db.searchDocument.deleteMany({ where: { entityType: "activity", entityId: { in: activities.map((row) => row.id) } } });
     await db.activity.deleteMany({ where: { businessId: { in: businessIds } } });
     await db.business.deleteMany({ where: { id: { in: businessIds } } });
     await db.user.deleteMany({ where: { id: { in: ownerIds } } });
