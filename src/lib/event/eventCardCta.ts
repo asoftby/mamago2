@@ -1,5 +1,8 @@
 import { decorateStoredTicketLink } from "@/lib/abws/saleframeUrl";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { getEventBookingSchedule } from "@/lib/event/eventBookingSchedule";
+
+const BOOKING: EventCardCta = { kind: "booking", label: "Записаться" };
 
 /**
  * Action shown at the bottom of an event card in lists (decision 2026-12-08).
@@ -35,8 +38,6 @@ export type EventCardCtaSource = {
   scheduleJson?: unknown;
 };
 
-const OWN_BOOKING_MODES = new Set(["REQUEST_ONLY", "USE_PUBLICATION_SLOTS", "USE_PUBLICATION_DATES"]);
-
 function scheduleString(scheduleJson: unknown, key: string): string | null {
   if (!scheduleJson || typeof scheduleJson !== "object" || Array.isArray(scheduleJson)) return null;
   const value = (scheduleJson as Record<string, unknown>)[key];
@@ -53,23 +54,37 @@ function httpUrl(value: string | null): string | null {
   }
 }
 
-export function resolveEventCardCta(source: EventCardCtaSource): EventCardCta | null {
+/**
+ * Mirrors the server's booking-form rules (resolveSimpleBooking) closely enough
+ * that the card never offers «Записаться» for a form that cannot open: slot
+ * modes need at least one configured slot from today on.
+ */
+export function resolveEventCardCta(source: EventCardCtaSource, now: Date = new Date()): EventCardCta | null {
   const mode = scheduleString(source.scheduleJson, "participationMode");
   if (mode === "external-link") {
     const ticket = httpUrl(scheduleString(source.scheduleJson, "ticketLink"));
     return ticket ? { kind: "link", label: "Купить билет", url: decorateStoredTicketLink(ticket) } : null;
   }
-  if (mode === "prebook") {
-    const method = scheduleString(source.scheduleJson, "prebookMethod");
-    if (method === "link") {
-      const url = httpUrl(scheduleString(source.scheduleJson, "prebookUrl"));
-      return url ? { kind: "link", label: "Записаться", url } : null;
-    }
-    if (method !== "internal") return null;
+  const prebookMethod = mode === "prebook" ? scheduleString(source.scheduleJson, "prebookMethod") : null;
+  if (prebookMethod === "link") {
+    const url = httpUrl(scheduleString(source.scheduleJson, "prebookUrl"));
+    return url ? { kind: "link", label: "Записаться", url } : null;
   }
-  if (mode === "walk-in" || mode === "info-only") return null;
-  if (!source.bookingEnabled || !source.businessId || !OWN_BOOKING_MODES.has(source.bookingMode ?? "")) return null;
-  return { kind: "booking", label: "Записаться" };
+  if (!source.bookingEnabled || !source.businessId) return null;
+  if (source.bookingMode === "REQUEST_ONLY" &&
+    (mode === "request" || mode === "simple-booking" || mode == null || prebookMethod === "internal")) {
+    return BOOKING;
+  }
+  const configured = getEventBookingSchedule(source.scheduleJson, source.bookingMode);
+  const legacyScheduled = (mode == null || mode === "walk-in") && configured.size > 0;
+  if (mode !== "time-slots" && mode !== "simple-booking" && !legacyScheduled) return null;
+  if (source.bookingMode !== "USE_PUBLICATION_DATES" && source.bookingMode !== "USE_PUBLICATION_SLOTS") return null;
+  const today = getLocalDateKey(now);
+  const wantsTime = source.bookingMode === "USE_PUBLICATION_SLOTS";
+  for (const slot of configured.values()) {
+    if (slot.date >= today && slot.capacity !== 0 && Boolean(slot.startTime) === wantsTime) return BOOKING;
+  }
+  return null;
 }
 
 /** Adds the plan day to an outside link, from the event's next occurrence (if it is still ahead). */

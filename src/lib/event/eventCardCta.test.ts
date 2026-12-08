@@ -4,16 +4,22 @@ import { resolveEventCardCta } from "./eventCardCta";
 
 const own = { bookingEnabled: true, businessId: "b1" };
 
-// Own booking form for request, pre-registration (internal), simple booking and time slots.
-for (const [participationMode, bookingMode] of [
-  ["request", "REQUEST_ONLY"],
-  ["simple-booking", "REQUEST_ONLY"],
-  ["time-slots", "USE_PUBLICATION_SLOTS"],
-  ["time-slots", "USE_PUBLICATION_DATES"],
-] as const) {
-  assert.deepEqual(resolveEventCardCta({ ...own, bookingMode, scheduleJson: { participationMode } }),
+// Own booking form for request and simple booking.
+for (const participationMode of ["request", "simple-booking"] as const) {
+  assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", scheduleJson: { participationMode } }),
     { kind: "booking", label: "Записаться" }, participationMode);
 }
+// Time slots / dates: only while a configured slot is ahead (same rule as the event page form).
+const now = new Date("2026-12-08T10:00:00Z");
+const timeSlots = (isoDate: string, startTime: string, capacity?: number) =>
+  ({ participationMode: "time-slots", timeSlots: { dates: [{ isoDate, slots: [{ startTime, endTime: startTime ? "12:00" : "", capacity }] }] } });
+assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-19", "10:00") }, now),
+  { kind: "booking", label: "Записаться" });
+assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_DATES", scheduleJson: timeSlots("2026-12-19", "") }, now),
+  { kind: "booking", label: "Записаться" });
+assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-01", "10:00") }, now), null, "only past slots");
+assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-19", "10:00", 0) }, now), null, "no seats");
+assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: { participationMode: "time-slots" } }, now), null, "nothing configured");
 assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", scheduleJson: { participationMode: "prebook", prebookMethod: "internal" } }),
   { kind: "booking", label: "Записаться" });
 // Legacy request without participationMode keeps its button.
