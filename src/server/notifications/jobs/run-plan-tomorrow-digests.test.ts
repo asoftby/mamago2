@@ -64,6 +64,12 @@ const sent: SendNotificationResult = {
   assert.equal(manual.cityName, "Брест");
   assert.equal(manual.address, "ул. Ленина, 2");
   assert.equal(manual.eventPath, null);
+  const linkedVenue = buildDigestItem({
+    ...item("minsk", "item_linked_venue", null),
+    locationText: "Студия",
+    venuePlace: { title: "Студия", customAddress: null, shortAddress: null, formattedAddr: "ул. Ленина, 2", city: { name: "Брест" } },
+  });
+  assert.equal(linkedVenue.address, "ул. Ленина, 2");
 }
 
 void (async () => {

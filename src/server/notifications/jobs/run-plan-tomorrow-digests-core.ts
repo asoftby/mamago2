@@ -61,7 +61,7 @@ export function buildDigestItem(candidate: PlanTomorrowDigestCandidate): PlanTom
     endsAt,
     participantName: candidate.child?.name ?? candidate.assignee?.displayName ?? null,
     placeName: candidate.venuePlace?.title || venue?.title || place?.title || null,
-    address: candidate.locationText || candidate.venuePlace?.customAddress || candidate.venuePlace?.formattedAddr || candidate.venuePlace?.shortAddress || venue?.addressLine || place?.customAddress ||
+    address: candidate.venuePlace?.customAddress || candidate.venuePlace?.formattedAddr || candidate.venuePlace?.shortAddress || candidate.locationText || venue?.addressLine || place?.customAddress ||
       place?.formattedAddr || place?.shortAddress || null,
     cityName: city?.name ?? null,
     eventPath: eventIsPublic && activity && canonicalCity?.slug ? publicActivityPath(activity.id, canonicalCity.slug, activity.slug) : null,
