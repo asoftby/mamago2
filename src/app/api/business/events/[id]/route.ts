@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sanitizeScheduleJsonPriceDetails } from "@/lib/richtext/priceNotesHtml";
+import { foldLegacyPriceItemsOnClear, sanitizeScheduleJsonPriceDetails } from "@/lib/richtext/priceNotesHtml";
 import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
 import { resolveActivityBusinessIdForPatch } from "@/lib/auth/activityBusinessResolution";
 import { revalidatePath } from "next/cache";
@@ -322,6 +322,14 @@ export async function PATCH(
             sanitizeScheduleJsonPriceDetails((body.scheduleJson ?? {}) as Record<string, unknown>),
           )
         : ((existing.scheduleJson ?? {}) as Record<string, unknown>);
+    // Очистка старых priceItems без нового HTML (частичное автосохранение)
+    // не должна терять цены: переносим их в priceDetails в этой же записи.
+    nextScheduleJson = foldLegacyPriceItemsOnClear({
+      scheduleJsonProvided: body.scheduleJson !== undefined,
+      incomingPriceItems: body.priceItems,
+      existingPriceItems: existing.priceItems,
+      nextScheduleJson,
+    });
 
     // Only assign a booking recipient when internal booking is requested.
     // A normal informational event must not silently join a Business.

@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import {
   buildPublicPriceNotesHtml,
+  foldLegacyPriceItemsOnClear,
   minLegacyPrice,
   priceNotesHtmlForEditor,
   sanitizePriceNotesHtml,
@@ -90,6 +91,33 @@ function testScheduleJsonSanitizer() {
   assert.equal(sanitizeScheduleJsonPriceDetails(untouched), untouched);
 }
 
+function testFoldLegacyOnPartialSave() {
+  const legacy = { items: [{ id: "a", label: "Взрослый", price: "40", unit: "" }], note: "Скидки не суммируются" };
+  const cleared = { items: [], note: "" };
+  const base = { pricingMode: "from", priceDetails: "<p>Будни</p>" };
+  // Автосохранение без scheduleJson (меняли только название): строки переезжают в HTML.
+  const folded = foldLegacyPriceItemsOnClear({
+    scheduleJsonProvided: false, incomingPriceItems: cleared, existingPriceItems: legacy, nextScheduleJson: base,
+  });
+  assert.equal(
+    folded.priceDetails,
+    '<p>Будни</p><table><tbody><tr><td><p>Взрослый</p></td><td><p>40 BYN</p></td></tr></tbody></table>' +
+      '<p class="mg-fine-print">Скидки не суммируются</p>',
+  );
+  assert.equal(folded.pricingMode, "from");
+  // Форма прислала уже перенесённый HTML: повторно не дублируем.
+  assert.equal(foldLegacyPriceItemsOnClear({
+    scheduleJsonProvided: true, incomingPriceItems: cleared, existingPriceItems: legacy, nextScheduleJson: base,
+  }), base);
+  // priceItems не трогают или старых строк нет: без изменений.
+  assert.equal(foldLegacyPriceItemsOnClear({
+    scheduleJsonProvided: false, incomingPriceItems: undefined, existingPriceItems: legacy, nextScheduleJson: base,
+  }), base);
+  assert.equal(foldLegacyPriceItemsOnClear({
+    scheduleJsonProvided: false, incomingPriceItems: cleared, existingPriceItems: cleared, nextScheduleJson: base,
+  }), base);
+}
+
 testAllowlistKeepsStructureOnly();
 testPlainTextIsEscaped();
 testEditorValueDoesNotBreakBrTags();
@@ -98,4 +126,5 @@ testPublicCurrencyIconOnlyInText();
 testPublicDropsEmptyTableRows();
 testMinLegacyPrice();
 testScheduleJsonSanitizer();
+testFoldLegacyOnPartialSave();
 console.log("priceNotesHtml tests: OK");

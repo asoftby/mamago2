@@ -235,3 +235,27 @@ export function priceNotesHtmlForEditor(
   );
   return isRichTextMeaningful(clean) ? clean : "";
 }
+
+/**
+ * Атомарность переноса на сервере (PATCH события). Автосохранение формы
+ * отправляет только изменённые части: если автор не трогал стоимость,
+ * scheduleJson (с уже перенесённым HTML) может не прийти, а пустой priceItems
+ * придёт. Тогда старые строки переносим в priceDetails здесь же, в той же
+ * записи, чтобы очистка priceItems никогда не теряла данные.
+ */
+export function foldLegacyPriceItemsOnClear(input: {
+  scheduleJsonProvided: boolean;
+  incomingPriceItems: unknown;
+  existingPriceItems: unknown;
+  nextScheduleJson: Record<string, unknown>;
+}): Record<string, unknown> {
+  const clearsLegacy =
+    input.incomingPriceItems !== undefined &&
+    !hasLegacyPriceData(input.incomingPriceItems) &&
+    hasLegacyPriceData(input.existingPriceItems);
+  if (!clearsLegacy || input.scheduleJsonProvided) return input.nextScheduleJson;
+  const current =
+    typeof input.nextScheduleJson.priceDetails === "string" ? input.nextScheduleJson.priceDetails : "";
+  const merged = sanitizePriceNotesHtml(mergeLegacyPriceNotesHtml(current, input.existingPriceItems));
+  return { ...input.nextScheduleJson, priceDetails: merged };
+}
