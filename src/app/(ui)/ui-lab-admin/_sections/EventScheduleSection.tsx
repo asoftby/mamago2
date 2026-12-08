@@ -68,10 +68,20 @@ const initialMultipleDates: EventScheduleItem[] = [
   },
 ];
 
+const initialMultipleSessions: EventScheduleItem[] = [
+  { ...initialRecurringEvent[0], id: "demo-session-1", date: "2027-01-15",
+    startTime: "12:00", endTime: "13:00", recurrenceInterval: 1,
+    recurrenceUnit: "day", recurrenceUntil: "2027-01-18" },
+  { ...initialRecurringEvent[0], id: "demo-session-2", date: "2027-01-15",
+    startTime: "15:00", endTime: "16:00", recurrenceInterval: 1,
+    recurrenceUnit: "day", recurrenceUntil: "2027-01-18" },
+];
+
 export function EventScheduleSection() {
   const [singleEvent, setSingleEvent] = useState<EventScheduleItem[]>(initialSingleEvent);
   const [recurringEvent, setRecurringEvent] = useState<EventScheduleItem[]>(initialRecurringEvent);
   const [multipleDates, setMultipleDates] = useState<EventScheduleItem[]>(initialMultipleDates);
+  const [multipleSessions, setMultipleSessions] = useState<EventScheduleItem[]>(initialMultipleSessions);
 
   const componentMeta = getComponentMeta("event-schedule-module", "admin");
 
@@ -132,6 +142,12 @@ export function EventScheduleSection() {
         <div className="bg-gray-50 rounded-xl p-6">
           <EventScheduleList items={multipleDates} onChange={setMultipleDates} />
         </div>
+      </div>
+
+      <div className="space-y-4">
+        <h3 className="text-lg font-semibold text-text-main">Состояние 4: Несколько сеансов в одну дату</h3>
+        <p className="text-sm text-text-muted">Одна дата, два времени и общее ежедневное повторение.</p>
+        <EventScheduleList items={multipleSessions} onChange={setMultipleSessions} />
       </div>
 
       {/* Integration Guide */}

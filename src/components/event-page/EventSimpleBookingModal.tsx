@@ -12,6 +12,7 @@ import { getEventSeatError, occupiedEventSeats, type EventSeatAvailability } fro
 import {
   INITIAL_PARTICIPANTS_DRAFT,
   participantsDraftToPayload,
+  participantsForSeatMode,
   validateParticipantsDraft,
   totalChildren,
   type ParticipantsDraft,
@@ -98,7 +99,7 @@ export function EventSimpleBookingModal({
   const [createdBookingId, setCreatedBookingId] = useState<string | null>(null);
   const [dateId, setDateId] = useState("");
   const [timeId, setTimeId] = useState("");
-  const [participants, setParticipants] = useState<ParticipantsDraft>(INITIAL_PARTICIPANTS_DRAFT);
+  const [participantsDraft, setParticipants] = useState<ParticipantsDraft>(INITIAL_PARTICIPANTS_DRAFT);
   const [participantErrors, setParticipantErrors] = useState<Record<string, string>>({});
   const [seatsBySlot, setSeatsBySlot] = useState<SlotSeats>({});
   const errorRef = useRef<HTMLParagraphElement | null>(null);
@@ -111,6 +112,11 @@ export function EventSimpleBookingModal({
 
   const selectedSeats = selectedSlot ? seatsBySlot[selectedSlot.id] : undefined;
   const seatMode = selectedSeats?.mode ?? booking.seatMode ?? "ALL";
+  // Normalize before rendering, validation and POST, including a late availability response.
+  const participants = participantsForSeatMode(participantsDraft, seatMode);
+  useEffect(() => {
+    if (seatMode === "CHILDREN") setParticipants((draft) => participantsForSeatMode(draft, seatMode));
+  }, [seatMode]);
   const childrenCount = totalChildren(participants);
   const requestedPlaces = occupiedEventSeats(seatMode, participants.adults, childrenCount);
   const seatError = getEventSeatError(selectedSeats, participants.adults, childrenCount, seatMode);
@@ -312,12 +318,12 @@ export function EventSimpleBookingModal({
             errors={participantErrors}
             seatMode={seatMode}
           />
-          <p className="mt-2 text-sm font-semibold text-stone-700" aria-live="polite">Придёт: {participants.adults} взрослых, {childrenCount} детей · Занимают {requestedPlaces} мест</p>
+          <p className="mt-2 text-sm font-semibold text-stone-700" aria-live="polite">{seatMode === "CHILDREN" ? `Дети: ${childrenCount} · Мест: ${requestedPlaces}` : `Придёт: ${participants.adults} взрослых, ${childrenCount} детей · Занимают ${requestedPlaces} мест`}</p>
           {seatError && participants.adults + childrenCount > 0 ? (
             <p role="alert" className="mt-2 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{seatError}</p>
           ) : null}
           {participants.adults + childrenCount === 0 ? (
-            <p className="mt-2 text-xs text-stone-600">Добавьте хотя бы одного участника, чтобы отправить заявку.</p>
+            <p className="mt-2 text-xs text-stone-600">{seatMode === "CHILDREN" ? "Добавьте хотя бы одного ребёнка, чтобы отправить заявку." : "Добавьте хотя бы одного участника, чтобы отправить заявку."}</p>
           ) : null}
           </div>
           <RsSection label="Комментарий" hint="необязательно" error={errors.comment?.message}>
