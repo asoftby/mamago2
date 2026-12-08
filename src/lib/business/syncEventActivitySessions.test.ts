@@ -40,11 +40,12 @@ function makeFakePrisma(existingSessions: FakeSession[]) {
     createManyCalled: false,
     deleteManyWhere: undefined as unknown,
     createManyData: [] as unknown[],
+    updateManyCalls: [] as Array<{ where: unknown; data: unknown }>,
   };
   const prisma = {
     activitySession: {
       findMany: async () => normalizedSessions,
-      updateMany: async () => ({ count: 0 }),
+      updateMany: async (args: { where: unknown; data: unknown }) => { calls.updateManyCalls.push(args); return { count: 0 }; },
       deleteMany: async (args: { where: unknown }) => {
         calls.deleteManyCalled = true;
         calls.deleteManyWhere = args.where;
@@ -171,6 +172,34 @@ async function testDoesNotMoveTicketMetadataToChangedInstant() {
   ]);
 }
 
+async function testExplicitTicketChangesPreserveSessionIdentity() {
+  const old = "https://tickets.example/old";
+  const next = "https://tickets.example/new";
+  for (const buyUrl of [next, null]) {
+    const { prisma, calls } = makeFakePrisma([{ source: null, buyUrl: old }]);
+    await replaceActivitySessionsFromScheduleJson({
+      prisma: prisma as never, activityId: "activity-manual",
+      scheduleJson: { scheduleItems: [{...SIMPLE_SCHEDULE.scheduleItems[0], buyUrl}] },
+    });
+    assert.equal(calls.deleteManyCalled, false);
+    assert.equal(calls.createManyCalled, false);
+    assert.deepEqual(calls.updateManyCalls, [{where:{activityId:"activity-manual",source:null,id:{in:["session-0"]}},
+      data:{title:null,withdrawnAt:null,buyUrl}}]);
+  }
+  const { prisma, calls } = makeFakePrisma([{ source: "abws", buyUrl: old }]);
+  await replaceActivitySessionsFromScheduleJson({prisma:prisma as never,activityId:"imported",
+    scheduleJson:{scheduleItems:[{...SIMPLE_SCHEDULE.scheduleItems[0],buyUrl:next}]}});
+  assert.deepEqual(calls.updateManyCalls, []);
+}
+
+async function testCreateIndividualTicket() {
+  const { prisma, calls } = makeFakePrisma([]);
+  const buyUrl = "https://tickets.example/new";
+  await replaceActivitySessionsFromScheduleJson({prisma:prisma as never,activityId:"new",
+    scheduleJson:{scheduleItems:[{...SIMPLE_SCHEDULE.scheduleItems[0],buyUrl}]}});
+  assert.deepEqual(calls.createManyData,[{activityId:"new",startsAt:new Date("2026-10-01T07:00:00Z"),buyUrl}]);
+}
+
 async function main() {
   await testSkipsEntirelyWhenAnyImportedSessionExists();
   await testProceedsNormallyWhenNoSessionHasSource();
@@ -178,6 +207,8 @@ async function main() {
   await testDeleteIsScopedToSourceNull();
   await testPreservesTicketMetadataForUnchangedInstant();
   await testDoesNotMoveTicketMetadataToChangedInstant();
+  await testExplicitTicketChangesPreserveSessionIdentity();
+  await testCreateIndividualTicket();
   console.log("syncEventActivitySessions tests: OK");
 }
 

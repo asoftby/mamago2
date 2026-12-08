@@ -23,6 +23,8 @@ import {
 } from "@/lib/business/syncEventActivitySessions";
 import { stableJsonStringify } from "@/lib/json/stableJsonStringify";
 import { syncEventHomeStories } from "@/server/stories/homeStoryItems";
+import { collectSessionTicketLinkErrors, hasManagedSessionTicketLinks, hasCompleteSessionTicketLinks } from "@/lib/event/sessionTicketLinks";
+import { normalizeSessionTicketUrl } from "@/lib/event/sessionTicketUrl";
 import { collectEventScheduleTimeOrderErrors } from "@/lib/business/validateEventScheduleTimeOrder";
 import { notifyAdminsPublicationSubmitted } from "@/server/services/notification.service";
 
@@ -160,6 +162,18 @@ export async function POST(
     }
 
     errors.push(...collectEventScheduleTimeOrderErrors(existing.scheduleJson));
+    errors.push(...collectSessionTicketLinkErrors(existing.scheduleJson));
+    const ticketSchedule = existing.scheduleJson as Record<string, unknown> | null;
+    // Do not impose new requirements on existing source-owned or legacy
+    // events without an explicitly configured individual ticket schedule.
+    if (ticketSchedule?.participationMode === "external-link" && hasManagedSessionTicketLinks(ticketSchedule)) {
+      const common = ticketSchedule.ticketLink;
+      if (typeof common === "string" && common.trim() && !normalizeSessionTicketUrl(common)) {
+        errors.push("Некорректная общая ссылка на покупку билетов");
+      } else if (!normalizeSessionTicketUrl(common) && !hasCompleteSessionTicketLinks(ticketSchedule)) {
+        errors.push("Укажите общую ссылку на покупку билетов или ссылки для всех сеансов");
+      }
+    }
 
     perf.mark("validate-fields");
 

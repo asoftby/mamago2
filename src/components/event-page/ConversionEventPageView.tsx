@@ -30,6 +30,7 @@ import { EventPriceDetails } from "./EventPriceDetails";
 import { EventLocation } from "./EventLocation";
 import { EventRichDescription } from "./EventRichDescription";
 import { EventStickyActionBar } from "./EventStickyActionBar";
+import { resolveSessionPurchaseUrl } from "@/lib/event/resolveSessionPurchaseUrl";
 import { EventSessionSelector } from "./EventSessionSelector";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
@@ -92,6 +93,7 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
     [sessions, selectedId]
   );
 
+  const selectedPurchaseUrl = resolveSessionPurchaseUrl(selectedSession, data.cta.purchaseUrl);
   const sessionLineSticky = selectedSession
     ? new Date(selectedSession.startsAt).toLocaleDateString("ru-RU", {
         day: "numeric",
@@ -535,13 +537,13 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
         sessionLine={sessionLineSticky}
         priceLabel={data.priceLabel}
         primaryLabel={data.cta.buyLabel}
-        primaryHref={data.cta.purchaseUrl}
+        primaryHref={selectedPurchaseUrl}
         isPlanned={saveStatus.inPlan}
         isPrimaryLoading={isPrimaryLoading}
         isPlanLoading={isSecondaryLoading}
         onPrimary={handleBuy}
         onPlan={handlePlan}
-        hasPurchaseUrl={Boolean(data.cta.purchaseUrl)}
+        hasPurchaseUrl={Boolean(selectedPurchaseUrl)}
       />
 
       {/* Модалы */}

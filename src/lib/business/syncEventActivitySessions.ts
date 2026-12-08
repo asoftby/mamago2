@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { stableJsonStringify } from "@/lib/json/stableJsonStringify";
 import { isServerSavePerfEnabled } from "@/server/utils/requestPerf";
+import { hasManagedSessionTicketLinks } from "@/lib/event/sessionTicketLinks";
 import { extractScheduleOccurrences } from "@/lib/event/materializeScheduleSessions";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
@@ -19,7 +20,11 @@ type EventActivitySessionsPrisma = {
  * equivalent to the old base dates.
  */
 export function eventSessionScheduleFingerprint(scheduleJson: unknown): string {
-  const occurrences = extractScheduleOccurrences(scheduleJson);
+  // Schedule identity stays backward compatible: ticket metadata has a
+  // separate comparison, because legacy rows may own URLs absent from JSON.
+  const occurrences = extractScheduleOccurrences(scheduleJson).map(({ date, startTime, title }) => ({
+    date, startTime, ...(title ? { title } : {}),
+  }));
   return stableJsonStringify({ occurrences });
 }
 
@@ -45,6 +50,17 @@ export function eventSessionFingerprintFromStoredSessions(
   return stableJsonStringify({ occurrences });
 }
 
+/** Compare only explicitly managed URLs; missing legacy fields never clear imports. */
+export function eventSessionTicketLinksMatchSchedule(
+  scheduleJson: unknown,
+  sessions: readonly { startsAt: Date; buyUrl?: string | null; withdrawnAt?: Date | null }[],
+): boolean {
+  if (!hasManagedSessionTicketLinks(scheduleJson)) return true;
+  const stored = new Map(sessions.filter((s) => !s.withdrawnAt).map((s) => [s.startsAt.getTime(), s.buyUrl ?? null]));
+  return extractScheduleOccurrences(scheduleJson).every((o) => o.buyUrl === undefined ||
+    stored.get(localWallClockToUtc(o.date, o.startTime).getTime()) === o.buyUrl);
+}
+
 export async function activitySessionsMatchScheduleJson(
   input: {
     prisma: EventActivitySessionsPrisma;
@@ -57,9 +73,9 @@ export async function activitySessionsMatchScheduleJson(
   const rows = await prisma.activitySession.findMany({
     where: { activityId, withdrawnAt: null },
     orderBy: { startsAt: "asc" },
-    select: { startsAt: true, title: true },
+    select: { startsAt: true, title: true, buyUrl: true },
   });
-  return fromJson === eventSessionFingerprintFromStoredSessions(rows);
+  return fromJson === eventSessionFingerprintFromStoredSessions(rows) && eventSessionTicketLinksMatchSchedule(scheduleJson, rows);
 }
 
 /**
@@ -98,6 +114,7 @@ export async function replaceActivitySessionsFromScheduleJson(
       startsAt: true,
       source: true,
       title: true,
+      buyUrl: true,
       withdrawnAt: true,
     },
   });
@@ -112,11 +129,11 @@ export async function replaceActivitySessionsFromScheduleJson(
 
   const desired = new Map(extractScheduleOccurrences(scheduleJson).map((occurrence) => {
     const startsAt = localWallClockToUtc(occurrence.date, occurrence.startTime);
-    return [startsAt.getTime(), { startsAt, title: occurrence.title ?? null }];
+    return [startsAt.getTime(), { startsAt, title: occurrence.title ?? null, buyUrl: occurrence.buyUrl }];
   }));
   const count = desired.size;
   const removedIds: string[] = [];
-  const updates = new Map<string | null, string[]>();
+  const updates = new Map<string, { ids: string[]; title: string | null; buyUrl?: string | null }>();
   for (const session of existingSessions) {
     const instant = session.startsAt.getTime();
     const target = desired.get(instant);
@@ -125,10 +142,13 @@ export async function replaceActivitySessionsFromScheduleJson(
       continue;
     }
     desired.delete(instant);
-    if (session.title !== target.title || session.withdrawnAt) {
-      const ids = updates.get(target.title) ?? [];
-      ids.push(session.id);
-      updates.set(target.title, ids);
+    const linkChanged = target.buyUrl !== undefined && target.buyUrl !== (session.buyUrl ?? null);
+    if (session.title !== target.title || session.withdrawnAt || linkChanged) {
+      const buyUrl = target.buyUrl;
+      const key = JSON.stringify([target.title, buyUrl === undefined ? "preserve" : buyUrl === null ? "clear" : "set", buyUrl]);
+      const update = updates.get(key) ?? { ids: [], title: target.title, buyUrl };
+      update.ids.push(session.id);
+      updates.set(key, update);
     }
   }
   const deleteStarted = isServerSavePerfEnabled() ? performance.now() : 0;
@@ -142,19 +162,20 @@ export async function replaceActivitySessionsFromScheduleJson(
       data: { withdrawnAt: new Date() },
     });
   }
-  for (const [title, ids] of updates) {
+  for (const { title, ids, buyUrl } of updates.values()) {
     await prisma.activitySession.updateMany({
       where: { activityId, source: null, id: { in: ids } },
-      data: { title, withdrawnAt: null },
+      data: { title, withdrawnAt: null, ...(buyUrl !== undefined ? { buyUrl } : {}) },
     });
   }
   const createStarted = isServerSavePerfEnabled() ? performance.now() : 0;
   if (desired.size) {
     await prisma.activitySession.createMany({
-      data: [...desired.values()].map(({ startsAt, title }) => ({
+      data: [...desired.values()].map(({ startsAt, title, buyUrl }) => ({
         activityId,
         startsAt,
         ...(title ? { title } : {}),
+        ...(buyUrl !== undefined ? { buyUrl } : {}),
       })),
     });
   }
