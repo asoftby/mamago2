@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { sanitizeScheduleJsonPriceDetails } from "@/lib/richtext/priceNotesHtml";
 import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
 import { resolveActivityBusinessIdForPatch } from "@/lib/auth/activityBusinessResolution";
 import { revalidatePath } from "next/cache";
@@ -317,7 +318,8 @@ export async function PATCH(
       body.scheduleJson !== undefined
         ? mergeEventScheduleJson(
             (existing.scheduleJson ?? {}) as Record<string, unknown>,
-            (body.scheduleJson ?? {}) as Record<string, unknown>,
+            // HTML «Подробнее о стоимости» санитайзится до записи (allowlist редактора).
+            sanitizeScheduleJsonPriceDetails((body.scheduleJson ?? {}) as Record<string, unknown>),
           )
         : ((existing.scheduleJson ?? {}) as Record<string, unknown>);
 
