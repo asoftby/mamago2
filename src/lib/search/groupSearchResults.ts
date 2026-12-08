@@ -35,9 +35,8 @@ export function buildSearchQuickLinks(citySlug: string | null | undefined): Sear
       { label: "Куда пойти сегодня", href: `/${citySlug}/events?preset=today` },
       { label: "Завтра", href: `/${citySlug}/events?preset=tomorrow` },
       { label: "На выходных", href: `/${citySlug}/events?preset=weekend` },
-      { label: "Статьи и обзоры", href: `/${citySlug}/blog` },
+      { label: "Журнал", href: `/${citySlug}/blog` },
     );
   }
-  links.push({ label: "Мой план", href: "/me/plan" });
   return links;
 }
