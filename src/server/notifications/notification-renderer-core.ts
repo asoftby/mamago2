@@ -50,10 +50,43 @@ function renderDigestLine(
   item: PlanTomorrowDigestContext["items"][number],
   timeZone: string,
 ): string {
-  const timeLabel = item.startsAt ? `${formatTime(item.startsAt, timeZone)} — ` : "";
-  const titleLine = `${timeLabel}${item.eventTitle}`;
-  if (!item.placeName) return titleLine;
-  return `${titleLine}\n📍 ${item.placeName}`;
+  const timeLabel = item.startsAt
+    ? formatTime(item.startsAt, timeZone) + (item.endsAt && item.endsAt > item.startsAt
+      ? `–${formatTime(item.endsAt, timeZone)}` : "")
+    : "Время не указано";
+  const address = formatDigestAddress(item);
+  return [
+    `${timeLabel} · ${item.eventTitle}`,
+    item.participantName?.trim() ? `👤 ${item.participantName.trim()}` : null,
+    item.placeName?.trim() && item.placeName.trim() !== address ? `📍 ${item.placeName.trim()}` : null,
+    address ? (item.placeName?.trim() && item.placeName.trim() !== address ? address : `📍 ${address}`) : null,
+  ].filter(Boolean).join("\n");
+}
+
+/** City belongs to the event, never to the recipient profile. */
+export function formatDigestAddress(item: PlanTomorrowDigestContext["items"][number]): string {
+  const city = item.cityName?.trim() ?? "";
+  const address = item.address?.trim() ?? "";
+  if (!city) return address;
+  if (!address) return city;
+  const normalized = address.toLocaleLowerCase("ru-RU").split(/[^\p{L}\p{N}]+/u);
+  const cityTokens = city.toLocaleLowerCase("ru-RU").split(/[^\p{L}\p{N}]+/u);
+  const containsCity = normalized.some((_, index) =>
+    cityTokens.every((token, offset) => normalized[index + offset] === token));
+  return containsCity ? address : `${city}, ${address}`;
+}
+
+export function formatDigestDate(dateKey: string): string {
+  const date = new Date(`${dateKey}T12:00:00Z`);
+  if (!Number.isFinite(date.getTime())) return dateKey;
+  const label = new Intl.DateTimeFormat("ru-RU", {
+    weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
+  }).format(date);
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+export function buildDigestBody(context: PlanTomorrowDigestContext): string {
+  return `${formatDigestDate(context.digestDate)}\n\n${buildDigestItemsText(context.items, context.timeZone)}`;
 }
 
 /** Готовый текст позиций дайджеста — переиспользуется шаблонным payload-builder'ом. */
@@ -75,16 +108,13 @@ export function buildDigestItemsText(
 function renderPlanTomorrowDigest(
   context: PlanTomorrowDigestContext,
 ): RenderedNotificationContent {
-  const body = buildDigestItemsText(
-    context.items,
-    context.timeZone ?? DEFAULT_NOTIFICATION_TIME_ZONE,
-  );
+  const body = buildDigestBody(context);
 
   return {
-    title: "Завтра в плане",
+    title: "Ваш план на завтра",
     body,
     ctaLabel: "Открыть мой план",
-    ctaUrl: "/me/plan",
+    ctaUrl: `/me/plan?date=${encodeURIComponent(context.digestDate)}`,
   };
 }
 

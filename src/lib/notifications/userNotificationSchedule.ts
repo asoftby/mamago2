@@ -1,7 +1,7 @@
 import { addDaysLocal } from "@/lib/date/localDateKey";
 
 export const DEFAULT_NOTIFICATION_TIME_ZONE = "Europe/Minsk";
-export const DEFAULT_PLAN_EVENING_TIME = "19:00";
+export const DEFAULT_PLAN_EVENING_TIME = "20:00";
 export const DEFAULT_PLAN_REMINDER_OFFSET_MINUTES = 120;
 export const USER_PLAN_REMINDER_OFFSETS = [30, 60, 120, 180] as const;
 export const ADMIN_PLAN_REMINDER_OFFSETS = [5, 30, 60, 120, 180] as const;

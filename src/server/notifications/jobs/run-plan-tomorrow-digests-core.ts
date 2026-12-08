@@ -1,5 +1,7 @@
 import { addDaysLocal } from "@/lib/date/localDateKey";
-import type { SendNotificationResult } from "@/lib/notifications/domainContracts";
+import { resolveScenarioScheduling } from "@/features/my-plan/lib/scenarioScheduling";
+import { publicActivityPath } from "@/lib/business/eventPublicLink";
+import type { PlanTomorrowDigestItem, SendNotificationResult } from "@/lib/notifications/domainContracts";
 import { getTimeZoneDateKey } from "@/lib/notifications/userNotificationSchedule";
 import type { PlanTomorrowDigestCandidate } from "@/server/services/plan.service";
 
@@ -22,14 +24,7 @@ type Deps = {
       digestDate: string;
       planItemIds: string[];
       timeZone: string;
-      items: Array<{
-        planItemId: string;
-        activityId?: string | null;
-        eventTitle: string;
-        startsAt?: Date | null;
-        placeName?: string | null;
-        cityName?: string | null;
-      }>;
+      items: PlanTomorrowDigestItem[];
     };
   }) => Promise<SendNotificationResult>;
 };
@@ -44,15 +39,33 @@ export type RunPlanTomorrowDigestsResult = {
   errors: Array<{ userId: string; message: string }>;
 };
 
-function resolvePlaceName(candidate: PlanTomorrowDigestCandidate): string | null {
-  return candidate.activity?.place?.customAddress || candidate.activity?.place?.shortAddress ||
-    candidate.activity?.place?.formattedAddr || candidate.activity?.venue?.addressLine ||
-    candidate.activity?.venue?.place?.customAddress || candidate.activity?.venue?.place?.shortAddress ||
-    candidate.activity?.venue?.place?.formattedAddr || null;
-}
-
-function resolveCityName(candidate: PlanTomorrowDigestCandidate): string | null {
-  return candidate.activity?.place?.city?.name || candidate.activity?.venue?.place?.city?.name || null;
+export function buildDigestItem(candidate: PlanTomorrowDigestCandidate): PlanTomorrowDigestItem {
+  const activity = candidate.activity;
+  const venue = activity?.venue;
+  const place = candidate.venuePlace ?? venue?.place ?? activity?.place ?? candidate.place;
+  const city = candidate.venuePlace?.city ?? candidate.venueCity ?? place?.city ?? candidate.activityCity ?? activity?.place?.city;
+  const canonicalCity = candidate.activityCity ?? activity?.place?.city ?? city;
+  const endsAt = candidate.endsAt ?? (activity && candidate.startsAt
+    ? resolveScenarioScheduling({
+      activity: { schedulingKind: null, scheduleJson: activity.scheduleJson },
+      timing: { effectiveStartsAt: candidate.startsAt, isFlexible: false, timeSource: "fixed" },
+    }).endsAt : null);
+  const eventIsPublic = activity?.type === "EVENT" &&
+    ["PUBLISHED", "PENDING_UPDATE"].includes(activity.status) &&
+    (!activity.owner?.business || activity.owner.business.operationalStatus === "ACTIVE");
+  return {
+    planItemId: candidate.id,
+    activityId: candidate.activityId,
+    eventTitle: activity?.title ?? candidate.offer?.title ?? candidate.title ?? "Активность",
+    startsAt: candidate.startsAt,
+    endsAt,
+    participantName: candidate.child?.name ?? candidate.assignee?.displayName ?? null,
+    placeName: candidate.venuePlace?.title || venue?.title || place?.title || null,
+    address: candidate.locationText || candidate.venuePlace?.customAddress || candidate.venuePlace?.formattedAddr || candidate.venuePlace?.shortAddress || venue?.addressLine || place?.customAddress ||
+      place?.formattedAddr || place?.shortAddress || null,
+    cityName: city?.name ?? null,
+    eventPath: eventIsPublic && activity && canonicalCity?.slug ? publicActivityPath(activity.id, canonicalCity.slug, activity.slug) : null,
+  };
 }
 
 export async function runPlanTomorrowDigestsCore(
@@ -99,14 +112,7 @@ export async function runPlanTomorrowDigestsCore(
             digestDate: target.date,
             timeZone: schedule.timeZone,
             planItemIds: items.map((item) => item.id),
-            items: items.map((item) => ({
-              planItemId: item.id,
-              activityId: item.activityId,
-              eventTitle: item.activity?.title ?? item.title ?? "Активность",
-              startsAt: item.startsAt,
-              placeName: resolvePlaceName(item),
-              cityName: resolveCityName(item),
-            })),
+            items: items.map(buildDigestItem),
           },
         });
         if (result.status === "SKIPPED") skippedDuplicate += 1;
