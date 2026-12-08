@@ -2,7 +2,8 @@ import { loadMatchingEventCardSessions } from "@/server/discovery/eventCardBooki
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/server";
-import { getPublicActivityDetailWhere } from "@/server/public/publicContentVisibility";
+import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
+import { getActivityNotExpiredForPublicWhere, getPublicActivityDetailWhere } from "@/server/public/publicContentVisibility";
 import {
   resolveSimpleBookingWithAgeRule,
   type ActivityForEventPageInput,
@@ -21,7 +22,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const now = new Date();
   const [activity, user] = await Promise.all([
     prisma.activity.findFirst({
-      where: { ...getPublicActivityDetailWhere(), id, type: "EVENT" },
+      where: { id, type: "EVENT", AND: [
+        getPublicActivityDetailWhere(),
+        { OR: [getActivityNotExpiredForPublicWhere(localWallClockToUtc(getLocalDateKey(now), "00:00")), { sessions: { none: {} } }] },
+      ] },
       select: {
         id: true,
         title: true,
