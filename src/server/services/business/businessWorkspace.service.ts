@@ -1,4 +1,6 @@
 import { AnalyticsEntityType, BillingTransactionType, type UserEventType } from "@prisma/client";
+import { PUBLICATION_METRIC_EVENT_TYPES, addPublicationMetricCount, emptyPublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
+import { businessPublicationDayRange } from "@/lib/business/publicationAnalyticsRange";
 import prisma from "@/lib/prisma";
 import { getUserInbox } from "@/server/notifications/notification.service";
 import { getBusinessBillingSummary } from "@/server/services/billing/billingBusiness.service";
@@ -15,14 +17,7 @@ type MetricMap = Record<
   }
 >;
 
-const PERFORMANCE_EVENT_TYPES: UserEventType[] = [
-  "PAGE_VIEW",
-  "CARD_VIEW",
-  "DETAIL_OPEN",
-  "SAVE",
-  "PLAN_ADD",
-  "CTA_CLICK",
-];
+const PERFORMANCE_EVENT_TYPES: UserEventType[] = [...PUBLICATION_METRIC_EVENT_TYPES];
 
 function emptyMetrics(): MetricMap[string] {
   return {
@@ -44,38 +39,8 @@ function monthStart(): Date {
 export type DashboardPeriod = "today" | "yesterday" | "week" | "month" | "quarter";
 
 export function getPeriodRange(period: DashboardPeriod): { from: Date; to: Date } {
-  const now = new Date();
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-
-  switch (period) {
-    case "today": {
-      const to = new Date(now);
-      return { from: today, to };
-    }
-    case "yesterday": {
-      const from = new Date(today);
-      from.setDate(from.getDate() - 1);
-      const to = new Date(today);
-      to.setMilliseconds(-1);
-      return { from, to };
-    }
-    case "week": {
-      const from = new Date(today);
-      from.setDate(from.getDate() - 7);
-      return { from, to: now };
-    }
-    case "month": {
-      const from = new Date(today);
-      from.setDate(from.getDate() - 30);
-      return { from, to: now };
-    }
-    case "quarter": {
-      const from = new Date(today);
-      from.setDate(from.getDate() - 90);
-      return { from, to: now };
-    }
-  }
+  const { start, end } = businessPublicationDayRange(period);
+  return { from: start, to: end };
 }
 
 export async function getPerformanceMetricsByEntity(params: {
@@ -138,17 +103,13 @@ export async function getPerformanceMetricsByEntity(params: {
     const current = metrics.get(key) ?? emptyMetrics();
     const count = row._count._all;
 
-    if (row.eventType === "PAGE_VIEW" || row.eventType === "CARD_VIEW") {
-      current.views += count;
-    } else if (row.eventType === "DETAIL_OPEN") {
-      current.opens += count;
-    } else if (row.eventType === "SAVE") {
-      current.saves += count;
-    } else if (row.eventType === "PLAN_ADD") {
-      current.planAdds += count;
-    } else if (row.eventType === "CTA_CLICK") {
-      current.ctaClicks += count;
-    }
+    const counts = emptyPublicationMetricCounts();
+    addPublicationMetricCount(counts, row.eventType, count);
+    current.views += counts.impressions;
+    current.opens += counts.opens;
+    current.saves += counts.saves;
+    current.planAdds += counts.planAdds;
+    current.ctaClicks += counts.ctaClicks;
 
     metrics.set(key, current);
   }

@@ -698,6 +698,9 @@ model PlanItem {
   /// Решение по записи; все существующие строки — CONFIRMED.
   /// CHECK: visibility=PRIVATE и status=PROPOSED одновременно запрещены (см. миграцию).
   status            PlanDecisionStatus        @default(CONFIRMED)
+  /// true when a booking request created this item (not the user saving it).
+  /// Such an item leaves the plan when its request is rejected, cancelled or expires.
+  addedByBooking    Boolean                   @default(false)
   family            Family?                   @relation(fields: [familyId], references: [id], onDelete: Cascade)
   bookingRequests   BookingRequest[]
   activity          Activity?                 @relation(fields: [activityId], references: [id])
