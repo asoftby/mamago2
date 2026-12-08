@@ -22,9 +22,20 @@ export interface EventScheduleItem {
   isCollapsed?: boolean;
 }
 
+export type ScheduleGroupUpdates = Partial<Pick<EventScheduleItem,
+  "date" | "dateEnd" | "isMultiDay" | "allDay" | "recurringEnabled" |
+  "recurrenceInterval" | "recurrenceUnit" | "recurrenceUntil"
+>>;
+
+export type ScheduleSessionUpdates = Partial<Pick<EventScheduleItem, "startTime" | "endTime" | "title">>;
+
 export interface EventScheduleCardProps {
-  item: EventScheduleItem;
-  onChange: (item: EventScheduleItem) => void;
+  items: EventScheduleItem[];
+  onChange: (updates: ScheduleGroupUpdates) => void;
+  onSessionChange: (id: string, updates: ScheduleSessionUpdates) => void;
+  onSessionRemove: (id: string) => void;
+  onAddSession: () => void;
+  canAddSession: boolean;
   onRemove: () => void;
   canRemove: boolean;
   disabled?: boolean;
