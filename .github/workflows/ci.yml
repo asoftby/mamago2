@@ -277,7 +277,10 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
 
       - name: Business publication date analytics regressions
-        run: pnpm exec tsx src/lib/business/publicationAnalyticsRange.test.ts
+        run: |
+          pnpm exec tsx src/lib/business/publicationAnalyticsRange.test.ts
+          pnpm exec tsx src/lib/business/publicationMetricCounts.test.ts
+          pnpm exec tsx src/components/business/shared/publicationPromotionHistory.contract.test.ts
 
       - name: Upload pipeline regressions
         run: pnpm test:upload-pipeline
@@ -548,6 +551,12 @@ jobs:
           node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx src/app/api/search/route.test.ts
           node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx src/lib/devMock/devMockContent.test.ts
 
+      - name: Bounded Boost publication history PostgreSQL integration
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: pnpm exec tsx --test src/server/services/promotion/boostPerformance.service.test.ts
+
       - name: Direct PostgreSQL moderation/send concurrency
         run: |
           pnpm exec prisma migrate deploy
@@ -685,6 +694,7 @@ jobs:
           pnpm exec tsx src/server/services/telegram/bookingReofferTelegram.test.ts
           pnpm exec tsx src/server/services/booking/bookingReoffer.postgres.integration.test.ts
           pnpm exec tsx src/server/services/booking/bookingReofferApi.postgres.integration.test.ts
+          pnpm exec tsx src/server/services/booking/eventBookingQuota.postgres.integration.test.ts
 
       - name: Business support PostgreSQL isolation
         env:
