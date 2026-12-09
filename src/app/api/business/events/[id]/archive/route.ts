@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth/server";
@@ -51,6 +52,7 @@ export async function POST(
     });
 
     await archiveActivityById(id);
+    await recordBusinessContentActivity(access.user, "event", id);
     revalidateBusinessEventLists();
     return NextResponse.json({ success: true, event: { id, status: "ARCHIVED" } });
   } catch (error: unknown) {
@@ -85,6 +87,7 @@ export async function DELETE(
     });
 
     await restoreActivityToDraftById(id);
+    await recordBusinessContentActivity(access.user, "event", id);
     revalidateBusinessEventLists();
     return NextResponse.json({ success: true, event: { id, status: "DRAFT" } });
   } catch (error: unknown) {

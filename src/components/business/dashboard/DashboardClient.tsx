@@ -467,9 +467,10 @@ interface DashboardClientProps {
   data: DashboardData;
   defaultPeriod?: DashboardPeriod;
   verificationBanner: ReactNode;
+  assistant?: ReactNode;
 }
 
-export function DashboardClient({ data, defaultPeriod = "week", verificationBanner }: DashboardClientProps) {
+export function DashboardClient({ data, defaultPeriod = "week", verificationBanner, assistant }: DashboardClientProps) {
   const [period, setPeriod] = useState<DashboardPeriod>(defaultPeriod);
   // First cabinet visit only. Persist immediately so a refresh cannot reopen the
   // tour if `start` from the launchpad has not landed yet. Manual replay stays
@@ -551,6 +552,7 @@ export function DashboardClient({ data, defaultPeriod = "week", verificationBann
       </div>
       {/* Business Bot connection stays visible in either dashboard state. */}
       <BusinessTelegramStatusRow location="dashboard" />
+      {assistant}
 
       {data.newBookingCount > 0 && (
         <Link

@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 /**
  * PATCH /api/business/places/[id] - Update Place (autosave-friendly)
  * GET /api/business/places/[id] - Get Place details
@@ -583,6 +584,7 @@ export async function PATCH(
 
     perf.log({ placeId: id, fields: Object.keys(updateData).length });
 
+    await recordBusinessContentActivity(user, "place", id);
     return NextResponse.json({ place });
   } catch (error) {
     if (error instanceof PlaceMediaSelectionError) return NextResponse.json({ error: error.message }, { status: 409 });

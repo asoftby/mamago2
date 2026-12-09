@@ -593,6 +593,11 @@ jobs:
           pnpm exec prisma migrate deploy
           pnpm test:business-identity
 
+      - name: Business content assistant PostgreSQL regressions
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+        run: pnpm test:business-content-assistant
+
       - name: Notification bell lifecycle PostgreSQL regressions
         env:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
