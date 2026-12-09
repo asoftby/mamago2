@@ -57,8 +57,6 @@ interface PlaceHeroProps {
     posterAlt: string;
     galleryItems: MediaGalleryItem[];
   };
-  /** Optional "Отправить заявку" CTA (Direct) — additive, rendered after the existing buttons. */
-  directSlot?: React.ReactNode;
 }
 
 export function PlaceHero({
@@ -83,7 +81,6 @@ export function PlaceHero({
   hoursStatusDetail,
   hoursStatusShort,
   breadcrumbItems,
-  directSlot,
   onShareClick,
   ownerEditPlaceId,
   media,
@@ -321,7 +318,6 @@ export function PlaceHero({
                   </PlacePhoneActionButton>
                 )}
               </div>
-              {directSlot && <div className="mt-3">{directSlot}</div>}
             </SidebarCardTopSection>
 
             {/* Owner edit */}

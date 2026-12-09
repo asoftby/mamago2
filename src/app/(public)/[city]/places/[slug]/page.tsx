@@ -28,8 +28,6 @@ import { resolvePlaceLogoImage } from "@/lib/place/resolvePlaceLogoImage";
 import { resolvePlaceLogoUrlFromDb } from "@/lib/place/resolvePlaceLogoUrlFromDb";
 import { mapPlacePageMedia } from "@/lib/media/mapPlacePageMedia";
 import { fetchReelsThumbnail } from "@/lib/instagram/fetchReelsThumbnail";
-import { tryResolvePublicationForCta } from "@/server/services/direct/directThread.service";
-import { PublicationType } from "@prisma/client";
 import { parsePriceData } from "@/lib/priceItems";
 import { getNormalizedPlacePhones } from "@/lib/place/placePhones";
 import {
@@ -811,19 +809,6 @@ export default async function PlacePage({ params }: PlacePageProps) {
     }),
   };
 
-  // Direct CTA — omitted when the place has no owning Business (rule 5).
-  const directPublication = await tryResolvePublicationForCta({
-    publicationType: PublicationType.PLACE,
-    placeId: place.id,
-  });
-  const directCta = directPublication
-    ? {
-        placeId: place.id,
-        publicationTitle: place.title,
-        brandName: place.title,
-      }
-    : undefined;
-  perf.mark("directCta");
   perf.log({
     citySlug: placeCitySlug,
     legacy: isLegacyId,
@@ -857,7 +842,6 @@ export default async function PlacePage({ params }: PlacePageProps) {
         showCrossSourceTotal={process.env.FEEDBACK_COMBINED_GOOGLE_TOTAL_ENABLED === "1"}
         ownerEditPlaceId={canShowPlaceEditor ? place.id : undefined}
         relatedPlaces={relatedPlaces}
-        direct={directCta}
       />
     </>
   );
