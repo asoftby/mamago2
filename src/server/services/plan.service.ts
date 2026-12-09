@@ -4,6 +4,9 @@ import { planActivityCountsQuery } from "@/server/services/planActivityCountsQue
 import { prisma } from "@/lib/prisma";
 import { trackUserEvent } from "@/server/services/analytics/AnalyticsEventService";
 import { resolveRouteForUserSave } from "@/server/services/route.service";
+import type { ExternalParticipationState } from "@/features/my-plan/lib/externalParticipation";
+import type { EventCardCta } from "@/lib/event/eventCardCta";
+import type { PlanBookingState } from "@/server/family/planBookingPure";
 import type { PublicationPriceMode } from "@/domain/pricing/normalizedPrice";
 import { resolveMyPlanItemEffectiveTime } from "@/features/my-plan/lib/scenarioProjection";
 import { listActivitySessionsForPlanItems } from "./dayScenario.service";
@@ -72,6 +75,10 @@ const planActivitySelect = {
     },
   },
   scheduleJson: true,
+  scheduleMode: true,
+  bookingEnabled: true,
+  bookingMode: true,
+  businessId: true,
 };
 
 /**
@@ -96,6 +103,14 @@ export type PlanItemWithActivity = {
   articleId?: string | null;
   date: string;
   startsAt: Date | null;
+  /** Read-side projection, not a persisted session selection. */
+  effectiveStartsAt?: Date | null;
+  eventSessionCount?: number;
+  externalParticipation?: ExternalParticipationState | null;
+  booking?: PlanBookingState | null;
+  eventCta?: EventCardCta | null;
+  eventPublic?: boolean;
+  status?: "PROPOSED" | "CONFIRMED" | "CANCELLED";
   title: string | null;
   coverImageUrl: string | null;
   createdAt: Date;
@@ -171,6 +186,10 @@ export type PlanItemWithActivity = {
     } | null;
     /** Режим участия / ссылка на билеты — см. resolveActivityParticipationCta */
     scheduleJson?: unknown;
+    scheduleMode?: string | null;
+    bookingEnabled?: boolean | null;
+    bookingMode?: string | null;
+    businessId?: string | null;
   } | null;
 };
 export type PlanReminderCandidate = PlanItemWithActivity;
