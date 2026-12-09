@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 /** DELETE /api/business/places/[id]/images/[imageId] */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -40,6 +41,7 @@ export async function DELETE(
     }
     await prisma.placeImage.delete({ where: { id: imageId } });
 
+    await recordBusinessContentActivity(user, "place", placeId);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Delete place image error:", error);

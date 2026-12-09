@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 /**
  * GET /api/business/places/[id]/revision
  * Get or create active revision for a published Place
@@ -92,6 +93,7 @@ export async function PATCH(
         data as PlaceRevisionData,
         user
       );
+      await recordBusinessContentActivity(user, "place", placeId);
       return NextResponse.json({ revision: updatedRevision });
     } catch (serviceError) {
       const message = serviceError instanceof Error ? serviceError.message : "Failed to save revision";
