@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { trackExternalParticipationClick } from "../../lib/externalParticipationClient";
 import { EventCardCtaButton } from "@/components/events/EventCardCtaButton";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
 import { planEventRowPresentation } from "../../lib/planEventRowPresentation";
@@ -93,11 +94,11 @@ export function PlanEventScreen({
           {event?.needsSession && onMove ? (
             <button type="button" className={PREVIEW_PRIMARY} onClick={onMove}>Выбрать сеанс</button>
           ) : event?.cta && activity ? (
-            <EventCardCtaButton eventId={activity.id} eventTitle={title} cta={event.cta}
-              planItemId={item.id} planOccurrence={{ date: item.date, startsAt: (item.startsAt ?? item.effectiveStartsAt)?.toISOString() ?? null }}
+            <EventCardCtaButton eventId={activity.id} eventTitle={title} cta={event.cta} externalConfirmed={event.external?.confirmed}
+              planItemId={item.id} planOccurrence={{ date: item.date, startsAt: event.external ? event.external.startsAt : (item.startsAt ?? item.effectiveStartsAt)?.toISOString() ?? null }}
               onBooked={() => { requestPlanRefetchForDate(item.date); onBack(); }} />
           ) : event?.phone ? (
-            <a href={event.phone} className={PREVIEW_PRIMARY}>Позвонить</a>
+            <a href={event.phone} onClick={() => trackExternalParticipationClick({ planItemId: item.id, date: item.date, startsAt: event.external?.startsAt })} className={PREVIEW_PRIMARY}>Позвонить</a>
           ) : ctaHref ? (
             <Link
               href={ctaHref}

@@ -20,6 +20,7 @@ import {
   type FamilyView,
 } from "@/features/my-plan/lib/planVisibilityView";
 import { bookingCaption } from "@/server/family/planBookingPure";
+import { ExternalParticipationStatus } from "@/features/my-plan/components/ExternalParticipationStatus";
 import { EventCardCtaButton } from "@/components/events/EventCardCtaButton";
 import { planCardCta } from "@/features/my-plan/lib/planCardCta";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
@@ -99,6 +100,8 @@ export function PlanItemCard({
     date: item.date,
     todayKey: getLocalDateKey(),
   });
+
+  const external = !unavailable && item.status !== "CANCELLED" && item.date >= getLocalDateKey() && !["NEW", "CONFIRMED", "COMPLETED"].includes(item.booking?.status ?? "") ? item.externalParticipation : null;
 
   const handleRemove = async () => {
     if (removing) return;
@@ -366,16 +369,19 @@ export function PlanItemCard({
         {hasConflict ? (
           <span className="text-xs font-medium text-amber-700">Пересекается по времени</span>
         ) : null}
-        {cardCta && item.activityId ? (
-          <div>
+        {external || cardCta && item.activityId ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {external ? <ExternalParticipationStatus state={external} planItemId={item.id} date={item.date} onChanged={() => router.refresh()} /> : null}
+            {cardCta && item.activityId ? (
             <EventCardCtaButton
               eventId={item.activityId}
               planItemId={item.id}
-              planOccurrence={{ date: item.date, startsAt: item.startsAt }}
+              planOccurrence={{ date: item.date, startsAt: external ? external.startsAt : item.startsAt }}
+              externalConfirmed={external?.confirmed} variant="plan"
               eventTitle={title}
               cta={cardCta}
               onBooked={() => router.refresh()}
-            />
+            />) : null}
           </div>
         ) : null}
       </div>

@@ -8,6 +8,8 @@ import { DEFAULT_CITY_SLUG } from "@/lib/city/resolveCityContext";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
 import { toast } from "@/lib/toast";
+import { ExternalParticipationStatus } from "./ExternalParticipationStatus";
+import { trackExternalParticipationClick } from "../lib/externalParticipationClient";
 import { EventCardCtaButton } from "@/components/events/EventCardCtaButton";
 import { planEventRowPresentation } from "../lib/planEventRowPresentation";
 import { planEntryDisplay } from "../lib/planEntryDisplay";
@@ -203,16 +205,16 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
       {event && (event.status || event.needsSession && onMove || event.cta || event.phone) ? (
         <div className="relative z-10 mt-2 flex items-center justify-between gap-2 border-t border-[#d6e4f3] pt-2">
           <div className={`min-w-0 flex-1 text-[13px] leading-snug [overflow-wrap:anywhere] ${event.confirmed ? "font-semibold text-[var(--success-hover)]" : "font-medium text-[var(--mp-tx)]"}`}>
-            {event.needsSession && onMove ? "Сеанс не выбран" : event.status}
+            {event.needsSession && onMove ? "Сеанс не выбран" : event.external ? <ExternalParticipationStatus state={event.external} planItemId={item.id} date={item.date} /> : event.status}
           </div>
           {event.needsSession && onMove ? (
             <button type="button" onClick={onMove} className="inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-3 text-[13px] font-semibold text-primary-foreground">Выбрать сеанс</button>
           ) : event.cta && item.activity ? (
-            <EventCardCtaButton eventId={item.activity.id} eventTitle={title} cta={event.cta} variant="plan"
-              planItemId={item.id} planOccurrence={{ date: item.date, startsAt: (item.startsAt ?? item.effectiveStartsAt)?.toISOString() ?? null }}
+            <EventCardCtaButton eventId={item.activity.id} eventTitle={title} cta={event.cta} variant="plan" externalConfirmed={event.external?.confirmed}
+              planItemId={item.id} planOccurrence={{ date: item.date, startsAt: event.external ? event.external.startsAt : (item.startsAt ?? item.effectiveStartsAt)?.toISOString() ?? null }}
               onBooked={() => requestPlanRefetchForDate(item.date)} />
           ) : event.phone ? (
-            <a href={event.phone} className="inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-3 text-[13px] font-semibold text-primary-foreground">Позвонить и записаться</a>
+            <a href={event.phone} onClick={() => trackExternalParticipationClick({ planItemId: item.id, date: item.date, startsAt: event.external?.startsAt })} className="inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-3 text-[13px] font-semibold text-primary-foreground">{event.external?.confirmed ? "Записаться ещё" : "Позвонить"}</a>
           ) : null}
         </div>
       ) : null}

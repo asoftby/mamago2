@@ -1,3 +1,4 @@
+import { trackExternalParticipationClick } from "@/features/my-plan/lib/externalParticipationClient";
 import { linkedEventPlanCaption } from "@/lib/event/eventCardCta";
 import { requestOpenMyPlan } from "@/lib/my-plan/myPlanOpenIntent";
 import { toast } from "@/lib/toast";
@@ -14,6 +15,8 @@ export function addLinkedEventToPlan(input: {
   dateISO: string;
   label: string;
   title?: string;
+  sessionId?: string;
+  startsAt?: string;
   coverImageUrl?: string | null;
   onAdded?: () => void;
 }): void {
@@ -26,13 +29,15 @@ export function addLinkedEventToPlan(input: {
       activityId: input.activityId,
       date: input.dateISO,
       keepExisting: true,
+      ...(input.sessionId ? { activitySessionId: input.sessionId } : {}),
       ...(input.title ? { title: input.title } : {}),
       ...(input.coverImageUrl ? { coverImageUrl: input.coverImageUrl } : {}),
     }),
   })
     .then(async (res) => {
       if (!res.ok) return;
-      const json = (await res.json().catch(() => null)) as { kept?: boolean; planItem?: { created?: boolean } } | null;
+      const json = (await res.json().catch(() => null)) as { kept?: boolean; planItem?: { id?: string; created?: boolean } } | null;
+      if (json?.planItem?.id) trackExternalParticipationClick({ planItemId: json.planItem.id, date: input.dateISO, startsAt: input.startsAt });
       if (!json || json.kept || json.planItem?.created === false) return;
       toast.success("Событие в Плане", {
         description: linkedEventPlanCaption(input.label),

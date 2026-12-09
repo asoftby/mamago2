@@ -411,6 +411,10 @@ jobs:
 
       - name: My Plan presentation regressions
         run: |
+          pnpm exec tsx src/features/my-plan/components/PlanItemRow.test.tsx
+          pnpm exec tsx src/features/my-plan/lib/planEventRowPresentation.test.ts
+          pnpm exec tsx src/features/my-plan/components/v3/PlanEventScreen.test.tsx
+          pnpm exec tsx src/components/business/notifications/ExternalParticipationNotification.test.tsx
           pnpm exec tsx src/features/my-plan/lib/planItemMeta.test.ts
           pnpm exec tsx src/features/my-plan/lib/planPagePresentation.test.ts
           pnpm exec tsx src/features/my-plan/components/MyPlanOverlay.flicker.test.ts
@@ -585,6 +589,12 @@ jobs:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
           NODE_OPTIONS: --conditions=react-server
         run: pnpm exec tsx --test src/server/services/notificationBell.postgres.integration.test.ts
+
+      - name: External ticket and registration participation PostgreSQL regressions
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: pnpm exec tsx src/server/services/planExternalParticipation.integration.test.ts
 
       - name: Business contact SMS shared-budget PostgreSQL integration
         env:

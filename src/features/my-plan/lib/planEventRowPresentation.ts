@@ -1,3 +1,4 @@
+import { externalPromptCopy } from "./externalParticipation";
 import { formatHHMM } from "@/lib/formatters/date";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { resolvePlanCardLocation, formatPlanCardPrice } from "./planPagePresentation";
@@ -13,6 +14,7 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
   const unavailable = item.eventPublic === false || item.status === "CANCELLED";
   const booking = item.booking;
   const activeBooking = booking?.status === "NEW" || booking?.status === "CONFIRMED" || booking?.status === "COMPLETED";
+  const external = !past && !unavailable && !activeBooking ? item.externalParticipation ?? null : null;
   const needsSession = !item.startsAt && (item.eventSessionCount ?? 0) > 1;
   const time = formatHHMM(item.effectiveStartsAt ?? item.startsAt);
   const end = formatHHMM(item.endsAt);
@@ -41,7 +43,8 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
       : booking.status === "CONFIRMED" ? "Запись подтверждена" : booking.label;
     if (!booking.isMine) status += ` · ${booking.bookedByName ?? "другой взрослый"}`;
   } else if (!past) {
-    if (mode === "external-link") status = "Нужно купить билет";
+    if (external) status = external.confirmed ? externalPromptCopy(external.kind).confirmed : externalPromptCopy(external.kind).needed;
+    else if (mode === "external-link") status = "Нужно купить билет";
     else if (cta?.kind === "booking") status = "Нужно записаться";
     else if (mode === "prebook" || mode === "request" || mode === "simple-booking" || mode === "time-slots") status = "Нужно записаться";
     else if (mode === "walk-in" && !activity.bookingEnabled) status = "Предварительная запись не нужна";
@@ -49,7 +52,8 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
   }
   return {
     timeLabel, venueName, address, price: formatPlanCardPrice(activity), status,
-    confirmed: !unavailable && booking?.status === "CONFIRMED",
+    confirmed: !unavailable && (booking?.status === "CONFIRMED" || external?.confirmed === true),
+    external,
     unavailable,
     needsSession: needsSession && !past && !unavailable && !activeBooking,
     cta: needsSession ? null : cta,

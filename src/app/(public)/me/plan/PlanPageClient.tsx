@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowRight, Heart } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { showFamilyUi, type FamilyView } from "@/features/my-plan/lib/planVisibilityView";
+import type { ExternalParticipationState } from "@/features/my-plan/lib/externalParticipation";
 import type { PlanBookingState } from "@/server/family/planBookingPure";
 import { Container } from "@/components/ui/Container";
 import { PlanCalendar, invalidatePlanDayMarkers } from "@/features/plan-calendar";
@@ -75,6 +76,7 @@ export type SerializedPlanItem = {
   authorName?: string | null;
   /** Family Core M6: safe booking state (never contains contacts). */
   booking?: PlanBookingState | null;
+  externalParticipation?: ExternalParticipationState | null;
   /** Version for edit-conflict checks (ISO). */
   updatedAt?: string;
   planAvailability?: PlanActivityPublicAvailability;

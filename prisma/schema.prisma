@@ -118,6 +118,7 @@ model User {
   offerRevisionsAuthored            OfferRevision[]                  @relation("OfferRevisionAuthor")
   offerRevisionsReviewed            OfferRevision[]                  @relation("OfferRevisionReviewer")
   planItems                         PlanItem[]                       @relation("PlanItemOwner")
+  externalParticipationAttempts     PlanExternalParticipation[]
   assignedPlanItems                 PlanItem[]                       @relation("PlanItemAssignee")
   inboxItems                        InboxItem[]
   experiences                       Experience[]
@@ -715,6 +716,7 @@ model PlanItem {
   recurrenceSeries  PlanRecurrenceSeries? @relation(fields: [recurrenceSeriesId], references: [id], onDelete: SetNull)
   scenarioOverrides DayScenarioItemOverride[]
   requirements      PlanItemRequirement[]
+  externalParticipation PlanExternalParticipation?
   /// «Сценарий дня»: сценарий, который создал запись (null = запись не из сценария).
   scenarioId        String?
   scenario          DayScenario?              @relation("DayScenarioPlanItems", fields: [scenarioId], references: [id], onDelete: SetNull)
@@ -743,6 +745,21 @@ model PlanItem {
   @@index([activityId, cancelledAt, status, familyId])
   @@unique([id, familyId])
   @@unique([recurrenceSeriesId, recurrenceDate])
+}
+
+/// Self-reported external participation for one exact plan occurrence.
+model PlanExternalParticipation {
+  planItemId     String   @id
+  planItem       PlanItem @relation(fields: [planItemId], references: [id], onDelete: Cascade)
+  occurrenceKey  String
+  kind           String
+  actorUserId    String?
+  actor          User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  confirmedAt    DateTime?
+  promptDueAt    DateTime?
+  notificationId String?
+  @@index([promptDueAt])
+  @@index([actorUserId])
 }
 
 model PlanRecurrenceSeries {

@@ -12,6 +12,8 @@ import { resolveMyPlanItemEffectiveTime } from "@/features/my-plan/lib/scenarioP
 import { getPlanBookingStates } from "@/server/family/planBooking.service";
 import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAvailability";
 import { isPublicActivityDetailVisible } from "@/server/public/publicContentVisibility";
+import { listExternalParticipationStates } from "@/server/services/planExternalParticipation.service";
+import { externalParticipationKind, projectExternalParticipation, externalRequiresSession } from "@/features/my-plan/lib/externalParticipation";
 import { getDayScenario, listScenarioItemOverrides, matchesScenarioPlanFingerprint, listActivitySessionsForPlanItems } from "@/server/services/dayScenario.service";
 
 export async function GET(req: NextRequest) {
@@ -31,11 +33,12 @@ export async function GET(req: NextRequest) {
     item.date >= getLocalDateKey(now) && item.activity?.type === "EVENT" && isPublicActivityDetailVisible(item.activity)
       ? [item.activity] : [],
   );
-  const [scenario, sessions, bookings, bookable] = await Promise.all([
+  const [scenario, sessions, bookings, bookable, externalStates] = await Promise.all([
     getDayScenario(user.id, date),
-    listActivitySessionsForPlanItems(items.filter(item => item.activityId && !item.startsAt)),
+    listActivitySessionsForPlanItems(items.filter(item => item.activityId && (!item.startsAt || externalParticipationKind(item.activity?.scheduleJson)))),
     getPlanBookingStates(user.id, items.map(item => item.id)),
     loadBookableEventCardIds(activities, now),
+    listExternalParticipationStates(items.filter(item => item.activity?.type === "EVENT" && externalParticipationKind(item.activity.scheduleJson)).map(item => item.id)),
   ]);
   const overrides = scenario ? await listScenarioItemOverrides(scenario.id) : new Map<string, Date>();
   const scenarioStatus = scenario
@@ -54,6 +57,10 @@ export async function GET(req: NextRequest) {
         overrides.get(item.id) ?? null,
       ),
       eventSessionCount: starts.length,
+      externalParticipation: eventPublic && item.activity?.type === "EVENT" ? projectExternalParticipation({
+        kind: externalParticipationKind(item.activity.scheduleJson), date: item.date, selected: item.startsAt,
+        sessions: starts, requiresSession: externalRequiresSession(item.activity.scheduleMode), stored: externalStates.get(item.id),
+      }) : null,
       booking: bookings.get(item.id) ?? null,
       eventPublic,
       eventCta: eventPublic && item.activity?.type === "EVENT"
