@@ -14,7 +14,8 @@ import {
   getCityFromPath,
   getIntentFromPath,
   getDiscoveryIntentForPublicationPath,
-  isDiscoveryListingPath,
+  isDiscoverySessionListingPath,
+  isEventCategoryHubPath,
   shouldHideMobileBottomNav,
   type Intent,
 } from "@/lib/intent";
@@ -171,7 +172,7 @@ function stripAgeFromStoredDiscoverySession(
   pathname: string,
   next: DiscoveryFilters,
 ): void {
-  if (next.age.length > 0) return;
+  if (next.age.length > 0 || isEventCategoryHubPath(pathname)) return;
   const intent =
     getIntentFromPath(pathname) ?? getDiscoveryIntentForPublicationPath(pathname);
   if (!intent) return;
@@ -492,7 +493,7 @@ export function useDiscoveryFilters() {
       if (
         intent &&
         pending.cityForSession &&
-        isDiscoveryListingPath(pending.pathname) &&
+        isDiscoverySessionListingPath(pending.pathname) &&
         !isDiscoveryFiltersEmpty(pending.next)
       ) {
         saveDiscoveryFiltersSession(pending.cityForSession, intent, pending.next);
@@ -517,7 +518,7 @@ export function useDiscoveryFilters() {
   useEffect(() => {
     const intent = getIntentFromPath(pathname);
     if (!intent || !cityForSession) return;
-    if (!isDiscoveryListingPath(pathname)) return;
+    if (!isDiscoverySessionListingPath(pathname)) return;
     if (isDiscoveryFiltersEmpty(appliedFromUrl)) return;
     saveDiscoveryFiltersSession(cityForSession, intent, appliedFromUrl);
   }, [pathname, cityForSession, appliedFromUrl]);
@@ -526,7 +527,7 @@ export function useDiscoveryFilters() {
   useEffect(() => {
     const intent = getIntentFromPath(pathname);
     if (!intent || !cityForSession) return;
-    if (!isDiscoveryListingPath(pathname)) return;
+    if (!isDiscoverySessionListingPath(pathname)) return;
     // Any non-tracking query params in the URL take precedence over local
     // storage — keeps shared links stable even when they carry non-filter
     // params. utm/gclid/fbclid/yclid are exempt: the main traffic channel
@@ -548,6 +549,7 @@ export function useDiscoveryFilters() {
   }, [pathname, cityForSession, searchParams, router]);
 
   const clearSessionForCurrentRoute = useCallback(() => {
+    if (isEventCategoryHubPath(pathname)) return;
     const intent =
       getIntentFromPath(pathname) ?? getDiscoveryIntentForPublicationPath(pathname);
     if (!intent || !cityForSession) return;

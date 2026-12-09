@@ -9,6 +9,10 @@ import {
 } from "@/features/filters/discovery/discoveryFilterParams";
 import { serializeAppliedToSearchParams } from "@/features/filters/discovery/filters.store";
 import { buildBudgetSearchParams } from "@/features/filters/discovery/useBudgetFilter";
+import { getDiscoveryIntentForPublicationPath, getIntentFromPath, isDiscoveryListingPath, isDiscoverySessionListingPath, isEventCategoryHubPath, isPublicationDetailPath, shouldHideMobileBottomNav, isNonStickyHeaderPath } from "@/lib/intent";
+import { getSiteHeaderVariant } from "@/lib/site/siteHeaderVariant";
+import { resolveMobileBottomSlot } from "@/lib/mobile/bottomSlot";
+
 
 assert.equal(KUDA_LISTING_PAGE_SIZE, 24);
 
@@ -69,6 +73,32 @@ assert.equal(next.get("page"), "2");
 assert.equal(next.get("listingCity"), "minsk");
 assert.equal(next.get("age"), "3-5");
 assert.equal(buildNextPageParams("?category=circus", { page: 3, citySlug: "minsk" }).get("category"), "circus");
+
+// A category hub must never inherit hidden filters from another catalog session.
+const storedFilters = { ...defaultFilters, age: ["5-7"], whenPreset: "TODAY" as const };
+for (const category of ["classes", "theatre", "workshops"]) {
+  const path = `/minsk/events/category/${category}`;
+  assert.equal(isEventCategoryHubPath(path), true);
+  assert.equal(isPublicationDetailPath(path), false);
+  assert.equal(getDiscoveryIntentForPublicationPath(path), null);
+  assert.equal(getIntentFromPath(path), "kuda");
+  assert.equal(isDiscoveryListingPath(path), true);
+  assert.equal(isDiscoverySessionListingPath(path), false);
+  assert.equal(shouldHideMobileBottomNav(path), false);
+  assert.equal(isNonStickyHeaderPath(path), false);
+  assert.equal(getSiteHeaderVariant(path), "discovery");
+  assert.equal(resolveMobileBottomSlot(path), "plan");
+  const server = discoveryFiltersSignature(parseAppliedFromUrl(new URLSearchParams({ category })));
+  const canInherit = getDiscoveryIntentForPublicationPath(path) !== null && shouldHideMobileBottomNav(path);
+  const client = canInherit ? storedFilters : parseAppliedFromUrl(new URLSearchParams());
+  assert.equal(discoveryFiltersSignature(withImplicitListingFilters(client, { category })), server);
+}
+assert.equal(isDiscoverySessionListingPath("/minsk/events"), true);
+assert.equal(isEventCategoryHubPath("/minsk/events/category"), false);
+assert.equal(isPublicationDetailPath("/minsk/events/category"), true);
+assert.equal(getDiscoveryIntentForPublicationPath("/minsk/events/master-klass"), "kuda");
+assert.equal(resolveMobileBottomSlot("/minsk/events/master-klass"), "purchase");
+assert.equal(isEventCategoryHubPath("/admin/events/category/classes"), false);
 
 // ── Every filter write resets `page` (Codex P2) ──────────────────────────────
 const onPage3 = new URLSearchParams("age=3-5&page=3&priceMax=80");

@@ -44,6 +44,14 @@ export function isJournalPath(pathname: string | null): boolean {
   return segments[0] === "blog" || segments[1] === "blog";
 }
 
+/** Категория афиши — список событий, не детальная страница. */
+export function isEventCategoryHubPath(pathname: string | null): boolean {
+  if (!pathname) return false;
+  const segments = pathname.split("/").filter(Boolean);
+  return segments.length === 4 && !isReservedTopLevelSegment(segments[0]) &&
+    segments[1] === "events" && segments[2] === "category";
+}
+
 /**
  * Карточка публикации в городе: `/{city}/activity/...`, `/{city}/events/{slug|id}`, `/{city}/offers/...`.
  * (Витрина `/city/events` без slug — не деталь.)
@@ -52,7 +60,7 @@ export function isJournalPath(pathname: string | null): boolean {
 export function isPublicationDetailPath(pathname: string | null): boolean {
   if (!pathname) return false;
   const segments = pathname.split("/").filter(Boolean);
-  if (segments.length < 3) return false;
+  if (segments.length < 3 || isEventCategoryHubPath(pathname)) return false;
   const hub = segments[0];
   if (!hub || isReservedTopLevelSegment(hub)) return false;
   const section = segments[1];
@@ -234,7 +242,7 @@ export function getDiscoveryIntentForPublicationPath(
 ): Intent | null {
   if (!pathname) return null;
   const s = pathname.split("/").filter(Boolean);
-  if (s.length < 2) return null;
+  if (s.length < 2 || isEventCategoryHubPath(pathname)) return null;
   if (s[0] === "blog") return "kuda";
   if (s[0] === "places") return "kuda";
   if (s[0] === "p") return "kuda";
@@ -269,6 +277,8 @@ export function getIntentFromPath(pathname: string | null): Intent | null {
     return null;
   }
 
+  if (isEventCategoryHubPath(pathname)) return "kuda";
+
   /** Детальные страницы /city/events/… и т.д. */
   if (segments.length > 2) return null;
 
@@ -292,6 +302,11 @@ export function getIntentFromPath(pathname: string | null): Intent | null {
  */
 export function isDiscoveryListingPath(pathname: string | null): boolean {
   return getIntentFromPath(pathname) !== null;
+}
+
+/** Only the general catalog restores its saved session. Category hubs are URL-scoped. */
+export function isDiscoverySessionListingPath(pathname: string | null): boolean {
+  return isDiscoveryListingPath(pathname) && !isEventCategoryHubPath(pathname);
 }
 
 export function getCityFromPath(pathname: string | null): string | null {
