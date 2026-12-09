@@ -13,6 +13,7 @@ import {
   attachDirectLinksToParentBookings,
   BookingDirectError,
   getBookingThreadIndicators,
+  getCustomerBookingChatDraft,
   openBusinessDirectThreadForBooking,
   openCustomerDirectThreadForBooking,
 } from "./directBookingThread.service";
@@ -325,6 +326,20 @@ test("customer side: 'Мои записи' shows the thread link; another user's
   const biz = await openBusinessDirectThreadForBooking({ bookingRequestId: booking.id, actorUserId: owner, message: "Простите" });
   assert.equal(biz.created, false);
   assert.equal(biz.threadId, c.threadId);
+});
+
+test("customer booking composer is read-only and scoped to the owner", async () => {
+  const booking = await newBooking({ status: BookingStatus.EXPIRED });
+  const input = { bookingRequestId: booking.id, customerUserId: customer };
+  assert.equal(await codeOf(getCustomerBookingChatDraft({ ...input, customerUserId: stranger })), "BOOKING_NOT_FOUND");
+  const draft = await getCustomerBookingChatDraft(input);
+  assert.equal(draft.threadId, null);
+  assert.equal(await prisma.directThread.count({ where: { bookingRequestId: booking.id } }), 0);
+  const opened = await openCustomerDirectThreadForBooking({ ...input, message: "Первое сообщение" });
+  assert.deepEqual(await getCustomerBookingChatDraft(input), { threadId: opened.threadId });
+  assert.equal(await prisma.directMessage.count({ where: { threadId: opened.threadId } }), 1);
+  const active = await newBooking();
+  assert.equal(await codeOf(getCustomerBookingChatDraft({ ...input, bookingRequestId: active.id })), "BOOKING_INACTIVE");
 });
 
 test("past dated booking closes despite stale CONFIRMED status and null endsAt", async () => {
