@@ -154,9 +154,10 @@ export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryMo
               ) : null}
               <p className="text-[15px] font-medium text-white/85">{model.conditionLabel}</p>
               {meta.length > 0 ? (
-                <div className="mt-4 space-y-2">
+                // Centered as a block, rows left-aligned so icons form one column.
+                <div className="mt-4 space-y-2 text-left">
                   {meta.map(({ icon: Icon, text }) => (
-                    <div key={text} className="flex items-center justify-center gap-2">
+                    <div key={text} className="flex items-center gap-2">
                       <Icon className="h-3.5 w-3.5 shrink-0 text-white/75" aria-hidden />
                       <span className="text-[13px] text-white/90">{text}</span>
                     </div>
