@@ -1,443 +1,145 @@
 import { addPublicationMetricCount, emptyPublicationMetricCounts, publicationRates } from "@/lib/business/publicationMetricCounts";
-import { Prisma, type AnalyticsEntityType, type UserEventType } from "@prisma/client";
+import { Prisma, type AnalyticsEntityType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewTypes";
 import type {
   AnalyticsContentPerformanceResult,
   ContentPerformanceComparisonRow,
-  ContentPerformanceConverterRow,
   ContentPerformanceEntityRow,
-  ContentPerformanceTopItem,
   PublicationAnalyticsDetail,
   PublicationCtaBreakdownRow,
 } from "@/lib/analytics/analyticsContentPerformanceTypes";
-import {
-  analyticsEventWhereSql,
-  applyAnalyticsUserFilter,
-  buildAnalyticsBaseEventWhere,
-  loadAllEntityTitles,
-  resolveAnalyticsAllowedUserIds,
-} from "@/server/services/analytics/analyticsQueryHelpers";
-import {
-  resolveAnalyticsDateRange,
-  resolveCityIdFromSlug,
-} from "@/server/services/analytics/analyticsDateRange";
+import { analyticsEventWhereSql, loadAllEntityTitles, loadAnalyticsScope } from "@/server/services/analytics/analyticsQueryHelpers";
+import { resolveAnalyticsDateRange, resolveCityIdFromSlug } from "@/server/services/analytics/analyticsDateRange";
 import { resolveInternalTrafficExclusion, internalTrafficExclusionWhere, internalTrafficExclusionSql, utcEventTimestampSql, type InternalTrafficExclusion } from "@/server/services/analytics/canonicalAudience";
-import { FEED_IMPRESSION_EVENT } from "@/server/services/analytics/metricDefinitions";
 import { labelForCtaTargetAction } from "@/lib/analytics/ctaTargetActionLabels";
 
-/** D9: «Показы в ленте» — только CARD_VIEW; PAGE_VIEW карточкой не считается. */
-const VIEW_TYPES: UserEventType[] = [FEED_IMPRESSION_EVENT];
-
-type AggRow = {
-  entity_type: string;
-  entity_id: string;
-  views: bigint;
-  opens: bigint;
-  saves: bigint;
-  plan_adds: bigint;
-  cta_clicks: bigint;
+type Counts = { views: number; opens: number; saves: number; plan_adds: number; cta_clicks: number };
+type PageRow = Counts & { entity_type: string; entity_id: string; vertical: string | null; city_id: string | null; city_name: string | null };
+type Comparison = Counts & { key: string };
+type QueryResult = {
+  total: bigint;
+  rows: PageRow[];
+  by_type: Comparison[];
+  by_vertical: Comparison[];
 };
 
-type MetaRow = {
-  entityType: string;
-  entityId: string;
-  vertical: string | null;
-  cityId: string | null;
+const toNum = (b: bigint | undefined) => Number(b ?? BigInt(0));
+const rate = (n: number, d: number) => d > 0 ? n / d : null;
+
+// Whitelisted SQL fragments only; never interpolate an arbitrary request sort expression.
+const sortExpressions: Record<string, Prisma.Sql> = {
+  views: Prisma.sql`a.views`,
+  opens: Prisma.sql`a.opens`,
+  saves: Prisma.sql`a.saves`,
+  planAdds: Prisma.sql`a.plan_adds`,
+  ctaClicks: Prisma.sql`a.cta_clicks`,
+  openRate: Prisma.sql`a.opens::numeric / NULLIF(a.views, 0)`,
+  saveRate: Prisma.sql`a.saves::numeric / NULLIF(a.opens, 0)`,
+  planRate: Prisma.sql`a.plan_adds::numeric / NULLIF(a.saves, 0)`,
+  clickRateVsOpens: Prisma.sql`a.cta_clicks::numeric / NULLIF(a.opens, 0)`,
+  clickRateVsPlans: Prisma.sql`a.cta_clicks::numeric / NULLIF(a.plan_adds, 0)`,
+  title: Prisma.sql`LOWER(COALESCE(act.title, pl.title, off.title, rt.title, art.title, a.entity_type || ' ' || LEFT(a.entity_id, 8) || '…'))`,
 };
 
-function toNum(b: bigint | undefined): number {
-  return Number(b ?? BigInt(0));
-}
-
-/** null when the denominator is 0 — never render a fake 0% for an unmeasured rate. */
-function rate(numerator: number, denominator: number): number | null {
-  return denominator > 0 ? numerator / denominator : null;
-}
-
-function rowToEntity(
-  r: AggRow,
-  meta: Map<string, MetaRow>,
-  titles: Map<string, string>,
-  cityNames: Map<string, string>,
-): ContentPerformanceEntityRow {
-  const key = `${r.entity_type}:${r.entity_id}`;
-  const m = meta.get(key);
-  const views = toNum(r.views);
-  const opens = toNum(r.opens);
-  const saves = toNum(r.saves);
-  const planAdds = toNum(r.plan_adds);
-  const cta = toNum(r.cta_clicks);
-  const openRate = rate(opens, views);
-  const saveRate = rate(saves, opens);
-  const planRate = rate(planAdds, saves);
-  const clickRateVsOpens = rate(cta, opens);
-  const clickRateVsPlans = rate(cta, planAdds);
-  const cityId = m?.cityId ?? null;
+function comparison(r: Comparison): ContentPerformanceComparisonRow {
   return {
-    entityType: r.entity_type,
-    entityId: r.entity_id,
-    title:
-      titles.get(key) ??
-      `${r.entity_type} ${r.entity_id.slice(0, 8)}…`,
-    vertical: m?.vertical ?? null,
-    cityId,
-    cityName: cityId ? cityNames.get(cityId) ?? null : null,
-    views,
-    opens,
-    saves,
-    planAdds,
-    ctaClicks: cta,
-    openRate,
-    saveRate,
-    planRate,
-    clickRateVsOpens,
-    clickRateVsPlans,
+    key: r.key, label: r.key, views: r.views, opens: r.opens, saves: r.saves,
+    planAdds: r.plan_adds, ctaClicks: r.cta_clicks,
+    saveRate: rate(r.saves, r.opens), planRate: rate(r.plan_adds, r.saves),
+    clickRateVsOpens: rate(r.cta_clicks, r.opens),
   };
 }
 
-function toTopItem(r: ContentPerformanceEntityRow, primary: number): ContentPerformanceTopItem {
+function rowToEntity(r: PageRow, titles: Map<string, string>): ContentPerformanceEntityRow {
   return {
-    entityType: r.entityType,
-    entityId: r.entityId,
-    title: r.title,
-    vertical: r.vertical,
-    cityName: r.cityName,
-    primaryMetric: primary,
-    views: r.views,
-    opens: r.opens,
-    saves: r.saves,
-    planAdds: r.planAdds,
-    ctaClicks: r.ctaClicks,
+    entityType: r.entity_type, entityId: r.entity_id,
+    title: titles.get(r.entity_type + ":" + r.entity_id) ?? r.entity_type + " " + r.entity_id.slice(0, 8) + "…",
+    vertical: r.vertical, cityId: r.city_id, cityName: r.city_name,
+    views: r.views, opens: r.opens, saves: r.saves, planAdds: r.plan_adds, ctaClicks: r.cta_clicks,
+    openRate: rate(r.opens, r.views), saveRate: rate(r.saves, r.opens),
+    planRate: rate(r.plan_adds, r.saves), clickRateVsOpens: rate(r.cta_clicks, r.opens),
+    clickRateVsPlans: rate(r.cta_clicks, r.plan_adds),
   };
-}
-
-function sortRows(
-  rows: ContentPerformanceEntityRow[],
-  sortKey: string,
-  sortDir: "asc" | "desc",
-): ContentPerformanceEntityRow[] {
-  const mult = sortDir === "asc" ? 1 : -1;
-  const keys = new Set([
-    "views",
-    "opens",
-    "saves",
-    "planAdds",
-    "ctaClicks",
-    "openRate",
-    "saveRate",
-    "planRate",
-    "clickRateVsOpens",
-    "clickRateVsPlans",
-    "title",
-  ]);
-  const k = keys.has(sortKey) ? sortKey : "views";
-  return [...rows].sort((a, b) => {
-    if (k === "title") {
-      return mult * a.title.localeCompare(b.title, "ru");
-    }
-    // null (unmeasured rate) sorts as lowest, never as if it were a real 0.
-    const va = (a[k as keyof ContentPerformanceEntityRow] as number | null) ?? -1;
-    const vb = (b[k as keyof ContentPerformanceEntityRow] as number | null) ?? -1;
-    return mult * (va - vb);
-  });
 }
 
 export async function getAnalyticsContentPerformance(
   filters: AnalyticsOverviewFilters,
-  opts: {
-    page?: number;
-    pageSize?: number;
-    sortKey?: string;
-    sortDir?: "asc" | "desc";
-  } = {},
+  opts: { page?: number; pageSize?: number; sortKey?: string; sortDir?: "asc" | "desc" } = {},
 ): Promise<AnalyticsContentPerformanceResult> {
-  const page = Math.max(1, opts.page ?? 1);
-  const pageSize = Math.min(100, Math.max(5, opts.pageSize ?? 25));
-  const sortKey = opts.sortKey ?? "views";
-  const sortDir = opts.sortDir ?? "desc";
-
-  const { start, end } = resolveAnalyticsDateRange(filters.dateRange);
-  const cityId = await resolveCityIdFromSlug(filters.city);
-  const allowed = await resolveAnalyticsAllowedUserIds(filters);
-
-  if (allowed && allowed.size === 0) {
-    return emptyResult(start, end, page, pageSize, sortKey, sortDir);
-  }
-  const exclusion = await resolveInternalTrafficExclusion(prisma, start, end);
-
-  const baseWhere = buildAnalyticsBaseEventWhere(start, end, filters, cityId, exclusion);
-  const where = applyAnalyticsUserFilter(baseWhere, allowed);
+  const page = Math.min(10_000_000, Math.max(1, Math.trunc(opts.page ?? 1) || 1));
+  const pageSize = Math.min(100, Math.max(5, Math.trunc(opts.pageSize ?? 25) || 25));
+  const sortKey = opts.sortKey && Object.hasOwn(sortExpressions, opts.sortKey) ? opts.sortKey : "views";
+  const sortDir = opts.sortDir === "asc" ? "asc" : "desc";
+  const { start, end, cityId, allowed, exclusion } = await loadAnalyticsScope(filters);
+  const range = { start: start.toISOString(), end: end.toISOString() };
+  const empty = { range, page, pageSize, sortKey, sortDir, performanceTable: [], performanceTotal: 0, entityTypeComparison: [], verticalComparison: [] };
+  if (allowed?.size === 0 || (filters.city.trim() && !cityId)) return empty;
   const wsql = analyticsEventWhereSql(start, end, filters, cityId, allowed, exclusion);
+  const direction = sortDir === "asc" ? Prisma.sql`ASC NULLS LAST` : Prisma.sql`DESC NULLS LAST`;
+  const titleJoins = sortKey === "title" ? Prisma.sql`
+    LEFT JOIN "Activity" act ON a.entity_type = 'EVENT' AND act.id = a.entity_id
+    LEFT JOIN "Place" pl ON a.entity_type = 'PLACE' AND pl.id = a.entity_id
+    LEFT JOIN "Offer" off ON a.entity_type = 'OFFER' AND off.id = a.entity_id
+    LEFT JOIN "Route" rt ON a.entity_type = 'ROUTE' AND rt.id = a.entity_id
+    LEFT JOIN "Article" art ON a.entity_type = 'ARTICLE' AND art.id = a.entity_id
+  ` : Prisma.empty;
 
-  const [aggRows, metaRows] = await Promise.all([
-    prisma.$queryRaw<AggRow[]>`
-      SELECT
-        e."entityType"::text AS entity_type,
-        e."entityId"::text AS entity_id,
-        SUM(CASE WHEN e."eventType" = 'CARD_VIEW' THEN 1 ELSE 0 END)::bigint AS views,
-        SUM(CASE WHEN e."eventType" = 'DETAIL_OPEN' THEN 1 ELSE 0 END)::bigint AS opens,
-        SUM(CASE WHEN e."eventType" = 'SAVE' THEN 1 ELSE 0 END)::bigint AS saves,
-        SUM(CASE WHEN e."eventType" = 'PLAN_ADD' THEN 1 ELSE 0 END)::bigint AS plan_adds,
-        SUM(CASE WHEN e."eventType" = 'CTA_CLICK' THEN 1 ELSE 0 END)::bigint AS cta_clicks
+  // Aggregate only the five canonical publication actions. GROUPING SETS obtains
+  // both breakdowns in one scan; page rows and total share a database snapshot.
+  // Action-only publications are included; PAGE_VIEW alone is not an impression.
+  const [result] = await prisma.$queryRaw<QueryResult[]>`
+    WITH grouped AS MATERIALIZED (
+      SELECT e."entityType"::text AS entity_type, e."entityId" AS entity_id,
+        e."vertical"::text AS vertical, GROUPING(e."entityType") AS vertical_group,
+        COUNT(*) FILTER (WHERE e."eventType" = 'CARD_VIEW') AS views,
+        COUNT(*) FILTER (WHERE e."eventType" = 'DETAIL_OPEN') AS opens,
+        COUNT(*) FILTER (WHERE e."eventType" = 'SAVE') AS saves,
+        COUNT(*) FILTER (WHERE e."eventType" = 'PLAN_ADD') AS plan_adds,
+        COUNT(*) FILTER (WHERE e."eventType" = 'CTA_CLICK') AS cta_clicks
       FROM "UserEvent" e
       WHERE ${wsql}
-        AND e."entityId" IS NOT NULL
-        AND e."entityType" IS NOT NULL
-      GROUP BY e."entityType", e."entityId"
-      HAVING
-        SUM(CASE WHEN e."eventType" = 'CARD_VIEW' THEN 1 ELSE 0 END)
-        + SUM(CASE WHEN e."eventType" = 'DETAIL_OPEN' THEN 1 ELSE 0 END) > 0
-      ORDER BY SUM(CASE WHEN e."eventType" = 'CARD_VIEW' THEN 1 ELSE 0 END) DESC
-      LIMIT 400
-    `,
-    prisma.$queryRaw<MetaRow[]>`
-      SELECT DISTINCT ON (e."entityType", e."entityId")
-        e."entityType"::text AS "entityType",
-        e."entityId"::text AS "entityId",
-        e."vertical"::text AS vertical,
-        e."cityId"
-      FROM "UserEvent" e
-      WHERE ${wsql}
-        AND e."entityId" IS NOT NULL
-        AND e."entityType" IS NOT NULL
-      ORDER BY e."entityType", e."entityId", e."createdAt" DESC
-    `,
-  ]);
-
-  const metaMap = new Map(
-    metaRows.map((m) => [`${m.entityType}:${m.entityId}`, m]),
-  );
-
-  const keys = aggRows.map((r) => ({
-    entityType: r.entity_type,
-    entityId: r.entity_id,
-  }));
-  const titles = await loadAllEntityTitles(keys);
-  const cityIds = [
-    ...new Set(
-      metaRows.map((m) => m.cityId).filter((id): id is string => Boolean(id)),
-    ),
-  ];
-  const cities =
-    cityIds.length > 0
-      ? await prisma.city.findMany({
-          where: { id: { in: cityIds } },
-          select: { id: true, name: true },
-        })
-      : [];
-  const cityNames = new Map(cities.map((c) => [c.id, c.name]));
-
-  const allRows: ContentPerformanceEntityRow[] = aggRows.map((r) =>
-    rowToEntity(r, metaMap, titles, cityNames),
-  );
-
-  const sorted = sortRows(allRows, sortKey, sortDir);
-  const performanceTotal = sorted.length;
-  const startIdx = (page - 1) * pageSize;
-  const performanceTable = sorted.slice(startIdx, startIdx + pageSize);
-
-  const topViews = [...allRows]
-    .sort((a, b) => b.views - a.views)
-    .slice(0, 8)
-    .map((r) => toTopItem(r, r.views));
-  const topOpens = [...allRows]
-    .sort((a, b) => b.opens - a.opens)
-    .slice(0, 8)
-    .map((r) => toTopItem(r, r.opens));
-  const topSaves = [...allRows]
-    .sort((a, b) => b.saves - a.saves)
-    .slice(0, 8)
-    .map((r) => toTopItem(r, r.saves));
-  const topPlanAdds = [...allRows]
-    .sort((a, b) => b.planAdds - a.planAdds)
-    .slice(0, 8)
-    .map((r) => toTopItem(r, r.planAdds));
-  const topClicks = [...allRows]
-    .sort((a, b) => b.ctaClicks - a.ctaClicks)
-    .slice(0, 8)
-    .map((r) => toTopItem(r, r.ctaClicks));
-
-  const bestConverters = {
-    bySaveRate: pickBest(
-      allRows.filter((r) => r.views >= 10 && r.opens >= 3),
-      (r) => r.saveRate,
-      8,
-    ),
-    byPlanRate: pickBest(
-      allRows.filter((r) => r.saves >= 3),
-      (r) => r.planRate,
-      8,
-    ),
-    byClickRate: pickBest(
-      allRows.filter((r) => r.opens >= 5),
-      (r) => r.clickRateVsOpens,
-      8,
-    ),
-  };
-
-  const worstConverters = [...allRows]
-    .filter((r) => r.views >= 35 && r.opens >= 5 && r.saveRate != null && r.saveRate < 0.12)
-    .sort((a, b) => b.views - a.views)
-    .slice(0, 8);
-
-  const entityTypeComparison = buildEntityTypeComparison(allRows);
-  const verticalComparison = await buildVerticalComparison(where);
-
+        AND e."entityType" IS NOT NULL AND e."entityId" IS NOT NULL
+        AND e."eventType" IN ('CARD_VIEW', 'DETAIL_OPEN', 'SAVE', 'PLAN_ADD', 'CTA_CLICK')
+      GROUP BY GROUPING SETS ((e."entityType", e."entityId"), (e."vertical"))
+    ), entities AS MATERIALIZED (
+      SELECT * FROM grouped WHERE vertical_group = 0
+    ), page_rows AS MATERIALIZED (
+      SELECT a.*, ${sortExpressions[sortKey]} AS sort_value
+      FROM entities a
+      ${titleJoins}
+      ORDER BY sort_value ${direction}, a.entity_type, a.entity_id
+      LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}
+    ), hydrated AS (
+      SELECT p.entity_type, p.entity_id, p.views, p.opens, p.saves, p.plan_adds, p.cta_clicks,
+        p.sort_value, m.vertical, m.city_id, c.name AS city_name
+      FROM page_rows p
+      LEFT JOIN LATERAL (
+        SELECT e."vertical"::text AS vertical, e."cityId" AS city_id
+        FROM "UserEvent" e
+        WHERE ${wsql} AND e."entityType" = p.entity_type::"AnalyticsEntityType" AND e."entityId" = p.entity_id
+        ORDER BY e."createdAt" DESC, e.id DESC LIMIT 1
+      ) m ON TRUE
+      LEFT JOIN "City" c ON c.id = m.city_id
+    ), by_type AS (
+      SELECT entity_type AS key, SUM(views) AS views, SUM(opens) AS opens,
+        SUM(saves) AS saves, SUM(plan_adds) AS plan_adds, SUM(cta_clicks) AS cta_clicks
+      FROM entities GROUP BY entity_type
+    )
+    SELECT (SELECT COUNT(*) FROM entities) AS total,
+      COALESCE((SELECT jsonb_agg(to_jsonb(h) - 'sort_value' ORDER BY sort_value ${direction}, entity_type, entity_id) FROM hydrated h), '[]'::jsonb) AS rows,
+      COALESCE((SELECT jsonb_agg(b ORDER BY views DESC, key) FROM by_type b), '[]'::jsonb) AS by_type,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('key', vertical, 'views', views, 'opens', opens, 'saves', saves, 'plan_adds', plan_adds, 'cta_clicks', cta_clicks) ORDER BY views DESC, vertical)
+        FROM grouped WHERE vertical_group = 1 AND vertical IS NOT NULL), '[]'::jsonb) AS by_vertical
+  `;
+  if (!result) return empty;
+  const titles = await loadAllEntityTitles(result.rows.map(r => ({ entityType: r.entity_type, entityId: r.entity_id })));
   return {
-    range: { start: start.toISOString(), end: end.toISOString() },
-    topViews,
-    topOpens,
-    topSaves,
-    topPlanAdds,
-    topClicks,
-    performanceTable,
-    performanceTotal,
-    page,
-    pageSize,
-    sortKey,
-    sortDir,
-    bestConverters,
-    worstConverters,
-    entityTypeComparison,
-    verticalComparison,
-  };
-}
-
-function pickBest(
-  rows: ContentPerformanceEntityRow[],
-  score: (r: ContentPerformanceEntityRow) => number | null,
-  take: number,
-): ContentPerformanceConverterRow[] {
-  return [...rows]
-    .sort((a, b) => (score(b) ?? -1) - (score(a) ?? -1))
-    .slice(0, take)
-    .map((r) => ({ ...r }));
-}
-
-function buildEntityTypeComparison(
-  rows: ContentPerformanceEntityRow[],
-): ContentPerformanceComparisonRow[] {
-  const by: Record<
-    string,
-    { views: number; opens: number; saves: number; planAdds: number; cta: number }
-  > = {};
-  for (const r of rows) {
-    if (!by[r.entityType])
-      by[r.entityType] = {
-        views: 0,
-        opens: 0,
-        saves: 0,
-        planAdds: 0,
-        cta: 0,
-      };
-    const x = by[r.entityType]!;
-    x.views += r.views;
-    x.opens += r.opens;
-    x.saves += r.saves;
-    x.planAdds += r.planAdds;
-    x.cta += r.ctaClicks;
-  }
-  return Object.entries(by)
-    .map(([key, m]) => {
-      const saveRate = rate(m.saves, m.opens);
-      const planRate = rate(m.planAdds, m.saves);
-      const clickRateVsOpens = rate(m.cta, m.opens);
-      return {
-        key,
-        label: key,
-        views: m.views,
-        opens: m.opens,
-        saves: m.saves,
-        planAdds: m.planAdds,
-        ctaClicks: m.cta,
-        saveRate,
-        planRate,
-        clickRateVsOpens,
-      };
-    })
-    .sort((a, b) => b.views - a.views);
-}
-
-async function buildVerticalComparison(
-  where: Prisma.UserEventWhereInput,
-): Promise<ContentPerformanceComparisonRow[]> {
-  const types: UserEventType[] = [
-    ...VIEW_TYPES,
-    "DETAIL_OPEN",
-    "SAVE",
-    "PLAN_ADD",
-    "CTA_CLICK",
-  ];
-  const rows = await prisma.userEvent.groupBy({
-    by: ["vertical", "eventType"],
-    where: {
-      ...where,
-      vertical: { not: null },
-      eventType: { in: types },
-    },
-    _count: { _all: true },
-  });
-  const byVert: Record<
-    string,
-    { views: number; opens: number; saves: number; planAdds: number; cta: number }
-  > = {};
-  for (const r of rows) {
-    const v = r.vertical ?? "";
-    if (!byVert[v])
-      byVert[v] = { views: 0, opens: 0, saves: 0, planAdds: 0, cta: 0 };
-    const c = r._count._all;
-    if (r.eventType === FEED_IMPRESSION_EVENT) byVert[v].views += c;
-    if (r.eventType === "DETAIL_OPEN") byVert[v].opens += c;
-    if (r.eventType === "SAVE") byVert[v].saves += c;
-    if (r.eventType === "PLAN_ADD") byVert[v].planAdds += c;
-    if (r.eventType === "CTA_CLICK") byVert[v].cta += c;
-  }
-  return Object.entries(byVert)
-    .map(([key, m]) => ({
-      key,
-      label: key,
-      views: m.views,
-      opens: m.opens,
-      saves: m.saves,
-      planAdds: m.planAdds,
-      ctaClicks: m.cta,
-      saveRate: rate(m.saves, m.opens),
-      planRate: rate(m.planAdds, m.saves),
-      clickRateVsOpens: rate(m.cta, m.opens),
-    }))
-    .sort((a, b) => b.views - a.views);
-}
-
-function emptyResult(
-  start: Date,
-  end: Date,
-  page: number,
-  pageSize: number,
-  sortKey: string,
-  sortDir: "asc" | "desc",
-): AnalyticsContentPerformanceResult {
-  return {
-    range: { start: start.toISOString(), end: end.toISOString() },
-    topViews: [],
-    topOpens: [],
-    topSaves: [],
-    topPlanAdds: [],
-    topClicks: [],
-    performanceTable: [],
-    performanceTotal: 0,
-    page,
-    pageSize,
-    sortKey,
-    sortDir,
-    bestConverters: {
-      bySaveRate: [],
-      byPlanRate: [],
-      byClickRate: [],
-    },
-    worstConverters: [],
-    entityTypeComparison: [],
-    verticalComparison: [],
+    range, page, pageSize, sortKey, sortDir,
+    performanceTable: result.rows.map(r => rowToEntity(r, titles)),
+    performanceTotal: Number(result.total),
+    entityTypeComparison: result.by_type.map(comparison),
+    verticalComparison: result.by_vertical.map(comparison),
   };
 }
 
