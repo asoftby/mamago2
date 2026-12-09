@@ -1,3 +1,4 @@
+import { resolveReportPublication, getPublicationReport } from "@/server/services/analytics/publicationReport.service";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, after } from "node:test";
@@ -92,6 +93,10 @@ test("hard-delete archived event without losing history or granting foreign acce
     assert.equal(detail.title, event.title);
     assert.equal(detail.metrics.ctaClicks, 1);
     assert.equal(detail.metrics.opens, 1);
+    assert.deepEqual(await resolveReportPublication("EVENT",event.id),{businessId:business.id});
+    const report = await getPublicationReport({entityType:"EVENT",entityId:event.id,businessId:business.id,range:{start:new Date(Date.now()-30*86400000),end:new Date(Date.now()+86400000)}});
+    assert.equal(report.title,event.title);
+    assert.equal(report.metrics.opens,detail.metrics.opens);
 
     // All historical relationship states remain intact until the dependent history models are detached safely.
     const withHistory = await createEvent();

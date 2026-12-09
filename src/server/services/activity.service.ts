@@ -1,6 +1,7 @@
 import { prisma, prismaBase, searchIndexer } from "@/lib/prisma";
 import type { Activity, ActivitySession, ActivityType, ScheduleMode, User } from "@prisma/client";
 import { ContentStatus, Prisma } from "@prisma/client";
+import { captureEventBookingQuotaState, assertEventBookingQuotaAfterMutation } from "@/server/services/booking/eventBookingQuota.service";
 import { canManageActivityById, resolveCanonicalActivityBusinessId } from "@/lib/auth/activityAccess";
 import { eventSeoDeletionBlockReason } from "@/server/services/events/eventSeoDeletionReview";
 import { reserveDeletedEventUrls } from "@/server/services/events/eventSeoHistory";
@@ -77,7 +78,8 @@ export async function updateActivity(
   const { sessions, ...activityData } = input;
 
   const activity = await prismaBase.$transaction(async tx => {
-    await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${activityId} FOR UPDATE`;
+    const quotaBefore = await captureEventBookingQuotaState(tx, activityId);
+    if (!quotaBefore) await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${activityId} FOR UPDATE`;
     const existingActivity = await tx.activity.findUnique({where:{id:activityId},select:{status:true}});
     if (!existingActivity || existingActivity.status==="DELETED") throw new Error("Activity not found");
     let applySessionsUpdate = sessions !== undefined;
@@ -108,10 +110,12 @@ export async function updateActivity(
       });
       if (desired.size) await tx.activitySession.createMany({data:[...desired.values()].map(startsAt=>({activityId,startsAt}))});
     }
-    return tx.activity.update({
+    const updated = await tx.activity.update({
       where:{id:activityId},data:activityData,
       include:{sessions:{where:{withdrawnAt:null},orderBy:{startsAt:"asc"}}},
     });
+    await assertEventBookingQuotaAfterMutation(tx, activityId, quotaBefore);
+    return updated;
   });
   await searchIndexer.upsertActivity(activityId);
 
@@ -209,6 +213,7 @@ export async function deleteActivity(
         // UserEvent deliberately has no Activity FK. Preserve its immutable reporting identity,
         // including archived events with no actions yet and drafts with existing analytics.
         const hasHistory = Boolean(activity.seoArchive) || activity.status === ContentStatus.ARCHIVED ||
+          Boolean(await tx.moderationLog.findFirst({where:{entityType:"ACTIVITY",entityId:activityId,action:"APPROVE"},select:{id:true}})) ||
           Boolean(await tx.userEvent.findFirst({
             where: { entityType: "EVENT", entityId: activityId }, select: { id: true },
           }));
@@ -218,7 +223,7 @@ export async function deleteActivity(
           if (seoBlock) throw operationError(seoBlock,"EVENT_SEO_REVIEW_REQUIRED");
           await reserveDeletedEventUrls(tx,activityId);
           await tx.deletedEventPublication.create({
-            data: { id: activityId, businessId, title: activity.title, createdAt: activity.createdAt },
+            data: { id: activityId, businessId: activity.businessId ?? businessId, title: activity.title, createdAt: activity.createdAt },
           });
         }
         await tx.mediaUsage.deleteMany({ where: { entityType: "EVENT", entityId: activityId } });

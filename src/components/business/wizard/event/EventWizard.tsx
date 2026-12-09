@@ -37,6 +37,7 @@ import { getEventBookingCapacityIssues } from "./eventBookingCapacityValidation"
 import { useWizardSession } from "@/hooks/useWizardSession";
 
 import type { EventFormData, EventWizardMode } from "./types";
+import type { EventBookingQuotaInfo } from "@/server/services/booking/eventBookingQuota.service";
 import { getDefaultFormData } from "./defaults";
 import {
   mapEventToFormData,
@@ -127,6 +128,7 @@ interface EventWizardProps {
   /** Pre-fetched AI enrichment (from server) — cached, no auto-fetch */
   initialAiEnrichment?: import("@/lib/ai/enrichEvent").EnrichmentResult | null;
   ctaStepEnabled?: boolean;
+  eventBookingQuota?: EventBookingQuotaInfo | null;
   /** Server-derived source-owned schedule state for first render/review-step validation. */
   initialScheduleSourceState?: ScheduleSourceState;
 }
@@ -295,6 +297,7 @@ function EventWizardInner({
   importedRecordId,
   initialAiEnrichment,
   ctaStepEnabled,
+  eventBookingQuota,
   initialScheduleSourceState = EMPTY_SCHEDULE_SOURCE_STATE,
 }: EventWizardProps) {
   const router = useRouter();
@@ -1417,6 +1420,7 @@ function EventWizardInner({
             wizardSessionId={wizardSessionId}
             eventId={eventId ?? event?.id}
             hasBookingRecipient={hasBookingRecipient}
+            eventBookingQuota={eventBookingQuota}
           />
         );
       }

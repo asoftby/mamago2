@@ -104,9 +104,7 @@ export function NotificationFeed({
         await handleNotificationClick({
           notification,
           router,
-          onAfterRead: (notificationId) => {
-            void markAsReadLocally(notificationId);
-          },
+          onAfterRead: markAsReadLocally,
           onModal: setDetailAction,
           onClose,
         });

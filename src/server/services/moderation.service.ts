@@ -349,6 +349,9 @@ export async function approveActivity(
   // upsert calls below ever index these rows for this operation.
   const { placeId: resolvedPlaceId, placeCreated, updatedScheduleJson } =
     await prismaBase.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${activityId} FOR UPDATE`;
+      const current = await tx.activity.findUnique({where:{id:activityId},select:{status:true}});
+      if (!current || current.status !== activity.status) throw new Error("Статус события изменился. Обновите страницу.");
       const result = await resolvePendingLocationOnPublish(
         tx,
         activityId,
@@ -359,7 +362,7 @@ export async function approveActivity(
 
       const effectivePlace = result.placeId !== null ? await tx.place.findUnique({ where: { id: result.placeId }, select: { ownerBusinessId: true } }) : activity.place;
       const duplicateBusinessId = activity.type === "EVENT" ? resolveCanonicalActivityBusinessId({ placeId: result.placeId ?? activity.placeId, businessId: activity.businessId }, effectivePlace) : null;
-      if (duplicateBusinessId) await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${duplicateBusinessId} FOR UPDATE`;
+      if (duplicateBusinessId) await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${duplicateBusinessId} FOR NO KEY UPDATE`;
       await tx.activity.update({
         where: { id: activityId },
         data: {

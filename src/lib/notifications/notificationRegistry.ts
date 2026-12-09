@@ -1050,9 +1050,9 @@ const EXPLICIT_SCENARIO_DEFINITIONS: Record<string, NotificationScenarioDefiniti
       itemsText: "10:00 — Детская йога в парке\n📍 Парк Горького\n\n14:00 — Мастер-класс по лепке\n📍 Студия «Глина»",
     },
     defaults: {
-      IN_APP: { kind: "template", subject: "Завтра в плане", body: "{{itemsText}}" },
-      EMAIL: { kind: "template", subject: "Завтра в плане", body: "{{itemsText}}" },
-      TELEGRAM: { kind: "template", subject: "Завтра в плане", body: "{{itemsText}}" },
+      IN_APP: { kind: "template", subject: "Ваш план на завтра", body: "{{itemsText}}" },
+      EMAIL: { kind: "template", subject: "Ваш план на завтра", body: "{{itemsText}}" },
+      TELEGRAM: { kind: "template", subject: "Ваш план на завтра", body: "{{itemsText}}" },
     },
     isLegacyGeneric: false,
   },

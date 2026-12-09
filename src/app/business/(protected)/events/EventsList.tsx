@@ -5,7 +5,6 @@ import { BusinessContentList } from "@/components/business/shared/BusinessConten
 import { EventCardHorizontal } from "@/components/business/events/EventCardHorizontal";
 import { Calendar } from "lucide-react";
 import { ContentStatus, ActivityType, ScheduleMode } from "@prisma/client";
-import type { ActivityPromotionPerformance } from "@/server/services/promotion/boostPerformance.service";
 
 interface Activity {
   id: string;
@@ -54,7 +53,7 @@ interface Activity {
   isPromoted?: boolean;
   boostDisabled: boolean;
   boostNextFreeAt: string | null;
-  promotionPerformance?: ActivityPromotionPerformance | null;
+  boostEndsAt?: Date | string | null;
   hasBookingHistory: boolean;
   metrics?: {
     views: number;

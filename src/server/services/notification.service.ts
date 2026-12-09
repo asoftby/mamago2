@@ -20,6 +20,7 @@ import {
   NotificationArchiveBlockedError,
 } from "@/server/notifications/notification-lifecycle";
 import { getTelegramLinkStatus } from "@/server/services/telegramLink.service";
+import { planScopeFor } from "@/server/family/familyAccess";
 import {
   DirectActorType,
   Prisma,
@@ -1234,6 +1235,42 @@ export async function resolveNotificationActionById(
   }
 
   const action = resolveNotificationAction(notification);
+  // Both POST resolve-action and the external /n/:id resolver use this service.
+  if (notification.entityType === "PLACE" && notification.entityId &&
+      (notification.type === "PLACE_APPROVED" || notification.type === "PLACE_UPDATE_APPROVED")) {
+    const place = await prisma.place.findUnique({
+      where: { id: notification.entityId },
+      select: { slug: true, city: { select: { slug: true } } },
+    });
+    action.actionUrl = resolveNotificationPageUrl({
+      type: notification.type,
+      entityType: notification.entityType,
+      entityId: notification.entityId,
+      actionUrl: notification.actionUrl,
+      placeSlug: place?.slug,
+      citySlug: place?.city?.slug,
+    });
+  }
+  if (notification.entityType === "PLAN_ITEM" &&
+      ["REMINDER", "PLAN_REMINDER", "UPCOMING_EVENT"].includes(notification.type)) {
+    // Family reminders fan out to adults who did not create the item: resolve
+    // it through the same plan ACL so focus and the current date are kept.
+    const item = notification.entityId ? await prisma.planItem.findFirst({
+      where: { AND: [{ id: notification.entityId }, await planScopeFor(userId)] },
+      select: { date: true },
+    }) : null;
+    const oldDate = (notification.ctaAction ?? notification.actionUrl ?? "").match(/^\/me\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
+    const storedDate = (notification.ctaAction ?? notification.actionUrl ?? "").match(/^\/me\/plan\?date=(\d{4}-\d{2}-\d{2})(?:&|$)/)?.[1];
+    const date = item?.date ?? oldDate ?? storedDate;
+    action.actionMode = "PAGE";
+    action.actionUrl = date
+      ? `/me/plan?date=${encodeURIComponent(date)}${item && notification.entityId ? `&focus=${encodeURIComponent(notification.entityId)}` : ""}`
+      : "/me/plan";
+  } else if (notification.type === "PLAN_TOMORROW_DIGEST" && notification.entityId &&
+      /^\d{4}-\d{2}-\d{2}$/.test(notification.entityId)) {
+    action.actionMode = "PAGE";
+    action.actionUrl = `/me/plan?date=${encodeURIComponent(notification.entityId)}`;
+  }
   // Historical business Direct notifications were stored with a /me/direct
   // URL during Phase 3.2. Resolve them in the business cabinet without a
   // destructive data migration or accidentally rerouting personal messages.
@@ -1245,9 +1282,14 @@ export async function resolveNotificationActionById(
     action.actionUrl = action.actionUrl.replace(/^\/me\/direct\//, "/business/direct/");
   }
 
+  // Historical records often have NONE despite a known destination.
+  if (action.actionUrl && action.actionMode === "NONE") {
+    action.actionMode = /^https?:\/\//i.test(action.actionUrl) ? "EXTERNAL_URL" : "PAGE";
+  }
+
   if (notification.readAt == null) {
-    await prisma.notification.update({
-      where: { id: notification.id },
+    await prisma.notification.updateMany({
+      where: { id: notification.id, userId, readAt: null },
       data: {
         readAt: new Date(),
         seenAt: notification.seenAt ?? new Date(),

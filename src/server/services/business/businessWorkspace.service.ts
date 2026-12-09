@@ -1,6 +1,10 @@
 import { AnalyticsEntityType, BillingTransactionType, type UserEventType } from "@prisma/client";
+import { PUBLICATION_METRIC_EVENT_TYPES, addPublicationMetricCount, emptyPublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
+import { businessPublicationDayRange } from "@/lib/business/publicationAnalyticsRange";
 import prisma from "@/lib/prisma";
 import { loadDeletedEventAnalyticsRows, mergeEventAnalyticsRows } from "./deletedEventAnalytics";
+import { analyticsActivityOwnerWhere, analyticsPlaceOwnerWhere } from "./businessAnalyticsAccess";
+import { resolveInternalTrafficExclusion, internalTrafficExclusionWhere } from "@/server/services/analytics/canonicalAudience";
 import { getUserInbox } from "@/server/notifications/notification.service";
 import { getBusinessBillingSummary } from "@/server/services/billing/billingBusiness.service";
 import { getPromotionOverviewData } from "@/server/services/promotion/promotion.service";
@@ -16,14 +20,7 @@ type MetricMap = Record<
   }
 >;
 
-const PERFORMANCE_EVENT_TYPES: UserEventType[] = [
-  "PAGE_VIEW",
-  "CARD_VIEW",
-  "DETAIL_OPEN",
-  "SAVE",
-  "PLAN_ADD",
-  "CTA_CLICK",
-];
+const PERFORMANCE_EVENT_TYPES: UserEventType[] = [...PUBLICATION_METRIC_EVENT_TYPES];
 
 function emptyMetrics(): MetricMap[string] {
   return {
@@ -45,38 +42,8 @@ function monthStart(): Date {
 export type DashboardPeriod = "today" | "yesterday" | "week" | "month" | "quarter";
 
 export function getPeriodRange(period: DashboardPeriod): { from: Date; to: Date } {
-  const now = new Date();
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-
-  switch (period) {
-    case "today": {
-      const to = new Date(now);
-      return { from: today, to };
-    }
-    case "yesterday": {
-      const from = new Date(today);
-      from.setDate(from.getDate() - 1);
-      const to = new Date(today);
-      to.setMilliseconds(-1);
-      return { from, to };
-    }
-    case "week": {
-      const from = new Date(today);
-      from.setDate(from.getDate() - 7);
-      return { from, to: now };
-    }
-    case "month": {
-      const from = new Date(today);
-      from.setDate(from.getDate() - 30);
-      return { from, to: now };
-    }
-    case "quarter": {
-      const from = new Date(today);
-      from.setDate(from.getDate() - 90);
-      return { from, to: now };
-    }
-  }
+  const { start, end } = businessPublicationDayRange(period);
+  return { from: start, to: end };
 }
 
 export async function getPerformanceMetricsByEntity(params: {
@@ -95,9 +62,11 @@ export async function getPerformanceMetricsByEntity(params: {
     return new Map<string, MetricMap[string]>();
   }
 
+  const exclusion = params.dateRange ? await resolveInternalTrafficExclusion(prisma, params.dateRange.start, params.dateRange.end) : null;
   const rows = await prisma.userEvent.groupBy({
     by: ["entityType", "entityId", "eventType"],
     where: {
+      ...(exclusion ? internalTrafficExclusionWhere(exclusion) : {}),
       eventType: { in: PERFORMANCE_EVENT_TYPES },
       ...(params.dateRange
         ? { createdAt: { gte: params.dateRange.start, lte: params.dateRange.end } }
@@ -139,17 +108,13 @@ export async function getPerformanceMetricsByEntity(params: {
     const current = metrics.get(key) ?? emptyMetrics();
     const count = row._count._all;
 
-    if (row.eventType === "PAGE_VIEW" || row.eventType === "CARD_VIEW") {
-      current.views += count;
-    } else if (row.eventType === "DETAIL_OPEN") {
-      current.opens += count;
-    } else if (row.eventType === "SAVE") {
-      current.saves += count;
-    } else if (row.eventType === "PLAN_ADD") {
-      current.planAdds += count;
-    } else if (row.eventType === "CTA_CLICK") {
-      current.ctaClicks += count;
-    }
+    const counts = emptyPublicationMetricCounts();
+    addPublicationMetricCount(counts, row.eventType, count);
+    current.views += counts.impressions;
+    current.opens += counts.opens;
+    current.saves += counts.saves;
+    current.planAdds += counts.planAdds;
+    current.ctaClicks += counts.ctaClicks;
 
     metrics.set(key, current);
   }
@@ -187,7 +152,7 @@ export async function getBusinessWorkspaceData(params: {
     }),
     prisma.activity.findMany({
       where: {
-        OR: [{ businessId: params.businessId }, { ownerUserId: params.userId }],
+        ...analyticsActivityOwnerWhere(params.userId, params.businessId),
         type: "EVENT",
       },
       select: {
@@ -427,10 +392,9 @@ export type BusinessPublicationRow = {
 
 /**
  * Full list of a business's own publications with real aggregate metrics —
- * Task 3 Business Analytics MVP (`/business/analytics`). Reuses the exact
- * same ownership queries as `getBusinessWorkspaceData` (Event: businessId/
- * ownerUserId on Activity; Offer: place.ownerBusinessId/createdByUserId;
- * Place: ownerBusinessId/createdByUserId) and the same
+ * Task 3 Business Analytics MVP (`/business/analytics`). Uses the same
+ * read-only ownership predicates as the detail API; includes archived rows.
+ * Reuses the same
  * `getPerformanceMetricsByEntity` aggregation — not a parallel pipeline.
  * Unlike the Dashboard's Top-5 preview, this returns the full list, not a
  * top-N slice.
@@ -443,7 +407,7 @@ export async function getBusinessPublicationsPerformance(params: {
   const [liveEvents, offers, places, deletedEvents] = await Promise.all([
     prisma.activity.findMany({
       where: {
-        OR: [{ businessId: params.businessId }, { ownerUserId: params.userId }],
+        ...analyticsActivityOwnerWhere(params.userId, params.businessId),
         type: "EVENT",
       },
       select: { id: true, title: true, updatedAt: true, status: true },
@@ -451,20 +415,16 @@ export async function getBusinessPublicationsPerformance(params: {
     }),
     prisma.offer.findMany({
       where: {
-        archivedAt: null,
-        place: {
-          OR: [{ ownerBusinessId: params.businessId }, { createdByUserId: params.userId }],
-        },
+        place: analyticsPlaceOwnerWhere(params.userId, params.businessId),
       },
-      select: { id: true, title: true, updatedAt: true, status: true },
+      select: { id: true, title: true, updatedAt: true, status: true, archivedAt: true },
       orderBy: { updatedAt: "desc" },
     }),
     prisma.place.findMany({
       where: {
-        archivedAt: null,
-        OR: [{ ownerBusinessId: params.businessId }, { createdByUserId: params.userId }],
+        ...analyticsPlaceOwnerWhere(params.userId, params.businessId),
       },
-      select: { id: true, title: true, updatedAt: true, status: true },
+      select: { id: true, title: true, updatedAt: true, status: true, archivedAt: true },
       orderBy: { updatedAt: "desc" },
     }),
     loadDeletedEventAnalyticsRows(params.businessId),
@@ -480,12 +440,12 @@ export async function getBusinessPublicationsPerformance(params: {
 
   const toRow = (
     entityType: BusinessPublicationRow["entityType"],
-    item: { id: string; title: string; status: string },
+    item: { id: string; title: string; status: string; archivedAt?: Date | null },
   ): BusinessPublicationRow => ({
     entityType,
     entityId: item.id,
     title: item.title,
-    status: item.status,
+    status: item.archivedAt ? "ARCHIVED" : item.status,
     metrics: metricsByEntity.get(`${entityType}:${item.id}`) ?? emptyMetrics(),
   });
 

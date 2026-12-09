@@ -54,6 +54,7 @@ export function EventSessionSelector({
   onSelect,
   onPlan,
   onBook,
+  onBuy,
   bookLabel,
   isPlanned = false,
   getSessionBooking,
@@ -68,6 +69,8 @@ export function EventSessionSelector({
   onPlan?: () => void;
   /** Открыть модалку записи для конкретного сеанса */
   onBook?: (sessionId: string) => void;
+  /** Outside ticket / registration link tapped for this session. */
+  onBuy?: (sessionId: string) => void;
   /** Подпись кнопки записи; по умолчанию «Записаться». */
   bookLabel?: string;
   isPlanned?: boolean;
@@ -136,7 +139,7 @@ export function EventSessionSelector({
             }
             primaryLabel={hasAction ? (purchaseUrl ? buyLabel : (bookLabel ?? "Записаться")) : undefined}
             primaryHref={purchaseUrl}
-            onPrimary={() => { onSelect(s.id); if (onBook) onBook(s.id); }}
+            onPrimary={() => { onSelect(s.id); if (purchaseUrl) onBuy?.(s.id); if (onBook) onBook(s.id); }}
             onPlan={() => { onSelect(s.id); onPlan?.(); }}
             isPlanned={isPlanned && selectedId === s.id}
           />
