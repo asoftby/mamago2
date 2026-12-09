@@ -33,6 +33,7 @@ run_job() {
 }
 
 overall_status=0
+runner_minute="$(date -u +%M)"
 
 if ! run_job "/api/cron/plan-event-reminders" "plan-event-reminders"; then
   echo "[mamago-notifications] plan-event-reminders failed" >&2
@@ -77,6 +78,14 @@ fi
 if ! run_job "/api/cron/identity-retention-purge" "identity-retention-purge"; then
   echo "[mamago-notifications] identity-retention-purge failed" >&2
   overall_status=1
+fi
+
+# Routine notification retention: once per hour, after time-critical jobs.
+if [[ "$runner_minute" == "00" ]]; then
+  if ! run_job "/api/cron/notifications-archive" "notifications-archive"; then
+    echo "[mamago-notifications] notifications-archive failed" >&2
+    overall_status=1
+  fi
 fi
 
 exit "$overall_status"

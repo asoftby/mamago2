@@ -179,7 +179,10 @@ export const useNotificationStore = create<NotificationState & NotificationStore
         // In-flight dedup: return existing promise if one is running.
         if (unifiedUnreadPromise) {
           devLog("refreshUnreadOnly: skipped — in-flight");
-          return unifiedUnreadPromise;
+          const pending = unifiedUnreadPromise;
+          await pending;
+          if (force && get().authenticated) return get().refreshUnreadOnly(options);
+          return;
         }
 
         devLog("refreshUnreadOnly: fetching user unread-count");
@@ -238,7 +241,10 @@ export const useNotificationStore = create<NotificationState & NotificationStore
         // In-flight dedup.
         if (businessUnreadPromise) {
           devLog("refreshBusinessUnreadOnly: skipped — in-flight");
-          return businessUnreadPromise;
+          const pending = businessUnreadPromise;
+          await pending;
+          if (force && get().authenticated) return get().refreshBusinessUnreadOnly(options);
+          return;
         }
 
         devLog("refreshBusinessUnreadOnly: fetching business unread-count");

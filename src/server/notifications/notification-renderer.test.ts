@@ -21,7 +21,7 @@ import { formatDigestAddress, renderNotificationContentCore } from "./notificati
     "В 15:00: Мастер-класс по рисованию",
   );
   assert.equal(rendered.ctaLabel, "Открыть план");
-  assert.equal(rendered.ctaUrl, "/me/day/2026-04-24");
+  assert.equal(rendered.ctaUrl, "/me/plan?date=2026-04-24&focus=plan_1");
 }
 
 {
@@ -32,7 +32,7 @@ import { formatDigestAddress, renderNotificationContentCore } from "./notificati
     timeZone: "Europe/Amsterdam",
   });
   assert.equal(rendered.body, "В 00:30: DST test");
-  assert.equal(rendered.ctaUrl, "/me/day/2026-03-30");
+  assert.equal(rendered.ctaUrl, "/me/plan?date=2026-03-30&focus=plan_dst");
 }
 
 {

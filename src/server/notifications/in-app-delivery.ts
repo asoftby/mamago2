@@ -158,6 +158,8 @@ export async function sendInAppNotification(
       body: rendered?.body ?? prepared.content.body,
       ctaLabel: prepared.content.ctaLabel,
       ctaAction: prepared.content.ctaUrl,
+      actionMode: "PAGE",
+      actionUrl: prepared.content.ctaUrl,
       entityType: entity.entityType,
       entityId: entity.entityId,
     },
