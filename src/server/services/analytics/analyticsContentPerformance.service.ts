@@ -73,7 +73,7 @@ export async function getAnalyticsContentPerformance(
   const sortDir = opts.sortDir === "asc" ? "asc" : "desc";
   const { start, end, cityId, allowed, exclusion } = await loadAnalyticsScope(filters);
   const range = { start: start.toISOString(), end: end.toISOString() };
-  const empty = { range, page, pageSize, sortKey, sortDir, performanceTable: [], performanceTotal: 0, entityTypeComparison: [], verticalComparison: [] };
+  const empty: AnalyticsContentPerformanceResult = { range, page, pageSize, sortKey, sortDir, performanceTable: [], performanceTotal: 0, entityTypeComparison: [], verticalComparison: [] };
   if (allowed?.size === 0 || (filters.city.trim() && !cityId)) return empty;
   const wsql = analyticsEventWhereSql(start, end, filters, cityId, allowed, exclusion);
   const direction = sortDir === "asc" ? Prisma.sql`ASC NULLS LAST` : Prisma.sql`DESC NULLS LAST`;
