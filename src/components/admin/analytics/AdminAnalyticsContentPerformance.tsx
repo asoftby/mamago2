@@ -1,13 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ChevronsUpDown } from "lucide-react";
 import type { AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewTypes";
 import type { AnalyticsContentPerformanceResult } from "@/lib/analytics/analyticsContentPerformanceTypes";
 import { cn } from "@/lib/utils";
 import { TableContainer } from "@/components/ui/table";
+import type { BusinessStatsPeriod } from "@/lib/business/publicationAnalyticsRange";
 import { PublicationAnalyticsDrawer } from "@/components/analytics/PublicationAnalyticsDrawer";
 import { formatAdminDate } from "@/lib/admin/formatRu";
+const PublicationStatisticsDialog = lazy(() => import("@/components/business/shared/PublicationStatisticsDialog").then(m => ({ default: m.PublicationStatisticsDialog })));
+
 
 function buildQuery(
   filters: AnalyticsOverviewFilters,
@@ -334,13 +337,29 @@ export function AdminAnalyticsContentPerformance({
         />
       </div>
 
-      <PublicationAnalyticsDrawer
-        open={drawerOpen}
-        onOpenChange={setDrawerOpen}
-        publication={selected}
-        filters={{ dateRange: filters.dateRange, city: filters.city }}
-        fetchBasePath="/api/admin/analytics/content-performance"
-      />
+      {drawerOpen && selected && (selected.entityType === "EVENT" || selected.entityType === "OFFER" || selected.entityType === "PLACE") ? (
+        <Suspense fallback={<p role="status" className="text-sm text-gray-500">Загрузка статистики…</p>}>
+          <PublicationStatisticsDialog
+            key={selected.entityType + ":" + selected.entityId}
+            open={drawerOpen}
+            onOpenChange={setDrawerOpen}
+            title={selected.title}
+            entityType={selected.entityType}
+            entityId={selected.entityId}
+            viewer="admin"
+            initialSelection={{ period: ({ today: "today", "7d": "week", "30d": "month", "90d": "quarter", "1y": "year" } satisfies Record<string, BusinessStatsPeriod>)[filters.dateRange] }}
+            fullPublicationNotice={Boolean(filters.city || filters.segment || filters.childAgeBand || filters.vertical !== "all")}
+          />
+        </Suspense>
+      ) : (
+        <PublicationAnalyticsDrawer
+          open={drawerOpen}
+          onOpenChange={setDrawerOpen}
+          publication={selected}
+          filters={{ dateRange: filters.dateRange, city: filters.city }}
+          fetchBasePath="/api/admin/analytics/content-performance"
+        />
+      )}
     </div>
   );
 }
