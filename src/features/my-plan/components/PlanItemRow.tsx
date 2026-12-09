@@ -93,7 +93,7 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
   const titleClassName = "text-[15px] font-semibold leading-[1.3] tracking-[-.01em] text-[var(--mp-tx)] [overflow-wrap:anywhere]";
 
   const secondaryActions = (
-    <div className="relative z-10 flex shrink-0 items-center self-center">
+    <div className={event ? "relative z-10 flex shrink-0 flex-col items-center self-start" : "relative z-10 flex shrink-0 items-center self-center"}>
           {onMove ? (
             <button
               type="button"
@@ -126,7 +126,7 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
           <img
             src={poster!}
             alt=""
-            className={event ? "h-[68px] w-[54px] shrink-0 rounded-xl border border-[#cbdcef] object-cover" : "h-[50px] w-[50px] shrink-0 rounded-full border border-[#cbdcef] object-cover"}
+            className="h-[50px] w-[50px] shrink-0 rounded-full border border-[#cbdcef] object-cover"
           />
         ) : isCatalogEvent ? (
           <PlanItemCategoryTile category={category} round />
@@ -192,29 +192,28 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
                 </div>
               </div>
               {event.price ? <div>{event.price}</div> : null}
-              {event.status ? <div className={event.confirmed ? "font-semibold text-[var(--success-hover)]" : "font-medium"}>{event.status}</div> : null}
             </div>
           ) : item.locationText ? (
             <div className="mt-1 text-[13px] text-[var(--mp-tx2)] [overflow-wrap:anywhere]">{item.locationText}</div>
           ) : null}
         </div>
 
-        {!event ? secondaryActions : null}
+        {secondaryActions}
       </div>
-      {event ? (
-        <div className="relative z-10 mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#d6e4f3] pt-1.5">
-          <div className="min-w-0 flex-1">
+      {event && (event.status || event.needsSession && onMove || event.cta || event.phone) ? (
+        <div className="relative z-10 mt-2 flex items-center justify-between gap-2 border-t border-[#d6e4f3] pt-2">
+          <div className={`min-w-0 flex-1 text-[13px] leading-snug [overflow-wrap:anywhere] ${event.confirmed ? "font-semibold text-[var(--success-hover)]" : "font-medium text-[var(--mp-tx)]"}`}>
+            {event.needsSession && onMove ? "Сеанс не выбран" : event.status}
+          </div>
           {event.needsSession && onMove ? (
-            <button type="button" onClick={onMove} className="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground">Выбрать сеанс</button>
+            <button type="button" onClick={onMove} className="inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-3 text-[13px] font-semibold text-primary-foreground">Выбрать сеанс</button>
           ) : event.cta && item.activity ? (
-            <EventCardCtaButton eventId={item.activity.id} eventTitle={title} cta={event.cta}
+            <EventCardCtaButton eventId={item.activity.id} eventTitle={title} cta={event.cta} variant="plan"
               planItemId={item.id} planOccurrence={{ date: item.date, startsAt: (item.startsAt ?? item.effectiveStartsAt)?.toISOString() ?? null }}
               onBooked={() => requestPlanRefetchForDate(item.date)} />
           ) : event.phone ? (
-            <a href={event.phone} className="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground">Позвонить и записаться</a>
+            <a href={event.phone} className="inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-3 text-[13px] font-semibold text-primary-foreground">Позвонить и записаться</a>
           ) : null}
-          </div>
-          {secondaryActions}
         </div>
       ) : null}
     </article>

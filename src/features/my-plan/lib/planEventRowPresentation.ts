@@ -41,9 +41,9 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
       : booking.status === "CONFIRMED" ? "Запись подтверждена" : booking.label;
     if (!booking.isMine) status += ` · ${booking.bookedByName ?? "другой взрослый"}`;
   } else if (!past) {
-    if (mode === "external-link") status = "Покупка билетов не подтверждена";
-    else if (cta?.kind === "booking") status = "Нет записи через mamaGo";
-    else if (mode === "prebook" || mode === "request" || mode === "simple-booking" || mode === "time-slots") status = "Запись не подтверждена";
+    if (mode === "external-link") status = "Нужно купить билет";
+    else if (cta?.kind === "booking") status = "Нужно записаться";
+    else if (mode === "prebook" || mode === "request" || mode === "simple-booking" || mode === "time-slots") status = "Нужно записаться";
     else if (mode === "walk-in" && !activity.bookingEnabled) status = "Предварительная запись не нужна";
     else status = "Условия участия нужно уточнить";
   }

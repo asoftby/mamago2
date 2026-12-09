@@ -106,7 +106,7 @@ const eventHtml = renderToStaticMarkup(<PlanItemRow item={eventItem} onRemove={(
 assert.match(eventHtml, /18:00/);
 assert.match(eventHtml, /Кинотеатр/);
 assert.match(eventHtml, /Минск, ул\. Ленина, 10/);
-assert.match(eventHtml, /Покупка билетов не подтверждена/);
+assert.match(eventHtml, /Нужно купить билет/);
 assert.match(eventHtml, /Купить билет/);
 assert.doesNotMatch(eventHtml, /Весь день/);
 const ambiguousHtml = renderToStaticMarkup(<PlanItemRow item={{ ...eventItem, effectiveStartsAt: null, eventSessionCount: 2 }} onRemove={() => undefined} onMove={() => undefined} />);

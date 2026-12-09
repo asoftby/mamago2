@@ -19,6 +19,8 @@ const BASE_CLASS =
 const BUTTON_CLASS = {
   // Under the text (e.g. «Мой план»).
   inline: `${BASE_CLASS} mt-2.5 h-9 bg-primary hover:bg-primary-hover`,
+  // Compact action beside a status in the plan.
+  plan: `${BASE_CLASS} h-10 shrink-0 whitespace-nowrap bg-primary hover:bg-primary-hover`,
   // On the cover: translucent primary over the image, blurred like the save heart.
   cover: `${BASE_CLASS} pointer-events-auto h-9 bg-primary/85 shadow-[0_1px_4px_rgba(20,18,16,0.10)] ` +
     "backdrop-blur-[6px] hover:bg-primary-hover",
@@ -33,7 +35,7 @@ export function EventCardCtaButton({ eventId, eventTitle, cta, planItemId, planO
   /** Called after our own booking form sent a request (e.g. to refresh «Мой план»). */
   onBooked?: () => void;
   /** "cover": overlaid on the card cover (bottom-right); "inline": under the text. */
-  variant?: "inline" | "cover";
+  variant?: "inline" | "cover" | "plan";
 }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
