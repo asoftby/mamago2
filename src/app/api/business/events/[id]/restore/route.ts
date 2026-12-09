@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { canManageActivityById } from "@/lib/auth/activityAccess";
@@ -22,6 +23,7 @@ export async function POST(
     }
 
     await restoreActivityToDraftById(id);
+    await recordBusinessContentActivity(user, "event", id);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Restore event error:", error);
