@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { NextRequest, NextResponse } from "next/server";
 import { foldLegacyPriceItemsOnClear, sanitizeScheduleJsonPriceDetails } from "@/lib/richtext/priceNotesHtml";
 import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
@@ -974,6 +975,9 @@ export async function PATCH(
       }
     }
 
+    if (hasPrismaWrites || activitySessionsNeedResync || mediaChanged) {
+      await recordBusinessContentActivity(user, "event", saved.id);
+    }
     return NextResponse.json(responsePayload);
   } catch (error: unknown) {
     if (error instanceof EventBookingQuotaError) {
