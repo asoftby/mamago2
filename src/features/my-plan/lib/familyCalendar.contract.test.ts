@@ -76,3 +76,17 @@ test("manual edit and cancel send version and refresh after a conflict", () => {
   assert.match(service, /updatedAt: expected/);
   assert.match(service, /activePlanScopeFor\(owner\.userId\)/);
 });
+
+test("the full calendar refreshes the affected week after a notification or manual participation answer", () => {
+  const client = read("src/app/(public)/me/plan/PlanPageClient.tsx");
+  const notice = read("src/components/business/notifications/NotificationListItem.tsx");
+  const mutation = read("src/features/my-plan/lib/externalParticipationClient.ts");
+  assert.match(notice, /requestPlanRefetchForDate\(data\.date\)/);
+  assert.match(mutation, /requestPlanRefetchForDate\(input\.date\)/);
+  assert.match(client, /addEventListener\(MY_PLAN_REFETCH_DATE_EVENT, refreshAffectedWeek\)/);
+  assert.match(client, /removeEventListener\(MY_PLAN_REFETCH_DATE_EVENT, refreshAffectedWeek\)/);
+  assert.match(client, /loadWeek\(from, \{ force: true, invalidate: true \}\)/);
+  assert.match(client, /previous\?\.abort\(\)/);
+  assert.match(client, /pending\.get\(from\) !== controller \|\| controller\.signal\.aborted/);
+  assert.match(client, /cache: "no-store"/);
+});

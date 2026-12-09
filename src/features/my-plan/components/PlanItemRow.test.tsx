@@ -56,7 +56,7 @@ const timedHtml = renderToStaticMarkup(
     item={{
       ...item("two", "Врач"),
       source: "MANUAL",
-      startsAt: new Date("2026-09-01T07:30:00"),
+      startsAt: new Date("2026-09-01T07:30:00+03:00"),
       reminderEnabled: true,
     }}
     participantLabel="Тая"

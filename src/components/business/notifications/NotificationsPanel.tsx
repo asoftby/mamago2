@@ -353,7 +353,7 @@ export function NotificationsPanel({
                         key={notification.id}
                         notification={notification}
                         compact
-                        onParticipationAnswered={async () => { await refreshCounts(); await refreshRecent(); router.refresh(); }}
+                        onParticipationAnswered={async () => { await refreshCounts(); await refreshRecent(); }}
                         onClick={handleRowClick}
                         onCtaClick={handleCtaClick}
                         ctaLabel={ctaProps.label}

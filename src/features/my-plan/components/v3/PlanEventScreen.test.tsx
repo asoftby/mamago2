@@ -8,7 +8,7 @@ const item = {
   userId: "u",
   activityId: "a1",
   date: "2026-11-14",
-  startsAt: new Date("2026-11-14T12:00:00"),
+  startsAt: new Date("2026-11-14T12:00:00+03:00"),
   title: null,
   coverImageUrl: null,
   createdAt: new Date("2026-10-01"),

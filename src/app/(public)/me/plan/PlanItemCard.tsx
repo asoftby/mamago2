@@ -371,7 +371,7 @@ export function PlanItemCard({
         ) : null}
         {external || cardCta && item.activityId ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {external ? <ExternalParticipationStatus state={external} planItemId={item.id} date={item.date} onChanged={() => router.refresh()} /> : null}
+            {external ? <ExternalParticipationStatus state={external} planItemId={item.id} date={item.date} /> : null}
             {cardCta && item.activityId ? (
             <EventCardCtaButton
               eventId={item.activityId}

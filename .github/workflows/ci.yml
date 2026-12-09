@@ -413,6 +413,8 @@ jobs:
         run: |
           pnpm exec tsx src/features/my-plan/components/PlanItemRow.test.tsx
           pnpm exec tsx src/features/my-plan/lib/planEventRowPresentation.test.ts
+          pnpm exec tsx src/features/my-plan/lib/familyCalendarNavigation.test.ts
+          pnpm exec tsx src/features/my-plan/lib/familyCalendar.contract.test.ts
           pnpm exec tsx src/features/my-plan/components/v3/PlanEventScreen.test.tsx
           pnpm exec tsx src/components/business/notifications/ExternalParticipationNotification.test.tsx
           pnpm exec tsx src/features/my-plan/lib/planItemMeta.test.ts
