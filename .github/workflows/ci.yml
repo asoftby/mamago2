@@ -281,6 +281,7 @@ jobs:
           pnpm exec tsx src/lib/business/publicationAnalyticsRange.test.ts
           pnpm exec tsx src/lib/business/publicationMetricCounts.test.ts
           pnpm exec tsx src/components/business/shared/publicationPromotionHistory.contract.test.ts
+          pnpm exec tsx src/server/services/analytics/publicationReport.contract.test.ts
 
       - name: Upload pipeline regressions
         run: pnpm test:upload-pipeline
@@ -556,6 +557,12 @@ jobs:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
           NODE_OPTIONS: --conditions=react-server
         run: pnpm exec tsx --test src/server/services/promotion/boostPerformance.service.test.ts
+
+      - name: Admin and business publication analytics parity PostgreSQL integration
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: pnpm exec tsx --test src/server/services/analytics/publicationReport.integration.test.ts
 
       - name: Direct PostgreSQL moderation/send concurrency
         run: |

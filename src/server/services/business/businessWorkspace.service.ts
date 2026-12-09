@@ -2,6 +2,8 @@ import { AnalyticsEntityType, BillingTransactionType, type UserEventType } from 
 import { PUBLICATION_METRIC_EVENT_TYPES, addPublicationMetricCount, emptyPublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
 import { businessPublicationDayRange } from "@/lib/business/publicationAnalyticsRange";
 import prisma from "@/lib/prisma";
+import { analyticsActivityOwnerWhere, analyticsPlaceOwnerWhere } from "./businessAnalyticsAccess";
+import { resolveInternalTrafficExclusion, internalTrafficExclusionWhere } from "@/server/services/analytics/canonicalAudience";
 import { getUserInbox } from "@/server/notifications/notification.service";
 import { getBusinessBillingSummary } from "@/server/services/billing/billingBusiness.service";
 import { getPromotionOverviewData } from "@/server/services/promotion/promotion.service";
@@ -59,9 +61,11 @@ export async function getPerformanceMetricsByEntity(params: {
     return new Map<string, MetricMap[string]>();
   }
 
+  const exclusion = params.dateRange ? await resolveInternalTrafficExclusion(prisma, params.dateRange.start, params.dateRange.end) : null;
   const rows = await prisma.userEvent.groupBy({
     by: ["entityType", "entityId", "eventType"],
     where: {
+      ...(exclusion ? internalTrafficExclusionWhere(exclusion) : {}),
       eventType: { in: PERFORMANCE_EVENT_TYPES },
       ...(params.dateRange
         ? { createdAt: { gte: params.dateRange.start, lte: params.dateRange.end } }
@@ -386,10 +390,9 @@ export type BusinessPublicationRow = {
 
 /**
  * Full list of a business's own publications with real aggregate metrics —
- * Task 3 Business Analytics MVP (`/business/analytics`). Reuses the exact
- * same ownership queries as `getBusinessWorkspaceData` (Event: businessId/
- * ownerUserId on Activity; Offer: place.ownerBusinessId/createdByUserId;
- * Place: ownerBusinessId/createdByUserId) and the same
+ * Task 3 Business Analytics MVP (`/business/analytics`). Uses the same
+ * read-only ownership predicates as the detail API; includes archived rows.
+ * Reuses the same
  * `getPerformanceMetricsByEntity` aggregation — not a parallel pipeline.
  * Unlike the Dashboard's Top-5 preview, this returns the full list, not a
  * top-N slice.
@@ -402,7 +405,7 @@ export async function getBusinessPublicationsPerformance(params: {
   const [events, offers, places] = await Promise.all([
     prisma.activity.findMany({
       where: {
-        OR: [{ businessId: params.businessId }, { ownerUserId: params.userId }],
+        ...analyticsActivityOwnerWhere(params.userId, params.businessId),
         type: "EVENT",
       },
       select: { id: true, title: true, updatedAt: true, status: true },
@@ -410,20 +413,16 @@ export async function getBusinessPublicationsPerformance(params: {
     }),
     prisma.offer.findMany({
       where: {
-        archivedAt: null,
-        place: {
-          OR: [{ ownerBusinessId: params.businessId }, { createdByUserId: params.userId }],
-        },
+        place: analyticsPlaceOwnerWhere(params.userId, params.businessId),
       },
-      select: { id: true, title: true, updatedAt: true, status: true },
+      select: { id: true, title: true, updatedAt: true, status: true, archivedAt: true },
       orderBy: { updatedAt: "desc" },
     }),
     prisma.place.findMany({
       where: {
-        archivedAt: null,
-        OR: [{ ownerBusinessId: params.businessId }, { createdByUserId: params.userId }],
+        ...analyticsPlaceOwnerWhere(params.userId, params.businessId),
       },
-      select: { id: true, title: true, updatedAt: true, status: true },
+      select: { id: true, title: true, updatedAt: true, status: true, archivedAt: true },
       orderBy: { updatedAt: "desc" },
     }),
   ]);
@@ -437,12 +436,12 @@ export async function getBusinessPublicationsPerformance(params: {
 
   const toRow = (
     entityType: BusinessPublicationRow["entityType"],
-    item: { id: string; title: string; status: string },
+    item: { id: string; title: string; status: string; archivedAt?: Date | null },
   ): BusinessPublicationRow => ({
     entityType,
     entityId: item.id,
     title: item.title,
-    status: item.status,
+    status: item.archivedAt ? "ARCHIVED" : item.status,
     metrics: metricsByEntity.get(`${entityType}:${item.id}`) ?? emptyMetrics(),
   });
 
