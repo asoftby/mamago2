@@ -166,6 +166,17 @@ test("archive SEO, duplicate scopes and permanent URL reservation", async () => 
       const redirectResponse=eventGoneHttpResponse(redirect,"https://mamago.by","GET");
       assert.equal(redirectResponse.status,301);
       assert.equal(redirectResponse.headers.get("location"),`https://mamago.by/${city.slug}/events/${main.slug}`);
+      // A published replacement stays public during review of an update.
+      await db.activity.update({where:{id:main.id},data:{status:"PENDING_UPDATE"}});
+      assert.equal(await db.activity.count({where:{AND:[{id:main.id},getPublicActivityDetailWhere()]}}),1);
+      const pendingRedirect = await prestreamEventGone({pathname:`/${city.slug}/events/${copy.slug}`,method:"GET"},resolveDeletedEventUrl);
+      assert.deepEqual(pendingRedirect,{kind:"redirect",path:`/${city.slug}/events/${main.slug}`});
+      assert.ok(pendingRedirect);
+      const pendingResponse = eventGoneHttpResponse(pendingRedirect,"https://mamago.by","GET");
+      assert.equal(pendingResponse.status,301);
+      assert.equal(pendingResponse.headers.get("location"),`https://mamago.by/${city.slug}/events/${main.slug}`);
+      await db.activity.update({where:{id:main.id},data:{status:"PUBLISHED"}});
+      assert.deepEqual(await resolveDeletedEventUrl(`/${city.slug}/events/${copy.slug}`),{kind:"redirect",path:`/${city.slug}/events/${main.slug}`});
       await db.activity.update({where:{id:main.id},data:{status:"ARCHIVED"}});
       assert.deepEqual(await resolveDeletedEventUrl(`/${city.slug}/events/${copy.slug}`),{kind:"gone"});
     } finally {

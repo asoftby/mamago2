@@ -11,7 +11,7 @@ export async function resolveDeletedEventUrl(pathname: string): Promise<EventGon
   if (!row) return null;
   if (!row.replacementActivityId || row.replacementActivityId === row.activityId) return { kind:"gone" };
   const target = await prismaBase.activity.findFirst({
-    where: { AND: [{ id: row.replacementActivityId, type:"EVENT", status:"PUBLISHED" }, getPublicActivityDetailWhere()] },
+    where: { AND: [{ id: row.replacementActivityId, type:"EVENT" }, getPublicActivityDetailWhere()] },
     select: { id:true },
   });
   if (!target) return { kind:"gone" };
