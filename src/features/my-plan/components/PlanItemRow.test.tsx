@@ -113,7 +113,12 @@ const ambiguousHtml = renderToStaticMarkup(<PlanItemRow item={{ ...eventItem, ef
 assert.match(ambiguousHtml, /Сеанс не выбран/);
 assert.match(ambiguousHtml, /Выбрать сеанс/);
 assert.doesNotMatch(ambiguousHtml, /Купить билет/);
-const confirmedHtml = renderToStaticMarkup(<PlanItemRow item={{ ...eventItem, externalParticipation: { kind: "ticket", confirmed: true, startsAt: eventItem.effectiveStartsAt!.toISOString() } }} onRemove={() => undefined} />);
+const confirmedHtml = renderToStaticMarkup(<PlanItemRow item={{ ...eventItem, externalParticipation: { kind: "ticket", activityId: "a1", confirmed: true, startsAt: eventItem.effectiveStartsAt!.toISOString() } }} onRemove={() => undefined} />);
 assert.match(confirmedHtml, /Билеты куплены/);
 assert.match(confirmedHtml, /Купить ещё/);
 assert.doesNotMatch(confirmedHtml, /Покупка билетов не подтверждена/);
+
+const withdrawnHtml = renderToStaticMarkup(<PlanItemRow item={{ ...eventItem, effectiveStartsAt: null, eventSessionCount: 0, externalParticipation: null }} onRemove={() => undefined} />);
+assert.match(withdrawnHtml, /Сеанс недоступен/);
+assert.doesNotMatch(withdrawnHtml, /Купить билет/);
+assert.doesNotMatch(withdrawnHtml, /Изменить статус/);

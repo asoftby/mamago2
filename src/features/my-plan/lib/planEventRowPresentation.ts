@@ -1,4 +1,4 @@
-import { externalPromptCopy } from "./externalParticipation";
+import { externalPromptCopy, externalParticipationKind } from "./externalParticipation";
 import { formatHHMM } from "@/lib/formatters/date";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { resolvePlanCardLocation, formatPlanCardPrice } from "./planPagePresentation";
@@ -25,6 +25,9 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
   const address = formatActivityAddressLine(activity) ?? venueAddress;
   const schedule = activity.scheduleJson as { participationMode?: string; prebookMethod?: string; prebookPhone?: string } | null | undefined;
   const mode = schedule?.participationMode;
+  // A null server projection means there is no unique live occurrence.
+  const externalUnavailable = !past && !unavailable && !activeBooking &&
+    item.externalParticipation === null && externalParticipationKind(schedule) !== null && !needsSession;
   const cta = planCardCta({
     cta: item.eventCta,
     bookingStatus: booking?.status,
@@ -43,7 +46,8 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
       : booking.status === "CONFIRMED" ? "Запись подтверждена" : booking.label;
     if (!booking.isMine) status += ` · ${booking.bookedByName ?? "другой взрослый"}`;
   } else if (!past) {
-    if (external) status = external.confirmed ? externalPromptCopy(external.kind).confirmed : externalPromptCopy(external.kind).needed;
+    if (externalUnavailable) status = "Сеанс недоступен";
+    else if (external) status = external.confirmed ? externalPromptCopy(external.kind).confirmed : externalPromptCopy(external.kind).needed;
     else if (mode === "external-link") status = "Нужно купить билет";
     else if (cta?.kind === "booking") status = "Нужно записаться";
     else if (mode === "prebook" || mode === "request" || mode === "simple-booking" || mode === "time-slots") status = "Нужно записаться";
@@ -56,7 +60,7 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
     external,
     unavailable,
     needsSession: needsSession && !past && !unavailable && !activeBooking,
-    cta: needsSession ? null : cta,
-    phone: !needsSession && !past && !unavailable && !activeBooking && phone ? `tel:${phone}` : null,
+    cta: needsSession || externalUnavailable ? null : cta,
+    phone: !needsSession && !externalUnavailable && !past && !unavailable && !activeBooking && phone ? `tel:${phone}` : null,
   };
 }

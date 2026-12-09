@@ -37,7 +37,7 @@ export function addLinkedEventToPlan(input: {
     .then(async (res) => {
       if (!res.ok) return;
       const json = (await res.json().catch(() => null)) as { kept?: boolean; planItem?: { id?: string; created?: boolean } } | null;
-      if (json?.planItem?.id) trackExternalParticipationClick({ planItemId: json.planItem.id, date: input.dateISO, startsAt: input.startsAt });
+      if (json?.planItem?.id) trackExternalParticipationClick({ planItemId: json.planItem.id, activityId: input.activityId, date: input.dateISO, startsAt: input.startsAt });
       if (!json || json.kept || json.planItem?.created === false) return;
       toast.success("Событие в Плане", {
         description: linkedEventPlanCaption(input.label),

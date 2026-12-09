@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowRight, Heart } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { showFamilyUi, type FamilyView } from "@/features/my-plan/lib/planVisibilityView";
-import type { ExternalParticipationState } from "@/features/my-plan/lib/externalParticipation";
+import type { ExternalParticipationState, ExternalParticipationKind } from "@/features/my-plan/lib/externalParticipation";
 import type { PlanBookingState } from "@/server/family/planBookingPure";
 import { Container } from "@/components/ui/Container";
 import { PlanCalendar, invalidatePlanDayMarkers } from "@/features/plan-calendar";
@@ -93,6 +93,7 @@ export type SerializedPlanItem = {
     priceLabel: string | null;
     venueName: string | null;
     venueAddress: string | null;
+    externalKind?: ExternalParticipationKind | null;
     /** Events only: registration / ticket action (absent on items added client-side). */
     cta?: EventCardCta | null;
   } | null;

@@ -214,7 +214,7 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
               planItemId={item.id} planOccurrence={{ date: item.date, startsAt: event.external ? event.external.startsAt : (item.startsAt ?? item.effectiveStartsAt)?.toISOString() ?? null }}
               onBooked={() => requestPlanRefetchForDate(item.date)} />
           ) : event.phone ? (
-            <a href={event.phone} onClick={() => trackExternalParticipationClick({ planItemId: item.id, date: item.date, startsAt: event.external?.startsAt })} className="inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-3 text-[13px] font-semibold text-primary-foreground">{event.external?.confirmed ? "Записаться ещё" : "Позвонить"}</a>
+            <a href={event.phone} onClick={() => trackExternalParticipationClick({ planItemId: item.id, activityId: item.activity!.id, date: item.date, startsAt: event.external?.startsAt })} className="inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-3 text-[13px] font-semibold text-primary-foreground">{event.external?.confirmed ? "Записаться ещё" : "Позвонить"}</a>
           ) : null}
         </div>
       ) : null}

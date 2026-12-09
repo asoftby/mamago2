@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PrismaClient, type Prisma } from "@prisma/client";
-import { externalOccurrenceKey, projectExternalParticipation } from "@/features/my-plan/lib/externalParticipation";
+import { resolveExternalOccurrence, projectExternalParticipation } from "@/features/my-plan/lib/externalParticipation";
 
 async function main() {
 const url = process.env.DATABASE_URL;
@@ -40,7 +40,7 @@ try {
   await db.familyMembership.createMany({ data: [{ familyId: family.id, userId: a, role: "OWNER" }, { familyId: family.id, userId: b, role: "ADULT" }] });
   const act = await activity(a, { participationMode: "external-link", ticketLink: "https://example.test/tickets" });
   const item = await db.planItem.create({ data: { userId: a, familyId: family.id, visibility: "FAMILY", activityId: act, date } });
-  const input = { planItemId: item.id, date, startsAt: start.toISOString(), now };
+  const input = { planItemId: item.id, activityId: act, date, startsAt: start.toISOString(), now };
   assert.equal(await svc.changeExternalParticipation({ ...input, userId: stranger, action: "click" }), false);
   assert.equal(await svc.changeExternalParticipation({ ...input, userId: a, action: "click" }), true);
   assert.equal(await svc.changeExternalParticipation({ ...input, userId: a, action: "click", now: new Date("2099-12-09T10:03:00Z") }), true);
@@ -65,7 +65,7 @@ try {
   assert.equal((await svc.answerExternalParticipation(b, second, "yes", later))?.answer, "yes");
   assert.equal((await svc.answerExternalParticipation(b, second, "no", later))?.answer, "yes", "duplicate answer is immutable");
   assert.ok((await db.notification.findUniqueOrThrow({ where: { id: second } })).readAt);
-  assert.equal(projectExternalParticipation({ kind: "ticket", date, selected: null, sessions: [start], stored: await state(item.id) })?.confirmed, true);
+  assert.equal(projectExternalParticipation({ kind: "ticket", activityId: act, date, selected: null, sessions: [start], stored: await state(item.id) })?.confirmed, true);
   assert.equal(await svc.changeExternalParticipation({ ...input, userId: a, action: "click", now: later }), true);
   assert.equal((await svc.runExternalParticipationPrompts(new Date(later.getTime() + 15 * 60_000))).externalParticipationSent, 0, "buy more must not reset confirmation");
   assert.equal(await svc.changeExternalParticipation({ ...input, userId: a, action: "undo", now: later }), true);
@@ -93,7 +93,7 @@ try {
   assert.equal(await svc.changeExternalParticipation({ ...input, planItemId: privateItem.id, userId: b, action: "yes" }), false);
   const reg = await activity(a, { participationMode: "prebook", prebookMethod: "link", prebookUrl: "https://example.test/register" });
   const regItem = await db.planItem.create({ data: { userId: a, familyId: family.id, activityId: reg, date } });
-  assert.equal(await svc.changeExternalParticipation({ ...input, planItemId: regItem.id, userId: a, action: "click" }), true);
+  assert.equal(await svc.changeExternalParticipation({ ...input, planItemId: regItem.id, activityId: reg, userId: a, action: "click" }), true);
   assert.equal((await svc.runExternalParticipationPrompts(afterDelay)).externalParticipationSent, 1);
   const regNotice = (await state(regItem.id))!.notificationId!;
   assert.equal((await db.notification.findUniqueOrThrow({ where: { id: regNotice } })).title, "Удалось записаться?");
@@ -114,7 +114,46 @@ try {
   assert.equal((await svc.runExternalParticipationPrompts(new Date(afterDelay.getTime() + 300_000))).externalParticipationClosed, 0, "live question remains");
   assert.equal((await svc.runExternalParticipationPrompts(start)).externalParticipationClosed, 1, "question closes at start");
   assert.equal((await svc.answerExternalParticipation(a, endingNotice, "yes", start))?.answer, "closed");
-  assert.equal(externalOccurrenceKey(date, null, [start, new Date(start.getTime() + 3600000)]), null);
+  assert.equal(resolveExternalOccurrence({ activityId: act, date, selected: null, sessions: [start, new Date(start.getTime() + 3600000)] }), null);
+
+  // Scenario can reuse the PlanItem row for another event at the same time.
+  const replacement = await activity(a, { participationMode: "external-link", ticketLink: "https://example.test/other" });
+  const replaced = await db.planItem.create({ data: { userId: a, familyId: family.id, activityId: act, date, startsAt: start } });
+  const oldInput = { ...input, planItemId: replaced.id, userId: a };
+  const projection = (activityId: string, stored: Awaited<ReturnType<typeof state>>) =>
+    projectExternalParticipation({ kind: "ticket", activityId, date, selected: start, sessions: [start], requiresSession: true, stored });
+  assert.equal(await svc.changeExternalParticipation({ ...oldInput, action: "yes" }), true);
+  assert.equal(projection(act, await state(replaced.id))?.confirmed, true);
+  await db.planItem.update({ where: { id: replaced.id }, data: { activityId: replacement } });
+  assert.equal(projection(replacement, await state(replaced.id))?.confirmed, false, "same date/time cannot transfer a ticket");
+  assert.equal(await svc.changeExternalParticipation({ ...oldInput, action: "yes" }), false, "stale card cannot confirm replacement");
+  assert.equal(await svc.changeExternalParticipation({ ...oldInput, activityId: replacement, action: "click" }), true);
+  await db.planItem.update({ where: { id: replaced.id }, data: { activityId: act } });
+  assert.equal((await svc.runExternalParticipationPrompts(afterDelay)).externalParticipationSent, 0, "queued prompt cannot transfer");
+  assert.equal(await svc.changeExternalParticipation({ ...oldInput, action: "click" }), true);
+  assert.equal((await svc.runExternalParticipationPrompts(afterDelay)).externalParticipationSent, 1);
+  const oldNotice = (await state(replaced.id))!.notificationId!;
+  await db.planItem.update({ where: { id: replaced.id }, data: { activityId: replacement } });
+  assert.equal((await svc.answerExternalParticipation(a, oldNotice, "yes", afterDelay))?.answer, "closed");
+  assert.equal(projection(replacement, await state(replaced.id))?.confirmed, false);
+  assert.equal(await svc.changeExternalParticipation({ ...oldInput, activityId: replacement, action: "yes" }), true);
+  assert.equal(projection(replacement, await state(replaced.id))?.confirmed, true);
+
+  const untimed = await db.planItem.create({ data: { userId: a, familyId: family.id, activityId: replacement, date } });
+  const untimedInput = { ...input, planItemId: untimed.id, activityId: replacement, userId: a };
+  assert.equal(await svc.changeExternalParticipation({ ...untimedInput, action: "click" }), true);
+  assert.equal((await svc.runExternalParticipationPrompts(afterDelay)).externalParticipationSent, 1);
+  const cancelledNotice = (await state(untimed.id))!.notificationId!;
+  await db.activitySession.updateMany({ where: { activityId: replacement }, data: { withdrawnAt: afterDelay } });
+  assert.equal(await svc.changeExternalParticipation({ ...untimedInput, startsAt: null, action: "click" }), false);
+  assert.equal(await svc.changeExternalParticipation({ ...untimedInput, startsAt: null, action: "yes" }), false);
+  assert.equal(projectExternalParticipation({ kind: "ticket", activityId: replacement, date, selected: null, sessions: [], requiresSession: true, stored: await state(untimed.id) }), null);
+  assert.equal((await svc.runExternalParticipationPrompts(new Date(afterDelay.getTime() + 300_000))).externalParticipationClosed, 1);
+  assert.equal((await svc.answerExternalParticipation(a, cancelledNotice, "yes", afterDelay))?.answer, "closed");
+  assert.equal(projection(replacement, await state(replaced.id))?.confirmed, true, "stored confirmation remains tied to original occurrence");
+  await db.activity.update({ where: { id: replacement }, data: { scheduleMode: "ON_DEMAND" } });
+  assert.equal(await svc.changeExternalParticipation({ ...untimedInput, startsAt: null, action: "yes" }), true, "open-ended activity supports date-only participation");
+  assert.equal(projectExternalParticipation({ kind: "ticket", activityId: replacement, date, selected: null, sessions: [], requiresSession: false, stored: await state(untimed.id) })?.confirmed, true);
   console.log("planExternalParticipation integration: OK");
 } finally {
   await db.notification.deleteMany({ where: { userId: { in: userIds } } });

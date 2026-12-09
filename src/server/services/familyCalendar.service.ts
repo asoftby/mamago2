@@ -106,7 +106,7 @@ export async function loadFamilyCalendarRange(input: {
         overrides.get(item.id) ?? null,
       );
       return { ...item, booking: bookingStates.get(item.id) ?? null, effectiveStartsAt: effectiveStartsAt?.toISOString() ?? null,
-        externalParticipation: projectExternalParticipation({ kind: item.activity?.externalKind ?? null, date: item.date,
+        externalParticipation: projectExternalParticipation({ activityId: item.activityId, kind: item.activity?.externalKind ?? null, date: item.date,
           selected: item.startsAt, sessions, requiresSession: item.activity?.externalRequiresSession, stored: externalStates.get(item.id) }) };
     }),
     scenarioStatusByDate,

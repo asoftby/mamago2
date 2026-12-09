@@ -43,4 +43,11 @@ assert.equal(planEventRowPresentation({ ...base, date: "2026-12-08" }, now)?.cta
 assert.equal(planEventRowPresentation({ ...base, activity: { ...base.activity!, scheduleJson: { participationMode: "walk-in" } }, eventCta: null }, now)?.status, "Предварительная запись не нужна");
 assert.equal(planEventRowPresentation({ ...base, activity: { ...base.activity!, scheduleJson: { participationMode: "prebook", prebookMethod: "phone", prebookPhone: "+375 29 123 45 67" } }, eventCta: null }, now)?.phone, "tel:+375291234567");
 assert.equal(planEventRowPresentation({ ...base, activity: null }, now), null);
+const withdrawn = planEventRowPresentation({ ...base, effectiveStartsAt: null, eventSessionCount: 0, externalParticipation: null }, now)!;
+assert.equal(withdrawn.status, "Сеанс недоступен");
+assert.equal(withdrawn.cta, null);
+assert.equal(withdrawn.external, null);
+const multiple = planEventRowPresentation({ ...base, effectiveStartsAt: null, eventSessionCount: 2, externalParticipation: null }, now)!;
+assert.equal(multiple.needsSession, true);
+assert.equal(multiple.cta, null);
 console.log("planEventRowPresentation tests: OK");

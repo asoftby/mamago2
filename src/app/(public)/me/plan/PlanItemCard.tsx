@@ -92,7 +92,10 @@ export function PlanItemCard({
   const metaParts = [timeLabel, placeLabel].filter(Boolean) as string[];
   const hasMeta = metaParts.length > 0 || Boolean(price);
   const bookingConfirmed = item.booking?.status === "CONFIRMED";
-  const cardCta = planCardCta({
+  const externalUnavailable = !unavailable && item.status !== "CANCELLED" &&
+    item.date >= getLocalDateKey() && Boolean(item.activity?.externalKind) &&
+    item.externalParticipation === null && !["NEW", "CONFIRMED", "COMPLETED"].includes(item.booking?.status ?? "");
+  const cardCta = externalUnavailable ? null : planCardCta({
     cta: item.activity?.cta,
     bookingStatus: item.booking?.status ?? null,
     unavailable,
@@ -369,6 +372,7 @@ export function PlanItemCard({
         {hasConflict ? (
           <span className="text-xs font-medium text-amber-700">Пересекается по времени</span>
         ) : null}
+        {externalUnavailable ? <span className="text-[13px] text-neutral-500">Уточнить сеанс</span> : null}
         {external || cardCta && item.activityId ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             {external ? <ExternalParticipationStatus state={external} planItemId={item.id} date={item.date} /> : null}

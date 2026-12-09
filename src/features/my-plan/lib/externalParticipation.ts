@@ -1,15 +1,26 @@
+import { getLocalDateKey } from "@/lib/date/localDateKey";
+
 export type ExternalParticipationKind = "ticket" | "registration";
-export type ExternalParticipationState = { kind: ExternalParticipationKind; confirmed: boolean; startsAt: string | null };
+export type ExternalParticipationState = { kind: ExternalParticipationKind; activityId: string; confirmed: boolean; startsAt: string | null };
 export const EXTERNAL_PROMPT_DELAY_MS = 15 * 60_000;
 
-/** Explicit selected start or the only actual session; never a scenario override. */
-export function externalOccurrenceKey(date: string, selected: Date | string | null, sessions: Date[]): string | null {
-  if (!selected && sessions.length > 1) return null;
+/** A participation is bound to the activity AND its actual occurrence.
+ * Never use a scenario override as an event session. */
+export function resolveExternalOccurrence(input: {
+  activityId: string | null | undefined;
+  date: string;
+  selected: Date | string | null;
+  sessions: Date[];
+  requiresSession?: boolean;
+}): { key: string; startsAt: string | null } | null {
+  const { activityId, date, selected, sessions, requiresSession } = input;
+  if (!activityId || (requiresSession && !sessions.length) || (!selected && sessions.length > 1)) return null;
   const start = selected ? new Date(selected) : sessions[0];
-  if (start && !Number.isFinite(start.getTime())) return null;
+  if (start && (!Number.isFinite(start.getTime()) || getLocalDateKey(start) !== date)) return null;
   // A selected time is not a unique occurrence if multiple live sessions share it.
   if (selected && sessions.length && sessions.filter(session => session.getTime() === start?.getTime()).length !== 1) return null;
-  return `${date}|${start?.toISOString() ?? ""}`;
+  const startsAt = start?.toISOString() ?? null;
+  return { key: JSON.stringify([activityId, date, startsAt]), startsAt };
 }
 
 export function externalParticipationKind(raw: unknown): ExternalParticipationKind | null {
@@ -27,14 +38,15 @@ export function externalPromptCopy(kind: ExternalParticipationKind) {
 }
 
 export function projectExternalParticipation(input: {
-  kind: ExternalParticipationKind | null; date: string; selected: Date | string | null; sessions: Date[];
+  kind: ExternalParticipationKind | null; activityId: string | null | undefined; date: string; selected: Date | string | null; sessions: Date[];
   requiresSession?: boolean;
   stored?: { kind: ExternalParticipationKind; occurrenceKey: string; confirmedAt: Date | null } | null;
 }): ExternalParticipationState | null {
-  const key = externalOccurrenceKey(input.date, input.selected, input.sessions);
-  if (!input.kind || !key || (input.requiresSession && input.selected && !input.sessions.length)) return null;
-  return { kind: input.kind, confirmed: Boolean(input.stored?.kind === input.kind && input.stored.occurrenceKey === key && input.stored.confirmedAt),
-    startsAt: key.split("|")[1] || null };
+  const occurrence = resolveExternalOccurrence(input);
+  if (!input.kind || !input.activityId || !occurrence) return null;
+  return { kind: input.kind, activityId: input.activityId,
+    confirmed: Boolean(input.stored?.kind === input.kind && input.stored.occurrenceKey === occurrence.key && input.stored.confirmedAt),
+    startsAt: occurrence.startsAt };
 }
 
 export function externalRequiresSession(scheduleMode: unknown): boolean {

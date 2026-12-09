@@ -47,7 +47,7 @@ export function EventCardCtaButton({ eventId, eventTitle, cta, planItemId, planO
       <a href={cta.url} target="_blank" rel="noopener noreferrer" className={BUTTON_CLASS[variant]}
         aria-label={`${label}: ${eventTitle}`}
         onClick={() => {
-          if (planItemId && planOccurrence) trackExternalParticipationClick({ planItemId, date: planOccurrence.date, startsAt: planOccurrence.startsAt });
+          if (planItemId && planOccurrence) trackExternalParticipationClick({ planItemId, activityId: eventId, date: planOccurrence.date, startsAt: planOccurrence.startsAt });
           else if (cta.planDate) addLinkedEventToPlan({ activityId: eventId, dateISO: cta.planDate, label: cta.label, title: eventTitle });
         }}>
         {label}

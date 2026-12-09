@@ -4,7 +4,7 @@ import { activePlanScopeFor } from "@/server/family/familyAccess";
 import { getLocalDateKey, addDaysLocal, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
 import { isPublicActivityDetailVisible } from "@/server/public/publicContentVisibility";
-import { EXTERNAL_PROMPT_DELAY_MS, externalOccurrenceKey, externalParticipationKind, externalPromptCopy, externalRequiresSession, type ExternalParticipationKind } from "@/features/my-plan/lib/externalParticipation";
+import { EXTERNAL_PROMPT_DELAY_MS, resolveExternalOccurrence, externalParticipationKind, externalPromptCopy, externalRequiresSession, type ExternalParticipationKind } from "@/features/my-plan/lib/externalParticipation";
 
 type StateRow = { planItemId: string; occurrenceKey: string; kind: ExternalParticipationKind; actorUserId: string | null; confirmedAt: Date | null; promptDueAt: Date | null; notificationId: string | null };
 type Tx = Prisma.TransactionClient;
@@ -32,15 +32,18 @@ async function currentOccurrence(tx: Tx, id: string, scope: Prisma.PlanItemWhere
   if (!item?.date || !item.activityId || item.activity?.type !== "EVENT" || !isPublicActivityDetailVisible(item.activity) || item.date < getLocalDateKey(now)) return null;
   const kind = externalParticipationKind(item.activity.scheduleJson);
   if (!kind) return null;
+  if (item.startsAt && getLocalDateKey(item.startsAt) !== item.date) return null;
   const sessions = await tx.activitySession.findMany({
     where: { activityId: item.activityId, withdrawnAt: null, startsAt: item.startsAt ?? { gte: localWallClockToUtc(item.date, "00:00"), lt: localWallClockToUtc(addDaysLocal(item.date, 1), "00:00") } },
     select: { startsAt: true }, take: 2,
   });
-  if (item.startsAt && externalRequiresSession(item.activity.scheduleMode) && sessions.length !== 1) return null;
-  const occurrenceKey = externalOccurrenceKey(item.date, item.startsAt, sessions.map(s => s.startsAt));
-  const start = item.startsAt ?? sessions[0]?.startsAt ?? null;
-  if (!occurrenceKey || (start && start.getTime() <= now.getTime())) return null;
-  return { ...item, date: item.date, title: item.activity.title, kind, occurrenceKey, start };
+  const occurrence = resolveExternalOccurrence({
+    activityId: item.activityId, date: item.date, selected: item.startsAt,
+    sessions: sessions.map(s => s.startsAt), requiresSession: externalRequiresSession(item.activity.scheduleMode),
+  });
+  const start = occurrence?.startsAt ? new Date(occurrence.startsAt) : null;
+  if (!occurrence || (start && start.getTime() <= now.getTime())) return null;
+  return { ...item, date: item.date, title: item.activity.title, kind, occurrenceKey: occurrence.key, start };
 }
 
 async function closeNotice(tx: Tx, id: string | null | undefined, kind: ExternalParticipationKind, answer: "yes" | "no" | "closed", now: Date) {
@@ -53,7 +56,7 @@ async function closeNotice(tx: Tx, id: string | null | undefined, kind: External
 }
 
 export async function changeExternalParticipation(input: {
-  userId: string; planItemId: string; date: string; startsAt?: string | null;
+  userId: string; planItemId: string; activityId: string; date: string; startsAt?: string | null;
   action: "click" | "yes" | "undo"; now?: Date;
 }) {
   const now = input.now ?? new Date();
@@ -61,7 +64,10 @@ export async function changeExternalParticipation(input: {
   return prisma.$transaction(async tx => {
     await lockItem(tx, input.planItemId);
     const item = await currentOccurrence(tx, input.planItemId, scope, now);
-    if (!item || item.date !== input.date || (input.startsAt !== undefined && externalOccurrenceKey(input.date, input.startsAt, []) !== item.occurrenceKey)) return false;
+    if (!item || item.activityId !== input.activityId || item.date !== input.date) return false;
+    if (input.startsAt !== undefined && resolveExternalOccurrence({ activityId: input.activityId, date: input.date, selected: input.startsAt, sessions: [] })?.key !== item.occurrenceKey) return false;
+    // Manual answers must target the exact occurrence rendered to the user.
+    if (input.action !== "click" && input.startsAt === undefined) return false;
     const prev = await stateFor(tx, item.id);
     const same = prev?.occurrenceKey === item.occurrenceKey && prev.kind === item.kind;
     if (input.action === "click" && same && (prev.confirmedAt || prev.promptDueAt)) return true;

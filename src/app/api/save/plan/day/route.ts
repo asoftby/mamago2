@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
       ),
       eventSessionCount: starts.length,
       externalParticipation: eventPublic && item.activity?.type === "EVENT" ? projectExternalParticipation({
-        kind: externalParticipationKind(item.activity.scheduleJson), date: item.date, selected: item.startsAt,
+        activityId: item.activityId, kind: externalParticipationKind(item.activity.scheduleJson), date: item.date, selected: item.startsAt,
         sessions: starts, requiresSession: externalRequiresSession(item.activity.scheduleMode), stored: externalStates.get(item.id),
       }) : null,
       booking: bookings.get(item.id) ?? null,

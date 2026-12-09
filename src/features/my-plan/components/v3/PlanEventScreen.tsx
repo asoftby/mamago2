@@ -98,7 +98,7 @@ export function PlanEventScreen({
               planItemId={item.id} planOccurrence={{ date: item.date, startsAt: event.external ? event.external.startsAt : (item.startsAt ?? item.effectiveStartsAt)?.toISOString() ?? null }}
               onBooked={() => { requestPlanRefetchForDate(item.date); onBack(); }} />
           ) : event?.phone ? (
-            <a href={event.phone} onClick={() => trackExternalParticipationClick({ planItemId: item.id, date: item.date, startsAt: event.external?.startsAt })} className={PREVIEW_PRIMARY}>Позвонить</a>
+            <a href={event.phone} onClick={() => trackExternalParticipationClick({ planItemId: item.id, activityId: activity!.id, date: item.date, startsAt: event.external?.startsAt })} className={PREVIEW_PRIMARY}>Позвонить</a>
           ) : ctaHref ? (
             <Link
               href={ctaHref}

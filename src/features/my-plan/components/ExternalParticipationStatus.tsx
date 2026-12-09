@@ -15,7 +15,7 @@ export function ExternalParticipationStatus({ state, planItemId, date, onChanged
   async function change() {
     setSaving(true);
     try {
-      await postExternalParticipation({ planItemId, date, startsAt: state.startsAt, action: state.confirmed ? "undo" : "yes" });
+      await postExternalParticipation({ planItemId, activityId: state.activityId, date, startsAt: state.startsAt, action: state.confirmed ? "undo" : "yes" });
       setOpen(false);
       onChanged?.();
     } catch { toast.error("Не удалось обновить статус"); }
