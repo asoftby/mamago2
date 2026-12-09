@@ -19,7 +19,17 @@ const BOOKING: EventCardCta = { kind: "booking", label: "Записаться" }
  */
 export type EventCardCta =
   | { kind: "booking"; label: "Записаться" }
-  | { kind: "link"; label: "Купить билет" | "Записаться"; url: string };
+  | {
+      kind: "link";
+      label: "Купить билет" | "Записаться";
+      url: string;
+      /**
+       * Nearest upcoming day (YYYY-MM-DD, Minsk). When set, a tap on the link
+       * also puts the event in the parent's plan on that day — we cannot know
+       * whether they bought a ticket outside, but the plan keeps a reminder.
+       */
+      planDate?: string;
+    };
 
 export type EventCardCtaSource = {
   bookingEnabled?: boolean | null;
@@ -90,4 +100,21 @@ export function resolveEventCardCta(source: EventCardCtaSource, now: Date = new 
     if (slot.date >= today && slot.capacity !== 0 && !slot.startTime) return BOOKING;
   }
   return null;
+}
+
+/** Adds the plan day to an outside link, from the event's next occurrence (if it is still ahead). */
+export function withEventCardPlanDate(
+  cta: EventCardCta | null,
+  nextAt: Date | null | undefined,
+  now: Date = new Date(),
+): EventCardCta | null {
+  if (!cta || cta.kind !== "link" || !nextAt || nextAt.getTime() < now.getTime()) return cta;
+  return { ...cta, planDate: getLocalDateKey(nextAt) };
+}
+
+/** Caption after an outside link put the event in the plan (decision 2026-12-08). */
+export function linkedEventPlanCaption(label: string): string {
+  return label === "Записаться"
+    ? "Мы не знаем, записались ли вы, но добавили событие в План, чтобы не забыть"
+    : "Мы не знаем, купили ли вы билет, но добавили событие в План, чтобы не забыть";
 }
