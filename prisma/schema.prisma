@@ -7980,6 +7980,13 @@ enum EventSessionChangeKind {
   TRANSFER
 }
 
+enum EventSessionNoticePhase {
+  BOOKING
+  PLAN
+  DONE
+  SUPERSEDED
+}
+
 model EventSessionChange {
   id                  String                 @id @default(cuid())
   activityId          String
@@ -7989,11 +7996,17 @@ model EventSessionChange {
   kind                EventSessionChangeKind
   oldSessionId        String
   oldStartsAt         DateTime
+  oldWithdrawnAt      DateTime
   newSessionId        String?
   newStartsAt         DateTime?
   createdAt           DateTime               @default(now())
+  noticePhase         EventSessionNoticePhase @default(BOOKING)
+  noticeCursor        String?
+  noticeGuestCount    Int                    @default(0)
+  noticeUpdatedAt     DateTime               @default(now())
 
   @@unique([activityId, requestKey])
   @@index([businessId, createdAt])
   @@index([oldSessionId, createdAt])
+  @@index([noticePhase, noticeUpdatedAt, id], map: "EventSessionChange_notice_queue_idx")
 }

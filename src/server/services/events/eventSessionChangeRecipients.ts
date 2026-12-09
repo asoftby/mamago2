@@ -32,6 +32,7 @@ export async function listEventSessionChangeRecipients(
     source: "plan" | "booking";
     afterId?: string;
     familyReads?: boolean;
+    createdBefore?: Date;
   },
 ): Promise<EventSessionRecipientPage> {
   const session = await db.activitySession.findFirst({
@@ -43,11 +44,12 @@ export async function listEventSessionChangeRecipients(
   });
   if (!session) return emptyPage();
   const after = input.afterId ? { id: { gt: input.afterId } } : {};
+  const cutoff = input.createdBefore ? { createdAt: { lte: input.createdBefore } } : {};
 
   if (input.source === "booking") {
     const rows = await db.bookingRequest.findMany({
       where: {
-        ...after, businessId: input.businessId, activityId: input.activityId,
+        ...after, ...cutoff, businessId: input.businessId, activityId: input.activityId,
         selectedSessionId: session.id, publicationType: "EVENT", kind: "STANDARD",
         status: { in: ["NEW", "CONFIRMED"] },
       },
@@ -76,7 +78,7 @@ export async function listEventSessionChangeRecipients(
   const reads = input.familyReads ?? familyReadsEnabled();
   const rows = await db.planItem.findMany({
     where: {
-      ...after, ...NOT_CANCELLED, activityId: input.activityId,
+      ...after, ...cutoff, ...NOT_CANCELLED, activityId: input.activityId,
       startsAt: session.startsAt, date: getLocalDateKey(session.startsAt),
       OR: [{ timeType: null }, { timeType: "CONFIRMED" }],
       ...(!reads ? { user: { status: "ACTIVE" as const, deletedAt: null } } : {}),

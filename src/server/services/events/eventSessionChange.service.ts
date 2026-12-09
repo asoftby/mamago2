@@ -145,7 +145,7 @@ export async function executeEventSessionChange(
     return tx.eventSessionChange.create({ data: {
       activityId: input.activityId, businessId: input.businessId, actorUserId: input.actorUserId,
       requestKey: input.requestKey, kind: input.action.kind, oldSessionId: original.id,
-      oldStartsAt: original.startsAt, newSessionId: replacement?.id ?? null, newStartsAt: nextAt,
+      oldStartsAt: original.startsAt, oldWithdrawnAt: retained.withdrawnAt, newSessionId: replacement?.id ?? null, newStartsAt: nextAt,
     } });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }

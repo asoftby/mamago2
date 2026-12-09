@@ -5,6 +5,7 @@ import { PrismaClient, type BookingMode, type ContentStatus } from "@prisma/clie
 import { updateActivity } from "@/server/services/activity.service";
 import { listEventSessionChangeRecipients } from "@/server/services/events/eventSessionChangeRecipients";
 import { executeEventSessionChange, EventSessionChangeError } from "@/server/services/events/eventSessionChange.service";
+import { processEventSessionNoticePage } from "@/server/services/events/eventSessionChangeNotices.service";
 import { replaceActivitySessionsFromScheduleJson } from "@/lib/business/syncEventActivitySessions";
 import { searchIndexer } from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
@@ -295,6 +296,12 @@ test("explicit session change commits exact schedule and journal atomically, rej
     const original = await db.activitySession.findFirstOrThrow({ where: { activityId, startsAt: at("12:00") } });
     const other = await db.activitySession.findFirstOrThrow({ where: { activityId, startsAt: at("15:00") } });
     const plan = await db.planItem.create({ data: { userId: customer, activityId, date, startsAt: original.startsAt } });
+    await db.bookingRequest.createMany({ data: [
+      { businessId, activityId, selectedSessionId: original.id, userId: customer, publicationType: "EVENT",
+        status: "NEW", customerName: "Synthetic", customerPhone: "+375291112233", adultsCount: 1, childrenCount: 0 },
+      { businessId, activityId, selectedSessionId: original.id, userId: null, publicationType: "EVENT",
+        status: "NEW", customerName: "Synthetic guest", customerPhone: "+375291112234", adultsCount: 1, childrenCount: 0 },
+    ] });
     const command = {
       activityId, businessId, actorUserId, sessionId: original.id, requestKey: randomUUID(),
       expectedActivityUpdatedAt: activity.updatedAt, action: { kind: "TRANSFER" as const, newStartsAt: at("13:00") },
@@ -309,12 +316,24 @@ test("explicit session change commits exact schedule and journal atomically, rej
     await assert.rejects(executeEventSessionChange(db, command, save("13:00")), errorCode("INVALID_CHANGE"));
     assert.equal((await db.activitySession.findUniqueOrThrow({ where: { id: original.id } })).withdrawnAt, null);
     assert.equal(await db.eventSessionChange.count({ where: { activityId } }), 0);
+    assert.deepEqual(await processEventSessionNoticePage(db, { operationId: "missing", familyReads: false }), { processed: false, inserted: 0 });
     const changed = await executeEventSessionChange(db, command, save("13:00", "15:00"));
     assert.equal(changed.oldSessionId, original.id);
     assert.ok(changed.newSessionId);
     assert.ok((await db.activitySession.findUniqueOrThrow({ where: { id: original.id } })).withdrawnAt);
     assert.equal((await db.activitySession.findUniqueOrThrow({ where: { id: other.id } })).withdrawnAt, null);
     assert.equal((await db.planItem.findUniqueOrThrow({ where: { id: plan.id } })).startsAt?.getTime(), original.startsAt.getTime());
+    const noticePage = () => processEventSessionNoticePage(db, { operationId: changed.id, familyReads: false });
+    assert.deepEqual(await noticePage(), { processed: true, inserted: 1 });
+    assert.deepEqual(await noticePage(), { processed: true, inserted: 0 }, "booking and plan recipient must not duplicate");
+    assert.deepEqual(await noticePage(), { processed: false, inserted: 0 });
+    const noticeState = await db.eventSessionChange.findUniqueOrThrow({ where: { id: changed.id } });
+    assert.equal(noticeState.noticePhase, "DONE");
+    assert.equal(noticeState.noticeGuestCount, 1);
+    const notices = await db.notification.findMany({ where: { userId: customer, entityId: activityId, type: "REMINDER" }, include: { deliveries: true } });
+    assert.equal(notices.length, 1);
+    assert.match(notices[0]!.body, /автоматически не перенесены/);
+    assert.deepEqual(notices[0]!.deliveries.map(row => [row.channel, row.status]), [["IN_APP", "SENT"]]);
     assert.equal((await executeEventSessionChange(db, command, async () => { throw new Error("replay must not save"); })).id, changed.id);
     await assert.rejects(executeEventSessionChange(db, { ...command, action: { kind: "CANCEL" } }, save("15:00")), errorCode("KEY_REUSED"));
     await assert.rejects(executeEventSessionChange(db, { ...command, requestKey: randomUUID() }, save("13:00", "15:00")), errorCode("STALE"));
@@ -325,8 +344,14 @@ test("explicit session change commits exact schedule and journal atomically, rej
     assert.equal(cancel.newSessionId, null);
     assert.ok((await db.activitySession.findUniqueOrThrow({ where: { id: other.id } })).withdrawnAt);
     assert.equal(await db.eventSessionChange.count({ where: { activityId } }), 2);
+    // Restoring an occurrence before its queued page runs invalidates the old notice.
+    await db.activitySession.update({ where: { id: other.id }, data: { withdrawnAt: null } });
+    assert.deepEqual(await processEventSessionNoticePage(db, { operationId: cancel.id, familyReads: false }), { processed: true, inserted: 0 });
+    assert.equal((await db.eventSessionChange.findUniqueOrThrow({ where: { id: cancel.id } })).noticePhase, "SUPERSEDED");
   } finally {
     if (activityId) {
+      await db.notification.deleteMany({ where: { entityId: activityId, userId: { in: users } } });
+      await db.bookingRequest.deleteMany({ where: { activityId } });
       await db.eventSessionChange.deleteMany({ where: { activityId } });
       await db.planItem.deleteMany({ where: { activityId } });
       await db.activity.deleteMany({ where: { id: activityId } });
