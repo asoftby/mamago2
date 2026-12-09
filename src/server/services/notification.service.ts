@@ -137,7 +137,19 @@ function mergeStreamFilter(
 const EXTERNAL_ONLY_NOTIFICATION_TYPES: NotificationType[] = ["DIRECT_CLIENT_WAITING"];
 
 function mergeHideExternalOnlyTypes(base: Prisma.NotificationWhereInput): Prisma.NotificationWhereInput {
-  return { AND: [base, { NOT: { type: { in: EXTERNAL_ONLY_NOTIFICATION_TYPES } } }] };
+  return { AND: [
+    base,
+    { NOT: { type: { in: EXTERNAL_ONLY_NOTIFICATION_TYPES } } },
+    // Assistant recommendations remain on the dashboard; a Telegram-only
+    // notification must not create an unread item in the cabinet.
+    { OR: [
+      { type: { not: "BUSINESS_CONTENT_ASSISTANT" } },
+      { type: "BUSINESS_CONTENT_ASSISTANT",
+        metadata: { path: ["assistantInAppEnabled"], equals: true },
+        deliveries: { none: { channel: "IN_APP", status: "SKIPPED" } },
+      },
+    ] },
+  ] };
 }
 
 function mergeHideWelcomeWhenTelegramConnected(

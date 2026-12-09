@@ -51,6 +51,12 @@ if ! run_job "/api/cron/import-channels-digest" "import-channels-digest"; then
   overall_status=1
 fi
 
+# Business assistant only sends in its weekday Minsk window and when explicitly enabled.
+if ! run_job "/api/cron/business-content-assistant" "business-content-assistant"; then
+  echo "[mamago-notifications] business-content-assistant failed" >&2
+  overall_status=1
+fi
+
 # Forward-to-plan inbox maintenance runs last so a slow recovery can never delay reminders/digests.
 if ! run_job "/api/cron/inbox-recover" "inbox-recover"; then
   echo "[mamago-notifications] inbox-recover failed" >&2
