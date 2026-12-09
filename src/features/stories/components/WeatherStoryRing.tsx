@@ -5,6 +5,7 @@ import { HeroMoodIcon } from "@/features/hero-weather/ui/HeroMoodIcon";
 import type { WeatherStoryModel } from "@/features/hero-weather/lib/weather-story-model";
 import { StoryRingItem } from "./StoryRingItem";
 import { WeatherStoryModal } from "./WeatherStoryModal";
+import { resolveWeatherStoryKind, weatherRingCaption } from "../lib/weatherStoryKind";
 import {
   WEATHER_STORY_REOPEN_EVENT,
   emitWeatherStoryFinished,
@@ -74,24 +75,33 @@ export function WeatherStoryRing({ model }: { model: WeatherStoryModel | null })
 
   if (!model) return null;
 
+  const kind = resolveWeatherStoryKind(model.scenario, model.timeOfDay, model.maxTemperatureC);
+  const caption = weatherRingCaption(kind, model.conditionLabel);
+
   return (
     <>
       <StoryRingItem
-        title="Погода"
+        title={caption}
+        ariaLabel={`Открыть: Погода, ${caption.toLowerCase()}`}
         seen={seen}
         onClick={handleOpen}
         coverImageUrl={null}
         fallbackContent={
-          <div className="flex h-full w-full flex-col items-center justify-center bg-[#EAF1F6] text-neutral-900" aria-hidden>
+          // Static mini version of the story background: same sky palette, no particles.
+          <div className="relative flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#2F4A63] to-[#16273A] text-white" aria-hidden>
+            <div className="wsa pointer-events-none absolute inset-0" data-kind={kind}>
+              {kind !== "snow" && kind !== "stars" ? <div className="wsa-sky" /> : null}
+            </div>
+            <div className="pointer-events-none absolute inset-0 bg-[rgba(12,20,32,0.22)]" />
             <HeroMoodIcon
               scenario={model.scenario}
               timeOfDay={model.timeOfDay}
               maxTemperatureC={model.maxTemperatureC}
               size={34}
-              className="md:scale-110"
+              className="relative md:scale-110"
             />
             {model.temperatureLabel ? (
-              <span className="text-[15px] font-bold leading-none md:text-[17px]">{model.temperatureLabel}</span>
+              <span className="relative text-[15px] font-bold leading-none [text-shadow:0_1px_4px_rgba(0,0,0,0.35)] md:text-[17px]">{model.temperatureLabel}</span>
             ) : null}
           </div>
         }
