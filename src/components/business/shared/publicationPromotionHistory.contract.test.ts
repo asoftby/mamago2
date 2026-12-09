@@ -11,7 +11,7 @@ assert.ok(route.indexOf('get("section") === "boost"') < route.indexOf("const ran
 assert.doesNotMatch(route.slice(route.indexOf("const range = resolveBusinessStatsRange")), /getPublicationPromotionPeriods|promotionPeriods:/);
 assert.match(dialog, /if \(!started\) return;/);
 assert.match(dialog, /onToggle=\{event => \{ if \(event.currentTarget.open\) setStarted\(true\)/);
-assert.match(dialog, /\}, \[started, cursor, entityType, entityId, key\]\)/);
+assert.match(dialog, /\}, \[started, cursor, entityType, entityId, key, viewer\]\)/);
 assert.match(service, /take: PROMOTION_HISTORY_PAGE_SIZE \+ 1/);
 assert.match(service, /businessId: params.businessId/);
 assert.equal((service.match(/\$queryRaw/g) ?? []).length, 1);

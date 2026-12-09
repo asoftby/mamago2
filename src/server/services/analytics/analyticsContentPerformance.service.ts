@@ -22,7 +22,7 @@ import {
   resolveAnalyticsDateRange,
   resolveCityIdFromSlug,
 } from "@/server/services/analytics/analyticsDateRange";
-import { resolveInternalTrafficExclusion } from "@/server/services/analytics/canonicalAudience";
+import { resolveInternalTrafficExclusion, internalTrafficExclusionWhere, internalTrafficExclusionSql, utcEventTimestampSql, type InternalTrafficExclusion } from "@/server/services/analytics/canonicalAudience";
 import { FEED_IMPRESSION_EVENT } from "@/server/services/analytics/metricDefinitions";
 import { labelForCtaTargetAction } from "@/lib/analytics/ctaTargetActionLabels";
 
@@ -456,12 +456,15 @@ export async function getPublicationAnalyticsDetail(params: {
   filters: Pick<AnalyticsOverviewFilters, "dateRange" | "city">;
   /** Optional ownership-checked business reporting window; admin path unchanged. */
   rangeOverride?: { start: Date; end: Date };
+  exclusion?: InternalTrafficExclusion;
 }): Promise<PublicationAnalyticsDetail> {
   const { entityType, entityId } = params;
   const { start, end } = params.rangeOverride ?? resolveAnalyticsDateRange(params.filters.dateRange);
   const cityId = await resolveCityIdFromSlug(params.filters.city);
+  const exclusion = params.exclusion ?? await resolveInternalTrafficExclusion(prisma, start, end);
 
   const baseWhere: Prisma.UserEventWhereInput = {
+    ...internalTrafficExclusionWhere(exclusion),
     entityType,
     entityId,
     createdAt: { gte: start, lte: end },
@@ -476,13 +479,14 @@ export async function getPublicationAnalyticsDetail(params: {
     }),
     prisma.$queryRaw<Array<{ action: string; cnt: bigint }>>`
       SELECT COALESCE(meta->>'targetAction', '') AS action, COUNT(*)::bigint AS cnt
-      FROM "UserEvent"
+      FROM "UserEvent" e
       WHERE "entityType" = ${entityType}::"AnalyticsEntityType"
         AND "entityId" = ${entityId}
         AND "eventType" = 'CTA_CLICK'
-        AND "createdAt" >= ${start}
-        AND "createdAt" <= ${end}
+        AND "createdAt" >= ${utcEventTimestampSql(start)}
+        AND "createdAt" <= ${utcEventTimestampSql(end)}
         ${cityId ? Prisma.sql`AND "cityId" = ${cityId}` : Prisma.empty}
+        AND ${internalTrafficExclusionSql(exclusion)}
       GROUP BY action
       ORDER BY cnt DESC
     `,

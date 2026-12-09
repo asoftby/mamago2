@@ -15,16 +15,13 @@
  * would itself confirm/deny existence of a foreign entity).
  */
 import { NextRequest, NextResponse } from "next/server";
+import { getPublicationReport, type ReportEntityType } from "@/server/services/analytics/publicationReport.service";
 import { AnalyticsEntityType } from "@prisma/client";
-import { getBusinessPublicationBookingCounts } from "@/server/services/business/businessPublicationBookings";
-import { emptyPublicationBookingCounts } from "@/lib/business/publicationBookingCounts";
 import { resolveBusinessStatsRange } from "@/lib/business/publicationAnalyticsRange";
 import { getPublicationPromotionPeriods, parsePromotionHistoryCursor } from "@/server/services/promotion/boostPerformance.service";
-import { getBusinessPublicationDailyMetrics } from "@/server/services/business/businessPublicationDailyMetrics";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { businessOwnsPublication } from "@/server/services/business/businessAnalyticsAccess";
-import { getPublicationAnalyticsDetail } from "@/server/services/analytics/analyticsContentPerformance.service";
 
 // Business Analytics MVP only covers publication types a business can own.
 const BUSINESS_ENTITY_TYPES = new Set(["EVENT", "OFFER", "PLACE"]);
@@ -78,25 +75,8 @@ export async function GET(
       return NextResponse.json({ error: "Проверьте даты (не более 366 дней)" }, { status: 400 });
     }
 
-    const [data, daily, bookings] = await Promise.all([
-      getPublicationAnalyticsDetail({
-        entityType: entityType as AnalyticsEntityType,
-        entityId,
-        filters: { dateRange: "7d", city: "" },
-        rangeOverride: range,
-      }),
-      getBusinessPublicationDailyMetrics(entityType as AnalyticsEntityType, entityId, range),
-      getBusinessPublicationBookingCounts({
-        businessId: business.id,
-        publications: [{ entityType: entityType as "EVENT" | "OFFER" | "PLACE", entityId }],
-        range,
-      }),
-    ]);
-    return NextResponse.json({
-      ...data,
-      daily,
-      bookings: bookings.get(`${entityType}:${entityId}`) ?? emptyPublicationBookingCounts(),
-    });
+    const data = await getPublicationReport({ entityType: entityType as ReportEntityType, entityId, businessId: business.id, range });
+    return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     console.error(
       "[GET /api/business/analytics/publications/[entityType]/[entityId]]",
