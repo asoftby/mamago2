@@ -75,6 +75,14 @@ async function main() {
     assert.ok(retained.withdrawnAt,"past removed session must be retained as history");
     assert.equal(retained.startsAt.toISOString(),priorOrdinarySession.startsAt.toISOString());
 
+    // A future removed session without any booking still has a stable identity.
+    const future = new Date(Date.now() + 7 * 86400_000);
+    const futureSession = await prisma.activitySession.create({ data: { activityId: ordinaryActivityId, startsAt: future } });
+    await updateActivity(ordinaryActivityId, { sessions: newOrdinaryDates });
+    const retiredFuture = await prisma.activitySession.findUniqueOrThrow({ where: { id: futureSession.id } });
+    assert.ok(retiredFuture.withdrawnAt, "future unbooked occurrence must survive as withdrawal evidence");
+    assert.equal(retiredFuture.startsAt.getTime(), future.getTime());
+
     // ── Activity with an imported session — updateActivity must leave
     // sessions untouched entirely: no deleteMany, no recreate. ──
     const importedActivityId = await createActivity(ownerUserId, `Imported ${marker}`);

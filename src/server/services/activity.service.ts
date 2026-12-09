@@ -60,6 +60,7 @@ export async function createActivity(
     },
     include: {
       sessions: {
+        where: { withdrawnAt: null },
         orderBy: { startsAt: "asc" },
       },
     },
@@ -102,8 +103,8 @@ export async function updateActivity(
       }
       if (retired.length) {
         const where = { activityId, source: null, id:{in:retired} };
-        await tx.activitySession.deleteMany({where:{...where,startsAt:{gt:now},bookingRequests:{none:{}},allocations:{none:{}}}});
-        await tx.activitySession.updateMany({where,data:{withdrawnAt:now}});
+        // A saved plan or external ticket does not need a BookingRequest FK.
+        await tx.activitySession.updateMany({where:{...where,withdrawnAt:null},data:{withdrawnAt:now}});
       }
       if (reactivated.length) await tx.activitySession.updateMany({
         where:{activityId,source:null,id:{in:reactivated}},data:{withdrawnAt:null},
@@ -132,6 +133,7 @@ export async function getActivityById(
     where: { id: activityId },
     include: {
       sessions: {
+        where: { withdrawnAt: null },
         orderBy: { startsAt: "asc" },
       },
     },
@@ -148,6 +150,7 @@ export async function listBusinessActivities(
     where: { businessId },
     include: {
       sessions: {
+        where: { withdrawnAt: null },
         orderBy: { startsAt: "asc" },
       },
     },

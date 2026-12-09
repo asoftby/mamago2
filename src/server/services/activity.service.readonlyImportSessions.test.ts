@@ -1,6 +1,6 @@
 /**
  * Static wiring check for BACKLOG-153: updateActivity()'s destructive
- * sessions deleteMany+recreate must be gated on `applySessionsUpdate`,
+ * session withdrawal and creation must be gated on `applySessionsUpdate`,
  * which is forced false whenever the target Activity already has any
  * ActivitySession with a non-null `source` (import-created, e.g. ABWS) —
  * mirroring PR #298's hasImportedSessions gate for
@@ -34,7 +34,7 @@ assert.match(
 );
 
 assert.match(source, /if \(applySessionsUpdate\) \{[\s\S]*?const where = \{ activityId, source: null, id:\{in:retired\} \}/);
-assert.match(source, /tx\.activitySession\.deleteMany\(\{where:\{\.\.\.where,startsAt:\{gt:now\},bookingRequests:\{none:\{\}\},allocations:\{none:\{\}\}/);
-assert.match(source, /tx\.activitySession\.updateMany\(\{where,data:\{withdrawnAt:now\}\}/);
+assert.doesNotMatch(source, /tx\.activitySession\.deleteMany\(/);
+assert.match(source, /tx\.activitySession\.updateMany\(\{where:\{\.\.\.where,withdrawnAt:null\},data:\{withdrawnAt:now\}\}/);
 assert.match(source, /if \(desired.size\) await tx\.activitySession\.createMany/);
 console.log("activity.service readonly-import-sessions wiring test: OK");
