@@ -930,3 +930,9 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
 .wsa-cl { filter: blur(5px); }
 .wsa-cl-3, .wsa-cl-4 { filter: blur(7px); }
 .wsa-cl-6, .wsa-cl-7 { filter: blur(3px); }
+
+/* Home ring (mini): isolate paint and avoid per-frame filter work; the
+   soft radial mask replaces blur() and keeps each state's cloud color. */
+.wsa[data-mini] { contain: strict; }
+.wsa[data-mini][data-kind] .wsa-cloud { filter: none; -webkit-mask: radial-gradient(closest-side, #000 15%, transparent); mask: radial-gradient(closest-side, #000 15%, transparent); }
+.wsa[data-mini][data-kind] .wsa-cl, .wsa[data-mini][data-kind] .wsa-rays { filter: none; }
