@@ -454,6 +454,7 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
                   isPlanned={saveStatus.inPlan}
                   purchaseUrl={data.cta.purchaseUrl}
                   buyLabel={data.cta.buyLabel}
+                  onBuy={handleBuy}
                 />
               </div>
             )}

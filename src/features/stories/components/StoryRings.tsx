@@ -8,7 +8,7 @@ import { useStoryViewer } from "../hooks/useStoryViewer";
 import { resolveStoryRingCoverUrl } from "../lib/resolveStoryRingCoverUrl";
 import type { StoryCollection } from "../types/story";
 import { unseenCount } from "../lib/seen";
-import { storyTransitionLabel } from "../lib/storyTransitionLabel";
+import { ALL_STORIES_SEEN_TITLE, NEXT_STORY_LEAD, WEATHER_TRANSITION_SEEN, storyNextLabel, storySeenLabel } from "../lib/storyTransitionLabel";
 import {
   WEATHER_STORY_FINISHED_EVENT,
   subscribeWeatherStory,
@@ -49,7 +49,7 @@ export function StoryRings({ stories }: StoryRingsProps) {
     window.addEventListener(WEATHER_STORY_FINISHED_EVENT, onFinished);
     return () => window.removeEventListener(WEATHER_STORY_FINISHED_EVENT, onFinished);
   }, []);
-  const firstStoryTitle = storyTransitionLabel(orderedStories[0]);
+  const firstStoryTitle = storyNextLabel(orderedStories[0]);
   useEffect(() => {
     if (!afterWeather) return;
     const timeout = window.setTimeout(() => {
@@ -98,10 +98,10 @@ export function StoryRings({ stories }: StoryRingsProps) {
       {afterWeather && (
         <div role="dialog" aria-modal="true" aria-label="Следующая тема" className="fixed inset-0 z-[110] flex flex-col items-center justify-center bg-black/85 px-6 text-center text-white">
           <div className="space-y-3" aria-live="polite">
-            <p className="text-sm text-white/60">Вы просмотрели Погоду</p>
+            <p className="text-sm text-white/60">Вы просмотрели {WEATHER_TRANSITION_SEEN}</p>
             {firstStoryTitle ? (
               <div className="space-y-1">
-                <p className="text-base font-normal text-white">Далее</p>
+                <p className="text-base font-normal text-white">{NEXT_STORY_LEAD}</p>
                 <h2 className="font-heading text-2xl">{firstStoryTitle}</h2>
               </div>
             ) : null}
@@ -109,18 +109,18 @@ export function StoryRings({ stories }: StoryRingsProps) {
         </div>
       )}
       {isOpen && newsComplete && activeStory && (
-        <div role="dialog" aria-modal="true" aria-label={isFinalStory ? "Все новости просмотрены" : "Следующая тема"} className="fixed inset-0 z-[110] flex flex-col items-center justify-center bg-black/85 px-6 text-center text-white">
+        <div role="dialog" aria-modal="true" aria-label={isFinalStory ? "Все истории просмотрены" : "Следующая тема"} className="fixed inset-0 z-[110] flex flex-col items-center justify-center bg-black/85 px-6 text-center text-white">
           {isFinalStory ? (
             <>
-              <h2 className="font-heading text-2xl">Вы просмотрели все новости</h2>
+              <h2 className="font-heading text-2xl">{ALL_STORIES_SEEN_TITLE}</h2>
               <button type="button" onClick={close} className="absolute bottom-[max(32px,env(safe-area-inset-bottom))] left-6 right-6 mx-auto min-h-12 max-w-sm rounded-full bg-white px-5 font-semibold text-black">Закрыть</button>
             </>
           ) : (
             <div className="space-y-3" aria-live="polite">
-              <p className="text-sm text-white/60">Вы просмотрели {storyTransitionLabel(activeStory)}</p>
+              <p className="text-sm text-white/60">Вы просмотрели {storySeenLabel(activeStory)}</p>
               <div className="space-y-1">
-                <p className="text-base font-normal text-white">Далее</p>
-                <h2 className="font-heading text-2xl">{storyTransitionLabel(nextStory)}</h2>
+                <p className="text-base font-normal text-white">{NEXT_STORY_LEAD}</p>
+                <h2 className="font-heading text-2xl">{storyNextLabel(nextStory)}</h2>
               </div>
             </div>
           )}

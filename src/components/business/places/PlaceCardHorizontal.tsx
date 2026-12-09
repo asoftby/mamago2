@@ -253,12 +253,6 @@ export function PlaceCardHorizontal({ place, onDelete, onArchive, onUnarchive }:
       </p>
     ) : undefined;
 
-  const placeMetrics = {
-    views: 0,
-    saves: 0,
-    planAdds: 0,
-    ctaClicks: 0,
-  };
 
   return (
     <>
@@ -366,8 +360,8 @@ export function PlaceCardHorizontal({ place, onDelete, onArchive, onUnarchive }:
         open={statisticsOpen}
         onOpenChange={setStatisticsOpen}
         title={displayTitle}
-        entityLabel="места"
-        metrics={placeMetrics}
+        entityType="PLACE"
+        entityId={place.id}
       />
 
       {/* Archive Confirmation Dialog */}

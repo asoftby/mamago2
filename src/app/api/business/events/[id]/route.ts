@@ -49,7 +49,7 @@ import {
   syncActivityNextOccurrenceAt,
 } from "@/lib/business/eventMutationSideEffects";
 import { stableJsonStringify } from "@/lib/json/stableJsonStringify";
-import { prismaBase } from "@/lib/prisma";
+import { prismaBase, searchIndexer } from "@/lib/prisma";
 import { DEFAULT_ACTIVITY_FORMAT, normalizeActivityFormat } from "@/domain/activities/activity-format";
 import { createRequestPerf, isServerSavePerfEnabled } from "@/server/utils/requestPerf";
 import { syncActivityMediaUsage } from "@/server/services/media/media-usage.service";
@@ -61,6 +61,12 @@ import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { normalizePublicationPrice } from "@/domain/pricing/normalizedPrice";
 import { validateSchedulingCompleteness } from "@/lib/event/schedulingCompleteness";
 import { validateEventSeatConfiguration } from "@/lib/booking/eventSeatPolicy";
+import {
+  assertEventBookingQuotaAfterMutation,
+  captureEventBookingQuotaState,
+  EventBookingQuotaError,
+  isEventBookingQuotaEnabled,
+} from "@/server/services/booking/eventBookingQuota.service";
 
 /**
  * GET /api/business/events/[id]
@@ -710,14 +716,24 @@ export async function PATCH(
       slug: existing.slug,
       coverImageId: existing.coverImageId,
     };
-    if (activitySessionsNeedResync) {
-      saved = await prisma.$transaction(async (tx) => {
+    const quotaRelevantWrite = isEventBookingQuotaEnabled() &&
+      (activitySessionsNeedResync || scheduleJsonDirty || requestBookingPatch !== null || updateData.businessId !== undefined);
+    if (activitySessionsNeedResync || quotaRelevantWrite) {
+      // Index only committed activity/session data.
+      saved = await prismaBase.$transaction(async (tx) => {
+        const quotaBefore = quotaRelevantWrite ? await captureEventBookingQuotaState(tx, id) : null;
         // Both configuration and sessions become visible to booking together.
-        await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
+        if (activitySessionsNeedResync && !quotaBefore) {
+          await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
+        }
         const activity = hasPrismaWrites ? await saveActivity(tx) : unchangedActivity;
-        await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: id, scheduleJson: nextScheduleJson });
+        if (activitySessionsNeedResync) {
+          await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: id, scheduleJson: nextScheduleJson });
+        }
+        await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
         return activity;
       });
+      await searchIndexer.upsertActivity(id);
     } else {
       saved = hasPrismaWrites ? await saveActivity(prisma) : unchangedActivity;
     }
@@ -962,6 +978,9 @@ export async function PATCH(
 
     return NextResponse.json(responsePayload);
   } catch (error: unknown) {
+    if (error instanceof EventBookingQuotaError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
+    }
     console.error("Update event error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

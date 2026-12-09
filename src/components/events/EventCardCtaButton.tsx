@@ -1,0 +1,60 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useCallback, useState } from "react";
+import type { PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
+import type { EventCardCta } from "@/lib/event/eventCardCta";
+import { addLinkedEventToPlan } from "@/lib/my-plan/addLinkedEventToPlan";
+
+// The booking form and its data load only after a tap, never with the list.
+const EventCardBookingLauncher = dynamic(
+  () => import("./EventCardBookingLauncher").then((m) => m.EventCardBookingLauncher),
+  { ssr: false },
+);
+
+const BASE_CLASS =
+  "inline-flex items-center justify-center rounded-full px-4 text-[13px] font-semibold " +
+  "text-primary-foreground transition-colors focus-visible:outline-none " +
+  "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
+const BUTTON_CLASS = {
+  // Under the text (e.g. «Мой план»).
+  inline: `${BASE_CLASS} mt-2.5 h-9 bg-primary hover:bg-primary-hover`,
+  // On the cover: translucent primary over the image, blurred like the save heart.
+  cover: `${BASE_CLASS} pointer-events-auto h-9 bg-primary/85 shadow-[0_1px_4px_rgba(20,18,16,0.10)] ` +
+    "backdrop-blur-[6px] hover:bg-primary-hover",
+} as const;
+
+export function EventCardCtaButton({ eventId, eventTitle, cta, planItemId, planOccurrence, onBooked, variant = "inline" }: {
+  eventId: string;
+  eventTitle: string;
+  cta: EventCardCta;
+  planItemId?: string;
+  planOccurrence?: PlanBookingOccurrence;
+  /** Called after our own booking form sent a request (e.g. to refresh «Мой план»). */
+  onBooked?: () => void;
+  /** "cover": overlaid on the card cover (bottom-right); "inline": under the text. */
+  variant?: "inline" | "cover";
+}) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  if (cta.kind === "link") {
+    return (
+      <a href={cta.url} target="_blank" rel="noopener noreferrer" className={BUTTON_CLASS[variant]}
+        aria-label={`${cta.label}: ${eventTitle}`}
+        onClick={() => {
+          if (cta.planDate) addLinkedEventToPlan({ activityId: eventId, dateISO: cta.planDate, label: cta.label, title: eventTitle });
+        }}>
+        {cta.label}
+      </a>
+    );
+  }
+  return (
+    <>
+      <button type="button" className={BUTTON_CLASS[variant]} aria-haspopup="dialog" onClick={() => setOpen(true)}
+        aria-label={`${cta.label}: ${eventTitle}`}>
+        {cta.label}
+      </button>
+      {open ? <EventCardBookingLauncher eventId={eventId} planItemId={planItemId} planOccurrence={planOccurrence} onClose={close} onBooked={onBooked} /> : null}
+    </>
+  );
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import type { EventCardCta } from "@/lib/event/eventCardCta";
 import React, { useCallback, useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { ArrowRight, Heart } from "lucide-react";
@@ -88,6 +89,8 @@ export type SerializedPlanItem = {
     priceLabel: string | null;
     venueName: string | null;
     venueAddress: string | null;
+    /** Events only: registration / ticket action (absent on items added client-side). */
+    cta?: EventCardCta | null;
   } | null;
 };
 
@@ -278,6 +281,7 @@ export function PlanPageClient({
     setSelectedDate(date);
     const params = new URLSearchParams(searchParams.toString());
     params.set("date", date);
+    params.delete("focus");
     // Shallow update: keeps ?date= in the URL without re-running the server page.
     window.history.replaceState(window.history.state, "", `${pathname}?${params.toString()}`);
     void loadWeek(date, { force: true });
@@ -316,7 +320,13 @@ export function PlanPageClient({
   };
   // The server returns only records accessible to the current account.
   // The local participant/scope selection can only narrow that set.
+  const focusItemId = searchParams.get("focus");
   const dayItems = filterVisiblePlanEntries(itemsByDate[selectedDate] ?? [], selection);
+  // A deep link may target a visible item hidden by the local person filter.
+  const focusedItem = focusItemId ? (itemsByDate[selectedDate] ?? []).find((item) => item.id === focusItemId) : undefined;
+  const displayedDayItems = focusedItem && !dayItems.some((item) => item.id === focusedItem.id)
+    ? [...dayItems, focusedItem]
+    : dayItems;
   const audienceLabel = planAudienceLabel(
     includedPeople.map((token) => {
       if (token.startsWith("adult:")) {
@@ -442,7 +452,8 @@ export function PlanPageClient({
           <div className="min-w-0">
             <PlanDayList
               date={selectedDate}
-              items={dayItems}
+              items={displayedDayItems}
+              focusItemId={focusItemId}
               participantNameById={participantNameById}
               onRemove={handleRemoveItem}
               familyView={familyUi ? familyView : null}

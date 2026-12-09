@@ -21,8 +21,9 @@ interface WeatherStoryModalProps {
 
 /**
  * Single-slide «Погода» story. Same shell as {@link StoryModal}: blurred backdrop,
- * floating close button, desktop 2-column card / mobile fullscreen 40/60 split,
- * white progress bar over the visual and the same typography in the content zone.
+ * floating close button and white progress bar. The whole card (desktop) or
+ * screen (mobile) is the weather animation; city, icon, temperature, details,
+ * advice and the CTA sit on top of it.
  */
 export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryModalProps) {
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -85,125 +86,120 @@ export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryMo
         )}
       />
 
+      {/* One full-bleed weather card: the animation is the background of the whole story. */}
       <div
         className={cn(
-          "relative overflow-hidden bg-white shadow-2xl",
-          "md:flex md:rounded-3xl md:max-w-[780px] md:w-full md:h-[560px] md:mx-8",
-          "max-md:fixed max-md:inset-0 max-md:grid max-md:grid-rows-[40fr_60fr] max-md:h-[100dvh]",
+          "relative overflow-hidden select-none bg-gradient-to-b from-[#2F4A63] to-[#16273A] text-white shadow-2xl",
+          "md:rounded-3xl md:max-w-[780px] md:w-full md:h-[560px] md:mx-8",
+          "max-md:fixed max-md:inset-0 max-md:h-[100dvh]",
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* ══ Visual panel ══ */}
+        <WeatherStoryAnimation
+          scenario={model.scenario}
+          timeOfDay={model.timeOfDay}
+          maxTemperatureC={model.maxTemperatureC}
+        />
+        {/* Light skies (sun, clouds, wind) are almost white: a soft scrim over the
+            whole card keeps the text readable without hiding the animation. */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-b from-[rgba(12,20,32,0.22)] via-[rgba(12,20,32,0.34)] to-[rgba(12,20,32,0.62)]"
+        />
+
         <div
           className={cn(
-            "relative overflow-hidden select-none bg-gradient-to-b from-[#2F4A63] to-[#16273A] text-white",
-            "md:w-[52%] md:h-full md:shrink-0",
-            "max-md:h-full max-md:min-h-0",
+            "absolute inset-x-0 z-[5]",
+            "md:top-0 md:pt-3",
+            "max-md:top-[calc(env(safe-area-inset-top)+8px)]",
           )}
         >
-          <div
-            className={cn(
-              "absolute inset-x-0 z-[5]",
-              "md:top-0 md:pt-3",
-              "max-md:top-[calc(env(safe-area-inset-top)+8px)]",
-            )}
-          >
-            <StoryProgress
-              total={1}
-              current={0}
-              progressKey={0}
-              paused={paused}
-              durationMs={WEATHER_STORY_DURATION_MS}
-              onComplete={onComplete ?? onClose}
-            />
-          </div>
-
-          <WeatherStoryAnimation
-            scenario={model.scenario}
-            timeOfDay={model.timeOfDay}
-            maxTemperatureC={model.maxTemperatureC}
+          <StoryProgress
+            total={1}
+            current={0}
+            progressKey={0}
+            paused={paused}
+            durationMs={WEATHER_STORY_DURATION_MS}
+            onComplete={onComplete ?? onClose}
           />
-
-          <div className="absolute inset-0 z-[2] flex flex-col items-center justify-center gap-2 px-6 pt-8 text-center">
-            <HeroMoodIcon
-              scenario={model.scenario}
-              timeOfDay={model.timeOfDay}
-              maxTemperatureC={model.maxTemperatureC}
-              size={112}
-              className="max-md:scale-75"
-            />
-            {model.temperatureLabel ? (
-              <p className="font-heading text-[64px] leading-none tracking-[-0.03em] md:text-[84px]">{model.temperatureLabel}</p>
-            ) : null}
-            <p className="text-[15px] font-medium text-white/80">{model.conditionLabel}</p>
-          </div>
-
-          {/* Tap/click over the visual pauses or resumes, like the stories viewer on desktop. */}
-          <button
-            type="button"
-            className="absolute inset-x-0 bottom-0 top-[72px] z-[6] cursor-pointer"
-            onClick={() => setPaused((value) => !value)}
-            aria-label={paused ? "Продолжить сторис" : "Поставить сторис на паузу"}
-            aria-pressed={paused}
-          />
-
-          {/* Next-story arrow, same look as the regular stories viewer. */}
-          <button
-            type="button"
-            onClick={onComplete ?? onClose}
-            className={cn(
-              "absolute right-3 top-1/2 z-[7] -translate-y-1/2",
-              "flex h-11 w-11 items-center justify-center rounded-full md:h-9 md:w-9",
-              "border border-white/10 bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50",
-            )}
-            aria-label="Вперёд"
-          >
-            <ChevronRight className="h-5 w-5 md:h-4 md:w-4" />
-          </button>
         </div>
 
-        {/* ══ Content zone ══ */}
+        {/* Tap/click anywhere over the card pauses or resumes, like the stories viewer. */}
+        <button
+          type="button"
+          className="absolute inset-x-0 bottom-0 top-[72px] z-[3] cursor-pointer"
+          onClick={() => setPaused((value) => !value)}
+          aria-label={paused ? "Продолжить сторис" : "Поставить сторис на паузу"}
+          aria-pressed={paused}
+        />
+
         <div
           className={cn(
-            "bg-white",
-            "md:flex-1 md:overflow-y-auto",
-            "max-md:flex max-md:flex-col max-md:h-full max-md:min-h-0 max-md:overflow-hidden",
+            "pointer-events-none absolute inset-0 z-[4] flex flex-col items-center px-6 text-center [text-shadow:0_1px_8px_rgba(0,0,0,0.28)]",
+            "pt-10 pb-6 max-md:pt-[calc(env(safe-area-inset-top)+64px)] max-md:pb-[calc(env(safe-area-inset-bottom)+16px)]",
           )}
         >
-          <div className={cn("flex flex-col px-6 py-6 gap-0", "md:h-full", "max-md:flex-1 max-md:min-h-0")}>
-            <div className="max-md:flex-1 max-md:min-h-0 max-md:overflow-y-auto max-md:overscroll-contain">
-              <p className="mb-4 text-[11px] font-medium tracking-[0.18em] text-neutral-400">
-                ПОГОДА · {model.cityName.toUpperCase()}
-              </p>
-              <h3 className="text-[18px] font-semibold text-neutral-900 leading-snug mb-4">{model.headline}</h3>
+          {/* my-auto (not justify-center) keeps the top reachable if a short window overflows.
+              The scroller takes pointer events so short screens can scroll it; a tap on it
+              still toggles pause like the button underneath (keyboard uses that button). */}
+          <div
+            className="pointer-events-auto flex min-h-0 w-full flex-1 cursor-pointer flex-col items-center overflow-y-auto overscroll-contain"
+            onClick={() => setPaused((value) => !value)}
+          >
+            <div className="my-auto flex flex-col items-center gap-2">
+              <p className="text-[15px] font-semibold tracking-[0.02em] text-white">{model.cityName}</p>
+              <HeroMoodIcon
+                scenario={model.scenario}
+                timeOfDay={model.timeOfDay}
+                maxTemperatureC={model.maxTemperatureC}
+                size={84}
+              />
+              {model.temperatureLabel ? (
+                <p className="font-heading text-[64px] leading-none tracking-[-0.03em]">{model.temperatureLabel}</p>
+              ) : null}
+              <p className="text-[15px] font-medium text-white/85">{model.conditionLabel}</p>
               {meta.length > 0 ? (
-                <div className="space-y-2 mb-4">
+                // Centered as a block, rows left-aligned so icons form one column.
+                <div className="mt-4 space-y-2 text-left">
                   {meta.map(({ icon: Icon, text }) => (
                     <div key={text} className="flex items-center gap-2">
-                      <Icon className="h-3.5 w-3.5 shrink-0 text-neutral-300" aria-hidden />
-                      <span className="text-[13px] text-neutral-500">{text}</span>
+                      <Icon className="h-3.5 w-3.5 shrink-0 text-white/75" aria-hidden />
+                      <span className="text-[13px] text-white/90">{text}</span>
                     </div>
                   ))}
                 </div>
               ) : null}
               {model.advice ? (
-                <p className="mt-2 mb-5 text-[15px] leading-[1.6] text-neutral-600">{model.advice}</p>
+                <p className="mt-4 max-w-[34ch] font-serif text-[17px] italic leading-[1.5] text-white">{model.advice}</p>
               ) : null}
             </div>
+          </div>
 
-            <div className="max-md:hidden md:flex-1 md:min-h-[16px]" />
-
-            <div className="max-md:shrink-0 max-md:pt-3 max-md:pb-[calc(env(safe-area-inset-bottom)+16px)]">
-              <Link
-                href={`/${model.citySlug}/events?preset=today`}
-                onClick={onClose}
-                className="flex h-11 w-full items-center justify-center rounded-2xl bg-primary text-[14px] font-semibold text-primary-foreground transition-all hover:bg-primary-hover active:scale-[0.98]"
-              >
-                Куда пойти сегодня
-              </Link>
-            </div>
+          <div className="pointer-events-auto w-full shrink-0 pt-4 md:max-w-[420px]">
+            {/* Same translucent primary «glass» as the event card CTA on the cover. */}
+            <Link
+              href={`/${model.citySlug}/events?preset=today`}
+              onClick={onClose}
+              className="flex h-11 w-full items-center justify-center rounded-2xl bg-primary/85 text-[14px] font-semibold text-primary-foreground shadow-[0_1px_4px_rgba(20,18,16,0.10)] backdrop-blur-[6px] transition-all [text-shadow:none] hover:bg-primary-hover active:scale-[0.98]"
+            >
+              Куда пойти сегодня
+            </Link>
           </div>
         </div>
+
+        {/* Next-story arrow, same look as the regular stories viewer. */}
+        <button
+          type="button"
+          onClick={onComplete ?? onClose}
+          className={cn(
+            "absolute right-3 top-1/2 z-[7] -translate-y-1/2",
+            "flex h-11 w-11 items-center justify-center rounded-full md:h-9 md:w-9",
+            "border border-white/10 bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50",
+          )}
+          aria-label="Вперёд"
+        >
+          <ChevronRight className="h-5 w-5 md:h-4 md:w-4" />
+        </button>
       </div>
     </div>
   );

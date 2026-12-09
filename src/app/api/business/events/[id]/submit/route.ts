@@ -1,7 +1,12 @@
 import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
+import {
+  assertEventBookingQuotaAfterMutation,
+  captureEventBookingQuotaState,
+  EventBookingQuotaError,
+} from "@/server/services/booking/eventBookingQuota.service";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
-import prisma from "@/lib/prisma";
+import prisma, { searchIndexer } from "@/lib/prisma";
 import { ActivityType, ContentStatus, Prisma } from "@prisma/client";
 import { fetchActivityEventRowSummary } from "@/lib/activity/fetchActivityEventRowSummary";
 import { canPublishContentDirectly } from "@/lib/auth/businessContentAccess";
@@ -198,8 +203,12 @@ export async function POST(
       }))
     ) {
       await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
+        const quotaBefore = await captureEventBookingQuotaState(tx, id);
+        if (!quotaBefore) {
+          await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
+        }
         await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: id, scheduleJson: scheduleJsonForSync });
+        await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
       });
       sessionSyncRan = true;
       perf.mark("session-sync");
@@ -249,6 +258,7 @@ export async function POST(
         : ContentStatus.PENDING;
 
     const { placeId: resolvedPlaceId, placeCreated } = await prisma.$transaction(async (tx) => {
+      const quotaBefore = await captureEventBookingQuotaState(tx, id);
       const resolved = await resolvePendingLocationOnPublish(
         tx,
         id,
@@ -286,6 +296,7 @@ export async function POST(
         where: { id },
         data: updateData,
       });
+      await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
 
       return { placeId: resolved.placeId, placeCreated: resolved.placeCreated };
     });
@@ -314,6 +325,10 @@ export async function POST(
     } else {
       perf.mark("slug-ensure-published");
     }
+
+    // The publication transaction may have dispatched an earlier index job.
+    // Queue the final committed status and slug after commit.
+    await searchIndexer.upsertActivity(id);
 
     // Operational alert only for manual business submissions that actually
     // enter moderation. Import/parser pipelines do not use this business route.
@@ -357,6 +372,10 @@ export async function POST(
       },
     });
   } catch (error: unknown) {
+    if (error instanceof EventBookingQuotaError) {
+      perf.log({ quotaExceeded: 1 });
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
+    }
     perf.log({ error: 1 });
     console.error("Submit event error:", error);
     return NextResponse.json({ error: "Failed to submit event" }, { status: 500 });

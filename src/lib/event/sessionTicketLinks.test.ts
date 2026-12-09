@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { extractScheduleOccurrences } from "./materializeScheduleSessions";
 import { collectSessionTicketLinkErrors, hasCompleteSessionTicketLinks } from "./sessionTicketLinks";
@@ -116,4 +117,9 @@ test("wizard allows no general link only when every session has a valid URL", ()
   assert.equal(validateStep(6, { ...base, scheduleItems: [item] }).isValid, false);
   assert.equal(validateStep(6, { ...base, ticketLink: general, scheduleItems: [item] }).isValid, true);
   assert.equal(validateStep(6, { ...base, ticketLink: "javascript:alert(1)", scheduleItems: [item] }).isValid, false);
+});
+
+test("public loader retains the individual ticket URL from the DB session", () => {
+  const loader = readFileSync(new URL("./loadPublicActivityForCityPage.ts", import.meta.url), "utf8");
+  assert.match(loader, /sessions: activity\.sessions\.map\(\(s\) => \([\s\S]*?buyUrl: s\.buyUrl/);
 });
