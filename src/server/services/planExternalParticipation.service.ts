@@ -9,6 +9,11 @@ import { EXTERNAL_PROMPT_DELAY_MS, canEditExternalParticipation, resolveExternal
 type StateRow = { planItemId: string; occurrenceKey: string; kind: ExternalParticipationKind; actorUserId: string | null; confirmedAt: Date | null; promptDueAt: Date | null; notificationId: string | null };
 type Tx = Prisma.TransactionClient;
 
+// Prisma DateTime columns store UTC in timestamp without time zone.
+function utcTimestamp(date: Date | null): Prisma.Sql {
+  return Prisma.sql`(${date?.toISOString() ?? null}::timestamptz AT TIME ZONE 'UTC')`;
+}
+
 export async function listExternalParticipationStates(ids: string[]) {
   if (!ids.length) return new Map<string, StateRow>();
   const rows = await prisma.$queryRaw<StateRow[]>`SELECT * FROM "PlanExternalParticipation" WHERE "planItemId" IN (${Prisma.join(ids)})`;
@@ -79,7 +84,7 @@ export async function changeExternalParticipation(input: {
     const confirmedAt = input.action === "yes" ? now : null;
     const promptDueAt = input.action === "click" ? new Date(now.getTime() + EXTERNAL_PROMPT_DELAY_MS) : null;
     await tx.$executeRaw`INSERT INTO "PlanExternalParticipation" ("planItemId","occurrenceKey","kind","actorUserId","confirmedAt","promptDueAt","notificationId")
-      VALUES (${item.id},${item.occurrenceKey},${item.kind},${input.userId},${confirmedAt},${promptDueAt},NULL)
+      VALUES (${item.id},${item.occurrenceKey},${item.kind},${input.userId},${utcTimestamp(confirmedAt)},${utcTimestamp(promptDueAt)},NULL)
       ON CONFLICT ("planItemId") DO UPDATE SET "occurrenceKey"=EXCLUDED."occurrenceKey","kind"=EXCLUDED."kind","actorUserId"=EXCLUDED."actorUserId","confirmedAt"=EXCLUDED."confirmedAt","promptDueAt"=EXCLUDED."promptDueAt","notificationId"=NULL`;
     return true;
   });
@@ -95,7 +100,7 @@ async function closeObsoleteExternalPrompts(now: Date) {
     WHERE type = 'REMINDER' AND "entityType" = 'PLAN_ITEM'
       AND metadata->>'externalParticipation' IN ('ticket', 'registration')
       AND metadata->>'answer' IS NULL
-      AND "entityId" IS NOT NULL AND "updatedAt" <= ${cutoff}
+      AND "entityId" IS NOT NULL AND "updatedAt" <= ${utcTimestamp(cutoff)}
     ORDER BY "updatedAt", id LIMIT 100`;
   let closed = 0;
   for (const candidate of candidates) {
@@ -124,7 +129,7 @@ async function closeObsoleteExternalPrompts(now: Date) {
 
 /** Existing 5-minute notification job. No background timer or extra service. */
 export async function runExternalParticipationPrompts(now = new Date()) {
-  const due = await prisma.$queryRaw<StateRow[]>`SELECT * FROM "PlanExternalParticipation" WHERE "promptDueAt" <= ${now} ORDER BY "promptDueAt" LIMIT 100`;
+  const due = await prisma.$queryRaw<StateRow[]>`SELECT * FROM "PlanExternalParticipation" WHERE "promptDueAt" <= ${utcTimestamp(now)} ORDER BY "promptDueAt" LIMIT 100`;
   let sent = 0;
   for (const candidate of due) {
     const scope = candidate.actorUserId ? await activePlanScopeFor(candidate.actorUserId) : null;
@@ -170,7 +175,7 @@ export async function answerExternalParticipation(userId: string, notificationId
       await closeNotice(tx, notificationId, meta.externalParticipation as ExternalParticipationKind, "closed", now);
       return { applied: false, date: typeof meta.date === "string" ? meta.date : null, answer: "closed" as const };
     }
-    await tx.$executeRaw`UPDATE "PlanExternalParticipation" SET "confirmedAt"=${answer === "yes" ? now : null},"notificationId"=NULL WHERE "planItemId"=${item.id}`;
+    await tx.$executeRaw`UPDATE "PlanExternalParticipation" SET "confirmedAt"=${utcTimestamp(answer === "yes" ? now : null)},"notificationId"=NULL WHERE "planItemId"=${item.id}`;
     await closeNotice(tx, notificationId, row.kind, answer, now);
     return { applied: true, date: item.date, answer };
   });

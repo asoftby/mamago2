@@ -7,6 +7,10 @@ import { resolveExternalOccurrence, projectExternalParticipation } from "@/featu
 async function main() {
 const url = process.env.DATABASE_URL;
 if (!url || !["localhost", "127.0.0.1"].includes(new URL(url).hostname) || !new URL(url).pathname.includes("test")) throw new Error("Disposable local test database required");
+// One service connection keeps the test session timezone across queries/transactions.
+const serviceUrl = new URL(url);
+serviceUrl.searchParams.set("connection_limit", "1");
+process.env.DATABASE_URL = serviceUrl.toString();
 process.env.FAMILY_CORE_READS = "1";
 const db = new PrismaClient({ datasourceUrl: url });
 const marker = randomUUID();
@@ -17,6 +21,7 @@ const now = new Date("2099-12-09T10:00:00Z");
 const afterDelay = new Date("2099-12-09T10:15:00Z");
 const date = "2099-12-10";
 const start = new Date("2099-12-10T12:00:00Z");
+const { prisma } = await import("@/lib/prisma");
 const svc = await import("./planExternalParticipation.service");
 
 async function user(label: string) {
@@ -35,6 +40,7 @@ async function state(id: string) {
 }
 
 try {
+  await prisma.$executeRaw`SET TIME ZONE 'Europe/Minsk'`;
   const a = await user("a"), b = await user("b"), stranger = await user("stranger");
   const family = await db.family.create({ data: {} }); familyIds.push(family.id);
   await db.familyMembership.createMany({ data: [{ familyId: family.id, userId: a, role: "OWNER" }, { familyId: family.id, userId: b, role: "ADULT" }] });
@@ -171,7 +177,6 @@ try {
   await db.family.deleteMany({ where: { id: { in: familyIds } } });
   await db.user.deleteMany({ where: { id: { in: userIds } } });
   await db.$disconnect();
-  const { prisma } = await import("@/lib/prisma");
   await prisma.$disconnect();
 }
 
