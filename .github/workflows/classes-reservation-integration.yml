@@ -106,6 +106,13 @@ jobs:
           NODE_OPTIONS: "--conditions=react-server"
         run: pnpm exec tsx --test src/server/family/planBooking.integration.test.ts
 
+      - name: Public event card live booking availability
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: |
+          pnpm test:event-card-cta
+          pnpm exec tsx --test src/server/discovery/eventCardBookingAvailability.postgres.integration.test.ts
+
       - name: Guest decision SMS queue, concurrency, safe retry and mock provider
         env:
           NODE_OPTIONS: "--conditions=react-server"

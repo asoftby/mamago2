@@ -1,5 +1,6 @@
 "use client";
 
+import type { EventCardCta } from "@/lib/event/eventCardCta";
 import React, { useCallback, useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { ArrowRight, Heart } from "lucide-react";
@@ -88,6 +89,8 @@ export type SerializedPlanItem = {
     priceLabel: string | null;
     venueName: string | null;
     venueAddress: string | null;
+    /** Events only: registration / ticket action (absent on items added client-side). */
+    cta?: EventCardCta | null;
   } | null;
 };
 

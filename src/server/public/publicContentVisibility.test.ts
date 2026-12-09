@@ -4,6 +4,7 @@ import { ScheduleMode } from "@prisma/client";
 import {
   getActivityNotExpiredForPublicWhere,
   getPublicActivityDetailWhere,
+  isPublicActivityDetailVisible,
   getPublicPageDetailWhere,
   getPublicPageIndexWhere,
   getPublicPublishedArticleWhere,
@@ -79,6 +80,15 @@ for (const hidden of ["DRAFT", "PENDING", "NEEDS_REVISION", "REJECTED", "ARCHIVE
     serializedActivity.includes(hidden),
     `public Activity visibility must exclude ${hidden}`,
   );
+}
+
+for (const status of ["DRAFT", "PENDING", "NEEDS_REVISION", "REJECTED", "ARCHIVED", "DELETED"]) {
+  assert.equal(isPublicActivityDetailVisible({ status, owner: { business: null } }), false);
+}
+for (const status of ["PUBLISHED", "PENDING_UPDATE"]) {
+  assert.equal(isPublicActivityDetailVisible({ status, owner: { business: null } }), true);
+  assert.equal(isPublicActivityDetailVisible({ status, owner: { business: { operationalStatus: "ACTIVE" } } }), true);
+  assert.equal(isPublicActivityDetailVisible({ status, owner: { business: { operationalStatus: "DISABLED" } } }), false);
 }
 
 // PENDING_UPDATE remains intentionally public until Event moves to revisions.
