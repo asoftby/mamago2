@@ -1,6 +1,5 @@
 import "server-only";
 
-import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import {
   CONTENT_ASSISTANT_BATCH,
@@ -10,29 +9,28 @@ import {
 } from "@/lib/business/contentAssistant";
 import { getActivityNotExpiredForPublicWhere } from "@/server/public/publicContentVisibility";
 
-// Restrict database candidates to missing fields, so complete publications cannot
-// crowd out incomplete ones. Select only fields needed by these rules.
-const emptyDescription = { in: ["", "<p></p>", "<p><br></p>", "<p>&nbsp;</p>"] };
-const missingAge = { agePolicy: "UNKNOWN" as const, ageTags: { isEmpty: true } };
-const noContacts = {
-  AND: [
-    { OR: [{ phone: null }, { phone: "" }] },
-    { OR: [{ phone2: null }, { phone2: "" }] },
-    { OR: [{ phone3: null }, { phone3: "" }] },
-    { OR: [{ website: null }, { website: "" }] },
-    { OR: [{ instagramHandle: null }, { instagramHandle: "" }] },
-    { OR: [{ instagramUrl: null }, { instagramUrl: "" }] },
-  ],
-};
-const placeMissingExceptHours = [
-  { description: null },
-  { description: emptyDescription },
-  { images: { none: { kind: "GALLERY" as const } } },
-  noContacts,
-  missingAge,
-] satisfies Prisma.PlaceWhereInput[] & Prisma.PlaceRevisionWhereInput[];
+// Use one validator for all text (including legacy HTML). A SQL prefilter
+// based on a list of empty strings can hide incomplete publications.
+const SCAN_PAGE = 64;
 
-const placeMissing = [...placeMissingExceptHours, { openingHoursId: null }];
+async function collectRecommendations<T extends { id: string }>(
+  fetchPage: (after: string | undefined) => Promise<T[]>,
+  evaluate: (row: T) => ContentRecommendation,
+): Promise<ContentRecommendation[]> {
+  const found: ContentRecommendation[] = [];
+  let after: string | undefined;
+  while (found.length <= CONTENT_ASSISTANT_BATCH) {
+    const rows = await fetchPage(after);
+    for (const row of rows) {
+      const item = evaluate(row);
+      if (item.issues.length) found.push(item);
+      if (found.length > CONTENT_ASSISTANT_BATCH) return found;
+    }
+    if (rows.length < SCAN_PAGE) break;
+    after = rows[rows.length - 1].id;
+  }
+  return found;
+}
 
 const placeFields = {
   description: true,
@@ -54,65 +52,63 @@ export type BusinessContentAssistantSnapshot = {
 };
 
 export async function getBusinessContentAssistant(businessId: string, now = new Date()): Promise<BusinessContentAssistantSnapshot> {
-  const take = CONTENT_ASSISTANT_BATCH + 1;
+  // Keyset pagination, scoped to this business and eligible publications.
+  // Stop as soon as the display limit plus one actual recommendation is found.
+  // Complete publications never consume a recommendation slot.
   const [places, events] = await Promise.all([
-    prisma.place.findMany({
-      where: {
-        ownerBusinessId: businessId,
-        archivedAt: null,
-        status: "PUBLISHED",
-        revisions: { none: { status: { in: ["PENDING", "NEEDS_REVISION"] } } },
-        OR: [
-          { revisions: { none: { status: "DRAFT" } }, AND: [{ OR: placeMissing }] },
-          { revisions: { some: { status: "DRAFT", OR: placeMissingExceptHours } } },
-          { openingHoursId: null, revisions: { some: { status: "DRAFT", openingHoursId: null } } },
-        ],
-      },
-      orderBy: { id: "asc" },
-      take,
-      select: {
-        id: true, title: true, ...placeFields,
-        revisions: {
-          where: { status: "DRAFT" },
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          select: placeFields,
+    collectRecommendations(
+      (after) => prisma.place.findMany({
+        where: {
+          ownerBusinessId: businessId,
+          archivedAt: null,
+          status: "PUBLISHED",
+          ...(after ? { id: { gt: after } } : {}),
+          revisions: { none: { status: { in: ["PENDING", "NEEDS_REVISION"] } } },
         },
-      },
-    }),
-    prisma.activity.findMany({
-      where: {
-        businessId,
-        type: "EVENT",
-        status: "PUBLISHED",
-        AND: [
-          getActivityNotExpiredForPublicWhere(now),
-          { OR: [
-            { description: null },
-            { description: emptyDescription },
-            { coverImageId: null, OR: [{ coverImageUrl: null }, { coverImageUrl: "" }] },
-            { ...missingAge, ageMinMonths: null, ageMaxMonths: null, OR: [{ ageLabel: null }, { ageLabel: "" }] },
-          ] },
-        ],
-      },
-      orderBy: { id: "asc" },
-      take,
-      select: {
-        id: true, title: true, description: true, agePolicy: true, ageTags: true,
-        ageMinMonths: true, ageMaxMonths: true, ageLabel: true,
-        coverImageId: true, coverImageUrl: true,
-      },
-    }),
+        orderBy: { id: "asc" },
+        take: SCAN_PAGE,
+        select: {
+          id: true, title: true, ...placeFields,
+          revisions: {
+            where: { status: "DRAFT" },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            take: 1,
+            select: placeFields,
+          },
+        },
+      }),
+      ({ id, title, revisions, ...place }) => ({
+        kind: "place", id, title,
+        issues: getPlaceContentIssues(revisions[0]
+          ? { ...revisions[0], openingHoursId: revisions[0].openingHoursId ?? place.openingHoursId }
+          : place),
+      }),
+    ),
+    collectRecommendations(
+      (after) => prisma.activity.findMany({
+        where: {
+          businessId,
+          type: "EVENT",
+          status: "PUBLISHED",
+          ...(after ? { id: { gt: after } } : {}),
+          AND: [getActivityNotExpiredForPublicWhere(now)],
+        },
+        orderBy: { id: "asc" },
+        take: SCAN_PAGE,
+        select: {
+          id: true, title: true, description: true, agePolicy: true, ageTags: true,
+          ageMinMonths: true, ageMaxMonths: true, ageLabel: true,
+          coverImageId: true, coverImageUrl: true,
+        },
+      }),
+      ({ id, title, ...event }) => ({
+        kind: "event", id, title, issues: getEventContentIssues(event),
+      }),
+    ),
   ]);
 
-  const recommendations: ContentRecommendation[] = [
-    ...places.slice(0, CONTENT_ASSISTANT_BATCH).map(({ id, title, revisions, ...place }) => ({
-      kind: "place" as const, id, title, issues: getPlaceContentIssues(revisions[0] ? { ...revisions[0], openingHoursId: revisions[0].openingHoursId ?? place.openingHoursId } : place),
-    })),
-    ...events.slice(0, CONTENT_ASSISTANT_BATCH).map(({ id, title, ...event }) => ({
-      kind: "event" as const, id, title, issues: getEventContentIssues(event),
-    })),
-  ].filter((item) => item.issues.length > 0);
-
-  return { recommendations, hasMore: places.length >= take || events.length >= take };
+  return {
+    recommendations: [...places.slice(0, CONTENT_ASSISTANT_BATCH), ...events.slice(0, CONTENT_ASSISTANT_BATCH)],
+    hasMore: places.length > CONTENT_ASSISTANT_BATCH || events.length > CONTENT_ASSISTANT_BATCH,
+  };
 }

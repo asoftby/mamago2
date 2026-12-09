@@ -44,16 +44,37 @@ test("assistant: published hours, business isolation, partner edits, concurrent 
     await db.businessContentAssistantState.create({ data: { businessId: business.id, activityCheckedAt: previous, nextCheckAt: now, sentCount: 0 } });
     const hours = await db.openingHours.create({ data: { mode: "ALWAYS_OPEN" } });
     const place = await db.place.create({ data: { title: label, shortDesc: "", description: null, ownerBusinessId: business.id, createdByUserId: owner.id, status: "PUBLISHED", openingHoursId: hours.id, agePolicy: "UNRESTRICTED", phone: "+375291234567", ageTags: [], activityTypes: [], visitFormats: [] } });
-    await db.placeRevision.create({ data: { placeId: place.id, status: "DRAFT", agePolicy: "UNRESTRICTED", ageTags: [], activityTypes: [], visitFormats: [], phone: "+375291234567" } });
-    return { owner, business, place, hours };
+    const revision = await db.placeRevision.create({ data: { placeId: place.id, status: "DRAFT", agePolicy: "UNRESTRICTED", ageTags: [], activityTypes: [], visitFormats: [], phone: "+375291234567" } });
+    return { owner, business, place, hours, revision };
   }
   try {
     const a = await fixture("own-chat", true, false);
     const b = await fixture("foreign-chat", false, true);
     const c = await fixture("active-chat", true, true);
+    // Codex P2: otherwise complete publications with whitespace-only HTML
+    // must reach the same validator used by the dashboard and cron.
+    await db.place.update({ where: { id: a.place.id }, data: { description: "Published description" } });
+    await db.placeRevision.update({ where: { id: a.revision.id }, data: { description: "<p> </p>" } });
+    await db.placeRevisionImage.create({ data: { revisionId: a.revision.id, kind: "GALLERY", url: "/test.jpg" } });
+    const eventData = {
+      ownerUserId: c.owner.id, businessId: c.business.id, title: "Complete event",
+      shortDesc: "Summary", description: "<p>Valid text</p>", coverImageUrl: "/test.jpg",
+      agePolicy: "UNRESTRICTED" as const, ageTags: [], status: "PUBLISHED" as const,
+      type: "EVENT" as const, scheduleMode: "ALWAYS" as const,
+    };
+    await db.activity.createMany({ data: Array.from({ length: 65 }, (_, i) => ({
+      ...eventData, id: `assistant-${c.business.id}-a-${String(i).padStart(3, "0")}`,
+    })) });
+    const missingEvent = await db.activity.create({ data: {
+      ...eventData, id: `assistant-${c.business.id}-z`, description: "<p>&NBSP; <br /></p>",
+    } });
+    const paged = await getBusinessContentAssistant(c.business.id, now);
+    assert.deepEqual(paged.recommendations.filter((item) => item.kind === "event").map(({ id, issues }) => ({ id, issues })),
+      [{ id: missingEvent.id, issues: ["description"] }]);
+    assert.equal(paged.hasMore, false);
     const snapshot = await getBusinessContentAssistant(a.business.id, now);
     assert.deepEqual(snapshot.recommendations.map(({ id }) => id), [a.place.id]);
-    assert.deepEqual(snapshot.recommendations[0].issues, ["description", "photos"]);
+    assert.deepEqual(snapshot.recommendations[0].issues, ["description"]);
     // Staff edits, Google sync, and another business cannot postpone reminders.
     await db.place.update({ where: { id: a.place.id }, data: { googleReviewsSyncedAt: now } });
     await recordBusinessContentActivity({ id: a.owner.id, role: "ADMIN" }, "place", a.place.id, now);
@@ -79,6 +100,7 @@ test("assistant: published hours, business isolation, partner edits, concurrent 
     globalThis.fetch = oldFetch;
     for (const [k,v] of Object.entries(oldEnv)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
     await db.businessTelegramConnection.deleteMany({ where: { businessId: { in: businesses } } });
+    await db.activity.deleteMany({ where: { businessId: { in: businesses } } });
     await db.place.deleteMany({ where: { ownerBusinessId: { in: businesses } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
     await db.$disconnect();
