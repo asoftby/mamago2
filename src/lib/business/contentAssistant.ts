@@ -47,6 +47,8 @@ const hasText = (value: string | null) => Boolean(value?.trim());
 const hasDescription = (value: string | null) => Boolean(value && stripHtml(value));
 const needsAge = (value: CommonContent) => value.agePolicy === "UNKNOWN" && value.ageTags.length === 0;
 
+// Reference rules mirrored by mamago_assistant_*_issues in the PostgreSQL projection.
+// Integration tests check parity; change both when adding a quality rule.
 export function getPlaceContentIssues(place: PlaceContent): ContentIssue[] {
   const issues: ContentIssue[] = [];
   if (!hasDescription(place.description)) issues.push("description");

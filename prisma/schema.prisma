@@ -1640,6 +1640,7 @@ model ActivitySession {
 
   @@unique([source, externalId])
   @@index([activityId])
+  @@index([activityId, withdrawnAt, startsAt], map: "ActivitySession_assistant_active_start_idx")
   @@index([startsAt])
 }
 
@@ -1700,6 +1701,7 @@ model Business {
   members                 BusinessMember[]
   onboardingStates        BusinessOnboardingState[]
   contentAssistantState   BusinessContentAssistantState?
+  contentAssistantCandidates BusinessContentAssistantCandidate[]
   placements              BusinessPlacement[]
   servicePlacements       BusinessServicePlacement[]
   verificationLogs        BusinessVerificationLog[]
@@ -7549,6 +7551,26 @@ model BusinessContentAssistantState {
   sentCount         Int      @default(0)
 
   @@index([nextCheckAt, businessId])
+}
+
+/// Transactional projection; only the database triggers write this model.
+enum BusinessContentAssistantPublicationKind {
+  PLACE
+  EVENT
+}
+
+model BusinessContentAssistantCandidate {
+  kind            BusinessContentAssistantPublicationKind
+  publicationId   String
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  title           String
+  issues          String[]
+  hasIssues       Boolean
+  eligibleThrough DateTime?
+
+  @@id([kind, publicationId])
+  @@index([businessId, kind, hasIssues, eligibleThrough, publicationId], map: "BusinessContentAssistantCandidate_lookup_idx")
 }
 
 model BusinessTelegramConnection {
