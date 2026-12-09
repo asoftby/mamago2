@@ -106,7 +106,7 @@ async function testProceedsNormallyWhenNoSessionsExistYet() {
   assert.equal(calls.createManyCalled, true);
 }
 
-async function testDeleteIsScopedToSourceNull() {
+async function testWithdrawalIsScopedToSourceNull() {
   const { prisma, calls } = makeFakePrisma([{ source: null, startsAt: new Date("2026-10-02T07:00:00Z") }]);
 
   await replaceActivitySessionsFromScheduleJson({
@@ -116,14 +116,11 @@ async function testDeleteIsScopedToSourceNull() {
     now: new Date("2026-09-01T00:00:00Z"),
   });
 
-  assert.deepEqual(calls.deleteManyWhere, {
-    activityId: "activity-race",
-    source: null,
-    id: { in: ["session-0"] },
-    startsAt: { gt: new Date("2026-09-01T00:00:00Z") },
-    bookingRequests: { none: {} },
-    allocations: { none: {} },
-  });
+  assert.equal(calls.deleteManyCalled, false, "future session without booking may be saved by a family");
+  assert.deepEqual(calls.updates, [{
+    where: { activityId: "activity-race", source: null, id: { in: ["session-0"] }, withdrawnAt: null },
+    data: { withdrawnAt: new Date("2026-09-01T00:00:00Z") },
+  }]);
 }
 
 async function testPreservesTicketMetadataForUnchangedInstant() {
@@ -178,8 +175,8 @@ async function testPastSessionsAreRetiredNotDestroyed() {
   const { prisma, calls } = makeFakePrisma([{source:null, startsAt:new Date("2026-09-01T10:00:00Z")}]);
   const now = new Date("2026-10-01T00:00:00Z");
   await replaceActivitySessionsFromScheduleJson({prisma:prisma as never,activityId:"historical",scheduleJson:SIMPLE_SCHEDULE,now});
-  assert.deepEqual((calls.deleteManyWhere as {startsAt:unknown}).startsAt,{gt:now});
-  assert.deepEqual(calls.updates,[{where:{activityId:"historical",source:null,id:{in:["session-0"]}},data:{withdrawnAt:now}}]);
+  assert.equal(calls.deleteManyCalled, false);
+  assert.deepEqual(calls.updates,[{where:{activityId:"historical",source:null,id:{in:["session-0"]},withdrawnAt:null},data:{withdrawnAt:now}}]);
 }
 
 async function main() {
@@ -187,7 +184,7 @@ async function main() {
   await testSkipsEntirelyWhenAnyImportedSessionExists();
   await testProceedsNormallyWhenNoSessionHasSource();
   await testProceedsNormallyWhenNoSessionsExistYet();
-  await testDeleteIsScopedToSourceNull();
+  await testWithdrawalIsScopedToSourceNull();
   await testPreservesTicketMetadataForUnchangedInstant();
   await testDoesNotMoveTicketMetadataToChangedInstant();
   console.log("syncEventActivitySessions tests: OK");
