@@ -7970,3 +7970,30 @@ model GovernmentDataRequest {
   @@index([receivedAt])
   @@index([subjectUserId])
 }
+
+
+/// Explicit organizer intent, committed atomically with the canonical schedule.
+/// Scalar snapshots intentionally survive content archival/deletion. No contact
+/// details or external payment claims; recipient delivery is a separate step.
+enum EventSessionChangeKind {
+  CANCEL
+  TRANSFER
+}
+
+model EventSessionChange {
+  id                  String                 @id @default(cuid())
+  activityId          String
+  businessId          String
+  actorUserId         String
+  requestKey          String
+  kind                EventSessionChangeKind
+  oldSessionId        String
+  oldStartsAt         DateTime
+  newSessionId        String?
+  newStartsAt         DateTime?
+  createdAt           DateTime               @default(now())
+
+  @@unique([activityId, requestKey])
+  @@index([businessId, createdAt])
+  @@index([oldSessionId, createdAt])
+}

@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { PrismaClient, type BookingMode, type ContentStatus } from "@prisma/client";
 import { updateActivity } from "@/server/services/activity.service";
 import { listEventSessionChangeRecipients } from "@/server/services/events/eventSessionChangeRecipients";
+import { executeEventSessionChange, EventSessionChangeError } from "@/server/services/events/eventSessionChange.service";
+import { replaceActivitySessionsFromScheduleJson } from "@/lib/business/syncEventActivitySessions";
 import { searchIndexer } from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import {
@@ -260,6 +262,75 @@ test("session change recipients are occurrence-scoped, family-ACL-safe and bound
       await db.activity.deleteMany({ where: { id: activityId } });
     }
     if (familyId) await db.family.deleteMany({ where: { id: familyId } });
+    if (businessId) await db.business.deleteMany({ where: { id: businessId } });
+    await db.user.deleteMany({ where: { id: { in: users } } });
+    await db.$disconnect();
+  }
+});
+
+
+test("explicit session change commits exact schedule and journal atomically, rejects replay conflicts", async () => {
+  const db = new PrismaClient();
+  const users: string[] = [];
+  let businessId: string | undefined;
+  let activityId: string | undefined;
+  try {
+    const suffix = randomUUID();
+    for (const name of ["operator", "customer", "outsider"]) {
+      users.push((await db.user.create({ data: { email: `${name}-change-${suffix}@example.test` } })).id);
+    }
+    const [actorUserId, customer, outsider] = users as [string, string, string];
+    const business = await db.business.create({ data: { ownerUserId: actorUserId, name: "Synthetic session change" } });
+    businessId = business.id;
+    await db.businessMember.create({ data: { userId: actorUserId, businessId, role: "OWNER" } });
+    const date = getLocalDateKey(new Date(Date.now() + 8 * 86400_000));
+    const at = (time: string) => localWallClockToUtc(date, time);
+    const schedule = (...times: string[]) => ({ scheduleItems: times.map(startTime => ({ date, startTime })) });
+    const activity = await db.activity.create({ data: {
+      ownerUserId: actorUserId, businessId, title: "Synthetic change", shortDesc: "Test", type: "EVENT",
+      status: "PUBLISHED", scheduleMode: "MULTI_DATE", scheduleJson: schedule("12:00", "15:00"),
+    } });
+    activityId = activity.id;
+    await replaceActivitySessionsFromScheduleJson({ prisma: db, activityId, scheduleJson: schedule("12:00", "15:00") });
+    const original = await db.activitySession.findFirstOrThrow({ where: { activityId, startsAt: at("12:00") } });
+    const other = await db.activitySession.findFirstOrThrow({ where: { activityId, startsAt: at("15:00") } });
+    const plan = await db.planItem.create({ data: { userId: customer, activityId, date, startsAt: original.startsAt } });
+    const command = {
+      activityId, businessId, actorUserId, sessionId: original.id, requestKey: randomUUID(),
+      expectedActivityUpdatedAt: activity.updatedAt, action: { kind: "TRANSFER" as const, newStartsAt: at("13:00") },
+    };
+    const save = (...times: string[]) => async (tx: Parameters<Parameters<typeof executeEventSessionChange>[2]>[0]) => {
+      const scheduleJson = schedule(...times);
+      await tx.activity.update({ where: { id: activity.id }, data: { scheduleJson } });
+      await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: activity.id, scheduleJson });
+    };
+    const errorCode = (code: string) => (error: unknown) => error instanceof EventSessionChangeError && error.code === code;
+    await assert.rejects(executeEventSessionChange(db, { ...command, actorUserId: outsider }, save("13:00", "15:00")), errorCode("FORBIDDEN"));
+    await assert.rejects(executeEventSessionChange(db, command, save("13:00")), errorCode("INVALID_CHANGE"));
+    assert.equal((await db.activitySession.findUniqueOrThrow({ where: { id: original.id } })).withdrawnAt, null);
+    assert.equal(await db.eventSessionChange.count({ where: { activityId } }), 0);
+    const changed = await executeEventSessionChange(db, command, save("13:00", "15:00"));
+    assert.equal(changed.oldSessionId, original.id);
+    assert.ok(changed.newSessionId);
+    assert.ok((await db.activitySession.findUniqueOrThrow({ where: { id: original.id } })).withdrawnAt);
+    assert.equal((await db.activitySession.findUniqueOrThrow({ where: { id: other.id } })).withdrawnAt, null);
+    assert.equal((await db.planItem.findUniqueOrThrow({ where: { id: plan.id } })).startsAt?.getTime(), original.startsAt.getTime());
+    assert.equal((await executeEventSessionChange(db, command, async () => { throw new Error("replay must not save"); })).id, changed.id);
+    await assert.rejects(executeEventSessionChange(db, { ...command, action: { kind: "CANCEL" } }, save("15:00")), errorCode("KEY_REUSED"));
+    await assert.rejects(executeEventSessionChange(db, { ...command, requestKey: randomUUID() }, save("13:00", "15:00")), errorCode("STALE"));
+    const current = await db.activity.findUniqueOrThrow({ where: { id: activity.id } });
+    const cancel = await executeEventSessionChange(db, {
+      ...command, requestKey: randomUUID(), sessionId: other.id, expectedActivityUpdatedAt: current.updatedAt, action: { kind: "CANCEL" },
+    }, save("13:00"));
+    assert.equal(cancel.newSessionId, null);
+    assert.ok((await db.activitySession.findUniqueOrThrow({ where: { id: other.id } })).withdrawnAt);
+    assert.equal(await db.eventSessionChange.count({ where: { activityId } }), 2);
+  } finally {
+    if (activityId) {
+      await db.eventSessionChange.deleteMany({ where: { activityId } });
+      await db.planItem.deleteMany({ where: { activityId } });
+      await db.activity.deleteMany({ where: { id: activityId } });
+    }
     if (businessId) await db.business.deleteMany({ where: { id: businessId } });
     await db.user.deleteMany({ where: { id: { in: users } } });
     await db.$disconnect();
