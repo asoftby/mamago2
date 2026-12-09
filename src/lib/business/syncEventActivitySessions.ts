@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { stableJsonStringify } from "@/lib/json/stableJsonStringify";
 import { isServerSavePerfEnabled } from "@/server/utils/requestPerf";
 import { hasManagedSessionTicketLinks } from "@/lib/event/sessionTicketLinks";
@@ -7,11 +7,42 @@ import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
 
 type EventActivitySessionsPrisma = {
+  $executeRaw: PrismaClient["$executeRaw"];
   activitySession: Pick<
     PrismaClient["activitySession"],
     "createMany" | "deleteMany" | "findMany" | "updateMany"
   >;
 };
+
+// Bound the statement size even for long recurring schedules.
+const SESSION_UPDATE_BATCH_SIZE = 250;
+
+type SessionUpdate = { id: string; title: string | null; buyUrl?: string | null };
+
+async function updateExistingSessions(
+  prisma: EventActivitySessionsPrisma,
+  activityId: string,
+  updates: SessionUpdate[],
+): Promise<void> {
+  for (let offset = 0; offset < updates.length; offset += SESSION_UPDATE_BATCH_SIZE) {
+    const batch = updates.slice(offset, offset + SESSION_UPDATE_BATCH_SIZE);
+    // All values are bound parameters. A separate flag distinguishes an
+    // inherited/legacy URL (preserve) from an explicit null (clear).
+    const rows = Prisma.join(batch.map(({ id, title, buyUrl }) =>
+      Prisma.sql`(${id}::text, ${title}::text, ${buyUrl !== undefined}::boolean, ${buyUrl ?? null}::text)`
+    ));
+    await prisma.$executeRaw(Prisma.sql`
+      UPDATE "ActivitySession" AS session
+      SET "title" = patch.title,
+          "withdrawnAt" = NULL,
+          "buyUrl" = CASE WHEN patch.set_url THEN patch.buy_url ELSE session."buyUrl" END
+      FROM (VALUES ${rows}) AS patch(id, title, set_url, buy_url)
+      WHERE session.id = patch.id
+        AND session."activityId" = ${activityId}
+        AND session.source IS NULL
+    `);
+  }
+}
 
 /**
  * Fingerprint of the exact ActivitySession occurrences driven by scheduleJson.
@@ -63,7 +94,7 @@ export function eventSessionTicketLinksMatchSchedule(
 
 export async function activitySessionsMatchScheduleJson(
   input: {
-    prisma: EventActivitySessionsPrisma;
+    prisma: { activitySession: Pick<PrismaClient["activitySession"], "findMany"> };
     activityId: string;
     scheduleJson: unknown;
   },
@@ -133,7 +164,7 @@ export async function replaceActivitySessionsFromScheduleJson(
   }));
   const count = desired.size;
   const removedIds: string[] = [];
-  const updates = new Map<string, { ids: string[]; title: string | null; buyUrl?: string | null }>();
+  const updates: SessionUpdate[] = [];
   for (const session of existingSessions) {
     const instant = session.startsAt.getTime();
     const target = desired.get(instant);
@@ -144,11 +175,7 @@ export async function replaceActivitySessionsFromScheduleJson(
     desired.delete(instant);
     const linkChanged = target.buyUrl !== undefined && target.buyUrl !== (session.buyUrl ?? null);
     if (session.title !== target.title || session.withdrawnAt || linkChanged) {
-      const buyUrl = target.buyUrl;
-      const key = JSON.stringify([target.title, buyUrl === undefined ? "preserve" : buyUrl === null ? "clear" : "set", buyUrl]);
-      const update = updates.get(key) ?? { ids: [], title: target.title, buyUrl };
-      update.ids.push(session.id);
-      updates.set(key, update);
+      updates.push({ id: session.id, title: target.title, buyUrl: target.buyUrl });
     }
   }
   const deleteStarted = isServerSavePerfEnabled() ? performance.now() : 0;
@@ -162,12 +189,7 @@ export async function replaceActivitySessionsFromScheduleJson(
       data: { withdrawnAt: new Date() },
     });
   }
-  for (const { title, ids, buyUrl } of updates.values()) {
-    await prisma.activitySession.updateMany({
-      where: { activityId, source: null, id: { in: ids } },
-      data: { title, withdrawnAt: null, ...(buyUrl !== undefined ? { buyUrl } : {}) },
-    });
-  }
+  await updateExistingSessions(prisma, activityId, updates);
   const createStarted = isServerSavePerfEnabled() ? performance.now() : 0;
   if (desired.size) {
     await prisma.activitySession.createMany({
