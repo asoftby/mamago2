@@ -7,7 +7,7 @@ const rnd = (i: number, salt: number) => {
   return x - Math.floor(x);
 };
 
-function Particles({ count, kind }: { count: number; kind: "snow" | "rain" | "star" | "wind" }) {
+function Particles({ count, kind, size = 1 }: { count: number; kind: "snow" | "rain" | "star" | "wind"; size?: number }) {
   return (
     <>
       {Array.from({ length: count }, (_, i) => (
@@ -20,7 +20,7 @@ function Particles({ count, kind }: { count: number; kind: "snow" | "rain" | "st
             animationDelay: `${-rnd(i, 2) * 8}s`,
             animationDuration: `${kind === "snow" ? 6 + rnd(i, 3) * 6 : kind === "rain" ? 0.7 + rnd(i, 3) * 0.5 : kind === "wind" ? 2 + rnd(i, 3) * 2 : 2 + rnd(i, 3) * 3}s`,
             opacity: 0.35 + rnd(i, 5) * 0.55,
-            ["--s" as string]: 0.6 + rnd(i, 6) * 0.9,
+            ["--s" as string]: (0.6 + rnd(i, 6) * 0.9) * size,
           }}
         />
       ))}
@@ -36,20 +36,28 @@ export function WeatherStoryAnimation({
   scenario,
   timeOfDay,
   maxTemperatureC,
+  mini = false,
+  paused = false,
 }: {
   scenario: string;
   timeOfDay: TimeOfDay;
   maxTemperatureC: number | null;
+  /** Small surfaces (home ring): a quarter of the particles, half-size flakes. */
+  mini?: boolean;
+  /** Freeze all motion (e.g. ring scrolled out of view). */
+  paused?: boolean;
 }) {
   const kind = resolveKind(scenario, timeOfDay, maxTemperatureC);
+  const n = (full: number) => (mini ? Math.ceil(full / 4) : full);
+  const size = mini ? 0.5 : 1;
   return (
-    <div className="wsa pointer-events-none absolute inset-0 z-[1] overflow-hidden" aria-hidden data-kind={kind}>
+    <div className="wsa pointer-events-none absolute inset-0 z-[1] overflow-hidden" aria-hidden data-kind={kind} data-paused={paused || undefined}>
       {kind !== "snow" && kind !== "stars" && <div className="wsa-sky" />}
-      {kind === "snow" && <Particles count={48} kind="snow" />}
-      {(kind === "rain" || kind === "storm") && <Particles count={44} kind="rain" />}
+      {kind === "snow" && <Particles count={n(48)} kind="snow" size={size} />}
+      {(kind === "rain" || kind === "storm") && <Particles count={n(44)} kind="rain" size={size} />}
       {kind === "storm" && <div className="wsa-flash" />}
-      {kind === "wind" && <Particles count={26} kind="wind" />}
-      {kind === "stars" && <Particles count={26} kind="star" />}
+      {kind === "wind" && <Particles count={n(26)} kind="wind" size={size} />}
+      {kind === "stars" && <Particles count={n(26)} kind="star" size={size} />}
       {kind === "sun" && (
         <>
           <div className="wsa-rays" />

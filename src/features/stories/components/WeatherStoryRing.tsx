@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeroMoodIcon } from "@/features/hero-weather/ui/HeroMoodIcon";
 import type { WeatherStoryModel } from "@/features/hero-weather/lib/weather-story-model";
 import { StoryRingItem } from "./StoryRingItem";
 import { WeatherStoryModal } from "./WeatherStoryModal";
+import { WeatherStoryAnimation } from "./WeatherStoryAnimation";
 import { resolveWeatherStoryKind, weatherRingCaption } from "../lib/weatherStoryKind";
 import {
   WEATHER_STORY_REOPEN_EVENT,
@@ -62,6 +63,16 @@ export function WeatherStoryRing({ model }: { model: WeatherStoryModel | null })
   }, []);
 
   const hasModel = model != null;
+  // Ring motion runs only while the ring is on screen.
+  const ringRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const node = ringRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasModel]);
   useEffect(() => {
     if (!hasModel) return;
     const unregister = registerWeatherStory();
@@ -87,21 +98,26 @@ export function WeatherStoryRing({ model }: { model: WeatherStoryModel | null })
         onClick={handleOpen}
         coverImageUrl={null}
         fallbackContent={
-          // Static mini version of the story background: same sky palette, no particles.
-          <div className="relative flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#2F4A63] to-[#16273A] text-white" aria-hidden>
-            <div className="wsa pointer-events-none absolute inset-0" data-kind={kind}>
-              {kind !== "snow" && kind !== "stars" ? <div className="wsa-sky" /> : null}
-            </div>
-            <div className="pointer-events-none absolute inset-0 bg-[rgba(12,20,32,0.22)]" />
+          // Mini version of the story background: same sky and motion, fewer
+          // CSS-only particles; still under prefers-reduced-motion.
+          <div ref={ringRef} className="relative flex h-full w-full flex-col items-center justify-center bg-gradient-to-b from-[#2F4A63] to-[#16273A] text-white" aria-hidden>
+            <WeatherStoryAnimation
+              scenario={model.scenario}
+              timeOfDay={model.timeOfDay}
+              maxTemperatureC={model.maxTemperatureC}
+              mini
+              paused={!visible}
+            />
+            <div className="pointer-events-none absolute inset-0 z-[1] bg-[rgba(12,20,32,0.22)]" />
             <HeroMoodIcon
               scenario={model.scenario}
               timeOfDay={model.timeOfDay}
               maxTemperatureC={model.maxTemperatureC}
               size={34}
-              className="relative md:scale-110"
+              className="relative z-[2] md:scale-110"
             />
             {model.temperatureLabel ? (
-              <span className="relative text-[15px] font-bold leading-none [text-shadow:0_1px_4px_rgba(0,0,0,0.35)] md:text-[17px]">{model.temperatureLabel}</span>
+              <span className="relative z-[2] text-[15px] font-bold leading-none [text-shadow:0_1px_4px_rgba(0,0,0,0.35)] md:text-[17px]">{model.temperatureLabel}</span>
             ) : null}
           </div>
         }
