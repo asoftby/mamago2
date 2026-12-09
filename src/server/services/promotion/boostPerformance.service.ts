@@ -1,6 +1,7 @@
 import { AnalyticsEntityType, Prisma } from "@prisma/client";
 import { PUBLICATION_METRIC_EVENT_TYPES, addPublicationMetricCount, emptyPublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
 import prisma from "@/lib/prisma";
+import { EXCLUDED_ROLES_SQL_LIST, utcEventTimestampSql } from "../analytics/canonicalAudience";
 
 export type PromotionPeriodMetrics = {
   views: number;
@@ -87,9 +88,17 @@ async function buildPromotionPeriods(boosts: BoostPeriod[], entityType: Analytic
     };
   });
   if (periods.length === 0) return [];
-  const windows = Prisma.join(periods.map(p => Prisma.sql`(${p.id}::text, ${p.baselineStart}::timestamp, ${p.startAt}::timestamp, ${p.measuredUntil}::timestamp)`));
+  const windows = Prisma.join(periods.map(p => Prisma.sql`(${p.id}::text, ${utcEventTimestampSql(p.baselineStart)}, ${utcEventTimestampSql(p.startAt)}, ${utcEventTimestampSql(p.measuredUntil)})`));
   const rows = await prisma.$queryRaw<Array<{ id: string; eventType: string; during: bigint; before: bigint }>>(Prisma.sql`
-    WITH windows(id, baseline_start, start_at, end_at) AS (VALUES ${windows})
+    WITH windows(id, baseline_start, start_at, end_at) AS (VALUES ${windows}),
+    tainted_sessions AS (
+      SELECT DISTINCT w.id, e."sessionId"
+      FROM windows w
+      JOIN "User" u ON u.role IN (${EXCLUDED_ROLES_SQL_LIST})
+      JOIN "UserEvent" e ON e."userId" = u.id
+        AND e."createdAt" >= w.baseline_start AND e."createdAt" < w.end_at
+      WHERE e."sessionId" IS NOT NULL
+    )
     SELECT w.id, e."eventType",
       COUNT(*) FILTER (WHERE e."createdAt" >= w.start_at) AS "during",
       COUNT(*) FILTER (WHERE e."createdAt" < w.start_at) AS "before"
@@ -97,6 +106,10 @@ async function buildPromotionPeriods(boosts: BoostPeriod[], entityType: Analytic
     JOIN "UserEvent" e ON e."entityType" = ${entityType}::"AnalyticsEntityType" AND e."entityId" = ${entityId}
       AND e."createdAt" >= w.baseline_start AND e."createdAt" < w.end_at
       AND e."eventType" IN (${Prisma.join(PUBLICATION_METRIC_EVENT_TYPES.map(type => Prisma.sql`${type}::"UserEventType"`))})
+    LEFT JOIN "User" u ON u.id = e."userId"
+    LEFT JOIN tainted_sessions t ON t.id = w.id AND t."sessionId" = e."sessionId"
+    WHERE (u.role IS NULL OR u.role NOT IN (${EXCLUDED_ROLES_SQL_LIST}))
+      AND t."sessionId" IS NULL
     GROUP BY w.id, e."eventType"
   `);
   const byId = new Map(periods.map(p => [p.id, p]));

@@ -20,12 +20,14 @@ type Props = {
   open: boolean; onOpenChange: (open: boolean) => void;
   title: string; entityType: "EVENT" | "OFFER" | "PLACE"; entityId: string;
   initialSelection?: BusinessStatsSelection;
+  viewer?: "business" | "admin";
+  fullPublicationNotice?: boolean;
 };
 const TYPE_LABELS = { EVENT: "Событие", OFFER: "Предложение", PLACE: "Место" };
 const percent = (value: number | null) => value === null ? "—" : (value * 100).toLocaleString("ru-RU", {maximumFractionDigits: 1}) + "%";
 
 /** Mounted for the lifetime of this dialog, independent of date filters. */
-function PromotionHistory({ entityType, entityId }: { entityType: "EVENT" | "OFFER"; entityId: string }) {
+function PromotionHistory({ entityType, entityId, viewer }: { entityType: "EVENT" | "OFFER"; entityId: string; viewer: "business" | "admin" }) {
   const [started, setStarted] = useState(false);
   const [cursors, setCursors] = useState<Array<string | null>>([null]);
   const [retry, setRetry] = useState(0);
@@ -40,7 +42,7 @@ function PromotionHistory({ entityType, entityId }: { entityType: "EVENT" | "OFF
     if (cursor) params.set("cursor", cursor);
     async function load() {
       try {
-        const response = await fetch(`/api/business/analytics/publications/${entityType}/${encodeURIComponent(entityId)}?${params}`, { credentials: "include", signal: controller.signal, cache: "no-store" });
+        const response = await fetch(`/api/${viewer}/analytics/publications/${entityType}/${encodeURIComponent(entityId)}?${params}`, { credentials: "include", signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error("Не удалось загрузить результаты продвижения");
         const data = await response.json() as PromotionHistoryPage;
         if (!controller.signal.aborted) setResult({ key, data });
@@ -50,7 +52,7 @@ function PromotionHistory({ entityType, entityId }: { entityType: "EVENT" | "OFF
     }
     void load();
     return () => controller.abort();
-  }, [started, cursor, entityType, entityId, key]);
+  }, [started, cursor, entityType, entityId, key, viewer]);
   const page = result?.key === key ? result.data : null;
   return <details className="rounded-2xl border border-stone-200 bg-white p-4" onToggle={event => { if (event.currentTarget.open) setStarted(true); }}>
     <summary className="cursor-pointer font-semibold">Результаты продвижения</summary>
@@ -59,7 +61,7 @@ function PromotionHistory({ entityType, entityId }: { entityType: "EVENT" | "OFF
       {started && (error === key ? <div role="alert" className="text-sm text-red-700">Не удалось загрузить результаты продвижения. <button type="button" className="underline" onClick={() => setRetry(v => v + 1)}>Повторить</button></div>
         : !page ? <p aria-busy="true" className="text-sm text-stone-500">Загрузка…</p>
         : <>
-          <PromotionResultsSection periods={page.periods.map(p => ({ ...p, startAt: new Date(p.startAt), endAt: new Date(p.endAt), measuredUntil: new Date(p.measuredUntil) }))} repeatPromotionHref="/dashboard" startIndex={(cursors.length - 1) * page.pageSize}/>
+          <PromotionResultsSection periods={page.periods.map(p => ({ ...p, startAt: new Date(p.startAt), endAt: new Date(p.endAt), measuredUntil: new Date(p.measuredUntil) }))} repeatPromotionHref={viewer === "business" ? "/dashboard" : undefined} startIndex={(cursors.length - 1) * page.pageSize}/>
           {(cursors.length > 1 || page.nextCursor) && <div className="flex justify-between gap-3 text-sm">
             <button type="button" className="underline disabled:opacity-40" disabled={cursors.length === 1} onClick={() => setCursors(prev => prev.slice(0, -1))}>Новее</button>
             <button type="button" className="underline disabled:opacity-40" disabled={!page.nextCursor} onClick={() => { if (page.nextCursor) setCursors(prev => [...prev, page.nextCursor]); }}>Старше</button>
@@ -69,7 +71,7 @@ function PromotionHistory({ entityType, entityId }: { entityType: "EVENT" | "OFF
   </details>;
 }
 
-function Details({ entityType, entityId, initialSelection }: Omit<Props, "open" | "onOpenChange">) {
+function Details({ entityType, entityId, initialSelection, viewer = "business", fullPublicationNotice }: Omit<Props, "open" | "onOpenChange">) {
   const [selection, setSelection] = useState(initialSelection ?? DEFAULT_BUSINESS_STATS_SELECTION);
   const [metric, setMetric] = useState<BusinessMetricKey>("opens");
   const [result, setResult] = useState<{key: string; data: Detail} | null>(null);
@@ -81,7 +83,7 @@ function Details({ entityType, entityId, initialSelection }: Omit<Props, "open" 
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/business/analytics/publications/" + entityType + "/" + encodeURIComponent(entityId) + "?" + query, {credentials:"include", signal:controller.signal});
+        const response = await fetch("/api/" + viewer + "/analytics/publications/" + entityType + "/" + encodeURIComponent(entityId) + "?" + query, {credentials:"include", signal:controller.signal});
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           throw new Error(response.status === 404 ? "Публикация не найдена" : response.status === 400 ? (body.error ?? "Проверьте даты") : "Не удалось загрузить статистику");
@@ -94,10 +96,11 @@ function Details({ entityType, entityId, initialSelection }: Omit<Props, "open" 
     }
     void load();
     return () => controller.abort();
-  }, [entityType, entityId, query, key]);
+  }, [entityType, entityId, query, key, viewer]);
   const data = result?.key === key ? result.data : null;
   const error = failure?.key === key ? failure.message : null;
   return <div className="space-y-5 p-4 sm:p-6">
+    {fullPublicationNotice && <p className="text-xs text-stone-500">Полная статистика публикации: фильтры по городу, сегменту, возрасту и направлению из списка не применяются.</p>}
     <BusinessAnalyticsPeriod value={selection} onChange={next=>{setResult(null);setFailure(null);setSelection(next);setRetry(v=>v+1)}}/>
     {error ? <div role="alert" className="rounded-xl border border-red-200 p-4 text-sm text-red-700">{error} <button type="button" onClick={() => setRetry(v=>v+1)} className="underline">Повторить</button></div>
       : !data ? <div aria-busy="true" className="animate-pulse rounded-2xl bg-stone-100 p-8 text-sm text-stone-500">Загрузка статистики…</div>
@@ -128,13 +131,13 @@ function Details({ entityType, entityId, initialSelection }: Omit<Props, "open" 
         </section>
         <BusinessAnalyticsBookings bookings={data.bookings}/>
       </>}
-    {entityType !== "PLACE" && <PromotionHistory entityType={entityType} entityId={entityId}/>}
+    {entityType !== "PLACE" && <PromotionHistory entityType={entityType} entityId={entityId} viewer={viewer}/>}
   </div>;
 }
 
-export function PublicationStatisticsDialog({ open,onOpenChange,title,entityType,entityId,initialSelection }: Props) {
+export function PublicationStatisticsDialog({ open,onOpenChange,title,entityType,entityId,initialSelection,viewer = "business",fullPublicationNotice }: Props) {
   return <ResponsiveOverlay open={open} onOpenChange={onOpenChange} a11yTitle={"Статистика: " + title} title={title}
     subtitle={"Статистика публикации · " + TYPE_LABELS[entityType]} heightMode="tall" dialogContentClassName="!max-w-4xl bg-stone-50" bodyClassName="min-h-0 overflow-y-auto overscroll-contain bg-stone-50">
-    {open && <Details key={entityType+":"+entityId} title={title} entityType={entityType} entityId={entityId} initialSelection={initialSelection}/>}
+    {open && <Details key={entityType+":"+entityId} title={title} entityType={entityType} entityId={entityId} initialSelection={initialSelection} viewer={viewer} fullPublicationNotice={fullPublicationNotice}/>}
   </ResponsiveOverlay>;
 }
