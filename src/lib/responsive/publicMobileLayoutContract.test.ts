@@ -151,3 +151,13 @@ assert.ok(
 );
 
 console.log("publicMobileLayoutContract.test.ts: OK");
+
+// Mobile home: a single discovery search entry; no duplicate section chips.
+const mobileHeader = read("src/components/site/header/MobileHeader.tsx");
+const mobileSearchEntry = read("src/components/mobile/MobileSearchEntry.tsx");
+const cityHome = read("src/features/city-home/pages/CityHomePage.tsx");
+assert.doesNotMatch(mobileHeader, /dispatchOpenPublicSearch|aria-label="Поиск"/);
+assert.match(mobileHeader, /<MobileSearchEntry[\s\S]*?onSearchClick=\{\(\) => setIsSearchSheetOpen\(true\)\}/);
+assert.match(mobileSearchEntry, /<Search aria-hidden className="h-5 w-5 shrink-0 text-gray-400"/);
+assert.doesNotMatch(mobileSearchEntry, /ChevronDown/);
+assert.doesNotMatch(cityHome, /DiscoveryIntentTabs/);

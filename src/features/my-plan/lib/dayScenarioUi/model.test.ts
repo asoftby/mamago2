@@ -85,7 +85,7 @@ assert.equal(legLabel({ mode: "walk", minutes: 0.2, distanceM: 10 }), "пешк�
 assert.equal(legLabel(null), null);
 assert.deepEqual([1, 2, 5, 11, 12, 21, 24, 25].map(pluralPlaces), ["1 место", "2 места", "5 мест", "11 мест", "12 мест", "21 место", "24 места", "25 мест"]);
 assert.equal(summaryLine([]), "");
-assert.equal(summaryLine([item("a", "2026-11-14T07:30:00Z", "2026-11-14T09:00:00Z"), item("b", "2026-11-14T12:00:00Z", "2026-11-14T14:40:00Z")]), "2 места · с 10:30 до 17:40");
+assert.equal(summaryLine([item("a", "2026-11-14T07:30:00Z", "2026-11-14T09:00:00Z"), item("b", "2026-11-14T12:00:00Z", "2026-11-14T14:40:00Z")]), "2 события · с 10:30 до 17:40");
 assert.deepEqual(itemNotes(item("a", "x", "y")), []);
 assert.deepEqual(itemNotes(item("a", "x", "y", { hoursUnconfirmed: true, scheduleUnconfirmed: true, approximatePlace: true, far: true })), ["уточните часы работы", "время по расписанию — уточните у организатора", "примерное место", "далеко — заменить?"]);
 const card = (over: Partial<DraftItem["card"]>) => ({ ...item("a", "x", "y").card, ...over });

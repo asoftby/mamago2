@@ -14,14 +14,14 @@ const EventCardBookingLauncher = dynamic(
 
 const BASE_CLASS =
   "inline-flex items-center justify-center rounded-full px-4 text-[13px] font-semibold " +
-  "text-primary-foreground transition-colors focus-visible:outline-none " +
+  "transition-colors focus-visible:outline-none " +
   "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
 const BUTTON_CLASS = {
   // Under the text (e.g. «Мой план»).
-  inline: `${BASE_CLASS} mt-2.5 h-9 bg-primary hover:bg-primary-hover`,
-  // On the cover: translucent primary over the image, blurred like the save heart.
-  cover: `${BASE_CLASS} pointer-events-auto h-9 bg-primary/85 shadow-[0_1px_4px_rgba(20,18,16,0.10)] ` +
-    "backdrop-blur-[6px] hover:bg-primary-hover",
+  inline: `${BASE_CLASS} mt-2.5 h-9 bg-primary text-primary-foreground hover:bg-primary-hover`,
+  // On the poster: white glass keeps the label legible on saturated artwork.
+  cover: `${BASE_CLASS} pointer-events-auto h-9 border border-white/70 bg-white/90 text-neutral-900 shadow-[0_2px_12px_rgba(0,0,0,0.16)] ` +
+    "backdrop-blur-xl backdrop-saturate-150 hover:bg-white",
 } as const;
 
 export function EventCardCtaButton({ eventId, eventTitle, cta, planItemId, planOccurrence, onBooked, variant = "inline" }: {

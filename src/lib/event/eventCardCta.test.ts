@@ -61,6 +61,8 @@ assert.match(read("../../components/events/EventCardBookingLauncher.tsx"), /\/ap
 const card = read("../../components/events/EventCard.tsx");
 assert.equal(card.match(/<EventCardCtaButton/g)?.length, 1);
 assert.match(card, /<\/Link>[\s\S]*?style=\{\{ aspectRatio \}\}[\s\S]*?<EventCardCtaButton[^>]*variant="cover"/);
-assert.match(button, /backdrop-blur-\[6px\]/);
+assert.match(button, /cover:.*bg-white\/90 text-neutral-900/);
+assert.match(button, /backdrop-blur-xl backdrop-saturate-150/);
+assert.match(button, /inline:.*bg-primary text-primary-foreground/);
 
 console.log("event card CTA tests: OK");
