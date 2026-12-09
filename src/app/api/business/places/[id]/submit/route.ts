@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 /**
  * POST /api/business/places/[id]/submit
  * Submit Place for moderation (strict validation)
@@ -333,6 +334,7 @@ export async function POST(
       }
     }
     timer.mark("notifications");
+    await recordBusinessContentActivity(user, "place", id);
     timer.mark("response");
     timer.log({ status: updatedPlace?.status ?? null });
 

@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { revalidateEventMutationPaths } from "@/lib/business/eventMutationSideEffects";
@@ -52,6 +53,7 @@ export async function POST(
     });
 
     await archiveActivityById(id);
+    await recordBusinessContentActivity(access.user, "event", id);
     revalidateBusinessEventLists();
     await revalidateEventMutationPaths(id, "visibility-change");
     revalidatePath("/sitemap.xml");
@@ -88,6 +90,7 @@ export async function DELETE(
     });
 
     await restoreActivityToDraftById(id);
+    await recordBusinessContentActivity(access.user, "event", id);
     revalidateBusinessEventLists();
     await revalidateEventMutationPaths(id, "visibility-change");
     revalidatePath("/sitemap.xml");
