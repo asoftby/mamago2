@@ -91,7 +91,12 @@ export function EventCard({
           category={categoryLabel ? <PublicCatalogCardCategory label={categoryLabel} /> : null} />
       </Link>
 
-      {cta ? <EventCardCtaButton eventId={id} eventTitle={title} cta={cta} /> : null}
+      {/* CTA sits on the cover, bottom-right; outside Link so a tap opens the booking, not the card. */}
+      {cta ? (
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-end justify-end p-3" style={{ aspectRatio }}>
+          <EventCardCtaButton eventId={id} eventTitle={title} cta={cta} variant="cover" />
+        </div>
+      ) : null}
 
       {/* SaveHeart — outside Link to prevent navigation */}
       {saveMeta && (
