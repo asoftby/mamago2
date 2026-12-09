@@ -84,7 +84,9 @@ export async function updateActivity(
     if (!existingActivity || existingActivity.status==="DELETED") throw new Error("Activity not found");
     let applySessionsUpdate = sessions !== undefined;
     const existingSessions = applySessionsUpdate ? await tx.activitySession.findMany({
-      where: { activityId }, select: { id:true, source:true, startsAt:true, withdrawnAt:true },
+      where: { activityId },
+      orderBy: [{ withdrawnAt: { sort: "asc", nulls: "first" } }, { createdAt: "asc" }, { id: "asc" }],
+      select: { id:true, source:true, startsAt:true, withdrawnAt:true },
     }) : [];
     const hasImportedSessions = existingSessions.some((s) => s.source != null);
     if (hasImportedSessions) {

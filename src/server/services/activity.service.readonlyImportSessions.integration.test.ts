@@ -17,10 +17,16 @@ import { prisma } from "@/lib/prisma";
 import { updateActivity } from "./activity.service";
 import { ABWS_PARSER_KEY } from "@/server/modules/import/normalizers/abws-event.normalizer";
 
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl || !["localhost", "127.0.0.1"].includes(new URL(databaseUrl).hostname)) {
+  throw new Error("Session history tests require disposable localhost PostgreSQL");
+}
+
 async function main() {
   const marker = randomUUID();
   const createdUserIds: string[] = [];
   const createdActivityIds: string[] = [];
+  const createdBusinessIds: string[] = [];
 
   async function createUser() {
     const user = await prisma.user.create({
@@ -75,6 +81,50 @@ async function main() {
     assert.ok(retained.withdrawnAt,"past removed session must be retained as history");
     assert.equal(retained.startsAt.toISOString(),priorOrdinarySession.startsAt.toISOString());
 
+    // A withdrawn duplicate must never displace the active booked session.
+    const business = await prisma.business.create({
+      data: { ownerUserId, name: "Synthetic session history" },
+    });
+    createdBusinessIds.push(business.id);
+    const bookedActivityId = await createActivity(ownerUserId, `Booked ${marker}`);
+    await prisma.activity.update({ where: { id: bookedActivityId }, data: { businessId: business.id } });
+    const future = new Date(Date.now() + 7 * 86400000);
+    const moved = new Date(future.getTime() + 3600000);
+    const withdrawn = await prisma.activitySession.create({ data: {
+      activityId: bookedActivityId, startsAt: future,
+      createdAt: new Date(Date.now() - 86400000), withdrawnAt: new Date(),
+    } });
+    const active = await prisma.activitySession.create({ data: {
+      activityId: bookedActivityId, startsAt: future,
+      title: "Synthetic screening", buyUrl: "https://example.invalid/tickets",
+      priceMinCents: 4000,
+    } });
+    const booking = await prisma.bookingRequest.create({ data: {
+      businessId: business.id, userId: ownerUserId, activityId: bookedActivityId,
+      publicationType: "EVENT", selectedSessionId: active.id, startsAt: future,
+      status: "CONFIRMED", customerName: "Synthetic client", customerPhone: "+375291112233",
+    } });
+    for (let repeat = 0; repeat < 2; repeat++) {
+      const updated = await updateActivity(bookedActivityId, { sessions: [future, future] });
+      assert.deepEqual(updated.sessions.map(s => s.id), [active.id]);
+      assert.equal(updated.sessions[0].buyUrl, active.buyUrl);
+      assert.equal(updated.sessions[0].title, active.title);
+      assert.equal(updated.sessions[0].priceMinCents, active.priceMinCents);
+      assert.ok((await prisma.activitySession.findUniqueOrThrow({ where: { id: withdrawn.id } })).withdrawnAt);
+      assert.equal((await prisma.bookingRequest.findUniqueOrThrow({ where: { id: booking.id } })).selectedSessionId, active.id);
+    }
+    const movedOnce = await updateActivity(bookedActivityId, { sessions: [moved] });
+    const movedTwice = await updateActivity(bookedActivityId, { sessions: [moved] });
+    assert.equal(movedOnce.sessions.length, 1);
+    assert.deepEqual(movedTwice.sessions.map(s => s.id), movedOnce.sessions.map(s => s.id));
+    const retired = await prisma.activitySession.findUniqueOrThrow({ where: { id: active.id } });
+    assert.ok(retired.withdrawnAt);
+    assert.equal(retired.startsAt.getTime(), future.getTime());
+    const preservedBooking = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: booking.id } });
+    assert.equal(preservedBooking.selectedSessionId, active.id);
+    assert.equal(preservedBooking.startsAt?.getTime(), future.getTime());
+    assert.equal(preservedBooking.status, "CONFIRMED");
+
     // ── Activity with an imported session — updateActivity must leave
     // sessions untouched entirely: no deleteMany, no recreate. ──
     const importedActivityId = await createActivity(ownerUserId, `Imported ${marker}`);
@@ -120,9 +170,15 @@ async function main() {
       "buyUrl must be preserved",
     );
   } finally {
+    if (createdBusinessIds.length > 0) {
+      await prisma.bookingRequest.deleteMany({ where: { businessId: { in: createdBusinessIds } } });
+    }
     if (createdActivityIds.length > 0) {
       await prisma.activitySession.deleteMany({ where: { activityId: { in: createdActivityIds } } });
       await prisma.activity.deleteMany({ where: { id: { in: createdActivityIds } } });
+    }
+    if (createdBusinessIds.length > 0) {
+      await prisma.business.deleteMany({ where: { id: { in: createdBusinessIds } } });
     }
     if (createdUserIds.length > 0) {
       await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
