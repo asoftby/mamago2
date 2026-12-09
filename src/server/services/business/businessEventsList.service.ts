@@ -78,7 +78,7 @@ export async function getBusinessEventsList(params: {
     where: {
       OR: [{ ownerUserId: userId }, { businessId }],
       type: ActivityType.EVENT,
-      ...businessEventListViewWhere(view),
+      ...businessEventListViewWhere(view, now),
       ...excludeGhostEventDrafts(),
     },
     include: {

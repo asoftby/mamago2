@@ -36,6 +36,7 @@ function makeFakePrisma(existingSessions: FakeSession[]) {
   }));
 
   const calls = {
+    updates: [] as unknown[],
     deleteManyCalled: false,
     createManyCalled: false,
     deleteManyWhere: undefined as unknown,
@@ -44,7 +45,7 @@ function makeFakePrisma(existingSessions: FakeSession[]) {
   const prisma = {
     activitySession: {
       findMany: async () => normalizedSessions,
-      updateMany: async () => ({ count: 0 }),
+      updateMany: async (args: unknown) => { calls.updates.push(args); return { count: 0 }; },
       deleteMany: async (args: { where: unknown }) => {
         calls.deleteManyCalled = true;
         calls.deleteManyWhere = args.where;
@@ -105,22 +106,21 @@ async function testProceedsNormallyWhenNoSessionsExistYet() {
   assert.equal(calls.createManyCalled, true);
 }
 
-async function testDeleteIsScopedToSourceNull() {
+async function testWithdrawalIsScopedToSourceNull() {
   const { prisma, calls } = makeFakePrisma([{ source: null, startsAt: new Date("2026-10-02T07:00:00Z") }]);
 
   await replaceActivitySessionsFromScheduleJson({
     prisma: prisma as never,
     activityId: "activity-race",
     scheduleJson: SIMPLE_SCHEDULE,
+    now: new Date("2026-09-01T00:00:00Z"),
   });
 
-  assert.deepEqual(calls.deleteManyWhere, {
-    activityId: "activity-race",
-    source: null,
-    id: { in: ["session-0"] },
-    bookingRequests: { none: {} },
-    allocations: { none: {} },
-  });
+  assert.equal(calls.deleteManyCalled, false, "future session without booking may be saved by a family");
+  assert.deepEqual(calls.updates, [{
+    where: { activityId: "activity-race", source: null, id: { in: ["session-0"] }, withdrawnAt: null },
+    data: { withdrawnAt: new Date("2026-09-01T00:00:00Z") },
+  }]);
 }
 
 async function testPreservesTicketMetadataForUnchangedInstant() {
@@ -171,11 +171,20 @@ async function testDoesNotMoveTicketMetadataToChangedInstant() {
   ]);
 }
 
+async function testPastSessionsAreRetiredNotDestroyed() {
+  const { prisma, calls } = makeFakePrisma([{source:null, startsAt:new Date("2026-09-01T10:00:00Z")}]);
+  const now = new Date("2026-10-01T00:00:00Z");
+  await replaceActivitySessionsFromScheduleJson({prisma:prisma as never,activityId:"historical",scheduleJson:SIMPLE_SCHEDULE,now});
+  assert.equal(calls.deleteManyCalled, false);
+  assert.deepEqual(calls.updates,[{where:{activityId:"historical",source:null,id:{in:["session-0"]},withdrawnAt:null},data:{withdrawnAt:now}}]);
+}
+
 async function main() {
+  await testPastSessionsAreRetiredNotDestroyed();
   await testSkipsEntirelyWhenAnyImportedSessionExists();
   await testProceedsNormallyWhenNoSessionHasSource();
   await testProceedsNormallyWhenNoSessionsExistYet();
-  await testDeleteIsScopedToSourceNull();
+  await testWithdrawalIsScopedToSourceNull();
   await testPreservesTicketMetadataForUnchangedInstant();
   await testDoesNotMoveTicketMetadataToChangedInstant();
   console.log("syncEventActivitySessions tests: OK");

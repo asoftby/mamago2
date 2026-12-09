@@ -990,7 +990,7 @@ export async function PATCH(
 
 /**
  * DELETE /api/business/events/[id]
- * Hard-delete only an isolated draft event through the unified lifecycle contract.
+ * Hard-delete an isolated draft or authorized archived event, retaining reporting history.
  */
 export async function DELETE(
   _request: NextRequest,
@@ -1013,12 +1013,17 @@ export async function DELETE(
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
 
-    await deleteActivity(id, user.role);
-    await syncEventHomeStories(id);
-
-    revalidatePath("/admin/moderation/events");
-    revalidatePath("/admin/content/events");
-    revalidatePath("/admin");
+    const previousTargets = await resolveEventRevalidationTargets(id);
+    await deleteActivity(id, user);
+    // Deletion has committed. Cache/derived projection failures must not report it as rolled back.
+    try {
+      await syncEventHomeStories(id);
+      await revalidateEventMutationPaths(id, "visibility-change", previousTargets);
+      revalidatePath("/business/analytics");
+      revalidatePath("/business/dashboard");
+    } catch (error) {
+      console.error("Event deleted; cache invalidation failed", error);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {

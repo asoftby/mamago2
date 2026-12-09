@@ -8,7 +8,7 @@ import { formatHHMM } from "@/lib/formatters/date";
 type EventActivitySessionsPrisma = {
   activitySession: Pick<
     PrismaClient["activitySession"],
-    "createMany" | "deleteMany" | "findMany" | "updateMany"
+    "createMany" | "findMany" | "updateMany"
   >;
 };
 
@@ -75,9 +75,9 @@ export async function activitySessionsMatchScheduleJson(
  * explicit manual-takeover action clears source/externalId first and stores a
  * PREFER_MANUAL override, after which this normal wizard resync is allowed.
  *
- * Keep stable IDs and ticket metadata for unchanged times. Retire removed
- * sessions still referenced by bookings or allocations so existing bookings
- * retain their original session and resource history.
+ * Keep stable IDs and ticket metadata for unchanged times. Retire every
+ * removed session: a saved PlanItem or external ticket may have no booking FK.
+ * Withdrawal is evidence of an unavailable occurrence, not a refund or transfer.
 
  */
 export async function replaceActivitySessionsFromScheduleJson(
@@ -85,9 +85,11 @@ export async function replaceActivitySessionsFromScheduleJson(
     prisma: EventActivitySessionsPrisma;
     activityId: string;
     scheduleJson: unknown;
+    now?: Date;
   },
 ): Promise<{ count: number; skipped: boolean }> {
   const { prisma, activityId, scheduleJson } = input;
+  const now = input.now ?? new Date();
   const started = isServerSavePerfEnabled() ? performance.now() : 0;
 
   const existingSessions = await prisma.activitySession.findMany({
@@ -125,6 +127,7 @@ export async function replaceActivitySessionsFromScheduleJson(
       continue;
     }
     desired.delete(instant);
+    if (session.startsAt <= now && !session.withdrawnAt) continue;
     if (session.title !== target.title || session.withdrawnAt) {
       const ids = updates.get(target.title) ?? [];
       ids.push(session.id);
@@ -134,12 +137,9 @@ export async function replaceActivitySessionsFromScheduleJson(
   const deleteStarted = isServerSavePerfEnabled() ? performance.now() : 0;
   if (removedIds.length) {
     const where = { activityId, source: null, id: { in: removedIds } };
-    await prisma.activitySession.deleteMany({
-      where: { ...where, bookingRequests: { none: {} }, allocations: { none: {} } },
-    });
     await prisma.activitySession.updateMany({
-      where,
-      data: { withdrawnAt: new Date() },
+      where: { ...where, withdrawnAt: null },
+      data: { withdrawnAt: now },
     });
   }
   for (const [title, ids] of updates) {

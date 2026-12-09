@@ -720,6 +720,22 @@ jobs:
           pnpm exec tsx src/server/services/booking/bookingReofferApi.postgres.integration.test.ts
           pnpm exec tsx src/server/services/booking/eventBookingQuota.postgres.integration.test.ts
 
+      - name: Event deletion preserves historical analytics and related data
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: |
+          pnpm exec prisma migrate deploy
+          pnpm exec tsx src/server/services/contentLifecycleOperation.service.test.ts
+          pnpm exec tsx src/lib/contentLifecycle/contentLifecycleViewModel.test.ts
+          pnpm exec tsx --test src/lib/events/eventDuplicatePolicy.test.ts
+          pnpm exec tsx --test src/server/services/eventDeletionHistory.postgres.integration.test.ts
+          pnpm exec tsx --test src/server/services/events/eventSeoAndDuplicates.postgres.integration.test.ts
+          pnpm exec tsx --test src/server/services/events/eventSeoDeletionReview.test.ts
+          pnpm exec tsx src/lib/business/syncEventActivitySessions.test.ts
+          pnpm exec tsx --test src/server/services/activity.service.readonlyImportSessions.integration.test.ts
+          pnpm exec tsx --test src/server/services/business/businessEventsList.service.test.ts
+
       - name: Business support PostgreSQL isolation
         env:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
