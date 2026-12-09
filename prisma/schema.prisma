@@ -1699,6 +1699,7 @@ model Business {
   invites                 BusinessInvite[]
   members                 BusinessMember[]
   onboardingStates        BusinessOnboardingState[]
+  contentAssistantState   BusinessContentAssistantState?
   placements              BusinessPlacement[]
   servicePlacements       BusinessServicePlacement[]
   verificationLogs        BusinessVerificationLog[]
@@ -4749,6 +4750,7 @@ enum NotificationType {
   SUPPORT_BUSINESS_REPLY
   SUPPORT_STAFF_MESSAGE
   IMPORT_CHANNELS_DIGEST
+  BUSINESS_CONTENT_ASSISTANT
 }
 
 enum NotificationAudience {
@@ -7538,6 +7540,17 @@ model FeedbackReputationAggregate {
 }
 
 // Independent business Telegram bot connections. Existing TelegramConnection is family-only.
+/// One reminder schedule per business; separate from individual publication data.
+model BusinessContentAssistantState {
+  businessId        String   @id
+  business          Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  activityCheckedAt DateTime
+  nextCheckAt       DateTime
+  sentCount         Int      @default(0)
+
+  @@index([nextCheckAt, businessId])
+}
+
 model BusinessTelegramConnection {
   id               String              @id @default(cuid())
   businessId       String
