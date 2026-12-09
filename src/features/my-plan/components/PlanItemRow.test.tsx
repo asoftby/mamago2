@@ -122,3 +122,12 @@ const withdrawnHtml = renderToStaticMarkup(<PlanItemRow item={{ ...eventItem, ef
 assert.match(withdrawnHtml, /Сеанс недоступен/);
 assert.doesNotMatch(withdrawnHtml, /Купить билет/);
 assert.doesNotMatch(withdrawnHtml, /Изменить статус/);
+
+for (const confirmed of [true, false]) {
+  const started = { ...eventItem, date: "2020-12-09", startsAt: new Date("2020-12-09T15:00:00Z"),
+    effectiveStartsAt: new Date("2020-12-09T15:00:00Z"),
+    externalParticipation: { kind: "ticket" as const, activityId: "a1", confirmed, startsAt: "2020-12-09T15:00:00Z" } };
+  const markup = renderToStaticMarkup(<PlanItemRow item={started} onRemove={() => undefined} />);
+  assert.match(markup, confirmed ? /Билеты куплены/ : /Билеты не отмечены/);
+  assert.doesNotMatch(markup, /Изменить статус|Купить билет|Купить ещё|Отменить отметку/);
+}

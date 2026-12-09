@@ -4,6 +4,7 @@ import Link from "next/link";
 import { trackExternalParticipationClick } from "../../lib/externalParticipationClient";
 import { EventCardCtaButton } from "@/components/events/EventCardCtaButton";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
+import { useExternalParticipationNow } from "../../hooks/useExternalParticipationNow";
 import { planEventRowPresentation } from "../../lib/planEventRowPresentation";
 import { ExternalLink } from "lucide-react";
 import { useOptionalCity } from "@/contexts/CityContext";
@@ -50,7 +51,8 @@ export function PlanEventScreen({
   const city = cityCtx?.citySlug ?? DEFAULT_CITY_SLUG;
   const activity = item.activity;
   const { title, poster, time } = planEntryDisplay(item);
-  const event = item.eventCta !== undefined ? planEventRowPresentation(item) : null;
+  const now = useExternalParticipationNow(item.date, item.externalParticipation);
+  const event = item.eventCta !== undefined ? planEventRowPresentation(item, now) : null;
   const address = resolveActivityAddress(activity);
   const placeTitle = activity?.place?.title?.trim() || activity?.venue?.title?.trim() || null;
   const street = [address.cityLabel, address.streetAddressLabel, address.metroLabel].filter(Boolean).join(" · ");

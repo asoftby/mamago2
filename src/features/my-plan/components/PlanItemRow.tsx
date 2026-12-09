@@ -11,6 +11,7 @@ import { toast } from "@/lib/toast";
 import { ExternalParticipationStatus } from "./ExternalParticipationStatus";
 import { trackExternalParticipationClick } from "../lib/externalParticipationClient";
 import { EventCardCtaButton } from "@/components/events/EventCardCtaButton";
+import { useExternalParticipationNow } from "../hooks/useExternalParticipationNow";
 import { planEventRowPresentation } from "../lib/planEventRowPresentation";
 import { planEntryDisplay } from "../lib/planEntryDisplay";
 import type { PlanItemWithActivity } from "../types/event";
@@ -55,7 +56,8 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
     ? publicActivityPath(item.activity.id, city, item.activity.slug)
     : null;
   const { title, poster, time } = planEntryDisplay(item);
-  const event = planEventRowPresentation(item);
+  const now = useExternalParticipationNow(item.date, item.externalParticipation);
+  const event = planEventRowPresentation(item, now);
   const isManual = item.source === "MANUAL";
   const linked = planItemLinkKind(item) !== null;
   const editable = isEditableNote(item);
@@ -205,7 +207,7 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
       {event && (event.status || event.needsSession && onMove || event.cta || event.phone) ? (
         <div className="relative z-10 mt-2 flex items-center justify-between gap-2 border-t border-[#d6e4f3] pt-2">
           <div className={`min-w-0 flex-1 text-[13px] leading-snug [overflow-wrap:anywhere] ${event.confirmed ? "font-semibold text-[var(--success-hover)]" : "font-medium text-[var(--mp-tx)]"}`}>
-            {event.needsSession && onMove ? "Сеанс не выбран" : event.external ? <ExternalParticipationStatus state={event.external} planItemId={item.id} date={item.date} /> : event.status}
+            {event.needsSession && onMove ? "Сеанс не выбран" : event.external ? <ExternalParticipationStatus state={event.external} planItemId={item.id} date={item.date} editable={event.externalEditable} /> : event.status}
           </div>
           {event.needsSession && onMove ? (
             <button type="button" onClick={onMove} className="inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-3 text-[13px] font-semibold text-primary-foreground">Выбрать сеанс</button>

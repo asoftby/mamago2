@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { canEditExternalParticipation, externalParticipationDeadline } from "./externalParticipation";
 import { planEventRowPresentation } from "./planEventRowPresentation";
 import type { PlanItemWithActivity } from "../types/event";
 
@@ -50,4 +51,38 @@ assert.equal(withdrawn.external, null);
 const multiple = planEventRowPresentation({ ...base, effectiveStartsAt: null, eventSessionCount: 2, externalParticipation: null }, now)!;
 assert.equal(multiple.needsSession, true);
 assert.equal(multiple.cta, null);
+const start = new Date("2026-12-09T15:00:00Z");
+const before = new Date(start.getTime() - 1);
+const after = new Date(start.getTime() + 1);
+for (const kind of ["ticket", "registration"] as const) {
+  for (const confirmed of [false, true]) {
+    const externalParticipation = { kind, activityId: "a", confirmed, startsAt: start.toISOString() };
+    const externalItem = { ...base, externalParticipation };
+    const editable = planEventRowPresentation(externalItem, before)!;
+    assert.equal(editable.externalEditable, true);
+    assert.ok(editable.cta);
+    for (const now of [start, after, new Date("2026-12-10T10:00:00Z")]) {
+      const closed = planEventRowPresentation(externalItem, now)!;
+      assert.equal(closed.externalEditable, false);
+      assert.equal(closed.external?.confirmed, confirmed);
+      assert.equal(closed.confirmed, confirmed);
+      assert.equal(closed.cta, null);
+      assert.equal(closed.phone, null);
+      assert.equal(closed.status, kind === "ticket"
+        ? (confirmed ? "Билеты куплены" : "Билеты не отмечены")
+        : (confirmed ? "Вы записаны" : "Запись не отмечена"));
+    }
+  }
+}
+const phoneEvent = { ...base, activity: { ...base.activity!, scheduleJson: { participationMode: "prebook", prebookMethod: "phone", prebookPhone: "+375 29 123 45 67" } },
+  eventCta: null, externalParticipation: { kind: "registration" as const, activityId: "a", confirmed: true, startsAt: start.toISOString() } };
+assert.ok(planEventRowPresentation(phoneEvent, before)?.phone);
+assert.equal(planEventRowPresentation(phoneEvent, start)?.phone, null);
+const openEnded = { ...base, effectiveStartsAt: start, externalParticipation: { kind: "ticket" as const, activityId: "a", confirmed: false, startsAt: null } };
+assert.equal(planEventRowPresentation(openEnded, after)?.externalEditable, true);
+const midnight = new Date("2026-12-09T21:00:00Z");
+assert.equal(externalParticipationDeadline(base.date, null), midnight.getTime());
+assert.equal(canEditExternalParticipation(base.date, null, new Date(midnight.getTime() - 1)), true);
+assert.equal(canEditExternalParticipation(base.date, null, midnight), false);
+assert.equal(planEventRowPresentation(openEnded, midnight)?.cta, null);
 console.log("planEventRowPresentation tests: OK");

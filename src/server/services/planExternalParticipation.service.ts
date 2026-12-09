@@ -4,7 +4,7 @@ import { activePlanScopeFor } from "@/server/family/familyAccess";
 import { getLocalDateKey, addDaysLocal, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
 import { isPublicActivityDetailVisible } from "@/server/public/publicContentVisibility";
-import { EXTERNAL_PROMPT_DELAY_MS, resolveExternalOccurrence, externalParticipationKind, externalPromptCopy, externalRequiresSession, type ExternalParticipationKind } from "@/features/my-plan/lib/externalParticipation";
+import { EXTERNAL_PROMPT_DELAY_MS, canEditExternalParticipation, resolveExternalOccurrence, externalParticipationKind, externalPromptCopy, externalRequiresSession, type ExternalParticipationKind } from "@/features/my-plan/lib/externalParticipation";
 
 type StateRow = { planItemId: string; occurrenceKey: string; kind: ExternalParticipationKind; actorUserId: string | null; confirmedAt: Date | null; promptDueAt: Date | null; notificationId: string | null };
 type Tx = Prisma.TransactionClient;
@@ -42,7 +42,7 @@ async function currentOccurrence(tx: Tx, id: string, scope: Prisma.PlanItemWhere
     sessions: sessions.map(s => s.startsAt), requiresSession: externalRequiresSession(item.activity.scheduleMode),
   });
   const start = occurrence?.startsAt ? new Date(occurrence.startsAt) : null;
-  if (!occurrence || (start && start.getTime() <= now.getTime())) return null;
+  if (!occurrence || !canEditExternalParticipation(item.date, occurrence.startsAt, now)) return null;
   return { ...item, date: item.date, title: item.activity.title, kind, occurrenceKey: occurrence.key, start };
 }
 

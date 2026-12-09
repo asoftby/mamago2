@@ -57,3 +57,11 @@ const exact = renderToStaticMarkup(
   />,
 );
 assert.doesNotMatch(exact, /от\s*15/);
+
+const started = { ...item, date: "2020-12-09", startsAt: new Date("2020-12-09T15:00:00Z"),
+  effectiveStartsAt: new Date("2020-12-09T15:00:00Z"),
+  eventCta: { kind: "link" as const, label: "Купить билет" as const, url: "https://tickets.example.com/x" },
+  externalParticipation: { kind: "ticket" as const, activityId: "a1", confirmed: true, startsAt: "2020-12-09T15:00:00Z" } };
+const startedHtml = renderToStaticMarkup(<PlanEventScreen item={started} onBack={() => undefined} onRemove={() => undefined} />);
+assert.match(startedHtml, /Билеты куплены/);
+assert.doesNotMatch(startedHtml, /Купить билет|Купить ещё|Изменить статус/);

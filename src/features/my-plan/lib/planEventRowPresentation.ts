@@ -1,4 +1,4 @@
-import { externalPromptCopy, externalParticipationKind } from "./externalParticipation";
+import { canEditExternalParticipation, externalParticipationLabel, externalParticipationKind } from "./externalParticipation";
 import { formatHHMM } from "@/lib/formatters/date";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { resolvePlanCardLocation, formatPlanCardPrice } from "./planPagePresentation";
@@ -14,7 +14,9 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
   const unavailable = item.eventPublic === false || item.status === "CANCELLED";
   const booking = item.booking;
   const activeBooking = booking?.status === "NEW" || booking?.status === "CONFIRMED" || booking?.status === "COMPLETED";
-  const external = !past && !unavailable && !activeBooking ? item.externalParticipation ?? null : null;
+  const external = !unavailable && !activeBooking ? item.externalParticipation ?? null : null;
+  const externalEditable = Boolean(external && canEditExternalParticipation(item.date, external.startsAt, now));
+  const externalClosed = Boolean(external && !externalEditable);
   const needsSession = !item.startsAt && (item.eventSessionCount ?? 0) > 1;
   const time = formatHHMM(item.effectiveStartsAt ?? item.startsAt);
   const end = formatHHMM(item.endsAt);
@@ -45,9 +47,10 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
     status = booking.status === "NEW" ? "Заявка отправлена · ждём подтверждения"
       : booking.status === "CONFIRMED" ? "Запись подтверждена" : booking.label;
     if (!booking.isMine) status += ` · ${booking.bookedByName ?? "другой взрослый"}`;
+  } else if (external) {
+    status = externalParticipationLabel(external, externalEditable);
   } else if (!past) {
     if (externalUnavailable) status = "Сеанс недоступен";
-    else if (external) status = external.confirmed ? externalPromptCopy(external.kind).confirmed : externalPromptCopy(external.kind).needed;
     else if (mode === "external-link") status = "Нужно купить билет";
     else if (cta?.kind === "booking") status = "Нужно записаться";
     else if (mode === "prebook" || mode === "request" || mode === "simple-booking" || mode === "time-slots") status = "Нужно записаться";
@@ -57,10 +60,10 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
   return {
     timeLabel, venueName, address, price: formatPlanCardPrice(activity), status,
     confirmed: !unavailable && (booking?.status === "CONFIRMED" || external?.confirmed === true),
-    external,
+    external, externalEditable,
     unavailable,
     needsSession: needsSession && !past && !unavailable && !activeBooking,
-    cta: needsSession || externalUnavailable ? null : cta,
-    phone: !needsSession && !externalUnavailable && !past && !unavailable && !activeBooking && phone ? `tel:${phone}` : null,
+    cta: needsSession || externalUnavailable || externalClosed ? null : cta,
+    phone: !needsSession && !externalUnavailable && !externalClosed && !past && !unavailable && !activeBooking && phone ? `tel:${phone}` : null,
   };
 }

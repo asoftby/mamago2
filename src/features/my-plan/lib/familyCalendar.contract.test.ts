@@ -90,3 +90,17 @@ test("the full calendar refreshes the affected week after a notification or manu
   assert.match(client, /pending\.get\(from\) !== controller \|\| controller\.signal\.aborted/);
   assert.match(client, /cache: "no-store"/);
 });
+
+test("calendar participation controls share the server cutoff while keeping stored confirmations visible", () => {
+  const card = read("src/app/(public)/me/plan/PlanItemCard.tsx");
+  const status = read("src/features/my-plan/components/ExternalParticipationStatus.tsx");
+  const service = read("src/server/services/planExternalParticipation.service.ts");
+  const clock = read("src/features/my-plan/hooks/useExternalParticipationNow.ts");
+  assert.match(card, /canEditExternalParticipation\(item\.date, external\.startsAt, now\)/);
+  assert.match(card, /external && !externalEditable\) \? null : planCardCta/);
+  assert.match(card, /editable=\{externalEditable\}/);
+  assert.match(status, /if \(!canEdit\) return <span/);
+  assert.match(service, /!canEditExternalParticipation\(item\.date, occurrence\.startsAt, now\)/);
+  assert.match(clock, /setTimeout\(update,/);
+  assert.doesNotMatch(clock, /setInterval\(|fetch\(/);
+});

@@ -20,6 +20,8 @@ import {
   type FamilyView,
 } from "@/features/my-plan/lib/planVisibilityView";
 import { bookingCaption } from "@/server/family/planBookingPure";
+import { canEditExternalParticipation } from "@/features/my-plan/lib/externalParticipation";
+import { useExternalParticipationNow } from "@/features/my-plan/hooks/useExternalParticipationNow";
 import { ExternalParticipationStatus } from "@/features/my-plan/components/ExternalParticipationStatus";
 import { EventCardCtaButton } from "@/components/events/EventCardCtaButton";
 import { planCardCta } from "@/features/my-plan/lib/planCardCta";
@@ -92,19 +94,22 @@ export function PlanItemCard({
   const metaParts = [timeLabel, placeLabel].filter(Boolean) as string[];
   const hasMeta = metaParts.length > 0 || Boolean(price);
   const bookingConfirmed = item.booking?.status === "CONFIRMED";
+  const now = useExternalParticipationNow(item.date, item.externalParticipation);
+  const today = getLocalDateKey(now);
+  const external = !unavailable && item.status !== "CANCELLED" && !["NEW", "CONFIRMED", "COMPLETED"].includes(item.booking?.status ?? "") ? item.externalParticipation : null;
+  const externalEditable = Boolean(external && canEditExternalParticipation(item.date, external.startsAt, now));
   const externalUnavailable = !unavailable && item.status !== "CANCELLED" &&
-    item.date >= getLocalDateKey() && Boolean(item.activity?.externalKind) &&
+    item.date >= today && Boolean(item.activity?.externalKind) &&
     item.externalParticipation === null && !["NEW", "CONFIRMED", "COMPLETED"].includes(item.booking?.status ?? "");
-  const cardCta = externalUnavailable ? null : planCardCta({
+  const cardCta = externalUnavailable || (external && !externalEditable) ? null : planCardCta({
     cta: item.activity?.cta,
     bookingStatus: item.booking?.status ?? null,
     unavailable,
     itemStatus: item.status ?? null,
     date: item.date,
-    todayKey: getLocalDateKey(),
+    todayKey: today,
   });
 
-  const external = !unavailable && item.status !== "CANCELLED" && item.date >= getLocalDateKey() && !["NEW", "CONFIRMED", "COMPLETED"].includes(item.booking?.status ?? "") ? item.externalParticipation : null;
 
   const handleRemove = async () => {
     if (removing) return;
@@ -375,7 +380,7 @@ export function PlanItemCard({
         {externalUnavailable ? <span className="text-[13px] text-neutral-500">Уточнить сеанс</span> : null}
         {external || cardCta && item.activityId ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {external ? <ExternalParticipationStatus state={external} planItemId={item.id} date={item.date} /> : null}
+            {external ? <ExternalParticipationStatus state={external} planItemId={item.id} date={item.date} editable={externalEditable} /> : null}
             {cardCta && item.activityId ? (
             <EventCardCtaButton
               eventId={item.activityId}

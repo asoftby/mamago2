@@ -138,6 +138,12 @@ try {
   assert.equal(projection(replacement, await state(replaced.id))?.confirmed, false);
   assert.equal(await svc.changeExternalParticipation({ ...oldInput, activityId: replacement, action: "yes" }), true);
   assert.equal(projection(replacement, await state(replaced.id))?.confirmed, true);
+  const atCutoff = { ...oldInput, activityId: replacement, now: start };
+  assert.equal(await svc.changeExternalParticipation({ ...atCutoff, action: "undo" }), false);
+  assert.equal(await svc.changeExternalParticipation({ ...atCutoff, action: "yes" }), false);
+  assert.equal(await svc.changeExternalParticipation({ ...atCutoff, action: "click" }), false);
+  assert.equal(projection(replacement, await state(replaced.id))?.confirmed, true, "confirmation remains after start");
+  assert.equal(await svc.changeExternalParticipation({ ...atCutoff, now: new Date(start.getTime() - 1), action: "yes" }), true);
 
   const untimed = await db.planItem.create({ data: { userId: a, familyId: family.id, activityId: replacement, date } });
   const untimedInput = { ...input, planItemId: untimed.id, activityId: replacement, userId: a };
@@ -154,6 +160,8 @@ try {
   await db.activity.update({ where: { id: replacement }, data: { scheduleMode: "ON_DEMAND" } });
   assert.equal(await svc.changeExternalParticipation({ ...untimedInput, startsAt: null, action: "yes" }), true, "open-ended activity supports date-only participation");
   assert.equal(projectExternalParticipation({ kind: "ticket", activityId: replacement, date, selected: null, sessions: [], requiresSession: false, stored: await state(untimed.id) })?.confirmed, true);
+  assert.equal(await svc.changeExternalParticipation({ ...untimedInput, startsAt: null, action: "yes", now: new Date("2099-12-10T20:59:59.999Z") }), true);
+  assert.equal(await svc.changeExternalParticipation({ ...untimedInput, startsAt: null, action: "undo", now: new Date("2099-12-10T21:00:00Z") }), false);
   console.log("planExternalParticipation integration: OK");
 } finally {
   await db.notification.deleteMany({ where: { userId: { in: userIds } } });
