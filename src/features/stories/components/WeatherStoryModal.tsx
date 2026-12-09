@@ -139,8 +139,13 @@ export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryMo
             "pt-10 pb-6 max-md:pt-[calc(env(safe-area-inset-top)+64px)] max-md:pb-[calc(env(safe-area-inset-bottom)+16px)]",
           )}
         >
-          {/* my-auto (not justify-center) keeps the top reachable if a short window overflows. */}
-          <div className="flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto">
+          {/* my-auto (not justify-center) keeps the top reachable if a short window overflows.
+              The scroller takes pointer events so short screens can scroll it; a tap on it
+              still toggles pause like the button underneath (keyboard uses that button). */}
+          <div
+            className="pointer-events-auto flex min-h-0 w-full flex-1 cursor-pointer flex-col items-center overflow-y-auto overscroll-contain"
+            onClick={() => setPaused((value) => !value)}
+          >
             <div className="my-auto flex flex-col items-center gap-2">
               <p className="text-[15px] font-semibold tracking-[0.02em] text-white">{model.cityName}</p>
               <HeroMoodIcon
