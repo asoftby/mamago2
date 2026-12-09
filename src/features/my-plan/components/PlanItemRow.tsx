@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Bell, CalendarClock, Trash2 } from "lucide-react";
+import { Bell, CalendarClock, MapPin, Trash2 } from "lucide-react";
 import { useOptionalCity } from "@/contexts/CityContext";
 import { DEFAULT_CITY_SLUG } from "@/lib/city/resolveCityContext";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
 import { toast } from "@/lib/toast";
+import { EventCardCtaButton } from "@/components/events/EventCardCtaButton";
+import { planEventRowPresentation } from "../lib/planEventRowPresentation";
 import { planEntryDisplay } from "../lib/planEntryDisplay";
 import type { PlanItemWithActivity } from "../types/event";
 import { resolvePlanItemCategory, type PlanItemCategoryKey } from "../lib/planItemCategory";
@@ -47,10 +49,11 @@ const twoLineTitleStyle = {
 export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, authorLabel }: PlanItemRowProps) {
   const cityCtx = useOptionalCity();
   const city = cityCtx?.citySlug ?? DEFAULT_CITY_SLUG;
-  const activityDetailHref = item.activity?.id
+  const activityDetailHref = item.activity?.id && item.eventPublic !== false
     ? publicActivityPath(item.activity.id, city, item.activity.slug)
     : null;
   const { title, poster, time } = planEntryDisplay(item);
+  const event = planEventRowPresentation(item);
   const isManual = item.source === "MANUAL";
   const linked = planItemLinkKind(item) !== null;
   const editable = isEditableNote(item);
@@ -63,7 +66,7 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
   );
 
   const showPoster = isCatalogEvent && Boolean(poster);
-  const showReminder = Boolean(item.reminderEnabled && item.startsAt);
+  const showReminder = Boolean(item.reminderEnabled && (item.startsAt ?? item.effectiveStartsAt));
 
   const changeCategory = async (next: PlanItemCategoryKey) => {
     const previous = category;
@@ -89,6 +92,31 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
 
   const titleClassName = "text-[15px] font-semibold leading-[1.3] tracking-[-.01em] text-[var(--mp-tx)] [overflow-wrap:anywhere]";
 
+  const secondaryActions = (
+    <div className="relative z-10 flex shrink-0 items-center self-center">
+          {onMove ? (
+            <button
+              type="button"
+              onClick={onMove}
+              aria-label={`Перенести «${title}»`}
+              title="Перенести"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--mp-tx2)] outline-none transition-colors hover:bg-[var(--mp-soft)] hover:text-[var(--mp-tx)] focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <CalendarClock className="h-[18px] w-[18px]" aria-hidden />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`Убрать «${title}» из плана`}
+            title="Удалить"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--mp-tx2)] outline-none transition-colors hover:bg-danger-soft hover:text-danger focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <Trash2 className="h-[18px] w-[18px]" aria-hidden />
+          </button>
+        </div>
+  );
+
   return (
     <article className="group relative rounded-[22px] border border-[#d6e4f3] bg-[#eaf2fb] py-3 pl-3.5 pr-2 transition-colors hover:border-[#b9cfe8] focus-within:border-[#b9cfe8]">
       <div className="flex items-start gap-3.5">
@@ -98,7 +126,7 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
           <img
             src={poster!}
             alt=""
-            className="h-[50px] w-[50px] shrink-0 rounded-full border border-[#cbdcef] object-cover"
+            className={event ? "h-[68px] w-[54px] shrink-0 rounded-xl border border-[#cbdcef] object-cover" : "h-[50px] w-[50px] shrink-0 rounded-full border border-[#cbdcef] object-cover"}
           />
         ) : isCatalogEvent ? (
           <PlanItemCategoryTile category={category} round />
@@ -132,8 +160,8 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
             </span>
           )}
 
-          <div className="mp-font-meta mt-[3px] flex min-w-0 items-center gap-1.5 text-[11px] leading-4 tracking-[.02em] text-[var(--mp-tx2)]">
-            <span className="shrink-0 tabular-nums">{time || "Весь день"}</span>
+          <div className="mp-font-meta mt-[3px] flex min-w-0 flex-wrap items-center gap-1.5 text-[12px] leading-4 tracking-[.02em] text-[var(--mp-tx2)]">
+            <span className={event ? "min-w-0 text-[14px] font-semibold tabular-nums text-[var(--mp-tx)]" : "min-w-0 tabular-nums"}>{event?.timeLabel ?? time ?? "Весь день"}</span>
             <span aria-hidden>·</span>
             <span className="min-w-0 truncate">{participantLabel || "Вся семья"}</span>
             {authorLabel ? (
@@ -154,31 +182,41 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
               </span>
             ) : null}
           </div>
+          {event ? (
+            <div className="mt-2 space-y-1.5 text-[13px] leading-[1.4] text-[var(--mp-tx)]">
+              <div className="flex items-start gap-1.5">
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--mp-tx2)]" aria-hidden />
+                <div className="min-w-0 [overflow-wrap:anywhere]">
+                  {event.venueName ? <div>{event.venueName}</div> : null}
+                  {event.address ? <div className="text-[var(--mp-tx2)]">{event.address}</div> : !event.venueName ? <div className="text-[var(--mp-tx2)]">Место не указано</div> : null}
+                </div>
+              </div>
+              {event.price ? <div>{event.price}</div> : null}
+              {event.status ? <div className={event.confirmed ? "font-semibold text-[var(--success-hover)]" : "font-medium"}>{event.status}</div> : null}
+            </div>
+          ) : item.locationText ? (
+            <div className="mt-1 text-[13px] text-[var(--mp-tx2)] [overflow-wrap:anywhere]">{item.locationText}</div>
+          ) : null}
         </div>
 
-        <div className="relative z-10 flex shrink-0 items-center self-center">
-          {onMove ? (
-            <button
-              type="button"
-              onClick={onMove}
-              aria-label={`Перенести «${title}»`}
-              title="Перенести"
-              className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--mp-tx2)] outline-none transition-colors hover:bg-[var(--mp-soft)] hover:text-[var(--mp-tx)] focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            >
-              <CalendarClock className="h-[18px] w-[18px]" aria-hidden />
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={onRemove}
-            aria-label={`Убрать «${title}» из плана`}
-            title="Удалить"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--mp-tx2)] outline-none transition-colors hover:bg-danger-soft hover:text-danger focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <Trash2 className="h-[18px] w-[18px]" aria-hidden />
-          </button>
-        </div>
+        {!event ? secondaryActions : null}
       </div>
+      {event ? (
+        <div className="relative z-10 mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#d6e4f3] pt-1.5">
+          <div className="min-w-0 flex-1">
+          {event.needsSession && onMove ? (
+            <button type="button" onClick={onMove} className="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground">Выбрать сеанс</button>
+          ) : event.cta && item.activity ? (
+            <EventCardCtaButton eventId={item.activity.id} eventTitle={title} cta={event.cta}
+              planItemId={item.id} planOccurrence={{ date: item.date, startsAt: (item.startsAt ?? item.effectiveStartsAt)?.toISOString() ?? null }}
+              onBooked={() => requestPlanRefetchForDate(item.date)} />
+          ) : event.phone ? (
+            <a href={event.phone} className="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-[13px] font-semibold text-primary-foreground">Позвонить и записаться</a>
+          ) : null}
+          </div>
+          {secondaryActions}
+        </div>
+      ) : null}
     </article>
   );
 }

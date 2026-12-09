@@ -6,7 +6,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { listPlanItemsByDate } from "@/server/services/plan.service";
-import { getDayScenario, listScenarioItemOverrides, matchesScenarioPlanFingerprint } from "@/server/services/dayScenario.service";
+import { resolveEventCardCta } from "@/lib/event/eventCardCta";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { resolveMyPlanItemEffectiveTime } from "@/features/my-plan/lib/scenarioProjection";
+import { getPlanBookingStates } from "@/server/family/planBooking.service";
+import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAvailability";
+import { isPublicActivityDetailVisible } from "@/server/public/publicContentVisibility";
+import { getDayScenario, listScenarioItemOverrides, matchesScenarioPlanFingerprint, listActivitySessionsForPlanItems } from "@/server/services/dayScenario.service";
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
@@ -20,7 +26,17 @@ export async function GET(req: NextRequest) {
   // Reuses this same per-date fetch (no extra round trip) so every My Plan
   // surface — full page and overlay alike — can show the same Scenario CTA
   // state (Task 7 "single converged entry point" requirement).
-  const scenario = await getDayScenario(user.id, date);
+  const now = new Date();
+  const activities = items.flatMap(item =>
+    item.date >= getLocalDateKey(now) && item.activity?.type === "EVENT" && isPublicActivityDetailVisible(item.activity)
+      ? [item.activity] : [],
+  );
+  const [scenario, sessions, bookings, bookable] = await Promise.all([
+    getDayScenario(user.id, date),
+    listActivitySessionsForPlanItems(items.filter(item => item.activityId && !item.startsAt)),
+    getPlanBookingStates(user.id, items.map(item => item.id)),
+    loadBookableEventCardIds(activities, now),
+  ]);
   const overrides = scenario ? await listScenarioItemOverrides(scenario.id) : new Map<string, Date>();
   const scenarioStatus = scenario
     ? matchesScenarioPlanFingerprint(scenario.planFingerprint, items, overrides, scenario.acceptedConflictKeys)
@@ -28,5 +44,22 @@ export async function GET(req: NextRequest) {
       : "changed"
     : null;
 
-  return NextResponse.json({ items, scenarioStatus });
+  const projected = items.map(item => {
+    const starts = sessions.get(`${item.activityId}|${item.date}`) ?? [];
+    const eventPublic = Boolean(item.activity && isPublicActivityDetailVisible(item.activity));
+    return {
+      ...item,
+      effectiveStartsAt: resolveMyPlanItemEffectiveTime(
+        { startsAt: item.startsAt, sessions: starts.map(startsAt => ({ startsAt })) },
+        overrides.get(item.id) ?? null,
+      ),
+      eventSessionCount: starts.length,
+      booking: bookings.get(item.id) ?? null,
+      eventPublic,
+      eventCta: eventPublic && item.activity?.type === "EVENT"
+        ? resolveEventCardCta({ ...item.activity, hasBookableSlot: bookable.has(item.activity.id) }, now)
+        : null,
+    };
+  });
+  return NextResponse.json({ items: projected, scenarioStatus });
 }
