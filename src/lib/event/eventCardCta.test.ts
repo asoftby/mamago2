@@ -57,4 +57,10 @@ assert.doesNotMatch(button, /EventSimpleBookingModal|fetch\(/);
 assert.doesNotMatch(read("../../components/events/EventCard.tsx"), /EventSimpleBookingModal|fetch\(/);
 assert.match(read("../../components/events/EventCardBookingLauncher.tsx"), /\/api\/public\/events\/\$\{encodeURIComponent\(eventId\)\}\/booking/);
 
+// The card CTA sits on the cover (bottom-right), outside the card link, once.
+const card = read("../../components/events/EventCard.tsx");
+assert.equal(card.match(/<EventCardCtaButton/g)?.length, 1);
+assert.match(card, /<\/Link>[\s\S]*?style=\{\{ aspectRatio \}\}[\s\S]*?<EventCardCtaButton[^>]*variant="cover"/);
+assert.match(button, /backdrop-blur-\[6px\]/);
+
 console.log("event card CTA tests: OK");
