@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
 import {
   assertEventBookingQuotaAfterMutation,
@@ -353,6 +354,7 @@ export async function POST(
     const { publicPath } = await revalidateEventMutationPaths(event.id, "publish");
     perf.mark("revalidate");
 
+    await recordBusinessContentActivity(user, "event", event.id);
     perf.mark("response-sent");
     perf.log({
       eventId: event.id,

@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { NextRequest, NextResponse } from "next/server";
 import { ActivityType, Prisma } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth/server";
@@ -226,6 +227,7 @@ export async function POST(
     );
   }
 
+  await recordBusinessContentActivity(user, "event", activityId);
   return NextResponse.json({
     success: true,
     scheduleItems: takeover.scheduleItems,
