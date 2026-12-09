@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { PrismaClient, type BookingMode, type ContentStatus } from "@prisma/client";
 import { updateActivity } from "@/server/services/activity.service";
+import { listEventSessionChangeRecipients } from "@/server/services/events/eventSessionChangeRecipients";
 import { searchIndexer } from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import {
@@ -165,6 +166,102 @@ test("event booking quota is atomic, tenant-scoped, subscription-aware and prese
     await db.business.deleteMany({ where: { id: { in: businessIds } } });
     await db.user.deleteMany({ where: { id: { in: ownerIds } } });
     await db.plan.deleteMany({ where: { id: { in: planIds } } });
+    await db.$disconnect();
+  }
+});
+
+
+test("session change recipients are occurrence-scoped, family-ACL-safe and bounded", async () => {
+  const db = new PrismaClient();
+  const suffix = randomUUID();
+  const users: string[] = [];
+  let businessId: string | undefined;
+  let activityId: string | undefined;
+  let familyId: string | undefined;
+  async function user(label: string) {
+    const row = await db.user.create({ data: { email: `${label}-recipient-${suffix}@example.test` } });
+    users.push(row.id);
+    return row.id;
+  }
+  try {
+    const owner = await user("owner");
+    const a = await user("a");
+    const b = await user("b");
+    const departed = await user("departed");
+    const other = await user("other");
+    const booked = await user("booked");
+    const business = await db.business.create({ data: { ownerUserId: owner, name: "Synthetic session recipient test" } });
+    businessId = business.id;
+    const family = await db.family.create({ data: {} });
+    familyId = family.id;
+    await db.familyMembership.createMany({ data: [
+      { userId: a, familyId, role: "OWNER" },
+      { userId: b, familyId, role: "ADULT" },
+      { userId: departed, familyId, role: "ADULT", leftAt: new Date() },
+    ] });
+    const date = getLocalDateKey(new Date(Date.now() + 7 * 86400_000));
+    const startsAt = localWallClockToUtc(date, "12:00");
+    const later = localWallClockToUtc(date, "15:00");
+    const activity = await db.activity.create({ data: {
+      ownerUserId: owner, businessId, title: "Synthetic event", shortDesc: "Test",
+      type: "EVENT", scheduleMode: "MULTI_DATE",
+    } });
+    activityId = activity.id;
+    const session = await db.activitySession.create({ data: { activityId, startsAt } });
+    const second = await db.activitySession.create({ data: { activityId, startsAt: later } });
+    const shared = await db.planItem.create({ data: { activityId, userId: a, familyId, date, startsAt, visibility: "FAMILY" } });
+    await db.planItem.createMany({ data: [
+      { activityId, userId: a, familyId, date, startsAt, visibility: "PRIVATE" },
+      { activityId, userId: departed, familyId, date, startsAt, visibility: "PRIVATE" },
+      { activityId, userId: other, date, startsAt: later },
+      { activityId, userId: other, date, startsAt, status: "CANCELLED" },
+      { activityId, userId: other, date, startsAt, timeType: "SUGGESTED" },
+      { activityId, userId: other, date, startsAt: null },
+    ] });
+    const booking = { businessId, activityId, publicationType: "EVENT" as const,
+      customerName: "Synthetic", customerPhone: "+375291112233", adultsCount: 1, childrenCount: 0 };
+    await db.bookingRequest.createMany({ data: [
+      { ...booking, selectedSessionId: session.id, userId: booked, status: "CONFIRMED" },
+      { ...booking, selectedSessionId: session.id, userId: a, status: "NEW" },
+      { ...booking, selectedSessionId: session.id, userId: null, status: "NEW" },
+      { ...booking, selectedSessionId: session.id, userId: other, status: "CANCELLED" },
+      { ...booking, selectedSessionId: second.id, userId: other, status: "CONFIRMED" },
+    ] });
+    const input = { businessId, activityId, sessionId: session.id, familyReads: true };
+    const plan = () => listEventSessionChangeRecipients(db, { ...input, source: "plan" });
+    const bookedPage = () => listEventSessionChangeRecipients(db, { ...input, source: "booking" });
+    assert.deepEqual((await plan()).userIds.sort(), [a, b].sort());
+    assert.deepEqual((await bookedPage()).userIds.sort(), [booked, a].sort());
+    assert.equal((await bookedPage()).unreachableBookings, 1);
+    assert.deepEqual((await listEventSessionChangeRecipients(db, { ...input, businessId: "foreign-business", source: "booking" })).userIds, []);
+    assert.deepEqual((await listEventSessionChangeRecipients(db, { ...input, businessId: "foreign-business", source: "plan" })).userIds, []);
+    await db.familyMembership.updateMany({ where: { userId: b, familyId }, data: { leftAt: new Date() } });
+    assert.deepEqual((await plan()).userIds, [a]);
+    await db.planItem.update({ where: { id: shared.id }, data: { visibility: "PRIVATE" } });
+    assert.deepEqual((await plan()).userIds, [a]);
+    const alias = await db.activitySession.create({ data: { activityId, startsAt } });
+    assert.deepEqual((await plan()).userIds, [], "a remaining same-time session makes unlinked plans ambiguous");
+    assert.deepEqual((await bookedPage()).userIds.sort(), [booked, a].sort(), "exact booking IDs are not ambiguous");
+    await db.activitySession.update({ where: { id: alias.id }, data: { withdrawnAt: new Date() } });
+    assert.deepEqual((await plan()).userIds, [a]);
+    // Page size is fixed, cursor is monotonic, no recipient is silently lost.
+    await db.planItem.createMany({ data: Array.from({ length: 205 }, () => ({
+      activityId, userId: a, familyId, date, startsAt, visibility: "PRIVATE" as const,
+    })) });
+    const first = await plan();
+    assert.ok(first.nextCursor);
+    const next = await listEventSessionChangeRecipients(db, { ...input, source: "plan", afterId: first.nextCursor! });
+    assert.deepEqual(next.userIds, [a]);
+    assert.equal(next.nextCursor, null);
+  } finally {
+    if (activityId) {
+      await db.bookingRequest.deleteMany({ where: { activityId } });
+      await db.planItem.deleteMany({ where: { activityId } });
+      await db.activity.deleteMany({ where: { id: activityId } });
+    }
+    if (familyId) await db.family.deleteMany({ where: { id: familyId } });
+    if (businessId) await db.business.deleteMany({ where: { id: businessId } });
+    await db.user.deleteMany({ where: { id: { in: users } } });
     await db.$disconnect();
   }
 });
