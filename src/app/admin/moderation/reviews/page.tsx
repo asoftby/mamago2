@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { EventReviewQueue } from "./EventReviewQueue";
 import { Star, Check, X, Trash2, ExternalLink, MessageSquare, Edit, Trash } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -42,14 +43,14 @@ type FilterReply = "all" | "with-reply" | "without-reply";
 /** SelectTrigger по умолчанию w-fit (~5.5rem); фильтры — в 2.5 раза шире, одинаково. */
 const FILTER_SELECT_WIDTH_CLASS = "w-[13.75rem]";
 
-export default function ReviewsPage() {
+function PlaceReviewsPage() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   
   // Filters
-  const [filterStatus, setFilterStatus] = useState<FilterStatus>("all");
-  const [filterSource, setFilterSource] = useState<FilterSource>("all");
+  const [filterStatus, setFilterStatus] = useState<FilterStatus>("pending");
+  const [filterSource, setFilterSource] = useState<FilterSource>("mamago");
   const [filterReply, setFilterReply] = useState<FilterReply>("all");
 
   // Reply modal state
@@ -582,6 +583,24 @@ export default function ReviewsPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ReviewsPage() {
+  const [tab, setTab] = useState<"EVENT" | "PLACE" | "OFFER" | "legacy">("EVENT");
+  const tabs = [["EVENT", "События"], ["PLACE", "Места"], ["OFFER", "Предложения"], ["legacy", "Прежние отзывы о местах"]] as const;
+  return (
+    <div>
+      <div className="flex flex-wrap gap-2 px-8 pt-8">
+        {tabs.map(([key, label]) => <Button key={key} type="button" variant={tab === key ? "default" : "outline"} onClick={() => setTab(key)}>{label}</Button>)}
+      </div>
+      {tab === "legacy" ? <PlaceReviewsPage /> : (
+        <div className="mx-auto max-w-7xl space-y-6 p-8">
+          <h1 className="text-3xl font-bold">Отзывы · {tabs.find(([key]) => key === tab)?.[1]}</h1>
+          <EventReviewQueue key={tab} targetType={tab} />
         </div>
       )}
     </div>

@@ -58,8 +58,6 @@ export async function POST(
       await syncPlanExperienceReaction({
         userId: user.id,
         experience,
-        comment: textRequested ? parsed.data.comment : null,
-        phoneVerifiedAt: user.phoneVerifiedAt,
       });
     }
     return NextResponse.json({ experience: serializeExperience(experience) });

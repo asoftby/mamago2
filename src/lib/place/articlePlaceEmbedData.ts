@@ -133,7 +133,7 @@ export type ResolvedPlaceEmbedCard = {
   logoUrl: string | null;
   coverImageUrl: string | null;
   coverImageCount: number;
-  rating: { value: number; count: number } | null;
+  rating: { value: number; count: number; source?: "MAMAGO" | "GOOGLE" } | null;
   isOpenNow: boolean | null;
   hoursMessage: string | null;
   metroName: string | null;

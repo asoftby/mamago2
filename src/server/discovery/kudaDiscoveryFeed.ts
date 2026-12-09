@@ -1,3 +1,4 @@
+import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
 import { resolveEventCardCta } from "@/lib/event/eventCardCta";
 import { loadBookableEventCardIds } from "./eventCardBookingAvailability";
 import { ActivityFormat, ActivityType, OccasionType, ScheduleMode } from "@prisma/client";
@@ -336,6 +337,10 @@ export async function getKudaDiscoveryFeed(
           .slice(0, Math.min(10, take));
       }
     }
+  }
+  if (!options?.rankOnly && !options?.allCandidates && selected.length) {
+    const ratings = await loadRatingSummaries("EVENT", selected.map(card => card.id));
+    selected = selected.map(card => ({ ...card, ...ratings.get(card.id) }));
   }
   if (!options?.rankOnly && !options?.onlyIds) await recordDiscoveryExposures(selected, cityId, citySlug, "kuda", currentUserId);
   const result = options?.hydrateImages === false ? selected : await withImageDimensions(selected, (card) => card.image);

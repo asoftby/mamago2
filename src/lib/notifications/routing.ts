@@ -60,6 +60,7 @@ export function getNotificationCategoryFromType(type: string): NotificationCateg
 }
 
 export function getNotificationHref(n: NotificationApiRow): string | null {
+  if (n.metadata?.kind === "PUBLIC_REVIEW_MODERATION") return n.actionUrl ?? n.ctaAction;
   // Сначала пробуем использовать registry resolver
   const registryHref = resolveNotificationHref(n.type, {
     entityType: n.entityType ?? undefined,

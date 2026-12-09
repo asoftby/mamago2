@@ -14,7 +14,9 @@ import {
 /** SSR shape from `/me/plan` — same fields the overlay feed uses for pending asks. */
 export type ExperienceCheckInCandidate = {
   planItemId: string;
-  activityId: string;
+  activityId: string | null;
+  entityType?: "EVENT" | "PLACE" | "OFFER";
+  entityId?: string;
   title: string;
   plannedDate: string;
   plannedStartsAt: string | null;

@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { PublicEventReviews } from "@/components/event-page/PublicEventReviews";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -255,7 +257,7 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
         <JsonLd
           data={[jsonLd, breadcrumbJsonLd, faqJsonLd].filter(Boolean) as Record<string, unknown>[]}
         />
-        <EventPageView data={data} />
+        <EventPageView data={data} publicReviews={previewBannerLabel ? undefined : <Suspense fallback={null}><PublicEventReviews eventId={fromDb.id} /></Suspense>} />
       </>
     );
   }
