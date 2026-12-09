@@ -443,6 +443,22 @@ export const NOTIFICATION_REGISTRY: Record<string, NotificationRegistryEntry> = 
   },
 
   // ── Business Verification ──
+  BUSINESS_CONTENT_ASSISTANT: {
+    type: "BUSINESS_CONTENT_ASSISTANT",
+    audience: "BUSINESS",
+    surface: "BUSINESS",
+    groupId: "content-assistant",
+    label: "Помощник mamaGo",
+    description: "Ненавязчивые рекомендации по улучшению ваших публикаций",
+    defaultChannels: { inApp: true, email: false, telegram: true },
+    entityType: "BUSINESS",
+    ctaLabel: "Посмотреть рекомендации",
+    resolveHref: () => "/business/dashboard#assistant",
+    telegram: { enabledByDefault: true },
+    importance: "LOW",
+    category: "BUSINESS",
+  },
+
   BUSINESS_VERIFIED: {
     type: "BUSINESS_VERIFIED",
     audience: "BUSINESS",

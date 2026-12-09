@@ -562,7 +562,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
           NODE_OPTIONS: --conditions=react-server
-        run: pnpm exec tsx --test src/server/services/analytics/publicationReport.integration.test.ts src/server/services/analytics/contentPerformancePagination.integration.test.ts
+        run: pnpm exec tsx --test --test-concurrency=1 src/server/services/analytics/publicationReport.integration.test.ts src/server/services/analytics/contentPerformancePagination.integration.test.ts
 
       - name: Direct PostgreSQL moderation/send concurrency
         run: |
@@ -586,6 +586,11 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           pnpm test:business-identity
+
+      - name: Business content assistant PostgreSQL regressions
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+        run: pnpm test:business-content-assistant
 
       - name: Notification bell lifecycle PostgreSQL regressions
         env:

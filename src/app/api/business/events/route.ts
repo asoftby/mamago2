@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { NextRequest, NextResponse } from "next/server";
 import { sanitizeScheduleJsonPriceDetails } from "@/lib/richtext/priceNotesHtml";
 import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
@@ -381,6 +382,7 @@ export async function POST(request: NextRequest) {
       console.error(`Failed to sync media usage for activity ${event.id}:`, error);
     }
 
+    await recordBusinessContentActivity(user, "event", event.id);
     perf.mark("response");
     perf.log({ eventId: event.id, status: event.status });
 
