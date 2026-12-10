@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  isPartyProductType, partyBuilderHref, partyOfferFormatLabel, PARTY_OFFER_PRIMARY_LABEL,
+  canBePartyBase, isPartyProductType, partyBuilderHref, partyOfferFormatLabel, PARTY_OFFER_PRIMARY_LABEL,
 } from "./partyOfferCta";
 import { placeTypeForBase } from "../../features/birthday/builder/lib/catalogSelection";
 import type { BirthdayCatalogItem } from "../../features/birthday/builder/lib/realCatalog";
@@ -14,6 +14,16 @@ assert.equal(partyBuilderHref("minsk", "o 1&x"), "/minsk/birthday/make?base=o%20
 assert.equal(partyOfferFormatLabel("PARTY_PACKAGE"), "Праздник под ключ");
 assert.equal(partyOfferFormatLabel("PARTY_SERVICE"), "Услуга для праздника");
 assert.equal(PARTY_OFFER_PRIMARY_LABEL, "Заказать праздник");
+
+// Only offers that can start a party lead to the builder.
+assert.equal(canBePartyBase("PARTY_PACKAGE", null, "ON_SITE"), true);
+assert.equal(canBePartyBase("PARTY_SERVICE", "VENUE", null), true);
+assert.equal(canBePartyBase("PARTY_SERVICE", "ANIMATOR", "OFF_SITE"), true);
+assert.equal(canBePartyBase("PARTY_SERVICE", "SHOW", null), true);
+assert.equal(canBePartyBase("PARTY_SERVICE", "ANIMATOR", "ON_SITE"), false);
+for (const category of ["CAKE", "DECOR", "PHOTO", "FOOD", "OTHER", null]) {
+  assert.equal(canBePartyBase("PARTY_SERVICE", category, "BOTH"), false, String(category));
+}
 
 const item = (patch: Partial<BirthdayCatalogItem>): BirthdayCatalogItem => ({
   id: "o", title: "Пакет", productType: "PARTY_PACKAGE", category: null,
@@ -35,8 +45,8 @@ assert.equal(placeTypeForBase(item({ productType: "PARTY_SERVICE", category: "AN
 
 // The offer page must route party offers to the builder, never to a class or Direct request.
 const view = readFileSync(new URL("../../components/offers/OfferPageView.tsx", import.meta.url), "utf8");
-assert.match(view, /const isClassOffer = !isPartyOffer &&/);
-assert.match(view, /const directSlot = direct && !isPartyOffer &&/);
+assert.match(view, /const isClassOffer = !partyHref &&/);
+assert.match(view, /const directSlot = direct && !partyHref &&/);
 assert.match(view, /if \(partyHref\) \{\s*router\.push\(partyHref\);/);
 const data = readFileSync(new URL("../offer/offerPageData.ts", import.meta.url), "utf8");
 assert.match(data, /isDeferredPublicFeatureEnabled\("birthdayBuilder"\)/);

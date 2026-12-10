@@ -22,3 +22,17 @@ export function partyOfferFormatLabel(productType: PartyProductType): string {
 }
 
 export const PARTY_OFFER_PRIMARY_LABEL = "Заказать праздник";
+
+const BASE_SERVICE_CATEGORIES = ["ANIMATOR", "SHOW", "PROGRAM", "MASTER_CLASS"];
+
+/**
+ * Whether the builder can start a party from this offer. A cake, decor or
+ * photographer is an add-on: its page must not lead to an empty builder.
+ * Same rule as the server (partySelection.partyAnchorProblem).
+ */
+export function canBePartyBase(
+  productType: PartyProductType, category: string | null, locationType: string | null,
+): boolean {
+  if (productType === "PARTY_PACKAGE" || category === "VENUE") return true;
+  return category != null && BASE_SERVICE_CATEGORIES.includes(category) && locationType !== "ON_SITE";
+}

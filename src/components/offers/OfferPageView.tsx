@@ -136,10 +136,11 @@ export function OfferPageView({
   const [classBookingOpen, setClassBookingOpen] = useState(false);
   const [classRequestOpen, setClassRequestOpen] = useState(false);
   const router = useRouter();
-  // Party offers are ordered in the birthday builder, never as a class or a Direct request.
+  // A party offer with a builder link is ordered there, never as a class or a Direct
+  // request. Without the link (builder off, or an add-on) its own settings apply.
   const isPartyOffer = isPartyProductType(data.productType);
   const partyHref = isPartyOffer ? data.partyBuilderHref ?? null : null;
-  const isClassOffer = !isPartyOffer && (data.productType === "REGULAR_ACTIVITY" ||
+  const isClassOffer = !partyHref && (data.productType === "REGULAR_ACTIVITY" ||
     data.productType === "ONE_TIME_ACTIVITY" || data.offerType === "REGULAR");
   const [saveTargetShift, setSaveTargetShift] = useState<ShiftCtaContext | null>(null);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
@@ -403,7 +404,7 @@ export function OfferPageView({
   const isPlanSaved = localSave?.kind === "plan";
   const planDate = localSave?.kind === "plan" ? localSave.dateISO ?? null : null;
 
-  const directSlot = direct && !isPartyOffer && !isClassOffer && data.offerType !== "REGULAR" && !data.classSlotBookingEnabled &&
+  const directSlot = direct && !partyHref && !isClassOffer && data.offerType !== "REGULAR" && !data.classSlotBookingEnabled &&
     data.hasPrimaryAction !== false && data.resolvedCta?.actionKind !== "EXTERNAL" ? (
       <DirectRequestCta
         publicationRef={{ publicationType: "OFFER", offerId: direct.offerId }}
@@ -531,7 +532,7 @@ export function OfferPageView({
         primaryLabel={data.cta.primaryLabel}
         primaryHref={!partyHref && data.resolvedCta?.actionKind === "EXTERNAL"
           ? data.resolvedCta.externalTarget?.href : undefined}
-        priceSuffix={isPartyOffer ? null : undefined}
+        priceSuffix={partyHref ? null : undefined}
         hasPurchaseUrl={data.hasPrimaryAction !== false}
         onPrimary={handleStickyPrimary}
         isPrimaryLoading={isPrimaryLoading}

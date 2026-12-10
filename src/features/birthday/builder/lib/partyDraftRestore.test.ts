@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  builderStateFromDraft, partyDraftContinueHref, partyReviewScope, partyReviewStorageKey,
+  builderStateFromDraft, canContinueDraft, partyDraftContinueHref, partyReviewScope, partyReviewStorageKey,
 } from "./partyDraftRestore";
 import { calendarDateKeyToIso } from "./partyDate";
 import type { BirthdayBuilderState } from "../types/builder";
@@ -44,6 +44,12 @@ const review = readFileSync(new URL("../components/steps/StepReview.tsx", import
 assert.match(review, /partyReviewScope\(ownerId, citySlug, venueMode, selectedBaseId\)/);
 assert.doesNotMatch(review, /"mamago:party-review:"/);
 const page = readFileSync(new URL("../../../../app/(public)/me/birthdays/[id]/page.tsx", import.meta.url), "utf8");
-assert.match(page, /party\.status === "DRAFT"\) redirect\(partyDraftContinueHref/);
+assert.match(page, /canContinueDraft\(party\)\) redirect\(partyDraftContinueHref/);
 
 console.log("partyDraftRestore: ok");
+
+// A draft the builder cannot reopen must stay on the party page (no redirect loop).
+assert.equal(canContinueDraft({ status: "DRAFT", venueMode: "HOME", items: [{ role: "STANDALONE", offerId: "o" }] }), false);
+assert.equal(canContinueDraft({ status: "DRAFT", venueMode: "UNKNOWN", items: [{ role: "ANCHOR", offerId: "o" }] }), false);
+assert.equal(canContinueDraft({ status: "SENT", venueMode: "HOME", items: [{ role: "ANCHOR", offerId: "o" }] }), false);
+assert.equal(canContinueDraft({ status: "DRAFT", venueMode: "HOME", items: [{ role: "ANCHOR", offerId: "o" }] }), true);

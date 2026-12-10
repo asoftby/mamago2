@@ -44,6 +44,12 @@ function calendarKey(iso: string | null): string | null {
   return match ? match[1] + "-" + (Number(match[2]) - 1) + "-" + Number(match[3]) : null;
 }
 
+/** A draft without a chosen base or a known format cannot be reopened in the builder. */
+export function canContinueDraft(draft: Pick<RestorableDraft, "status" | "venueMode" | "items">): boolean {
+  return draft.status === "DRAFT" && PLACE_TYPES.some((type) => type === draft.venueMode) &&
+    draft.items.some((item) => item.role === "ANCHOR" && Boolean(item.offerId));
+}
+
 /**
  * Builder state that reopens a saved draft on the review step. The review step then
  * restores the server draft itself (composition, package changes, recipient).
@@ -52,7 +58,7 @@ function calendarKey(iso: string | null): string | null {
 export function builderStateFromDraft(
   current: BirthdayBuilderState, draft: RestorableDraft,
 ): BirthdayBuilderState | null {
-  if (draft.status !== "DRAFT") return null;
+  if (!canContinueDraft(draft)) return null;
   const placeType = PLACE_TYPES.find((type) => type === draft.venueMode);
   const anchor = draft.items.find((item) => item.role === "ANCHOR" && item.offerId);
   if (!placeType || !anchor?.offerId) return null;
@@ -61,6 +67,8 @@ export function builderStateFromDraft(
     ...current,
     quiz: {
       ...current.quiz,
+      // The recipient comes from the server draft, never from whoever used this device before.
+      partyForChild: null,
       placeType,
       guestsGroup: guestsGroup(draft.childrenCount) ?? current.quiz.guestsGroup,
       dateRangeFrom: dateKey ?? current.quiz.dateRangeFrom,
