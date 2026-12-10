@@ -116,6 +116,10 @@ In particular, the mandatory `Git / Worktree Safety` section applies to:
 
 If `AGENTS.md` and `CLAUDE.md` ever conflict, `CLAUDE.md` is canonical.
 
+## PROD backup retention — mandatory
+
+The owner-approved policy (2026-12-10) is one latest verified off-host PROD backup on the Mac (database + media), not a daily history on the Mac. Hoster.by retains its own daily backups; those are not a substitute for the release-specific signed attestation. During replacement, keep the preceding verified copy until the new archives, checksums, isolated restore check and signed attestation are complete. Never delete on a failed or incomplete backup. Use the managed rotation command in `docs/release/deployment-runbooks.md` §7; never prune DEV, other projects, unclassified legacy copies, or a backup required for incident recovery. No change to strict PROD gates, six-hour attestation, local pre-migration dump or owner confirmation. S3/off-host automation beyond this retention policy is separate.
+
 ## Recommendation architecture — do not fork by surface
 
 Before changing recommendations, personalization, ranking feedback, Telegram подборки, My Plan recommendations, Home recommendations, or Discovery recommendation behavior, read `docs/architecture/recommendation-data-foundation.md`.
