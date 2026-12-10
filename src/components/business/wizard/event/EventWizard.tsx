@@ -37,6 +37,7 @@ import { getEventBookingCapacityIssues } from "./eventBookingCapacityValidation"
 import { useWizardSession } from "@/hooks/useWizardSession";
 
 import type { EventFormData, EventWizardMode } from "./types";
+import type { EventBookingQuotaInfo } from "@/server/services/booking/eventBookingQuota.service";
 import { getDefaultFormData } from "./defaults";
 import {
   mapEventToFormData,
@@ -80,6 +81,7 @@ import { parseEventEditorStepQuery } from "@/lib/business/eventEditorStepQuery";
 import { navigateToCompatibleHref } from "@/lib/routing/clientNavigation";
 import type { EventStep1Taxonomies } from "./steps/step1Taxonomies";
 import { useAiEnrichment } from "./useAiEnrichment";
+import { isOrganizerEmpty, loadOrganizerFromBusiness, pickOrganizerPrefill } from "./organizerPrefill";
 import { applyAiEnrichmentToDraft } from "@/lib/event/applyAiEnrichment";
 import { createClientSavePerf } from "@/lib/perf/clientSavePerf";
 import { stableJsonStringify } from "@/lib/json/stableJsonStringify";
@@ -126,6 +128,7 @@ interface EventWizardProps {
   /** Pre-fetched AI enrichment (from server) — cached, no auto-fetch */
   initialAiEnrichment?: import("@/lib/ai/enrichEvent").EnrichmentResult | null;
   ctaStepEnabled?: boolean;
+  eventBookingQuota?: EventBookingQuotaInfo | null;
   /** Server-derived source-owned schedule state for first render/review-step validation. */
   initialScheduleSourceState?: ScheduleSourceState;
 }
@@ -294,6 +297,7 @@ function EventWizardInner({
   importedRecordId,
   initialAiEnrichment,
   ctaStepEnabled,
+  eventBookingQuota,
   initialScheduleSourceState = EMPTY_SCHEDULE_SOURCE_STATE,
 }: EventWizardProps) {
   const router = useRouter();
@@ -312,6 +316,7 @@ function EventWizardInner({
     "idle" | "validating" | "submitting" | "success" | "error"
   >("idle");
   const [nextAttemptedStep, setNextAttemptedStep] = useState<number | null>(null);
+  const lastContinueAtRef = useRef<number | null>(null);
   const [currentStep, setCurrentStep] = useState(() => {
     if (
       mode === "edit" &&
@@ -444,6 +449,37 @@ function EventWizardInner({
   const confirmingLeaveIntentRef = useRef(false);
   /** sessionStorage для шага — один раз на смену `eventId`, только если в URL нет `step`. */
   const sessionHydratedForEventRef = useRef<string | null>(null);
+
+  // ── Organizer prefill (create, partner only) ─────────────────────────────
+  // Партнёр вводит организатора один раз: в новом событии подставляем
+  // организатора последнего события бизнеса (или организатора/профиль бизнеса).
+  // Платформенные редакторы (без бизнеса) не получают автоподстановку.
+  const organizerPrefillDoneRef = useRef(false);
+  const latestFormDataRef = useRef(formData);
+  useEffect(() => {
+    latestFormDataRef.current = formData;
+  }, [formData]);
+  const partnerBusinessId = business?.id ?? null;
+  useEffect(() => {
+    if (mode !== "create" || !partnerBusinessId || organizerPrefillDoneRef.current) return;
+    organizerPrefillDoneRef.current = true;
+    loadOrganizerFromBusiness()
+      .then((response) => {
+        const prefill = pickOrganizerPrefill(response);
+        const current = latestFormDataRef.current;
+        if (!prefill || !isOrganizerEmpty(current)) return;
+        const wasPristine = JSON.stringify(current) === baselineJsonRef.current;
+        patchFormData(prefill.fields);
+        if (wasPristine) {
+          // Подстановка не делает форму «изменённой»: без лишнего диалога ухода.
+          // baselineFormDataRef не трогаем, чтобы organizerInput ушёл в сохранение.
+          baselineJsonRef.current = JSON.stringify({ ...current, ...prefill.fields });
+        }
+      })
+      .catch((error) => {
+        console.error("[EventWizard] organizer prefill failed:", error);
+      });
+  }, [mode, partnerBusinessId, patchFormData]);
 
   // ── AI enrichment ─────────────────────────────────────────────────────────
   const {
@@ -876,6 +912,8 @@ function EventWizardInner({
   // they are blocked; staff navigation does not depend on completion.
   const handleNext = () => {
     if (currentStep >= TOTAL_STEPS) return;
+    const now = performance.now();
+    if (lastContinueAtRef.current !== null && now - lastContinueAtRef.current < 350) return;
 
     const result = evaluateEventStepNavigation({
       role: userRole,
@@ -889,8 +927,9 @@ function EventWizardInner({
       return;
     }
 
+    lastContinueAtRef.current = now;
     setNextAttemptedStep(null);
-    setCurrentStep((prev) => Math.min(prev + 1, TOTAL_STEPS));
+    setCurrentStep(Math.min(currentStep + 1, TOTAL_STEPS));
   };
 
   const handlePrev = () => {
@@ -1381,6 +1420,7 @@ function EventWizardInner({
             wizardSessionId={wizardSessionId}
             eventId={eventId ?? event?.id}
             hasBookingRecipient={hasBookingRecipient}
+            eventBookingQuota={eventBookingQuota}
           />
         );
       }
@@ -1391,6 +1431,8 @@ function EventWizardInner({
       return (
         <StepComponent
           {...commonProps}
+          checkDuplicates={mode === "create" && surface === "business"}
+          eventId={eventId ?? event?.id}
           allowAgeAutoApplyFromDetection={mode === "create"}
           initialTaxonomies={initialStep1Taxonomies}
           aiEnrichment={aiEnrichment}
@@ -1516,6 +1558,7 @@ function EventWizardInner({
         isReviewStep={isReviewStep}
         onContinue={!isReviewStep ? handleNext : undefined}
         continueDisabled={isSaving || isSubmitting}
+        preserveContinueFocus
         continueHint={continueHint}
         onSubmit={
           isReviewStep

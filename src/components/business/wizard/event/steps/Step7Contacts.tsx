@@ -5,13 +5,20 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Globe, Instagram, Phone, Plus, X } from "lucide-react";
+import { Building2, Globe, Instagram, MapPin, Pencil, Phone, Plus, X } from "lucide-react";
 import { formSocialPlatformSelectTriggerClassName } from "@/components/ui/form-control-dimensions";
 import { MultiPhoneFields } from "@/components/business/wizard/shared/MultiPhoneFields";
 import { createDefaultSocialLink } from "../defaults";
 import type { EventFormData, SocialLink } from "../types";
 import { inferSocialNetworkFromUrl } from "@/lib/content-editor/importContactsHint";
 import { normalizePhoneToE164 } from "@/lib/phone/e164";
+import {
+  canInheritPlaceContacts,
+  effectiveContactSource,
+  organizerContactFields,
+  organizerHasContacts,
+} from "../contactsSource";
+import type { EventContactSource } from "../types";
 
 interface Step7ContactsProps {
   data: EventFormData;
@@ -53,9 +60,9 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
     socialUrls: string[];
   } | null>(null);
 
-  const hasLinkedPlace = Boolean(data.placeId);
-  const effectiveContactMode =
-    hasLinkedPlace ? data.contactMode ?? "inherit" : "override";
+  const hasLinkedPlace = canInheritPlaceContacts(data);
+  const hasOrganizerContacts = organizerHasContacts(data);
+  const source = effectiveContactSource(data);
 
   useEffect(() => {
     if (!hasLinkedPlace || !data.placeId) {
@@ -143,7 +150,7 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
   }, [eventId]);
 
   useEffect(() => {
-    if (!placeContacts || effectiveContactMode !== "inherit") return;
+    if (!placeContacts || source !== "place") return;
 
     if (
       data.phone === placeContacts.phone &&
@@ -169,7 +176,7 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
       socialLinks: placeContacts.socialLinks,
     });
   }, [
-    effectiveContactMode,
+    source,
     placeContacts,
     data.phone,
     data.phoneLabel,
@@ -205,6 +212,77 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
     [placeContacts],
   );
 
+  const organizerItems = useMemo(() => {
+    const c = organizerContactFields(data);
+    return [
+      { label: "Телефон", value: c.phone || "Не указан", icon: Phone },
+      { label: "Сайт", value: c.website || "Не указан", icon: Globe },
+      {
+        label: "Соцсети",
+        value: c.socialLinks.length > 0 ? c.socialLinks.map((l) => l.url).join(", ") : "Не указаны",
+        icon: Instagram,
+      },
+    ];
+  }, [data]);
+
+  const selectSource = (next: EventContactSource) => {
+    if (next === source) return;
+    if (next === "place") {
+      onChange({ contactSource: "place", contactMode: "inherit" });
+      return;
+    }
+    if (next === "organizer") {
+      onChange({ contactSource: "organizer" });
+      return;
+    }
+    // «Свои»: начинаем с того, что сейчас показано, чтобы не вводить заново.
+    if (source === "organizer") {
+      const c = organizerContactFields(data);
+      onChange({
+        contactSource: "custom",
+        contactMode: "override",
+        ...c,
+        socialLinks: c.socialLinks.length > 0 ? c.socialLinks : [createDefaultSocialLink()],
+      });
+      return;
+    }
+    onChange({ contactSource: "custom", contactMode: "override" });
+  };
+
+  const sourceOptions: Array<{
+    id: EventContactSource;
+    title: string;
+    subtitle: string;
+    icon: typeof Phone;
+  }> = [
+    ...(hasOrganizerContacts
+      ? [
+          {
+            id: "organizer" as const,
+            title: "Как у организатора",
+            subtitle: data.organizerName.trim() || "Контакты с шага «Организатор»",
+            icon: Building2,
+          },
+        ]
+      : []),
+    ...(hasLinkedPlace
+      ? [
+          {
+            id: "place" as const,
+            title: "Как у площадки",
+            subtitle: data.venueName?.trim() || "Контакты выбранного места",
+            icon: MapPin,
+          },
+        ]
+      : []),
+    {
+      id: "custom",
+      title: "Свои контакты",
+      subtitle: "Указать отдельно для этого события",
+      icon: Pencil,
+    },
+  ];
+
   const importItems = useMemo(
     () => [
       { label: "Телефон", value: importContacts?.phone?.trim() || "Не указан", icon: Phone },
@@ -235,6 +313,7 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
 
     onChange({
       contactMode: "override",
+      contactSource: "custom",
       phone: importContacts.phone ? normalizePhoneToE164(importContacts.phone) : "",
       website: importContacts.website,
       socialLinks,
@@ -244,6 +323,7 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
   const handleAddSocialLink = () => {
     onChange({
       contactMode: "override",
+      contactSource: "custom",
       socialLinks: [...data.socialLinks, createDefaultSocialLink()],
     });
   };
@@ -252,6 +332,7 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
     const next = data.socialLinks.filter((link) => link.id !== id);
     onChange({
       contactMode: "override",
+      contactSource: "custom",
       socialLinks: next.length > 0 ? next : [createDefaultSocialLink()],
     });
   };
@@ -259,6 +340,7 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
   const handleUpdateSocialLink = (id: string, updates: Partial<SocialLink>) => {
     onChange({
       contactMode: "override",
+      contactSource: "custom",
       socialLinks: data.socialLinks.map(link =>
         link.id === id ? { ...link, ...updates } : link
       ),
@@ -307,24 +389,66 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
         </div>
       ) : null}
 
-      {hasLinkedPlace && effectiveContactMode === "inherit" ? (
-        <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-semibold text-stone-900">Используются контакты площадки</h3>
-              <p className="mt-1 text-[12px] text-stone-600">
-                По умолчанию событие наследует телефон, сайт и соцсети связанной площадки.
-              </p>
-            </div>
-            {isEditable ? (
-              <Button variant="business"
+      {sourceOptions.length > 1 ? (
+        <div role="radiogroup" aria-label="Откуда взять контакты" className="grid gap-2 sm:grid-cols-3">
+          {sourceOptions.map((option) => {
+            const Icon = option.icon;
+            const selected = source === option.id;
+            return (
+              <button
+                key={option.id}
                 type="button"
-                size="sm"
-                onClick={() => onChange({ contactMode: "override" })}
+                role="radio"
+                aria-checked={selected}
+                disabled={!isEditable}
+                onClick={() => selectSource(option.id)}
+                className={`min-h-11 rounded-xl border p-3 text-left transition-colors ${
+                  selected ? "border-primary bg-primary/5" : "border-border hover:bg-muted/30"
+                } ${!isEditable ? "cursor-not-allowed opacity-60" : ""}`}
               >
-                Переопределить контакты
-              </Button>
-            ) : null}
+                <div className="flex items-start gap-2">
+                  <Icon
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${selected ? "text-primary" : "text-muted-foreground"}`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-foreground">{option.title}</div>
+                    <div className="mt-0.5 truncate text-[12px] text-muted-foreground">{option.subtitle}</div>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {source === "organizer" ? (
+        <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
+          <h3 className="text-sm font-semibold text-stone-900">Используются контакты организатора</h3>
+          <p className="mt-1 text-[12px] text-stone-600">
+            Изменить их можно на шаге «Организатор» или выбрать «Свои контакты».
+          </p>
+          <div className="mt-4 space-y-2">
+            {organizerItems.map((item) => (
+              <div
+                key={item.label}
+                className="flex items-start gap-3 rounded-lg border border-stone-200 bg-white px-3 py-2 text-sm"
+              >
+                <item.icon className="mt-0.5 h-4 w-4 text-stone-500" />
+                <div className="min-w-0">
+                  <div className="text-xs text-stone-500">{item.label}</div>
+                  <div className="break-words text-stone-800">{item.value}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : source === "place" ? (
+        <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
+          <div>
+            <h3 className="text-sm font-semibold text-stone-900">Используются контакты площадки</h3>
+            <p className="mt-1 text-[12px] text-stone-600">
+              Событие наследует телефон, сайт и соцсети связанной площадки.
+            </p>
           </div>
 
           <div className="mt-4 space-y-2">
@@ -344,27 +468,6 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
         </div>
       ) : (
         <>
-          {hasLinkedPlace ? (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/70 px-4 py-3">
-              <div>
-                <p className="text-sm font-medium text-stone-900">Переопределение контактов события</p>
-                <p className="text-[12px] text-stone-600">
-                  Сейчас событие использует собственные контакты вместо данных площадки.
-                </p>
-              </div>
-              {isEditable ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onChange({ contactMode: "inherit" })}
-                >
-                  Использовать контакты площадки
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-
           {/* Phones (primary stored as E.164) */}
           <MultiPhoneFields
             idPrefix="event-contact"
@@ -373,7 +476,10 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
             secondary={{ phone: data.phone2, label: data.phone2Label }}
             tertiary={{ phone: data.phone3, label: data.phone3Label }}
             onChange={(slot, value) => {
-              const updates: Partial<EventFormData> = { contactMode: "override" };
+              const updates: Partial<EventFormData> = {
+                contactMode: "override",
+                contactSource: "custom",
+              };
               if (slot === "primary") {
                 updates.phone = value.phone ?? "";
                 updates.phoneLabel = value.label;
@@ -396,7 +502,9 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
               id="website"
               type="url"
               value={data.website}
-              onChange={(e) => onChange({ website: e.target.value, contactMode: "override" })}
+              onChange={(e) =>
+                onChange({ website: e.target.value, contactMode: "override", contactSource: "custom" })
+              }
               placeholder="https://example.com"
               disabled={!isEditable}
             />

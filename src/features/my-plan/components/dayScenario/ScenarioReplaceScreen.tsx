@@ -46,7 +46,7 @@ export function ReplaceOptionsList({ options, onOpen, onPick }: { options: Repla
               type="button"
               onClick={() => onPick(option)}
               aria-label={`Выбрать «${option.fresh.card.title}»`}
-              className={`mp-font-ui flex min-h-11 shrink-0 items-center rounded-full bg-[var(--mp-tx)] px-4 text-[15px] font-semibold text-[var(--surface)] transition-opacity hover:opacity-90 ${PLAN_FOCUS}`}
+              className={`mp-font-ui flex min-h-11 shrink-0 items-center rounded-full bg-primary px-4 text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover ${PLAN_FOCUS}`}
             >
               Выбрать
             </button>

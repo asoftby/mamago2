@@ -1,4 +1,5 @@
 import type { GeoScope } from "@prisma/client";
+import type { EditorialSeasonStatus } from "@/lib/journal/editorialSeasonStatus";
 
 /**
  * Доменные типы публикаций (mamaGo 2.0).
@@ -51,6 +52,8 @@ export type PublicationListRow = {
   hasSlug: boolean;
   hasBlocks: boolean;
   missingJournalCategory?: boolean;
+  editorialSeasonStatus?: EditorialSeasonStatus | null;
+  editorialOccasionName?: string | null;
   geoScope?: GeoScope | null;
   citySlug?: string | null;
   /** Отметки журнала. */

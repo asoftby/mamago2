@@ -38,8 +38,8 @@ const iconSource = readFileSync(
 );
 assert.match(
   iconSource,
-  /storyPrice:\s*\{\s*width:\s*"0\.69em",\s*height:\s*"0\.86em"/,
-  "Story BYN glyph must keep the larger cap-height alignment contract",
+  /storyPrice:\s*\{\s*width:\s*"0\.58em",\s*height:\s*"0\.72em"/,
+  "Story BYN glyph must match the price digit height (0.58em x 0.72em)",
 );
 
 console.log("StoryModalActionCard contract tests: OK");

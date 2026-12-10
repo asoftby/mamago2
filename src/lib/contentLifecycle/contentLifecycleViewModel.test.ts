@@ -46,6 +46,19 @@ function testArchivedModeratorRestoreOnly() {
   assert.deepEqual(statusIds(vm), ["restore"]);
 }
 
+function testBusinessArchivedEventDelete() {
+  const vm = buildContentLifecycleViewModel({
+    type: "event", surface: "business", status: "ARCHIVED",
+    actorRoles: ["USER"],
+  });
+  assert.deepEqual(statusIds(vm), ["restore", "deleteArchived"]);
+  const offer = buildContentLifecycleViewModel({
+    type: "offer", surface: "business", status: "PUBLISHED", archivedAt: new Date(),
+    actorRoles: ["USER"],
+  });
+  assert.equal(statusIds(offer).includes("deleteArchived"), false);
+}
+
 function testPublishedArchiveOnly() {
   const vm = buildContentLifecycleViewModel({
     type: "place",
@@ -159,6 +172,7 @@ function testTransitionBindingAvoidsMinifyShorthandTrap() {
 function main() {
   testArchivedAdminRestoreAndDeleteArchived();
   testArchivedModeratorRestoreOnly();
+  testBusinessArchivedEventDelete();
   testPublishedArchiveOnly();
   testDraftDeleteDraftOnly();
   testNavigationExcludedFromTransitionMenu();

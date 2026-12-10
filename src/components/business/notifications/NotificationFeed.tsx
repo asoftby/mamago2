@@ -104,9 +104,7 @@ export function NotificationFeed({
         await handleNotificationClick({
           notification,
           router,
-          onAfterRead: (notificationId) => {
-            void markAsReadLocally(notificationId);
-          },
+          onAfterRead: markAsReadLocally,
           onModal: setDetailAction,
           onClose,
         });
@@ -230,6 +228,7 @@ export function NotificationFeed({
               <NotificationListItem
                 key={notification.id}
                 notification={notification}
+                onParticipationAnswered={async () => { await useNotificationStore.getState().refreshUnreadOnly({ force: true }); await refreshList(); }}
                 onClick={handleRowClick}
                 onCtaClick={handleCtaClick}
                 ctaLabel={ctaProps.label}
