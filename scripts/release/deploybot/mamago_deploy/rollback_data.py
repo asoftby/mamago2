@@ -133,14 +133,14 @@ WITH moved AS (
 INSERT INTO mamago_ops.assistant_rollback_audit
   (rollback_op_id, source_table, row_id, original_row, from_build, to_build)
 SELECT :'op_id', 'NotificationPolicy', id, to_jsonb(moved), :'from_build', :'to_build' FROM moved;
-DO $
+DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM "Notification" WHERE type::text = 'BUSINESS_CONTENT_ASSISTANT')
      OR EXISTS (SELECT 1 FROM "UserNotificationPreference" WHERE "notificationType"::text = 'BUSINESS_CONTENT_ASSISTANT')
      OR EXISTS (SELECT 1 FROM "NotificationPolicy" WHERE "notificationType"::text = 'BUSINESS_CONTENT_ASSISTANT') THEN
     RAISE EXCEPTION 'assistant rollback incomplete';
   END IF;
-END $;
+END $$;
 SELECT 'REMAPPED ' || source_table || '=' || count(*)
 FROM mamago_ops.assistant_rollback_audit WHERE rollback_op_id = :'op_id' GROUP BY source_table ORDER BY source_table;
 SELECT 'REMAPPED_TOTAL=' || count(*) FROM mamago_ops.assistant_rollback_audit WHERE rollback_op_id = :'op_id';
