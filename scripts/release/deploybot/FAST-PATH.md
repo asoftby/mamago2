@@ -8,9 +8,14 @@ no failed/unfinished migrations), and rollback evidence before supplying metadat
 The executor independently checks current PROD state, registry and attestation.
 
 Input metadata fields: dev_tag, source_sha, image_digest, previous_prod_sha,
-rollback_evidence (source_sha, image_digest, previous_prod_sha, compatible, data_steps).
-Inventories contain one exact migration name per line. A new staging directory is
-required; no existing release file is overwritten. A failed stage is never published.
+target_inventory_sha256, applied_inventory_sha256, rollback_evidence (source_sha,
+image_digest, previous_prod_sha, both inventory digests, compatible, data_steps).
+Inventories contain one exact migration name per line; the canonical digest is SHA-256
+of the sorted names with LF after each name (empty applied inventory hashes empty bytes).
+A new staging directory under a private owner-controlled parent is required. Files are
+validated in a temporary sibling and atomically renamed to the final name only on success.
+The generator's explicit RC flags/prices are the current release policy floor, not a
+deduction from the loader schema; update/review them when the product release policy changes.
 The generator is not a review or a trust root. A local file asserting compatibility
 is not sufficient evidence for PROD.
 
