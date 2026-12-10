@@ -69,6 +69,8 @@ export function calculateNativeAdQuote(input: NativeAdQuoteInput) {
     throw new RangeError("Unknown tariff kind");
   }
 
+  // Campaign reach must not be confused with the total available audience.
+  // Delivery targets stop at the purchased reach; inventory range is a separate field.
   let expectedCtr: NativeAdCtrEstimate | null = null;
   if (ctrEstimate != null) {
     integer(ctrEstimate.minBasisPoints, 0, "minimum CTR");
@@ -85,6 +87,8 @@ export function calculateNativeAdQuote(input: NativeAdQuoteInput) {
     guaranteedReach: requestedReach,
     maxGuaranteedReach,
     estimatedReach: { min: inventory.estimatedReachMin, max: inventory.estimatedReachMax },
+    // Explicitly identify the range as inventory, not promised campaign delivery.
+    estimatedReachScope: "availableAudience" as const,
     expectedCtr,
     totalKopecks,
     currency: "BYN" as const,
