@@ -87,6 +87,7 @@ CREATE TABLE dependent (id text REFERENCES "NotificationPolicy"(id));
 INSERT INTO dependent VALUES ('pol');""")
         failure = self.sql(ASSISTANT_APPLY_SQL, check=False)
         self.assertNotEqual(failure.returncode, 0)
+        self.assertIn("foreign key constraint", failure.stderr)
         self.assertEqual(self.scalar(ASSISTANT_COUNT_SQL), "4")
         self.assertEqual(self.scalar("SELECT to_regclass('mamago_ops.assistant_rollback_audit') IS NULL"), "t")
 
