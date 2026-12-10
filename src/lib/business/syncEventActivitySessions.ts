@@ -81,15 +81,21 @@ export function eventSessionFingerprintFromStoredSessions(
   return stableJsonStringify({ occurrences });
 }
 
-/** Compare only explicitly managed URLs; missing legacy fields never clear imports. */
+/** Compare managed URLs, preserving active sessions whose start has passed. */
 export function eventSessionTicketLinksMatchSchedule(
   scheduleJson: unknown,
   sessions: readonly { startsAt: Date; buyUrl?: string | null; withdrawnAt?: Date | null }[],
+  now: Date = new Date(),
 ): boolean {
   if (!hasManagedSessionTicketLinks(scheduleJson)) return true;
   const stored = new Map(sessions.filter((s) => !s.withdrawnAt).map((s) => [s.startsAt.getTime(), s.buyUrl ?? null]));
-  return extractScheduleOccurrences(scheduleJson).every((o) => o.buyUrl === undefined ||
-    stored.get(localWallClockToUtc(o.date, o.startTime).getTime()) === o.buyUrl);
+  const cutoff = now.getTime();
+  return extractScheduleOccurrences(scheduleJson).every(({ date, startTime, buyUrl }) => {
+    if (buyUrl === undefined) return true;
+    const instant = localWallClockToUtc(date, startTime).getTime();
+    const storedUrl = stored.get(instant);
+    return storedUrl !== undefined && (instant <= cutoff || storedUrl === buyUrl);
+  });
 }
 
 export async function activitySessionsMatchScheduleJson(

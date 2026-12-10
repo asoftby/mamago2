@@ -49,10 +49,23 @@ test("invalid draft does not clear stored metadata; explicit null does", () => {
   assert.equal(extractScheduleOccurrences({scheduleItems:[{...base, buyUrl:"https://"}]})[0].buyUrl, undefined);
   assert.equal(extractScheduleOccurrences({scheduleItems:[{...base, buyUrl:null}]})[0].buyUrl, null);
   const rows = [{startsAt:new Date("2026-12-09T07:00:00Z"), buyUrl: individual}];
-  assert.equal(eventSessionTicketLinksMatchSchedule({scheduleItems:[base]}, rows), true);
-  assert.equal(eventSessionTicketLinksMatchSchedule({scheduleItems:[{...base, buyUrl:individual}]}, rows), true);
-  assert.equal(eventSessionTicketLinksMatchSchedule({scheduleItems:[{...base, buyUrl:null}]}, rows), false);
-  assert.equal(eventSessionTicketLinksMatchSchedule({scheduleItems:[{...base, buyUrl:series}]}, rows), false);
+  const before = new Date("2026-12-09T06:59:59Z");
+  assert.equal(eventSessionTicketLinksMatchSchedule({scheduleItems:[base]}, rows, before), true);
+  assert.equal(eventSessionTicketLinksMatchSchedule({scheduleItems:[{...base, buyUrl:individual}]}, rows, before), true);
+  assert.equal(eventSessionTicketLinksMatchSchedule({scheduleItems:[{...base, buyUrl:null}]}, rows, before), false);
+  assert.equal(eventSessionTicketLinksMatchSchedule({scheduleItems:[{...base, buyUrl:series}]}, rows, before), false);
+});
+
+test("a series URL change ignores an active session at its start but still detects future mismatches", () => {
+  const schedule = { scheduleItems: [{ ...item, recurrenceUntil: "2026-12-10", buyUrl: series }] };
+  const now = new Date("2026-12-09T07:00:00Z");
+  const started = { startsAt: now, buyUrl: individual };
+  const upcoming = { startsAt: new Date("2026-12-10T07:00:00Z"), buyUrl: series };
+
+  assert.equal(eventSessionTicketLinksMatchSchedule(schedule, [started, upcoming], now), true);
+  assert.equal(eventSessionTicketLinksMatchSchedule(schedule, [started, { ...upcoming, buyUrl: individual }], now), false);
+  assert.equal(eventSessionTicketLinksMatchSchedule(schedule, [upcoming], now), false);
+  assert.equal(eventSessionTicketLinksMatchSchedule(schedule, [{ ...started, withdrawnAt: now }, upcoming], now), false);
 });
 
 test("validation rejects unsafe, duplicate-date, non-occurrence and conflicting URLs", () => {
