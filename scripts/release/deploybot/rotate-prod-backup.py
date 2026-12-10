@@ -5,6 +5,7 @@ import contextlib
 import datetime as dt
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -49,9 +50,13 @@ def exists_at(fd, name):
 
 @contextlib.contextmanager
 def directory(name, parent=None):
+    before = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    require_directory(before, name)
     fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
     try:
         require_directory(os.fstat(fd), name)
+        if identity(before) != identity(os.fstat(fd)):
+            raise ValueError(f"Directory was replaced: {name}")
         yield fd
     finally:
         os.close(fd)
@@ -190,6 +195,47 @@ def is_cleanup(name):
     return name.startswith(".cleanup-verified-") and NAME.fullmatch(name.removeprefix(".cleanup-")) is not None
 
 
+def journal_name(name):
+    return name + ".json"
+
+
+def journal_data(snapshot):
+    return {"directory": list(snapshot[0]), "files": {k: list(v) for k, v in snapshot[1].items()}}
+
+
+def read_journal(parent, name):
+    record = json.loads(read_small(journal_name(name), parent))
+    if (not isinstance(record, dict) or set(record) != {"directory", "files"} or
+        not isinstance(record["directory"], list) or len(record["directory"]) != 2 or
+        any(type(v) is not int for v in record["directory"]) or
+        not isinstance(record["files"], dict) or not REQUIRED <= set(record["files"]) or
+        set(record["files"]) - REQUIRED - OPTIONAL or
+        any(not isinstance(v, list) or len(v) != 7 or any(type(n) is not int for n in v)
+            for v in record["files"].values())):
+        raise ValueError(f"Invalid cleanup journal: {name}")
+    return record
+
+
+def ensure_journal(parent, name, snapshot):
+    record = journal_data(snapshot)
+    dest = journal_name(name)
+    if not exists_at(parent, dest):
+        temp = ".journal-" + secrets.token_hex(16)
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+        try:
+            with os.fdopen(fd, "w") as stream:
+                json.dump(record, stream, sort_keys=True)
+                stream.flush()
+                os.fsync(stream.fileno())
+            # No overwrite of an existing authorization.
+            os.link(temp, dest, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
+        finally:
+            os.unlink(temp, dir_fd=parent)
+        os.fsync(parent)
+    if read_journal(parent, name) != record:
+        raise ValueError(f"Cleanup authorization no longer matches backup: {name}")
+
+
 def remove_cleanup(parent, name, expected=None):
     """Delete only the exact allowed regular files via a pinned directory FD.
 
@@ -199,9 +245,13 @@ def remove_cleanup(parent, name, expected=None):
     """
     if not is_cleanup(name):
         raise ValueError("Not a cleanup backup")
+    record = read_journal(parent, name)
     with directory(name, parent) as fd:
         snapshot = set_snapshot(fd, name, partial=True)
-        if expected is not None and snapshot != expected:
+        observed = journal_data(snapshot)
+        if (observed["directory"] != record["directory"] or
+            any(record["files"].get(k) != v for k, v in observed["files"].items()) or
+            (expected is not None and snapshot != expected)):
             raise ValueError(f"Cleanup backup changed: {name}")
         for entry, info in sorted(snapshot[1].items()):
             assert_named_directory(parent, name, fd)
@@ -213,6 +263,8 @@ def remove_cleanup(parent, name, expected=None):
         if os.listdir(fd):
             raise ValueError(f"Unexpected files during cleanup: {name}")
         os.rmdir(name, dir_fd=parent)
+    os.fsync(parent)
+    os.unlink(journal_name(name), dir_fd=parent)
     os.fsync(parent)
 
 
@@ -266,6 +318,7 @@ def rotate(root, name, signers, expected_digest):
                 cleanup = cleanup_name(previous)
                 if exists_at(parent, cleanup):
                     raise ValueError("Cleanup destination already exists")
+                ensure_journal(parent, cleanup, snapshot)
                 os.rename(previous, cleanup, src_dir_fd=parent, dst_dir_fd=parent)
                 os.fsync(parent)
                 remove_cleanup(parent, cleanup, snapshot)
@@ -273,6 +326,16 @@ def rotate(root, name, signers, expected_digest):
                 if is_cleanup(entry):
                     assert_snapshot(parent, name, candidate_snapshot)
                     remove_cleanup(parent, entry)
+            # If a crash occurred after rmdir but before deleting its journal,
+            # only remove the now-obsolete authorization, not any backup.
+            for entry in os.listdir(parent):
+                if entry.endswith(".json") and is_cleanup(entry[:-5]):
+                    cleanup = entry[:-5]
+                    original = cleanup.removeprefix(".cleanup-")
+                    if not exists_at(parent, cleanup) and not exists_at(parent, original):
+                        read_journal(parent, cleanup)
+                        os.unlink(entry, dir_fd=parent)
+                        os.fsync(parent)
             return root / name
         finally:
             os.close(lock)

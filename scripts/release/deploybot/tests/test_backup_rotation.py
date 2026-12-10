@@ -127,10 +127,20 @@ class RotationTests(unittest.TestCase):
             return original(parent, name, expected)
 
         with patch.object(rotation, "remove_cleanup", side_effect=replace):
-            with self.assertRaises(OSError):
+            with self.assertRaises((ValueError, OSError)):
                 self.promote(candidate)
         self.assertEqual(protected.read_bytes(), b"must remain")
         self.assertFalse(first.exists())
+
+    def test_unauthorized_cleanup_directory_is_not_deleted(self):
+        first = self.promote(self.backup("pending-20261210T080000Z", 20))
+        rogue = self.root / ".cleanup-verified-20261209T080000Z"
+        rogue.mkdir(mode=0o700)
+        (rogue / "db.sql.gz").write_bytes(b"keep")
+        (rogue / "db.sql.gz").chmod(0o600)
+        with self.assertRaises((ValueError, OSError)):
+            self.promote(first)
+        self.assertEqual((rogue / "db.sql.gz").read_bytes(), b"keep")
 
     def test_recover_after_pending_rename_before_pointer(self):
         first = self.promote(self.backup("pending-20261210T080000Z", 20))
