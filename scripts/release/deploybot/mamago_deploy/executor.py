@@ -405,10 +405,26 @@ DATA_STEP_SCRIPT = ('printf "%s" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 --sing
                     '-U "$POSTGRES_USER" -d "$POSTGRES_DB" -v op_id="$2" -v from_build="$3" -v to_build="$4" -f -')
 
 
-def run_data_step(env: Environment, step_id: str, opid: str, from_build: str, to_build: str) -> subprocess.CompletedProcess:
-    """One allowlisted step, one transaction: any error rolls all of it back."""
+def run_data_step(env: Environment, step_id: str, opid: str, from_build: str, to_build: str,
+                  *, restore: bool = False) -> subprocess.CompletedProcess:
+    """One allowlisted step, one transaction; restore uses the same strict psql flags."""
     return sh(["docker", "exec", env.cfg["db_container"], "sh", "-c", DATA_STEP_SCRIPT, "sh",
-               ROLLBACK_DATA_STEPS[step_id]["apply_sql"], opid, from_build, to_build], timeout=300)
+               ROLLBACK_DATA_STEPS[step_id]["restore_sql" if restore else "apply_sql"], opid, from_build, to_build], timeout=300)
+
+
+def compensate_data_steps(env: Environment, report: Report, steps: list, opid: str,
+                          current: dict, previous: dict) -> None:
+    """Writers must be stopped. Restore only archives from this exact operation."""
+    for step in reversed(steps):
+        if "restore_sql" not in ROLLBACK_DATA_STEPS[step["id"]]:
+            continue
+        done = run_data_step(env, step["id"], opid, current["build"], previous["build_id"], restore=True)
+        if done.returncode or "UNRESTORED_TOTAL=0" not in done.stdout.splitlines():
+            report.fail(f"CRITICAL data compensation incomplete for {step['id']}; recover archive op {opid}")
+            for line in diagnostics(done) if done.returncode else done.stdout.splitlines():
+                report.note(f"  {line}")
+        else:
+            report.ok(f"data compensation complete for {step['id']}, archive op {opid}")
 
 
 def diagnostics(done: subprocess.CompletedProcess, limit: int = 8) -> list[str]:
@@ -906,7 +922,7 @@ def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("container switch failed")
         if steps:
-            restore_current_release(env, report, current, override)
+            restore_current_release(env, report, current, override, steps, previous, opid)
     else:
         switched = Report()
         env.verify_fleet(switched, {previous["image_id"]}, previous["source_sha"], previous["build_id"])
@@ -914,7 +930,7 @@ def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "
         report.failures += switched.failures
         if switched.failures and steps:
             report.fail("older release did not come up healthy")
-            restore_current_release(env, report, current, override)
+            restore_current_release(env, report, current, override, steps, previous, opid)
     verify_neighbours(env, report, db_before, others_before)
     if not report.failures:
         os.replace(env.state / "previous.json", env.state / "previous.rolled-back.json")
@@ -935,11 +951,18 @@ def current_release(env: Environment) -> dict:
     return {"image_id": app, "image_ref": ref, "sha": str(health.get("gitSha")), "build": str(health.get("buildId"))}
 
 
-def restore_current_release(env: Environment, report: Report, current: dict, override: Path):
-    """The switch to the older image failed after the data steps committed: app and worker
-    may be stopped, or one of them already replaced. Recreate both from the newer image,
-    which reads the remapped rows as SYSTEM_INFO, and verify it."""
+def restore_current_release(env: Environment, report: Report, current: dict, override: Path,
+                            steps: list, previous: dict, opid: str):
+    """Compensate this operation while writers are stopped, then recreate the newer fleet."""
     report.note("Data steps were already committed; restoring the current release on app and worker...")
+    if any("restore_sql" in ROLLBACK_DATA_STEPS[s["id"]] for s in steps):
+        stopped = env.compose("stop", "app", "worker", timeout=300).returncode == 0 and all(
+            env.inspect(env.container(s), "{{.State.Status}}") in ("exited", "created", "dead")
+            for s in ("app", "worker"))
+        if stopped:
+            compensate_data_steps(env, report, steps, opid, current, previous)
+        else:
+            report.fail(f"CRITICAL cannot stop writers for data compensation; recover archive op {opid}")
     env.write_override(override, current["image_ref"])
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("CRITICAL could not restore the current release; app and worker need manual recovery")
@@ -963,11 +986,15 @@ def apply_data_steps(env: Environment, report: Report, steps: list, previous: di
     stopped = env.compose("stop", "app", "worker", timeout=300).returncode == 0 and all(
         env.inspect(env.container(s), "{{.State.Status}}") != "running" for s in ("app", "worker"))
     failure = None if stopped else "could not stop app and worker; no data step was run"
+    attempted = []
     if not failure:
         for step in steps:
+            attempted.append(step)
             done = run_data_step(env, step["id"], opid, str(health_before.get("buildId") or ""), str(previous["build_id"]))
             if done.returncode:
-                failure = f"data step {step['id']} failed; its transaction was rolled back"
+                failure = (f"data step {step['id']} failed; transaction outcome not confirmed"
+                           if done.returncode in (124, 125, 126, 127, 137, 255)
+                           else f"data step {step['id']} failed; its transaction was rolled back")
                 report.note("Diagnostics (psql):")
                 for line in diagnostics(done):
                     report.note(f"  {line}")
@@ -977,6 +1004,8 @@ def apply_data_steps(env: Environment, report: Report, steps: list, previous: di
     if not failure:
         return True
     report.fail(f"{failure}. Rollback BLOCKED: the older application was not started")
+    if stopped:
+        compensate_data_steps(env, report, attempted, opid, current, previous)
     report.note("Restarting app and worker of the current release...")
     if env.compose("start", "app", "worker", timeout=300).returncode:
         report.fail("CRITICAL could not restart the current release; app and worker are stopped")

@@ -6,12 +6,42 @@ import time
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mamago_deploy.rollback_data import (
     ASSISTANT_APPLY_SQL, ASSISTANT_COUNT_SQL, ASSISTANT_RESTORE_SQL,
     ASSISTANT_TARGET_SHA, ASSISTANT_V1, valid_steps,
 )
+
+
+class CompensationControlFlow(unittest.TestCase):
+    def test_compensate_before_restarting_newer_image(self):
+        from mamago_deploy import executor
+        env = Mock()
+        env.compose.return_value.returncode = 0
+        env.inspect.return_value = "exited"
+        report = executor.Report()
+        current = {"image_ref": "current", "image_id": "id", "sha": "sha", "build": "dev-1413"}
+        previous = {"build_id": "dev-1356"}
+        steps = [{"id": ASSISTANT_V1}]
+        done = subprocess.CompletedProcess([], 0, "UNRESTORED_TOTAL=0\n", "")
+        with patch.object(executor, "run_data_step", return_value=done) as run:
+            executor.restore_current_release(env, report, current, Path("override"), steps, previous, "op")
+            run.assert_called_once_with(env, ASSISTANT_V1, "op", "dev-1413", "dev-1356", restore=True)
+        self.assertFalse(report.failures)
+        self.assertEqual(env.compose.call_args_list[0].args, ("stop", "app", "worker"))
+        self.assertEqual(env.compose.call_args_list[1].args[0], "up")
+
+    def test_incomplete_compensation_is_critical(self):
+        from mamago_deploy import executor
+        report = executor.Report()
+        done = subprocess.CompletedProcess([], 0, "UNRESTORED_TOTAL=1\n", "")
+        with patch.object(executor, "run_data_step", return_value=done):
+            executor.compensate_data_steps(Mock(), report, [{"id": ASSISTANT_V1}], "first",
+                                           {"build": "dev-1413"}, {"build_id": "dev-1356"})
+        self.assertTrue(report.failures)
+        self.assertIn("recover archive op first", "\n".join(report.lines))
 
 
 class AssistantValidation(unittest.TestCase):
@@ -80,6 +110,22 @@ INSERT INTO "NotificationPolicy" VALUES ('newpol','assistant','BUSINESS_CONTENT_
         self.assertEqual(self.scalar("""SELECT type FROM "Notification" WHERE id='n'"""), "BUSINESS_CONTENT_ASSISTANT")
         self.assertEqual(self.scalar("""SELECT count(*) FROM mamago_ops.assistant_rollback_audit WHERE restored_at IS NULL"""), "2")
         self.sql(ASSISTANT_RESTORE_SQL)  # safe retry
+
+    def test_retry_cannot_orphan_archive(self):
+        self.sql(ASSISTANT_APPLY_SQL, op="first")
+        blocked = self.sql(ASSISTANT_APPLY_SQL, op="second", check=False)
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("outstanding archive operation(s): first", blocked.stderr)
+        self.assertEqual(self.scalar(ASSISTANT_COUNT_SQL), "0")
+        self.assertIn("UNRESTORED_TOTAL=0", self.sql(ASSISTANT_RESTORE_SQL, op="second").stdout)
+        self.assertEqual(self.scalar(ASSISTANT_COUNT_SQL), "0")
+        self.assertIn("UNRESTORED_TOTAL=0", self.sql(ASSISTANT_RESTORE_SQL, op="first").stdout)
+        self.assertEqual(self.scalar(ASSISTANT_COUNT_SQL), "4")
+        self.assertIn("REMAPPED_TOTAL=4", self.sql(ASSISTANT_APPLY_SQL, op="second").stdout)
+
+    def test_compensation_without_committed_apply(self):
+        self.assertIn("UNRESTORED_TOTAL=0", self.sql(ASSISTANT_RESTORE_SQL).stdout)
+        self.assertEqual(self.scalar(ASSISTANT_COUNT_SQL), "4")
 
     def test_transaction_aborts_without_partial_changes(self):
         self.sql("""ALTER TABLE "NotificationPolicy" ADD CONSTRAINT block_delete UNIQUE (id);

@@ -101,6 +101,7 @@ SELECT (SELECT count(*) FROM "Notification" WHERE type::text = 'BUSINESS_CONTENT
 ASSISTANT_APPLY_SQL = """
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '120s';
+LOCK TABLE "Notification", "UserNotificationPreference", "NotificationPolicy" IN SHARE ROW EXCLUSIVE MODE;
 CREATE SCHEMA IF NOT EXISTS mamago_ops;
 CREATE TABLE IF NOT EXISTS mamago_ops.assistant_rollback_audit (
   rollback_op_id text NOT NULL,
@@ -113,7 +114,21 @@ CREATE TABLE IF NOT EXISTS mamago_ops.assistant_rollback_audit (
   restored_at timestamptz,
   PRIMARY KEY (rollback_op_id, source_table, row_id)
 );
-LOCK TABLE "Notification", "UserNotificationPreference", "NotificationPolicy" IN SHARE ROW EXCLUSIVE MODE;
+SELECT set_config('mamago.rollback_op_id', :'op_id', true);
+DO $$
+DECLARE pending_ops text;
+BEGIN
+  SELECT string_agg(DISTINCT rollback_op_id, ', ' ORDER BY rollback_op_id)
+    INTO pending_ops FROM mamago_ops.assistant_rollback_audit
+    WHERE restored_at IS NULL;
+  IF pending_ops IS NOT NULL THEN
+    RAISE EXCEPTION 'assistant rollback blocked: outstanding archive operation(s): %', pending_ops;
+  END IF;
+  IF EXISTS (SELECT 1 FROM mamago_ops.assistant_rollback_audit
+             WHERE rollback_op_id = current_setting('mamago.rollback_op_id')) THEN
+    RAISE EXCEPTION 'assistant rollback operation id already used';
+  END IF;
+END $$;
 INSERT INTO mamago_ops.assistant_rollback_audit
   (rollback_op_id, source_table, row_id, original_row, from_build, to_build)
 SELECT :'op_id', 'Notification', n.id, to_jsonb(n), :'from_build', :'to_build'
@@ -149,10 +164,12 @@ SELECT 'REMAPPED_TOTAL=' || count(*) FROM mamago_ops.assistant_rollback_audit WH
 # Explicit, reviewed recovery after switching back to a compatible newer image.
 # Do not resurrect deleted users or overwrite preferences/policies created since
 # rollback. Leave conflicts archived and visible to the operator.
-ASSISTANT_RESTORE_SQL = """
+ASSISTANT_RESTORE_SQL = r"""
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '120s';
 LOCK TABLE "Notification", "UserNotificationPreference", "NotificationPolicy" IN SHARE ROW EXCLUSIVE MODE;
+SELECT to_regclass('mamago_ops.assistant_rollback_audit') IS NOT NULL AS assistant_audit_present \gset
+\if :assistant_audit_present
 WITH restored AS (
   UPDATE "Notification" n SET type = 'BUSINESS_CONTENT_ASSISTANT'
   FROM mamago_ops.assistant_rollback_audit a
@@ -183,12 +200,18 @@ UPDATE mamago_ops.assistant_rollback_audit a SET restored_at = now()
 FROM restored r WHERE a.rollback_op_id = :'op_id' AND a.source_table = 'NotificationPolicy' AND a.row_id = r.id;
 SELECT 'UNRESTORED ' || source_table || '=' || count(*)
 FROM mamago_ops.assistant_rollback_audit WHERE rollback_op_id = :'op_id' AND restored_at IS NULL GROUP BY source_table;
+SELECT 'UNRESTORED_TOTAL=' || count(*) FROM mamago_ops.assistant_rollback_audit
+WHERE rollback_op_id = :'op_id' AND restored_at IS NULL;
+\else
+SELECT 'UNRESTORED_TOTAL=0';
+\endif
 """
 
 STEPS = {
     ASSISTANT_V1: {
         "count_sql": ASSISTANT_COUNT_SQL,
         "apply_sql": ASSISTANT_APPLY_SQL,
+        "restore_sql": ASSISTANT_RESTORE_SQL,
         "label": "Помощник mamaGo: уведомления → SYSTEM_INFO, настройки и политики в mamago_ops",
     },
     NOTIFICATION_TYPES_V1: {
