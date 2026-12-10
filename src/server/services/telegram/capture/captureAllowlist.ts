@@ -21,3 +21,23 @@ export function isCaptureEnabledForUser(
 ): boolean {
   return parseCaptureAllowlist(raw).has(userId);
 }
+
+export type CaptureAccessMode = "OFF" | "PILOT" | "ALL";
+export type CaptureAccess = { mode: CaptureAccessMode; allowlist: ReadonlySet<string> };
+
+export function parseCaptureAccess(mode: string | undefined, raw: string | undefined): CaptureAccess {
+  const value = mode?.trim();
+  const resolved = value === undefined || value === "" ? "PILOT" : value;
+  return {
+    mode: resolved === "ALL" || resolved === "PILOT" ? resolved : "OFF",
+    allowlist: parseCaptureAllowlist(raw),
+  };
+}
+
+export function hasCaptureAccess(access: CaptureAccess): boolean {
+  return access.mode === "ALL" || (access.mode === "PILOT" && access.allowlist.size > 0);
+}
+
+export function canCaptureUser(access: CaptureAccess, userId: string): boolean {
+  return access.mode === "ALL" || (access.mode === "PILOT" && access.allowlist.has(userId));
+}

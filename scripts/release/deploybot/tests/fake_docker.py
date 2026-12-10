@@ -68,6 +68,9 @@ elif argv[:2] == ["image", "inspect"]:
         sys.exit(1)
     if fmt == "{{.Id}}":
         print(images.get(ref, ref))
+    elif fmt == "{{json .RepoDigests}}":
+        image_id = images.get(ref, ref)
+        print(json.dumps(sorted(name for name, value in images.items() if value == image_id and "@" in name)))
     else:
         print(f"linux/amd64 {state['pulled_revision']} PATH=/bin\nBUILD_ID={state['pulled_build_id']}\n")
 elif argv[0] == "ps":
@@ -93,8 +96,17 @@ elif argv[0] == "buildx":
             "Labels": {"org.opencontainers.image.revision": state["registry_revision"]},
             "Env": [f"GIT_COMMIT_SHA={state['registry_revision']}", f"BUILD_ID={state['registry_build_id']}"]}}))
 elif argv[0] == "pull":
+    if state.get("image_pull_fails"):
+        sys.exit(1)
     state["images"][argv[1]] = state["pulled_id"]
     save()
+elif argv[0] == "run":
+    assert "--network" in argv and option("--network") == "none"
+    assert "--read-only" in argv and "--cap-drop" in argv
+    assert "--entrypoint" in argv and option("--entrypoint") == "/bin/sh"
+    if state.get("inventory_read_fails"):
+        sys.exit(1)
+    print("\n".join(state.get("image_migrations", state["release_migrations"])))
 elif argv[0] == "logs":
     print(state.get("worker_log", "[worker] started"))
 elif argv[0] == "exec":
@@ -109,10 +121,27 @@ elif argv[0] == "exec":
             time.sleep(state["dump_hangs"])
             sys.exit(0)
         print("partial" if state.get("dump_fails") else "-- data\n-- PostgreSQL database dump complete\n--")
+    elif any("--single-transaction" in a for a in argv):
+        # Allowlisted rollback data step: ["exec", db, "sh", "-c", script, "sh", sql, op, from, to]
+        assert argv[1].endswith("-db-1") and "ON_ERROR_STOP=1" in argv[4]
+        project = argv[1].split("-")[0]
+        assert all(state["containers"][f"{project}-{s}-1"].get("Status") == "exited" for s in ("app", "worker")), \
+            "data step must run only while app and worker are stopped"
+        if state.get("data_step_fails"):
+            sys.stderr.write("psql:<stdin>:22: ERROR:  canceling statement due to lock timeout\n")
+            sys.exit(3)
+        moved = state.get("new_type_notifications", 0)
+        state.setdefault("data_steps", []).append({"op": argv[7], "from": argv[8], "to": argv[9], "moved": moved})
+        state["new_type_notifications"] = 0
+        save()
+        print(f"REMAPPED BOOKING_SUBMITTED={moved}\nREMAPPED_TOTAL={moved}" if moved else "REMAPPED_TOTAL=0")
     else:
         if state.get("db_query_fails"):
             sys.exit(1)
-        print(state.get("broken_migrations", 0) if "count(*)" in argv[-1] else "\n".join(state["applied"]))
+        if '"Notification"' in argv[-1]:
+            print(state.get("new_type_notifications", 0))
+        else:
+            print(state.get("broken_migrations", 0) if "count(*)" in argv[-1] else "\n".join(state["applied"]))
 elif argv[0] == "compose":
     project = option("--project-name")
     assert project in ("dev", "prod")
@@ -141,12 +170,27 @@ elif argv[0] == "compose":
             save()
         else:
             assert argv[-3:] == ["app", "pnpm", "db:seed:system"]
+    elif "stop" in argv or "start" in argv:
+        assert argv[-2:] == ["app", "worker"]
+        verb = "stop" if "stop" in argv else "start"
+        if state.get(f"{verb}_fails"):
+            sys.exit(1)
+        for service in ("app", "worker"):
+            state["containers"][f"{project}-{service}-1"]["Status"] = "exited" if verb == "stop" else "running"
+        save()
     elif "up" in argv:
         assert "--no-deps" in argv and argv[-2:] == ["app", "worker"]
         if state.get("up_fails"):
             sys.exit(1)
         ids = state["images"]
-        switch(project, ids.get(pinned, pinned if pinned in ids.values() else state["pulled_id"]), pinned)
+        image = ids.get(pinned, pinned if pinned in ids.values() else state["pulled_id"])
+        if state.get("up_fail_count", 0) > 0:  # the next N switches fail
+            state["up_fail_count"] -= 1
+            if state.get("up_partial"):  # app already recreated with the new image, worker not
+                state["containers"][f"{project}-app-1"].update({"Image": image, "ImageRef": pinned, "Status": "running"})
+            save()
+            sys.exit(1)
+        switch(project, image, pinned)
     else:
         sys.exit(2)
 else:

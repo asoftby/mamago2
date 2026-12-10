@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import type { PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import type { EventPageData } from "@/lib/event/eventPageTypes";
 import { formatRuSessionHero } from "@/lib/event/eventPageFormat";
 import { formatHHMM } from "@/lib/formatters/date";
@@ -26,8 +27,9 @@ import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
 import { shouldFetchOwnSaveStatus, shouldRefetchAfterFlowClose } from "@/features/save/saveStatusFetchGuard";
 import { LocationBlock } from "@/components/shared/LocationBlock";
-import { PriceListBlock } from "@/components/shared/PriceListBlock";
+import { EventPriceNotes } from "@/components/event-page/EventPriceNotes";
 import { EventRichDescription } from "./EventRichDescription";
+import { resolveSessionPurchaseUrl } from "@/lib/event/resolveSessionPurchaseUrl";
 import { EventDecisionPanel } from "./EventDecisionPanel";
 import { EventSessionSelector } from "./EventSessionSelector";
 import { EventStickyActionBar } from "./EventStickyActionBar";
@@ -56,6 +58,7 @@ import { PublicationSection } from "@/components/publication-page/PublicationSec
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { getEventSaveStatusLabel } from "@/lib/event/eventSaveStatusLabel";
 import { toastAddedToPlan } from "@/lib/my-plan/toastAddedToPlan";
+import { addLinkedEventToPlan } from "@/lib/my-plan/addLinkedEventToPlan";
 import { useUpcomingSessions } from "./useUpcomingSessions";
 import { formatVenueAddressForPublicDisplay } from "@/lib/event/formatVenueAddressForDisplay";
 
@@ -297,6 +300,8 @@ export function EventPageView({
     });
   }, [sessions]);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
+  const [bookingModalOpen, setBookingModalOpen] = useState(false);
+  const [planBookingContext, setPlanBookingContext] = useState<(PlanBookingOccurrence & { planItemId: string }) | null>(null);
   const [planDateChooserOpen, setPlanDateChooserOpen] = useState(false);
   const [isPrimaryLoading, setIsPrimaryLoading] = useState(false);
   const [isSecondaryLoading, setIsSecondaryLoading] = useState(false);
@@ -468,6 +473,20 @@ export function EventPageView({
 
   useRegisterHeaderSaveAction(saveStatus.inPlan || saveStatus.isIdea, handlePlan, data.title);
 
+  // «В план» on an event that needs pre-registration: the toast offers «Записаться» (decision 2026-12-08).
+  const purchaseUrl = data.cta.purchaseUrl;
+  const prebookAction = useCallback((planItemId: string | undefined, date: string, startsAt?: string | null) => {
+    if (displayedBooking) return undefined;
+    if (data.cta.simpleBooking && planItemId) return { onBook: () => {
+      setPlanBookingContext({ planItemId, date, startsAt });
+      setBookingModalOpen(true);
+    } };
+    if (purchaseUrl && data.cta.buyLabel === "Записаться") {
+      return { onBook: () => { window.open(purchaseUrl, "_blank", "noopener,noreferrer"); } };
+    }
+    return undefined;
+  }, [data.cta.buyLabel, data.cta.simpleBooking, displayedBooking, purchaseUrl]);
+
   const handleSaveToPlanConfirm = useCallback(
     async (result: SaveToPlanResult) => {
       setIsPrimaryLoading(true);
@@ -487,7 +506,9 @@ export function EventPageView({
             }),
           });
           if (!res.ok) throw new Error("plan_save_failed");
-          toastAddedToPlan(result.dateISO);
+          const saved = await res.json() as { planItem?: { id?: string } };
+          const savedSession = sessions.find(session => session.id === result.timeSlotId && getLocalDateKey(new Date(session.startsAt)) === result.dateISO);
+          toastAddedToPlan(result.dateISO, prebookAction(saved.planItem?.id, result.dateISO, savedSession?.startsAt));
           requestPlanRefetchForDate(result.dateISO);
         } else if (result.action === "ideas") {
           const res = await fetch("/api/save/idea", {
@@ -515,7 +536,7 @@ export function EventPageView({
         setIsPrimaryLoading(false);
       }
     },
-    [data.id, data.media.posterUrl, data.title, formatPlanDateRu, loadSaveStatus],
+    [data.id, data.media.posterUrl, data.title, formatPlanDateRu, loadSaveStatus, prebookAction, sessions],
   );
 
   const addToPlanByDate = useCallback(
@@ -534,15 +555,16 @@ export function EventPageView({
         if (!res.ok) throw new Error("plan_save_failed");
         await loadSaveStatus();
         requestPlanRefetchForDate(dateISO);
-        toastAddedToPlan(dateISO);
+        const saved = await res.json() as { planItem?: { id?: string } };
+        toastAddedToPlan(dateISO, prebookAction(saved.planItem?.id, dateISO));
       } catch {
         toast.error("Не получилось выполнить действие", { description: "Попробуйте еще раз" });
       }
     },
-    [data.id, data.media.posterUrl, data.title, formatPlanDateRu, loadSaveStatus],
+    [data.id, data.media.posterUrl, data.title, formatPlanDateRu, loadSaveStatus, prebookAction],
   );
 
-  const handleBuy = useCallback(() => {
+  const handleBuy = useCallback((sessionId?: string) => {
     void postAnalyticsEvent({
       eventType: "CTA_CLICK",
       entityType: "EVENT",
@@ -551,7 +573,24 @@ export function EventPageView({
       citySlug: data.citySlug,
       meta: { source: "detail", section: "afisha", targetAction: "buy" },
     });
-  }, [data.citySlug, data.id]);
+    // An outside ticket / registration link also keeps the event in the plan (never moves an existing item).
+    if (!isAuthenticated) return;
+    // Hero / sticky buttons pass their click event here, so only a string is a session id.
+    const session = (typeof sessionId === "string" ? sessions.find((s) => s.id === sessionId) : undefined) ?? selectedSession;
+    const dateISO = session?.startsAt ? getLocalDateKey(new Date(session.startsAt)) : availablePlanDates[0];
+    if (!dateISO) return;
+    addLinkedEventToPlan({
+      activityId: data.id,
+      dateISO,
+      label: data.cta.buyLabel,
+      sessionId: session?.id,
+      startsAt: session?.startsAt ?? undefined,
+      title: data.title,
+      coverImageUrl: data.media.posterUrl,
+      onAdded: () => { void loadSaveStatus(); requestPlanRefetchForDate(dateISO); },
+    });
+  }, [availablePlanDates, data.citySlug, data.cta.buyLabel, data.id, data.media.posterUrl, data.title,
+    isAuthenticated, loadSaveStatus, saveStatus.inPlan, selectedSession, sessions]);
 
   const handleSave = useCallback(() => {
     const was = isFavorite(data.id);
@@ -572,11 +611,11 @@ export function EventPageView({
     setPlanDateChooserOpen(true);
   }, [availablePlanDates]);
 
-  const hasPurchaseUrl = Boolean(data.cta.purchaseUrl);
+  const selectedPurchaseUrl = resolveSessionPurchaseUrl(selectedSession, data.cta.purchaseUrl);
+  const hasPurchaseUrl = Boolean(selectedPurchaseUrl);
   const hasSimpleBooking = Boolean(data.cta.simpleBooking);
   const saveStatusLabel = getEventSaveStatusLabel(saveStatus);
-  const [bookingModalOpen, setBookingModalOpen] = useState(false);
-  const handleBook = useCallback(() => setBookingModalOpen(true), []);
+  const handleBook = useCallback(() => { setPlanBookingContext(null); setBookingModalOpen(true); }, []);
   // Сервер ранжирует по всей семье и не знает, кого пользователь выбрал в шапке («Я» / ребёнок / свободный
   // поиск), поэтому подходящих по аудитории оставляем на клиенте. Пока персоны грузятся — показываем всех.
   const familyPersona = useFamilyPersona();
@@ -650,7 +689,7 @@ export function EventPageView({
         decision={
           <div ref={ctaRef}>
             <EventDecisionPanel
-              data={data}
+              data={{ ...data, cta: { ...data.cta, purchaseUrl: selectedPurchaseUrl } }}
               isAuthenticated={isAuthenticated}
               onBooked={handleBookingSuccess}
               initialSessionId={selectedId}
@@ -679,7 +718,7 @@ export function EventPageView({
         descriptionHtml={data.about.descriptionHtml}
       />
 
-      {(Boolean(data.priceDetails?.trim()) || (data.priceItems?.length ?? 0) > 0 || Boolean(data.priceNote?.trim())) && (
+      {Boolean(data.priceNotesHtml) && (
         <PublicationSection className="py-14 md:py-16">
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -696,12 +735,7 @@ export function EventPageView({
               </h2>
             </div>
           </div>
-          <PriceListBlock
-            items={data.priceItems ?? []}
-            detailsHtml={data.priceDetails}
-            note={data.priceNote}
-            showHeader={false}
-          />
+          <EventPriceNotes html={data.priceNotesHtml ?? ""} />
         </PublicationSection>
       )}
 
@@ -737,6 +771,7 @@ export function EventPageView({
             priceLabel={data.priceLabel}
             purchaseUrl={data.cta.purchaseUrl}
             buyLabel={data.cta.buyLabel}
+            onBuy={handleBuy}
           />
         </PublicationSection>
       )}
@@ -771,7 +806,7 @@ export function EventPageView({
         sessionLine={sessionLineSticky}
         priceLabel={data.priceLabel}
         primaryLabel={data.cta.buyLabel}
-        primaryHref={data.cta.purchaseUrl}
+        primaryHref={selectedPurchaseUrl}
         isPlanned={saveStatus.inPlan}
         isPrimaryLoading={isPrimaryLoading}
         isPlanLoading={isSecondaryLoading}
@@ -786,13 +821,15 @@ export function EventPageView({
       {data.cta.simpleBooking && (
         <EventSimpleBookingModal
           open={bookingModalOpen}
-          onOpenChange={setBookingModalOpen}
+          onOpenChange={(open) => { setBookingModalOpen(open); if (!open) setPlanBookingContext(null); }}
           eventTitle={data.title}
           eventImageUrl={data.media?.posterUrl}
           eventVenue={data.venue?.name}
           eventCategory={data.categoryLabel}
           priceLabel={data.priceLabel}
           booking={data.cta.simpleBooking}
+          planItemId={planBookingContext?.planItemId}
+          planOccurrence={planBookingContext ?? undefined}
           initialSessionId={selectedId}
           isAuthenticated={isAuthenticated}
           onBooked={handleBookingSuccess}

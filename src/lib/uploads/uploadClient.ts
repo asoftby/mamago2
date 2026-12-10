@@ -17,6 +17,8 @@ type UploadMediaFileOptions = {
   uploadContext?: UploadContext;
   /** Persisted server-side context. Labels/slugs are deliberately never accepted from the client. */
   contextEntityId?: string;
+  /** Poster/cover uploads: ask the server to drop flat padding around the image. */
+  trimFlatBorders?: boolean;
   onProgress?: never;
 };
 
@@ -50,6 +52,9 @@ export async function uploadMediaFile(
   }
   if (options?.contextEntityId) {
     formData.append("contextEntityId", options.contextEntityId);
+  }
+  if (options?.trimFlatBorders) {
+    formData.append("trimFlatBorders", "1");
   }
 
   const response = await fetch(endpoint, {

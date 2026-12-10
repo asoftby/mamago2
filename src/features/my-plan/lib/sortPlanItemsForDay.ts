@@ -10,10 +10,12 @@ function timeMs(createdAt: PlanItemWithActivity["createdAt"]): number {
  */
 export function sortPlanItemsForDay(items: PlanItemWithActivity[]): PlanItemWithActivity[] {
   return [...items].sort((a, b) => {
-    const aHas = a.startsAt != null;
-    const bHas = b.startsAt != null;
+    const aStart = a.effectiveStartsAt ?? a.startsAt;
+    const bStart = b.effectiveStartsAt ?? b.startsAt;
+    const aHas = aStart != null;
+    const bHas = bStart != null;
     if (aHas && bHas) {
-      const diff = a.startsAt!.getTime() - b.startsAt!.getTime();
+      const diff = aStart!.getTime() - bStart!.getTime();
       if (diff !== 0) return diff;
     } else if (aHas && !bHas) {
       return -1;

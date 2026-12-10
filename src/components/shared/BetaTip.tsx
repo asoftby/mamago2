@@ -141,7 +141,7 @@ export function BetaTipMobile({
   return (
     <div
       ref={ref}
-      className="pointer-events-none fixed z-50 left-3 right-3 transition-transform duration-[220ms] ease-out motion-reduce:transition-none lg:hidden"
+      className="pointer-events-none fixed z-50 inset-x-4 transition-transform duration-[220ms] ease-out motion-reduce:transition-none lg:hidden"
       style={{
         bottom: `calc(${restingBottom}px + env(safe-area-inset-bottom, 0px))`,
         transform:
