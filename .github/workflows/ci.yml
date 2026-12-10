@@ -736,6 +736,12 @@ jobs:
           pnpm exec tsx --test src/server/services/activity.service.readonlyImportSessions.integration.test.ts
           pnpm exec tsx --test src/server/services/business/businessEventsList.service.test.ts
 
+      - name: Session ticket links use a bounded PostgreSQL update
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: pnpm exec tsx --test src/lib/business/syncEventActivitySessions.postgres.integration.test.ts
+
       - name: Business support PostgreSQL isolation
         env:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test

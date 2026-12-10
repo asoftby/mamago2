@@ -265,6 +265,7 @@ export async function loadPublicActivityForCityPage(
       startsAt: s.startsAt,
       isSaleOpen: s.isSaleOpen,
       title: s.title,
+      buyUrl: s.buyUrl,
     })),
     schemaStartDate,
     place: place

@@ -1,5 +1,6 @@
 "use client";
 
+import { hasCompleteSessionTicketLinks } from "@/lib/event/sessionTicketLinks";
 import { useMemo } from "react";
 import { CtaStep } from "@/components/business/wizard/shared/CtaStep";
 import { Input } from "@/components/ui/input";
@@ -214,6 +215,7 @@ export function Step5PricingParticipation({
       }),
     [data.scheduleItems],
   );
+  const sessionTicketLinksComplete = useMemo(() => hasCompleteSessionTicketLinks({ scheduleItems: data.scheduleItems }), [data.scheduleItems]);
   const selectsCalendarBooking =
     ctaStepValue.requestMode === "CALENDAR" || publicationAccess.method === "timeslots";
   const currencyMark = renderCurrencyText(BYN_SYMBOL, { iconSize: "sm" });
@@ -378,6 +380,7 @@ export function Step5PricingParticipation({
           disabled={!isEditable}
           onChange={handleCtaStepChange}
           calendarSettings={seatModeFields}
+          sessionTicketLinksComplete={sessionTicketLinksComplete}
         />
       ) : (
         <PublicationAccessEditor
@@ -387,6 +390,7 @@ export function Step5PricingParticipation({
           allowedMethods={["details", "ticket", "timeslots", "prebooking", "request"]}
           timeSlotSuggestions={timeSlotSuggestions}
           timeSlotSettings={seatModeFields}
+          sessionTicketLinksComplete={sessionTicketLinksComplete}
           disabled={!isEditable}
         />
       )}

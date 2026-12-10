@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { resolveSessionPurchaseUrl } from "@/lib/event/resolveSessionPurchaseUrl";
 import type { EventPageSession } from "@/lib/event/eventPageTypes";
 import { SessionCard } from "@/components/shared/SessionCard";
 import { renderPriceWithIcon } from "@/components/icons/BelarusianRubleIcon";
@@ -116,8 +117,9 @@ export function EventSessionSelector({
           ? <>{startTimeLabel} · {priceNode}</>
           : startTimeLabel || undefined;
 
-        const booked = purchaseUrl ? null : (getSessionBooking?.(s.id) ?? null);
-        const hasAction = (!!purchaseUrl || !!onBook) && !booked;
+        const sessionPurchaseUrl = resolveSessionPurchaseUrl(s, purchaseUrl);
+        const booked = sessionPurchaseUrl ? null : (getSessionBooking?.(s.id) ?? null);
+        const hasAction = (!!sessionPurchaseUrl || !!onBook) && !booked;
         return (
           <SessionCard
             key={s.id}
@@ -137,9 +139,9 @@ export function EventSessionSelector({
                 </Link>
               ) : undefined
             }
-            primaryLabel={hasAction ? (purchaseUrl ? buyLabel : (bookLabel ?? "Записаться")) : undefined}
-            primaryHref={purchaseUrl}
-            onPrimary={() => { onSelect(s.id); if (purchaseUrl) onBuy?.(s.id); if (onBook) onBook(s.id); }}
+            primaryLabel={hasAction ? (sessionPurchaseUrl ? buyLabel : (bookLabel ?? "Записаться")) : undefined}
+            primaryHref={sessionPurchaseUrl}
+            onPrimary={() => { onSelect(s.id); if (sessionPurchaseUrl) onBuy?.(s.id); else if (onBook) onBook(s.id); }}
             onPlan={() => { onSelect(s.id); onPlan?.(); }}
             isPlanned={isPlanned && selectedId === s.id}
           />
