@@ -75,7 +75,7 @@ export async function getActiveBoostEndByActivityIds(activityIds: string[], now 
 /** One range aggregate for a bounded page, including overlapping periods.
  * Each Boost has its own equal-length preceding baseline; comparisons are not causal.
  */
-async function buildPromotionPeriods(boosts: BoostPeriod[], entityType: AnalyticsEntityType, entityId: string, now: Date): Promise<PromotionPeriod[]> {
+export async function buildPromotionPeriods(boosts: BoostPeriod[], entityType: AnalyticsEntityType, entityId: string, now: Date): Promise<PromotionPeriod[]> {
   const periods = boosts.map(boost => {
     const measuredUntil = boost.endAt > now ? now : boost.endAt;
     const elapsedMs = Math.max(measuredUntil.getTime() - boost.startAt.getTime(), 0);
