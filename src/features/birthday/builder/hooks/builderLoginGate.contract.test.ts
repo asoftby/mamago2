@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { clearLogoutClientStorage } from "@/lib/auth/logoutClientCleanup";
 
 const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), "utf8");
 const hook = read("src/features/birthday/builder/hooks/useBirthdayBuilderWithGate.ts");
@@ -24,5 +25,21 @@ for (const file of [
 ]) {
   assert.doesNotMatch(read(file), /sessionStorage/, `${file} keeps drafts in localStorage`);
 }
+
+// Shared device: sign-out removes every builder draft, other keys stay.
+const stored = new Map<string, string>([
+  ["mamago.birthdayBuilder.v1", "guest"], ["mamago.birthdayBuilder.session:u1:minsk", "own"],
+  ["mamago:party-review:[\"u1\"]", "draft-id"], ["unrelated", "keep"],
+]);
+const storage = {
+  get length() { return stored.size; },
+  key: (index: number) => [...stored.keys()][index] ?? null,
+  removeItem: (key: string) => { stored.delete(key); },
+};
+(globalThis as { window?: unknown }).window = {
+  localStorage: storage, sessionStorage: storage, dispatchEvent: () => true,
+};
+clearLogoutClientStorage();
+assert.deepEqual([...stored.keys()], ["unrelated"]);
 
 console.log("builderLoginGate.contract.test.ts: OK");

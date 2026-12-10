@@ -144,6 +144,9 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
     const hasBbAuth = searchParams.get("bbAuth") === "1";
     if (!hasBbAuth) {
       postLoginHandledRef.current = true;
+      // A signed-in account never reads the guest draft; do not leave a child's
+      // name on the device for the next guest.
+      clearBirthdayBuilderDraft();
       return;
     }
     postLoginHandledRef.current = true;
