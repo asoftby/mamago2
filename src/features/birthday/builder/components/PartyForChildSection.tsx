@@ -54,6 +54,8 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { buildAuthUrl } from "@/lib/auth/redirectTo";
 import { persistBirthdayProfileChild } from "../lib/persistProfileChild";
+import { invalidateProfileChildren, loadProfileChildren } from "../lib/profileChildrenRequest";
+import { useAuthMe } from "../hooks/useAuthMe";
 import {
   exactProfileChildToParty,
   profileChildLabel,
@@ -237,6 +239,11 @@ function PartyForChildSectionInner({
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
+  // The signed-in user comes from the shared AuthProvider: no second /api/auth/me.
+  const { user: authUser, isAuthenticated } = useAuthMe();
+  const authUserId = isAuthenticated ? authUser?.id ?? null : null;
+  const authDisplayName = isAuthenticated ? authUser?.displayName ?? null : null;
+  const bbAuthActive = searchParams.get("bbAuth") === "1";
 
   const {
     state,
@@ -261,26 +268,29 @@ function PartyForChildSectionInner({
   const [allInterestsOpen, setAllInterestsOpen] = useState(false);
   const [adultLoading, setAdultLoading] = useState(true);
   useEffect(() => {
+    // A guest has no family: skip the request instead of collecting a 401.
+    if (!authUserId) {
+      setAdults([]);
+      setAdultLoading(false);
+      return;
+    }
     let cancelled = false;
-    Promise.all([
-      fetch("/api/family", { credentials: "same-origin", cache: "no-store" })
-        .then(async (res) => res.ok ? res.json() : null).catch(() => null),
-      fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" })
-        .then(async (res) => res.ok ? res.json() : null).catch(() => null),
-    ])
-      .then(([data, me]) => {
+    setAdultLoading(true);
+    fetch("/api/family", { credentials: "same-origin", cache: "no-store" })
+      .then(async (res) => res.ok ? res.json() : null).catch(() => null)
+      .then((data) => {
         if (cancelled) return;
         const familyAdults: Array<{userId: string; displayName: string | null; isMe: boolean}> =
           Array.isArray(data?.family?.adults) ? data.family.adults : [];
-        if (me?.id && !familyAdults.some((adult) => adult.userId === me.id)) {
-          familyAdults.unshift({ userId: me.id, displayName: me.displayName ?? null, isMe: true });
+        if (!familyAdults.some((adult) => adult.userId === authUserId)) {
+          familyAdults.unshift({ userId: authUserId, displayName: authDisplayName, isMe: true });
         }
         setAdults(familyAdults);
       })
       .catch(() => { if (!cancelled) setAdults([]); })
       .finally(() => { if (!cancelled) setAdultLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [authUserId, authDisplayName]);
 
   const [loadingChildren, setLoadingChildren] = useState(true);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -311,35 +321,26 @@ function PartyForChildSectionInner({
   }, [pathname, searchParams]);
 
   /** Обычная загрузка детей; при bbAuth=1 список подтягивает сценарий после логина */
+  // Runs when the account changes, not on every URL change of the builder.
   useEffect(() => {
-    if (searchParams.get("bbAuth") === "1") return;
+    if (bbAuthActive) return;
+    if (!authUserId) {
+      setIsLoggedIn(false);
+      setChildren([]);
+      setLoadingChildren(false);
+      return;
+    }
     let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/children", {
-          credentials: "same-origin",
-        });
-        if (!cancelled) setIsLoggedIn(res.ok);
-        if (!res.ok) {
-          if (!cancelled) setChildren([]);
-          return;
-        }
-        const data = (await res.json()) as { children?: ApiChild[] };
-        if (!cancelled)
-          setChildren(Array.isArray(data.children) ? data.children : []);
-      } catch {
-        if (!cancelled) {
-          setChildren([]);
-          setIsLoggedIn(false);
-        }
-      } finally {
-        if (!cancelled) setLoadingChildren(false);
-      }
-    })();
+    void loadProfileChildren(authUserId).then((result) => {
+      if (cancelled) return;
+      setIsLoggedIn(result.loggedIn);
+      setChildren(result.children);
+      setLoadingChildren(false);
+    });
     return () => {
       cancelled = true;
     };
-  }, [searchParams]);
+  }, [bbAuthActive, authUserId]);
 
   const toggleInterest = useCallback((slug: string) => {
     setInterestPick((prev) => {
@@ -491,30 +492,12 @@ function PartyForChildSectionInner({
 
     let cancelled = false;
     (async () => {
-      let list: ApiChild[] = [];
-      try {
-        const res = await fetch("/api/children", {
-          credentials: "same-origin",
-        });
-        if (cancelled) return;
-        const loggedIn = res.ok;
-        setIsLoggedIn(loggedIn);
-        if (loggedIn) {
-          const data = (await res.json()) as { children?: ApiChild[] };
-          list = Array.isArray(data.children) ? data.children : [];
-          setChildren(list);
-        } else {
-          setChildren([]);
-        }
-      } catch {
-        if (!cancelled) {
-          setChildren([]);
-          setIsLoggedIn(false);
-        }
-      } finally {
-        if (!cancelled) setLoadingChildren(false);
-      }
+      const result = await loadProfileChildren(authUserId ?? "pending-login");
       if (cancelled) return;
+      const list: ApiChild[] = result.children;
+      setIsLoggedIn(result.loggedIn);
+      setChildren(list);
+      setLoadingChildren(false);
 
       postLoginBbAuthRef.current = true;
 
@@ -544,6 +527,7 @@ function PartyForChildSectionInner({
     router,
     handleSelectChild,
     openAddModal,
+    authUserId,
   ]);
 
   /** Один раз подставить age signal из даты рождения выбранного ребёнка (не перетирать ручной выбор чипов) */
@@ -586,6 +570,7 @@ function PartyForChildSectionInner({
             birthDate,
             systemInterests: slugs,
           });
+          invalidateProfileChildren();
         } catch (error) {
           toast.error(error instanceof Error ? error.message : "Ошибка сети");
           return;
@@ -680,6 +665,7 @@ function PartyForChildSectionInner({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.child?.id) {
+        invalidateProfileChildren();
         setPartyForChild({
           ...p,
           profileChildId: data.child.id as string,

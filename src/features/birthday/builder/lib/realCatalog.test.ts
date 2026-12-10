@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import {
   catalogPriceLabel, compatibleAddonIds, compatibleCatalogSelection,
   eligibleAddons, hasValidCatalogAnchor, isAllowedBase, isLocationCompatible,
+  PRIMARY_ENTERTAINMENT_CATEGORY_KEYS,
 } from "./catalogSelection";
+import { partyAnchorProblem, PRIMARY_ENTERTAINMENT_CATEGORIES } from "@/server/birthday/partySelection";
 import { extractPartyDetails, matchesBirthdayRequirements, publicPriceFrom, type BirthdayCatalogItem } from "./realCatalog";
 
 assert.deepEqual(extractPartyDetails({
@@ -98,4 +100,21 @@ assert.deepEqual(
   compatibleCatalogSelection(selectionOffers, "mobile-package", "VENUE", ["off"]),
   { selectedBaseId: null, selectedAddonIds: [] },
 );
+// U-14: at home or outdoors only the main entertainment can be the base.
+// The client must agree with the server, otherwise saving the draft fails with 422.
+assert.deepEqual([...PRIMARY_ENTERTAINMENT_CATEGORY_KEYS].sort(), [...PRIMARY_ENTERTAINMENT_CATEGORIES].sort());
+const allCategories = ["VENUE", "ANIMATOR", "SHOW", "MASTER_CLASS", "CAKE", "FOOD", "DECOR", "PHOTO", "PROGRAM", "OTHER", null] as const;
+for (const placeType of ["HOME", "OUTDOOR", "VENUE", "PACKAGE"] as const) {
+  for (const category of allCategories) {
+    const candidate: BirthdayCatalogItem = { ...offer, id: "c-" + String(category), category, locationType: "BOTH" };
+    const serverOk = partyAnchorProblem(placeType, {
+      id: candidate.id, productType: candidate.productType, category: candidate.category,
+      partyLocationType: candidate.locationType, priceFrom: candidate.priceFrom, priceMode: candidate.priceMode,
+      currency: candidate.currency, details: null, components: [], place: { ownerBusinessId: "b1" },
+    } as Parameters<typeof partyAnchorProblem>[1]) === null;
+    assert.equal(isAllowedBase(candidate, placeType), serverOk, `${placeType} ${String(category)}`);
+  }
+}
+assert.equal(isAllowedBase({ ...offer, category: "CAKE", locationType: "BOTH" }, "HOME"), false);
+assert.equal(isAllowedBase({ ...offer, category: "ANIMATOR", locationType: "BOTH" }, "OUTDOOR"), true);
 console.log("realCatalog.test.ts: OK");

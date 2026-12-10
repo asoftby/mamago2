@@ -7,7 +7,7 @@ import type { FormEvent, RefObject } from "react";
 import type { BirthdayCatalogItem, PartyCategoryKey } from "../../lib/realCatalog";
 import { catalogPriceLabel, catalogPriceSummary, partyBudgetWarning } from "../../lib/catalogSelection";
 import { PartyRequestError, partyRequest, saveBirthdayComposition, submitBirthdayParty, submittedPartyId, type PartyFlowState, type PartyReviewDraft } from "../../lib/partySubmitFlow";
-import { calendarDateKeyToIso, childAgeYearsOnDate } from "../../lib/partyDate";
+import { calendarDateKeyToIso, childAgeYearsOnDate, partyDurationMinutes } from "../../lib/partyDate";
 
 type Props = {
   offers: BirthdayCatalogItem[];
@@ -255,11 +255,13 @@ export function StepReview({
     return () => { controller.abort(); clearTimeout(timeout); };
   }, [anchorOfferId, checkVenue, date, timeFrom, timeTo, children, adults, partySize]);
 
+  // The free-slot hint depends on the length of the party, not on its start:
+  // moving the start time keeps the same request and does not refetch.
+  const slotGuests = Number(children) + Number(adults);
+  const slotDurationMinutes = partyDurationMinutes(timeFrom, timeTo);
   useEffect(() => {
-    const guests = Number(children) + Number(adults);
-    const durationMinutes = /^([01]\\d|2[0-3]):[0-5]\\d$/.test(timeFrom) && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(timeTo)
-      ? (Number(timeTo.slice(0, 2)) * 60 + Number(timeTo.slice(3))) -
-        (Number(timeFrom.slice(0, 2)) * 60 + Number(timeFrom.slice(3))) : 0;
+    const guests = slotGuests;
+    const durationMinutes = slotDurationMinutes;
     if (!checkVenue || !anchorOfferId || !date || !children || !adults ||
         !Number.isInteger(guests) || guests < 1 || guests > 1000 ||
         durationMinutes < 30 || durationMinutes > 720) {
@@ -285,7 +287,7 @@ export function StepReview({
       }
     }, 350);
     return () => { clearTimeout(timeout); controller.abort(); };
-  }, [citySlug, anchorOfferId, checkVenue, date, timeFrom, timeTo, children, adults]);
+  }, [citySlug, anchorOfferId, checkVenue, date, slotDurationMinutes, slotGuests, children, adults]);
 
   const previewKey = [anchorOfferId, checkVenue, date, timeFrom, timeTo, children, adults].join("|");
   const [lastPreviewKey, setLastPreviewKey] = useState("");
@@ -517,10 +519,8 @@ export function StepReview({
           <label className="text-sm">Ваше имя<input required maxLength={120} value={name} onChange={e => setName(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
           <label className="text-sm sm:col-span-2">Телефон<input required type="tel" maxLength={40} value={phone} onChange={e => setPhone(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
         </fieldset>
-        {checkVenue && slotsKey === [citySlug, anchorOfferId, date,
-          (Number(timeTo.slice(0, 2)) * 60 + Number(timeTo.slice(3))) -
-          (Number(timeFrom.slice(0, 2)) * 60 + Number(timeFrom.slice(3))),
-          Number(children) + Number(adults)].join("|") && suggestedSlots.length > 0 && (
+        {checkVenue && slotsKey === [citySlug, anchorOfferId, date, slotDurationMinutes, slotGuests].join("|") &&
+          suggestedSlots.length > 0 && (
           <div className="rounded-xl border border-stone-200 p-4">
             <p className="mb-2 text-sm font-semibold">Возможное время праздника</p>
             <div className="flex flex-wrap gap-2">
