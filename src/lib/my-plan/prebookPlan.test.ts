@@ -16,8 +16,8 @@ assert.deepEqual(withEventCardPlanDate(booking, new Date("2026-12-13T10:00:00Z")
 assert.equal(withEventCardPlanDate(null, new Date("2026-12-13T10:00:00Z"), now), null);
 
 // Honest caption (decision 2026-12-08).
-assert.match(linkedEventPlanCaption("Купить билет"), /^Мы не знаем, купили ли вы билет, но добавили событие в План, чтобы не забыть$/);
-assert.match(linkedEventPlanCaption("Записаться"), /записались ли вы/);
+assert.match(linkedEventPlanCaption("Купить билет"), /После покупки отметьте билеты/);
+assert.match(linkedEventPlanCaption("Записаться"), /После записи отметьте/);
 
 // Plan card button: only while nothing is booked, the day has not passed and the event is on sale.
 const base = { cta: booking, unavailable: false, date: "2026-12-13", todayKey: "2026-12-08" };

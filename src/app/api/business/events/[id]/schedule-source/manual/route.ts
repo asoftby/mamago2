@@ -6,6 +6,7 @@ import { canManageActivityById } from "@/lib/auth/activityAccess";
 import prisma from "@/lib/prisma";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
+import { normalizeSessionTicketUrl } from "@/lib/event/sessionTicketUrl";
 import { acquireActivityScheduleLock } from "@/server/modules/import/services/activity-schedule-lock";
 
 export const runtime = "nodejs";
@@ -23,6 +24,7 @@ type ManualScheduleItem = {
   recurrenceUnit: "week";
   recurrenceUntil: null;
   isCollapsed: false;
+  buyUrl?: string;
 };
 
 type TakeoverResult =
@@ -56,7 +58,7 @@ function endTimeFromDuration(startTime: string, durationMinutes: number | null):
 }
 
 function buildManualScheduleItems(
-  sessions: Array<{ id: string; startsAt: Date }>,
+  sessions: Array<{ id: string; startsAt: Date; buyUrl?: string | null }>,
   durationMinutes: number | null,
 ): ManualScheduleItem[] {
   return sessions.map((session) => {
@@ -74,6 +76,7 @@ function buildManualScheduleItems(
       recurrenceUnit: "week",
       recurrenceUntil: null,
       isCollapsed: false,
+      ...(normalizeSessionTicketUrl(session.buyUrl) ? { buyUrl: normalizeSessionTicketUrl(session.buyUrl) } : {}),
     };
   });
 }
@@ -122,7 +125,7 @@ export async function POST(
     const sourceOwnedSessions = await tx.activitySession.findMany({
       where: { activityId, source: { not: null } },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-      select: { id: true, startsAt: true, withdrawnAt: true },
+      select: { id: true, startsAt: true, withdrawnAt: true, buyUrl: true },
     });
 
     if (sourceOwnedSessions.length === 0) {

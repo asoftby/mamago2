@@ -12,7 +12,7 @@ import { businessStatsSearchParams, DEFAULT_BUSINESS_STATS_SELECTION, type Busin
 import { emptyPublicationMetricCounts, type PublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
 import type { BusinessPublicationRow } from "@/server/services/business/businessWorkspace.service";
 
-const STATUS_LABELS: Record<string,string> = {PUBLISHED:"Опубликовано",DRAFT:"Черновик",PENDING:"На модерации",PENDING_UPDATE:"На модерации",NEEDS_REVISION:"Требует правок",REJECTED:"Отклонено",ARCHIVED:"В архиве",DELETED:"Снято с публикации",SCHEDULED:"Запланировано"};
+const STATUS_LABELS: Record<string,string> = {PUBLISHED:"Опубликовано",DRAFT:"Черновик",PENDING:"На модерации",PENDING_UPDATE:"На модерации",NEEDS_REVISION:"Требует правок",REJECTED:"Отклонено",ARCHIVED:"В архиве",DELETED:"Удалено",SCHEDULED:"Запланировано"};
 const TYPE_LABELS = { EVENT: "Событие", OFFER: "Предложение", PLACE: "Место" };
 const counts = (row: BusinessPublicationRow): PublicationMetricCounts => ({...row.metrics,impressions:row.metrics.views});
 type ListResponse = { publications: Array<BusinessPublicationRow & {bookings:PublicationBookingCounts}>; range: {start:string;end:string} };

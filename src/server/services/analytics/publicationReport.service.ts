@@ -30,7 +30,7 @@ export async function resolveReportPublication(entityType: ReportEntityType, ent
   let ownerUserId: string | null;
   if (entityType === "EVENT") {
     const row = await prisma.activity.findFirst({ where: { id: entityId, type: "EVENT" }, select: { businessId: true, ownerUserId: true } });
-    if (!row) return null;
+    if (!row) return prisma.deletedEventPublication.findUnique({where:{id:entityId},select:{businessId:true}});
     ({ businessId, ownerUserId } = row);
   } else {
     const select = { ownerBusinessId: true, createdByUserId: true } as const;
