@@ -74,6 +74,8 @@ export async function POST(req: NextRequest) {
     const requestedOwnerUserId = (formData.get("ownerUserId") as string | null)?.trim() || null;
     const rawUploadContext = (formData.get("uploadContext") as string | null)?.trim() || null;
     const contextEntityId = (formData.get("contextEntityId") as string | null)?.trim() || null;
+    // Opt-in from poster/cover callers (event wizard): never for avatars/logos.
+    const trimPosterBorders = formData.get("trimFlatBorders") === "1";
     const uploadContext: UploadContext | null = rawUploadContext === "ADMIN_ARTICLE" ? "ADMIN_ARTICLE" : null;
     let ownerUserId: string;
     try {
@@ -143,7 +145,8 @@ export async function POST(req: NextRequest) {
       processedImageSet = await processImage(
         buffer,
         actualMimeType,
-        DEFAULT_IMAGE_CONFIG
+        DEFAULT_IMAGE_CONFIG,
+        { trimFlatBorders: trimPosterBorders }
       );
       console.log("[UPLOAD] Image processed successfully", {
         userId: user.id,

@@ -96,6 +96,15 @@ jobs:
           pnpm exec tsx src/features/city-home/lib/homeRecommendationLabel.test.ts
           pnpm exec tsx src/features/city-home/components/HomeMoreEventsCard.test.tsx
 
+      - name: My Plan and shared calendar regressions
+        run: |
+          pnpm test:day-scenario-ui
+          pnpm test:plan-add-task-fab
+          pnpm exec tsx src/features/my-plan/components/PlanPanelRecovery.test.tsx
+          node --test scripts/verify-home-plan-panel-split.test.mjs
+          pnpm exec tsx src/components/discovery/EventDateRangePicker.test.tsx
+          pnpm exec tsx src/features/filters/discovery/dateRangeReducer.test.ts
+
       - name: Public event date filters exclude elapsed sessions
         run: pnpm exec tsx src/server/discovery/eventFilterSemantics.test.ts
 
@@ -116,8 +125,22 @@ jobs:
       - name: Business support notification routing contract
         run: pnpm exec tsx src/server/support/supportNoticeContract.test.ts
 
+      - name: Booking feedback access
+        run: pnpm exec tsx src/server/services/booking/bookingFeedbackAccess.test.ts
+
       - name: Business support authorization regressions
         run: pnpm exec tsx src/server/support/supportAccess.test.ts
+
+      - name: New request pause switch
+        run: |
+          pnpm exec tsx src/lib/release/newRequestPause.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/services/booking/newRequestPause.service.test.ts
+
+      - name: Guest class hold policy (LX-04)
+        run: pnpm exec tsx src/server/services/booking/guestClassHoldPolicy.test.ts
+
+      - name: Camp shift public request limits
+        run: pnpm exec tsx src/server/services/booking/campShiftRequestLimits.test.ts
 
       - name: Business authorization architecture regressions
         run: |
@@ -255,7 +278,11 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
 
       - name: Business publication date analytics regressions
-        run: pnpm exec tsx src/lib/business/publicationAnalyticsRange.test.ts
+        run: |
+          pnpm exec tsx src/lib/business/publicationAnalyticsRange.test.ts
+          pnpm exec tsx src/lib/business/publicationMetricCounts.test.ts
+          pnpm exec tsx src/components/business/shared/publicationPromotionHistory.contract.test.ts
+          pnpm exec tsx src/server/services/analytics/publicationReport.contract.test.ts
 
       - name: Upload pipeline regressions
         run: pnpm test:upload-pipeline
@@ -264,6 +291,7 @@ jobs:
         run: |
           pnpm exec tsx src/server/notifications/notification-action-resolver.test.ts
           pnpm exec tsx src/features/notifications/store/notification-actions.test.ts
+          pnpm exec tsx src/lib/notifications/responsibilityBadge.test.ts
 
       - name: Plan reminder delivery and dedupe regressions
         run: pnpm test:notifications-mvp
@@ -271,6 +299,7 @@ jobs:
       - name: Breaking News stories regressions
         run: |
           pnpm exec tsx src/components/journal/JournalNewsCard.test.tsx
+          pnpm exec tsx --test src/features/city-home/components/HomeJournalCategoryChips.test.tsx
           pnpm exec tsx src/lib/journal/breakingNewsContinuation.test.ts
           pnpm exec tsx src/components/article/mvp/BreakingNewsView.authorSpacing.test.ts
 
@@ -310,6 +339,7 @@ jobs:
         run: |
           pnpm exec tsx src/features/stories/components/StoryProgress.test.tsx
           pnpm exec tsx src/features/stories/lib/storyPrice.test.ts
+          pnpm exec tsx src/features/stories/lib/storyTransitionLabel.test.ts
           pnpm exec tsx src/features/stories/components/StoryModalActionCard.contract.test.ts
           pnpm exec tsx src/features/stories/components/StoryModal.mobile-interaction.test.ts
 
@@ -324,8 +354,10 @@ jobs:
           pnpm exec tsx src/components/business/wizard/place/steps/Step1Profile.test.tsx
           pnpm exec tsx src/components/business/wizard/place/steps/Step2Location.test.ts
           pnpm exec tsx src/components/business/place/placeMediaWiring.test.ts
+          pnpm exec tsx src/server/services/placeMediaSelection.test.ts
           pnpm exec tsx src/components/business/place/placeWizardMediaAdapter.test.ts
           pnpm exec tsx src/components/business/wizard/place/reconcileSavedPlaceMedia.test.ts
+          pnpm exec tsx src/components/business/wizard/place/placeWizardOperationGate.test.ts
 
       - name: Place geo overrides regressions
         run: |
@@ -381,6 +413,12 @@ jobs:
 
       - name: My Plan presentation regressions
         run: |
+          pnpm exec tsx src/features/my-plan/components/PlanItemRow.test.tsx
+          pnpm exec tsx src/features/my-plan/lib/planEventRowPresentation.test.ts
+          pnpm exec tsx src/features/my-plan/lib/familyCalendarNavigation.test.ts
+          pnpm exec tsx src/features/my-plan/lib/familyCalendar.contract.test.ts
+          pnpm exec tsx src/features/my-plan/components/v3/PlanEventScreen.test.tsx
+          pnpm exec tsx src/components/business/notifications/ExternalParticipationNotification.test.tsx
           pnpm exec tsx src/features/my-plan/lib/planItemMeta.test.ts
           pnpm exec tsx src/features/my-plan/lib/planPagePresentation.test.ts
           pnpm exec tsx src/features/my-plan/components/MyPlanOverlay.flicker.test.ts
@@ -413,6 +451,8 @@ jobs:
           pnpm test:jsonld-safety
           pnpm test:instagram-reels-ssrf
           pnpm test:import-html-ssrf
+          pnpm exec tsx src/lib/security/clientIp.test.ts
+          pnpm exec tsx src/lib/security/publicReadRateLimit.test.ts
 
       - name: Telegram plan notification regressions
         run: |
@@ -461,6 +501,7 @@ jobs:
           pnpm exec tsx src/lib/article/nextArticleInSection.test.ts
           pnpm exec tsx src/app/api/search/searchPagination.contract.test.ts
           pnpm exec tsx src/app/api/search/searchStableOrder.contract.test.ts
+          pnpm exec tsx src/lib/search/groupSearchResults.test.ts
           pnpm exec tsx src/lib/slug/slugFlow.test.ts
           pnpm exec tsx src/lib/seo/schema/buildPlaceJsonLd.test.ts
           pnpm exec tsx src/lib/seo/schema/buildEventJsonLd.test.ts
@@ -501,6 +542,9 @@ jobs:
           APP_ENV: test
           SITE_INDEXING_ENABLED: 'true'
 
+      - name: Home My Plan lazy chunk regression
+        run: node scripts/verify-home-plan-panel-split.mjs
+
       - name: Real editorial redirect HTTP integration (isolated synthetic PostgreSQL)
         run: pnpm test:seo-http
         env:
@@ -513,6 +557,19 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx src/app/api/search/route.test.ts
+          node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx src/lib/devMock/devMockContent.test.ts
+
+      - name: Bounded Boost publication history PostgreSQL integration
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: pnpm exec tsx --test src/server/services/promotion/boostPerformance.service.test.ts
+
+      - name: Admin and business publication analytics parity PostgreSQL integration
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: pnpm exec tsx --test src/server/services/analytics/publicationReport.integration.test.ts
 
       - name: Direct PostgreSQL moderation/send concurrency
         run: |
@@ -537,11 +594,22 @@ jobs:
           pnpm exec prisma migrate deploy
           pnpm test:business-identity
 
+      - name: Business content assistant PostgreSQL regressions
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+        run: pnpm test:business-content-assistant
+
       - name: Notification bell lifecycle PostgreSQL regressions
         env:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
           NODE_OPTIONS: --conditions=react-server
         run: pnpm exec tsx --test src/server/services/notificationBell.postgres.integration.test.ts
+
+      - name: External ticket and registration participation PostgreSQL regressions
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: pnpm exec tsx src/server/services/planExternalParticipation.integration.test.ts
 
       - name: Business contact SMS shared-budget PostgreSQL integration
         env:
@@ -555,6 +623,7 @@ jobs:
           pnpm exec prisma migrate deploy
           pnpm exec tsx src/lib/phone-verification/phoneOtpSendOutcome.test.ts
           pnpm test:business-phone-sms-budget-integration
+          pnpm exec tsx src/lib/phone-verification/businessContactVerifyConcurrency.postgres.integration.test.ts
 
       - name: Business Mini App signed authentication and live membership PostgreSQL
         env:
@@ -650,6 +719,29 @@ jobs:
           pnpm exec tsx src/server/services/telegram/bookingReofferTelegram.test.ts
           pnpm exec tsx src/server/services/booking/bookingReoffer.postgres.integration.test.ts
           pnpm exec tsx src/server/services/booking/bookingReofferApi.postgres.integration.test.ts
+          pnpm exec tsx src/server/services/booking/eventBookingQuota.postgres.integration.test.ts
+
+      - name: Event deletion preserves historical analytics and related data
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: |
+          pnpm exec prisma migrate deploy
+          pnpm exec tsx src/server/services/contentLifecycleOperation.service.test.ts
+          pnpm exec tsx src/lib/contentLifecycle/contentLifecycleViewModel.test.ts
+          pnpm exec tsx --test src/lib/events/eventDuplicatePolicy.test.ts
+          pnpm exec tsx --test src/server/services/eventDeletionHistory.postgres.integration.test.ts
+          pnpm exec tsx --test src/server/services/events/eventSeoAndDuplicates.postgres.integration.test.ts
+          pnpm exec tsx --test src/server/services/events/eventSeoDeletionReview.test.ts
+          pnpm exec tsx src/lib/business/syncEventActivitySessions.test.ts
+          pnpm exec tsx --test src/server/services/activity.service.readonlyImportSessions.integration.test.ts
+          pnpm exec tsx --test src/server/services/business/businessEventsList.service.test.ts
+
+      - name: Session ticket links use a bounded PostgreSQL update
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: pnpm exec tsx --test src/lib/business/syncEventActivitySessions.postgres.integration.test.ts
 
       - name: Business support PostgreSQL isolation
         env:

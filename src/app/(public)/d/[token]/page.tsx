@@ -21,15 +21,15 @@ export default async function SharedDayPage({ params }: PageProps) {
   const { token } = await params;
   const days = await getSharedDays(token);
   if (!days) notFound();
-  const weekend = days.length > 1;
+  const multiDay = days.length > 1;
 
   return (
     <main className="mx-auto min-h-[70vh] w-full max-w-2xl px-4 py-8 sm:px-6">
       <p className="m-0 text-[12px] font-semibold uppercase tracking-[.14em] text-[var(--brand-active,#C85F35)]">✦ от mamaGo</p>
-      <h1 className="mb-6 mt-1 text-[28px] font-bold leading-tight tracking-tight">{weekend ? "Выходные" : dayTitle(days[0]!.date)}</h1>
+      <h1 className="mb-6 mt-1 text-[28px] font-bold leading-tight tracking-tight">{multiDay ? "План на несколько дней" : dayTitle(days[0]!.date)}</h1>
       {days.map((day) => (
         <section key={day.date} aria-label={dayTitle(day.date)} className="mb-8">
-          {weekend ? (
+          {multiDay ? (
             <h2 className="mb-3 text-[19px] font-semibold">
               {dayTitle(day.date)} <span className="text-[14px] font-normal text-neutral-600">· {pluralPlaces(day.points.length)}</span>
             </h2>

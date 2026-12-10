@@ -102,7 +102,7 @@ Do not copy the above colors as HEX: CSS tokens are canonical and may change.
 The only approved UI typography families are **Google Sans, PT Serif, and Menlo**:
 
 - **Google Sans** — interface, body text, buttons, forms and navigation. Source: locally hosted `GoogleSans/*.woff2` via `next/font/local` (`--font-sans`).
-- **PT Serif** — editorial headings, display and italic emphasis. All four real PT Serif faces are loaded, including regular and bold (not Source Serif Pro). Source: `public/fonts/PT_Serif-Web-*.ttf` (`--font-serif` / `--font-display` / `--font-editorial`).
+- **PT Serif** — editorial headings, display and italic emphasis. All four real PT Serif faces are loaded, including regular and bold (not Source Serif Pro). Source: `public/fonts/PT_Serif-Web-*.woff2` (full character inventory, derived from retained original TTF files; see `public/fonts/PTSerif-SOURCE.md`) (`--font-serif` / `--font-display` / `--font-editorial`).
 - **Menlo** — monospace metadata, dates, numbers and code (`font-mono`). It is a system font; the OS's monospace replacement is expected where Menlo is missing.
 
 Do not introduce additional named font families, including NT Somic, Georgia, Roboto, Source Serif Pro, Inter, or JetBrains Mono, as brand/UI choices. Generic browser fallback stacks are allowed for accessibility and cross-platform rendering. Persisted legacy branding values are normalized on read; admin font settings offer only the approved three and reject other names on write. This does **not** require a DB migration.

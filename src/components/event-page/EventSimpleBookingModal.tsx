@@ -6,12 +6,14 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { RS, RsChip, RsChipRow, RsConfirmBar, RsDateCards, RsInput, RsSection, RsSuccess, RsTextarea, RequestSheetFrame } from "@/components/request/requestSheetKit";
+import { restrictPlanBookingSlots, type PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import type { EventSimpleBookingData, EventBookingSlot } from "@/lib/event/eventPageTypes";
 import { BookingParticipantsField } from "./BookingParticipantsField";
 import { getEventSeatError, occupiedEventSeats, type EventSeatAvailability } from "@/lib/booking/eventSeatPolicy";
 import {
   INITIAL_PARTICIPANTS_DRAFT,
   participantsDraftToPayload,
+  participantsForSeatMode,
   validateParticipantsDraft,
   totalChildren,
   type ParticipantsDraft,
@@ -77,6 +79,8 @@ type Props = {
   eventImageUrl?: string | null;
   eventVenue?: string | null;
   booking: EventSimpleBookingData;
+  planItemId?: string;
+  planOccurrence?: PlanBookingOccurrence;
   initialSessionId?: string | null;
   isAuthenticated?: boolean;
   onBooked?: (bookingId: string) => void;
@@ -85,9 +89,10 @@ type Props = {
 export function EventSimpleBookingModal({
   open, onOpenChange,
   eventTitle, eventCategory, priceLabel, eventImageUrl, eventVenue,
-  booking, initialSessionId, isAuthenticated = false, onBooked,
+  booking, planItemId, planOccurrence, initialSessionId, isAuthenticated = false, onBooked,
 }: Props) {
-  const slots = useMemo(() => booking.slots ?? [], [booking.slots]);
+  const slots = useMemo(() => restrictPlanBookingSlots(booking.slots ?? [], planOccurrence), [booking.slots, planOccurrence]);
+  const occurrenceUnavailable = Boolean(planOccurrence && booking.slots?.length && slots.length === 0);
   // «Оставить заявку»: заявка на участие без выбора времени — другие слова, чем у записи на слот.
   const isRequest = booking.label === "Оставить заявку";
   const isPrebooking = booking.label === "Предварительная запись";
@@ -95,10 +100,10 @@ export function EventSimpleBookingModal({
 
   const [phase, setPhase]       = useState<Phase>("form");
   const [apiError, setApiError] = useState<string | null>(null);
-  const [createdBookingId, setCreatedBookingId] = useState<string | null>(null);
+  const [createdRequestNumber, setCreatedRequestNumber] = useState<number | null>(null);
   const [dateId, setDateId] = useState("");
   const [timeId, setTimeId] = useState("");
-  const [participants, setParticipants] = useState<ParticipantsDraft>(INITIAL_PARTICIPANTS_DRAFT);
+  const [participantsDraft, setParticipants] = useState<ParticipantsDraft>(INITIAL_PARTICIPANTS_DRAFT);
   const [participantErrors, setParticipantErrors] = useState<Record<string, string>>({});
   const [seatsBySlot, setSeatsBySlot] = useState<SlotSeats>({});
   const errorRef = useRef<HTMLParagraphElement | null>(null);
@@ -111,11 +116,16 @@ export function EventSimpleBookingModal({
 
   const selectedSeats = selectedSlot ? seatsBySlot[selectedSlot.id] : undefined;
   const seatMode = selectedSeats?.mode ?? booking.seatMode ?? "ALL";
+  // Normalize before rendering, validation and POST, including a late availability response.
+  const participants = participantsForSeatMode(participantsDraft, seatMode);
+  useEffect(() => {
+    if (seatMode === "CHILDREN") setParticipants((draft) => participantsForSeatMode(draft, seatMode));
+  }, [seatMode]);
   const childrenCount = totalChildren(participants);
   const requestedPlaces = occupiedEventSeats(seatMode, participants.adults, childrenCount);
   const seatError = getEventSeatError(selectedSeats, participants.adults, childrenCount, seatMode);
   // Advisory UX; transactional write remains authoritative.
-  const valid = (slots.length === 0 || Boolean(selectedSlot)) && !seatError;
+  const valid = !occurrenceUnavailable && (slots.length === 0 || Boolean(selectedSlot)) && !seatError;
 
   // Fetch advisory availability when the booking sheet opens, not during page view.
   const hasBookableSlots = slots.length > 0;
@@ -176,6 +186,7 @@ export function EventSimpleBookingModal({
         body: JSON.stringify({
           publicationType: "EVENT",
           publicationId: booking.activityId,
+          ...(planItemId ? { planItemId } : {}),
           selectedSessionId: selectedSlot?.startTime ? selectedSlot.id : undefined,
           requestedDate: selectedSlot?.isoDate ?? booking.date,
           requestedTime: selectedSlot?.startTime || booking.time,
@@ -185,9 +196,9 @@ export function EventSimpleBookingModal({
           ...participantsDraftToPayload(participants),
         }),
       });
-      const json = await res.json() as { error?: string; id?: string };
+      const json = await res.json() as { error?: string; id?: string; requestNumber?: number };
       if (!res.ok) { setApiError(json.error ?? "Не удалось отправить заявку."); setPhase("error"); return; }
-      setCreatedBookingId(json.id ?? null);
+      setCreatedRequestNumber(typeof json.requestNumber === "number" ? json.requestNumber : null);
       setPhase("success");
       if (json.id) onBooked?.(json.id);
     } catch {
@@ -201,7 +212,7 @@ export function EventSimpleBookingModal({
   function handleClose(val: boolean) {
     if (!val && inFlight.current) return;
     if (!val) {
-      reset(); setPhase("form"); setApiError(null); setCreatedBookingId(null);
+      reset(); setPhase("form"); setApiError(null); setCreatedRequestNumber(null);
       setDateId("");
       setTimeId("");
       setParticipants(INITIAL_PARTICIPANTS_DRAFT);
@@ -229,9 +240,9 @@ export function EventSimpleBookingModal({
           title="Заявка принята"
           text="Она ожидает подтверждения организатора. Это ещё не подтверждённая бронь."
         >
-          {createdBookingId && (
+          {createdRequestNumber !== null && (
             <p className="my-3 text-center text-sm text-stone-600">
-              Номер заявки: <span className="font-semibold">{createdBookingId}</span>
+              <span className="font-semibold">Заявка № {createdRequestNumber}</span>
             </p>
           )}
           {isAuthenticated ? (
@@ -250,6 +261,7 @@ export function EventSimpleBookingModal({
       ) : (
         <form onSubmit={handleSubmit(onSubmit)} noValidate>
           {apiError ? <p ref={errorRef} tabIndex={-1} role="alert" className="mb-4 rounded-2xl bg-[#FDECEA] px-4 py-3 text-sm font-semibold text-[#8C2A20]">{apiError}</p> : null}
+          {occurrenceUnavailable && <p role="alert" className="mb-4 text-sm text-red-700">На выбранную дату или время запись недоступна. Выберите другое событие или измените дату в плане.</p>}
           {dateGroups.length > 0 ? (
             <>
               <RsSection label="Дата">
@@ -312,12 +324,12 @@ export function EventSimpleBookingModal({
             errors={participantErrors}
             seatMode={seatMode}
           />
-          <p className="mt-2 text-sm font-semibold text-stone-700" aria-live="polite">Придёт: {participants.adults} взрослых, {childrenCount} детей · Занимают {requestedPlaces} мест</p>
+          <p className="mt-2 text-sm font-semibold text-stone-700" aria-live="polite">{seatMode === "CHILDREN" ? `Дети: ${childrenCount} · Мест: ${requestedPlaces}` : `Придёт: ${participants.adults} взрослых, ${childrenCount} детей · Занимают ${requestedPlaces} мест`}</p>
           {seatError && participants.adults + childrenCount > 0 ? (
             <p role="alert" className="mt-2 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{seatError}</p>
           ) : null}
           {participants.adults + childrenCount === 0 ? (
-            <p className="mt-2 text-xs text-stone-600">Добавьте хотя бы одного участника, чтобы отправить заявку.</p>
+            <p className="mt-2 text-xs text-stone-600">{seatMode === "CHILDREN" ? "Добавьте хотя бы одного ребёнка, чтобы отправить заявку." : "Добавьте хотя бы одного участника, чтобы отправить заявку."}</p>
           ) : null}
           </div>
           <RsSection label="Комментарий" hint="необязательно" error={errors.comment?.message}>

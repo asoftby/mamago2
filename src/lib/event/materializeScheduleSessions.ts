@@ -2,6 +2,7 @@ import { addDaysLocal } from "@/lib/date/localDateKey";
 import { expandScheduleItemDates, isLocalDateString } from "./expandScheduleItemDates";
 import { getEventBookingSchedule } from "./eventBookingSchedule";
 import { normalizeSessionTitle } from "./sessionTitle";
+import { explicitSessionTicketUrl } from "./sessionTicketUrl";
 
 export type ScheduleJsonLike = {
   dates?: unknown;
@@ -17,6 +18,8 @@ export type ScheduleOccurrence = {
   startTime: string;
   /** Название сеанса (формат кинопоказов). Ключ отсутствует, если названия нет. */
   title?: string;
+  /** Undefined preserves legacy metadata; null explicitly inherits the event URL. */
+  buyUrl?: string | null;
 };
 
 type RecurrenceUnit = "day" | "week" | "month" | "year";
@@ -26,6 +29,8 @@ type ScheduleItemLike = {
   dateEnd?: unknown;
   startTime?: unknown;
   title?: unknown;
+  buyUrl?: unknown;
+  buyUrlOverrides?: unknown;
   recurringEnabled?: unknown;
   recurrenceInterval?: unknown;
   recurrenceUnit?: unknown;
@@ -143,8 +148,20 @@ function expandScheduleItemOccurrences(
 
   const startTime = normalizeStartTime(item.startTime, fallbackStartTime);
   const title = normalizeSessionTitle(item.title);
-  const withTitle = (date: string): ScheduleOccurrence =>
-    title ? { date, startTime, title } : { date, startTime };
+  const overrides = new Map<string, string | null | undefined>();
+  if (Array.isArray(item.buyUrlOverrides)) {
+    for (const raw of item.buyUrlOverrides) {
+      if (raw && typeof raw === "object" && isLocalDateString(raw.date)) {
+        overrides.set(raw.date, explicitSessionTicketUrl(raw.buyUrl));
+      }
+    }
+  }
+  const baseBuyUrl = item.buyUrl === undefined && Array.isArray(item.buyUrlOverrides)
+    ? null : explicitSessionTicketUrl(item.buyUrl);
+  const withTitle = (date: string): ScheduleOccurrence => {
+    const buyUrl = overrides.has(date) ? overrides.get(date) : baseBuyUrl;
+    return { date, startTime, ...(title ? { title } : {}), ...(buyUrl !== undefined ? { buyUrl } : {}) };
+  };
   const baseStart = baseDates[0]!;
   const baseEnd = baseDates[baseDates.length - 1]!;
 
@@ -251,9 +268,21 @@ export function extractScheduleOccurrences(scheduleJson: unknown, window?: Sched
   }
 
   const unique = new Map<string, ScheduleOccurrence>();
+  const ambiguousTicketInstants = new Set<string>();
   for (const occurrence of occurrences) {
     if (window && (occurrence.date < window.from || occurrence.date > window.to)) continue;
-    unique.set(`${occurrence.date}|${occurrence.startTime}`, occurrence);
+    const key = `${occurrence.date}|${occurrence.startTime}`;
+    const previous = unique.get(key);
+    if (previous && previous.buyUrl !== occurrence.buyUrl) ambiguousTicketInstants.add(key);
+    if (ambiguousTicketInstants.has(key)) {
+      // Preserve the existing stored link on ambiguous draft saves. Validation
+      // requires separate start times before the author can publish.
+      const { buyUrl: _ambiguous, ...withoutTicket } = occurrence;
+      void _ambiguous;
+      unique.set(key, withoutTicket);
+    } else {
+      unique.set(key, occurrence);
+    }
   }
 
   for (const [key, slot] of getEventBookingSchedule(scheduleJson)) {

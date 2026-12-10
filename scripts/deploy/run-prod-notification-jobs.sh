@@ -33,6 +33,7 @@ run_job() {
 }
 
 overall_status=0
+runner_minute="$(date -u +%M)"
 
 if ! run_job "/api/cron/plan-event-reminders" "plan-event-reminders"; then
   echo "[mamago-notifications] plan-event-reminders failed" >&2
@@ -47,6 +48,12 @@ fi
 # Daily Telegram-channel import digest for admins: the route sends once a day after 09:00 Minsk.
 if ! run_job "/api/cron/import-channels-digest" "import-channels-digest"; then
   echo "[mamago-notifications] import-channels-digest failed" >&2
+  overall_status=1
+fi
+
+# Business assistant only sends in its weekday Minsk window and when explicitly enabled.
+if ! run_job "/api/cron/business-content-assistant" "business-content-assistant"; then
+  echo "[mamago-notifications] business-content-assistant failed" >&2
   overall_status=1
 fi
 
@@ -77,6 +84,14 @@ fi
 if ! run_job "/api/cron/identity-retention-purge" "identity-retention-purge"; then
   echo "[mamago-notifications] identity-retention-purge failed" >&2
   overall_status=1
+fi
+
+# Routine notification retention: once per hour, after time-critical jobs.
+if [[ "$runner_minute" == "00" ]]; then
+  if ! run_job "/api/cron/notifications-archive" "notifications-archive"; then
+    echo "[mamago-notifications] notifications-archive failed" >&2
+    overall_status=1
+  fi
 fi
 
 exit "$overall_status"
