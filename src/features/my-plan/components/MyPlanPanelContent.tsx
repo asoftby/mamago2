@@ -10,7 +10,7 @@ import { useMyPlan } from "../hooks/useMyPlan";
 import type { PlanItemWithActivity } from "../types/event";
 import { PlanMainContent } from "./PlanMainContent";
 import { DayScenarioScreen } from "./dayScenario/DayScenarioScreen";
-import { useDayScenarioEnabled } from "../hooks/useDayScenarioEnabled";
+import { useDayScenarioFlag } from "../hooks/useDayScenarioEnabled";
 import { useOptionalCity } from "@/contexts/CityContext";
 
 interface MyPlanPanelContentProps {
@@ -42,8 +42,9 @@ export function MyPlanPanelContent({
   layout = "default",
   onRequestClose,
 }: MyPlanPanelContentProps) {
-  /** DAY_SCENARIO_ENGINE_ENABLED: off, the guest panel below is exactly as before. */
-  const dayScenarioEnabled = useDayScenarioEnabled();
+  /** DAY_SCENARIO_ENGINE_ENABLED: `null` until the config answers, so a guest never sees the flag-off screen flash. */
+  const dayScenarioFlag = useDayScenarioFlag();
+  const dayScenarioEnabled = dayScenarioFlag === true;
   const city = useOptionalCity()?.citySlug ?? "minsk";
   // Where a guest's sign-in comes back to: the page they were on, with My Plan open (not a hard-coded home page).
   const pathname = usePathname();
@@ -130,7 +131,7 @@ export function MyPlanPanelContent({
     };
   }, [open, isAuthenticated, effectiveSelectedPlanDate, refetchPlanForDate]);
 
-  if (authMeLoading) {
+  if (authMeLoading || (!isAuthenticated && dayScenarioFlag === null)) {
     return (
       <div className="flex min-h-[320px] flex-1 items-center justify-center">
         <div className="px-6 text-center">
@@ -149,16 +150,24 @@ export function MyPlanPanelContent({
     );
   }
 
-  // The day scenario is the only way to pick a day. With its flag off (the kill switch) a guest gets a plain way on.
+  // The day scenario is the only way to pick a day. With its flag off (the kill switch) a guest gets a plain
+  // introduction to My Plan and a way to sign in, not a "this is unavailable" dead end.
   if (!isAuthenticated) {
     return (
       <div className="flex min-h-[320px] flex-1 items-center justify-center px-6 text-center">
         <div className="max-w-sm">
-          <p className="m-0 text-[18px] font-semibold">Подбор дня сейчас недоступен</p>
-          <p className="mb-4 mt-2 text-[15px] text-gray-600">Войдите, чтобы вести свой план, мы сохраним его для вас.</p>
-          <a href={buildAuthUrl({ redirectTo: appendMyPlanOpenToHref(pathname || "/") })} className="inline-flex min-h-11 items-center rounded-full bg-neutral-900 px-5 font-semibold text-white no-underline">
-            Войти или зарегистрироваться
-          </a>
+          <p className="m-0 text-[18px] font-semibold">Мой план</p>
+          <p className="mb-4 mt-2 text-[15px] text-gray-600">
+            Отмечайте события и места для семьи, и они соберутся здесь по дням. Войдите, чтобы план сохранился на всех ваших устройствах.
+          </p>
+          <div className="flex flex-col items-center gap-2">
+            <a href={buildAuthUrl({ redirectTo: appendMyPlanOpenToHref(pathname || "/") })} className="inline-flex min-h-11 items-center rounded-full bg-neutral-900 px-5 font-semibold text-white no-underline">
+              Войти или зарегистрироваться
+            </a>
+            <button type="button" onClick={onRequestClose} className="inline-flex min-h-11 items-center rounded-full px-5 font-semibold text-neutral-700">
+              Не сейчас
+            </button>
+          </div>
         </div>
       </div>
     );

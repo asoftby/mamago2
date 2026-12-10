@@ -10,7 +10,8 @@ import { sanitizeRichContent } from "@/components/content/richContentHtml";
 import { resolvePlaceLogoUrl } from "@/lib/place/resolvePlaceLogoImage";
 import { resolveActivityCoverUrl } from "@/lib/event/resolveActivityCoverUrl";
 import { BYN_SYMBOL, formatPrice, formatPriceAmount, formatPriceFrom, formatPriceRange } from "@/lib/formatters/format-price";
-import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
+import { requestOnlyAllowsFreeDate, requestOnlyFreeDateKeys } from "@/lib/event/requestOnlyBookingDates";
 import { eventBookingSlotKey, getEventBookingSchedule } from "./eventBookingSchedule";
 import { formatHHMM } from "@/lib/formatters/date";
 import type { EventPageData } from "./eventPageTypes";
@@ -24,6 +25,7 @@ import { getActivityDateDisplay } from "@/lib/event/getActivityDateDisplay";
 import { getNormalizedPhones, type NormalizedPhone } from "@/lib/phones/normalizePhones";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { resolveCanonicalCta } from "@/lib/cta-platform";
+import { normalizeSessionTicketUrl } from "./sessionTicketUrl";
 import { decorateStoredTicketLink } from "@/lib/abws/saleframeUrl";
 import { normalizeSessionTitle } from "@/lib/event/sessionTitle";
 
@@ -58,6 +60,10 @@ export type ActivityForEventPageInput = {
   businessId?: string | null;
   bookingEnabled?: boolean | null;
   bookingMode?: string | null;
+  /** Режим расписания: для заявки без сеансов решает, можно ли выбрать день. */
+  scheduleMode?: string | null;
+  /** Public loader evaluates expiry against the full session relation. */
+  bookingClosedAsPast?: boolean;
   /** Денормализованный URL обложки; может дублировать запись по coverImageId в images */
   coverImageUrl: string | null;
   /** Primary media asset id for cover image. */
@@ -70,7 +76,7 @@ export type ActivityForEventPageInput = {
     width?: number | null;
     height?: number | null;
   }>;
-  sessions: Array<{ id: string; startsAt: Date; isSaleOpen?: boolean | null; withdrawnAt?: Date | null; title?: string | null }>;
+  sessions: Array<{ id: string; startsAt: Date; isSaleOpen?: boolean | null; withdrawnAt?: Date | null; title?: string | null; buyUrl?: string | null }>;
   /** Контактные телефоны события (собственные, до фоллбэка на площадку) */
   phone?: string | null;
   phoneLabel?: string | null;
@@ -297,8 +303,8 @@ export function resolveEventActionPhones(activity: ActivityForEventPageInput): N
 export function resolvePurchaseUrl(activity: Pick<ActivityForEventPageInput, "scheduleJson">): string | undefined {
   const participationMode = getScheduleJsonString(activity, "participationMode");
   if (participationMode === "external-link") {
-    const ticketLink = getScheduleJsonString(activity, "ticketLink")?.trim() ?? "";
-    return ticketLink && isHttpUrl(ticketLink) ? decorateStoredTicketLink(ticketLink) : undefined;
+    const ticketLink = normalizeSessionTicketUrl(getScheduleJsonString(activity, "ticketLink"));
+    return ticketLink ? decorateStoredTicketLink(ticketLink) : undefined;
   }
   if (participationMode === "prebook") {
     const prebookMethod = getScheduleJsonString(activity, "prebookMethod");
@@ -326,14 +332,23 @@ export function resolveSimpleBooking(
   if (!activity.bookingEnabled || !activity.businessId) return undefined;
   const mode = getScheduleJsonRecord(activity)?.participationMode;
   if (activity.bookingMode === "REQUEST_ONLY") {
-    if (mode === "request") return { activityId, label: "Оставить заявку" };
-    if (mode === "simple-booking") return { activityId };
-    if (mode === "prebook" && getScheduleJsonString(activity, "prebookMethod") === "internal") {
-      return { activityId, label: "Предварительная запись" };
+    let label: string | undefined;
+    if (mode === "request") label = "Оставить заявку";
+    else if (mode === "simple-booking") label = undefined;
+    else if (mode === "prebook" && getScheduleJsonString(activity, "prebookMethod") === "internal") {
+      label = "Предварительная запись";
+    } else if (mode == null) {
+      // Older enabled REQUEST_ONLY events have no participationMode; they still
+      // have a valid server-side request path and must not lose their CTA.
+      label = "Оставить заявку";
+    } else {
+      return undefined;
     }
-    // Older enabled REQUEST_ONLY events have no participationMode; they still
-    // have a valid server-side request path and must not lose their CTA.
-    if (mode == null) return { activityId, label: "Оставить заявку" };
+    // A request always names a date (decision 2026-12-08): upcoming sessions,
+    // or open days for an open-ended schedule. No date means no booking.
+    const slots = requestOnlySlots(activity, new Date());
+    if (slots.length === 0) return undefined;
+    return label ? { activityId, label, slots } : { activityId, slots };
   }
 
   const configured = getEventBookingSchedule(activity.scheduleJson, activity.bookingMode);
@@ -362,6 +377,20 @@ export function resolveSimpleBooking(
     return [{ id: session.id, isoDate, startTime, endTime: slot.endTime }];
   });
   return slots.length ? { activityId, slots } : undefined;
+}
+
+function requestOnlySlots(activity: ActivityForEventPageInput, now: Date) {
+  const upcoming = activity.sessions.filter((session) =>
+    session.startsAt > now && !session.withdrawnAt && session.isSaleOpen !== false);
+  if (upcoming.length > 0) {
+    return upcoming.map((session) => ({
+      id: session.id,
+      isoDate: getLocalDateKey(session.startsAt),
+      startTime: formatHHMM(session.startsAt),
+    }));
+  }
+  if (!requestOnlyAllowsFreeDate(activity.scheduleMode, upcoming.length)) return [];
+  return requestOnlyFreeDateKeys(getLocalDateKey(now)).map((isoDate) => ({ id: isoDate, isoDate, startTime: "" }));
 }
 
 function resolveEventCanonicalCta(
@@ -600,12 +629,23 @@ export function buildEventPageDataFromPrismaActivity(
     typeof posterWidth === "number" && posterWidth > 0 &&
     typeof posterHeight === "number" && posterHeight > 0;
 
-  const simpleBooking = resolveSimpleBookingWithAgeRule(activity.id, activity);
-  const sessions: EventPageData["sessions"] = activity.sessions.map((s) => ({
-    id: s.id,
-    startsAt: s.startsAt.toISOString(),
-    ...(normalizeSessionTitle(s.title) ? { title: normalizeSessionTitle(s.title)! } : {}),
-  }));
+  // Same cutoff as the booking write path: once every session is before today, no new requests.
+  const bookingCutoffMs = localWallClockToUtc(getLocalDateKey(), "00:00").getTime();
+  const bookingClosedAsPast =
+    activity.bookingClosedAsPast ??
+    (activity.sessions.length > 0 && activity.sessions.every((s) => s.startsAt.getTime() < bookingCutoffMs));
+  const simpleBooking = bookingClosedAsPast ? undefined : resolveSimpleBookingWithAgeRule(activity.id, activity);
+  const usesExternalTickets = getScheduleJsonString(activity, "participationMode") === "external-link";
+  const sessions: EventPageData["sessions"] = activity.sessions.filter((s) => !s.withdrawnAt).map((s) => {
+    const purchaseUrl = usesExternalTickets && s.isSaleOpen !== false ? normalizeSessionTicketUrl(s.buyUrl) : undefined;
+    return {
+      id: s.id,
+      startsAt: s.startsAt.toISOString(),
+      ...(normalizeSessionTitle(s.title) ? { title: normalizeSessionTitle(s.title)! } : {}),
+      ...(purchaseUrl ? { purchaseUrl: decorateStoredTicketLink(purchaseUrl) } : {}),
+      ...(usesExternalTickets && s.isSaleOpen === false ? { purchaseClosed: true } : {}),
+    };
+  });
 
   const plainDesc = activity.description
     ? extractPlainTextFromHtml(activity.description)
@@ -681,7 +721,10 @@ export function buildEventPageDataFromPrismaActivity(
     faqItems: normalizeFaqItems(activity.faqItems),
     cta: {
       planLabel: "В план",
-      buyLabel: activity.format === "ONLINE" ? "Участвовать онлайн" : "Купить билет",
+      // Pre-registration on the organiser's site is «Записаться», like on the card.
+      buyLabel: getScheduleJsonString(activity, "participationMode") === "prebook"
+        ? "Записаться"
+        : activity.format === "ONLINE" ? "Участвовать онлайн" : "Купить билет",
       saveLabel: "В идеи",
       purchaseUrl: resolvePurchaseUrl(activity),
       simpleBooking,

@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 /**
  * GET /api/business/places/[id]/revision
  * Get or create active revision for a published Place
@@ -8,6 +9,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
+import prisma from "@/lib/prisma";
 import {
   getOrCreatePlaceRevision,
   savePlaceRevisionDraft,
@@ -81,12 +83,17 @@ export async function PATCH(
       );
     }
 
+    const { id: placeId } = await params;
+    const target = await prisma.placeRevision.findUnique({ where: { id: revisionId }, select: { placeId: true } });
+    if (!target || target.placeId !== placeId) return NextResponse.json({ error: "Revision not found" }, { status: 404 });
+
     try {
       const updatedRevision = await savePlaceRevisionDraft(
         revisionId,
         data as PlaceRevisionData,
         user
       );
+      await recordBusinessContentActivity(user, "place", placeId);
       return NextResponse.json({ revision: updatedRevision });
     } catch (serviceError) {
       const message = serviceError instanceof Error ? serviceError.message : "Failed to save revision";

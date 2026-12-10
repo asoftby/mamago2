@@ -13,7 +13,7 @@ type ClassSlot = {
 };
 type ClassGroup = { id: string; title: string; tariffs: Array<PriceItem & { periodDays?: number | null }>; slots: ClassSlot[] };
 type SlotsResponse = { slots?: ClassSlot[]; groups?: ClassGroup[]; error?: string };
-type BookingResponse = { bookingId?: string; status?: string; holdUntil?: string; error?: string };
+type BookingResponse = { bookingId?: string; requestNumber?: number; status?: string; holdUntil?: string; error?: string };
 type PublicBookingOption = {
   id: string; title: string; mode: "INCLUDED" | "OPTIONAL"; priceByn: string;
 };
@@ -57,6 +57,7 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [bookingId, setBookingId] = useState<string | null>(null);
+  const [requestNumber, setRequestNumber] = useState<number | null>(null);
   const [bookingStatus, setBookingStatus] = useState("NEW");
   const [bookingHoldUntil, setBookingHoldUntil] = useState<string | null>(null);
   const [children, setChildren] = useState<PrefillResponse["children"]>([]);
@@ -223,6 +224,7 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
       if (!result.bookingId) throw new Error("Не удалось получить номер заявки");
       pendingIntentRef.current = null;
       setBookingId(result.bookingId);
+      setRequestNumber(typeof result.requestNumber === "number" ? result.requestNumber : null);
       setBookingStatus(result.status ?? "NEW");
       setBookingHoldUntil(result.holdUntil ?? null);
     } catch (reason) {
@@ -236,7 +238,7 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
     <ResponsiveOverlay
       open={open}
       onOpenChange={(next) => {
-        if (!next) { setBookingId(null); setBookingStatus("NEW"); setBookingHoldUntil(null); setSelected(null); setError(null); pendingIntentRef.current = null; }
+        if (!next) { setBookingId(null); setRequestNumber(null); setBookingStatus("NEW"); setBookingHoldUntil(null); setSelected(null); setError(null); pendingIntentRef.current = null; }
         else setLoading(true);
         onOpenChange(next);
       }}
@@ -256,7 +258,7 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
             : bookingStatus === "NEW" ? "Время удержания истекло. Проверьте состояние бронирования."
             : bookingStatus === "CONFIRMED" ? "Организатор подтвердил вашу запись."
             : "Повторная отправка не создала новую заявку. Проверьте её текущий статус в личном кабинете."}</p>
-          <p className="text-sm text-muted-foreground">Номер заявки: {bookingId}</p>
+          {requestNumber !== null ? <p className="text-sm text-muted-foreground">Заявка № {requestNumber}</p> : null}
           <Button className="w-full" onClick={() => onOpenChange(false)}>Готово</Button>
         </div>
       ) : (

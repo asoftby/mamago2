@@ -121,6 +121,10 @@ async function passThroughTransaction(fn: (tx: unknown) => unknown) {
 
 mockModule("@/lib/auth/server", { getCurrentUser: async () => currentUser });
 mockModule("@/lib/prisma", { default: prismaFake, prisma: prismaFake });
+// Reminder bookkeeping is a separate persistence boundary, tested against PostgreSQL.
+mockModule("@/server/services/business/businessContentAssistantActivity.service", {
+  recordBusinessContentActivity: async () => undefined,
+});
 
 const hasPermission = (userId: string, businessId: string, permission: string) => {
   const m = memberships.get(userId);

@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 /**
  * POST /api/business/places/[id]/revision/submit
  * Submit revision for moderation
@@ -101,6 +102,7 @@ export async function POST(
         user,
         wizardSessionId
       );
+      await recordBusinessContentActivity(user, "place", placeId);
       return NextResponse.json({
         success: true,
         revision: submittedRevision,

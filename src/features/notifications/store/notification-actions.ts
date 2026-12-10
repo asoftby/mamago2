@@ -19,6 +19,7 @@ export async function fetchUnreadCountFromApi(
 export type NotificationsPageResult = {
   notifications: NotificationItem[];
   hasMore: boolean;
+  nextCursor?: string | null;
   showTelegramPrompt?: boolean;
   accessibleAudiences?: Array<"USER" | "BUSINESS" | "ADMIN">;
 };
@@ -29,6 +30,7 @@ export async function fetchNotificationsPageApi(
   stream: "user" | "business",
   tab: "inbox" | "unread" | "archived",
   audience?: "USER" | "BUSINESS" | "ADMIN",
+  cursor?: string | null,
 ): Promise<NotificationsPageResult> {
   const params = new URLSearchParams({
     limit: String(limit),
@@ -43,6 +45,7 @@ export async function fetchNotificationsPageApi(
     params.set("stream", "business");
   }
   if (audience) params.set("audience", audience);
+  if (cursor !== undefined) params.set("cursor", cursor ?? "");
   const res = await fetch(`/api/notifications?${params.toString()}`, {
     credentials: "include",
     cache: "no-store",
@@ -59,6 +62,7 @@ export async function fetchNotificationsPageApi(
   const data = (await res.json()) as {
     notifications?: NotificationItem[];
     hasMore?: boolean;
+    nextCursor?: string | null;
     showTelegramPrompt?: boolean;
     accessibleAudiences?: Array<"USER" | "BUSINESS" | "ADMIN">;
   };
@@ -66,6 +70,7 @@ export async function fetchNotificationsPageApi(
   return {
     notifications,
     hasMore: Boolean(data.hasMore),
+    nextCursor: data.nextCursor,
     accessibleAudiences: data.accessibleAudiences,
     showTelegramPrompt:
       typeof data.showTelegramPrompt === "boolean"
@@ -95,11 +100,12 @@ export async function postMarkNotificationsOpenApi(
 }
 
 export async function postReadAllNotificationsApi(): Promise<void> {
-  await fetch("/api/notifications/read-all", {
+  const res = await fetch("/api/notifications/read-all", {
     method: "POST",
     credentials: "include",
     headers: JSON_HEADERS,
   });
+  if (!res.ok) throw new Error(`Read all failed (${res.status})`);
 }
 
 export async function postArchiveReadNotificationsApi(): Promise<void> {

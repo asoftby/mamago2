@@ -14,7 +14,7 @@ import {
   suspendBillingAccount,
   reactivateBillingAccount,
 } from "./billingAccount.service";
-import { createRefund, RefundNotAllowedError } from "./billingTransaction.service";
+import { createRefund, getRefundPreview, RefundNotAllowedError } from "./billingTransaction.service";
 import {
   BoostAlreadyActiveError,
   BoostPurchaseNotAllowedError,
@@ -290,6 +290,51 @@ test("paid Promotion is disabled and reconciliation detects divergence without f
   const mismatched = await reconcileBillingAccounts();
   assert.equal(mismatched.rows.find((row) => row.accountId === accountId)?.mismatchAmount, "-1.00");
   assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: accountId } })).depositBalance.toFixed(2), "99.00");
+});
+
+test("a separately paid subscription stays outside the advertising deposit", async () => {
+  await resetFinancialState("20.00");
+  const subscriptionCharge = await prisma.billingTransaction.create({
+    data: {
+      billingAccountId: accountId,
+      type: "SUBSCRIPTION_CHARGE",
+      status: "SUCCEEDED",
+      amount: new Prisma.Decimal("-59.00"),
+      affectsAdvertisingDeposit: false,
+      description: "Synthetic prepaid subscription",
+      referenceType: BillingReferenceType.MANUAL,
+      idempotencyKey: `${prefix}:paid-pro`,
+    },
+  });
+  await debitBusinessDeposit({
+    accountId,
+    amount: 5,
+    type: "PROMOTION_CHARGE",
+    description: "Synthetic advertising charge",
+  });
+
+  const reconciliation = await reconcileBillingAccounts();
+  const row = reconciliation.rows.find((entry) => entry.accountId === accountId);
+  assert.equal(row?.matched, true);
+  assert.equal(row?.ledgerBalance, "15.00");
+  assert.equal(await recalculateDepositBalance(accountId), 15);
+
+  await assert.rejects(debitBusinessDeposit({
+    accountId,
+    amount: 59,
+    type: "SUBSCRIPTION_CHARGE",
+    description: "Synthetic conflicting charge",
+    idempotencyKey: `${prefix}:paid-pro`,
+  }), BillingIdempotencyConflictError);
+  await assert.rejects(getRefundPreview(subscriptionCharge.id), RefundNotAllowedError);
+  await assert.rejects(createRefund({
+    parentTransactionId: subscriptionCharge.id,
+    amount: 1,
+    currency: "BYN",
+    idempotencyKey: `${prefix}:refund-pro`,
+    reason: "Synthetic refund attempt",
+  }), RefundNotAllowedError);
+  assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: accountId } })).depositBalance.toFixed(2), "15.00");
 });
 
 test("decimal credit limit permits exact boundary debit", async () => {

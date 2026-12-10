@@ -38,6 +38,17 @@ async function main() {
       const businessFeedUrl = new URL(requestedUrls.at(-1)!, "https://mamago.by");
       assert.equal(businessFeedUrl.searchParams.get("stream"), "business");
     
+      await fetchNotificationsPageApi(0, 15, "user", "inbox", undefined, null);
+      const inboxUrl = new URL(requestedUrls.at(-1)!, "https://mamago.by");
+      assert.equal(inboxUrl.searchParams.get("tab"), "inbox");
+      assert.equal(inboxUrl.searchParams.get("cursor"), "");
+
+      await fetchNotificationsPageApi(0, 15, "business", "archived", undefined, "last-id");
+      const archiveUrl = new URL(requestedUrls.at(-1)!, "https://mamago.by");
+      assert.equal(archiveUrl.searchParams.get("tab"), "archived");
+      assert.equal(archiveUrl.searchParams.get("cursor"), "last-id");
+      assert.equal(archiveUrl.searchParams.get("stream"), "business");
+
       await postMarkNotificationsOpenApi("user");
       const userOpenUrl = new URL(requestedUrls.at(-1)!, "https://mamago.by");
       assert.equal(

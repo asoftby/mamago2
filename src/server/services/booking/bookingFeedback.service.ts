@@ -22,6 +22,7 @@
 import prisma from "@/lib/prisma";
 import { BookingStatus } from "@prisma/client";
 import { trackFeedbackLeft } from "@/server/analytics/trackBookingEvent";
+import { canLeaveBookingFeedback } from "./bookingFeedbackAccess";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -40,6 +41,8 @@ export interface CreateFeedbackInput {
   userId: string | null;
   rating: number;
   comment?: string | null;
+  /** Guest feedback token; required for requests created without an account. */
+  guestToken?: string | null;
 }
 
 export interface FeedbackResult {
@@ -180,9 +183,15 @@ export async function createBookingFeedback(
     );
   }
 
-  // ── Ownership check (if user is authenticated) ──
-  // Allow anonymous feedback (userId = null) for cases where user wasn't logged in at booking time
-  if (input.userId && booking.userId && booking.userId !== input.userId) {
+  // ── Ownership check ──
+  // A signed-in requester's booking accepts feedback only from that user; a
+  // guest booking only with its guest feedback token.
+  if (!canLeaveBookingFeedback({
+    bookingId: booking.id,
+    bookingUserId: booking.userId,
+    callerUserId: input.userId,
+    guestToken: input.guestToken,
+  })) {
     throw new FeedbackNotEligibleError("Нет доступа к этой заявке");
   }
 

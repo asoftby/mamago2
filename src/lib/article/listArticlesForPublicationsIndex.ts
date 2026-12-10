@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { parseArticleContentJson } from "@/lib/publications/articleMvp";
 import { PublicationStatus, PublicationType, type PublicationListRow } from "@/lib/publications/domain";
 import { cityNameFromSlug } from "@/lib/article/articleEditorBasics";
+import { getEditorialSeasonStatus } from "@/lib/journal/editorialSeasonStatus";
 
 function mapStatus(s: ContentStatus): (typeof PublicationStatus)[keyof typeof PublicationStatus] {
   switch (s) {
@@ -53,6 +54,8 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
       publicationType: true,
       featured: true,
       pinned: true,
+      occasion: { select: { name: true, type: true, isActive: true, startsAt: true, endsAt: true } },
+      seasonReviewedForStart: true,
     },
   });
 
@@ -132,6 +135,7 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
     }
   }
 
+  const now = new Date();
   return rows.map((r) => {
     const content = parseArticleContentJson(r.contentJson);
     const manual = manualAuthorById.get(r.id)?.trim();
@@ -174,6 +178,8 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
       featured: r.featured,
       pinned: r.pinned,
       usesNewsEditor,
+      editorialSeasonStatus: getEditorialSeasonStatus(r, now),
+      editorialOccasionName: r.occasion?.name ?? null,
     };
   });
 }

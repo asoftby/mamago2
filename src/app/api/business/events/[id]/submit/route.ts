@@ -1,7 +1,13 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
+import {
+  assertEventBookingQuotaAfterMutation,
+  captureEventBookingQuotaState,
+  EventBookingQuotaError,
+} from "@/server/services/booking/eventBookingQuota.service";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
-import prisma from "@/lib/prisma";
+import prisma, { searchIndexer } from "@/lib/prisma";
 import { ActivityType, ContentStatus, Prisma } from "@prisma/client";
 import { fetchActivityEventRowSummary } from "@/lib/activity/fetchActivityEventRowSummary";
 import { canPublishContentDirectly } from "@/lib/auth/businessContentAccess";
@@ -23,7 +29,10 @@ import {
 } from "@/lib/business/syncEventActivitySessions";
 import { stableJsonStringify } from "@/lib/json/stableJsonStringify";
 import { syncEventHomeStories } from "@/server/stories/homeStoryItems";
+import { collectSessionTicketLinkErrors, hasManagedSessionTicketLinks, hasCompleteSessionTicketLinks } from "@/lib/event/sessionTicketLinks";
+import { normalizeSessionTicketUrl } from "@/lib/event/sessionTicketUrl";
 import { collectEventScheduleTimeOrderErrors } from "@/lib/business/validateEventScheduleTimeOrder";
+import { assertNoDuplicateEventOccurrence, DuplicateEventOccurrenceError, DuplicateEventScopeError } from "@/server/services/business/businessEventDuplicates";
 import { notifyAdminsPublicationSubmitted } from "@/server/services/notification.service";
 
 function isPlatformContentStaff(role: string): boolean {
@@ -160,6 +169,18 @@ export async function POST(
     }
 
     errors.push(...collectEventScheduleTimeOrderErrors(existing.scheduleJson));
+    errors.push(...collectSessionTicketLinkErrors(existing.scheduleJson));
+    const ticketSchedule = existing.scheduleJson as Record<string, unknown> | null;
+    // Do not impose new requirements on existing source-owned or legacy
+    // events without an explicitly configured individual ticket schedule.
+    if (ticketSchedule?.participationMode === "external-link" && hasManagedSessionTicketLinks(ticketSchedule)) {
+      const common = ticketSchedule.ticketLink;
+      if (typeof common === "string" && common.trim() && !normalizeSessionTicketUrl(common)) {
+        errors.push("Некорректная общая ссылка на покупку билетов");
+      } else if (!normalizeSessionTicketUrl(common) && !hasCompleteSessionTicketLinks(ticketSchedule)) {
+        errors.push("Укажите общую ссылку на покупку билетов или ссылки для всех сеансов");
+      }
+    }
 
     perf.mark("validate-fields");
 
@@ -184,8 +205,12 @@ export async function POST(
       }))
     ) {
       await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
+        const quotaBefore = await captureEventBookingQuotaState(tx, id);
+        if (!quotaBefore) {
+          await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
+        }
         await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: id, scheduleJson: scheduleJsonForSync });
+        await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
       });
       sessionSyncRan = true;
       perf.mark("session-sync");
@@ -235,6 +260,10 @@ export async function POST(
         : ContentStatus.PENDING;
 
     const { placeId: resolvedPlaceId, placeCreated } = await prisma.$transaction(async (tx) => {
+      const quotaBefore = await captureEventBookingQuotaState(tx, id);
+      if (!quotaBefore) await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${id} FOR UPDATE`;
+      const current = await tx.activity.findUnique({where:{id},select:{status:true,updatedAt:true}});
+      if (!current || current.status === "DELETED" || current.status !== existing.status) throw new DuplicateEventScopeError();
       const resolved = await resolvePendingLocationOnPublish(
         tx,
         id,
@@ -242,6 +271,16 @@ export async function POST(
         user.id,
         existing.businessId ?? null,
       );
+
+      const effectivePlace = resolved.placeId !== null ? await tx.place.findUnique({ where: { id: resolved.placeId }, select: { ownerBusinessId: true } }) : existing.place;
+      const duplicateBusinessId = resolveCanonicalActivityBusinessId({ placeId: resolved.placeId ?? existing.placeId, businessId: existing.businessId }, effectivePlace);
+      if (duplicateBusinessId && !isPlatformContentStaff(user.role)) {
+        const allowed = await tx.businessMember.findFirst({ where: { userId: user.id, businessId: duplicateBusinessId, isActive: true, role: { in: ["OWNER", "MANAGER"] }, business: { operationalStatus: "ACTIVE" } }, select: { id: true } });
+        if (!allowed) throw new DuplicateEventScopeError();
+      }
+      if (duplicateBusinessId) {
+        await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${duplicateBusinessId} FOR NO KEY UPDATE`;
+      }
 
       const nextOccurrenceChanged =
         (existing.nextOccurrenceAt?.getTime() ?? null) !== (nextOccurrenceAt?.getTime() ?? null);
@@ -272,6 +311,8 @@ export async function POST(
         where: { id },
         data: updateData,
       });
+      if (duplicateBusinessId) await assertNoDuplicateEventOccurrence(tx, { id, businessId: duplicateBusinessId });
+      await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
 
       return { placeId: resolved.placeId, placeCreated: resolved.placeCreated };
     });
@@ -301,6 +342,10 @@ export async function POST(
       perf.mark("slug-ensure-published");
     }
 
+    // The publication transaction may have dispatched an earlier index job.
+    // Queue the final committed status and slug after commit.
+    await searchIndexer.upsertActivity(id);
+
     // Operational alert only for manual business submissions that actually
     // enter moderation. Import/parser pipelines do not use this business route.
     if (
@@ -324,6 +369,7 @@ export async function POST(
     const { publicPath } = await revalidateEventMutationPaths(event.id, "publish");
     perf.mark("revalidate");
 
+    await recordBusinessContentActivity(user, "event", event.id);
     perf.mark("response-sent");
     perf.log({
       eventId: event.id,
@@ -343,7 +389,15 @@ export async function POST(
       },
     });
   } catch (error: unknown) {
+    if (error instanceof EventBookingQuotaError) {
+      perf.log({ quotaExceeded: 1 });
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
+    }
     perf.log({ error: 1 });
+    if (error instanceof DuplicateEventScopeError) return NextResponse.json({ error: "Не удалось подтвердить доступ к бизнесу публикации" }, { status: 403 });
+    if (error instanceof DuplicateEventOccurrenceError) {
+      return NextResponse.json({ error: error.message, code: "DUPLICATE_EVENT_OCCURRENCE", existingEventId: error.eventId }, { status: 409 });
+    }
     console.error("Submit event error:", error);
     return NextResponse.json({ error: "Failed to submit event" }, { status: 500 });
   }
