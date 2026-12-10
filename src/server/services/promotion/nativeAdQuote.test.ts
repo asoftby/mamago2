@@ -20,6 +20,7 @@ assert.equal(quote.guaranteedReach, 500);
 assert.equal(quote.expectedCtr, null);
 assert.deepEqual(quote.estimatedReach, { min: 700, max: 1000 });
 assert.equal(quote.currency, "BYN");
+assert.equal(quote.estimatedReachScope, "availableAudience");
 
 assert.throws(() => calculateNativeAdQuote({ ...base, requestedReach: 501 }));
 assert.throws(() => calculateNativeAdQuote({ ...base, days: 8 }));
