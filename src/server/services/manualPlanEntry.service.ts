@@ -1,5 +1,6 @@
 import { PlanEntryType, PlanItemSource, Prisma } from "@prisma/client";
 import { resolveEventCardCta, type EventCardCta } from "@/lib/event/eventCardCta";
+import { externalParticipationKind, externalRequiresSession, type ExternalParticipationKind, type ExternalParticipationState } from "@/features/my-plan/lib/externalParticipation";
 import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAvailability";
 import { prisma } from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
@@ -86,6 +87,7 @@ const calendarActivitySelect = {
   currency: true,
   status: true,
   // Card action («Записаться» / «Купить билет»); scheduleJson is read on the server only.
+  scheduleMode: true,
   bookingEnabled: true,
   bookingMode: true,
   businessId: true,
@@ -186,6 +188,7 @@ export type FamilyCalendarItemDto = {
   authorName: string | null;
   updatedAt: string;
   booking?: PlanBookingState | null;
+  externalParticipation?: ExternalParticipationState | null;
   planAvailability: ReturnType<typeof getPlanActivityPublicAvailability>;
   activity: null | {
     id: string;
@@ -200,6 +203,8 @@ export type FamilyCalendarItemDto = {
     venueAddress: string | null;
     /** Events only: registration / ticket action shown on the plan card. */
     cta: EventCardCta | null;
+    externalKind?: ExternalParticipationKind | null;
+    externalRequiresSession?: boolean;
   };
 };
 
@@ -604,6 +609,8 @@ export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | n
       priceLabel: presentation?.priceLabel ?? null,
       venueName: presentation?.venueName ?? null,
       venueAddress: presentation?.venueAddress ?? null,
+      externalRequiresSession: externalRequiresSession(row.activity.scheduleMode),
+      externalKind: row.activity.type === "EVENT" && isPublicActivityDetailVisible(row.activity) ? externalParticipationKind(row.activity.scheduleJson) : null,
       cta: row.activity.type === "EVENT" && isPublicActivityDetailVisible(row.activity) ? resolveEventCardCta({ ...row.activity, hasBookableSlot }) : null,
     } : null,
   };

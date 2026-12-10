@@ -7,6 +7,8 @@ import { isRichTextMeaningful, getRichTextLength } from "@/lib/richtext/utils";
 import { DRAFT_REQUIRED, SUBMIT_REQUIRED } from "./types";
 import { isCinemaEventCategorySlug } from "@/lib/business/eventCategoryCinema";
 import { supportsDurationForCategorySlug } from "@/lib/business/eventCategoryDuration";
+import { collectSessionTicketLinkErrors, hasCompleteSessionTicketLinks } from "@/lib/event/sessionTicketLinks";
+import { normalizeSessionTicketUrl } from "@/lib/event/sessionTicketUrl";
 import { resolveScheduleItemTimeOrder } from "@/lib/event/scheduleItemTimeOrder";
 import { parseVideoUrl } from "@/lib/media/parseVideoUrl";
 import { effectiveContactSource } from "./contactsSource";
@@ -313,6 +315,9 @@ function validateStep5(
     }
   }
 
+  const ticketErrors = collectSessionTicketLinkErrors(data);
+  errors.push(...ticketErrors);
+
   // Recurring validation
   if (data.repeatEnabled) {
     if (!data.repeatUnit) {
@@ -325,7 +330,7 @@ function validateStep5(
 
   const isComplete = 
     data.dates.length > 0 &&
-    Boolean(data.allDay || (data.startTime && data.endTime));
+    Boolean(data.allDay || (data.startTime && data.endTime)) && ticketErrors.length === 0;
 
   return {
     isValid: errors.length === 0,
@@ -360,9 +365,9 @@ function validateStep6(data: EventFormData): ValidationResult {
   } else {
     // Validate based on participation mode
     if (data.participationMode === "external-link") {
-      if (!data.ticketLink || data.ticketLink.trim().length === 0) {
-        errors.push("Укажите ссылку на покупку билетов");
-      } else if (!isValidUrl(data.ticketLink)) {
+      if (!data.ticketLink?.trim()) {
+        if (!hasCompleteSessionTicketLinks(data)) errors.push("Укажите общую ссылку на покупку билетов или ссылки для всех сеансов");
+      } else if (!normalizeSessionTicketUrl(data.ticketLink)) {
         errors.push("Некорректная ссылка на покупку билетов");
       }
     }

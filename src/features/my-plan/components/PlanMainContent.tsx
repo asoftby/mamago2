@@ -1194,7 +1194,7 @@ export function PlanMainContent({
     };
 
     for (const item of visibleDayItems) {
-      const slot = slotFromStartsAt(item.startsAt) ?? "afternoon";
+      const slot = slotFromStartsAt(item.effectiveStartsAt ?? item.startsAt) ?? "afternoon";
       sections[slot].push(item);
     }
 
@@ -1314,11 +1314,12 @@ export function PlanMainContent({
 
   const renderDayPlanSection = (compact: boolean) => {
     const rows = dayPartSections.flatMap((section) => section.items);
-    const timedRows = rows.filter((item) => item.startsAt);
-    const untimedRows = rows.filter((item) => !item.startsAt);
+    const timedRows = rows.filter((item) => item.effectiveStartsAt ?? item.startsAt);
+    const needsTimeRows = rows.filter((item) => !(item.effectiveStartsAt ?? item.startsAt) && item.activity?.type === "EVENT");
+    const untimedRows = rows.filter((item) => !(item.effectiveStartsAt ?? item.startsAt) && item.activity?.type !== "EVENT");
     const nowMs = Date.now();
     const nowIndex = isTodaySelected
-      ? timedRows.findIndex((item) => new Date(item.startsAt!).getTime() > nowMs)
+      ? timedRows.findIndex((item) => new Date((item.effectiveStartsAt ?? item.startsAt)!).getTime() > nowMs)
       : -2;
     const nowLabel = new Date(nowMs).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", hour12: false });
     const renderRow = (item: PlanItemWithActivity) => (
@@ -1369,6 +1370,12 @@ export function PlanMainContent({
           ))}
           {nowIndex === -1 && timedRows.length > 0 ? nowLine : null}
         </div>
+        {needsTimeRows.length > 0 ? (
+          <>
+            <p className="mp-font-meta mx-1 mb-2.5 mt-[18px] text-[10px] font-medium uppercase tracking-[.1em] text-[var(--mp-tx2)]">Время нужно уточнить</p>
+            <div className="space-y-2">{needsTimeRows.map(renderRow)}</div>
+          </>
+        ) : null}
         {untimedRows.length > 0 ? (
           <>
             <p className="mp-font-meta mx-1 mb-2.5 mt-[18px] text-[10px] font-medium uppercase tracking-[.1em] text-[var(--mp-tx2)]">В любое время</p>

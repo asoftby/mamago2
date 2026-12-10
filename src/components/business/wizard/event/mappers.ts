@@ -29,6 +29,7 @@ import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { emptyPriceData } from "@/lib/priceItems";
 import { minLegacyPrice, priceNotesHtmlForEditor } from "@/lib/richtext/priceNotesHtml";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
+import { hydrateLegacySessionTicketLinks } from "@/lib/event/hydrateLegacySessionTicketLinks";
 import { resolveEventContacts } from "./contactsSource";
 
 /** Extracts the first numeric value from a price string (e.g. "от 48.00 руб." → 48). */
@@ -55,6 +56,7 @@ export type ActivityWithRelations = Activity & {
   priceText: string | null;
   eventCategory?: { id: string; parentId: string | null; slug: string; nameRu: string } | null;
   images?: Array<{ url?: string; imageId?: string }>;
+  sessions?: Array<{ startsAt: Date | string; source?: string | null; buyUrl?: string | null; withdrawnAt?: Date | string | null }>;
   venue?: {
     kind: "MANUAL" | "PLACE" | "MOBILE" | "TBD" | null;
     placeId?: string | null;
@@ -450,6 +452,7 @@ export function mapEventToFormData(event: ActivityWithRelations): EventFormData 
             isCollapsed: false,
           }))
         : [createDefaultScheduleItem()];
+  formData.scheduleItems = hydrateLegacySessionTicketLinks(formData.scheduleItems, event.sessions);
 
   // Step 5: Pricing & Participation
   const priceTextRaw =

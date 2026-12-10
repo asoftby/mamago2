@@ -28,6 +28,7 @@ export type PublicationAccessEditorProps = {
   timeSlotSuggestions?: TimeSlotSuggestions;
   /** Event-only occupancy controls rendered within the selected timeslots card. */
   timeSlotSettings?: ReactNode;
+  sessionTicketLinksComplete?: boolean;
 };
 
 export function PublicationAccessEditor({
@@ -39,6 +40,7 @@ export function PublicationAccessEditor({
   showPreview = true,
   timeSlotSuggestions,
   timeSlotSettings,
+  sessionTicketLinksComplete = false,
 }: PublicationAccessEditorProps) {
   const labels = PUBLICATION_ACCESS_LABELS[entityType];
   const methods = allowedMethods ?? DEFAULT_ACCESS_METHODS_BY_ENTITY[entityType];
@@ -99,6 +101,7 @@ export function PublicationAccessEditor({
               {config.requiresUrl && config.urlField === "ticketUrl" ? (
                 <div className="space-y-2">
                   <Label htmlFor="publication-ticket-url">Ссылка на покупку билета</Label>
+                  {entityType === "event" && sessionTicketLinksComplete && <p className="text-xs text-muted-foreground">Общая ссылка необязательна: ссылки на все сеансы указаны в расписании.</p>}
                   <Input
                     id="publication-ticket-url"
                     type="url"

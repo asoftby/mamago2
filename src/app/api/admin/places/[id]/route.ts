@@ -1,9 +1,11 @@
+import { getActivitiesDependencySummariesBatch } from "@/server/services/contentDependencySummary.service";
 import { NextRequest, NextResponse } from "next/server";
 import { ContentStatus, OfferStatus } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
 import {
   assertContentLifecycleOperationAllowed,
+  ContentLifecycleOperationError,
   isContentLifecycleOperationError,
   lifecycleErrorResponsePayload,
 } from "@/server/services/contentLifecycleOperation.service";
@@ -157,20 +159,37 @@ export async function DELETE(
       prisma,
     });
 
-    await detachImportedRecordsForCatalogEntity(
-      {
-        entityType: "PLACE",
-        entityId: id,
-        reason: "Связанный Place был удалён и больше не считается активной сущностью каталога.",
-      },
-      prisma,
-    );
-
     await prisma.$transaction(async (tx) => {
+      await detachImportedRecordsForCatalogEntity(
+        {
+          entityType: "PLACE",
+          entityId: id,
+          reason: "Связанный Place был удалён и больше не считается активной сущностью каталога.",
+        },
+        tx,
+      );
       await tx.offer.deleteMany({
         where: { placeId: id, status: OfferStatus.DRAFT },
       });
 
+      const draftEvents = await tx.activity.findMany({
+        where: { placeId: id, status: ContentStatus.DRAFT, type: "EVENT" },
+        select: { id: true },
+      });
+      if (draftEvents.length) {
+        const draftIds = draftEvents.map((event) => event.id);
+        const [dependencies, history, archivedSeo] = await Promise.all([
+          getActivitiesDependencySummariesBatch(draftIds, tx),
+          tx.userEvent.findFirst({ where: { entityType: "EVENT", entityId: { in: draftIds } }, select: { id: true } }),
+          tx.eventSeoArchive.findFirst({ where: { activityId: { in: draftIds } }, select: { activityId: true } }),
+        ]);
+        if (history || archivedSeo || [...dependencies.values()].some((summary) => summary.blockingTotal > 0)) {
+          throw new ContentLifecycleOperationError({
+            code: "CONTENT_HARD_DELETE_BLOCKED", message: "Нельзя удалить место: у связанных черновиков событий есть история.",
+            statusCode: 409, operation: deleteOperation, destructiveLevel: "hard",
+          });
+        }
+      }
       await tx.activity.deleteMany({
         where: { placeId: id, status: ContentStatus.DRAFT },
       });
