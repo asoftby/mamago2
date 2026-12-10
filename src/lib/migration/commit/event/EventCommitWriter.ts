@@ -12,6 +12,8 @@ import type { EventCreateDraft } from "./types";
  * this type, so this writer cannot call them even by mistake.
  */
 export interface EventCommitWriterPrismaClient {
+  /** Used only by the shared, activity-scoped session bulk updater. */
+  $executeRaw: PrismaClient["$executeRaw"];
   activity: Pick<PrismaClient["activity"], "create" | "update">;
   activitySession: Pick<
     PrismaClient["activitySession"],

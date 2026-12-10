@@ -19,6 +19,8 @@ type HorizontalCardRowProps = {
   headerTitle?: React.ReactNode;
   /** In-flow chips or shortcuts between the shared heading and the cards. */
   underHeader?: React.ReactNode;
+  /** Journal uses a single responsive list/carousel, including one save control per article. */
+  mobileList?: boolean;
 };
 
 /**
@@ -33,6 +35,7 @@ export function HorizontalCardRow({
   headerHasQuickChips = false,
   headerTitle,
   underHeader,
+  mobileList = false,
 }: HorizontalCardRowProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
@@ -89,7 +92,8 @@ export function HorizontalCardRow({
   };
 
   const navigationControls = (
-    <div className="flex shrink-0 items-center gap-2">
+    // Mobile (< sm) scrolls with a finger, so paging buttons are shown from sm up only.
+    <div className="hidden shrink-0 items-center gap-2 sm:flex">
       <button
         type="button"
         onClick={() => scrollByPage("left")}
@@ -124,10 +128,10 @@ export function HorizontalCardRow({
   return (
     <div className={cn("relative -mx-4 px-4 sm:mx-0 sm:px-0", padded && "pb-1")}>
       {headerTitle ? (
-        <div className="mb-[18px] flex min-h-11 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="mb-[18px] flex min-h-9 flex-row items-start justify-between gap-3 sm:min-h-11 sm:flex-wrap sm:items-center">
           <div className="min-w-0">{headerTitle}</div>
-          {/* Mobile: link left, arrows at the right edge. Desktop: keep the pair together on the right. */}
-          <div className="flex w-full shrink-0 items-center justify-between gap-4 sm:w-auto sm:justify-end">
+          {/* Mobile: one row — title left, round arrow link top-right. sm+: text link + paging buttons on the right. */}
+          <div className="flex shrink-0 items-center justify-end gap-4">
             {navLeading}
             {navigationControls}
           </div>
@@ -151,12 +155,15 @@ export function HorizontalCardRow({
 
       {underHeader ? <div>{underHeader}</div> : null}
       <div
+        role={mobileList ? "list" : undefined}
+        aria-label={mobileList ? "Статьи" : undefined}
         ref={scrollerRef}
         className={cn(
           // A flex pseudo-item creates a real scrollable end gutter on every breakpoint.
           // Padding alone may be swallowed by the scroll container, clipping the last card.
           "flex flex-nowrap gap-3 sm:gap-4 lg:gap-6 overflow-x-auto no-scrollbar pb-2 snap-x snap-mandatory",
           "scroll-ps-4 scroll-pe-4 after:content-[''] after:block after:w-4 after:shrink-0 sm:after:w-6 lg:after:w-8",
+          mobileList && "max-sm:flex-col max-sm:gap-0 max-sm:overflow-x-visible max-sm:snap-none max-sm:divide-y max-sm:divide-[rgba(20,18,16,0.08)] max-sm:after:hidden",
           className,
         )}
         style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}

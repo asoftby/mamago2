@@ -25,7 +25,7 @@ import { homeRecommendationLabel } from "../lib/homeRecommendationLabel";
 import type { HomeFamilyDelivery } from "@/server/services/recommendations/familyPicks/delivery";
 import { postFamilyPicks as post } from "../lib/familyPicksRequest";
 import { loadHomePublicFallback } from "../lib/loadHomePublicFallback";
-import { homeAudienceSections, homeAgeEligible } from "../lib/rankHomeByAudience";
+import { homeAgeEligible } from "../lib/rankHomeByAudience";
 import type { ActivityMock } from "@/types/activity";
 
 /** One read-only family recommendation feed. Audience filtering belongs in the header/catalog. */
@@ -252,13 +252,13 @@ export function CityHomeFamilyPicks({ citySlug, initialContext }: { citySlug: st
         </HorizontalCardRow>
       ) : data ? (
         <>
-          <FamilyHomeResults showHomeHeader audienceSections={homeAudienceSections(data.items, {
-            personas: family?.personas ?? [], selectedPersonaIds: family?.selectedPersonaIds ?? [], manualAgeRanges: applied.age,
-          }, item => ({
+          {/* Preserve authoritative server order and exposure positions. Only retain
+              the strict adult gate during the brief debounced audience transition. */}
+          <FamilyHomeResults showHomeHeader data={{ ...data, items: homeAgeEligible(data.items, headerAudience, item => ({
             ageFrom: item.ageMinMonths == null ? null : item.ageMinMonths / 12,
             ageTo: item.ageMaxMonths == null ? null : item.ageMaxMonths / 12,
             agePolicy: item.agePolicy,
-          }))} data={data} context={data.context} citySlug={citySlug} impressed={impressed}
+          })) }} context={data.context} citySlug={citySlug} impressed={impressed}
           onImpression={identity => setImpressed(previous => new Set([...previous, identity]))} />
         </>
       ) : null}

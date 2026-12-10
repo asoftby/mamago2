@@ -10,6 +10,8 @@ const fontModule = require.resolve("next/font/local");
 const previousFont = require.cache[fontModule];
 require.cache[fontModule] = { id: fontModule, filename: fontModule, loaded: true, exports: { __esModule: true, default: () => ({ style: { fontFamily: "serif" }, className: "test-font", variable: "test-font" }) } } as NodeModule;
 const { CityHomeGeneralEvents } = require("./CityHomeGeneralEvents") as typeof import("./CityHomeGeneralEvents");
+const { CityHomeJournalSection } = require("./CityHomeContentRows") as typeof import("./CityHomeContentRows");
+const { ActivationBannerHost, needsHomePersonalization } = require("./ActivationBannerHost") as typeof import("./ActivationBannerHost");
 const { HomeEventsBoundary } = require("./HomeEventsBoundary") as typeof import("./HomeEventsBoundary");
 const { CityHomeFamilyPicks, FamilyHomeResults } = require("./CityHomeFamilyPicks") as typeof import("./CityHomeFamilyPicks");
 if (previousFont) require.cache[fontModule] = previousFont;
@@ -17,8 +19,18 @@ else delete require.cache[fontModule];
 import type { HomeFamilyContext } from "../lib/familyHome";
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch() {} };
 
+test("home personalization is optional and account-only", () => {
+  assert.equal(needsHomePersonalization(null, [], false), false);
+  assert.equal(needsHomePersonalization({}, [], true), false);
+  assert.equal(needsHomePersonalization({}, [], false), true);
+  assert.equal(needsHomePersonalization({ preferenceSignalIds: ["interest"] }, [], false), false);
+  assert.equal(needsHomePersonalization({ familyRole: "parent" }, [{ birthDate: "2020-05-01" }], false), false);
+  assert.equal(needsHomePersonalization({ familyRole: "parent" }, [{}], false), true);
+});
+
 test("guest afisha has no age chips or extra registration flow", () => {
   const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={null}>
+    <ActivationBannerHost />
     <CityHomeGeneralEvents activities={[]} citySlug="minsk" />
   </AuthProvider></AppRouterContext.Provider>);
   assert.match(html, /Куда пойти с ребёнком в Минске/);
@@ -27,7 +39,7 @@ test("guest afisha has no age chips or extra registration flow", () => {
   assert.match(html, /Событий пока нет/);
   assert.doesNotMatch(html, /По вашему запросу мы ничего не нашли|Больше под ваш запрос/);
   assert.match(html, /Куда пойти/);
-  assert.doesNotMatch(html, /Для вашей семьи|child_000|Зарегистрируйтесь/);
+  assert.doesNotMatch(html, /Для вашей семьи|child_000|Зарегистрируйтесь|Настроить рекомендации|Хотите готовый план/);
 });
 
 test("guest events use a uniform poster height without cropping and have one final catalog card", () => {
@@ -48,29 +60,14 @@ test("public fallback is labeled as nearest events, not this week", () => {
   assert.doesNotMatch(html, /На этой неделе/);
 });
 
-test("logged-in no-child state shows add-child action, but never age filters", () => {
+test("logged-in general afisha has no duplicate personalization action or age filters", () => {
   const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={{ id: "account_a" } as never}>
     <CityHomeGeneralEvents activities={[]} citySlug="minsk" authenticated />
   </AuthProvider></AppRouterContext.Provider>);
   assert.match(html, /События, которые подходят вашей семье/);
   assert.doesNotMatch(html, /На этой неделе|На ближайшие 7 дней/);
-  assert.match(html, /Добавить ребёнка/);
+  assert.doesNotMatch(html, /Добавить ребёнка|Добавьте ребёнка|Настроить рекомендации|Указать возраст/);
   assert.doesNotMatch(html, /Возраст ребёнка|3–5 лет|Выберите возраст/);
-});
-
-test("logged-in common fallback with existing children never suggests duplicate onboarding", () => {
-  const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={{ id: "account_a" } as never}>
-    <CityHomeGeneralEvents activities={[]} citySlug="minsk" authenticated hasChildren />
-  </AuthProvider></AppRouterContext.Provider>);
-  assert.doesNotMatch(html, /Добавьте ребёнка|\+ Добавить ребёнка/);
-});
-
-test("logged-in child without DOB edits the existing child instead of adding a duplicate", () => {
-  const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={{ id: "account_a" } as never}>
-    <CityHomeGeneralEvents activities={[]} citySlug="minsk" authenticated incompleteChild={{ id: "child_incomplete", name: "Степан" }} />
-  </AuthProvider></AppRouterContext.Provider>);
-  assert.match(html, /Указать возраст/);
-  assert.doesNotMatch(html, /\+ Добавить ребёнка/);
 });
 
 test("Home boundary never renders another account's events on the server", () => {
@@ -102,10 +99,10 @@ for (const count of [0, 1, 2, 7, 8, 10, 11]) {
   test(`real ready HTML with ${count} events has one final poster card and no extra actions`, () => {
     const context: HomeFamilyContext = { actorId: "account_a", signature: "a".repeat(64), day: "2030-11-02", policyVersion: "v2", audience: "personalized", selectedChildId: null, preferenceVersion: null, selectionPersistence: "account",
       children: [{ id: "child_0001", name: "Аня", hasBirthDate: true, ageFilter: ["3-5"] }] };
-    const data = { context, window: { horizonDays: 30, dateFrom: "2030-11-02", dateTo: "2030-12-01" }, runId: "run_123", policyVersion: "family-picks-confirmed-v3", sharedAlgorithmVersion: "test", candidateCount: count, hasCatalogEvents: count > 0, selection: { mode: "ALL_FAMILY" }, status: count ? "READY" : "EMPTY", items: Array.from({ length: count }, (_, i) => ({
-      id: `event_${i}`, title: `Тестовое событие ${i}`, href: `/minsk/events/event_${i}`, imageUrl: null, imageWidth: 600, imageHeight: 900,
+    const data = { context, window: { horizonDays: 30, dateFrom: "2030-11-02", dateTo: "2030-12-01" }, runId: "run_123", policyVersion: "family-picks-confirmed-v3.1", sharedAlgorithmVersion: "test", candidateCount: count, hasCatalogEvents: count > 0, selection: { mode: "ALL_FAMILY" }, status: count ? "READY" : "EMPTY", items: Array.from({ length: count }, (_, i) => ({
+      id: `event_${i}`, title: `Тестовое событие ${i}`, href: `/minsk/events/event_${i}`, physicalCitySlug: "minsk", imageUrl: null, imageWidth: 600, imageHeight: 900,
       categoryName: "Театр", agePolicy: "SPECIFIC", ageMinMonths: 36, ageMaxMonths: 168, priceMode: i % 2 ? "RANGE" : "FREE", priceFrom: 10, priceTo: 20, currency: "BYN",
-      startsAt: "2030-11-02T22:30:00Z", allChildrenMatch: i === 0, matchedChildIds: ["child_0001"], exposureId: `exposure_${i}`, position: i + 1, score: 1,
+      startsAt: "2030-11-02T22:30:00Z", allChildrenMatch: i === 0, matchedChildIds: ["child_0001"], matchBadgeChildIds: [], exposureId: `exposure_${i}`, position: i + 1, score: 1,
     })) } as import("@/server/services/recommendations/familyPicks/delivery").HomeFamilyDelivery;
     const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={{ id: "account_a" } as never}>
       <FamilyHomeResults data={data} context={context} citySlug="minsk" impressed={new Set()} onImpression={() => {}} />
@@ -120,7 +117,8 @@ for (const count of [0, 1, 2, 7, 8, 10, 11]) {
     if (!count) assert.match(html, /Пока нет опубликованных событий/);
     else { assert.match(html, /3–14 лет · 3 ноя./); assert.match(html, /Бесплатно/); assert.doesNotMatch(html, /Подходит Ане/);
       assert.match(html, /aspect-ratio:2\/3/); }
-    if (count > 1) { assert.doesNotMatch(html, /Подходит Ане/); assert.match(html, /от 10/); }
+    if (count > 1) { assert.doesNotMatch(html, /Подходит Ане/); assert.match(html, /от 10/);
+      assert.ok(html.indexOf("Тестовое событие 0") < html.indexOf("Тестовое событие 1"), "server delivery order is preserved"); }
     if (count === 7) {
       const htmlWithAlternatives = renderToStaticMarkup(
         <AppRouterContext.Provider value={router}><AuthProvider initialUser={{ id: "account_a" } as never}>
@@ -134,3 +132,19 @@ for (const count of [0, 1, 2, 7, 8, 10, 11]) {
     }
   });
 }
+
+
+test("journal has exactly one save control per article across responsive presentations", () => {
+  const articles = Array.from({ length: 7 }, (_, index) => ({
+    id: `article_${index}`, slug: `article-${index}`, href: `/minsk/blog/article-${index}`,
+    title: `Статья ${index}`, coverImageUrl: null, category: null, readTime: 3,
+    isBreakingNews: false, geographyLabel: "Минск",
+  })) as import("@/server/article/listCityHomeArticles").CityHomeJournalArticle[];
+  const html = renderToStaticMarkup(<AppRouterContext.Provider value={router}><AuthProvider initialUser={null}>
+    <CityHomeJournalSection articles={articles} categories={[]} />
+  </AuthProvider></AppRouterContext.Provider>);
+  assert.equal((html.match(/aria-label="Сохранить статью"/g) ?? []).length, articles.length);
+  assert.equal((html.match(/role="listitem"/g) ?? []).length, articles.length);
+  assert.match(html, /max-sm:flex-col/);
+  assert.match(html, /max-sm:hidden/);
+});
