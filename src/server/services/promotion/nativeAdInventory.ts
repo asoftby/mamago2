@@ -39,7 +39,7 @@ export function estimateNativeAdInventory(input: NativeAdInventoryInput): Native
   const low = Math.min(...eligible, policyCapacity);
   const high = Math.min(Math.max(...eligible), policyCapacity);
   // Integer arithmetic: never round sellable capacity upward.
-  const conservative = Number(BigInt(low) * BigInt(10_000 - reserveBasisPoints) / 10_000n);
+  const conservative = Number(BigInt(low) * BigInt(10_000 - reserveBasisPoints) / BigInt(10_000));
   const remaining = Math.max(0, conservative - committedReach);
   return {
     days,

@@ -8,8 +8,8 @@ test("uses four distinct windows and canonical counts without summing unique use
   const prisma = {
     $queryRaw: async (query: unknown) => {
       calls.push(query);
-      return [{ authenticated_visitors: 100n, anonymous_only_visitors: 900n,
-        eligible_page_views: 2000n, devices: 1000n }];
+      return [{ authenticated_visitors: BigInt(100), anonymous_only_visitors: BigInt(900),
+        eligible_page_views: BigInt(2000), devices: BigInt(1000) }];
     },
   } as unknown as PrismaClient;
   const cutoff = new Date("2026-12-10T21:00:00Z");
