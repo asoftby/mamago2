@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { groupSearchResults, type SearchQuickLink } from "@/lib/search/groupSearchResults";
 import { useLastPublicSearchQuery } from "@/hooks/useLastPublicSearchQuery";
 import { useLastPublicSearchResult } from "@/hooks/useLastPublicSearchResult";
 import { LastSearchEntry } from "./LastSearchEntry";
@@ -31,20 +33,16 @@ function SkeletonRows() {
 function PopularTagsBlock({
   tags,
   onPopularPick,
-  centered = false,
 }: {
   tags: string[];
   onPopularPick: (term: string) => void;
-  centered?: boolean;
 }) {
   if (tags.length === 0) return null;
 
   return (
-    <div className={centered ? "mt-6" : undefined}>
-      <p className="mb-3 text-xs font-medium uppercase tracking-wide text-neutral-400">
-        Популярное
-      </p>
-      <ul className={cn("flex flex-wrap gap-2", centered && "justify-center")}>
+    <div>
+      <PanelHeading>Популярное</PanelHeading>
+      <ul className="flex flex-wrap gap-2">
         {tags.map((term) => (
           <li key={term}>
             <button
@@ -61,8 +59,34 @@ function PopularTagsBlock({
   );
 }
 
+function PanelHeading({ children }: { children: React.ReactNode }) {
+  return <p className="mb-3 text-xs font-medium uppercase tracking-wide text-neutral-400">{children}</p>;
+}
+
+/** «Быстрые ссылки»: same chips as «Популярное». */
+function QuickLinksBlock({ links, onNavigate }: { links: SearchQuickLink[]; onNavigate?: () => void }) {
+  if (links.length === 0) return null;
+  return (
+    <nav aria-label="Быстрые ссылки">
+      <PanelHeading>Быстрые ссылки</PanelHeading>
+      <ul className="flex flex-wrap gap-2">
+        {links.map((link) => (
+          <li key={link.href}>
+            <Link
+              href={link.href}
+              onClick={onNavigate}
+              className="inline-block rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-sm text-neutral-700 transition-colors hover:bg-neutral-100"
+            >
+              {link.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 export function SearchResults({
-  query,
   trimmedQuery,
   loading,
   results,
@@ -71,17 +95,23 @@ export function SearchResults({
   onSelectResult,
   onLastResultNavigate,
   variant = "overlay",
+  quickLinks = [],
+  onQuickLinkNavigate,
 }: {
   query: string;
   trimmedQuery: string;
   loading: boolean;
   results: SearchResultItemType[];
+  /** Index into {@link orderSearchResultsForDisplay}(results) — the order rows are rendered in. */
   activeIndex: number;
   onPopularPick: (term: string) => void;
   onSelectResult: (item: SearchResultItemType) => void;
   onLastResultNavigate: (url: string) => void;
-  /** overlay — десктопный дропдаун (ограниченная высота); sheet — fullscreen mobile */
+  /** overlay — панель поиска (ограниченная высота на ≥ sm); sheet — fullscreen mobile */
   variant?: "overlay" | "sheet";
+  /** «Быстрые ссылки» while the field is empty. */
+  quickLinks?: SearchQuickLink[];
+  onQuickLinkNavigate?: () => void;
 }) {
   const lastSearch = useLastPublicSearchQuery();
   const lastResult = useLastPublicSearchResult();
@@ -89,55 +119,68 @@ export function SearchResults({
   const popularTags = resolveVisiblePopularTags();
   const showEmptyHints = trimmedQuery.length < 2;
   const showNoResults = trimmedQuery.length >= 2 && !loading && results.length === 0;
-  const showEmptyPanel = showEmptyHints && (Boolean(lastResult || lastSearch) || popularTags.length > 0);
+  const hasRecent = Boolean(lastResult || lastSearch);
+  const showEmptyPanel = showEmptyHints && (hasRecent || popularTags.length > 0 || quickLinks.length > 0);
+  const groups = groupSearchResults(results);
+  const displayOrder = groups.flatMap((group) => group.items);
 
   return (
     <div
       className={cn(
-        "overflow-y-auto rounded-xl border border-neutral-100 bg-white/95 shadow-inner",
+        "overflow-y-auto overscroll-contain",
         variant === "sheet"
           ? "mt-0 min-h-0 flex-1"
-          : "mt-3 max-h-[min(50vh,420px)]",
+          : "mt-2 max-sm:min-h-0 max-sm:flex-1 sm:mt-4 sm:max-h-[min(50vh,420px)]",
       )}
     >
       {showEmptyPanel ? (
-        <div className="p-4">
-          {(lastResult || lastSearch) ? (
-            <div className={popularTags.length > 0 ? "mb-5" : undefined}>
-              <LastSearchEntry
-                result={lastResult}
-                fallbackQuery={lastSearch}
-                onNavigate={onLastResultNavigate}
-                onQueryPick={onPopularPick}
-              />
+        <div className="space-y-5 py-4">
+          <QuickLinksBlock links={quickLinks} onNavigate={onQuickLinkNavigate} />
+          {hasRecent || popularTags.length > 0 ? (
+            <div className="space-y-5">
+              {hasRecent ? (
+                <LastSearchEntry
+                  result={lastResult}
+                  fallbackQuery={lastSearch}
+                  onNavigate={onLastResultNavigate}
+                  onQueryPick={onPopularPick}
+                />
+              ) : null}
+              <PopularTagsBlock tags={popularTags} onPopularPick={onPopularPick} />
             </div>
           ) : null}
-          <PopularTagsBlock tags={popularTags} onPopularPick={onPopularPick} />
         </div>
       ) : null}
 
       {trimmedQuery.length >= 2 && loading ? <SkeletonRows /> : null}
 
       {trimmedQuery.length >= 2 && !loading && results.length > 0 ? (
-        <ul className="divide-y divide-neutral-100 p-1">
-          {results.map((item, i) => (
-            <li key={`${item.type}-${item.id}`}>
-              <SearchResultItem
-                item={item}
-                query={trimmedQuery}
-                active={i === activeIndex}
-                onNavigate={() => onSelectResult(item)}
-              />
-            </li>
+        <div className="space-y-4 py-2">
+          {groups.map((group) => (
+            <section key={group.type} aria-label={group.label}>
+              <PanelHeading>{group.label}</PanelHeading>
+              <ul>
+                {group.items.map((item) => (
+                  <li key={`${item.type}-${item.id}`}>
+                    <SearchResultItem
+                      item={item}
+                      query={trimmedQuery}
+                      active={displayOrder.indexOf(item) === activeIndex}
+                      onNavigate={() => onSelectResult(item)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       ) : null}
 
       {showNoResults ? (
-        <div className="p-6 text-center">
+        <div className="py-6">
           <p className="text-sm font-medium text-neutral-900">Ничего не найдено</p>
-          <p className="mt-1 text-sm text-neutral-500">Попробуйте изменить запрос</p>
-          {(lastResult || lastSearch) ? (
+          <p className="mt-1 text-sm text-neutral-500">Попробуйте другое слово или откройте быстрые ссылки</p>
+          {hasRecent ? (
             <div className="mt-6 text-left">
               <LastSearchEntry
                 result={lastResult}
@@ -147,11 +190,12 @@ export function SearchResults({
               />
             </div>
           ) : null}
-          <PopularTagsBlock
-            tags={popularTags}
-            onPopularPick={onPopularPick}
-            centered
-          />
+          <PopularTagsBlock tags={popularTags} onPopularPick={onPopularPick} />
+          {quickLinks.length > 0 ? (
+            <div className="mt-6">
+              <QuickLinksBlock links={quickLinks} onNavigate={onQuickLinkNavigate} />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

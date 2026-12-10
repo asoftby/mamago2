@@ -85,6 +85,7 @@ export async function loadPlaceForWizard(placeId: string) {
         instagramHandle: activeRevision.instagramHandle,
         instagramUrl: activeRevision.instagramUrl,
         reelsUrl: activeRevision.reelsUrl,
+        logoImageId: activeRevision.images.find((image) => image.kind === "LOGO")?.id ?? null,
         images: activeRevision.images,
         placeGroupId:
           activeRevision.placeGroupId !== undefined ? activeRevision.placeGroupId : place.placeGroupId,

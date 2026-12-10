@@ -95,7 +95,9 @@ def build_router(access_path: Path, orchestrator: Orchestrator, confirmations: C
             f"Digest:           {facts.get('digest')}",
             f"Откат на:         {facts.get('rollback')}",
             f"Миграции:         {facts.get('migrations')}",
+            f"Ожидают:          {facts.get('migration_pending', '—')}",
             f"Откат после них:  {facts.get('rollback_compatible')}",
+            f"Данные при откате: {facts.get('rollback_data', '—')}",
             f"Бэкап:            {facts.get('backup', '—')}",
         ]
         nonce = confirmations.issue(action=action, env=env, host_id=registry.environment(env)["host"], ref=ref,
@@ -148,7 +150,9 @@ def build_router(access_path: Path, orchestrator: Orchestrator, confirmations: C
                 await say(message, f"{env.upper()}: состояние", (await orchestrator.ask(env, "status", ["status"])).get("report"))
             elif command.command == "uat_preflight":
                 answer = await orchestrator.ask(env, "status", ["preflight", ref])
-                await say(message, f"{'✅' if answer.get('ok') else '❌'} UAT preflight (рабочие контейнеры и БД не меняются)", answer.get("report"))
+                backup = (answer.get("facts") or {}).get("backup", "—")
+                await say(message, f"{'✅' if answer.get('ok') else '❌'} UAT preflight (рабочие контейнеры и БД не меняются)",
+                          [f"Бэкап: {backup}", ""] + (answer.get("report") or []))
             else:
                 await offer(message, message.from_user.id, env, "deploy" if command.command == "uat_deploy" else "rollback",
                             ref if command.command == "uat_deploy" else "previous")

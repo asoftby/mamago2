@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { AdminPublicationStatisticsButton } from "@/components/admin/analytics/AdminPublicationStatisticsButton";
 import Link from "next/link";
 import prisma from "@/lib/prisma";
 import { ContentStatus, Prisma } from "@prisma/client";
@@ -361,7 +362,7 @@ function PlacesTable({
                         <Link href={getPlaceDetailHref(place.id, returnTo)} className="text-sm text-blue-700 hover:underline">
                           Карточка
                         </Link>
-                        {actionsMenu}
+                        <AdminPublicationStatisticsButton entityType="PLACE" entityId={place.id} title={place.title} />{actionsMenu}
                       </div>
                     </td>
                   </tr>
@@ -415,7 +416,7 @@ function PlacesTable({
                 <Link href={getPlaceDetailHref(place.id, returnTo)} className="text-sm font-medium text-blue-700 hover:underline">
                   Карточка
                 </Link>
-                {actionsMenu}
+                <AdminPublicationStatisticsButton entityType="PLACE" entityId={place.id} title={place.title} />{actionsMenu}
               </DataCardActions>
             </DataCard>
           ),

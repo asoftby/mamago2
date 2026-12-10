@@ -1,3 +1,10 @@
+import Link from "next/link";
+import { cache } from "react";
+import { SimilarEventsSection } from "@/components/event-page/SimilarEventsSection";
+import type { EventPageSimilar } from "@/lib/event/eventPageTypes";
+import { loadArchivedEventSeoPage, isDeletedEventPublicPath } from "@/server/services/events/eventSeoHistory";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { extractPlainTextFromHtml } from "@/lib/richtext/utils";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -62,14 +69,53 @@ function parseRobots(s: string | null | undefined): Metadata["robots"] | undefin
   return { index, follow };
 }
 
+const loadEventRouteData = cache(async (city: string, slugOrId: string) => {
+  const [deleted, archived, live] = await Promise.all([
+    isDeletedEventPublicPath(city, slugOrId),
+    loadArchivedEventSeoPage(city, slugOrId),
+    loadPublicActivityForCityPage(city, slugOrId),
+  ]);
+  return { deleted, archived, fromDb: archived ? null : live };
+});
+
+function HistoricalEventPage({ id, title, description, cover, lastSessionAt, citySlug, cityId, completed, similar = [] }: {
+  id: string; title: string; description: string; cover: string | null;
+  lastSessionAt: Date | null; citySlug: string; cityId: string | null;
+  completed: boolean; similar?: EventPageSimilar[];
+}) {
+  return <main className="mx-auto max-w-3xl space-y-6 px-4 py-8">
+    <Link href={`/${citySlug}/events`} className="text-sm underline">Афиша города</Link>
+    <p className="text-sm text-muted-foreground">{completed ? "Событие завершилось" : "Событие в архиве"}</p>
+    <h1 className="text-3xl font-semibold">{title}</h1>
+    {lastSessionAt ? <p className="text-sm text-muted-foreground">Последняя дата в расписании: {lastSessionAt.toLocaleDateString("ru-RU", {timeZone:"Europe/Minsk"})}</p> : null}
+    {cover ? <img src={cover} alt={title} className="max-h-96 rounded-xl object-contain" /> : null}
+    <p className="whitespace-pre-line leading-relaxed">{extractPlainTextFromHtml(description)}</p>
+    <Link href={`/${citySlug}/events`} className="inline-flex rounded-xl bg-primary px-4 py-3 text-primary-foreground">Посмотреть актуальные события</Link>
+    {similar.length ? <SimilarEventsSection items={similar.slice(0,4)} allHref={`/${citySlug}/events`} /> : null}
+    <AnalyticsDetailBeacon entityType="EVENT" entityId={id} vertical="CITY" cityId={cityId} citySlug={citySlug}/>
+  </main>;
+}
+
 export async function generateMetadata({ params, searchParams }: EventPublicPageProps): Promise<Metadata> {
   const { city, slugOrId } = await params;
   const sp = (await searchParams) ?? {};
-  const fromDb = await loadPublicActivityForCityPage(city, slugOrId);
+  const { deleted, archived, fromDb } = await loadEventRouteData(city, slugOrId);
+  if (deleted) notFound();
   if (fromDb?._redirectToSlug) {
     permanentRedirect(`/${city}/events/${fromDb._redirectToSlug}${searchParamsToSuffix(sp)}`);
   }
   if (!fromDb) {
+    if (archived) {
+      const path = `/${archived.citySlug}/events/${archived.slug}`;
+      if (path !== `/${city}/events/${slugOrId}`) permanentRedirect(path + searchParamsToSuffix(sp));
+      const canonical = getCanonicalPublicAppUrl().replace(/\/$/,"") + path;
+      return {
+        ...buildOgMeta({ preview: "compact", title: archived.seoTitle || `${archived.title} — mamaGo`,
+          description: archived.seoDescription || archived.shortDesc, image: archived.coverImageUrl,
+          url: canonical, robots: parseRobots(archived.seoRobots) ?? { index: true, follow: true } }),
+        alternates: { canonical },
+      };
+    }
     const canonicalPath = await resolveCanonicalEventPublicPathBySlugOrId(slugOrId);
     if (canonicalPath && canonicalPath !== `/${city}/events/${slugOrId}`) {
       permanentRedirect(`${canonicalPath}${searchParamsToSuffix(sp)}`);
@@ -108,10 +154,26 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
   const { city, slugOrId } = await params;
   const sp = (await searchParams) ?? {};
 
-  const fromDb = await loadPublicActivityForCityPage(city, slugOrId);
+  const { deleted, archived, fromDb } = await loadEventRouteData(city, slugOrId);
+  if (deleted) notFound();
   if (fromDb) {
     if (fromDb._redirectToSlug) {
       permanentRedirect(`/${city}/events/${fromDb._redirectToSlug}${searchParamsToSuffix(sp)}`);
+    }
+
+    // A session that has only started today is not necessarily over.
+    const completed = fromDb.status === ContentStatus.PUBLISHED &&
+      (fromDb.scheduleMode === "ONE_TIME" || fromDb.scheduleMode === "MULTI_DATE") &&
+      fromDb.sessions.length === 0 && fromDb.schemaStartDate &&
+      getLocalDateKey(fromDb.schemaStartDate) < getLocalDateKey(new Date());
+    if (completed) {
+      const similar = fromDb.eventCategory?.id ? await loadSimilarActivitiesWithTrace({
+        activityId: fromDb.id, cityId: fromDb.cityId, citySlug: city,
+        eventCategoryId: fromDb.eventCategory.id, limit: 4, sameCategoryOnly: true, userId: null,
+      }) : { similar: [] };
+      return <HistoricalEventPage id={fromDb.id} title={fromDb.title} description={fromDb.description || fromDb.shortDesc}
+        cover={fromDb.coverImageUrl} lastSessionAt={fromDb.schemaStartDate} citySlug={city} cityId={fromDb.cityId}
+        completed={true} similar={similar.similar}/>;
     }
 
     const publicBase = getCanonicalPublicAppUrl();
@@ -260,6 +322,14 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
     );
   }
 
+  if (archived) {
+    const path = `/${archived.citySlug}/events/${archived.slug}`;
+    if (path !== `/${city}/events/${slugOrId}`) permanentRedirect(path + searchParamsToSuffix(sp));
+    return <HistoricalEventPage id={archived.activityId} title={archived.title}
+      description={archived.description || archived.shortDesc} cover={archived.coverImageUrl}
+      lastSessionAt={archived.lastSessionAt} citySlug={archived.citySlug} cityId={archived.cityId}
+      completed={false}/>;
+  }
   const canonicalPath = await resolveCanonicalEventPublicPathBySlugOrId(slugOrId);
   if (canonicalPath && canonicalPath !== `/${city}/events/${slugOrId}`) {
     permanentRedirect(`${canonicalPath}${searchParamsToSuffix(sp)}`);

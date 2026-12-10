@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isCaptureEnabledForUser, parseCaptureAllowlist } from "./captureAllowlist";
+import { isCaptureEnabledForUser, parseCaptureAllowlist, parseCaptureAccess, hasCaptureAccess, canCaptureUser } from "./captureAllowlist";
 import { CALLBACK_DATA_MAX_BYTES, decodeCallback, encodeCallback } from "./callbackCodec";
 import {
   parseTelegramUpdate,
@@ -213,4 +213,19 @@ test("allowlist parser trims, drops empties and treats unset as off", () => {
   assert.equal(isCaptureEnabledForUser("c", " a, b"), false);
   assert.equal(isCaptureEnabledForUser("a", ""), false);
   assert.equal(isCaptureEnabledForUser("a", undefined), false);
+});
+
+test("public capture access: explicit ALL, backwards-compatible PILOT, fail-closed OFF", () => {
+  const all = parseCaptureAccess("ALL", undefined);
+  assert.equal(hasCaptureAccess(all), true);
+  assert.equal(canCaptureUser(all, "new-user"), true);
+  const pilot = parseCaptureAccess(undefined, "a,b");
+  assert.equal(canCaptureUser(pilot, "a"), true);
+  assert.equal(canCaptureUser(pilot, "new-user"), false);
+  assert.equal(hasCaptureAccess(parseCaptureAccess(undefined, undefined)), false);
+  for (const mode of ["OFF", "invalid"]) {
+    const off = parseCaptureAccess(mode, "a");
+    assert.equal(hasCaptureAccess(off), false);
+    assert.equal(canCaptureUser(off, "a"), false);
+  }
 });

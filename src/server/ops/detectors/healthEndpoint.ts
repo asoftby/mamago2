@@ -56,26 +56,27 @@ export async function probeHealthEndpoint(
   }
 }
 
-function failureSignal(summary: string): SignalDraft {
+function failureSignal(summary: string, payload?: unknown): SignalDraft {
   return {
     fingerprint: HEALTH_ENDPOINT_FINGERPRINT,
     type: "HEALTH_ENDPOINT_FAILED",
     severity: "CRITICAL",
-    title: "Public health endpoint failing",
+    title: "Проверка доступности приложения не пройдена",
     summary,
+    payload,
   };
 }
 
 export function evaluateHealthEndpoint(probe: HealthEndpointProbeOutcome): DetectorResult {
   switch (probe.kind) {
     case "network_error":
-      return { samples: [], signals: [failureSignal(`network error: ${probe.message}`)] };
+      return { samples: [], signals: [failureSignal("Не удалось подключиться к приложению: сетевая ошибка.", { message: probe.message })] };
     case "timeout":
-      return { samples: [], signals: [failureSignal(`request timed out after ${HEALTH_ENDPOINT_TIMEOUT_MS}ms`)] };
+      return { samples: [], signals: [failureSignal(`Превышено время ожидания ответа (${HEALTH_ENDPOINT_TIMEOUT_MS} мс)`)] };
     case "http_error":
-      return { samples: [], signals: [failureSignal(`unexpected HTTP status ${probe.httpStatus}`)] };
+      return { samples: [], signals: [failureSignal(`Неожиданный код ответа HTTP: ${probe.httpStatus}`)] };
     case "invalid_json":
-      return { samples: [], signals: [failureSignal("response body is not valid JSON")] };
+      return { samples: [], signals: [failureSignal("Ответ приложения не соответствует формату JSON")] };
     case "parsed": {
       const body = probe.body && typeof probe.body === "object" ? (probe.body as Record<string, unknown>) : null;
       const status = body?.status;
@@ -85,7 +86,7 @@ export function evaluateHealthEndpoint(probe: HealthEndpointProbeOutcome): Detec
       }
       return {
         samples: [],
-        signals: [failureSignal(`unhealthy payload: status=${String(status)} db=${String(db)}`)],
+        signals: [failureSignal("Приложение или база данных сообщили о проблеме.", { status: String(status), db: String(db) })],
       };
     }
   }

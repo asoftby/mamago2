@@ -2,7 +2,7 @@
 
 /**
  * Хедер для viewport **< lg** — одна строка (48px).
- * Discovery: лого/«←» · чип «🧭 Минск · Я и Степан» (вход в поиск) · 🔔 · 👤. Кнопка ⚙ фильтров — в строке заголовка раздела.
+ * Discovery: лого/«←» · чип «🧭 Минск · Я и Степан ▾» (город, даты, спутники) · 🔍 (общий SearchOverlay) · 🔔 · 👤. Кнопка ⚙ фильтров — в строке заголовка раздела.
  * Landing (любая публикация): «←» · «поделиться» · «сохранить» (если страница его регистрирует).
  * Скролл вниз → хедер уезжает через transform (без layout shift), скролл вверх → возвращается.
  */
@@ -11,7 +11,8 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { MobileSearchEntry } from "@/components/mobile/MobileSearchEntry";
 import { MobileSearchSheet } from "@/components/mobile/MobileSearchSheet";
-import { NavIconButton } from "@/components/mobile/NavIconButton";
+import { Search } from "lucide-react";
+import { NavIconButton, getNavIconButtonClassName } from "@/components/mobile/NavIconButton";
 import {
   getIntentFromPath,
   getDiscoveryIntentForPublicationPath,
@@ -28,7 +29,7 @@ import { useHeaderScrolled } from "@/hooks/useHeaderScrolled";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
 import { useBranding } from "@/contexts/BrandingContext";
 import { OPEN_MOBILE_SEARCH_EVENT } from "@/lib/mobile/openMobileSearchEvent";
-import { OPEN_PUBLIC_SEARCH_EVENT } from "@/lib/search/openPublicSearchEvent";
+import { dispatchOpenPublicSearch } from "@/lib/search/openPublicSearchEvent";
 import { MobileHeaderActions } from "./MobileHeaderActions";
 import { MobileEventActions } from "./MobileEventActions";
 import { MobileHeaderBackButton } from "./MobileHeaderBackButton";
@@ -96,19 +97,10 @@ export function MobileHeader() {
   const homeHref = `/${displayCity}`;
 
   useEffect(() => {
+    // Текстовый поиск (OPEN_PUBLIC_SEARCH_EVENT) открывает общий SearchOverlay в Header на любой ширине.
     const open = () => setIsSearchSheetOpen(true);
-    const openPublicSearch = () => {
-      if (typeof window === "undefined") return;
-      if (window.matchMedia("(min-width: 1024px)").matches) return;
-      open();
-    };
-
     window.addEventListener(OPEN_MOBILE_SEARCH_EVENT, open);
-    window.addEventListener(OPEN_PUBLIC_SEARCH_EVENT, openPublicSearch);
-    return () => {
-      window.removeEventListener(OPEN_MOBILE_SEARCH_EVENT, open);
-      window.removeEventListener(OPEN_PUBLIC_SEARCH_EVENT, openPublicSearch);
-    };
+    return () => window.removeEventListener(OPEN_MOBILE_SEARCH_EVENT, open);
   }, []);
 
   const leading = isRootPage ? (
@@ -165,6 +157,14 @@ export function MobileHeader() {
                 locationLabelOverride={articleGeoLabel}
                 className="!h-12"
               />
+              <button
+                type="button"
+                aria-label="Поиск"
+                onClick={() => dispatchOpenPublicSearch()}
+                className={getNavIconButtonClassName({ isActive: false, chrome: "dark", size: "compact" })}
+              >
+                <Search aria-hidden className="h-5 w-5 text-gray-400" />
+              </button>
               <MobileHeaderActions />
             </>
           )}

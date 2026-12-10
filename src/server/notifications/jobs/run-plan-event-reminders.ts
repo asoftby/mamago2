@@ -1,5 +1,8 @@
 import "server-only";
 
+import { prismaBase } from "@/lib/prisma";
+import { excludeWithdrawnPlanOccurrences } from "./withdrawn-plan-occurrences";
+
 import { sendNotification } from "@/server/notifications/notification.service";
 import { listPlanItemsDueForReminder } from "@/server/services/plan.service";
 import { getReminderSettingsForUsers } from "@/server/services/userNotificationSchedule.service";
@@ -13,7 +16,8 @@ export async function runPlanEventReminders(
   args: RunPlanEventRemindersArgs = {},
 ): Promise<RunPlanEventRemindersResult> {
   return runPlanEventRemindersCore(args, {
-    listPlanItemsDueForReminderFn: listPlanItemsDueForReminder,
+    listPlanItemsDueForReminderFn: async window =>
+      excludeWithdrawnPlanOccurrences(prismaBase, await listPlanItemsDueForReminder(window)),
     getReminderSettingsForUsersFn: getReminderSettingsForUsers,
     sendNotificationFn: sendNotification,
   });
