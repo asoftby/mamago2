@@ -8,6 +8,8 @@ import type { BirthdayCatalogItem, PartyCategoryKey } from "../../lib/realCatalo
 import { catalogPriceLabel, catalogPriceSummary, partyBudgetWarning } from "../../lib/catalogSelection";
 import { PartyRequestError, partyRequest, saveBirthdayComposition, submitBirthdayParty, submittedPartyId, type PartyFlowState, type PartyReviewDraft } from "../../lib/partySubmitFlow";
 import { calendarDateKeyToIso, childAgeYearsOnDate } from "../../lib/partyDate";
+import { partyPriceView } from "../../lib/partyPriceView";
+import { PackageCompositionPanel } from "../PackageCompositionPanel";
 
 type Props = {
   offers: BirthdayCatalogItem[];
@@ -94,6 +96,14 @@ export function StepReview({
     ? { minimumByn: estimate.minimumByn, hasUnknownPrices: estimate.unknownCount > 0 }
     : catalogPriceSummary(offers);
   const budgetWarning = partyBudgetWarning(total, maxBudget);
+  const priceView = partyPriceView(estimate
+    ? { minimumByn: estimate.minimumByn, hasFromPrices: Boolean(hasFromPrice), unknownCount: estimate.unknownCount }
+    // Before a draft exists only catalogue prices are known: never call them exact.
+    : { minimumByn: total.minimumByn, hasFromPrices: true, unknownCount: total.hasUnknownPrices ? 1 : 0 });
+  const anchorLine = anchor ? priceByOffer.get(anchor.id) : undefined;
+  const packageCurrentPriceLabel = hasPackageChanges && anchorLine
+    ? catalogPriceLabel({ priceFrom: anchorLine.amount, priceMode: anchorLine.mode, currency: "BYN" })
+    : null;
   const [date, setDate] = useState(dateIso ?? calendarDateKeyToIso(quizDateKey) ?? "");
   const [timeFrom, setTimeFrom] = useState(timeStart ?? "15:00");
   const [timeTo, setTimeTo] = useState(timeEnd ?? "18:00");
@@ -381,50 +391,14 @@ export function StepReview({
           </div>
         ))}
       </div>
-      {packageItems.length > 0 && <section className="space-y-3" aria-label="Состав пакета">
-        <h3 className="font-semibold">Состав пакета</h3>
-        {hasPackageChanges && originalPackagePrice != null && <p className="text-sm text-muted-foreground">
-          Исходная цена пакета: {originalPackagePrice} BYN
-        </p>}
-        {packageItems.map(item => {
-          const policy = item.packageComponentSnapshot?.removalPolicy;
-          const changed = item.packageComponentChange;
-          const quote = !policy || policy === "REMOVABLE_QUOTE_REQUIRED";
-          const disabled = busy || restoreState !== "ready";
-          return <div key={item.id} className="space-y-2 rounded-md border border-border p-3">
-            <p className="break-words font-medium">{item.packageComponentSnapshot?.title ?? item.category}</p>
-            <p className="text-sm text-muted-foreground">{changed
-              ? changed.requiresQuote ? "Изменение требует согласования стоимости" : "Исключение сохранено в черновике"
-              : policy === "REQUIRED" ? "Обязательный компонент пакета"
-                : quote ? "Входит в пакет. Изменение требует согласования стоимости"
-                  : policy === "REMOVABLE_NO_REFUND" ? "Входит в пакет. При удалении цена сохранится"
-                    : "Входит в пакет. Уменьшение: " + item.packageComponentSnapshot?.removalCreditByn + " BYN"}</p>
-            {changed ? <Button type="button" variant="ghost" disabled={disabled}
-              onClick={() => void changeIncluded(item.id, undefined, true)}>Вернуть компонент</Button>
-              : policy !== "REQUIRED" && <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" disabled={disabled}
-                  onClick={() => void changeIncluded(item.id)}>{quote ? "Сохранить запрос" : "Убрать"}</Button>
-                <Button type="button" variant="ghost" disabled={disabled}
-                  onClick={() => { setPackageReplacement(item.id); setPackageOfferId(""); }}>Заменить</Button>
-              </div>}
-          </div>;
-        })}
-        {replacementTarget && <div className="grid min-w-0 grid-cols-1 gap-2">
-          <label className="grid min-w-0 grid-cols-1 gap-2">
-            Услуга другого исполнителя
-            <select className="w-full min-w-0 rounded-md border border-border bg-background p-2 text-base"
-              value={packageOfferId} onChange={event => setPackageOfferId(event.target.value)}>
-              <option value="">Выберите услугу</option>
-              {packageChoices.map(offer => <option key={offer.id} value={offer.id}>{offer.title} · {catalogPriceLabel(offer)}</option>)}
-            </select>
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={!packageOfferId || busy}
-              onClick={() => void changeIncluded(replacementTarget.id, packageOfferId)}>Сохранить замену</Button>
-            <Button type="button" variant="ghost" onClick={() => setPackageReplacement(null)}>Отмена</Button>
-          </div>
-        </div>}
-      </section>}
+      <PackageCompositionPanel items={packageItems} hasChanges={hasPackageChanges}
+        originalPrice={originalPackagePrice} currentPriceLabel={packageCurrentPriceLabel}
+        disabled={busy || restoreState !== "ready"} busy={busy}
+        replacementTarget={replacementTarget} replacementChoices={packageChoices}
+        replacementOfferId={packageOfferId} onReplacementOfferChange={setPackageOfferId}
+        onStartReplacement={(itemId) => { setPackageReplacement(itemId); setPackageOfferId(""); }}
+        onCancelReplacement={() => setPackageReplacement(null)}
+        onChange={(itemId, offerId, undo) => void changeIncluded(itemId, offerId, undo)} />
       {hasPackageChanges && <p role="status" className="text-sm text-muted-foreground">
         {unsupportedPackageChanges ? "Согласование изменений выездного пакета пока недоступно. Состав сохранён в черновике." :
           "Изменение требует согласования стоимости. Запрос получит владелец пакета; услуги других исполнителей согласуются отдельно."}
@@ -477,18 +451,15 @@ export function StepReview({
         Дополнительно подберём исполнителей: {addonCategories.join(", ")}. Приглашения отправим после подтверждения основной услуги.
       </div>}
       <div className="rounded-xl bg-stone-100 p-5">
-        <p className="text-sm text-stone-600">Предварительная сумма известных начальных цен</p>
+        <p className="text-sm text-stone-600" data-price-kind={priceView.kind}>{priceView.title}</p>
         {estimate && hasExactPrice && <p className="mt-1 text-sm">
           Фиксированные цены: {estimate.exactByn.toLocaleString("ru-RU")} BYN
         </p>}
         {estimate && hasFromPrice && <p className="mt-1 text-sm">
           Начальные цены: от {estimate.fromByn.toLocaleString("ru-RU")} BYN
         </p>}
-        <p className="mt-1 text-2xl font-bold">
-          {hasExactPrice || hasFromPrice || total.minimumByn > 0
-            ? (hasFromPrice || !estimate || total.hasUnknownPrices ? "От " : "") + total.minimumByn.toLocaleString("ru-RU") + " BYN"
-            : "Стоимость уточняется"}
-        </p>
+        <p className="mt-1 text-2xl font-bold">{priceView.amount}</p>
+        {priceView.hint && <p className="mt-1 text-sm text-stone-600">{priceView.hint}</p>}
         {total.hasUnknownPrices && (
           <p className="mt-2 text-sm text-stone-600">Некоторые услуги рассчитываются индивидуально и в эту сумму не включены, поэтому окончательная сумма пока неизвестна.</p>
         )}
