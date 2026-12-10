@@ -9,7 +9,7 @@ import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { getBusinessEventsList } from "@/server/services/business/businessEventsList.service";
 
 interface SearchParams {
-  view?: "active" | "archived" | "archive";
+  view?: "active" | "completed" | "archived" | "archive";
 }
 
 export default async function EventsPage({

@@ -574,7 +574,7 @@ export function EventPageView({
       meta: { source: "detail", section: "afisha", targetAction: "buy" },
     });
     // An outside ticket / registration link also keeps the event in the plan (never moves an existing item).
-    if (!isAuthenticated || saveStatus.inPlan) return;
+    if (!isAuthenticated) return;
     // Hero / sticky buttons pass their click event here, so only a string is a session id.
     const session = (typeof sessionId === "string" ? sessions.find((s) => s.id === sessionId) : undefined) ?? selectedSession;
     const dateISO = session?.startsAt ? getLocalDateKey(new Date(session.startsAt)) : availablePlanDates[0];
@@ -583,6 +583,8 @@ export function EventPageView({
       activityId: data.id,
       dateISO,
       label: data.cta.buyLabel,
+      sessionId: session?.id,
+      startsAt: session?.startsAt ?? undefined,
       title: data.title,
       coverImageUrl: data.media.posterUrl,
       onAdded: () => { void loadSaveStatus(); requestPlanRefetchForDate(dateISO); },

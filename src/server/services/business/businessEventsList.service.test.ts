@@ -56,8 +56,11 @@ async function createEvent(
 }
 
 async function list() {
-  const rows = await getBusinessEventsList({ userId: ownerUserId, businessId, view: "active", now });
-  return new Map(rows.map((row) => [row.id, row]));
+  const [active, completed] = await Promise.all([
+    getBusinessEventsList({ userId: ownerUserId, businessId, view: "active", now }),
+    getBusinessEventsList({ userId: ownerUserId, businessId, view: "completed", now }),
+  ]);
+  return new Map([...active, ...completed].map((row) => [row.id, row]));
 }
 
 test.before(async () => {
@@ -182,6 +185,16 @@ test("pure helpers: boost state is server-computed and conservative", () => {
   });
   assert.equal(active.boostDisabled, true);
   assert.equal(active.boostNextFreeAt, "2026-01-01T00:00:00.000Z");
+});
+
+test("completed tab partitions finite elapsed events without changing status", async () => {
+  const active = await getBusinessEventsList({ userId: ownerUserId, businessId, view: "active", now });
+  const completed = await getBusinessEventsList({ userId: ownerUserId, businessId, view: "completed", now });
+  assert.ok(completed.some(row=>row.id===ids.past && row.status==="PUBLISHED"));
+  assert.ok(completed.some(row=>row.id===ids.withdrawnFuture));
+  assert.ok(!active.some(row=>row.id===ids.past));
+  assert.ok(active.some(row=>row.id===ids.future));
+  assert.ok(!completed.some(row=>row.id===ids.future));
 });
 
 test("elapsed event: PAST, last session date, display status 'Уже прошло', no boost", async () => {

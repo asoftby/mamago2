@@ -32,6 +32,7 @@ import { syncEventHomeStories } from "@/server/stories/homeStoryItems";
 import { collectSessionTicketLinkErrors, hasManagedSessionTicketLinks, hasCompleteSessionTicketLinks } from "@/lib/event/sessionTicketLinks";
 import { normalizeSessionTicketUrl } from "@/lib/event/sessionTicketUrl";
 import { collectEventScheduleTimeOrderErrors } from "@/lib/business/validateEventScheduleTimeOrder";
+import { assertNoDuplicateEventOccurrence, DuplicateEventOccurrenceError, DuplicateEventScopeError } from "@/server/services/business/businessEventDuplicates";
 import { notifyAdminsPublicationSubmitted } from "@/server/services/notification.service";
 
 function isPlatformContentStaff(role: string): boolean {
@@ -260,6 +261,9 @@ export async function POST(
 
     const { placeId: resolvedPlaceId, placeCreated } = await prisma.$transaction(async (tx) => {
       const quotaBefore = await captureEventBookingQuotaState(tx, id);
+      if (!quotaBefore) await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${id} FOR UPDATE`;
+      const current = await tx.activity.findUnique({where:{id},select:{status:true,updatedAt:true}});
+      if (!current || current.status === "DELETED" || current.status !== existing.status) throw new DuplicateEventScopeError();
       const resolved = await resolvePendingLocationOnPublish(
         tx,
         id,
@@ -267,6 +271,16 @@ export async function POST(
         user.id,
         existing.businessId ?? null,
       );
+
+      const effectivePlace = resolved.placeId !== null ? await tx.place.findUnique({ where: { id: resolved.placeId }, select: { ownerBusinessId: true } }) : existing.place;
+      const duplicateBusinessId = resolveCanonicalActivityBusinessId({ placeId: resolved.placeId ?? existing.placeId, businessId: existing.businessId }, effectivePlace);
+      if (duplicateBusinessId && !isPlatformContentStaff(user.role)) {
+        const allowed = await tx.businessMember.findFirst({ where: { userId: user.id, businessId: duplicateBusinessId, isActive: true, role: { in: ["OWNER", "MANAGER"] }, business: { operationalStatus: "ACTIVE" } }, select: { id: true } });
+        if (!allowed) throw new DuplicateEventScopeError();
+      }
+      if (duplicateBusinessId) {
+        await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${duplicateBusinessId} FOR NO KEY UPDATE`;
+      }
 
       const nextOccurrenceChanged =
         (existing.nextOccurrenceAt?.getTime() ?? null) !== (nextOccurrenceAt?.getTime() ?? null);
@@ -297,6 +311,7 @@ export async function POST(
         where: { id },
         data: updateData,
       });
+      if (duplicateBusinessId) await assertNoDuplicateEventOccurrence(tx, { id, businessId: duplicateBusinessId });
       await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
 
       return { placeId: resolved.placeId, placeCreated: resolved.placeCreated };
@@ -379,6 +394,10 @@ export async function POST(
       return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
     }
     perf.log({ error: 1 });
+    if (error instanceof DuplicateEventScopeError) return NextResponse.json({ error: "Не удалось подтвердить доступ к бизнесу публикации" }, { status: 403 });
+    if (error instanceof DuplicateEventOccurrenceError) {
+      return NextResponse.json({ error: error.message, code: "DUPLICATE_EVENT_OCCURRENCE", existingEventId: error.eventId }, { status: 409 });
+    }
     console.error("Submit event error:", error);
     return NextResponse.json({ error: "Failed to submit event" }, { status: 500 });
   }

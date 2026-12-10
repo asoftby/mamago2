@@ -11,6 +11,8 @@ import type { Prisma } from "@prisma/client";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { replaceActivitySessionsFromScheduleJson } from "./syncEventActivitySessions";
 
+const BEFORE_SESSIONS = new Date("2026-09-01T00:00:00Z");
+
 const SIMPLE_SCHEDULE = {
   scheduleItems: [{ date: "2026-10-01", startTime: "10:00" }],
 };
@@ -113,22 +115,21 @@ async function testProceedsNormallyWhenNoSessionsExistYet() {
   assert.equal(calls.createManyCalled, true);
 }
 
-async function testDeleteIsScopedToSourceNull() {
+async function testWithdrawalIsScopedToSourceNull() {
   const { prisma, calls } = makeFakePrisma([{ source: null, startsAt: new Date("2026-10-02T07:00:00Z") }]);
 
   await replaceActivitySessionsFromScheduleJson({
     prisma: prisma as never,
     activityId: "activity-race",
     scheduleJson: SIMPLE_SCHEDULE,
+    now: new Date("2026-09-01T00:00:00Z"),
   });
 
-  assert.deepEqual(calls.deleteManyWhere, {
-    activityId: "activity-race",
-    source: null,
-    id: { in: ["session-0"] },
-    bookingRequests: { none: {} },
-    allocations: { none: {} },
-  });
+  assert.equal(calls.deleteManyCalled, false, "future session without booking may be saved by a family");
+  assert.deepEqual(calls.updateManyCalls, [{
+    where: { activityId: "activity-race", source: null, id: { in: ["session-0"] }, withdrawnAt: null },
+    data: { withdrawnAt: new Date("2026-09-01T00:00:00Z") },
+  }]);
 }
 
 async function testPreservesTicketMetadataForUnchangedInstant() {
@@ -179,6 +180,14 @@ async function testDoesNotMoveTicketMetadataToChangedInstant() {
   ]);
 }
 
+async function testPastSessionsAreRetiredNotDestroyed() {
+  const { prisma, calls } = makeFakePrisma([{source:null, startsAt:new Date("2026-09-01T10:00:00Z")}]);
+  const now = new Date("2026-10-01T00:00:00Z");
+  await replaceActivitySessionsFromScheduleJson({prisma:prisma as never,activityId:"historical",scheduleJson:SIMPLE_SCHEDULE,now});
+  assert.equal(calls.deleteManyCalled, false);
+  assert.deepEqual(calls.updateManyCalls,[{where:{activityId:"historical",source:null,id:{in:["session-0"]},withdrawnAt:null},data:{withdrawnAt:now}}]);
+}
+
 async function testExplicitTicketChangesPreserveSessionIdentity() {
   const old = "https://tickets.example/old";
   const next = "https://tickets.example/new";
@@ -186,6 +195,7 @@ async function testExplicitTicketChangesPreserveSessionIdentity() {
     const { prisma, calls } = makeFakePrisma([{ source: null, buyUrl: old }]);
     await replaceActivitySessionsFromScheduleJson({
       prisma: prisma as never, activityId: "activity-manual",
+      now: BEFORE_SESSIONS,
       scheduleJson: { scheduleItems: [{...SIMPLE_SCHEDULE.scheduleItems[0], buyUrl}] },
     });
     assert.equal(calls.deleteManyCalled, false);
@@ -199,6 +209,20 @@ async function testExplicitTicketChangesPreserveSessionIdentity() {
     scheduleJson:{scheduleItems:[{...SIMPLE_SCHEDULE.scheduleItems[0],buyUrl:next}]}});
   assert.deepEqual(calls.updateManyCalls, []);
   assert.deepEqual(calls.bulkUpdates, []);
+}
+
+async function testStartedSessionRetainsTicketLink() {
+  const startsAt = new Date("2026-10-01T07:00:00Z");
+  const { prisma, calls } = makeFakePrisma([{ source: null, startsAt, buyUrl: "https://tickets.example/old" }]);
+  await replaceActivitySessionsFromScheduleJson({
+    prisma: prisma as never,
+    activityId: "historical-ticket",
+    now: startsAt,
+    scheduleJson: { scheduleItems: [{ ...SIMPLE_SCHEDULE.scheduleItems[0], buyUrl: "https://tickets.example/new" }] },
+  });
+  assert.deepEqual(calls.bulkUpdates, []);
+  assert.deepEqual(calls.updateManyCalls, []);
+  assert.equal(calls.createManyCalled, false);
 }
 
 async function testCreateIndividualTicket() {
@@ -223,7 +247,7 @@ async function testBoundedBulkUpdates() {
     }));
     const { prisma, calls } = makeFakePrisma(existing);
     const result = await replaceActivitySessionsFromScheduleJson({
-      prisma: prisma as never, activityId: "bulk-event", scheduleJson: { scheduleItems },
+      prisma: prisma as never, activityId: "bulk-event", now: BEFORE_SESSIONS, scheduleJson: { scheduleItems },
     });
     assert.deepEqual(result, { count: size, skipped: false });
     assert.equal(calls.reads, 1);
@@ -254,13 +278,15 @@ async function testBoundedBulkUpdates() {
 }
 
 async function main() {
+  await testPastSessionsAreRetiredNotDestroyed();
   await testSkipsEntirelyWhenAnyImportedSessionExists();
   await testProceedsNormallyWhenNoSessionHasSource();
   await testProceedsNormallyWhenNoSessionsExistYet();
-  await testDeleteIsScopedToSourceNull();
+  await testWithdrawalIsScopedToSourceNull();
   await testPreservesTicketMetadataForUnchangedInstant();
   await testDoesNotMoveTicketMetadataToChangedInstant();
   await testExplicitTicketChangesPreserveSessionIdentity();
+  await testStartedSessionRetainsTicketLink();
   await testCreateIndividualTicket();
   await testBoundedBulkUpdates();
   console.log("syncEventActivitySessions tests: OK");

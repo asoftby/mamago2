@@ -13,6 +13,7 @@ if (!databaseUrl || !["localhost", "127.0.0.1"].includes(new URL(databaseUrl).ho
 test("100 distinct URLs use one UPDATE, retaining session identity and ticket metadata", async () => {
   const prisma = new PrismaClient({ log: [{ emit: "event", level: "query" }] });
   const updates: string[] = [];
+  const now = new Date("2026-12-01T00:00:00Z");
   prisma.$on("query", ({ query }) => {
     if (/UPDATE\s+"ActivitySession"\s+AS session/.test(query)) updates.push(query);
   });
@@ -40,7 +41,7 @@ test("100 distinct URLs use one UPDATE, retaining session identity and ticket me
         date: getLocalDateKey(row.startsAt), startTime: "10:00", title: `Show '${i}'`,
         buyUrl: `https://tickets.example/${i}?sig=a'b`,
       }));
-      const result = await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: event.id, scheduleJson: { scheduleItems: items } });
+      const result = await replaceActivitySessionsFromScheduleJson({ prisma: tx, now, activityId: event.id, scheduleJson: { scheduleItems: items } });
       assert.deepEqual(result, { count: 100, skipped: false });
       assert.equal(updates.length, 1);
       const after = await tx.activitySession.findMany({ where: { activityId: event.id }, orderBy: { startsAt: "asc" } });
@@ -48,11 +49,11 @@ test("100 distinct URLs use one UPDATE, retaining session identity and ticket me
       const changed = items.map((item, i) => i === 0
         ? { date: item.date, startTime: item.startTime, title: "Preserved" }
         : i === 1 ? { ...item, buyUrl: null } : item);
-      await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: event.id, scheduleJson: { scheduleItems: changed } });
+      await replaceActivitySessionsFromScheduleJson({ prisma: tx, now, activityId: event.id, scheduleJson: { scheduleItems: changed } });
       assert.equal(updates.length, 2);
       const mixed = await tx.activitySession.findMany({ where: { activityId: event.id }, orderBy: { startsAt: "asc" } });
       assert.deepEqual(mixed, after.map((row, i) => i === 0 ? { ...row, title: "Preserved" } : i === 1 ? { ...row, buyUrl: null } : row));
-      assert.deepEqual(await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: foreign.id, scheduleJson: { scheduleItems: items } }), { count: 0, skipped: true });
+      assert.deepEqual(await replaceActivitySessionsFromScheduleJson({ prisma: tx, now, activityId: foreign.id, scheduleJson: { scheduleItems: items } }), { count: 0, skipped: true });
       assert.equal(updates.length, 2);
       assert.deepEqual(await tx.activitySession.findUniqueOrThrow({ where: { id: untouched.id } }), untouched);
       throw rollback;
