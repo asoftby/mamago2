@@ -105,14 +105,14 @@ assert.deepEqual(
 assert.deepEqual([...PRIMARY_ENTERTAINMENT_CATEGORY_KEYS].sort(), [...PRIMARY_ENTERTAINMENT_CATEGORIES].sort());
 const allCategories = ["VENUE", "ANIMATOR", "SHOW", "MASTER_CLASS", "CAKE", "FOOD", "DECOR", "PHOTO", "PROGRAM", "OTHER", null] as const;
 for (const placeType of ["HOME", "OUTDOOR", "VENUE", "PACKAGE"] as const) {
-  for (const category of allCategories) {
-    const candidate: BirthdayCatalogItem = { ...offer, id: "c-" + String(category), category, locationType: "BOTH" };
+  for (const category of allCategories) for (const locationType of ["ON_SITE", "OFF_SITE", "BOTH", null] as const) {
+    const candidate: BirthdayCatalogItem = { ...offer, id: "c-" + String(category), category, locationType };
     const serverOk = partyAnchorProblem(placeType, {
       id: candidate.id, productType: candidate.productType, category: candidate.category,
       partyLocationType: candidate.locationType, priceFrom: candidate.priceFrom, priceMode: candidate.priceMode,
       currency: candidate.currency, details: null, components: [], place: { ownerBusinessId: "b1" },
     } as Parameters<typeof partyAnchorProblem>[1]) === null;
-    assert.equal(isAllowedBase(candidate, placeType), serverOk, `${placeType} ${String(category)}`);
+    assert.equal(isAllowedBase(candidate, placeType), serverOk, `${placeType} ${String(category)} ${String(locationType)}`);
   }
 }
 assert.equal(isAllowedBase({ ...offer, category: "CAKE", locationType: "BOTH" }, "HOME"), false);

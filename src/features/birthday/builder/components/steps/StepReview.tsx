@@ -287,7 +287,9 @@ export function StepReview({
       }
     }, 350);
     return () => { clearTimeout(timeout); controller.abort(); };
-  }, [citySlug, anchorOfferId, checkVenue, date, slotDurationMinutes, slotGuests, children, adults]);
+    // children/adults are read only through slotGuests and the presence guard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [citySlug, anchorOfferId, checkVenue, date, slotDurationMinutes, slotGuests, Boolean(children), Boolean(adults)]);
 
   const previewKey = [anchorOfferId, checkVenue, date, timeFrom, timeTo, children, adults].join("|");
   const [lastPreviewKey, setLastPreviewKey] = useState("");
