@@ -29,6 +29,7 @@ import { shouldFetchOwnSaveStatus, shouldRefetchAfterFlowClose } from "@/feature
 import { LocationBlock } from "@/components/shared/LocationBlock";
 import { EventPriceNotes } from "@/components/event-page/EventPriceNotes";
 import { EventRichDescription } from "./EventRichDescription";
+import { resolveSessionPurchaseUrl } from "@/lib/event/resolveSessionPurchaseUrl";
 import { EventDecisionPanel } from "./EventDecisionPanel";
 import { EventSessionSelector } from "./EventSessionSelector";
 import { EventStickyActionBar } from "./EventStickyActionBar";
@@ -573,7 +574,7 @@ export function EventPageView({
       meta: { source: "detail", section: "afisha", targetAction: "buy" },
     });
     // An outside ticket / registration link also keeps the event in the plan (never moves an existing item).
-    if (!isAuthenticated || saveStatus.inPlan) return;
+    if (!isAuthenticated) return;
     // Hero / sticky buttons pass their click event here, so only a string is a session id.
     const session = (typeof sessionId === "string" ? sessions.find((s) => s.id === sessionId) : undefined) ?? selectedSession;
     const dateISO = session?.startsAt ? getLocalDateKey(new Date(session.startsAt)) : availablePlanDates[0];
@@ -582,6 +583,8 @@ export function EventPageView({
       activityId: data.id,
       dateISO,
       label: data.cta.buyLabel,
+      sessionId: session?.id,
+      startsAt: session?.startsAt ?? undefined,
       title: data.title,
       coverImageUrl: data.media.posterUrl,
       onAdded: () => { void loadSaveStatus(); requestPlanRefetchForDate(dateISO); },
@@ -608,7 +611,8 @@ export function EventPageView({
     setPlanDateChooserOpen(true);
   }, [availablePlanDates]);
 
-  const hasPurchaseUrl = Boolean(data.cta.purchaseUrl);
+  const selectedPurchaseUrl = resolveSessionPurchaseUrl(selectedSession, data.cta.purchaseUrl);
+  const hasPurchaseUrl = Boolean(selectedPurchaseUrl);
   const hasSimpleBooking = Boolean(data.cta.simpleBooking);
   const saveStatusLabel = getEventSaveStatusLabel(saveStatus);
   const handleBook = useCallback(() => { setPlanBookingContext(null); setBookingModalOpen(true); }, []);
@@ -685,7 +689,7 @@ export function EventPageView({
         decision={
           <div ref={ctaRef}>
             <EventDecisionPanel
-              data={data}
+              data={{ ...data, cta: { ...data.cta, purchaseUrl: selectedPurchaseUrl } }}
               isAuthenticated={isAuthenticated}
               onBooked={handleBookingSuccess}
               initialSessionId={selectedId}
@@ -767,7 +771,7 @@ export function EventPageView({
             priceLabel={data.priceLabel}
             purchaseUrl={data.cta.purchaseUrl}
             buyLabel={data.cta.buyLabel}
-            onBuy={hasPurchaseUrl ? handleBuy : undefined}
+            onBuy={handleBuy}
           />
         </PublicationSection>
       )}
@@ -802,7 +806,7 @@ export function EventPageView({
         sessionLine={sessionLineSticky}
         priceLabel={data.priceLabel}
         primaryLabel={data.cta.buyLabel}
-        primaryHref={data.cta.purchaseUrl}
+        primaryHref={selectedPurchaseUrl}
         isPlanned={saveStatus.inPlan}
         isPrimaryLoading={isPrimaryLoading}
         isPlanLoading={isSecondaryLoading}

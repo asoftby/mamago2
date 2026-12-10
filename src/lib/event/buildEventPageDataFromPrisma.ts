@@ -25,6 +25,7 @@ import { getActivityDateDisplay } from "@/lib/event/getActivityDateDisplay";
 import { getNormalizedPhones, type NormalizedPhone } from "@/lib/phones/normalizePhones";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { resolveCanonicalCta } from "@/lib/cta-platform";
+import { normalizeSessionTicketUrl } from "./sessionTicketUrl";
 import { decorateStoredTicketLink } from "@/lib/abws/saleframeUrl";
 import { normalizeSessionTitle } from "@/lib/event/sessionTitle";
 
@@ -75,7 +76,7 @@ export type ActivityForEventPageInput = {
     width?: number | null;
     height?: number | null;
   }>;
-  sessions: Array<{ id: string; startsAt: Date; isSaleOpen?: boolean | null; withdrawnAt?: Date | null; title?: string | null }>;
+  sessions: Array<{ id: string; startsAt: Date; isSaleOpen?: boolean | null; withdrawnAt?: Date | null; title?: string | null; buyUrl?: string | null }>;
   /** Контактные телефоны события (собственные, до фоллбэка на площадку) */
   phone?: string | null;
   phoneLabel?: string | null;
@@ -302,8 +303,8 @@ export function resolveEventActionPhones(activity: ActivityForEventPageInput): N
 export function resolvePurchaseUrl(activity: Pick<ActivityForEventPageInput, "scheduleJson">): string | undefined {
   const participationMode = getScheduleJsonString(activity, "participationMode");
   if (participationMode === "external-link") {
-    const ticketLink = getScheduleJsonString(activity, "ticketLink")?.trim() ?? "";
-    return ticketLink && isHttpUrl(ticketLink) ? decorateStoredTicketLink(ticketLink) : undefined;
+    const ticketLink = normalizeSessionTicketUrl(getScheduleJsonString(activity, "ticketLink"));
+    return ticketLink ? decorateStoredTicketLink(ticketLink) : undefined;
   }
   if (participationMode === "prebook") {
     const prebookMethod = getScheduleJsonString(activity, "prebookMethod");
@@ -634,11 +635,17 @@ export function buildEventPageDataFromPrismaActivity(
     activity.bookingClosedAsPast ??
     (activity.sessions.length > 0 && activity.sessions.every((s) => s.startsAt.getTime() < bookingCutoffMs));
   const simpleBooking = bookingClosedAsPast ? undefined : resolveSimpleBookingWithAgeRule(activity.id, activity);
-  const sessions: EventPageData["sessions"] = activity.sessions.map((s) => ({
-    id: s.id,
-    startsAt: s.startsAt.toISOString(),
-    ...(normalizeSessionTitle(s.title) ? { title: normalizeSessionTitle(s.title)! } : {}),
-  }));
+  const usesExternalTickets = getScheduleJsonString(activity, "participationMode") === "external-link";
+  const sessions: EventPageData["sessions"] = activity.sessions.filter((s) => !s.withdrawnAt).map((s) => {
+    const purchaseUrl = usesExternalTickets && s.isSaleOpen !== false ? normalizeSessionTicketUrl(s.buyUrl) : undefined;
+    return {
+      id: s.id,
+      startsAt: s.startsAt.toISOString(),
+      ...(normalizeSessionTitle(s.title) ? { title: normalizeSessionTitle(s.title)! } : {}),
+      ...(purchaseUrl ? { purchaseUrl: decorateStoredTicketLink(purchaseUrl) } : {}),
+      ...(usesExternalTickets && s.isSaleOpen === false ? { purchaseClosed: true } : {}),
+    };
+  });
 
   const plainDesc = activity.description
     ? extractPlainTextFromHtml(activity.description)

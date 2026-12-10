@@ -20,6 +20,10 @@ export type EventPageSession = {
   startsAt: string;
   /** Название сеанса (что показывают), если задано */
   title?: string;
+  /** Optional per-session ticket destination; otherwise inherit the event CTA. */
+  purchaseUrl?: string;
+  /** Explicitly closed sale must not fall through to the event ticket URL. */
+  purchaseClosed?: boolean;
 };
 
 export type EventPageMedia = {

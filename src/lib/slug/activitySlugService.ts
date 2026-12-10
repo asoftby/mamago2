@@ -27,7 +27,13 @@ async function isSlugAvailable(slug: string, cityId: string | null | undefined, 
   });
   if (history && history.activityId !== excludeActivityId) return false;
 
-  return true;
+  const reserved = await prisma.deletedEventUrl.findFirst({
+    where: { slug, ...(cityId ? { OR: [{ cityId }, { cityId: null }] } : {}) },
+    select: { path: true },
+  });
+  if (reserved) return false;
+  const snapshot = await prisma.eventSeoArchive.findFirst({ where: { slug, ...(cityId ? { OR: [{ cityId }, { cityId: null }] } : {}) }, select: { activityId: true } });
+  return !snapshot || snapshot.activityId === excludeActivityId;
 }
 
 export async function generateActivitySlugFromTitle(
@@ -103,7 +109,12 @@ export async function updateActivitySlug(activityId: string, newSlugRaw: string)
         where: { slug: candidate, ...(activity.cityId ? { cityId: activity.cityId } : {}) },
         select: { activityId: true },
       });
-      const ok =
+      const reserved = await tx.deletedEventUrl.findFirst({
+        where: { slug: candidate, ...(activity.cityId ? { OR: [{ cityId: activity.cityId }, { cityId: null }] } : {}) },
+        select: { path: true },
+      });
+      const snapshot = await tx.eventSeoArchive.findFirst({ where: { slug: candidate, ...(activity.cityId ? { OR: [{ cityId: activity.cityId }, { cityId: null }] } : {}) }, select: { activityId: true } });
+      const ok = !reserved && (!snapshot || snapshot.activityId === activityId) &&
         (!conflict || conflict.id === activityId) &&
         (!hist || hist.activityId === activityId);
       if (ok) break;

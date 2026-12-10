@@ -18,7 +18,7 @@ export async function POST(
     }
 
     const summary = await fetchActivityEventRowSummary(id);
-    if (!summary || !(await canManageActivityById(user, id))) {
+    if (!summary || summary.status !== "ARCHIVED" || !(await canManageActivityById(user, id))) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
 

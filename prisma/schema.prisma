@@ -118,6 +118,7 @@ model User {
   offerRevisionsAuthored            OfferRevision[]                  @relation("OfferRevisionAuthor")
   offerRevisionsReviewed            OfferRevision[]                  @relation("OfferRevisionReviewer")
   planItems                         PlanItem[]                       @relation("PlanItemOwner")
+  externalParticipationAttempts     PlanExternalParticipation[]
   assignedPlanItems                 PlanItem[]                       @relation("PlanItemAssignee")
   inboxItems                        InboxItem[]
   experiences                       Experience[]
@@ -583,6 +584,7 @@ model Idea {
 
   @@unique([userId, activityId])
   @@index([userId])
+  @@index([activityId])
 }
 
 enum PlanItemSource {
@@ -715,6 +717,7 @@ model PlanItem {
   recurrenceSeries  PlanRecurrenceSeries? @relation(fields: [recurrenceSeriesId], references: [id], onDelete: SetNull)
   scenarioOverrides DayScenarioItemOverride[]
   requirements      PlanItemRequirement[]
+  externalParticipation PlanExternalParticipation?
   /// «Сценарий дня»: сценарий, который создал запись (null = запись не из сценария).
   scenarioId        String?
   scenario          DayScenario?              @relation("DayScenarioPlanItems", fields: [scenarioId], references: [id], onDelete: SetNull)
@@ -743,6 +746,21 @@ model PlanItem {
   @@index([activityId, cancelledAt, status, familyId])
   @@unique([id, familyId])
   @@unique([recurrenceSeriesId, recurrenceDate])
+}
+
+/// Self-reported external participation for one exact plan occurrence.
+model PlanExternalParticipation {
+  planItemId     String   @id
+  planItem       PlanItem @relation(fields: [planItemId], references: [id], onDelete: Cascade)
+  occurrenceKey  String
+  kind           String
+  actorUserId    String?
+  actor          User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  confirmedAt    DateTime?
+  promptDueAt    DateTime?
+  notificationId String?
+  @@index([promptDueAt])
+  @@index([actorUserId])
 }
 
 model PlanRecurrenceSeries {
@@ -1501,6 +1519,7 @@ model Activity {
   programCategoryLinks ActivityProgramCategory[]
   sessions             ActivitySession[]
   slugHistory          ActivitySlugHistory[]
+  seoArchive           EventSeoArchive?
   venue                EventVenue?
   importedRecords      ImportedRecord[]          @relation("ImportedRecordActivity")
   planItems            PlanItem[]
@@ -1618,6 +1637,79 @@ model EventVenue {
   @@index([placeId])
   @@index([kind])
   @@index([territoryId])
+}
+
+/// Immutable identity of a deleted event for historical analytics.
+/// No Activity FK: the catalog publication is physically deleted.
+model DeletedEventPublication {
+  id         String   @id
+  businessId String?
+  title      String
+  createdAt  DateTime
+  deletedAt  DateTime @default(now())
+
+  @@index([businessId, deletedAt])
+}
+
+/// Immutable-at-read snapshot of the last verified public version, captured on archive.
+model EventSeoArchive {
+  activityId    String   @id
+  citySlug      String
+  cityId        String?
+  slug          String
+  title         String
+  shortDesc     String
+  description   String?
+  coverImageUrl String?
+  seoTitle      String?
+  seoDescription String?
+  seoRobots     String?
+  lastSessionAt DateTime?
+  archivedAt    DateTime @default(now())
+  verifiedArchiveBy String?
+  verificationEvidence String?
+  activity      Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([citySlug, slug])
+}
+
+/// Reserved public address of a manually deleted or consolidated event.
+model DeletedEventUrl {
+  path       String   @id
+  activityId String
+  cityId     String?
+  slug       String
+  deletedAt  DateTime @default(now())
+  replacementActivityId String?
+
+  @@index([slug, cityId])
+  @@index([replacementActivityId])
+  @@index([activityId])
+}
+
+/// Exact-URL Search Console evidence, collected by a credentialed operator before hard deletion.
+model EventSeoDeletionReview {
+  activityId String @id
+  property String
+  addressHash String
+  checkedAt DateTime @default(now())
+  startDate String
+  endDate String
+  clicks Float
+  impressions Float
+  trafficApprovedBy String?
+  trafficApprovalReason String?
+}
+
+/// Reviewed non-destructive consolidation. Original Activity and all its history are retained.
+model EventConsolidation {
+  sourceActivityId String @id
+  targetActivityId String
+  reviewedByUserId String
+  reason String
+  createdAt DateTime @default(now())
+
+  @@index([targetActivityId])
 }
 
 model ActivitySession {
@@ -6518,6 +6610,7 @@ model BookingReoffer {
 
   @@index([customerUserId, status, expiresAt])
   @@index([businessId, status, createdAt])
+  @@index([activityId])
 }
 
 /// Тип события в истории заявки
