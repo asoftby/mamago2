@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/lib/toast";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBirthdayBuilderWithGate } from "../hooks/useBirthdayBuilderWithGate";
@@ -177,7 +178,8 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
         const draft = await partyRequest<RestorableDraft>("/api/parent/parties/" + encodeURIComponent(requestedDraftId), "GET");
         const next = draft.citySlug === citySlug ? builderStateFromDraft(state, draft) : null;
         if (!next || !next.selection.selectedBaseId || !next.quiz.placeType) {
-          router.replace("/me/birthdays/" + encodeURIComponent(requestedDraftId));
+          toast.error("Этот черновик нельзя продолжить в конструкторе");
+          router.replace("/me/birthdays");
           return;
         }
         try {

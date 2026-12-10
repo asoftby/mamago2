@@ -1,6 +1,6 @@
 import { readPackageChangeScope } from "@/lib/birthday/packageChangeScope";
 import { redirect, notFound } from "next/navigation";
-import { partyDraftContinueHref } from "@/features/birthday/builder/lib/partyDraftRestore";
+import { canContinueDraft, partyDraftContinueHref } from "@/features/birthday/builder/lib/partyDraftRestore";
 import { getCurrentUser } from "@/lib/auth/server";
 import { readPartyOrder } from "@/server/birthday/partyDraft.service";
 import { PartyApiError } from "@/server/birthday/partyDraft.validation";
@@ -26,7 +26,8 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     throw error;
   }
   // A draft is continued in the builder, not shown as if requests were already sent.
-  if (party.status === "DRAFT") redirect(partyDraftContinueHref(party.citySlug, party.id));
+  // One the builder cannot reopen stays here, so the two pages never bounce the parent.
+  if (canContinueDraft(party)) redirect(partyDraftContinueHref(party.citySlug, party.id));
   const normalized: PartyOrderScreenData = {
     id: party.id,
     childName: party.childName || "ребёнка",
