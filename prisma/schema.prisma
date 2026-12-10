@@ -3392,6 +3392,8 @@ model BillingTransaction {
   type                BillingTransactionType
   status              BillingTransactionStatus @default(PENDING)
   amount              Decimal                  @db.Decimal(10, 2)
+  /// Historical ledger entries keep their existing effect on the advertising deposit.
+  affectsAdvertisingDeposit Boolean @default(true)
   currency            String                   @default("BYN")
   description         String
   occurredAt          DateTime                 @default(now())
