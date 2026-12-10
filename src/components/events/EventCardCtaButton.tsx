@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useState } from "react";
 import type { PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import type { EventCardCta } from "@/lib/event/eventCardCta";
+import { trackExternalParticipationClick } from "@/features/my-plan/lib/externalParticipationClient";
 import { addLinkedEventToPlan } from "@/lib/my-plan/addLinkedEventToPlan";
 
 // The booking form and its data load only after a tap, never with the list.
@@ -19,12 +20,14 @@ const BASE_CLASS =
 const BUTTON_CLASS = {
   // Under the text (e.g. «Мой план»).
   inline: `${BASE_CLASS} mt-2.5 h-9 bg-primary hover:bg-primary-hover`,
+  // Compact action beside a status in the plan.
+  plan: `${BASE_CLASS} h-10 shrink-0 whitespace-nowrap bg-primary hover:bg-primary-hover`,
   // On the cover: translucent primary over the image, blurred like the save heart.
   cover: `${BASE_CLASS} pointer-events-auto h-9 bg-primary/85 shadow-[0_1px_4px_rgba(20,18,16,0.10)] ` +
     "backdrop-blur-[6px] hover:bg-primary-hover",
 } as const;
 
-export function EventCardCtaButton({ eventId, eventTitle, cta, planItemId, planOccurrence, onBooked, variant = "inline" }: {
+export function EventCardCtaButton({ eventId, eventTitle, cta, planItemId, planOccurrence, onBooked, externalConfirmed = false, variant = "inline" }: {
   eventId: string;
   eventTitle: string;
   cta: EventCardCta;
@@ -32,19 +35,22 @@ export function EventCardCtaButton({ eventId, eventTitle, cta, planItemId, planO
   planOccurrence?: PlanBookingOccurrence;
   /** Called after our own booking form sent a request (e.g. to refresh «Мой план»). */
   onBooked?: () => void;
+  externalConfirmed?: boolean;
   /** "cover": overlaid on the card cover (bottom-right); "inline": under the text. */
-  variant?: "inline" | "cover";
+  variant?: "inline" | "cover" | "plan";
 }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   if (cta.kind === "link") {
+    const label = externalConfirmed ? (cta.label === "Купить билет" ? "Купить ещё" : "Записаться ещё") : cta.label;
     return (
       <a href={cta.url} target="_blank" rel="noopener noreferrer" className={BUTTON_CLASS[variant]}
-        aria-label={`${cta.label}: ${eventTitle}`}
+        aria-label={`${label}: ${eventTitle}`}
         onClick={() => {
-          if (cta.planDate) addLinkedEventToPlan({ activityId: eventId, dateISO: cta.planDate, label: cta.label, title: eventTitle });
+          if (planItemId && planOccurrence) trackExternalParticipationClick({ planItemId, activityId: eventId, date: planOccurrence.date, startsAt: planOccurrence.startsAt });
+          else if (cta.planDate) addLinkedEventToPlan({ activityId: eventId, dateISO: cta.planDate, label: cta.label, title: eventTitle });
         }}>
-        {cta.label}
+        {label}
       </a>
     );
   }

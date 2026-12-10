@@ -17,6 +17,7 @@ import {
   replaceActivitySessionsFromScheduleJson,
   eventSessionScheduleFingerprint,
   eventSessionFingerprintFromStoredSessions,
+  eventSessionTicketLinksMatchSchedule,
 } from "@/lib/business/syncEventActivitySessions";
 import { syncEventVenueAndActivityCity } from "@/lib/business/syncEventVenueFromWizard";
 import { computeEventShortDesc } from "@/lib/business/eventShortDesc";
@@ -259,7 +260,7 @@ export async function PATCH(
         },
         sessions: {
           orderBy: { startsAt: "asc" },
-          select: { startsAt: true, source: true, title: true, withdrawnAt: true },
+          select: { startsAt: true, source: true, title: true, withdrawnAt: true, buyUrl: true },
         },
       },
     });
@@ -431,7 +432,8 @@ export async function PATCH(
     const activitySessionsNeedResync =
       !hasImportedSessions &&
       (eventSessionScheduleFingerprint(existing.scheduleJson) !== nextScheduleFingerprint ||
-        eventSessionFingerprintFromStoredSessions(existing.sessions) !== nextScheduleFingerprint);
+        eventSessionFingerprintFromStoredSessions(existing.sessions) !== nextScheduleFingerprint ||
+        !eventSessionTicketLinksMatchSchedule(nextScheduleJson, existing.sessions));
     if (isServerSavePerfEnabled()) {
       console.info("[event-patch-timing] schedule-compare", {
         activityId: existing.id,
@@ -990,7 +992,7 @@ export async function PATCH(
 
 /**
  * DELETE /api/business/events/[id]
- * Hard-delete only an isolated draft event through the unified lifecycle contract.
+ * Hard-delete an isolated draft or authorized archived event, retaining reporting history.
  */
 export async function DELETE(
   _request: NextRequest,
@@ -1013,12 +1015,17 @@ export async function DELETE(
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
 
-    await deleteActivity(id, user.role);
-    await syncEventHomeStories(id);
-
-    revalidatePath("/admin/moderation/events");
-    revalidatePath("/admin/content/events");
-    revalidatePath("/admin");
+    const previousTargets = await resolveEventRevalidationTargets(id);
+    await deleteActivity(id, user);
+    // Deletion has committed. Cache/derived projection failures must not report it as rolled back.
+    try {
+      await syncEventHomeStories(id);
+      await revalidateEventMutationPaths(id, "visibility-change", previousTargets);
+      revalidatePath("/business/analytics");
+      revalidatePath("/business/dashboard");
+    } catch (error) {
+      console.error("Event deleted; cache invalidation failed", error);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {

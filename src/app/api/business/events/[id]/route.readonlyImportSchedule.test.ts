@@ -23,7 +23,7 @@ const source = readFileSync("src/app/api/business/events/[id]/route.ts", "utf8")
 
 assert.match(
   source,
-  /sessions:\s*{\s*orderBy:\s*{\s*startsAt:\s*"asc"\s*},\s*select:\s*{\s*startsAt:\s*true,\s*source:\s*true,\s*title:\s*true,\s*withdrawnAt:\s*true\s*},?\s*}/,
+  /sessions:\s*{\s*orderBy:\s*{\s*startsAt:\s*"asc"\s*},\s*select:\s*{\s*startsAt:\s*true,\s*source:\s*true,\s*title:\s*true,\s*withdrawnAt:\s*true,\s*buyUrl:\s*true\s*},?\s*}/,
   "the sessions fetch must select `source` so imported sessions can be detected",
 );
 
@@ -35,7 +35,7 @@ assert.match(
 
 assert.match(
   source,
-  /const activitySessionsNeedResync =\s*\n\s*!hasImportedSessions &&\s*\n\s*\(eventSessionScheduleFingerprint\(existing\.scheduleJson\) !== nextScheduleFingerprint \|\|\s*\n\s*eventSessionFingerprintFromStoredSessions\(existing\.sessions\) !== nextScheduleFingerprint\)/,
+  /const activitySessionsNeedResync =\s*\n\s*!hasImportedSessions &&\s*\n\s*\(eventSessionScheduleFingerprint\(existing\.scheduleJson\) !== nextScheduleFingerprint \|\|\s*\n\s*eventSessionFingerprintFromStoredSessions\(existing\.sessions\) !== nextScheduleFingerprint \|\|\s*!eventSessionTicketLinksMatchSchedule\(nextScheduleJson, existing\.sessions\)\)/,
   "activitySessionsNeedResync must be short-circuited to false whenever the activity has any imported session, regardless of fingerprint comparison",
 );
 

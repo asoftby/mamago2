@@ -283,7 +283,7 @@
     "test:abws-readonly-import-schedule": "tsx \"src/app/api/business/events/[id]/route.readonlyImportSchedule.test.ts\" && tsx \"src/app/api/business/events/[id]/schedule-source/route.test.ts\" && tsx src/components/business/wizard/event/steps/Step4DateTime.readOnlyImportSchedule.test.ts",
     "test:abws-legacy-activities-route-readonly": "tsx src/server/services/activity.service.readonlyImportSessions.integration.test.ts",
     "test:abws-legacy-activities-route-readonly-wiring": "tsx src/server/services/activity.service.readonlyImportSessions.test.ts",
-    "test:abws-shared-resync-guard": "tsx src/lib/business/syncEventActivitySessions.test.ts && tsx src/lib/event/recurringScheduleMaterialization.test.ts && tsx src/lib/event/eventTimezoneContract.test.ts",
+    "test:abws-shared-resync-guard": "tsx src/lib/business/syncEventActivitySessions.test.ts && tsx src/lib/event/recurringScheduleMaterialization.test.ts && tsx src/lib/event/eventTimezoneContract.test.ts && tsx --test src/lib/event/sessionTicketLinks.test.ts src/components/event-page/EventSessionSelector.ticketLinks.test.tsx",
     "test:abws-review-queue-pagination": "tsx src/app/admin/import/review/page.pagination.test.ts",
     "prepare": "husky",
     "test:business-identity": "node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test --test-concurrency=1 src/server/business/businessIdentity.integration.test.ts",
