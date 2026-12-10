@@ -12,6 +12,10 @@ type Props = {
   items: PackageItem[];
   hasChanges: boolean;
   originalPrice: string | null | undefined;
+  /** The package price is a starting price, so the original reads "от". */
+  originalIsFrom: boolean;
+  /** Without a known package price a fixed credit cannot apply: the server asks for a quote. */
+  priceKnown: boolean;
   /** Package price after the saved changes, from the server draft estimate. */
   currentPriceLabel: string | null;
   disabled: boolean;
@@ -32,7 +36,7 @@ type Props = {
  * price. Own-business variants, add-ons and timing come with the server contract.
  */
 export function PackageCompositionPanel({
-  items, hasChanges, originalPrice, currentPriceLabel, disabled, busy, replacementTarget,
+  items, hasChanges, originalPrice, originalIsFrom, priceKnown, currentPriceLabel, disabled, busy, replacementTarget,
   replacementChoices, replacementOfferId, onReplacementOfferChange, onStartReplacement,
   onCancelReplacement, onChange,
 }: Props) {
@@ -40,19 +44,20 @@ export function PackageCompositionPanel({
   return <section className="space-y-3" aria-label="Состав пакета">
     <h3 className="font-semibold">Состав пакета</h3>
     {hasChanges && originalPrice != null && <p className="text-sm text-muted-foreground">
-      Исходная цена пакета: {originalPrice} BYN
+      Исходная цена пакета: {originalIsFrom ? "от " : ""}{originalPrice} BYN
       {currentPriceLabel && <> · с изменениями: {currentPriceLabel}</>}
     </p>}
     <ul className="space-y-3">
       {items.map(item => {
         const policy = item.packageComponentSnapshot?.removalPolicy;
         const changed = item.packageComponentChange;
-        const quote = !policy || policy === "REMOVABLE_QUOTE_REQUIRED";
+        const quote = !policy || policy === "REMOVABLE_QUOTE_REQUIRED" ||
+          (policy === "REMOVABLE_FIXED_CREDIT" && !priceKnown);
         return <li key={item.id} className="space-y-2 rounded-md border border-border p-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="min-w-0 break-words font-medium">{item.packageComponentSnapshot?.title ?? item.category}</p>
             <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-700">
-              {packageComponentRuleLabel(policy)}
+              {packageComponentRuleLabel(quote ? "REMOVABLE_QUOTE_REQUIRED" : policy)}
             </span>
           </div>
           <p className="text-sm text-muted-foreground">{changed

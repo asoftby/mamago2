@@ -95,15 +95,16 @@ export function StepReview({
   const total = estimate
     ? { minimumByn: estimate.minimumByn, hasUnknownPrices: estimate.unknownCount > 0 }
     : catalogPriceSummary(offers);
-  const budgetWarning = partyBudgetWarning(total, maxBudget);
   const priceView = partyPriceView(estimate
     ? { minimumByn: estimate.minimumByn, hasFromPrices: Boolean(hasFromPrice), unknownCount: estimate.unknownCount }
     // Before a draft exists only catalogue prices are known: never call them exact.
     : { minimumByn: total.minimumByn, hasFromPrices: true, unknownCount: total.hasUnknownPrices ? 1 : 0 });
+  const budgetWarning = partyBudgetWarning(total, maxBudget, priceView.kind === "EXACT");
   const anchorLine = anchor ? priceByOffer.get(anchor.id) : undefined;
-  const packageCurrentPriceLabel = hasPackageChanges && anchorLine
-    ? catalogPriceLabel({ priceFrom: anchorLine.amount, priceMode: anchorLine.mode, currency: "BYN" })
-    : null;
+  // A zero after changes never reads as a firm "0 BYN".
+  const packageCurrentPriceLabel = !hasPackageChanges || !anchorLine ? null
+    : anchorLine.amount === 0 ? (anchorLine.mode === "EXACT" ? "Бесплатно" : "цена уточняется")
+      : catalogPriceLabel({ priceFrom: anchorLine.amount, priceMode: anchorLine.mode, currency: "BYN" });
   const [date, setDate] = useState(dateIso ?? calendarDateKeyToIso(quizDateKey) ?? "");
   const [timeFrom, setTimeFrom] = useState(timeStart ?? "15:00");
   const [timeTo, setTimeTo] = useState(timeEnd ?? "18:00");
@@ -392,7 +393,8 @@ export function StepReview({
         ))}
       </div>
       <PackageCompositionPanel items={packageItems} hasChanges={hasPackageChanges}
-        originalPrice={originalPackagePrice} currentPriceLabel={packageCurrentPriceLabel}
+        originalPrice={originalPackagePrice} originalIsFrom={anchor?.priceMode === "FROM" || anchor?.priceMode === "RANGE"}
+        priceKnown={originalPackagePrice != null} currentPriceLabel={packageCurrentPriceLabel}
         disabled={busy || restoreState !== "ready"} busy={busy}
         replacementTarget={replacementTarget} replacementChoices={packageChoices}
         replacementOfferId={packageOfferId} onReplacementOfferChange={setPackageOfferId}

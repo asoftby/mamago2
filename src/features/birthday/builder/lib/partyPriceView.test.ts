@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { partyBudgetWarning } from "./catalogSelection";
 import { packageComponentRuleLabel, partyPriceView } from "./partyPriceView";
 
 test("fixed prices only read as an exact price", () => {
@@ -34,4 +35,16 @@ test("every removal policy has a plain label; an unset rule means approval", () 
 test("zero never reads as a price: unknown stays unknown, all-free says free", () => {
   assert.equal(partyPriceView({ minimumByn: 0, hasFromPrices: true, unknownCount: 0 }).amount, "Стоимость уточняется");
   assert.equal(partyPriceView({ minimumByn: 0, hasFromPrices: false, unknownCount: 0 }).amount, "Бесплатно");
+});
+
+test("the budget warning does not call an exact total preliminary", () => {
+  const exact = partyBudgetWarning({ minimumByn: 750, hasUnknownPrices: false }, 500, true);
+  assert.match(exact!, /^Стоимость праздника — 750/);
+  assert.doesNotMatch(exact!, /от 750|Предварительная/);
+  assert.match(partyBudgetWarning({ minimumByn: 750, hasUnknownPrices: false }, 500)!, /от 750/);
+});
+
+test("a quote hint promises no confirmation step", () => {
+  const view = partyPriceView({ minimumByn: 300, hasFromPrices: false, unknownCount: 1 });
+  assert.doesNotMatch(view.hint!, /подтвердите|бронирован/);
 });

@@ -27,7 +27,7 @@ export function partyPriceView(input: PartyPriceInput): PartyPriceView {
       kind: "QUOTE",
       title: "Стоимость согласуется",
       amount: known ? "От " + byn(input.minimumByn) : "Стоимость уточняется",
-      hint: "Часть цены назовёт организатор. Вы увидите её и подтвердите до бронирования.",
+      hint: "Часть цены пока неизвестна и уточняется у исполнителя.",
     };
   }
   if (input.hasFromPrices) {
