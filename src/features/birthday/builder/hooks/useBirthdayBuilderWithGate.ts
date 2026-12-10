@@ -153,7 +153,8 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
     void (async () => {
       try {
         // Shared with the child section: one /api/children request after login.
-        const { loggedIn, children } = await loadProfileChildren(user?.id ?? "pending-login");
+        if (!user?.id) return;
+        const { loggedIn, children } = await loadProfileChildren(user.id);
         if (!loggedIn) return;
         if (children.length === 0) return;
         postLoginPromptResolvedRef.current = false;

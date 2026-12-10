@@ -7,8 +7,15 @@ type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 /**
  * The builder asks for the parent's children from several places at once (the
  * child section and the post-login prompt). One account gets one request: calls
- * with the same key share the request in flight and its result. A write to
- * /api/children must call invalidateProfileChildren() so the next read is fresh.
+ * with the same account id share the request in flight and its result.
+ *
+ * Privacy rules (children are personal data):
+ * - the key is always the id of the account AuthProvider has resolved; there is
+ *   no fallback key, so an unresolved or finished sign-in never reads the cache;
+ * - one slot only: another account replaces it and can never be served the
+ *   previous account's children;
+ * - sign-out (no account) and every write to /api/children call
+ *   invalidateProfileChildren().
  */
 let cached: { key: string; at: number; result: Promise<ProfileChildrenResult> } | null = null;
 
@@ -16,8 +23,10 @@ let cached: { key: string; at: number; result: Promise<ProfileChildrenResult> } 
 export const PROFILE_CHILDREN_REUSE_MS = 15_000;
 
 export function loadProfileChildren(
-  key: string, fetcher: Fetcher = fetch, now: number = Date.now(),
+  accountId: string, fetcher: Fetcher = fetch, now: number = Date.now(),
 ): Promise<ProfileChildrenResult> {
+  const key = accountId.trim();
+  if (!key) return Promise.resolve({ loggedIn: false, children: [] });
   if (cached?.key === key && now - cached.at < PROFILE_CHILDREN_REUSE_MS) return cached.result;
   const result = fetcher("/api/children", { credentials: "same-origin" })
     .then(async (res): Promise<ProfileChildrenResult> => {

@@ -240,7 +240,7 @@ function PartyForChildSectionInner({
   const pathname = usePathname();
   const router = useRouter();
   // The signed-in user comes from the shared AuthProvider: no second /api/auth/me.
-  const { user: authUser, isAuthenticated } = useAuthMe();
+  const { user: authUser, isAuthenticated, isLoading: authLoading } = useAuthMe();
   const authUserId = isAuthenticated ? authUser?.id ?? null : null;
   const authDisplayName = isAuthenticated ? authUser?.displayName ?? null : null;
   const bbAuthActive = searchParams.get("bbAuth") === "1";
@@ -324,7 +324,10 @@ function PartyForChildSectionInner({
   // Runs when the account changes, not on every URL change of the builder.
   useEffect(() => {
     if (bbAuthActive) return;
+    if (authLoading) return;
     if (!authUserId) {
+      // Signed out: drop the shared read so no children stay in memory.
+      invalidateProfileChildren();
       setIsLoggedIn(false);
       setChildren([]);
       setLoadingChildren(false);
@@ -340,7 +343,7 @@ function PartyForChildSectionInner({
     return () => {
       cancelled = true;
     };
-  }, [bbAuthActive, authUserId]);
+  }, [bbAuthActive, authUserId, authLoading]);
 
   const toggleInterest = useCallback((slug: string) => {
     setInterestPick((prev) => {
@@ -489,10 +492,29 @@ function PartyForChildSectionInner({
   useEffect(() => {
     if (searchParams.get("bbAuth") !== "1") return;
     if (postLoginBbAuthRef.current) return;
+    // Wait until AuthProvider knows the account; never read children for an
+    // unresolved sign-in.
+    if (authLoading) return;
+
+    const dropAuthParam = () => {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("bbAuth");
+      const q = params.toString();
+      router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+    };
+    if (!authUserId) {
+      // The sign-in did not finish: stay a guest, do not claim success.
+      postLoginBbAuthRef.current = true;
+      setIsLoggedIn(false);
+      setChildren([]);
+      setLoadingChildren(false);
+      dropAuthParam();
+      return;
+    }
 
     let cancelled = false;
     (async () => {
-      const result = await loadProfileChildren(authUserId ?? "pending-login");
+      const result = await loadProfileChildren(authUserId);
       if (cancelled) return;
       const list: ApiChild[] = result.children;
       setIsLoggedIn(result.loggedIn);
@@ -500,11 +522,8 @@ function PartyForChildSectionInner({
       setLoadingChildren(false);
 
       postLoginBbAuthRef.current = true;
-
-      const params = new URLSearchParams(searchParams.toString());
-      params.delete("bbAuth");
-      const q = params.toString();
-      router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+      dropAuthParam();
+      if (!result.loggedIn) return;
 
       toast.success("Вы вошли в аккаунт");
 
@@ -528,6 +547,7 @@ function PartyForChildSectionInner({
     handleSelectChild,
     openAddModal,
     authUserId,
+    authLoading,
   ]);
 
   /** Один раз подставить age signal из даты рождения выбранного ребёнка (не перетирать ручной выбор чипов) */
