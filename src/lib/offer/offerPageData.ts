@@ -19,7 +19,7 @@ import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisib
 import { resolveCanonicalCta } from "@/lib/cta-platform";
 import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import {
-  isPartyProductType, partyBuilderHref, partyOfferFormatLabel, PARTY_OFFER_PRIMARY_LABEL,
+  canBePartyBase, isPartyProductType, partyBuilderHref, partyOfferFormatLabel, PARTY_OFFER_PRIMARY_LABEL,
 } from "@/lib/birthday/partyOfferCta";
 
 interface GetOfferPageDataParams {
@@ -372,7 +372,8 @@ async function buildOfferPageDataFromOffer(
   // Map meta grid
   const partyProductType = isPartyProductType(offer.productType) ? offer.productType : null;
   // Party offers are ordered in the builder; without it they keep their own booking settings.
-  const partyOrderHref = partyProductType && isDeferredPublicFeatureEnabled("birthdayBuilder")
+  const partyOrderHref = partyProductType && isDeferredPublicFeatureEnabled("birthdayBuilder") &&
+    canBePartyBase(partyProductType, offer.category, offer.partyLocationType)
     ? partyBuilderHref(citySlug, offer.id) : null;
   const metaGrid = [
     { id: "age", label: "Возраст", value: formatAgeRange(offer.ageMinMonths, offer.ageMaxMonths) },
