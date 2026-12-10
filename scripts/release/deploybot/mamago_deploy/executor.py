@@ -984,7 +984,7 @@ def apply_data_steps(env: Environment, report: Report, steps: list, previous: di
     health_before = {"gitSha": current["sha"], "buildId": current["build"]}
     report.note("Stopping app and worker of the current release before data steps...")
     stopped = env.compose("stop", "app", "worker", timeout=300).returncode == 0 and all(
-        env.inspect(env.container(s), "{{.State.Status}}") != "running" for s in ("app", "worker"))
+        env.inspect(env.container(s), "{{.State.Status}}") in ("exited", "created", "dead") for s in ("app", "worker"))
     failure = None if stopped else "could not stop app and worker; no data step was run"
     attempted = []
     if not failure:

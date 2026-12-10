@@ -170,6 +170,19 @@ SET LOCAL statement_timeout = '120s';
 LOCK TABLE "Notification", "UserNotificationPreference", "NotificationPolicy" IN SHARE ROW EXCLUSIVE MODE;
 SELECT to_regclass('mamago_ops.assistant_rollback_audit') IS NOT NULL AS assistant_audit_present \gset
 \if :assistant_audit_present
+SELECT set_config('mamago.rollback_op_id', :'op_id', true);
+DO $$
+DECLARE pending_ops text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM mamago_ops.assistant_rollback_audit
+                 WHERE rollback_op_id = current_setting('mamago.rollback_op_id')) THEN
+    SELECT string_agg(DISTINCT rollback_op_id, ', ' ORDER BY rollback_op_id)
+      INTO pending_ops FROM mamago_ops.assistant_rollback_audit WHERE restored_at IS NULL;
+    IF pending_ops IS NOT NULL THEN
+      RAISE EXCEPTION 'wrong restore operation id; outstanding archive operation(s): %', pending_ops;
+    END IF;
+  END IF;
+END $$;
 WITH restored AS (
   UPDATE "Notification" n SET type = 'BUSINESS_CONTENT_ASSISTANT'
   FROM mamago_ops.assistant_rollback_audit a
