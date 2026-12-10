@@ -876,9 +876,9 @@ function PartyForChildSectionInner({
         )}
 
         {guestRecipient ? (
-          <button type="button" onClick={openFreeEditor} aria-pressed
-            aria-expanded={freeOpen}
+          <button type="button" onClick={openFreeEditor} aria-expanded={freeOpen}
             className="w-full rounded-2xl border border-[#EF8759] bg-[#FFF7F3] px-4 py-3 text-left text-sm">
+            <span className="sr-only">Выбрано: </span>
             <span className="font-semibold">{guestRecipient.name}</span>
             <span className="block text-xs text-muted-foreground">
               {guestRecipient.ageLabel} · нажмите, чтобы изменить
