@@ -33,7 +33,6 @@ export default async function BillingPlanPage() {
       currentPeriodStart: { lte: now },
       currentPeriodEnd: { gt: now },
       status: { in: ["ACTIVE", "TRIALING"] },
-      plan: { price: { gt: 0 } },
     },
     select: { status: true, currentPeriodEnd: true, plan: { select: { name: true } } },
     orderBy: [{ currentPeriodEnd: "desc" }, { id: "asc" }],
@@ -51,7 +50,7 @@ export default async function BillingPlanPage() {
         <h2 className="mt-1 text-xl font-semibold">{subscription?.plan.name ?? "FREE"}</h2>
         {subscription && (
           <p className="mt-2 text-sm text-muted-foreground">
-            {subscription.status === "TRIALING" ? "Пробный доступ до " : "Оплачено до "}
+            {subscription.status === "TRIALING" ? "Пробный доступ до " : "Действует до "}
             <time dateTime={subscription.currentPeriodEnd.toISOString()}>
               {minskDateTime.format(subscription.currentPeriodEnd)}
             </time>
