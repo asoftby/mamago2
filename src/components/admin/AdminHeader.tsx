@@ -173,11 +173,11 @@ export function AdminHeader({
         showCloseButton={true}
       >
         <AdminSidebar
-          role={role}
           moderationCounts={moderationCounts}
           b2bPendingVerificationCount={b2bPendingVerificationCount}
           importPendingReviewCount={importPendingReviewCount}
           reviewsPendingCount={reviewsPendingCount}
+          role={role}
           onNavigate={() => setMobileMenuOpen(false)}
           buildInfo={buildInfo}
         />
