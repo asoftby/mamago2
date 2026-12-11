@@ -2,13 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyEventLandingParams,
+  EVENT_LANDING_SLUGS,
   eventLandingPath,
   eventListingFilterHref,
   legacyEventLandingRedirect,
   parseEventLandingPath,
 } from "./eventLandings";
 import { buildNextPageParams } from "./kudaListingPagination";
-import { getIntentFromPath, isDiscoveryListingPath, isPublicationDetailPath } from "@/lib/intent";
+import {
+  getDiscoveryIntentForPublicationPath,
+  getIntentFromPath,
+  isDiscoveryListingPath,
+  isEventCategoryHubPath,
+  isPublicationDetailPath,
+} from "@/lib/intent";
+import { eventCategoryHubPath } from "@/lib/seo/eventCategoryHub";
 import { prestreamEventGone } from "@/lib/routing/prestreamEventGone";
 
 test("short landing paths share prestream event lookup with normal and historical details", async () => {
@@ -67,4 +75,35 @@ test("filter writes and pagination preserve the route-owned filter and manual au
   const next = buildNextPageParams("?age=3-5", { page: 2, citySlug: "minsk", pathname: path });
   assert.equal(next.toString(), "age=3-5&page=2&listingCity=minsk&landing=today");
   assert.equal(applyEventLandingParams(next, "today").get("preset"), "today");
+});
+
+test("SEO landings never intercept category hub addresses (URL, canonical, sitemap paths)", () => {
+  const categorySlugs = ["today", "tomorrow", "weekend", "new-year", "master-klass", "teatr"];
+  for (const city of ["minsk", "brest", "grodno"]) {
+    const hubPaths = categorySlugs.map((slug) => eventCategoryHubPath(city, slug));
+    const landingPaths = EVENT_LANDING_SLUGS.map((landing) => eventLandingPath(city, landing));
+    // Canonical and sitemap URLs of both surfaces are built from these helpers.
+    for (const landingPath of landingPaths) assert.equal(hubPaths.includes(landingPath), false);
+    assert.equal(parseEventLandingPath(`/${city}/events/category`), null);
+    for (const hubPath of hubPaths) {
+      assert.equal(parseEventLandingPath(hubPath), null, hubPath);
+      assert.equal(parseEventLandingPath(`${hubPath}/`), null, hubPath);
+      assert.equal(isEventCategoryHubPath(hubPath), true, hubPath);
+      assert.equal(getIntentFromPath(hubPath), "kuda", hubPath);
+      assert.equal(isDiscoveryListingPath(hubPath), true, hubPath);
+      assert.equal(isPublicationDetailPath(hubPath), false, hubPath);
+      assert.equal(getDiscoveryIntentForPublicationPath(hubPath), null, hubPath);
+    }
+    for (const landingPath of landingPaths) {
+      assert.equal(isEventCategoryHubPath(landingPath), false, landingPath);
+      assert.equal(isPublicationDetailPath(landingPath), false, landingPath);
+      assert.equal(getDiscoveryIntentForPublicationPath(landingPath), null, landingPath);
+      // An existing event that owns the short address keeps its detail behavior.
+      assert.equal(isPublicationDetailPath(landingPath, true), true, landingPath);
+      assert.equal(getDiscoveryIntentForPublicationPath(landingPath, true), "kuda", landingPath);
+    }
+    // Ordinary event details are unaffected by either surface.
+    assert.equal(isPublicationDetailPath(`/${city}/events/master-klass`), true);
+    assert.equal(getDiscoveryIntentForPublicationPath(`/${city}/events/master-klass`), "kuda");
+  }
 });
