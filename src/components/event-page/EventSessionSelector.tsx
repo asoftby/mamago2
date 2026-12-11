@@ -55,6 +55,7 @@ export function EventSessionSelector({
   onSelect,
   onPlan,
   onBook,
+  getBookableSlotId,
   onBuy,
   bookLabel,
   isPlanned = false,
@@ -69,7 +70,8 @@ export function EventSessionSelector({
   onSelect: (id: string) => void;
   onPlan?: () => void;
   /** Открыть модалку записи для конкретного сеанса */
-  onBook?: (sessionId: string) => void;
+  onBook?: (slotId: string) => void;
+  getBookableSlotId?: (session: EventPageSession) => string | undefined;
   /** Outside ticket / registration link tapped for this session. */
   onBuy?: (sessionId: string) => void;
   /** Подпись кнопки записи; по умолчанию «Записаться». */
@@ -119,7 +121,8 @@ export function EventSessionSelector({
 
         const sessionPurchaseUrl = resolveSessionPurchaseUrl(s, purchaseUrl);
         const booked = sessionPurchaseUrl ? null : (getSessionBooking?.(s.id) ?? null);
-        const hasAction = (!!sessionPurchaseUrl || !!onBook) && !booked;
+        const bookableSlotId = onBook ? getBookableSlotId?.(s) : undefined;
+        const hasAction = Boolean(sessionPurchaseUrl || bookableSlotId) && !booked;
         return (
           <SessionCard
             key={s.id}
@@ -141,7 +144,11 @@ export function EventSessionSelector({
             }
             primaryLabel={hasAction ? (sessionPurchaseUrl ? buyLabel : (bookLabel ?? "Записаться")) : undefined}
             primaryHref={sessionPurchaseUrl}
-            onPrimary={() => { onSelect(s.id); if (sessionPurchaseUrl) onBuy?.(s.id); else if (onBook) onBook(s.id); }}
+            onPrimary={() => {
+              onSelect(s.id);
+              if (sessionPurchaseUrl) onBuy?.(s.id);
+              else if (bookableSlotId) onBook?.(bookableSlotId);
+            }}
             onPlan={() => { onSelect(s.id); onPlan?.(); }}
             isPlanned={isPlanned && selectedId === s.id}
           />
