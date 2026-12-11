@@ -2,6 +2,7 @@ import "server-only";
 import { BookingKind, BookingStatus, PartyOrderStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { PartyApiError, partyStartAt } from "./partyDraft.validation";
+import { partyRespondStatuses } from "./partyParallelAddons";
 
 export type QuoteResolution =
   | { action: "EXTEND"; expectedQuoteVersion: number; validUntil: Date }
@@ -59,7 +60,7 @@ export async function resolveExpiredPartyQuote(input: {
   const order = item?.partyOrder;
   if (!quote || !item || !order || !order.eventDate || !order.timeFrom ||
       existing.partyStage !== "QUOTED" || existing.status !== BookingStatus.NEW ||
-      (order.status !== PartyOrderStatus.ANCHOR_PENDING && order.status !== PartyOrderStatus.ANCHOR_CONFIRMED) ||
+      !partyRespondStatuses(item.role === "ANCHOR").includes(order.status) ||
       quote.version !== resolution.expectedQuoteVersion ||
       !quote.validUntil || quote.validUntil > new Date() ||
       quote.status !== "ACTIVE" || quote.type === "DECLINED" || !quote.priceByn || !quote.includes) {
@@ -94,7 +95,7 @@ export async function resolveExpiredPartyQuote(input: {
 
     const updatedOrder = await tx.partyOrder.updateMany({
       where: {
-        id: order.id, status: { in: [PartyOrderStatus.ANCHOR_PENDING, PartyOrderStatus.ANCHOR_CONFIRMED] },
+        id: order.id, status: { in: partyRespondStatuses(item.role === "ANCHOR") },
       },
       data: {
         version: { increment: 1 },
