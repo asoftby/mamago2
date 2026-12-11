@@ -148,3 +148,13 @@ export function compatibleAddonIds(
   const allowed = new Set(eligibleAddons(offers, baseId, placeType).map((offer) => offer.id));
   return selectedAddonIds.filter((id) => allowed.has(id));
 }
+
+/**
+ * Format for a base chosen on its offer page: the first format in which the offer
+ * may anchor the party, or null when it cannot be a base at all.
+ */
+export function placeTypeForBase(offer: BirthdayCatalogItem): PlaceType | null {
+  const order: PlaceType[] = offer.locationType === "OFF_SITE"
+    ? ["HOME", "OUTDOOR"] : ["VENUE", "HOME", "OUTDOOR"];
+  return order.find((placeType) => isAllowedBase(offer, placeType)) ?? null;
+}
