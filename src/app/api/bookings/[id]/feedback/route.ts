@@ -2,9 +2,10 @@
  * POST /api/bookings/[id]/feedback
  *
  * Оставить отзыв (1–5 звёзд) после завершённой заявки.
- * Доступно авторизованным и анонимным пользователям.
+ * Доступно автору заявки (вход в аккаунт) или, для гостевой заявки,
+ * владельцу защищённого токена отзыва.
  *
- * Body: { rating: 1..5, comment?: string }
+ * Body: { rating: 1..5, comment?: string, token?: string }
  *
  * Response 201: { id, bookingId, rating, comment, createdAt }
  * Response 400: validation error
@@ -27,6 +28,7 @@ import {
 const feedbackSchema = z.object({
   rating: z.number().int().min(1).max(5),
   comment: z.string().max(1000).optional().nullable(),
+  token: z.string().max(128).optional().nullable(),
 });
 
 export async function POST(
@@ -34,7 +36,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    // Auth is optional — anonymous feedback allowed
+    // Auth is optional for guest requests, which need their feedback token instead.
     const user = await getCurrentUser().catch(() => null);
 
     const { id: bookingId } = await params;
@@ -58,6 +60,7 @@ export async function POST(
       userId: user?.id ?? null,
       rating: parsed.data.rating,
       comment: parsed.data.comment ?? null,
+      guestToken: parsed.data.token ?? null,
     });
 
     return NextResponse.json(result, { status: 201 });

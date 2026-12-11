@@ -75,6 +75,19 @@ export async function loadPlaceForWizard(placeId: string) {
   const placeForWizard = activeRevision
     ? {
         ...place,
+        title: activeRevision.title ?? place.title,
+        category: activeRevision.category ?? place.category,
+        description: activeRevision.description,
+        shortDesc: activeRevision.shortDesc ?? place.shortDesc,
+        ageTags: activeRevision.ageTags,
+        agePolicy: activeRevision.agePolicy,
+        visitFormats: activeRevision.visitFormats,
+        ...(activeRevision.categoryEdited ? {
+          primaryCategoryId: activeRevision.primaryCategoryId,
+          subcategories: activeRevision.subcategoryIds.map((categoryId, position) => ({ placeId: place.id, categoryId, position })),
+        } : {}),
+        ...(activeRevision.priceEdited ? { priceItems: activeRevision.priceItems } : {}),
+        ...(activeRevision.faqEdited ? { faqItems: activeRevision.faqItems } : {}),
         phone: activeRevision.phone,
         phoneLabel: activeRevision.phoneLabel,
         phone2: activeRevision.phone2,
@@ -85,6 +98,7 @@ export async function loadPlaceForWizard(placeId: string) {
         instagramHandle: activeRevision.instagramHandle,
         instagramUrl: activeRevision.instagramUrl,
         reelsUrl: activeRevision.reelsUrl,
+        logoImageId: activeRevision.images.find((image) => image.kind === "LOGO")?.id ?? null,
         images: activeRevision.images,
         placeGroupId:
           activeRevision.placeGroupId !== undefined ? activeRevision.placeGroupId : place.placeGroupId,

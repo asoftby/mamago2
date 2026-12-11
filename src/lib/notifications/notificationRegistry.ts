@@ -443,6 +443,22 @@ export const NOTIFICATION_REGISTRY: Record<string, NotificationRegistryEntry> = 
   },
 
   // ── Business Verification ──
+  BUSINESS_CONTENT_ASSISTANT: {
+    type: "BUSINESS_CONTENT_ASSISTANT",
+    audience: "BUSINESS",
+    surface: "BUSINESS",
+    groupId: "content-assistant",
+    label: "Помощник mamaGo",
+    description: "Ненавязчивые рекомендации по улучшению ваших публикаций",
+    defaultChannels: { inApp: true, email: false, telegram: true },
+    entityType: "BUSINESS",
+    ctaLabel: "Посмотреть рекомендации",
+    resolveHref: () => "/business/dashboard#assistant",
+    telegram: { enabledByDefault: true },
+    importance: "LOW",
+    category: "BUSINESS",
+  },
+
   BUSINESS_VERIFIED: {
     type: "BUSINESS_VERIFIED",
     audience: "BUSINESS",
@@ -1050,9 +1066,9 @@ const EXPLICIT_SCENARIO_DEFINITIONS: Record<string, NotificationScenarioDefiniti
       itemsText: "10:00 — Детская йога в парке\n📍 Парк Горького\n\n14:00 — Мастер-класс по лепке\n📍 Студия «Глина»",
     },
     defaults: {
-      IN_APP: { kind: "template", subject: "Завтра в плане", body: "{{itemsText}}" },
-      EMAIL: { kind: "template", subject: "Завтра в плане", body: "{{itemsText}}" },
-      TELEGRAM: { kind: "template", subject: "Завтра в плане", body: "{{itemsText}}" },
+      IN_APP: { kind: "template", subject: "Ваш план на завтра", body: "{{itemsText}}" },
+      EMAIL: { kind: "template", subject: "Ваш план на завтра", body: "{{itemsText}}" },
+      TELEGRAM: { kind: "template", subject: "Ваш план на завтра", body: "{{itemsText}}" },
     },
     isLegacyGeneric: false,
   },
