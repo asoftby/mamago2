@@ -56,3 +56,16 @@ test("every rendered session time field is shrinkable on narrow WebKit screens",
   }
   assert.match(html, /min-w-0 px-3 py-4 space-y-6 sm:px-6 sm:py-6/);
 });
+
+test("individual tickets stay optional, existing links and per-date overrides render", () => {
+  const html = render([item("a", "12:00"), item("b", "15:00", {
+    buyUrl: "https://tickets.example/series",
+    buyUrlOverrides: [{date:"2026-12-10",buyUrl:"https://tickets.example/10"}],
+  })]);
+  assert.match(html, /Ссылка на билет для всех повторений/);
+  assert.match(html, /https:\/\/tickets.example\/series/);
+  assert.match(html, /https:\/\/tickets.example\/10/);
+  assert.match(html, /Использовать общую ссылку/);
+  assert.match(html, /Ссылка для отдельной даты/);
+  assert.doesNotMatch(html, /id="buy-url-a"/);
+});

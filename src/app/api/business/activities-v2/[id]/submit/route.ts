@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma, { prismaBase, searchIndexer } from "@/lib/prisma";
 import { ContentStatus } from "@prisma/client";
+import { assertNoDuplicateEventOccurrence, DuplicateEventOccurrenceError, DuplicateEventScopeError } from "@/server/services/business/businessEventDuplicates";
 import {
   assertEventBookingQuotaAfterMutation,
   captureEventBookingQuotaState,
@@ -117,10 +118,19 @@ export async function POST(
 
     await prismaBase.$transaction(async (tx) => {
       const quotaBefore = await captureEventBookingQuotaState(tx, id);
+      if (!quotaBefore) await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${id} FOR UPDATE`;
+      const current = await tx.activity.findUnique({where:{id},select:{status:true,type:true,businessId:true,placeId:true,place:{select:{ownerBusinessId:true}}}});
+      if (!current || current.status !== activity.status) throw new DuplicateEventScopeError();
+      const scope = current.type === "EVENT" ? resolveCanonicalActivityBusinessId(current,current.place) : null;
+      if (scope) {
+        if (!isPlatformContentStaff(user.role) && !(await tx.businessMember.findFirst({where:{businessId:scope,userId:user.id,isActive:true,role:{in:["OWNER","MANAGER"]},business:{operationalStatus:"ACTIVE"}},select:{id:true}}))) throw new DuplicateEventScopeError();
+        await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${scope} FOR NO KEY UPDATE`;
+      }
       await tx.activity.update({
         where: { id },
         data: { status: ContentStatus.PENDING },
       });
+      if (scope) await assertNoDuplicateEventOccurrence(tx,{id,businessId:scope});
       await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
       await tx.moderationLog.create({
         data: {
@@ -144,6 +154,8 @@ export async function POST(
 
     return NextResponse.json({ success: true, activity: updatedActivity });
   } catch (error) {
+    if (error instanceof DuplicateEventScopeError) return NextResponse.json({error:"Публикация изменилась или недоступна"},{status:409});
+    if (error instanceof DuplicateEventOccurrenceError) return NextResponse.json({error:error.message,code:"DUPLICATE_EVENT_OCCURRENCE",existingEventId:error.eventId},{status:409});
     if (error instanceof EventBookingQuotaError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
     }

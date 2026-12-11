@@ -81,6 +81,8 @@ export function EventScheduleList({
       ...times,
       id: `schedule-${randomId()}`,
       title: null,
+      buyUrl: undefined,
+      buyUrlOverrides: undefined,
       isCollapsed: false,
     };
     const lastId = group[group.length - 1].id;

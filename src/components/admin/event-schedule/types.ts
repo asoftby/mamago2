@@ -3,6 +3,8 @@
  * UI model for admin event schedule module
  */
 
+import type { SessionTicketOverride } from "@/lib/event/sessionTicketUrl";
+
 export type RecurrenceUnit = "day" | "week" | "month" | "year";
 
 export interface EventScheduleItem {
@@ -19,6 +21,8 @@ export interface EventScheduleItem {
   recurrenceUntil: string | null;
   /** Что показывают на сеансе (необязательно, до 120 символов) */
   title?: string | null;
+  buyUrl?: string | null;
+  buyUrlOverrides?: SessionTicketOverride[];
   isCollapsed?: boolean;
 }
 
@@ -27,7 +31,7 @@ export type ScheduleGroupUpdates = Partial<Pick<EventScheduleItem,
   "recurrenceInterval" | "recurrenceUnit" | "recurrenceUntil"
 >>;
 
-export type ScheduleSessionUpdates = Partial<Pick<EventScheduleItem, "startTime" | "endTime" | "title">>;
+export type ScheduleSessionUpdates = Partial<Pick<EventScheduleItem, "startTime" | "endTime" | "title" | "buyUrl" | "buyUrlOverrides">>;
 
 export interface EventScheduleCardProps {
   items: EventScheduleItem[];
