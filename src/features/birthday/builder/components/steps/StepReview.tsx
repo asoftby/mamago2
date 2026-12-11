@@ -1,5 +1,7 @@
 "use client";
 
+import { forgetGuestReviewForm, readGuestReviewForm, saveGuestReviewForm } from "../../lib/guestReviewForm";
+import { partyReviewScope, partyReviewStorageKey } from "../../lib/partyDraftRestore";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
@@ -10,6 +12,8 @@ import { PartyRequestError, partyRequest, saveBirthdayComposition, submitBirthda
 import { calendarDateKeyToIso, childAgeYearsOnDate, partyDurationMinutes } from "../../lib/partyDate";
 import { partyPriceView } from "../../lib/partyPriceView";
 import { PackageCompositionPanel } from "../PackageCompositionPanel";
+import { GUESTS_GROUP_LABELS, childrenCountFromGuestsGroup } from "../../lib/partyReviewPrefill";
+import type { BirthdayGuestsGroup } from "../../../types/birthday";
 
 type Props = {
   offers: BirthdayCatalogItem[];
@@ -31,6 +35,8 @@ type Props = {
   childName: string | null;
   childBirthDateIso: string | null;
   statedAgeYears?: number | null;
+  /** Children range from step 2; prefills the exact count instead of asking again. */
+  guestsGroup?: BirthdayGuestsGroup | null;
   authenticated: boolean;
   authLoading: boolean;
   requestLogin: () => void;
@@ -43,15 +49,15 @@ type Props = {
 
 function forgetReviewDraft(scope: string | null) {
   if (!scope) return;
-  try { sessionStorage.removeItem("mamago:party-review:" + scope); } catch { /* Storage is optional. */ }
+  try { localStorage.removeItem(partyReviewStorageKey(scope)); } catch { /* Storage is optional. */ }
 }
 
 export function StepReview({
-  offers: initialOffers, candidates, replacementCatalog = candidates, ownerId, restoredRecipient, selectedBaseId, onCompositionSaved, addonCategories: initialCategories = [], citySlug, dateIso, quizDateKey, maxBudget, timeStart, timeEnd, venueMode, childName, childBirthDateIso, statedAgeYears,
+  offers: initialOffers, candidates, replacementCatalog = candidates, ownerId, restoredRecipient, selectedBaseId, onCompositionSaved, addonCategories: initialCategories = [], citySlug, dateIso, quizDateKey, maxBudget, timeStart, timeEnd, venueMode, childName, childBirthDateIso, statedAgeYears, guestsGroup = null,
   authenticated, authLoading, requestLogin, flowStateRef, busy, onBusyChange, sent, onSent,
 }: Props) {
   const anchor = initialOffers[0];
-  const scope = ownerId && selectedBaseId ? JSON.stringify([ownerId, citySlug, venueMode, selectedBaseId]) : null;
+  const scope = ownerId && selectedBaseId ? partyReviewScope(ownerId, citySlug, venueMode, selectedBaseId) : null;
   const [review, setReview] = useState<PartyReviewDraft | null>(null);
   const [restoreState, setRestoreState] = useState<"loading" | "ready" | "error">("loading");
   const [restoreAttempt, setRestoreAttempt] = useState(0);
@@ -105,13 +111,33 @@ export function StepReview({
   const packageCurrentPriceLabel = !hasPackageChanges || !anchorLine ? null
     : anchorLine.amount === 0 ? (anchorLine.mode === "EXACT" ? "Бесплатно" : "цена уточняется")
       : catalogPriceLabel({ priceFrom: anchorLine.amount, priceMode: anchorLine.mode, currency: "BYN" });
-  const [date, setDate] = useState(dateIso ?? calendarDateKeyToIso(quizDateKey) ?? "");
-  const [timeFrom, setTimeFrom] = useState(timeStart ?? "15:00");
-  const [timeTo, setTimeTo] = useState(timeEnd ?? "18:00");
-  const [children, setChildren] = useState("");
-  const [adults, setAdults] = useState("");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [guestForm] = useState(() => readGuestReviewForm(citySlug));
+  const [date, setDate] = useState(guestForm?.date || (dateIso ?? calendarDateKeyToIso(quizDateKey) ?? ""));
+  const [timeFrom, setTimeFrom] = useState(guestForm?.timeFrom ?? timeStart ?? "15:00");
+  const [timeTo, setTimeTo] = useState(guestForm?.timeTo ?? timeEnd ?? "18:00");
+  const prefilledChildren = childrenCountFromGuestsGroup(guestsGroup);
+  const [children, setChildren] = useState(guestForm?.children ?? (prefilledChildren == null ? "" : String(prefilledChildren)));
+  const [adults, setAdults] = useState(guestForm?.adults ?? "");
+  const [name, setName] = useState(guestForm?.name ?? "");
+  const [phone, setPhone] = useState(guestForm?.phone ?? "");
+  // Once the signed-in form holds the values, they no longer need to stay on the device.
+  useEffect(() => {
+    if (authenticated && ownerId) forgetGuestReviewForm(citySlug);
+  }, [authenticated, ownerId, citySlug]);
+
+  useEffect(() => {
+    if (!authenticated || sent) return;
+    let active = true;
+    // One private GET: contact from the parent's last party or verified profile.
+    partyRequest<{ name: string | null; phone: string | null }>("/api/parent/parties/contact-prefill", "GET")
+      .then((prefill) => {
+        if (!active) return;
+        if (prefill.name) setName((current) => current || prefill.name!);
+        if (prefill.phone) setPhone((current) => current || prefill.phone!);
+      })
+      .catch(() => { /* Prefill is optional; the parent can type the contact. */ });
+    return () => { active = false; };
+  }, [authenticated, sent]);
   const [error, setError] = useState<string | null>(null);
   const [availability, setAvailability] = useState<"AVAILABLE" | "UNAVAILABLE" | "UNKNOWN" | "LOADING" | null>(null);
   const [suggestedSlots, setSuggestedSlots] = useState<Array<{ start: string; end: string }>>([]);
@@ -121,17 +147,17 @@ export function StepReview({
   useEffect(() => {
     if (!scope || sent) return;
     let active = true;
-    const key = "mamago:party-review:" + scope;
+    const key = partyReviewStorageKey(scope);
     async function restore() {
       const flow = flowStateRef.current;
       if (flow.scope !== scope) {
         Object.assign(flow, { scope, draft: null, pending: null, key: null, submitted: false });
       }
       flow.rememberDraft = (id) => {
-        try { sessionStorage.setItem(key, id); } catch { /* Storage is optional. */ }
+        try { localStorage.setItem(key, id); } catch { /* Storage is optional. */ }
       };
       let id = flow.draft?.id;
-      try { id ??= sessionStorage.getItem(key) ?? undefined; } catch { /* Storage is optional. */ }
+      try { id ??= localStorage.getItem(key) ?? undefined; } catch { /* Storage is optional. */ }
       if (!id) {
         if (active) setRestoreState("ready");
         return;
@@ -312,7 +338,11 @@ export function StepReview({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || unsupportedPackageChanges || !offers.length || hasUnavailableSelection || (scope && restoreState !== "ready")) return;
-    if (!authenticated) { requestLogin(); return; }
+    if (!authenticated) {
+      saveGuestReviewForm(citySlug, { date, timeFrom, timeTo, children, adults, name, phone });
+      requestLogin();
+      return;
+    }
     if (needsNameInput && !recipientName) {
       setError("Укажите имя ребёнка");
       return;
@@ -351,7 +381,8 @@ export function StepReview({
     const partyId = submittedPartyId(flowStateRef.current);
     return <section role="status" className="mx-auto max-w-3xl space-y-4 py-10">
       <h2 className="text-2xl font-semibold">Заявка основному исполнителю отправлена</h2>
-      <p>Остальные выбранные услуги сохранены в празднике. Заявки по ним пока не отправлены.</p>
+      <p>На ответ исполнителю отводится 2 рабочих часа (с 9:00 до 21:00), а если до праздника меньше трёх дней, то 1 час. Если он не ответит в срок, заявка закроется. Мы пришлём уведомление.</p>
+      <p>Остальные выбранные услуги сохранены в празднике. Заявки по ним отправим автоматически, как только основной исполнитель подтвердит праздник.</p>
       <Link href={partyId ? "/me/birthdays/" + encodeURIComponent(partyId) : "/me/birthdays"}
         className="inline-flex rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground">
         {partyId ? "Открыть праздник" : "Мои праздники"}
@@ -487,7 +518,10 @@ export function StepReview({
             <input required type="number" min="0" max="20" value={updatedAge}
               onChange={event => setUpdatedAge(event.target.value)} className="block w-full rounded-lg border p-3 text-base" />
           </label>}
-          <label className="text-sm">Количество детей<input required type="number" min="1" max="500" value={children} onChange={e => setChildren(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
+          <label className="text-sm">Количество детей<input required type="number" min="1" max="500" value={children} onChange={e => setChildren(e.target.value)} className="block w-full rounded-lg border p-3" />
+            {guestsGroup && <span className="mt-1 block text-xs text-muted-foreground">
+              Вы указали {GUESTS_GROUP_LABELS[guestsGroup]} детей. {guestsGroup === "15plus" ? "Укажите точное число" : "Уточните, если знаете точнее"}
+            </span>}</label>
           <label className="text-sm">Начало<input required type="time" value={timeFrom} onChange={e => setTimeFrom(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
           <label className="text-sm">Окончание<input required type="time" value={timeTo} onChange={e => setTimeTo(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
           <label className="text-sm">Количество взрослых<input required type="number" min="0" max="500" value={adults} onChange={e => setAdults(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
@@ -524,7 +558,7 @@ export function StepReview({
         <button type="submit" disabled={busy || unsupportedPackageChanges || authLoading || !offers.length || hasUnavailableSelection || Boolean(scope && restoreState !== "ready")} className="w-full rounded-xl bg-primary p-4 font-semibold text-primary-foreground disabled:opacity-50">
           {busy ? "Отправляем…" : authenticated ? unsupportedPackageChanges ? "Отправка с изменённым составом недоступна" : hasPackageChanges ? "Запросить согласование пакета" : "Отправить заявку основному исполнителю" : "Войти и отправить заявку"}
         </button>
-        <p className="text-center text-xs text-muted-foreground">Остальные исполнители получат заявки после согласования основного исполнителя.</p>
+        <p className="text-center text-xs text-muted-foreground">Сначала заявку получит основной исполнитель. Остальным отправим автоматически после его подтверждения. Бронь и оплата появятся только после подтверждения исполнителем.</p>
       </form>
     </section>
   );
