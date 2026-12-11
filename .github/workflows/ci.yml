@@ -594,6 +594,7 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           pnpm test:business-identity
+          node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/placeClaimAssignment.integration.test.ts
 
       - name: Business content assistant PostgreSQL regressions
         env:
