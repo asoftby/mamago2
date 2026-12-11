@@ -6,6 +6,7 @@ import {
   getDiscoveryIntentForPublicationPath,
   getIntentFromPath,
   isCityHubPath,
+  isEventCategoryHubPath,
   isPublicationDetailPath,
 } from "./intent";
 
@@ -31,9 +32,15 @@ assert.equal(isPublicationDetailPath("/minsk/events/master-klass"), true);
 assert.equal(isPublicationDetailPath("/minsk/activity/abc123"), true);
 assert.equal(isPublicationDetailPath("/me/events/master-klass"), false);
 assert.equal(isPublicationDetailPath("/unknown-city/events/master-klass"), true);
+assert.equal(isEventCategoryHubPath("/minsk/events/category/theatre"), true);
+assert.equal(isEventCategoryHubPath("/minsk/events/master-klass"), false);
+assert.equal(isPublicationDetailPath("/minsk/events/category/theatre"), false,
+  "category hubs are listings, not event detail cards");
 
 assert.equal(getDiscoveryIntentForPublicationPath("/minsk/events/some-slug"), "kuda");
 assert.equal(getDiscoveryIntentForPublicationPath("/minsk/activity/abc"), "kuda");
+assert.equal(getDiscoveryIntentForPublicationPath("/minsk/events/category/theatre"), null,
+  "do not hydrate listing session filters onto category hubs");
 assert.equal(getDiscoveryIntentForMePath("/me"), "kuda");
 assert.equal(getDiscoveryIntentForMePath("/me/plan"), "kuda");
 assert.equal(getDiscoveryIntentForMePath("/minsk/events"), null);
