@@ -5,7 +5,7 @@ import { PrismaClient, type BookingMode, type ContentStatus } from "@prisma/clie
 import { updateActivity } from "@/server/services/activity.service";
 import { listEventSessionChangeRecipients } from "@/server/services/events/eventSessionChangeRecipients";
 import { executeEventSessionChange, EventSessionChangeError } from "@/server/services/events/eventSessionChange.service";
-import { processEventSessionNoticePage } from "@/server/services/events/eventSessionChangeNotices.service";
+import { processEventSessionNoticePage, runEventSessionChangeNotices } from "@/server/services/events/eventSessionChangeNotices.service";
 import { replaceActivitySessionsFromScheduleJson } from "@/lib/business/syncEventActivitySessions";
 import { searchIndexer } from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
@@ -323,10 +323,9 @@ test("explicit session change commits exact schedule and journal atomically, rej
     assert.ok((await db.activitySession.findUniqueOrThrow({ where: { id: original.id } })).withdrawnAt);
     assert.equal((await db.activitySession.findUniqueOrThrow({ where: { id: other.id } })).withdrawnAt, null);
     assert.equal((await db.planItem.findUniqueOrThrow({ where: { id: plan.id } })).startsAt?.getTime(), original.startsAt.getTime());
-    const noticePage = () => processEventSessionNoticePage(db, { operationId: changed.id, familyReads: false });
-    assert.deepEqual(await noticePage(), { processed: true, inserted: 1 });
-    assert.deepEqual(await noticePage(), { processed: true, inserted: 0 }, "booking and plan recipient must not duplicate");
-    assert.deepEqual(await noticePage(), { processed: false, inserted: 0 });
+    const runNotices = () => runEventSessionChangeNotices(db, { operationId: changed.id, familyReads: false });
+    assert.deepEqual(await runNotices(), { processedPages: 2, inserted: 1 }, "booking and plan recipient must not duplicate");
+    assert.deepEqual(await runNotices(), { processedPages: 0, inserted: 0 });
     const noticeState = await db.eventSessionChange.findUniqueOrThrow({ where: { id: changed.id } });
     assert.equal(noticeState.noticePhase, "DONE");
     assert.equal(noticeState.noticeGuestCount, 1);

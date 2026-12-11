@@ -313,7 +313,7 @@ export async function getRefundPreview(parentTransactionId: string) {
     throw new RefundNotAllowedError("Cannot refund a refund transaction");
   }
 
-  if (!INTERNAL_BALANCE_REFUNDABLE_TYPES.has(transaction.type)) {
+  if (!transaction.affectsAdvertisingDeposit || !INTERNAL_BALANCE_REFUNDABLE_TYPES.has(transaction.type)) {
     throw new RefundNotAllowedError("This transaction type cannot be refunded to internal balance");
   }
   if (transaction.amount.gte(0)) {
@@ -391,7 +391,7 @@ async function createRefundOnce(params: {
     if (parentTx.type === BillingTransactionType.REFUND) {
       throw new RefundNotAllowedError("Cannot refund a refund transaction");
     }
-    if (!INTERNAL_BALANCE_REFUNDABLE_TYPES.has(parentTx.type)) {
+    if (!parentTx.affectsAdvertisingDeposit || !INTERNAL_BALANCE_REFUNDABLE_TYPES.has(parentTx.type)) {
       throw new RefundNotAllowedError("This transaction type cannot be refunded to internal balance");
     }
     if (parentTx.amount.gte(0)) {

@@ -7,6 +7,8 @@ import { formatHHMM } from "@/lib/formatters/date";
 import { listEventSessionChangeRecipients } from "./eventSessionChangeRecipients";
 
 const SOURCE = "EVENT_SESSION_CHANGE";
+const MAX_PAGES_PER_CRON = 4;
+type NoticePageOptions = { familyReads?: boolean; operationId?: string };
 
 function noticeId(operationId: string, userId: string): string {
   return "event-change-" + createHash("sha256").update(JSON.stringify([operationId, userId])).digest("hex").slice(0, 40);
@@ -24,13 +26,12 @@ function formatInstant(value: Date) {
  * and advance the cursor in the same commit. A failed page leaves its cursor
  * unchanged. Never call this from an untrusted public route.
  *
- * External delivery and the scheduler adapter are deliberately not activated
- * here. They must use the existing channel service with a safe claim and
- * recipient recheck rather than blindly dispatching these rows.
+ * The existing reminders cron calls the bounded runner below. External
+ * delivery requires its own safe claim and recipient recheck.
  */
 export async function processEventSessionNoticePage(
   db: PrismaClient,
-  options: { familyReads?: boolean; operationId?: string } = {},
+  options: NoticePageOptions = {},
 ) {
   return db.$transaction(async tx => {
     const operationFilter = options.operationId
@@ -111,4 +112,16 @@ export async function processEventSessionNoticePage(
     });
     return { processed: true, inserted };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
+
+export async function runEventSessionChangeNotices(db: PrismaClient, options: NoticePageOptions = {}) {
+  let processedPages = 0;
+  let inserted = 0;
+  while (processedPages < MAX_PAGES_PER_CRON) {
+    const page = await processEventSessionNoticePage(db, options);
+    if (!page.processed) break;
+    processedPages += 1;
+    inserted += page.inserted;
+  }
+  return { processedPages, inserted };
 }
