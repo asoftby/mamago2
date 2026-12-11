@@ -58,6 +58,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Native Ads quote regressions
+        run: |
+          pnpm exec tsx src/server/services/promotion/nativeAdQuote.test.ts
+          pnpm exec tsx --test src/server/services/promotion/nativeAdAudienceHistory.test.ts
+          pnpm exec tsx --test src/server/services/promotion/nativeAdInventory.test.ts
+
       - name: Full push-gate proof invalidation regressions
         run: node --test scripts/git/full-gate-proof.test.cjs
 
