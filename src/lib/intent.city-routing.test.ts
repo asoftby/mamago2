@@ -7,6 +7,7 @@ import {
   getIntentFromPath,
   isCityHubPath,
   isEventCategoryHubPath,
+  isDiscoveryListingPath,
   isPublicationDetailPath,
 } from "./intent";
 
@@ -23,6 +24,9 @@ assert.equal(isCityHubPath("/unknown-city"), false);
 assert.equal(isCityHubPath("/me"), false);
 
 assert.equal(getIntentFromPath("/minsk/events"), "kuda");
+assert.equal(getIntentFromPath("/minsk/events/category/theatre"), "kuda");
+assert.equal(isDiscoveryListingPath("/minsk/events/category/theatre"), true);
+assert.equal(getIntentFromPath("/admin/events/category/theatre"), null);
 assert.equal(getIntentFromPath("/minsk/classes"), "classes");
 assert.equal(getIntentFromPath("/me/events"), null);
 assert.equal(getIntentFromPath("/admin/events"), null);

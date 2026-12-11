@@ -288,6 +288,9 @@ export function getIntentFromPath(pathname: string | null): Intent | null {
     return null;
   }
 
+  // Category hubs use the discovery header and filters, not publication chrome.
+  if (isEventCategoryHubPath(pathname)) return "kuda";
+
   /** Детальные страницы /city/events/… и т.д. */
   if (segments.length > 2) return null;
 
