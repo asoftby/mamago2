@@ -15,10 +15,12 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default async function BusinessAccessRequestDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ membership?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
   const user = await getCurrentUser();
 
   const request = await prisma.businessAccessRequest.findUnique({
@@ -52,6 +54,12 @@ export default async function BusinessAccessRequestDetailPage({
       >
         ← К списку заявок
       </Link>
+
+      {canReview && query.membership === "revoked" && (
+        <p role="alert" className="text-sm text-destructive">
+          Доступ пользователя был отозван. Эта заявка не может его восстановить.
+        </p>
+      )}
 
       <div>
         <h1 className="text-2xl md:text-xl font-bold">Заявка на доступ к бизнесу</h1>

@@ -263,7 +263,7 @@
     "test:article-editor-dirty-state": "tsx src/lib/article/articleEditorComparable.test.ts",
     "test:article-media-picker": "tsx src/lib/publications/articleMvp.test.ts && tsx src/lib/article/articleMediaLibrary.test.ts && tsx \"src/app/api/admin/articles/[id]/media/route.test.ts\" && tsx src/components/admin/articles/ArticleBlocksMvpEditor.test.ts",
     "test:performance-dashboard": "tsx src/lib/performance/performanceMetrics.test.ts",
-    "test:billing-financial": "tsx --test src/lib/billing/billingPolicy.test.ts && tsx --test --test-concurrency=1 src/server/services/billing/billingFinancial.integration.test.ts",
+    "test:billing-financial": "tsx --test src/lib/billing/billingPolicy.test.ts && node --conditions=react-server --import tsx --test --test-concurrency=1 src/server/services/billing/billingFinancial.integration.test.ts",
     "search:reindex": "tsx scripts/search-reindex.ts",
     "media:backfill-migrated-metadata": "tsx scripts/backfill-migrated-media-metadata.ts",
     "media:backfill-dimensions": "tsx scripts/backfill-media-dimensions.ts",
