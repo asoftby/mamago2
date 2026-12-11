@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetGuestReviewForm, readGuestReviewForm, saveGuestReviewForm } from "../../lib/guestReviewForm";
 import { partyReviewScope, partyReviewStorageKey } from "../../lib/partyDraftRestore";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -95,13 +96,18 @@ export function StepReview({
     ? { minimumByn: estimate.minimumByn, hasUnknownPrices: estimate.unknownCount > 0 }
     : catalogPriceSummary(offers);
   const budgetWarning = partyBudgetWarning(total, maxBudget);
-  const [date, setDate] = useState(dateIso ?? calendarDateKeyToIso(quizDateKey) ?? "");
-  const [timeFrom, setTimeFrom] = useState(timeStart ?? "15:00");
-  const [timeTo, setTimeTo] = useState(timeEnd ?? "18:00");
-  const [children, setChildren] = useState("");
-  const [adults, setAdults] = useState("");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [guestForm] = useState(() => readGuestReviewForm(citySlug));
+  const [date, setDate] = useState(guestForm?.date || (dateIso ?? calendarDateKeyToIso(quizDateKey) ?? ""));
+  const [timeFrom, setTimeFrom] = useState(guestForm?.timeFrom ?? timeStart ?? "15:00");
+  const [timeTo, setTimeTo] = useState(guestForm?.timeTo ?? timeEnd ?? "18:00");
+  const [children, setChildren] = useState(guestForm?.children ?? "");
+  const [adults, setAdults] = useState(guestForm?.adults ?? "");
+  const [name, setName] = useState(guestForm?.name ?? "");
+  const [phone, setPhone] = useState(guestForm?.phone ?? "");
+  // Once the signed-in form holds the values, they no longer need to stay on the device.
+  useEffect(() => {
+    if (authenticated && ownerId) forgetGuestReviewForm(citySlug);
+  }, [authenticated, ownerId, citySlug]);
   const [error, setError] = useState<string | null>(null);
   const [availability, setAvailability] = useState<"AVAILABLE" | "UNAVAILABLE" | "UNKNOWN" | "LOADING" | null>(null);
   const [suggestedSlots, setSuggestedSlots] = useState<Array<{ start: string; end: string }>>([]);
@@ -302,7 +308,11 @@ export function StepReview({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || unsupportedPackageChanges || !offers.length || hasUnavailableSelection || (scope && restoreState !== "ready")) return;
-    if (!authenticated) { requestLogin(); return; }
+    if (!authenticated) {
+      saveGuestReviewForm(citySlug, { date, timeFrom, timeTo, children, adults, name, phone });
+      requestLogin();
+      return;
+    }
     if (needsNameInput && !recipientName) {
       setError("Укажите имя ребёнка");
       return;

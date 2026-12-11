@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { clearLogoutClientStorage } from "@/lib/auth/logoutClientCleanup";
+import "../lib/guestReviewForm.test";
 
 const read = (rel: string) => fs.readFileSync(path.join(process.cwd(), rel), "utf8");
 const hook = read("src/features/birthday/builder/hooks/useBirthdayBuilderWithGate.ts");
@@ -15,7 +16,7 @@ for (const action of ["selectBase", "replaceBase", "toggleAddon"]) {
 }
 assert.match(hook, /requestLoginToSubmit: openAuthModal/, "submit still asks for login");
 assert.match(read("src/features/birthday/builder/components/steps/StepReview.tsx"),
-  /if \(!authenticated\) \{ requestLogin\(\); return; \}/, "review submit requires login");
+  /if \(!authenticated\) \{\s+saveGuestReviewForm\([^\n]+\s+requestLogin\(\);\s+return;/, "review submit keeps the fields and requires login");
 
 // UX-19: drafts survive closing the tab.
 for (const file of [
