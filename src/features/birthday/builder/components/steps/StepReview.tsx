@@ -101,6 +101,7 @@ export function StepReview({
   const [adults, setAdults] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [wishes, setWishes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [availability, setAvailability] = useState<"AVAILABLE" | "UNAVAILABLE" | "UNKNOWN" | "LOADING" | null>(null);
   const [suggestedSlots, setSuggestedSlots] = useState<Array<{ start: string; end: string }>>([]);
@@ -146,6 +147,8 @@ export function StepReview({
         } else {
           const hasAnchor = draft.items.some(item => item.role === "ANCHOR");
           setReview(hasAnchor ? draft : null);
+          const savedWishes = draft.items.find(item => item.role === "ANCHOR")?.note;
+          if (savedWishes) setWishes(current => current || savedWishes);
           onCompositionSaved(hasAnchor);
           if (hasAnchor && draft.eventDate) setDate(draft.eventDate.slice(0, 10));
           setRestoreState("ready");
@@ -318,7 +321,7 @@ export function StepReview({
         citySlug, venueMode, eventDate: date, timeFrom, timeTo,
         childrenCount: Number(children), adultsCount: Number(adults),
         childName: recipientName, childAge: recipientAge,
-        contactName: name, contactPhone: phone,
+        contactName: name, contactPhone: phone, anchorNote: wishes.trim() || null,
         anchorOfferId: offers[0].id, addonOfferIds: offers.slice(1).map((offer) => offer.id),
         addonCategories, preservePackageComposition: hasPackageChanges,
       });
@@ -520,6 +523,14 @@ export function StepReview({
           <label className="text-sm">Количество взрослых<input required type="number" min="0" max="500" value={adults} onChange={e => setAdults(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
           <label className="text-sm">Ваше имя<input required maxLength={120} value={name} onChange={e => setName(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
           <label className="text-sm sm:col-span-2">Телефон<input required type="tel" maxLength={40} value={phone} onChange={e => setPhone(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
+          <label className="text-sm sm:col-span-2">Пожелания для исполнителей <span className="text-muted-foreground">(необязательно)</span>
+            <textarea maxLength={500} rows={3} value={wishes} onChange={e => setWishes(e.target.value)}
+              placeholder="Тема праздника, любимые герои, аллергии, особенности детей"
+              className="block w-full rounded-lg border p-3 text-base" />
+            <span className="mt-1 block text-xs text-muted-foreground">
+              Увидят все выбранные исполнители. Телефон и ссылки не пишите: контакты откроются после подтверждения.
+            </span>
+          </label>
         </fieldset>
         {checkVenue && slotsKey === [citySlug, anchorOfferId, date, slotDurationMinutes, slotGuests].join("|") &&
           suggestedSlots.length > 0 && (
