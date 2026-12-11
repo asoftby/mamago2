@@ -159,6 +159,7 @@ jobs:
         run: |
           pnpm exec tsx src/server/birthday/partyPublicSlots.test.ts
           pnpm exec tsx src/features/birthday/builder/lib/realCatalog.test.ts
+          pnpm exec tsx src/features/birthday/builder/components/builderSelectionA11y.contract.test.ts
           pnpm exec tsx src/lib/birthday/partyOfferCta.test.ts
           pnpm exec tsx src/features/birthday/builder/lib/partyDraftRestore.test.ts
           pnpm exec tsx src/features/birthday/builder/hooks/builderLoginGate.contract.test.ts
