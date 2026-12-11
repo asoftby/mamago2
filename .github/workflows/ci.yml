@@ -159,6 +159,8 @@ jobs:
         run: |
           pnpm exec tsx src/server/birthday/partyPublicSlots.test.ts
           pnpm exec tsx src/features/birthday/builder/lib/realCatalog.test.ts
+          pnpm exec tsx src/lib/birthday/partyOfferCta.test.ts
+          pnpm exec tsx src/features/birthday/builder/lib/partyDraftRestore.test.ts
 
       - name: Birthday party API and outbox regressions
         run: |
@@ -592,6 +594,7 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           pnpm test:business-identity
+          node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/placeClaimAssignment.integration.test.ts
 
       - name: Business content assistant PostgreSQL regressions
         env:
@@ -735,6 +738,12 @@ jobs:
           pnpm exec tsx src/lib/business/syncEventActivitySessions.test.ts
           pnpm exec tsx --test src/server/services/activity.service.readonlyImportSessions.integration.test.ts
           pnpm exec tsx --test src/server/services/business/businessEventsList.service.test.ts
+
+      - name: Session ticket links use a bounded PostgreSQL update
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: pnpm exec tsx --test src/lib/business/syncEventActivitySessions.postgres.integration.test.ts
 
       - name: Business support PostgreSQL isolation
         env:

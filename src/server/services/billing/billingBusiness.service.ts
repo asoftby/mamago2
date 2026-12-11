@@ -57,6 +57,7 @@ export async function getBusinessBillingSummary(businessId: string) {
       billingAccountId: account.id,
       occurredAt: { gte: monthStart },
       status: "SUCCEEDED",
+      affectsAdvertisingDeposit: true,
       amount: { lt: 0 },
     },
     select: {
