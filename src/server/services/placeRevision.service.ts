@@ -227,7 +227,7 @@ export async function getOrCreatePlaceRevision(
         lat: place.lat,
         lng: place.lng,
         formattedAddr: place.formattedAddr,
-        addressJson: place.addressJson as Prisma.InputJsonValue,
+        addressJson: place.addressJson ?? Prisma.DbNull,
         countryCode: place.countryCode,
         cityId: place.cityId,
         locationSource: place.locationSource,
@@ -257,7 +257,7 @@ export async function getOrCreatePlaceRevision(
         agePolicy: place.agePolicy,
         visitFormats: place.visitFormats,
         activityTypes: place.activityTypes,
-        faqItems: place.faqItems as Prisma.InputJsonValue,
+        faqItems: place.faqItems ?? Prisma.DbNull,
         placeGroupId: place.placeGroupId,
         // Copy images
         images: {
@@ -370,7 +370,7 @@ export async function savePlaceRevisionDraft(
     "phone2Label", "phone3", "phone3Label", "website", "reelsUrl", "ageTags",
     "agePolicy", "visitFormats", "activityTypes", "placeGroupId",
   ] as const satisfies readonly (keyof PlaceRevisionData)[];
-  const validData = Object.fromEntries(allowedFields
+  const validData: Record<string, unknown> = Object.fromEntries(allowedFields
     .filter(key => revisionData[key] !== undefined)
     .map(key => [key, revisionData[key]]));
   if (revisionData.addressJson === null) validData.addressJson = Prisma.DbNull;
@@ -422,6 +422,7 @@ export async function savePlaceRevisionDraft(
     if (raw != null && typeof raw !== "string") throw new PlaceRevisionValidationError("Проверьте ссылку Instagram");
     const handle = raw?.trim() ? normalizeInstagramUsername(raw.split(/[?#]/)[0]) : null;
     if (raw?.trim() && !handle) throw new PlaceRevisionValidationError("Проверьте ссылку Instagram");
+    validDataFiltered.instagramEdited = true;
     validDataFiltered.instagramHandle = handle;
     validDataFiltered.instagramUrl = handle ? `https://instagram.com/${handle}` : null;
   }
@@ -782,7 +783,7 @@ export async function approvePlaceRevision(
         lat: revision.lat ?? revision.place.lat,
         lng: revision.lng ?? revision.place.lng,
         formattedAddr: revision.formattedAddr ?? revision.place.formattedAddr,
-        addressJson: (revision.addressJson ?? revision.place.addressJson) as Prisma.InputJsonValue,
+        addressJson: revision.addressJson ?? revision.place.addressJson ?? Prisma.DbNull,
         countryCode: revision.countryCode ?? revision.place.countryCode,
         cityId: revision.cityId ?? revision.place.cityId,
         locationSource: revision.locationSource ?? revision.place.locationSource,
@@ -805,8 +806,8 @@ export async function approvePlaceRevision(
         phone3: revision.phone3,
         phone3Label: revision.phone3 ? revision.phone3Label : null,
         website: revision.website ?? revision.place.website,
-        instagramHandle: revision.instagramHandle,
-        instagramUrl: revision.instagramUrl,
+        instagramHandle: revision.instagramEdited ? revision.instagramHandle : revision.instagramHandle ?? revision.place.instagramHandle,
+        instagramUrl: revision.instagramEdited ? revision.instagramUrl : revision.instagramUrl ?? revision.place.instagramUrl,
         reelsUrl: revision.reelsUrl,
         ageTags: revision.ageTags,
         agePolicy: revision.agePolicy,

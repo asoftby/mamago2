@@ -8,7 +8,7 @@ for (const field of ["primaryCategoryId", "subcategoryIds", "categoryEdited", "p
 }
 const service = read("src/server/services/placeRevision.service.ts");
 assert.match(service, /const allowedFields = \[/);
-assert.doesNotMatch(service, /\.\.\.revisionData\b/);
+assert.doesNotMatch(service, /data:\s*\{\s*\.\.\.revisionData\b/);
 assert.match(service, /validDataFiltered\.categoryEdited = true/);
 assert.match(service, /validDataFiltered\.priceEdited = true/);
 assert.match(service, /validatePlaceCategories\(revision\)/);

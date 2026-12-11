@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PlaceFormData } from "@/components/business/wizard/place/types";
 import { ContentStatus, PlaceKind } from "@prisma/client";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
+import prisma from "@/lib/prisma";
 import { AdminPlaceGroupManager } from "@/components/admin/AdminPlaceGroupManager";
 import {
   loadImprovementRequestsForPlace,
@@ -85,12 +86,20 @@ export default async function PlaceModerationPage({
     const revision = await loadPendingPlaceRevision(fullPlace.id);
 
     if (revision && revision.status === "PENDING") {
+      const categoryIds = revision.categoryEdited ? [...new Set([
+        fullPlace.primaryCategoryId, ...fullPlace.subcategories.map(item => item.categoryId),
+        revision.primaryCategoryId, ...revision.subcategoryIds,
+      ].filter((value): value is string => Boolean(value)))] : [];
+      const categories = categoryIds.length ? await prisma.eventCategory.findMany({
+        where: { id: { in: categoryIds } }, select: { id: true, nameRu: true },
+      }) : [];
       // Show revision moderation view
       return withNavigation(
         <div className="space-y-6 bg-gray-50 pb-8">
           <PlaceRevisionModerationView
             place={fullPlace}
             revision={revision}
+            categoryNames={Object.fromEntries(categories.map(item => [item.id, item.nameRu]))}
             canDeletePlace={false}
           />
           <div className="mx-auto w-full max-w-7xl px-6">

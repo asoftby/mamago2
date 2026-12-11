@@ -2193,6 +2193,7 @@ model PlaceRevision {
   priceItems            Json?
   priceEdited           Boolean              @default(false)
   faqEdited             Boolean              @default(false)
+  instagramEdited       Boolean              @default(false)
   shortDesc             String?
   description           String?
   logoImageId           String?
