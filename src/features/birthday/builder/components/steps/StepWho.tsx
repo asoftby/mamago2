@@ -25,6 +25,7 @@ function Chip({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
       style={{
         height: 44,
         padding: "0 18px",
