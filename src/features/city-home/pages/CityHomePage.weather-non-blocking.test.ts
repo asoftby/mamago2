@@ -24,17 +24,15 @@ assert.ok(
 );
 
 assert.ok(
-  /<Suspense fallback=\{<HeroGreetingShell initialModel=\{heroFallbackModel\} \/>\}>\s*<HeroWeatherSection/.test(
-    source,
-  ),
+  /<Suspense fallback=\{<WeatherStoryRingSkeleton \/>\}>\s*<HeroWeatherSection/.test(source),
   "HeroWeatherSection must be wrapped in a Suspense boundary with a deterministic fallback",
 );
 
 // The events feed is derived from the user promise, independently of the
 // weather Suspense boundary; rendering does not await external weather.
 assert.ok(
-  source.includes("getFallbackHeroModel({") && /eventsPromise = userPromise\.then/.test(source),
-  "Home events must load independently of external weather using the deterministic hero fallback",
+  /eventsPromise = userPromise\.then/.test(source),
+  "Home events must load independently of external weather",
 );
 
 console.log("CityHomePage weather-non-blocking test: OK");

@@ -50,4 +50,6 @@ export interface ActivityMock {
   engagementScore?: number;
   rating?: number;
   reviewsCount?: number;
+  /** Кнопка внизу карточки события («Записаться» / «Купить билет»); null — без кнопки. */
+  cta?: import("@/lib/event/eventCardCta").EventCardCta | null;
 }

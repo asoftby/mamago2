@@ -1,5 +1,6 @@
 import { readPackageChangeScope } from "@/lib/birthday/packageChangeScope";
 import { redirect, notFound } from "next/navigation";
+import { canContinueDraft, partyDraftContinueHref } from "@/features/birthday/builder/lib/partyDraftRestore";
 import { getCurrentUser } from "@/lib/auth/server";
 import { readPartyOrder } from "@/server/birthday/partyDraft.service";
 import { PartyApiError } from "@/server/birthday/partyDraft.validation";
@@ -30,6 +31,8 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     childName: party.childName || "ребёнка",
     citySlug: party.citySlug,
     status: party.status,
+    // The draft stays here too, so it can be cancelled as well as continued.
+    continueHref: canContinueDraft(party) ? partyDraftContinueHref(party.citySlug, party.id) : null,
     version: party.version,
     cancelBlocker: partyCancelBlocker(party),
     date: party.eventDate?.toISOString().slice(0, 10) ?? null,
