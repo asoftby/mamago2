@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { seasonallyCurrentJournalWhere } from "./seasonalJournal";
+import { getEditorialSeasonStatus } from "./editorialSeasonStatus";
 
 test("evergreen articles stay eligible even without active occasions", () => {
   const where = seasonallyCurrentJournalWhere([]);
@@ -29,4 +30,27 @@ test("a new startsAt needs editorial review for the new season", () => {
 test("occasions without active dates are not stamped as a current season", () => {
   const where = seasonallyCurrentJournalWhere([{ id: "undated", startsAt: null }]);
   assert.equal((where.OR as unknown[]).length, 3);
+});
+
+test("editorial review queue distinguishes unclassified, expired and current publications", () => {
+  const startsAt = new Date("2026-11-15T00:00:00Z");
+  const endsAt = new Date("2027-01-15T23:59:59Z");
+  const now = new Date("2026-12-07T12:00:00Z");
+  const occasion = { type: "HOLIDAY" as const, isActive: true, startsAt, endsAt };
+  const article = { status: "PUBLISHED", publicationType: "ARTICLE", occasion, seasonReviewedForStart: null };
+  assert.equal(getEditorialSeasonStatus({ ...article, occasion: null }, now), "UNCLASSIFIED");
+  assert.equal(getEditorialSeasonStatus(article, now), "REVIEW");
+  assert.equal(getEditorialSeasonStatus({ ...article, seasonReviewedForStart: new Date("2025-11-15T00:00:00Z") }, now), "REVIEW");
+  const approved = { ...article, seasonReviewedForStart: startsAt };
+  assert.equal(getEditorialSeasonStatus(approved, startsAt), "CURRENT");
+  assert.equal(getEditorialSeasonStatus(approved, endsAt), "CURRENT");
+  assert.equal(getEditorialSeasonStatus(approved, new Date("2026-11-14")), "UPCOMING");
+  assert.equal(getEditorialSeasonStatus(article, new Date("2026-11-14")), "REVIEW");
+  assert.equal(getEditorialSeasonStatus(approved, new Date("2027-01-16")), "EXPIRED");
+  assert.equal(getEditorialSeasonStatus({ ...article, occasion: { ...occasion, isActive: false } }, now), "INACTIVE");
+  assert.equal(getEditorialSeasonStatus({ ...article, occasion: { ...occasion, startsAt: null } }, now), "NON_SEASONAL");
+  assert.equal(getEditorialSeasonStatus({ ...article, occasion: { ...occasion, type: "FAMILY" } }, now), "NON_SEASONAL");
+  assert.equal(getEditorialSeasonStatus({ ...article, publicationType: "COLLECTION" }, now), "REVIEW");
+  assert.equal(getEditorialSeasonStatus({ ...article, publicationType: "BREAKING_NEWS" }, now), null);
+  assert.equal(getEditorialSeasonStatus({ ...article, status: "DRAFT" }, now), null);
 });

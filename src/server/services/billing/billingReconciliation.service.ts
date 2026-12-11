@@ -22,7 +22,7 @@ export async function reconcileBillingAccounts(): Promise<{
       businessId: true,
       depositBalance: true,
       transactions: {
-        where: { status: "SUCCEEDED" },
+        where: { status: "SUCCEEDED", affectsAdvertisingDeposit: true },
         select: { amount: true },
       },
     },

@@ -1,3 +1,4 @@
+import { addPublicationMetricCount, emptyPublicationMetricCounts, publicationRates } from "@/lib/business/publicationMetricCounts";
 import { Prisma, type AnalyticsEntityType, type UserEventType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewTypes";
@@ -21,7 +22,7 @@ import {
   resolveAnalyticsDateRange,
   resolveCityIdFromSlug,
 } from "@/server/services/analytics/analyticsDateRange";
-import { resolveInternalTrafficExclusion } from "@/server/services/analytics/canonicalAudience";
+import { resolveInternalTrafficExclusion, internalTrafficExclusionWhere, internalTrafficExclusionSql, utcEventTimestampSql, type InternalTrafficExclusion } from "@/server/services/analytics/canonicalAudience";
 import { FEED_IMPRESSION_EVENT } from "@/server/services/analytics/metricDefinitions";
 import { labelForCtaTargetAction } from "@/lib/analytics/ctaTargetActionLabels";
 
@@ -455,12 +456,15 @@ export async function getPublicationAnalyticsDetail(params: {
   filters: Pick<AnalyticsOverviewFilters, "dateRange" | "city">;
   /** Optional ownership-checked business reporting window; admin path unchanged. */
   rangeOverride?: { start: Date; end: Date };
+  exclusion?: InternalTrafficExclusion;
 }): Promise<PublicationAnalyticsDetail> {
   const { entityType, entityId } = params;
   const { start, end } = params.rangeOverride ?? resolveAnalyticsDateRange(params.filters.dateRange);
   const cityId = await resolveCityIdFromSlug(params.filters.city);
+  const exclusion = params.exclusion ?? await resolveInternalTrafficExclusion(prisma, start, end);
 
   const baseWhere: Prisma.UserEventWhereInput = {
+    ...internalTrafficExclusionWhere(exclusion),
     entityType,
     entityId,
     createdAt: { gte: start, lte: end },
@@ -475,13 +479,14 @@ export async function getPublicationAnalyticsDetail(params: {
     }),
     prisma.$queryRaw<Array<{ action: string; cnt: bigint }>>`
       SELECT COALESCE(meta->>'targetAction', '') AS action, COUNT(*)::bigint AS cnt
-      FROM "UserEvent"
+      FROM "UserEvent" e
       WHERE "entityType" = ${entityType}::"AnalyticsEntityType"
         AND "entityId" = ${entityId}
         AND "eventType" = 'CTA_CLICK'
-        AND "createdAt" >= ${start}
-        AND "createdAt" <= ${end}
+        AND "createdAt" >= ${utcEventTimestampSql(start)}
+        AND "createdAt" <= ${utcEventTimestampSql(end)}
         ${cityId ? Prisma.sql`AND "cityId" = ${cityId}` : Prisma.empty}
+        AND ${internalTrafficExclusionSql(exclusion)}
       GROUP BY action
       ORDER BY cnt DESC
     `,
@@ -493,19 +498,8 @@ export async function getPublicationAnalyticsDetail(params: {
     }),
   ]);
 
-  let impressions = 0;
-  let opens = 0;
-  let saves = 0;
-  let planAdds = 0;
-  let ctaClicks = 0;
-  for (const r of countRows) {
-    const c = r._count._all;
-    if (r.eventType === FEED_IMPRESSION_EVENT) impressions += c;
-    else if (r.eventType === "DETAIL_OPEN") opens += c;
-    else if (r.eventType === "SAVE") saves += c;
-    else if (r.eventType === "PLAN_ADD") planAdds += c;
-    else if (r.eventType === "CTA_CLICK") ctaClicks += c;
-  }
+  const metrics = emptyPublicationMetricCounts();
+  for (const r of countRows) addPublicationMetricCount(metrics, r.eventType, r._count._all);
 
   const cityName = latestEvent?.cityId
     ? ((await prisma.city.findUnique({
@@ -535,13 +529,8 @@ export async function getPublicationAnalyticsDetail(params: {
     vertical: latestEvent?.vertical ?? null,
     cityName,
     range: { start: start.toISOString(), end: end.toISOString() },
-    metrics: { impressions, opens, saves, planAdds, ctaClicks },
-    rates: {
-      openRate: rate(opens, impressions),
-      saveRate: rate(saves, opens),
-      planRate: rate(planAdds, saves),
-      ctaRateVsOpens: rate(ctaClicks, opens),
-    },
+    metrics,
+    rates: publicationRates(metrics),
     ctaBreakdown,
   };
 }

@@ -7,6 +7,7 @@ import { calendarDaySchema } from "@/lib/decision/planRequestSchemas";
 import { activePlanScopeFor, familyIdForWrite } from "@/server/family/familyAccess";
 import { computePlanFingerprint } from "@/server/services/dayScenario.service";
 import { DEFAULT_TZ } from "@/server/geo/geoConstants";
+import { MAX_SCENARIO_DAYS } from "@/lib/my-plan/scenarioLimits";
 import { virtualSessionStarts } from "./poolMapping";
 
 /**
@@ -16,7 +17,7 @@ import { virtualSessionStarts } from "./poolMapping";
  * Idempotent through the same fields the plan editor's save uses (DayScenario.lastSave*).
  */
 
-const MAX_DAYS = 2;
+const MAX_DAYS = MAX_SCENARIO_DAYS;
 const MAX_ITEMS_PER_DAY = 4;
 const ID = z.string().min(1).max(64);
 
@@ -69,6 +70,7 @@ export function requestHashOf(request: SaveRequest): string {
 /** Checks that need no database: distinct dates, a distinct point per request, time inside the day, not in the past. */
 export function validateSaveRequest(request: SaveRequest, today: string, tz?: string): void {
   const dates = request.days.map((day) => day.date);
+  if (!dates.length || dates.length > MAX_DAYS || (Date.parse(dates.slice().sort().at(-1)!) - Date.parse(dates.slice().sort()[0]!)) / 86_400_000 >= MAX_DAYS) throw new DaySaveError(422, "INVALID_DATE_RANGE");
   if (new Set(dates).size !== dates.length) throw new DaySaveError(422, "DUPLICATE_DAY");
   const seen = new Set<string>();
   for (const day of request.days) {
@@ -253,6 +255,6 @@ export async function saveDayScenarios(userId: string, request: SaveRequest, ide
       }
       return response;
     },
-    { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 15_000 },
   );
 }
