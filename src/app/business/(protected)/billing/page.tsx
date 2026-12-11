@@ -1,7 +1,7 @@
 import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
-import { getBillingAccountByBusinessId } from "@/server/services/billing/billingAccount.service";
+import { getAdvertisingBalancePageData } from "@/server/services/billing/billingBalance.service";
 import { BalancePage } from "./BalancePage";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { BusinessEmptyState } from "@/components/business/ui/BusinessEmptyState";
@@ -34,9 +34,8 @@ export default async function BillingBalancePage() {
     redirect("/business/onboarding");
   }
 
-  // Get billing account
-  const account = await getBillingAccountByBusinessId(business.id);
-  if (!account) {
+  const data = await getAdvertisingBalancePageData(business.id);
+  if (!data) {
     return (
       <div className="space-y-6">
         <BusinessSectionHeader
@@ -53,61 +52,14 @@ export default async function BillingBalancePage() {
     );
   }
 
-  // Get recent transactions
-  const recentTransactions = await prisma.billingTransaction.findMany({
-    where: {
-      billingAccountId: account.id,
-    },
-    orderBy: {
-      occurredAt: "desc",
-    },
-    take: 5,
-  });
-
-  // Calculate stats for current month
-  const now = new Date();
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const monthTransactions = await prisma.billingTransaction.findMany({
-    where: {
-      billingAccountId: account.id,
-      occurredAt: {
-        gte: startOfMonth,
-      },
-      amount: {
-        lt: 0, // Only charges (negative amounts)
-      },
-      status: "SUCCEEDED",
-    },
-  });
-
-  const monthSpent = monthTransactions.reduce(
-    (sum, tx) => sum + Math.abs(tx.amount.toNumber()),
-    0
-  );
-  const chargesCount = monthTransactions.length;
-  const averageCharge = chargesCount > 0 ? monthSpent / chargesCount : 0;
-  const lastCharge = monthTransactions[0] || null;
-  const leadsCount = monthTransactions.filter((tx) => tx.type === "LEAD_CHARGE").length;
-
-  // Get last top-up
-  const lastTopUp = await prisma.billingTransaction.findFirst({
-    where: {
-      billingAccountId: account.id,
-      type: "DEPOSIT_TOPUP",
-      status: "SUCCEEDED",
-    },
-    orderBy: {
-      occurredAt: "desc",
-    },
-  });
-
+  const { account, recentTransactions, lastTopUp, stats } = data;
   const balance = account.depositBalance.toNumber();
   const lowBalanceThreshold = account.lowBalanceThreshold.toNumber();
   const balanceData = {
     balance,
     lastTopUpDate: lastTopUp?.occurredAt || null,
     lastTopUpAmount: lastTopUp ? Math.abs(lastTopUp.amount.toNumber()) : null,
-    monthlySpend: monthSpent,
+    monthlySpend: stats.monthSpent,
     status: (
       account.status === "SUSPENDED"
         ? "SUSPENDED"
@@ -117,15 +69,6 @@ export default async function BillingBalancePage() {
             ? "LOW_BALANCE"
             : "ACTIVE"
     ) as "ACTIVE" | "LOW_BALANCE" | "ZERO_BALANCE" | "SUSPENDED",
-  };
-
-  const statsData = {
-    monthSpent,
-    chargesCount,
-    averageCharge,
-    leadsCount,
-    lastChargeDate: lastCharge?.occurredAt || null,
-    lastChargeAmount: lastCharge ? Math.abs(lastCharge.amount.toNumber()) : null,
   };
 
   const transactionsData = recentTransactions.map((tx) => ({
@@ -141,7 +84,7 @@ export default async function BillingBalancePage() {
   return (
     <BalancePage
       balance={balanceData}
-      stats={statsData}
+      stats={stats}
       transactions={transactionsData}
     />
   );
