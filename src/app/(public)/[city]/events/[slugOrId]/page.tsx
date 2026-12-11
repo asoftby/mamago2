@@ -1,3 +1,7 @@
+import { EventDetailRouteMarker } from "@/contexts/PublicationIntentContext";
+import { parseEventLandingPath } from "@/lib/discovery/eventLandings";
+import { EventLandingPage, generateEventLandingMetadata } from "@/components/city/EventLandingPage";
+import { resolveEventLandingAddress } from "@/server/discovery/eventLandingAddresses";
 import Link from "next/link";
 import { cache } from "react";
 import { SimilarEventsSection } from "@/components/event-page/SimilarEventsSection";
@@ -99,6 +103,9 @@ function HistoricalEventPage({ id, title, description, cover, lastSessionAt, cit
 export async function generateMetadata({ params, searchParams }: EventPublicPageProps): Promise<Metadata> {
   const { city, slugOrId } = await params;
   const sp = (await searchParams) ?? {};
+  const landing = await resolveEventLandingAddress(city, slugOrId);
+  if (landing) return generateEventLandingMetadata(city, landing, sp);
+
   const { deleted, archived, fromDb } = await loadEventRouteData(city, slugOrId);
   if (deleted) notFound();
   if (fromDb?._redirectToSlug) {
@@ -154,6 +161,11 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
   const { city, slugOrId } = await params;
   const sp = (await searchParams) ?? {};
 
+  const landing = await resolveEventLandingAddress(city, slugOrId);
+  if (landing) return <EventLandingPage city={city} landing={landing} searchParams={sp} />;
+
+  const path = `/${city}/events/${slugOrId}`;
+  const detailMarker = parseEventLandingPath(path) ? <EventDetailRouteMarker path={path} /> : null;
   const { deleted, archived, fromDb } = await loadEventRouteData(city, slugOrId);
   if (deleted) notFound();
   if (fromDb) {
@@ -171,9 +183,9 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
         activityId: fromDb.id, cityId: fromDb.cityId, citySlug: city,
         eventCategoryId: fromDb.eventCategory.id, limit: 4, sameCategoryOnly: true, userId: null,
       }) : { similar: [] };
-      return <HistoricalEventPage id={fromDb.id} title={fromDb.title} description={fromDb.description || fromDb.shortDesc}
+      return <>{detailMarker}<HistoricalEventPage id={fromDb.id} title={fromDb.title} description={fromDb.description || fromDb.shortDesc}
         cover={fromDb.coverImageUrl} lastSessionAt={fromDb.schemaStartDate} citySlug={city} cityId={fromDb.cityId}
-        completed={true} similar={similar.similar}/>;
+        completed={true} similar={similar.similar}/></>;
     }
 
     const publicBase = getCanonicalPublicAppUrl();
@@ -307,6 +319,7 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
 
     return (
       <>
+        {detailMarker}
         <AnalyticsDetailBeacon
           entityType="EVENT"
           entityId={fromDb.id}
@@ -325,10 +338,10 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
   if (archived) {
     const path = `/${archived.citySlug}/events/${archived.slug}`;
     if (path !== `/${city}/events/${slugOrId}`) permanentRedirect(path + searchParamsToSuffix(sp));
-    return <HistoricalEventPage id={archived.activityId} title={archived.title}
+    return <>{detailMarker}<HistoricalEventPage id={archived.activityId} title={archived.title}
       description={archived.description || archived.shortDesc} cover={archived.coverImageUrl}
       lastSessionAt={archived.lastSessionAt} citySlug={archived.citySlug} cityId={archived.cityId}
-      completed={false}/>;
+      completed={false}/></>;
   }
   const canonicalPath = await resolveCanonicalEventPublicPathBySlugOrId(slugOrId);
   if (canonicalPath && canonicalPath !== `/${city}/events/${slugOrId}`) {

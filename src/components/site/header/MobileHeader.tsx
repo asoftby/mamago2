@@ -23,7 +23,7 @@ import {
 } from "@/lib/intent";
 import { getSiteHeaderVariant } from "@/lib/site/siteHeaderVariant";
 import { useCity } from "@/contexts/CityContext";
-import { useHeaderSaveAction, usePublicationIntent } from "@/contexts/PublicationIntentContext";
+import { useHeaderSaveAction, usePublicationIntent, useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
 import { useArticleGeoLabel } from "@/contexts/ArticleGeoLabelContext";
 import { useHeaderScrolled } from "@/hooks/useHeaderScrolled";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
@@ -50,6 +50,7 @@ function shareNounForPath(pathname: string): string | undefined {
 export function MobileHeader() {
   const [isSearchSheetOpen, setIsSearchSheetOpen] = useState(false);
   const pathname = usePathname();
+  const resolvedEventDetail = useResolvedEventDetail(pathname);
   const isScrolled = useHeaderScrolled(50);
   const { logoUrl } = useBranding();
   const row1Ref = useRef<HTMLDivElement>(null);
@@ -67,7 +68,7 @@ export function MobileHeader() {
   const routeIntent = getIntentFromPath(pathname);
   const publicationIntent = usePublicationIntent();
   const saveAction = useHeaderSaveAction();
-  const isPublicationPage = isPublicationDetailPath(pathname);
+  const isPublicationPage = isPublicationDetailPath(pathname, resolvedEventDetail);
   /** Intent из pathname, чтобы SSR и первый клиентский кадр совпадали (контекст публикации заполняется позже в useEffect). */
   const intentFromPathForPublication = getDiscoveryIntentForPublicationPath(pathname);
   const intentFromMe = getDiscoveryIntentForMePath(pathname);
@@ -90,7 +91,7 @@ export function MobileHeader() {
     : searchIntent ?? (isCityHubRoute ? undefined : "kuda");
 
   const cityHubOnly = isPublicationPage || isJournalRoute;
-  const isLanding = getSiteHeaderVariant(pathname) === "landing";
+  const isLanding = getSiteHeaderVariant(pathname, resolvedEventDetail) === "landing";
   /** Корневые страницы города (хаб, витрины, подборки) — лого; внутренние — «←». */
   const pathSegments = pathname.split("/").filter(Boolean);
   const isRootPage = !isLanding && pathSegments.length <= 2 && pathSegments[0] !== "page";
