@@ -14,6 +14,11 @@ import { mapToCreatePayload } from "@/lib/openingHours";
 import { normalizePlacePhoneFields } from "@/lib/place/placePhones";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { normalizeAgePolicy } from "@/lib/age/agePolicy";
+import { validatePlaceCategories, validatePlaceCategoriesDraft } from "@/lib/validation/placeCategoryValidation";
+import { normalizePublicationPrice } from "@/domain/pricing/normalizedPrice";
+import { normalizeInstagramUsername } from "@/lib/instagram/extractUsername";
+
+export class PlaceRevisionValidationError extends Error {}
 
 /**
  * Data structure for revision snapshot fields
@@ -21,6 +26,9 @@ import { normalizeAgePolicy } from "@/lib/age/agePolicy";
 export interface PlaceRevisionData {
   title?: string;
   category?: string;
+  primaryCategoryId?: string | null;
+  subcategoryIds?: string[];
+  priceItems?: Prisma.InputJsonValue | null;
   shortDesc?: string;
   description?: string | null;
   logoImageId?: string | null;
@@ -59,7 +67,7 @@ export interface PlaceRevisionData {
   visitFormats?: string[];
   activityTypes?: string[];
   placeGroupId?: string | null;
-  faqItems?: Prisma.InputJsonValue;
+  faqItems?: Prisma.InputJsonValue | null;
 }
 
 // Structural type used only for fingerprinting — must be compatible with
@@ -351,74 +359,72 @@ export async function savePlaceRevisionDraft(
       })
     : null;
 
-  // Filter out fields that don't exist in PlaceRevision model
-  // PlaceRevision uses logoImageId, not logoMediaId
-  // PlaceRevision doesn't have galleryMediaIds, galleryUrls, or other temp media fields
-  type RevisionDataExtended = PlaceRevisionData & {
-    logoMediaId?: unknown;
-    logoUrl?: unknown;
-    galleryMediaIds?: unknown;
-    galleryUrls?: unknown;
-    ownerBusinessId?: unknown;
-    status?: unknown;
-    createRequestId?: unknown;
-    moderatorComment?: unknown;
-    moderationReviewedAt?: unknown;
-    moderatedByUserId?: unknown;
-    revisionRequestedAt?: unknown;
-    revisionResubmittedAt?: unknown;
-    archivedAt?: unknown;
-    archivedByUserId?: unknown;
-    createdAt?: unknown;
-    updatedAt?: unknown;
-    images?: unknown[];
-  };
-  const {
-    // Remove temp media fields (used in wizard but not in revision model)
-    logoMediaId,
-    logoUrl,
-    galleryMediaIds,
-    galleryUrls,
-    // Remove any other fields that might come from Place but don't exist in PlaceRevision
-    ownerBusinessId,
-    status,
-    createRequestId,
-    // Remove relation fields that shouldn't be in data
-    images,
-    ...validData
-  } = revisionData as RevisionDataExtended;
+  // Explicit whitelist: a Place payload also contains Google metadata and
+  // server-owned fields that must never be passed through to Prisma.
+  const allowedFields = [
+    "title", "category", "shortDesc", "description", "googlePlaceId", "lat", "lng",
+    "formattedAddr", "addressJson", "countryCode", "cityId", "locationSource",
+    "customAddress", "districtAutoId", "districtManualId", "metroAutoId",
+    "metroAutoDistanceM", "metroManualId", "metroManualDistanceM", "placeKind",
+    "parentPlaceId", "unitLabel", "floor", "unit", "phone", "phoneLabel", "phone2",
+    "phone2Label", "phone3", "phone3Label", "website", "reelsUrl", "ageTags",
+    "agePolicy", "visitFormats", "activityTypes", "placeGroupId",
+  ] as const satisfies readonly (keyof PlaceRevisionData)[];
+  const validData = Object.fromEntries(allowedFields
+    .filter(key => revisionData[key] !== undefined)
+    .map(key => [key, revisionData[key]]));
+  if (revisionData.addressJson === null) validData.addressJson = Prisma.DbNull;
 
-  // Log what we're filtering out for debugging
-  const filteredFields = {
-    logoMediaId,
-    logoUrl,
-    galleryMediaIds,
-    galleryUrls,
-    ownerBusinessId,
-    status,
-    createRequestId,
-    images: images ? `${images.length} images` : undefined,
-  };
-  const hasFilteredFields = Object.values(filteredFields).some(v => v !== undefined);
-  if (hasFilteredFields) {
-    console.log("[PlaceRevision] Filtered out invalid fields:", 
-      Object.fromEntries(Object.entries(filteredFields).filter(([, v]) => v !== undefined))
-    );
+  const validDataFiltered = {
+    ...validData,
+    ...(normalizedAge ? { agePolicy: normalizedAge.agePolicy, ageTags: normalizedAge.ageTags } : {}),
+    ...(normalizedPhoneFields ?? {}),
+    ...(normalizedFaqItems !== undefined
+      ? { faqItems: normalizedFaqItems as unknown as Prisma.InputJsonValue, faqEdited: true }
+      : {}),
+  } as Prisma.PlaceRevisionUncheckedUpdateInput;
+
+  if (revisionData.primaryCategoryId !== undefined || revisionData.subcategoryIds !== undefined) {
+    // Older revisions have no category snapshot. Read the live values only for
+    // partial category edits; full wizard submissions need no additional read.
+    const fallback = !revision.categoryEdited &&
+      (revisionData.primaryCategoryId === undefined || revisionData.subcategoryIds === undefined)
+      ? await prisma.place.findUniqueOrThrow({
+          where: { id: revision.placeId },
+          select: { primaryCategoryId: true, subcategories: {
+            orderBy: { position: "asc" }, select: { categoryId: true },
+          } },
+        })
+      : null;
+    const primaryCategoryId = revisionData.primaryCategoryId !== undefined
+      ? revisionData.primaryCategoryId
+      : fallback ? fallback.primaryCategoryId : revision.primaryCategoryId;
+    const subcategoryIds = revisionData.subcategoryIds !== undefined
+      ? revisionData.subcategoryIds
+      : fallback ? fallback.subcategories.map(item => item.categoryId) : revision.subcategoryIds;
+    if ((primaryCategoryId !== null && typeof primaryCategoryId !== "string") ||
+        !Array.isArray(subcategoryIds) || subcategoryIds.some(id => typeof id !== "string") ||
+        subcategoryIds.length > 3 || (!primaryCategoryId && subcategoryIds.length > 0)) {
+      throw new PlaceRevisionValidationError("Проверьте выбранные категории места");
+    }
+    const validation = await validatePlaceCategoriesDraft({ primaryCategoryId, subcategoryIds });
+    if (!validation.valid) throw new PlaceRevisionValidationError(validation.error ?? "Проверьте категории места");
+    validDataFiltered.primaryCategoryId = primaryCategoryId || null;
+    validDataFiltered.subcategoryIds = subcategoryIds;
+    validDataFiltered.categoryEdited = true;
   }
-
-  // Filter out null values from validData (Prisma expects undefined for optional fields)
-  const validDataFiltered = Object.fromEntries(
-    Object.entries({
-      ...validData,
-      ...(normalizedAge
-        ? { agePolicy: normalizedAge.agePolicy, ageTags: normalizedAge.ageTags }
-        : {}),
-      ...(normalizedPhoneFields ?? {}),
-      ...(normalizedFaqItems !== undefined
-        ? { faqItems: normalizedFaqItems as unknown as Prisma.InputJsonValue }
-        : {}),
-    }).filter(([, v]) => v !== undefined)
-  ) as Prisma.AtLeast<Prisma.PlaceRevisionUpdateInput, 'id'>;
+  if (revisionData.priceItems !== undefined) {
+    validDataFiltered.priceItems = revisionData.priceItems ?? Prisma.DbNull;
+    validDataFiltered.priceEdited = true;
+  }
+  if (revisionData.instagramHandle !== undefined || revisionData.instagramUrl !== undefined) {
+    const raw = revisionData.instagramHandle !== undefined ? revisionData.instagramHandle : revisionData.instagramUrl;
+    if (raw != null && typeof raw !== "string") throw new PlaceRevisionValidationError("Проверьте ссылку Instagram");
+    const handle = raw?.trim() ? normalizeInstagramUsername(raw.split(/[?#]/)[0]) : null;
+    if (raw?.trim() && !handle) throw new PlaceRevisionValidationError("Проверьте ссылку Instagram");
+    validDataFiltered.instagramHandle = handle;
+    validDataFiltered.instagramUrl = handle ? `https://instagram.com/${handle}` : null;
+  }
 
   // Legacy session-only payloads cannot safely describe a complete gallery.
   // Never replace a snapshot with only newly uploaded temporary rows.
@@ -488,6 +494,11 @@ export async function submitPlaceRevisionForModeration(
     throw new Error(
       `Cannot submit revision from status: ${revision.status}`
     );
+  }
+
+  if (revision.categoryEdited) {
+    const validation = await validatePlaceCategories(revision);
+    if (!validation.valid) throw new PlaceRevisionValidationError(validation.error ?? "Проверьте категории места");
   }
 
   // Check for THE active improvement request for this place (only one can exist)
@@ -565,6 +576,7 @@ export async function approvePlaceRevision(
     include: {
       place: {
         include: {
+          subcategories: { orderBy: { position: "asc" }, select: { categoryId: true } },
           images: {
             orderBy: { sortOrder: "asc" },
           },
@@ -612,6 +624,12 @@ export async function approvePlaceRevision(
   if (revision.status !== "PENDING") {
     throw new Error(`Cannot approve revision from status: ${revision.status}`);
   }
+
+  if (revision.categoryEdited) {
+    const validation = await validatePlaceCategories(revision);
+    if (!validation.valid) throw new PlaceRevisionValidationError(validation.error ?? "Проверьте категории места");
+  }
+  const normalizedPrice = revision.priceEdited ? normalizePublicationPrice({ priceItems: revision.priceItems }) : null;
 
   // Copy revision data to Place in a transaction.
   // Image handling runs BEFORE place.update so that approvedLogoImageId is resolved
@@ -747,6 +765,15 @@ export async function approvePlaceRevision(
       data: {
         title: revision.title ?? revision.place.title,
         category: revision.category ?? revision.place.category,
+        ...(revision.categoryEdited ? { primaryCategoryId: revision.primaryCategoryId } : {}),
+        ...(normalizedPrice ? {
+          priceItems: revision.priceItems ?? Prisma.DbNull,
+          priceFrom: normalizedPrice.min,
+          priceTo: normalizedPrice.max,
+          priceMode: normalizedPrice.mode,
+          currency: "BYN",
+        } : {}),
+        ...(revision.faqEdited ? { faqItems: revision.faqItems ?? Prisma.DbNull } : {}),
         shortDesc: revision.shortDesc ?? revision.place.shortDesc,
         description: revision.description ?? revision.place.description,
         // approvedLogoImageId is a PlaceImage.id resolved above — never a PlaceRevisionImage.id.
@@ -778,8 +805,8 @@ export async function approvePlaceRevision(
         phone3: revision.phone3,
         phone3Label: revision.phone3 ? revision.phone3Label : null,
         website: revision.website ?? revision.place.website,
-        instagramHandle: revision.instagramHandle ?? revision.place.instagramHandle,
-        instagramUrl: revision.instagramUrl ?? revision.place.instagramUrl,
+        instagramHandle: revision.instagramHandle,
+        instagramUrl: revision.instagramUrl,
         reelsUrl: revision.reelsUrl,
         ageTags: revision.ageTags,
         agePolicy: revision.agePolicy,
@@ -789,6 +816,19 @@ export async function approvePlaceRevision(
         openingHoursId: newOpeningHoursId,
       },
     });
+
+    if (revision.categoryEdited) {
+      const existingIds = revision.place.subcategories.map(item => item.categoryId);
+      if (existingIds.length !== revision.subcategoryIds.length ||
+          existingIds.some((id, i) => id !== revision.subcategoryIds[i])) {
+        await tx.placeSubcategory.deleteMany({ where: { placeId: revision.placeId } });
+        if (revision.subcategoryIds.length) {
+          await tx.placeSubcategory.createMany({ data: revision.subcategoryIds.map((categoryId, position) => ({
+            placeId: revision.placeId, categoryId, position,
+          })) });
+        }
+      }
+    }
 
     // ── Revision status + audit log ────────────────────────────────────────────
     await tx.placeRevision.update({

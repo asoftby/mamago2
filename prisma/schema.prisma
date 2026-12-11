@@ -2187,6 +2187,12 @@ model PlaceRevision {
   revisionResubmittedAt DateTime?
   title                 String?
   category              String?
+  primaryCategoryId     String?
+  subcategoryIds        String[]             @default([])
+  categoryEdited        Boolean              @default(false)
+  priceItems            Json?
+  priceEdited           Boolean              @default(false)
+  faqEdited             Boolean              @default(false)
   shortDesc             String?
   description           String?
   logoImageId           String?
