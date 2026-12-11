@@ -27,6 +27,7 @@ export function BirthdayOptionCard({
     <button
       type="button"
       onClick={handleClick}
+      aria-pressed={selected}
       className={cn(
         "w-full text-left rounded-2xl border-2 px-5 py-4 transition-all duration-150",
         "hover:border-[#EF8759] hover:bg-orange-50/50",

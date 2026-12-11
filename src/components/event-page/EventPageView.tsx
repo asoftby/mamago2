@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
-import type { EventPageData } from "@/lib/event/eventPageTypes";
+import type { EventPageData, EventPageSession } from "@/lib/event/eventPageTypes";
 import { formatRuSessionHero } from "@/lib/event/eventPageFormat";
 import { formatHHMM } from "@/lib/formatters/date";
 import { isFavorite, toggleFavorite } from "@/lib/favorites";
@@ -351,6 +351,19 @@ export function EventPageView({
     [sessions, selectedId],
   );
 
+  const bookingSlots = data.cta.simpleBooking?.slots;
+  const { bookableSessionIds, bookableDates } = useMemo(() => ({
+    bookableSessionIds: new Set(bookingSlots?.filter((slot) => slot.startTime).map((slot) => slot.id)),
+    bookableDates: new Set(bookingSlots?.filter((slot) => !slot.startTime).map((slot) => slot.isoDate)),
+  }), [bookingSlots]);
+  const getBookableSlotId = useCallback((session: EventPageSession) => {
+    if (bookableSessionIds.has(session.id)) return session.id;
+    if (bookableDates.size === 0) return undefined;
+    const date = getLocalDateKey(new Date(session.startsAt));
+    return bookableDates.has(date) ? date : undefined;
+  }, [bookableSessionIds, bookableDates]);
+  const initialBookingSlotId = selectedSession ? getBookableSlotId(selectedSession) ?? selectedId : selectedId;
+
   const sessionLineHero = selectedSession
     ? formatRuSessionHero(selectedSession.startsAt)
     : sessions.length === 0
@@ -619,15 +632,16 @@ export function EventPageView({
   // Сервер ранжирует по всей семье и не знает, кого пользователь выбрал в шапке («Я» / ребёнок / свободный
   // поиск), поэтому подходящих по аудитории оставляем на клиенте. Пока персоны грузятся — показываем всех.
   const familyPersona = useFamilyPersona();
+  // Server already caps the candidate pool (currently 12). Show every persona-matching
+  // card in the carousel — do not re-cap to 4 after the audience filter.
   const visibleSimilar = useMemo(() => {
-    const candidates = data.similar.filter((item) => {
+    return data.similar.filter((item) => {
       if (!familyPersona || familyPersona.loading) return true;
       return matchesSelectedPersonaAudience(item, {
         personas: familyPersona.personas,
         selectedPersonaIds: familyPersona.selectedPersonaIds,
       });
     });
-    return candidates.slice(0, 4);
   }, [data.similar, familyPersona]);
 
   // Сервер записал экспозиции по всем кандидатам; после клиентского фильтра и обрезки сообщаем, что
@@ -692,7 +706,7 @@ export function EventPageView({
               data={{ ...data, cta: { ...data.cta, purchaseUrl: selectedPurchaseUrl } }}
               isAuthenticated={isAuthenticated}
               onBooked={handleBookingSuccess}
-              initialSessionId={selectedId}
+              initialSessionId={initialBookingSlotId}
               sessionLine={sessionLineHero}
               sessionTargetDate={selectedSession?.startsAt}
               venueShort={venueShort}
@@ -765,6 +779,7 @@ export function EventPageView({
             onSelect={setSelectedId}
             onPlan={handlePlan}
             onBook={hasSimpleBooking ? handleBook : undefined}
+            getBookableSlotId={getBookableSlotId}
             bookLabel={data.cta.simpleBooking?.label}
             isPlanned={saveStatus.inPlan}
             getSessionBooking={getSessionBooking}
@@ -830,7 +845,7 @@ export function EventPageView({
           booking={data.cta.simpleBooking}
           planItemId={planBookingContext?.planItemId}
           planOccurrence={planBookingContext ?? undefined}
-          initialSessionId={selectedId}
+          initialSessionId={initialBookingSlotId}
           isAuthenticated={isAuthenticated}
           onBooked={handleBookingSuccess}
         />
