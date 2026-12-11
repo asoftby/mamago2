@@ -87,7 +87,9 @@ async function run() {
   // ---- request validation without a database
   assert.equal(saveRequestSchema.safeParse({ days: [] }).success, false, "at least one day");
   assert.equal(saveRequestSchema.safeParse({ days: [{ date: SAT, items: [] }] }).success, false, "at least one point");
-  assert.equal(saveRequestSchema.safeParse({ days: [SAT, SUN, "2026-11-16"].map((date) => ({ date, items: [eventItem("a", date, "08:00", "09:30")] })) }).success, false, "two days at most");
+  const sevenDays = Array.from({ length: 7 }, (_, i) => ({ date: `2026-11-${14 + i}`, items: [placeItem(`pl-${i}`, `2026-11-${14 + i}`, "08:00", "09:30")] }));
+  assert.equal(saveRequestSchema.safeParse({ days: sevenDays }).success, true);
+  assert.equal(saveRequestSchema.safeParse({ days: [...sevenDays, { date: "2026-11-21", items: [placeItem("pl-8", "2026-11-21", "08:00", "09:30")] }] }).success, false, "seven days at most");
   const parse = (days: unknown) => saveRequestSchema.parse({ days });
   const code = (fn: () => void) => { try { fn(); } catch (error) { return error instanceof DaySaveError ? error.code : "other"; } return "none"; };
   assert.equal(code(() => validateSaveRequest(parse([{ date: "2026-11-07", items: [eventItem("a", "2026-11-07", "08:00", "09:30")] }]), "2026-11-08")), "PAST_DAY");
@@ -100,6 +102,10 @@ async function run() {
   const b = parse([{ date: SUN, items: [eventItem("c", SUN, "08:00", "09:30")] }, { date: SAT, items: [placeItem("b", SAT, "11:00", "12:30"), eventItem("a", SAT, "08:00", "09:30")] }]);
   assert.equal(requestHashOf(a), requestHashOf(b), "the hash does not depend on the order of days and points");
   assert.notEqual(requestHashOf(a), requestHashOf(parse([{ date: SAT, items: [eventItem("a", SAT, "08:00", "09:30")] }])));
+
+  assert.equal(code(() => validateSaveRequest(parse(sevenDays), "2026-11-08")), "none");
+  assert.equal(code(() => validateSaveRequest(parse([sevenDays[0], { date: "2026-11-21", items: [placeItem("other", "2026-11-21", "08:00", "09:30")] }]), "2026-11-08")), "INVALID_DATE_RANGE");
+  assert.equal(code(() => validateSaveRequest(parse([sevenDays[0], { date: SUN, items: [placeItem("pl-0", SUN, "08:00", "09:30")] }]), "2026-11-08")), "DUPLICATE_POINT", "no duplicate venues between days");
 
   // ---- time type: judged like the draft pool judged it
   const asEvent = (e: { sessions: { startsAt: Date; withdrawnAt: Date | null }[]; scheduleJson: unknown }) => ({ ...e, _count: { sessions: e.sessions.length } });
@@ -202,6 +208,18 @@ async function run() {
     assert.ok(response.groupId);
     assert.deepEqual(response.days.map((d) => d.date), [SAT, SUN], "days in date order");
     assert.ok(get().dayScenarios.length === 2 && get().dayScenarios.every((s) => s.groupId === response.groupId && s.source === "ENGINE"));
+  }
+
+  // ---- a full week is one atomic, replayable group.
+  {
+    const { db, get } = makeDb({ activities: [], places: sevenDays.map((day, i) => ({ ...park, id: `pl-${i}` })) });
+    const request = parse(sevenDays);
+    const first = await saveDayScenarios("u1", request, "key-week-0001", deps(db));
+    assert.equal(first.days.length, 7);
+    assert.ok(first.groupId && get().dayScenarios.every(row => row.groupId === first.groupId));
+    assert.equal(get().planItems.length, 7);
+    assert.deepEqual(await saveDayScenarios("u1", request, "key-week-0001", deps(db)), first);
+    assert.equal(get().planItems.length, 7);
   }
 
   // ---- all or nothing: a clash on the second day leaves the first one unsaved too

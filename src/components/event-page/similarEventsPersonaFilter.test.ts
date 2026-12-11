@@ -32,20 +32,20 @@ assert.equal(matchesSelectedPersonaAudience(adultOnly, forChild), false);
 // «Я + ребёнок» — выигрывает ребёнок.
 assert.equal(matchesSelectedPersonaAudience(adultOnly, { personas, selectedPersonaIds: ["adult", "child"] }), false);
 
-// Wiring: EventPageView фильтрует похожие на клиенте (пока персоны грузятся — показывает всех) и режет до 4;
-// сервер отдаёт запас больше 4, иначе после фильтра блок почти всегда пустой.
+// Wiring: EventPageView фильтрует похожие на клиенте (пока персоны грузятся — показывает всех);
+// сервер отдаёт запас (limit 12), клиент больше не режет искусственно до 4.
 const view = readFileSync(new URL("./EventPageView.tsx", import.meta.url), "utf8");
 assert.match(view, /useFamilyPersona\(\)/);
 assert.match(view, /familyPersona\.loading\) return true/);
 assert.match(view, /matchesSelectedPersonaAudience\(item,/);
-assert.match(view, /candidates\.slice\(0, 4\)/);
+assert.doesNotMatch(view, /\.slice\(0,\s*4\)/);
 const page = readFileSync(
   new URL("../../app/(public)/[city]/events/[slugOrId]/page.tsx", import.meta.url),
   "utf8",
 );
 assert.match(page, /limit: 12,/);
 
-// Экспозиции: клиент один раз сообщает серверу реально показанные ID (после фильтра и обрезки до 4).
+// Экспозиции: клиент один раз сообщает серверу реально показанные ID (после persona-фильтра).
 assert.match(view, /\/api\/recommendations\/exposures\/shown/);
 assert.match(view, /reportedSimilarRunRef\.current === similarRunId/);
 assert.match(view, /personasReady/);

@@ -2,16 +2,22 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
-import prisma from "@/lib/prisma";
+import prisma, { prismaBase, searchIndexer } from "@/lib/prisma";
 import { ActivityType, ScheduleMode, Prisma } from "@prisma/client";
+import {
+  assertEventBookingQuotaAfterMutation,
+  captureEventBookingQuotaState,
+  EventBookingQuotaError,
+  isEventBookingQuotaEnabled,
+} from "@/server/services/booking/eventBookingQuota.service";
 import {
   canManageActivityById,
   coalesceActivityBusinessIdFromPlace,
 } from "@/lib/auth/activityAccess";
 import { canManagePlaceAsync } from "@/lib/auth/placeAccess";
 import { assignActivitySlugIfMissing } from "@/lib/slug/activitySlugService";
+import { deleteActivity } from "@/server/services/activity.service";
 import {
-  assertContentLifecycleOperationAllowed,
   isContentLifecycleOperationError,
   lifecycleErrorResponsePayload,
 } from "@/server/services/contentLifecycleOperation.service";
@@ -61,7 +67,7 @@ export async function PATCH(
       where: { id },
       select: { status: true, businessId: true },
     });
-    if (!existing) return NextResponse.json({ error: "Activity not found" }, { status: 404 });
+    if (!existing || existing.status === "DELETED") return NextResponse.json({ error: "Activity not found" }, { status: 404 });
     if (!(await canManageActivityById(user, id))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -139,7 +145,7 @@ export async function PATCH(
       }
     }
 
-    const activity = await prisma.activity.update({
+    const saveActivity = (db: Pick<Prisma.TransactionClient, "activity">) => db.activity.update({
       where: { id },
       data: updateData,
       include: {
@@ -147,6 +153,17 @@ export async function PATCH(
         images: { orderBy: { sortOrder: "asc" } },
       },
     });
+    const quotaRelevantWrite = isEventBookingQuotaEnabled() &&
+      (updateData.type !== undefined || updateData.business !== undefined || updateData.scheduleJson !== undefined);
+    const activity = quotaRelevantWrite
+      ? await prismaBase.$transaction(async (tx) => {
+          const quotaBefore = await captureEventBookingQuotaState(tx, id);
+          const updated = await saveActivity(tx);
+          await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
+          return updated;
+        })
+      : await saveActivity(prisma);
+    if (quotaRelevantWrite) await searchIndexer.upsertActivity(id);
 
     if (body.title !== undefined && typeof body.title === "string" && body.title.trim()) {
       await assignActivitySlugIfMissing(id, body.title.trim());
@@ -154,6 +171,9 @@ export async function PATCH(
 
     return NextResponse.json({ activity });
   } catch (error) {
+    if (error instanceof EventBookingQuotaError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
+    }
     console.error("Update activity error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -179,14 +199,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    await assertContentLifecycleOperationAllowed({
-      contentType: "ACTIVITY",
-      contentId: id,
-      operation: "deleteDraft",
-      status: activity.status,
-      prisma,
-    });
-    await prisma.activity.delete({ where: { id } });
+    await deleteActivity(id, user, { draftOnly: true });
 
     return NextResponse.json({ success: true });
   } catch (error) {
