@@ -119,6 +119,19 @@ test("public projection uses DB session links only in external ticket mode", () 
   assert.equal(data.sessions[0].purchaseUrl,individual);
   assert.equal(data.sessions[1].purchaseClosed,true);
   assert.equal(data.sessions[1].purchaseUrl,undefined);
+  const withoutMaterializedSessions = buildEventPageDataFromPrismaActivity({ ...activity, sessions: [] });
+  assert.equal(withoutMaterializedSessions.cta.purchaseUrl, general);
+  for (const scheduleJson of [
+    { participationMode: "external-link", ticketLink: general },
+    { participationMode: "prebook", prebookMethod: "link", prebookUrl: general },
+  ]) {
+    const withdrawn = buildEventPageDataFromPrismaActivity({
+      ...activity, scheduleJson, sessions: [], externalPurchaseClosed: true,
+    });
+    assert.equal(withdrawn.cta.purchaseUrl, undefined);
+    assert.equal(withdrawn.resolvedCta?.externalTarget, undefined);
+    assert.equal(withdrawn.resolvedCta?.availability, "UNAVAILABLE");
+  }
   const walkIn = buildEventPageDataFromPrismaActivity({...activity,scheduleJson:{participationMode:"walk-in"}});
   assert.equal(walkIn.sessions[0].purchaseUrl,undefined);
   assert.equal(walkIn.sessions[1].purchaseClosed,undefined);
