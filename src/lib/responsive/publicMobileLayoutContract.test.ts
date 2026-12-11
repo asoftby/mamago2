@@ -150,4 +150,13 @@ assert.ok(
   "Plan suggestions previous/next controls must both be 44px touch targets",
 );
 
+// Mobile header has a single search entry, with a search glyph inside the city chip.
+const mobileHeader = read("src/components/site/header/MobileHeader.tsx");
+const mobileSearchEntry = read("src/components/mobile/MobileSearchEntry.tsx");
+assert.doesNotMatch(mobileHeader, /dispatchOpenPublicSearch|aria-label="Поиск"/);
+assert.match(mobileHeader, /<MobileSearchEntry[\s\S]*?variant="chip"[\s\S]*?onSearchClick=\{\(\) => setIsSearchSheetOpen\(true\)\}/);
+assert.match(mobileSearchEntry, /<Search aria-hidden className="h-5 w-5 shrink-0 text-gray-400"/);
+assert.doesNotMatch(mobileSearchEntry, /ChevronDown/);
+assert.match(mobileSearchEntry, /aria-label="Поиск, город и спутники"/);
+
 console.log("publicMobileLayoutContract.test.ts: OK");

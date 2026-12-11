@@ -1,5 +1,6 @@
 "use client";
 
+import { toast } from "@/lib/toast";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBirthdayBuilderWithGate } from "../hooks/useBirthdayBuilderWithGate";
@@ -23,7 +24,11 @@ import { ageMonthsOnDate, calendarDateKeyToIso } from "../lib/partyDate";
 import { budgetMaxByn } from "../lib/budgetRanges";
 import { BuilderProgressDots } from "./BuilderProgressDots";
 import { BuilderSummaryBar } from "./BuilderSummaryBar";
-import type { BuilderStep } from "../types/builder";
+import type { BuilderStep, PlaceType } from "../types/builder";
+import { partyRequest } from "../lib/partySubmitFlow";
+import {
+  builderStateFromDraft, partyReviewScope, partyReviewStorageKey, type RestorableDraft,
+} from "../lib/partyDraftRestore";
 import type { PartyFlowState } from "../lib/partySubmitFlow";
 
 const NEXT_LABELS: Partial<Record<BuilderStep, string>> = {
@@ -54,6 +59,10 @@ function canProceedFromStep(
     default:
       return true;
   }
+}
+
+function venueModeOf(placeType: PlaceType | null): "VENUE" | "PACKAGE" | "HOME" | "OUTDOOR" {
+  return placeType === "HOME" || placeType === "OUTDOOR" || placeType === "PACKAGE" ? placeType : "VENUE";
 }
 
 function CloseIcon() {
@@ -148,6 +157,48 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
     if (offer && placeType) preselectBase(offer.id, placeType);
     clearRequestedBase();
   }, [requestedBaseId, draftHydrated, catalog.status, catalog.offers, preselectBase, clearRequestedBase]);
+
+  // «Продолжить» on a saved draft: reopen it on the review step; the step restores the server draft.
+  const { requestedDraftId, clearRequestedDraft, replaceState, submissionOwnerId, isAuthenticated,
+    isAuthLoading, requestLoginToSubmit } = builder;
+  // The review step must not restore anything until the requested draft is the current one.
+  const openingDraft = Boolean(requestedDraftId) && (isAuthLoading || isAuthenticated);
+  const draftRequestRef = useRef<string | null>(null);
+  const draftLoginRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!requestedDraftId || isAuthLoading || draftRequestRef.current === requestedDraftId) return;
+    if (!isAuthenticated) {
+      if (draftLoginRef.current !== requestedDraftId) requestLoginToSubmit();
+      draftLoginRef.current = requestedDraftId;
+      return;
+    }
+    if (!draftHydrated || !submissionOwnerId) return;
+    draftRequestRef.current = requestedDraftId;
+    const ownerId = submissionOwnerId;
+    void (async () => {
+      try {
+        const draft = await partyRequest<RestorableDraft>("/api/parent/parties/" + encodeURIComponent(requestedDraftId), "GET");
+        const next = draft.citySlug === citySlug ? builderStateFromDraft(state, draft) : null;
+        if (!next || !next.selection.selectedBaseId || !next.quiz.placeType) {
+          toast.error("Этот черновик нельзя продолжить в конструкторе");
+          router.replace("/me/birthdays");
+          return;
+        }
+        try {
+          localStorage.setItem(partyReviewStorageKey(partyReviewScope(ownerId, citySlug,
+            venueModeOf(next.quiz.placeType), next.selection.selectedBaseId)), draft.id);
+        } catch { /* Storage is optional; the parent can save the composition again. */ }
+        // Another draft may share city, format and base: drop the one held in memory.
+        submissionFlowRef.current = { draft: null, pending: null, key: null, submitted: false };
+        replaceState(next);
+      } catch {
+        router.replace("/me/birthdays");
+        return;
+      }
+      clearRequestedDraft();
+    })();
+  }, [requestedDraftId, isAuthLoading, isAuthenticated, requestLoginToSubmit, draftHydrated, submissionOwnerId,
+    citySlug, state, replaceState, router, clearRequestedDraft]);
 
   // Persisted selections must be pruned when a party format or base changes.
   const { pruneCatalogSelection } = builder;
@@ -298,7 +349,8 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
                 ? current.filter(value => value !== category) : [...current, category])}
             />
           )}
-          {currentStep === "done" && <StepReview
+          {currentStep === "done" && openingDraft && <p role="status" className="py-10 text-center">Открываем черновик…</p>}
+          {currentStep === "done" && !openingDraft && <StepReview
             key={JSON.stringify([builder.submissionOwnerId, state.selection.selectedBaseId, state.selection.selectedAddonIds])}
             offers={selectedOffers}
             selectedBaseId={state.selection.selectedBaseId}
@@ -317,7 +369,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
             guestsGroup={state.quiz.guestsGroup}
             timeStart={state.partyPlanning.timeStart}
             timeEnd={state.partyPlanning.timeEnd}
-            venueMode={state.quiz.placeType === "HOME" ? "HOME" : state.quiz.placeType === "OUTDOOR" ? "OUTDOOR" : state.quiz.placeType === "PACKAGE" ? "PACKAGE" : "VENUE"}
+            venueMode={venueModeOf(state.quiz.placeType)}
             childName={state.quiz.partyForChild?.name ?? null}
             authenticated={builder.isAuthenticated}
             authLoading={builder.isAuthLoading}

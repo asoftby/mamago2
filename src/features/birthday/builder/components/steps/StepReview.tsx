@@ -1,5 +1,7 @@
 "use client";
 
+import { forgetGuestReviewForm, readGuestReviewForm, saveGuestReviewForm } from "../../lib/guestReviewForm";
+import { partyReviewScope, partyReviewStorageKey } from "../../lib/partyDraftRestore";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
@@ -45,7 +47,7 @@ type Props = {
 
 function forgetReviewDraft(scope: string | null) {
   if (!scope) return;
-  try { sessionStorage.removeItem("mamago:party-review:" + scope); } catch { /* Storage is optional. */ }
+  try { localStorage.removeItem(partyReviewStorageKey(scope)); } catch { /* Storage is optional. */ }
 }
 
 export function StepReview({
@@ -53,7 +55,7 @@ export function StepReview({
   authenticated, authLoading, requestLogin, flowStateRef, busy, onBusyChange, sent, onSent,
 }: Props) {
   const anchor = initialOffers[0];
-  const scope = ownerId && selectedBaseId ? JSON.stringify([ownerId, citySlug, venueMode, selectedBaseId]) : null;
+  const scope = ownerId && selectedBaseId ? partyReviewScope(ownerId, citySlug, venueMode, selectedBaseId) : null;
   const [review, setReview] = useState<PartyReviewDraft | null>(null);
   const [restoreState, setRestoreState] = useState<"loading" | "ready" | "error">("loading");
   const [restoreAttempt, setRestoreAttempt] = useState(0);
@@ -98,14 +100,19 @@ export function StepReview({
     ? { minimumByn: estimate.minimumByn, hasUnknownPrices: estimate.unknownCount > 0 }
     : catalogPriceSummary(offers);
   const budgetWarning = partyBudgetWarning(total, maxBudget);
-  const [date, setDate] = useState(dateIso ?? calendarDateKeyToIso(quizDateKey) ?? "");
-  const [timeFrom, setTimeFrom] = useState(timeStart ?? "15:00");
-  const [timeTo, setTimeTo] = useState(timeEnd ?? "18:00");
+  const [guestForm] = useState(() => readGuestReviewForm(citySlug));
+  const [date, setDate] = useState(guestForm?.date || (dateIso ?? calendarDateKeyToIso(quizDateKey) ?? ""));
+  const [timeFrom, setTimeFrom] = useState(guestForm?.timeFrom ?? timeStart ?? "15:00");
+  const [timeTo, setTimeTo] = useState(guestForm?.timeTo ?? timeEnd ?? "18:00");
   const prefilledChildren = childrenCountFromGuestsGroup(guestsGroup);
-  const [children, setChildren] = useState(prefilledChildren == null ? "" : String(prefilledChildren));
-  const [adults, setAdults] = useState("");
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [children, setChildren] = useState(guestForm?.children ?? (prefilledChildren == null ? "" : String(prefilledChildren)));
+  const [adults, setAdults] = useState(guestForm?.adults ?? "");
+  const [name, setName] = useState(guestForm?.name ?? "");
+  const [phone, setPhone] = useState(guestForm?.phone ?? "");
+  // Once the signed-in form holds the values, they no longer need to stay on the device.
+  useEffect(() => {
+    if (authenticated && ownerId) forgetGuestReviewForm(citySlug);
+  }, [authenticated, ownerId, citySlug]);
 
   useEffect(() => {
     if (!authenticated || sent) return;
@@ -129,17 +136,17 @@ export function StepReview({
   useEffect(() => {
     if (!scope || sent) return;
     let active = true;
-    const key = "mamago:party-review:" + scope;
+    const key = partyReviewStorageKey(scope);
     async function restore() {
       const flow = flowStateRef.current;
       if (flow.scope !== scope) {
         Object.assign(flow, { scope, draft: null, pending: null, key: null, submitted: false });
       }
       flow.rememberDraft = (id) => {
-        try { sessionStorage.setItem(key, id); } catch { /* Storage is optional. */ }
+        try { localStorage.setItem(key, id); } catch { /* Storage is optional. */ }
       };
       let id = flow.draft?.id;
-      try { id ??= sessionStorage.getItem(key) ?? undefined; } catch { /* Storage is optional. */ }
+      try { id ??= localStorage.getItem(key) ?? undefined; } catch { /* Storage is optional. */ }
       if (!id) {
         if (active) setRestoreState("ready");
         return;
@@ -320,7 +327,11 @@ export function StepReview({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || unsupportedPackageChanges || !offers.length || hasUnavailableSelection || (scope && restoreState !== "ready")) return;
-    if (!authenticated) { requestLogin(); return; }
+    if (!authenticated) {
+      saveGuestReviewForm(citySlug, { date, timeFrom, timeTo, children, adults, name, phone });
+      requestLogin();
+      return;
+    }
     if (needsNameInput && !recipientName) {
       setError("Укажите имя ребёнка");
       return;
