@@ -7,8 +7,10 @@ const source = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
 
 for (const text of [
   'title="Финансовый обзор"',
-  'label="Выручка сегодня"',
-  'label="Выручка за месяц"',
+  'label="Начислено за услуги сегодня"',
+  'label="Начислено за услуги за месяц"',
+  'label="Рекламные авансы сегодня"',
+  'label="Рекламные авансы за месяц"',
   'label="Успешные списания"',
   'label="Ошибки платежей"',
   'label="Активные бизнесы"',
@@ -43,14 +45,14 @@ for (const legacyEnglish of [
 }
 
 assert.equal(
-  source.includes('revenueToday || 0, { hideZero: true }), { iconSize: "xs" }'),
+  source.includes('serviceChargesToday || 0, { hideZero: true }), { iconSize: "xs" }'),
   true,
-  "today revenue must use the compact BYN symbol",
+  "today service charges must use the compact BYN symbol",
 );
 assert.equal(
-  source.includes('revenueThisMonth || 0, { hideZero: true }), { iconSize: "xs" }'),
+  source.includes('serviceChargesThisMonth || 0, { hideZero: true }), { iconSize: "xs" }'),
   true,
-  "monthly revenue must use the compact BYN symbol",
+  "monthly service charges must use the compact BYN symbol",
 );
 assert.doesNotMatch(source, /npm run db:migrate|prisma migrate dev|prisma db push|npm run db:seed/, "billing guidance must not recommend destructive or development-only DB commands");
 assert.equal(source.includes("TransactionTypeBadge"), true);

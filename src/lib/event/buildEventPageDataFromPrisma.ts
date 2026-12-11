@@ -64,6 +64,8 @@ export type ActivityForEventPageInput = {
   scheduleMode?: string | null;
   /** Public loader evaluates expiry against the full session relation. */
   bookingClosedAsPast?: boolean;
+  /** No future session remains for a fixed schedule with a recorded withdrawal. */
+  externalPurchaseClosed?: boolean;
   /** Денормализованный URL обложки; может дублировать запись по coverImageId в images */
   coverImageUrl: string | null;
   /** Primary media asset id for cover image. */
@@ -412,10 +414,10 @@ function resolveEventCanonicalCta(
       participationMode: wizardBooking && !booking ? "walk-in" : canonicalMode,
       bookingEnabled: wizardBooking ? Boolean(booking) : activity.bookingEnabled ?? null,
       bookingMode: activity.bookingMode ?? null,
-      ticketLink: decorateStoredTicketLink(getScheduleJsonString(activity, "ticketLink")),
+      ticketLink: activity.externalPurchaseClosed ? undefined : decorateStoredTicketLink(getScheduleJsonString(activity, "ticketLink")),
       prebookMethod: getScheduleJsonString(activity, "prebookMethod"),
       prebookPhone: getScheduleJsonString(activity, "prebookPhone") ?? primaryPhone,
-      prebookUrl: getScheduleJsonString(activity, "prebookUrl"),
+      prebookUrl: activity.externalPurchaseClosed ? undefined : getScheduleJsonString(activity, "prebookUrl"),
       bookingPhone: primaryPhone,
     },
   });
@@ -726,7 +728,7 @@ export function buildEventPageDataFromPrismaActivity(
         ? "Записаться"
         : activity.format === "ONLINE" ? "Участвовать онлайн" : "Купить билет",
       saveLabel: "В идеи",
-      purchaseUrl: resolvePurchaseUrl(activity),
+      purchaseUrl: activity.externalPurchaseClosed ? undefined : resolvePurchaseUrl(activity),
       simpleBooking,
       phones: resolveEventActionPhones(activity),
     },
