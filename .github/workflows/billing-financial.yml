@@ -43,6 +43,8 @@ jobs:
         env:
           NODE_ENV: test
         run: node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/billing/testProConfirmation.postgres.integration.test.ts
+      - name: Admin PRO pricing UI contract
+        run: pnpm exec tsx --test src/components/admin/billing/AdminProPriceEditor.contract.test.ts
       - name: Admin PRO pricing PostgreSQL tests
         env:
           NODE_ENV: test

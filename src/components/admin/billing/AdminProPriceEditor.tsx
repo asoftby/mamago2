@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,21 +16,24 @@ export type ProPricePlan = {
 
 function PriceForm({ plan }: { plan: ProPricePlan }) {
   const router = useRouter();
+  const [committed, setCommitted] = useState({ price: plan.price, updatedAt: plan.updatedAt });
   const [price, setPrice] = useState(plan.price);
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
+  const [refreshing, startTransition] = useTransition();
+  const busy = pending || refreshing;
   const [conflict, setConflict] = useState(false);
   const label = plan.code === "business_pro_yearly" ? "Годовой PRO" : "Ежемесячный PRO";
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || conflict) return;
+    if (busy || conflict) return;
     setPending(true);
     try {
       const response = await fetch("/api/admin/billing/pro-pricing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planId: plan.id, expectedPrice: plan.price, expectedUpdatedAt: plan.updatedAt, price: price.trim().replace(",", "."), reason }),
+        body: JSON.stringify({ planId: plan.id, expectedPrice: committed.price, expectedUpdatedAt: committed.updatedAt, price: price.trim().replace(",", "."), reason }),
       });
       if (response.status === 409) {
         setConflict(true);
@@ -39,10 +42,13 @@ function PriceForm({ plan }: { plan: ProPricePlan }) {
       }
       if (!response.ok) throw new Error("Не удалось сохранить цену. Проверьте сумму и основание.");
       const result = await response.json();
+      // The response is the authoritative optimistic token, even before RSC refresh.
+      setCommitted({ price: result.price, updatedAt: result.updatedAt });
       setPrice(result.price);
       setReason("");
       toast.success(result.changed ? "Цена сохранена" : "Цена не изменилась");
-      router.refresh();
+      // Keep submission disabled while a new prop version may remount this form.
+      startTransition(() => router.refresh());
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Ошибка сохранения");
     } finally {
@@ -53,19 +59,19 @@ function PriceForm({ plan }: { plan: ProPricePlan }) {
   return (
     <form onSubmit={save} className="space-y-3 rounded-lg border p-4">
       <h3 className="font-semibold">{label}{!plan.isActive && " (неактивен)"}</h3>
-      <p className="text-sm text-gray-600">Текущая цена: {plan.price} BYN</p>
+      <p className="text-sm text-gray-600">Текущая цена: {committed.price} BYN</p>
       <label className="block space-y-1 text-sm">
         <span>Новая цена, BYN</span>
-        <Input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required disabled={pending || conflict} />
+        <Input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} required disabled={busy || conflict} />
       </label>
       <label className="block space-y-1 text-sm">
         <span>Основание изменения</span>
-        <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} required disabled={pending || conflict} />
+        <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} required disabled={busy || conflict} />
       </label>
       {conflict ? (
-        <Button type="button" onClick={() => router.refresh()}>Обновить данные</Button>
+        <Button type="button" disabled={busy} onClick={() => startTransition(() => router.refresh())}>Обновить данные</Button>
       ) : (
-        <Button type="submit" disabled={pending || !reason.trim() || !price.trim()}>{pending ? "Сохраняем..." : "Сохранить цену"}</Button>
+        <Button type="submit" disabled={busy || !reason.trim() || !price.trim()}>{pending ? "Сохраняем..." : refreshing ? "Обновляем данные..." : "Сохранить цену"}</Button>
       )}
     </form>
   );
