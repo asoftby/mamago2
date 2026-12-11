@@ -28,6 +28,8 @@ export interface EventStickyActionBarProps {
   isPrimaryDisabled?: boolean;
   /** Если false — кнопка «Купить» не отображается нигде */
   hasPurchaseUrl?: boolean;
+  /** Unit after the price; null hides it (e.g. party offers are not sold per ticket). */
+  priceSuffix?: string | null;
   className?: string;
 }
 
@@ -46,6 +48,7 @@ export function EventStickyActionBar({
   isPrimaryLoading = false,
   isPlanLoading = false,
   hasPurchaseUrl = true,
+  priceSuffix = "билет",
   className,
 }: EventStickyActionBarProps) {
   const [ctaPassed, setCtaPassed] = useState(false);
@@ -227,7 +230,7 @@ export function EventStickyActionBar({
               </>
             );
           })()}
-          <span className="font-mono text-[11px] text-[rgba(20,18,16,0.55)]">· билет</span>
+          {priceSuffix ? <span className="font-mono text-[11px] text-[rgba(20,18,16,0.55)]">· {priceSuffix}</span> : null}
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
