@@ -8,6 +8,7 @@ import { POST } from "@/app/api/admin/places/[id]/assign-owner/route";
 import { createSession } from "@/lib/auth/session";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/cookie";
 import prisma from "@/lib/prisma";
+import { getBusinessBookingById } from "./booking/bookingQuery.service";
 
 async function assignPlace(placeId: string, businessId: string, token?: string) {
   const path = `/api/admin/places/${placeId}/assign-owner`;
@@ -37,6 +38,26 @@ test("manual place assignment grants an unowned place once and refuses ownership
     data: { title: "Synthetic manual assignment", shortDesc: "Fixture", createdByUserId: admin.id, status: "PUBLISHED" },
   });
 
+  const historicBusiness = businesses[2];
+  const startsAt = new Date("2040-01-15T10:00:00Z");
+  const endsAt = new Date("2040-01-15T11:00:00Z");
+  const booking = await prisma.bookingRequest.create({ data: {
+    businessId: historicBusiness.id,
+    publicationType: "PLACE",
+    placeId: place.id,
+    customerName: "Synthetic previous customer",
+    customerPhone: "+375290000000",
+    status: "CONFIRMED",
+    startsAt,
+    endsAt,
+  } });
+  const unit = await prisma.bookingUnit.create({ data: {
+    name: "Synthetic historic resource", businessId: historicBusiness.id, placeId: place.id,
+  } });
+  const allocation = await prisma.bookingAllocation.create({ data: {
+    bookingRequestId: booking.id, bookingUnitId: unit.id, blockStart: startsAt, blockEnd: endsAt, status: "CONFIRMED",
+  } });
+
   try {
     const adminToken = await createSession(admin.id);
     const moderatorToken = await createSession(moderator.id);
@@ -58,6 +79,14 @@ test("manual place assignment grants an unowned place once and refuses ownership
     assert.equal(replay.changed, false);
     assert.equal((await assignPlace("missing-place", winner.id, adminToken)).status, 404);
 
+    assert.equal(await getBusinessBookingById(booking.id, winner.id), null);
+    assert.equal((await getBusinessBookingById(booking.id, historicBusiness.id))?.customerName, "Synthetic previous customer");
+    const keptAllocation = await prisma.bookingAllocation.findUniqueOrThrow({
+      where: { id: allocation.id },
+      select: { bookingRequestId: true, bookingUnit: { select: { businessId: true } } },
+    });
+    assert.equal(keptAllocation.bookingRequestId, booking.id);
+    assert.equal(keptAllocation.bookingUnit.businessId, historicBusiness.id);
     const logs = await prisma.adminAuditLog.findMany({ where: { entityType: "PLACE", entityId: place.id } });
     assert.equal(logs.length, 1);
     assert.equal(logs[0].action, "PLACE_OWNER_ASSIGNED");
@@ -65,6 +94,8 @@ test("manual place assignment grants an unowned place once and refuses ownership
     assert.deepEqual(logs[0].after, { ownerBusinessId: winner.id });
   } finally {
     await prisma.adminAuditLog.deleteMany({ where: { entityType: "PLACE", entityId: place.id } });
+    await prisma.bookingRequest.delete({ where: { id: booking.id } });
+    await prisma.bookingUnit.delete({ where: { id: unit.id } });
     await prisma.place.delete({ where: { id: place.id } });
     await prisma.business.deleteMany({ where: { id: { in: businesses.map(business => business.id) } } });
     await prisma.user.deleteMany({ where: { id: { in: [admin.id, moderator.id, ...owners.map(owner => owner.id)] } } });
