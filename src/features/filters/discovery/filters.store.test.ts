@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   defaultFilters,
@@ -215,4 +216,11 @@ test("lowercase public presets round-trip, legacy uppercase links still parse", 
     assert.equal(serializeAppliedToSearchParams(new URLSearchParams(), parsed).get("preset"), urlValue);
   }
   assert.equal(parseAppliedFromUrl(new URLSearchParams("preset=unknown")).whenPreset, null);
+});
+
+test("category hub paths skip session hydration / restore (clean URL after New Year)", () => {
+  const store = readFileSync(new URL("./filters.store.ts", import.meta.url), "utf8");
+  assert.match(store, /isEventCategoryHubPath/);
+  assert.match(store, /if \(isEventCategoryHubPath\(pathname\)\) \{\s*return appliedFromUrl;/);
+  assert.match(store, /if \(isEventCategoryHubPath\(pathname\)\) return;/);
 });

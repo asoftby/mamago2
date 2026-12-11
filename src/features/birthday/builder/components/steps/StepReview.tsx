@@ -1,5 +1,6 @@
 "use client";
 
+import { partyReviewScope, partyReviewStorageKey } from "../../lib/partyDraftRestore";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
@@ -7,7 +8,7 @@ import type { FormEvent, RefObject } from "react";
 import type { BirthdayCatalogItem, PartyCategoryKey } from "../../lib/realCatalog";
 import { catalogPriceLabel, catalogPriceSummary, partyBudgetWarning } from "../../lib/catalogSelection";
 import { PartyRequestError, partyRequest, saveBirthdayComposition, submitBirthdayParty, submittedPartyId, type PartyFlowState, type PartyReviewDraft } from "../../lib/partySubmitFlow";
-import { calendarDateKeyToIso, childAgeYearsOnDate } from "../../lib/partyDate";
+import { calendarDateKeyToIso, childAgeYearsOnDate, partyDurationMinutes } from "../../lib/partyDate";
 
 type Props = {
   offers: BirthdayCatalogItem[];
@@ -41,7 +42,7 @@ type Props = {
 
 function forgetReviewDraft(scope: string | null) {
   if (!scope) return;
-  try { sessionStorage.removeItem("mamago:party-review:" + scope); } catch { /* Storage is optional. */ }
+  try { sessionStorage.removeItem(partyReviewStorageKey(scope)); } catch { /* Storage is optional. */ }
 }
 
 export function StepReview({
@@ -49,7 +50,7 @@ export function StepReview({
   authenticated, authLoading, requestLogin, flowStateRef, busy, onBusyChange, sent, onSent,
 }: Props) {
   const anchor = initialOffers[0];
-  const scope = ownerId && selectedBaseId ? JSON.stringify([ownerId, citySlug, venueMode, selectedBaseId]) : null;
+  const scope = ownerId && selectedBaseId ? partyReviewScope(ownerId, citySlug, venueMode, selectedBaseId) : null;
   const [review, setReview] = useState<PartyReviewDraft | null>(null);
   const [restoreState, setRestoreState] = useState<"loading" | "ready" | "error">("loading");
   const [restoreAttempt, setRestoreAttempt] = useState(0);
@@ -110,7 +111,7 @@ export function StepReview({
   useEffect(() => {
     if (!scope || sent) return;
     let active = true;
-    const key = "mamago:party-review:" + scope;
+    const key = partyReviewStorageKey(scope);
     async function restore() {
       const flow = flowStateRef.current;
       if (flow.scope !== scope) {
@@ -255,11 +256,13 @@ export function StepReview({
     return () => { controller.abort(); clearTimeout(timeout); };
   }, [anchorOfferId, checkVenue, date, timeFrom, timeTo, children, adults, partySize]);
 
+  // The free-slot hint depends on the length of the party, not on its start:
+  // moving the start time keeps the same request and does not refetch.
+  const slotGuests = Number(children) + Number(adults);
+  const slotDurationMinutes = partyDurationMinutes(timeFrom, timeTo);
   useEffect(() => {
-    const guests = Number(children) + Number(adults);
-    const durationMinutes = /^([01]\\d|2[0-3]):[0-5]\\d$/.test(timeFrom) && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(timeTo)
-      ? (Number(timeTo.slice(0, 2)) * 60 + Number(timeTo.slice(3))) -
-        (Number(timeFrom.slice(0, 2)) * 60 + Number(timeFrom.slice(3))) : 0;
+    const guests = slotGuests;
+    const durationMinutes = slotDurationMinutes;
     if (!checkVenue || !anchorOfferId || !date || !children || !adults ||
         !Number.isInteger(guests) || guests < 1 || guests > 1000 ||
         durationMinutes < 30 || durationMinutes > 720) {
@@ -285,7 +288,9 @@ export function StepReview({
       }
     }, 350);
     return () => { clearTimeout(timeout); controller.abort(); };
-  }, [citySlug, anchorOfferId, checkVenue, date, timeFrom, timeTo, children, adults]);
+    // children/adults are read only through slotGuests and the presence guard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [citySlug, anchorOfferId, checkVenue, date, slotDurationMinutes, slotGuests, Boolean(children), Boolean(adults)]);
 
   const previewKey = [anchorOfferId, checkVenue, date, timeFrom, timeTo, children, adults].join("|");
   const [lastPreviewKey, setLastPreviewKey] = useState("");
@@ -517,10 +522,8 @@ export function StepReview({
           <label className="text-sm">Ваше имя<input required maxLength={120} value={name} onChange={e => setName(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
           <label className="text-sm sm:col-span-2">Телефон<input required type="tel" maxLength={40} value={phone} onChange={e => setPhone(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
         </fieldset>
-        {checkVenue && slotsKey === [citySlug, anchorOfferId, date,
-          (Number(timeTo.slice(0, 2)) * 60 + Number(timeTo.slice(3))) -
-          (Number(timeFrom.slice(0, 2)) * 60 + Number(timeFrom.slice(3))),
-          Number(children) + Number(adults)].join("|") && suggestedSlots.length > 0 && (
+        {checkVenue && slotsKey === [citySlug, anchorOfferId, date, slotDurationMinutes, slotGuests].join("|") &&
+          suggestedSlots.length > 0 && (
           <div className="rounded-xl border border-stone-200 p-4">
             <p className="mb-2 text-sm font-semibold">Возможное время праздника</p>
             <div className="flex flex-wrap gap-2">

@@ -18,3 +18,19 @@ test("session cards show their own purchase URLs, inherit the common URL, and hi
     "https://tickets.example/one", "https://tickets.example/general",
   ]);
 });
+
+test("session rows without a bookable slot retain plan actions but do not offer booking", () => {
+  const html = renderToStaticMarkup(<EventSessionSelector
+    sessions={[
+      { id: "available", startsAt: "2027-01-01T08:00:00Z", title: "Available session" },
+      { id: "unavailable", startsAt: "2027-01-01T10:30:00Z", title: "Unavailable session" },
+    ]}
+    selectedId="available"
+    onSelect={() => {}}
+    onBook={() => {}}
+    getBookableSlotId={(session) => session.id === "available" ? session.id : undefined}
+  />);
+  assert.match(html, /Available session[\s\S]*Записаться[\s\S]*Unavailable session/);
+  assert.equal((html.match(/Записаться/g) ?? []).length, 1);
+  assert.equal((html.match(/Добавить в план/g) ?? []).length, 2);
+});

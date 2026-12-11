@@ -9,6 +9,7 @@ import {
   type ProfileChildPayload,
 } from "./useBirthdayBuilder";
 import { useAuthMe } from "./useAuthMe";
+import { loadProfileChildren } from "../lib/profileChildrenRequest";
 import { useBirthdayBuilderAuth } from "../context/BirthdayBuilderAuthContext";
 import {
   saveBirthdayBuilderDraft,
@@ -25,6 +26,8 @@ import {
   profileChildAgeYears,
   profileChildCanApplyDirectly,
 } from "../lib/profileChildSelection";
+import { PARTY_BUILDER_BASE_PARAM } from "@/lib/birthday/partyOfferCta";
+import { PARTY_BUILDER_DRAFT_PARAM } from "../lib/partyDraftRestore";
 
 /**
  * Конструктор: без логина — черновик в localStorage; gate на добавление услуг,
@@ -64,6 +67,9 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
   const [restoredSessionKey, setRestoredSessionKey] = useState<string | null>(null);
   const [restoredRecipient, setRestoredRecipient] = useState<{ name: boolean; age: boolean } | null>(null);
   const completedSessionKey = useRef<string | null>(null);
+  const [guestDraftHydrated, setGuestDraftHydrated] = useState(false);
+  const requestedBaseId = searchParams.get(PARTY_BUILDER_BASE_PARAM);
+  const requestedDraftId = searchParams.get(PARTY_BUILDER_DRAFT_PARAM);
 
   useEffect(() => {
     if (isLoading || !sessionDraftKey || restoredSessionKey === sessionDraftKey) return;
@@ -117,7 +123,20 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
     if (draft) {
       replaceState(draft);
     }
+    const task = window.setTimeout(() => setGuestDraftHydrated(true), 0);
+    return () => window.clearTimeout(task);
   }, [isLoading, isAuthenticated, replaceState]);
+
+  /** Drop the offer-page deep link once applied, so a reload does not re-apply it. */
+  const clearBuilderParam = useCallback((name: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (!params.has(name)) return;
+    params.delete(name);
+    const q = params.toString();
+    router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+  }, [pathname, router, searchParams]);
+  const clearRequestedBase = useCallback(() => clearBuilderParam(PARTY_BUILDER_BASE_PARAM), [clearBuilderParam]);
+  const clearRequestedDraft = useCallback(() => clearBuilderParam(PARTY_BUILDER_DRAFT_PARAM), [clearBuilderParam]);
 
   /** После входа (bbAuth): черновик + отложенное действие + опционально выбор ребёнка из профиля */
   useEffect(() => {
@@ -151,12 +170,10 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
 
     void (async () => {
       try {
-        const res = await fetch("/api/children");
-        if (!res.ok) return;
-        const data = (await res.json()) as {
-          children?: ProfileChildPayload[];
-        };
-        const children = data.children ?? [];
+        // Shared with the child section: one /api/children request after login.
+        if (!user?.id) return;
+        const { loggedIn, children } = await loadProfileChildren(user.id);
+        if (!loggedIn) return;
         if (children.length === 0) return;
         postLoginPromptResolvedRef.current = false;
         setPostLoginChildrenList(children);
@@ -168,6 +185,7 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
   }, [
     isLoading,
     isAuthenticated,
+    user?.id,
     searchParams,
     pathname,
     router,
@@ -312,6 +330,14 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
     nextStep,
     resetBuilder,
     isAuthenticated,
+    requestedBaseId,
+    clearRequestedBase,
+    requestedDraftId,
+    clearRequestedDraft,
+    /** Saved draft (guest or session) has been restored; deep links apply after it. */
+    draftHydrated: !isLoading && !searchParams.has("bbAuth") && (isAuthenticated
+      ? sessionDraftKey !== null && restoredSessionKey === sessionDraftKey
+      : guestDraftHydrated),
     submissionOwnerId: user?.id ?? null,
     restoredRecipient: restoredSessionKey === sessionDraftKey ? restoredRecipient : null,
     clearSessionDraft,
