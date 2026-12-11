@@ -32,9 +32,13 @@ function eventWithSlot(capacity: number | null): EventFormData {
   };
 }
 
-function renderEditor(data: EventFormData, ctaStepEnabled: boolean): string {
+function renderEditor(
+  data: EventFormData,
+  ctaStepEnabled: boolean,
+  eventBookingQuota?: import("@/server/services/booking/eventBookingQuota.service").EventBookingQuotaInfo,
+): string {
   return renderToStaticMarkup(
-    <Step5PricingParticipation data={data} onChange={() => {}} isEditable ctaStepEnabled={ctaStepEnabled} />,
+    <Step5PricingParticipation data={data} onChange={() => {}} isEditable ctaStepEnabled={ctaStepEnabled} eventBookingQuota={eventBookingQuota} />,
   );
 }
 
@@ -72,3 +76,15 @@ for (const ctaStepEnabled of [false, true]) {
 }
 
 console.log("Event seat settings render once and preserve capacity in legacy and shared editors: PASS");
+
+for (const shared of [false, true]) {
+  const available = renderEditor(eventWithSlot(31), shared, "available");
+  assert.ok(available.includes("одного активного события"));
+  const used = renderEditor(eventWithSlot(31), shared, "used");
+  assert.ok(used.includes("Бесплатная онлайн-запись уже используется"));
+  assert.ok(used.includes("Условия бизнес-тарифа"));
+  assert.ok(used.includes("внешней ссылкой"));
+  const unlimited = renderEditor(eventWithSlot(31), shared, "unlimited");
+  assert.ok(!unlimited.includes("Бесплатная онлайн-запись уже используется"));
+  assert.ok(!renderEditor(eventWithSlot(31), shared).includes("Условия бизнес-тарифа"));
+}

@@ -66,7 +66,7 @@ export function OperationsBlock({
 
   return (
     <section className="rounded-lg border border-gray-200 bg-white p-4 md:p-6 space-y-6">
-      <h2 className="text-lg font-semibold text-gray-900">Operations</h2>
+      <h2 className="text-lg font-semibold text-gray-900">Состояние системы</h2>
 
       {/* Four-node status strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -98,11 +98,11 @@ export function OperationsBlock({
           <div className="mb-3 rounded-lg border border-red-300 bg-red-50 p-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-red-700">
               <AlertOctagon className="w-4 h-4" aria-hidden="true" />
-              Critical
+              Критическая ошибка
             </div>
             <p className="mt-2 text-sm font-medium text-red-900">{staleSyntheticTitle}</p>
             <p className="mt-1 text-sm text-red-700">
-              Данные Operations Center устарели. Состояние узлов недостоверно, пока снимок не обновится.
+              Данные мониторинга устарели. Состояние узлов недостоверно, пока снимок не обновится.
             </p>
           </div>
         )}

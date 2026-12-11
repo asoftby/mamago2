@@ -1,7 +1,11 @@
 import { PlanEntryType, PlanItemSource, Prisma } from "@prisma/client";
+import { resolveEventCardCta, type EventCardCta } from "@/lib/event/eventCardCta";
+import { externalParticipationKind, externalRequiresSession, type ExternalParticipationKind, type ExternalParticipationState } from "@/features/my-plan/lib/externalParticipation";
+import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAvailability";
 import { prisma } from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import type { PlanOwner } from "@/server/services/planOwner";
+import { isPublicActivityDetailVisible } from "@/server/public/publicContentVisibility";
 import { getPlanActivityPublicAvailability } from "@/lib/plan/publicVisibility";
 import { buildPlanCardPresentation } from "@/features/my-plan/lib/planPagePresentation";
 import { activeFamilyUserIds, activePlanScopeFor, childScopeFor, familyIdForWrite } from "@/server/family/familyAccess";
@@ -82,6 +86,12 @@ const calendarActivitySelect = {
   priceText: true,
   currency: true,
   status: true,
+  // Card action («Записаться» / «Купить билет»); scheduleJson is read on the server only.
+  scheduleMode: true,
+  bookingEnabled: true,
+  bookingMode: true,
+  businessId: true,
+  scheduleJson: true,
   owner: { select: { business: { select: { operationalStatus: true } } } },
   place: {
     select: {
@@ -178,6 +188,7 @@ export type FamilyCalendarItemDto = {
   authorName: string | null;
   updatedAt: string;
   booking?: PlanBookingState | null;
+  externalParticipation?: ExternalParticipationState | null;
   planAvailability: ReturnType<typeof getPlanActivityPublicAvailability>;
   activity: null | {
     id: string;
@@ -190,6 +201,10 @@ export type FamilyCalendarItemDto = {
     priceLabel: string | null;
     venueName: string | null;
     venueAddress: string | null;
+    /** Events only: registration / ticket action shown on the plan card. */
+    cta: EventCardCta | null;
+    externalKind?: ExternalParticipationKind | null;
+    externalRequiresSession?: boolean;
   };
 };
 
@@ -532,15 +547,21 @@ export async function listFamilyCalendarItems(input: {
       { createdAt: "asc" },
     ],
   });
-  const authors = await prisma.user.findMany({
-    where: { id: { in: [...new Set(rows.map((row) => row.userId))] } },
-    select: { id: true, displayName: true },
-  });
+  const now = new Date();
+  const today = getLocalDateKey(now);
+  const activities = rows.flatMap(row => row.date && row.date >= today && row.activity?.type === "EVENT" && isPublicActivityDetailVisible(row.activity) ? [row.activity] : []);
+  const [authors, bookable] = await Promise.all([
+    prisma.user.findMany({
+      where: { id: { in: [...new Set(rows.map((row) => row.userId))] } },
+      select: { id: true, displayName: true },
+    }),
+    loadBookableEventCardIds(activities, now),
+  ]);
   const names = new Map(authors.map((author) => [author.id, author.displayName]));
-  return rows.map((row) => toFamilyCalendarItemDto(row, names.get(row.userId) ?? null));
+  return rows.map((row) => toFamilyCalendarItemDto(row, names.get(row.userId) ?? null, row.activityId != null && bookable.has(row.activityId)));
 }
 
-export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | null = null): FamilyCalendarItemDto {
+export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | null = null, hasBookableSlot = false): FamilyCalendarItemDto {
   if (row.date == null) {
     throw new ManualPlanEntryError("NOT_FOUND", "calendar_item_has_no_date");
   }
@@ -588,6 +609,9 @@ export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | n
       priceLabel: presentation?.priceLabel ?? null,
       venueName: presentation?.venueName ?? null,
       venueAddress: presentation?.venueAddress ?? null,
+      externalRequiresSession: externalRequiresSession(row.activity.scheduleMode),
+      externalKind: row.activity.type === "EVENT" && isPublicActivityDetailVisible(row.activity) ? externalParticipationKind(row.activity.scheduleJson) : null,
+      cta: row.activity.type === "EVENT" && isPublicActivityDetailVisible(row.activity) ? resolveEventCardCta({ ...row.activity, hasBookableSlot }) : null,
     } : null,
   };
 }

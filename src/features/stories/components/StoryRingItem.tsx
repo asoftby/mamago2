@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 
 interface StoryRingItemProps {
   title: string;
+  /** Accessible name when the visible caption alone is not descriptive (default: «Открыть: title»). */
+  ariaLabel?: string;
   seen: boolean;
   onClick: () => void;
   /** Single cover URL (legacy / single-item stories) */
@@ -59,6 +61,7 @@ function CountBadge({ count }: { count: number }) {
 
 export function StoryRingItem({
   title,
+  ariaLabel,
   seen,
   onClick,
   coverImageUrl,
@@ -78,7 +81,7 @@ export function StoryRingItem({
       type="button"
       onClick={onClick}
       className="flex flex-col items-center gap-2 shrink-0 group outline-none"
-      aria-label={`Открыть: ${title}`}
+      aria-label={ariaLabel ?? `Открыть: ${title}`}
     >
       <div
         className={cn(

@@ -1,5 +1,6 @@
 import { ActivityType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { notMockActivityWhere, notMockPlaceWhere } from "@/lib/devMock/devMockContent";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { getPublicListingActivityWhere, getPublicPublishedPlaceWhere } from "@/server/public/publicContentVisibility";
 import { activityInCityWhere } from "@/server/discovery/activityInCityWhere";
@@ -88,12 +89,15 @@ export async function loadDayScenarioPool(citySlug: string, date: string, nowMs 
   if (lower >= range.end) return empty;
 
   const pub = getPublicListingActivityWhere(new Date(nowMs));
+  // DEV mock catalog stays out of real selections (opt-in: DAY_SCENARIO_INCLUDE_MOCKS=1).
+  const notMock = notMockActivityWhere();
   const rows = (await prisma.activity.findMany({
     where: {
       AND: [
         { type: ActivityType.EVENT },
         scope ? activityInTerritoryScopeWhere(scope.territoryIds) : activityInCityWhere(city.id),
         ...((pub.AND ?? []) as object[]),
+        notMock,
         { sessions: { some: { startsAt: { gte: lower, lt: range.end }, withdrawnAt: null } } },
       ],
     },
@@ -118,6 +122,7 @@ export async function loadDayScenarioPool(citySlug: string, date: string, nowMs 
         { type: ActivityType.EVENT },
         scope ? activityInTerritoryScopeWhere(scope.territoryIds) : activityInCityWhere(city.id),
         ...((pub.AND ?? []) as object[]),
+        notMock,
         { scheduleJson: { not: Prisma.DbNull } },
         { sessions: { none: {} } },
       ],
@@ -131,6 +136,7 @@ export async function loadDayScenarioPool(citySlug: string, date: string, nowMs 
     where: {
       AND: [
         getPublicPublishedPlaceWhere(new Date(nowMs)),
+        notMockPlaceWhere(),
         scope ? placeInTerritoryScopeWhere(scope.territoryIds) : { cityId: city.id },
         { lat: { not: null }, lng: { not: null } },
       ],
