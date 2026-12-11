@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import { getCurrentUser } from "@/lib/auth/server";
 import { prisma } from "@/lib/prisma";
-import { partyContactPrefill } from "@/server/birthday/partyContactPrefill";
+import { lastSubmittedContactQuery, partyContactPrefill } from "@/server/birthday/partyContactPrefill";
 import { partyRouteError, privatePartyResponse } from "@/server/birthday/partyRouteResponses";
 
 /** Contact name/phone for the builder's last step, so the parent isn't asked again. */
@@ -13,12 +13,8 @@ export async function GET() {
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });
-    // One bounded query on the (ownerUserId, status) index prefix.
-    const lastParty = await prisma.partyOrder.findFirst({
-      where: { ownerUserId: user.id, contactPhone: { not: null } },
-      orderBy: { updatedAt: "desc" },
-      select: { contactName: true, contactPhone: true },
-    });
+    // One query, filtered by owner on the (ownerUserId, status) index prefix.
+    const lastParty = await prisma.partyOrder.findFirst(lastSubmittedContactQuery(user.id));
     return privatePartyResponse(partyContactPrefill(user, lastParty));
   } catch (error) {
     return partyRouteError(error);

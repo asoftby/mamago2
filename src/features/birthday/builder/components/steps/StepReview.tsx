@@ -531,7 +531,7 @@ export function StepReview({
           </label>}
           <label className="text-sm">Количество детей<input required type="number" min="1" max="500" value={children} onChange={e => setChildren(e.target.value)} className="block w-full rounded-lg border p-3" />
             {guestsGroup && <span className="mt-1 block text-xs text-muted-foreground">
-              Вы указали {GUESTS_GROUP_LABELS[guestsGroup]} детей. Уточните, если знаете точнее
+              Вы указали {GUESTS_GROUP_LABELS[guestsGroup]} детей. {guestsGroup === "15plus" ? "Укажите точное число" : "Уточните, если знаете точнее"}
             </span>}</label>
           <label className="text-sm">Начало<input required type="time" value={timeFrom} onChange={e => setTimeFrom(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
           <label className="text-sm">Окончание<input required type="time" value={timeTo} onChange={e => setTimeTo(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
