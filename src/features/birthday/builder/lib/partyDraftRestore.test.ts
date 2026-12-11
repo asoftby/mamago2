@@ -44,7 +44,12 @@ const review = readFileSync(new URL("../components/steps/StepReview.tsx", import
 assert.match(review, /partyReviewScope\(ownerId, citySlug, venueMode, selectedBaseId\)/);
 assert.doesNotMatch(review, /"mamago:party-review:"/);
 const page = readFileSync(new URL("../../../../app/(public)/me/birthdays/[id]/page.tsx", import.meta.url), "utf8");
-assert.match(page, /canContinueDraft\(party\)\) redirect\(partyDraftContinueHref/);
+assert.match(page, /continueHref: canContinueDraft\(party\) \? partyDraftContinueHref/);
+// No redirect: the party page keeps the only way to cancel a saved draft.
+assert.doesNotMatch(page, /redirect\(partyDraftContinueHref/);
+const shell = readFileSync(new URL("../components/BirthdayBuilderShell.tsx", import.meta.url), "utf8");
+assert.match(shell, /submissionFlowRef\.current = \{ draft: null/, "a reopened draft never inherits the one in memory");
+assert.match(shell, /currentStep === "done" && !openingDraft && <StepReview/);
 
 console.log("partyDraftRestore: ok");
 
