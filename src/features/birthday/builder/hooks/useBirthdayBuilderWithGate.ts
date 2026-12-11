@@ -9,6 +9,7 @@ import {
   type ProfileChildPayload,
 } from "./useBirthdayBuilder";
 import { useAuthMe } from "./useAuthMe";
+import { loadProfileChildren } from "../lib/profileChildrenRequest";
 import { useBirthdayBuilderAuth } from "../context/BirthdayBuilderAuthContext";
 import {
   saveBirthdayBuilderDraft,
@@ -172,12 +173,10 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
 
     void (async () => {
       try {
-        const res = await fetch("/api/children");
-        if (!res.ok) return;
-        const data = (await res.json()) as {
-          children?: ProfileChildPayload[];
-        };
-        const children = data.children ?? [];
+        // Shared with the child section: one /api/children request after login.
+        if (!user?.id) return;
+        const { loggedIn, children } = await loadProfileChildren(user.id);
+        if (!loggedIn) return;
         if (children.length === 0) return;
         postLoginPromptResolvedRef.current = false;
         setPostLoginChildrenList(children);
@@ -189,6 +188,7 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
   }, [
     isLoading,
     isAuthenticated,
+    user?.id,
     searchParams,
     pathname,
     router,

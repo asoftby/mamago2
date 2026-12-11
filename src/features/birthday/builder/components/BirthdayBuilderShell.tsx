@@ -161,6 +161,8 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
   // «Продолжить» on a saved draft: reopen it on the review step; the step restores the server draft.
   const { requestedDraftId, clearRequestedDraft, replaceState, submissionOwnerId, isAuthenticated,
     isAuthLoading, requestLoginToSubmit } = builder;
+  // The review step must not restore anything until the requested draft is the current one.
+  const openingDraft = Boolean(requestedDraftId) && (isAuthLoading || isAuthenticated);
   const draftRequestRef = useRef<string | null>(null);
   const draftLoginRef = useRef<string | null>(null);
   useEffect(() => {
@@ -186,6 +188,8 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
           localStorage.setItem(partyReviewStorageKey(partyReviewScope(ownerId, citySlug,
             venueModeOf(next.quiz.placeType), next.selection.selectedBaseId)), draft.id);
         } catch { /* Storage is optional; the parent can save the composition again. */ }
+        // Another draft may share city, format and base: drop the one held in memory.
+        submissionFlowRef.current = { draft: null, pending: null, key: null, submitted: false };
         replaceState(next);
       } catch {
         router.replace("/me/birthdays");
@@ -345,7 +349,8 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
                 ? current.filter(value => value !== category) : [...current, category])}
             />
           )}
-          {currentStep === "done" && <StepReview
+          {currentStep === "done" && openingDraft && <p role="status" className="py-10 text-center">Открываем черновик…</p>}
+          {currentStep === "done" && !openingDraft && <StepReview
             key={JSON.stringify([builder.submissionOwnerId, state.selection.selectedBaseId, state.selection.selectedAddonIds])}
             offers={selectedOffers}
             selectedBaseId={state.selection.selectedBaseId}

@@ -45,8 +45,19 @@ export function isAllowedBase(offer: BirthdayCatalogItem, placeType: PlaceType |
   if (offer.productType === "PARTY_PACKAGE") {
     return offer.locationType === "OFF_SITE" || offer.locationType === "BOTH";
   }
-  return !isVenueOffer(offer);
+  // Same rule as the server (partySelection.partyAnchorProblem): at home or
+  // outdoors the base is the main entertainment. A cake, decor or photographer
+  // is an add-on, otherwise saving the draft fails with 422.
+  return offer.category != null && PRIMARY_ENTERTAINMENT_CATEGORY_KEYS.includes(offer.category);
 }
+
+/**
+ * Categories that can be the base of a home/outdoor party. Mirrors
+ * PRIMARY_ENTERTAINMENT_CATEGORIES in src/server/birthday/partySelection.ts;
+ * the parity is pinned by realCatalog.test.ts.
+ */
+export const PRIMARY_ENTERTAINMENT_CATEGORY_KEYS: readonly PartyCategoryKey[] =
+  ["ANIMATOR", "SHOW", "PROGRAM", "MASTER_CLASS"];
 
 export function hasValidCatalogAnchor(
   offers: readonly BirthdayCatalogItem[],

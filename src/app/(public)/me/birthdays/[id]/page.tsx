@@ -25,13 +25,12 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     if (error instanceof PartyApiError && error.status === 404) notFound();
     throw error;
   }
-  // A draft is continued in the builder, not shown as if requests were already sent.
-  // One the builder cannot reopen stays here, so the two pages never bounce the parent.
-  if (canContinueDraft(party)) redirect(partyDraftContinueHref(party.citySlug, party.id));
   const normalized: PartyOrderScreenData = {
     id: party.id,
     childName: party.childName || "ребёнка",
     status: party.status,
+    // The draft stays here too, so it can be cancelled as well as continued.
+    continueHref: canContinueDraft(party) ? partyDraftContinueHref(party.citySlug, party.id) : null,
     version: party.version,
     cancelBlocker: partyCancelBlocker(party),
     date: party.eventDate?.toISOString().slice(0, 10) ?? null,
