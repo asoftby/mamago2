@@ -159,6 +159,10 @@ jobs:
         run: |
           pnpm exec tsx src/server/birthday/partyPublicSlots.test.ts
           pnpm exec tsx src/features/birthday/builder/lib/realCatalog.test.ts
+          pnpm exec tsx src/features/birthday/builder/components/builderSelectionA11y.contract.test.ts
+          pnpm exec tsx src/lib/birthday/partyOfferCta.test.ts
+          pnpm exec tsx src/features/birthday/builder/lib/partyDraftRestore.test.ts
+          pnpm exec tsx src/features/birthday/builder/hooks/builderLoginGate.contract.test.ts
 
       - name: Birthday party API and outbox regressions
         run: |
@@ -412,6 +416,12 @@ jobs:
 
       - name: My Plan presentation regressions
         run: |
+          pnpm exec tsx src/features/my-plan/components/PlanItemRow.test.tsx
+          pnpm exec tsx src/features/my-plan/lib/planEventRowPresentation.test.ts
+          pnpm exec tsx src/features/my-plan/lib/familyCalendarNavigation.test.ts
+          pnpm exec tsx src/features/my-plan/lib/familyCalendar.contract.test.ts
+          pnpm exec tsx src/features/my-plan/components/v3/PlanEventScreen.test.tsx
+          pnpm exec tsx src/components/business/notifications/ExternalParticipationNotification.test.tsx
           pnpm exec tsx src/features/my-plan/lib/planItemMeta.test.ts
           pnpm exec tsx src/features/my-plan/lib/planPagePresentation.test.ts
           pnpm exec tsx src/features/my-plan/components/MyPlanOverlay.flicker.test.ts
@@ -586,6 +596,13 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           pnpm test:business-identity
+          node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/placeClaimAssignment.integration.test.ts
+
+      - name: Business Place revision PostgreSQL integration
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          APP_ENV: test
+        run: pnpm test:place-revision-integration
 
       - name: Business content assistant PostgreSQL regressions
         env:
@@ -597,6 +614,12 @@ jobs:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
           NODE_OPTIONS: --conditions=react-server
         run: pnpm exec tsx --test src/server/services/notificationBell.postgres.integration.test.ts
+
+      - name: External ticket and registration participation PostgreSQL regressions
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: pnpm exec tsx src/server/services/planExternalParticipation.integration.test.ts
 
       - name: Business contact SMS shared-budget PostgreSQL integration
         env:
@@ -707,6 +730,28 @@ jobs:
           pnpm exec tsx src/server/services/booking/bookingReoffer.postgres.integration.test.ts
           pnpm exec tsx src/server/services/booking/bookingReofferApi.postgres.integration.test.ts
           pnpm exec tsx src/server/services/booking/eventBookingQuota.postgres.integration.test.ts
+
+      - name: Event deletion preserves historical analytics and related data
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: |
+          pnpm exec prisma migrate deploy
+          pnpm exec tsx src/server/services/contentLifecycleOperation.service.test.ts
+          pnpm exec tsx src/lib/contentLifecycle/contentLifecycleViewModel.test.ts
+          pnpm exec tsx --test src/lib/events/eventDuplicatePolicy.test.ts
+          pnpm exec tsx --test src/server/services/eventDeletionHistory.postgres.integration.test.ts
+          pnpm exec tsx --test src/server/services/events/eventSeoAndDuplicates.postgres.integration.test.ts
+          pnpm exec tsx --test src/server/services/events/eventSeoDeletionReview.test.ts
+          pnpm exec tsx src/lib/business/syncEventActivitySessions.test.ts
+          pnpm exec tsx --test src/server/services/activity.service.readonlyImportSessions.integration.test.ts
+          pnpm exec tsx --test src/server/services/business/businessEventsList.service.test.ts
+
+      - name: Session ticket links use a bounded PostgreSQL update
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          NODE_OPTIONS: --conditions=react-server
+        run: pnpm exec tsx --test src/lib/business/syncEventActivitySessions.postgres.integration.test.ts
 
       - name: Business support PostgreSQL isolation
         env:

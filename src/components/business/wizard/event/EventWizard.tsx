@@ -35,6 +35,7 @@ import { canFreelyNavigateWizard } from "../shared/canFreelyNavigateWizard";
 import { evaluateEventStepNavigation, formatEventStepNavigationIssues } from "./navigation";
 import { getEventBookingCapacityIssues } from "./eventBookingCapacityValidation";
 import { useWizardSession } from "@/hooks/useWizardSession";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 import type { EventFormData, EventWizardMode } from "./types";
 import type { EventBookingQuotaInfo } from "@/server/services/booking/eventBookingQuota.service";
@@ -301,6 +302,7 @@ function EventWizardInner({
   initialScheduleSourceState = EMPTY_SCHEDULE_SOURCE_STATE,
 }: EventWizardProps) {
   const router = useRouter();
+  const hydrated = useHydrated();
   const freeStepNavigation = canFreelyNavigateWizard(userRole);
   const pathname = usePathname();
   const surface: ContentEditorSurface = editorSurface ?? "business";
@@ -1431,6 +1433,8 @@ function EventWizardInner({
       return (
         <StepComponent
           {...commonProps}
+          checkDuplicates={mode === "create" && surface === "business"}
+          eventId={eventId ?? event?.id}
           allowAgeAutoApplyFromDetection={mode === "create"}
           initialTaxonomies={initialStep1Taxonomies}
           aiEnrichment={aiEnrichment}
@@ -1513,7 +1517,10 @@ function EventWizardInner({
 
   const showSaveDraftInBar = (mode === "edit" || isReviewStep) && !isPublishedEditReview;
 
-  const phase = formWizardPhaseFromFlags({ isSaving, isSubmitting });
+  // The server-rendered editor has no event handlers yet. Do not expose an
+  // apparently actionable Continue button until this wizard has hydrated.
+  const phase = hydrated ? formWizardPhaseFromFlags({ isSaving, isSubmitting }) : "loading";
+  const readyActionLabels = hydrated ? actionLabels : { ...actionLabels, next: "Загрузка…" };
   const busyHint =
     isSubmitting
       ? isPublishedEditReview
@@ -1547,7 +1554,7 @@ function EventWizardInner({
 
       <FormStickyActionBar
         phase={phase}
-        labels={actionLabels}
+        labels={readyActionLabels}
         showBack={canPrev}
         onBack={handlePrev}
         showSaveDraft={showSaveDraftInBar}
