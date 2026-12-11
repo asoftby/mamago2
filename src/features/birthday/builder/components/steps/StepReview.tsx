@@ -336,7 +336,7 @@ export function StepReview({
     const partyId = submittedPartyId(flowStateRef.current);
     return <section role="status" className="mx-auto max-w-3xl space-y-4 py-10">
       <h2 className="text-2xl font-semibold">Заявка основному исполнителю отправлена</h2>
-      <p>Исполнитель ответит в течение 2 рабочих часов (с 9:00 до 21:00), а если до праздника меньше трёх дней, то в течение часа. Мы пришлём уведомление.</p>
+      <p>На ответ исполнителю отводится 2 рабочих часа (с 9:00 до 21:00), а если до праздника меньше трёх дней, то 1 час. Если он не ответит в срок, заявка закроется. Мы пришлём уведомление.</p>
       <p>Остальные выбранные услуги сохранены в празднике. Заявки по ним отправим автоматически, как только основной исполнитель подтвердит праздник.</p>
       <Link href={partyId ? "/me/birthdays/" + encodeURIComponent(partyId) : "/me/birthdays"}
         className="inline-flex rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground">

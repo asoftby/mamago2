@@ -103,7 +103,7 @@ export function partyOutboxCopy(params: {
         return {
           type: "SYSTEM" as const,
           audience: "BUSINESS" as const,
-          title: "Клиент выбрал другой вариант",
+          title: "Клиент отклонил предложение",
           body: "Клиент отклонил ваше предложение по услуге «" + params.offerTitle + "» на " +
             params.dateLabel + ". Заявка закрыта, время не занято.",
           actionUrl: "/business/bookings?tab=archive&kind=party",
@@ -152,9 +152,10 @@ export function heldPartyOutboxEventTypes(env: Readonly<Record<string, string | 
 
 /** IDs are contextual links only; each destination rechecks the current account's ACL. */
 export function partyOutboxActionUrl(type: PartyOutboxEventType, requestId: string, orderId: string): string {
-  return isBusinessPartyEvent(type)
-    ? "/business/bookings?tab=action&kind=party&request=" + encodeURIComponent(requestId)
-    : "/me/birthdays/" + encodeURIComponent(orderId);
+  if (!isBusinessPartyEvent(type)) return "/me/birthdays/" + encodeURIComponent(orderId);
+  // A declined or cancelled request and an expired quote are closed: bookingBucket files them as ARCHIVE.
+  const tab = type === "PARTY_REQUEST_CANCELLED" || type === "PARTY_QUOTE_EXPIRED_BUSINESS" ? "archive" : "action";
+  return "/business/bookings?tab=" + tab + "&kind=party&request=" + encodeURIComponent(requestId);
 }
 
 /** «5 декабря 2026» for notification texts; the party date is stored as a UTC calendar date. */
