@@ -17,6 +17,7 @@ import {
   replaceActivitySessionsFromScheduleJson,
   eventSessionScheduleFingerprint,
   eventSessionFingerprintFromStoredSessions,
+  eventSessionTicketLinksMatchSchedule,
 } from "@/lib/business/syncEventActivitySessions";
 import { syncEventVenueAndActivityCity } from "@/lib/business/syncEventVenueFromWizard";
 import { computeEventShortDesc } from "@/lib/business/eventShortDesc";
@@ -259,7 +260,7 @@ export async function PATCH(
         },
         sessions: {
           orderBy: { startsAt: "asc" },
-          select: { startsAt: true, source: true, title: true, withdrawnAt: true },
+          select: { startsAt: true, source: true, title: true, withdrawnAt: true, buyUrl: true },
         },
       },
     });
@@ -431,7 +432,8 @@ export async function PATCH(
     const activitySessionsNeedResync =
       !hasImportedSessions &&
       (eventSessionScheduleFingerprint(existing.scheduleJson) !== nextScheduleFingerprint ||
-        eventSessionFingerprintFromStoredSessions(existing.sessions) !== nextScheduleFingerprint);
+        eventSessionFingerprintFromStoredSessions(existing.sessions) !== nextScheduleFingerprint ||
+        !eventSessionTicketLinksMatchSchedule(nextScheduleJson, existing.sessions));
     if (isServerSavePerfEnabled()) {
       console.info("[event-patch-timing] schedule-compare", {
         activityId: existing.id,
