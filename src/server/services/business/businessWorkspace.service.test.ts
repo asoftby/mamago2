@@ -17,6 +17,8 @@
 import assert from "node:assert/strict";
 import prisma from "@/lib/prisma";
 import { trackUserEvent } from "@/server/services/analytics/AnalyticsEventService";
+import { getPublicationAnalyticsDetail } from "@/server/services/analytics/analyticsContentPerformance.service";
+import { getBusinessPublicationDailyMetrics } from "./businessPublicationDailyMetrics";
 import { getPerformanceMetricsByEntity } from "@/server/services/business/businessWorkspace.service";
 
 const MY_EVENT_ID = "test-fixture-business-isolation-my-event";
@@ -171,7 +173,25 @@ async function testOpensAndPlacesAndDateRange() {
   }
 }
 
+async function testListDetailDailyParity() {
+  await cleanup();
+  try {
+    const range = {start:new Date("2026-10-13T21:00:00.000Z"),end:new Date("2026-10-14T20:59:59.999Z")};
+    const types = ["PAGE_VIEW","CARD_VIEW","DETAIL_OPEN","SAVE","PLAN_ADD","CTA_CLICK"] as const;
+    await prisma.userEvent.createMany({data:types.map(eventType=>({entityType:"EVENT",entityId:MY_EVENT_ID,eventType,createdAt:range.start}))});
+    await prisma.userEvent.create({data:{entityType:"EVENT",entityId:MY_EVENT_ID,eventType:"CARD_VIEW",createdAt:new Date(range.start.getTime()-1)}});
+    const list = await getPerformanceMetricsByEntity({events:[{id:MY_EVENT_ID,title:"Test",updatedAt:range.start,status:"PUBLISHED"}],offers:[],dateRange:range});
+    const row = list.get("EVENT:"+MY_EVENT_ID);
+    assert.deepEqual(row,{views:1,opens:1,saves:1,planAdds:1,ctaClicks:1});
+    const detail = await getPublicationAnalyticsDetail({entityType:"EVENT",entityId:MY_EVENT_ID,filters:{dateRange:"today",city:""},rangeOverride:range});
+    assert.deepEqual(detail.metrics,{impressions:1,opens:1,saves:1,planAdds:1,ctaClicks:1});
+    const daily = await getBusinessPublicationDailyMetrics("EVENT",MY_EVENT_ID,range);
+    assert.deepEqual(daily,[{day:"2026-10-14",...detail.metrics}]);
+  } finally { await cleanup(); }
+}
+
 async function main() {
+  await testListDetailDailyParity();
   await testForeignEntityMetricsAreNotReturned();
   await testEventMetricsKeepPlanAddsAndSavesSeparateAndRespectPeriod();
   await testOpensAndPlacesAndDateRange();

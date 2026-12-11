@@ -14,7 +14,7 @@ import {
   suspendBillingAccount,
   reactivateBillingAccount,
 } from "./billingAccount.service";
-import { createRefund, RefundNotAllowedError } from "./billingTransaction.service";
+import { createRefund, getRefundPreview, RefundNotAllowedError } from "./billingTransaction.service";
 import {
   BoostAlreadyActiveError,
   BoostPurchaseNotAllowedError,
@@ -23,6 +23,7 @@ import {
   purchaseOfferBoost,
 } from "./boostPurchase.service";
 import { reconcileBillingAccounts } from "./billingReconciliation.service";
+import { getBillingOverview } from "./billingAdmin.service";
 import { PaidBoostMembershipRequiredError } from "./paidBoostAuthorization";
 import { registerPromotionActionFromUserEvent } from "../promotion/promotion.service";
 
@@ -290,6 +291,75 @@ test("paid Promotion is disabled and reconciliation detects divergence without f
   const mismatched = await reconcileBillingAccounts();
   assert.equal(mismatched.rows.find((row) => row.accountId === accountId)?.mismatchAmount, "-1.00");
   assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: accountId } })).depositBalance.toFixed(2), "99.00");
+});
+
+test("a separately paid subscription stays outside the advertising deposit", async () => {
+  await resetFinancialState("20.00");
+  const subscriptionCharge = await prisma.billingTransaction.create({
+    data: {
+      billingAccountId: accountId,
+      type: "SUBSCRIPTION_CHARGE",
+      status: "SUCCEEDED",
+      amount: new Prisma.Decimal("-59.00"),
+      affectsAdvertisingDeposit: false,
+      description: "Synthetic prepaid subscription",
+      referenceType: BillingReferenceType.MANUAL,
+      idempotencyKey: `${prefix}:paid-pro`,
+    },
+  });
+  await debitBusinessDeposit({
+    accountId,
+    amount: 5,
+    type: "PROMOTION_CHARGE",
+    description: "Synthetic advertising charge",
+  });
+
+  const reconciliation = await reconcileBillingAccounts();
+  const row = reconciliation.rows.find((entry) => entry.accountId === accountId);
+  assert.equal(row?.matched, true);
+  assert.equal(row?.ledgerBalance, "15.00");
+  assert.equal(await recalculateDepositBalance(accountId), 15);
+
+  await assert.rejects(debitBusinessDeposit({
+    accountId,
+    amount: 59,
+    type: "SUBSCRIPTION_CHARGE",
+    description: "Synthetic conflicting charge",
+    idempotencyKey: `${prefix}:paid-pro`,
+  }), BillingIdempotencyConflictError);
+  await assert.rejects(getRefundPreview(subscriptionCharge.id), RefundNotAllowedError);
+  await assert.rejects(createRefund({
+    parentTransactionId: subscriptionCharge.id,
+    amount: 1,
+    currency: "BYN",
+    idempotencyKey: `${prefix}:refund-pro`,
+    reason: "Synthetic refund attempt",
+  }), RefundNotAllowedError);
+  assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: accountId } })).depositBalance.toFixed(2), "15.00");
+});
+
+test("billing overview separates successful service charges and advertising advances", async () => {
+  await resetFinancialState("0.00");
+  const now = new Date("2040-01-15T09:00:00Z");
+  const sameDay = new Date("2040-01-14T22:00:00Z");
+  const earlier = new Date("2040-01-14T20:00:00Z");
+  const common = { billingAccountId: accountId, description: "Synthetic overview entry" };
+
+  await prisma.billingTransaction.createMany({ data: [
+    { ...common, type: "DEPOSIT_TOPUP", status: "SUCCEEDED", amount: "20.00", occurredAt: sameDay },
+    { ...common, type: "PROMOTION_CHARGE", status: "SUCCEEDED", amount: "-5.00", occurredAt: sameDay },
+    { ...common, type: "SUBSCRIPTION_CHARGE", status: "SUCCEEDED", amount: "-59.00", occurredAt: sameDay, affectsAdvertisingDeposit: false },
+    { ...common, type: "DEPOSIT_TOPUP", status: "SUCCEEDED", amount: "10.00", occurredAt: earlier },
+    { ...common, type: "FEATURE_CHARGE", status: "SUCCEEDED", amount: "-8.00", occurredAt: earlier },
+    { ...common, type: "SUBSCRIPTION_CHARGE", status: "FAILED", amount: "-19.00", occurredAt: sameDay },
+  ] });
+  await prisma.billingAccount.update({ where: { id: accountId }, data: { depositBalance: "17.00" } });
+
+  const overview = await getBillingOverview(now);
+  assert.equal(overview.serviceChargesToday, 64);
+  assert.equal(overview.serviceChargesThisMonth, 72);
+  assert.equal(overview.advertisingAdvancesToday, 20);
+  assert.equal(overview.advertisingAdvancesThisMonth, 30);
 });
 
 test("decimal credit limit permits exact boundary debit", async () => {

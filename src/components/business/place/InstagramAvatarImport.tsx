@@ -11,6 +11,7 @@
  */
 
 import { useState } from "react";
+import type { BeginPlaceMediaOperation } from "@/components/business/wizard/place/placeWizardOperationGate";
 import { Instagram, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
@@ -21,6 +22,7 @@ interface InstagramAvatarImportProps {
   wizardSessionId: string;
   onImportComplete: (mediaId: string, url: string) => void;
   disabled?: boolean;
+  beginMediaOperation?: BeginPlaceMediaOperation;
   className?: string;
   /** Уже есть логотип (в т.ч. при редактировании) — показываем формулировку «заменить». */
   replaceExisting?: boolean;
@@ -51,6 +53,7 @@ export function InstagramAvatarImport({
   wizardSessionId,
   onImportComplete,
   disabled = false,
+  beginMediaOperation,
   className,
   replaceExisting = false,
 }: InstagramAvatarImportProps) {
@@ -59,6 +62,8 @@ export function InstagramAvatarImport({
   const handleImport = async () => {
     if (isLoading || disabled) return;
 
+    const release = beginMediaOperation ? beginMediaOperation() : () => {};
+    if (!release) return;
     setIsLoading(true);
 
     const payload = {
@@ -108,6 +113,7 @@ export function InstagramAvatarImport({
       toast.error(DEFAULT_ERROR);
     } finally {
       setIsLoading(false);
+      release();
     }
   };
 

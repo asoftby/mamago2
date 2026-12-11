@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { minskDateKey, parseMinskDay, businessPublicationDayRange, businessPublicationCustomRange } from "./publicationAnalyticsRange";
+import { minskDateKey, parseMinskDay, businessPublicationDayRange, businessPublicationCustomRange, resolveBusinessStatsRange } from "./publicationAnalyticsRange";
 const now = new Date("2026-10-14T18:00:00+03:00");
 assert.equal(minskDateKey(now), "2026-10-14");
 assert.equal(parseMinskDay("2026-10-14")?.toISOString(), "2026-10-13T21:00:00.000Z");
@@ -13,3 +13,10 @@ assert.equal(custom?.start.toISOString(), "2026-10-10T12:00:00.000Z");
 assert.equal(custom?.end.toISOString(), now.toISOString());
 assert.equal(businessPublicationCustomRange({from:"2026-10-15",to:"2026-10-14",publishedAt:new Date("2026-10-01"),now}),null);
 console.log("publicationAnalyticsRange.test: OK");
+
+assert.deepEqual(resolveBusinessStatsRange(new URLSearchParams(),now),businessPublicationDayRange("week",now));
+assert.deepEqual(resolveBusinessStatsRange(new URLSearchParams("dateRange=30d"),now),businessPublicationDayRange("month",now));
+assert.equal(resolveBusinessStatsRange(new URLSearchParams("period=custom&from=2026-10-13&to=2026-10-13"),now)?.end.toISOString(),"2026-10-13T20:59:59.999Z");
+assert.equal(resolveBusinessStatsRange(new URLSearchParams("period=custom&from=2020-01-01&to=2026-10-13"),now),null);
+assert.equal(resolveBusinessStatsRange(new URLSearchParams("period=custom&from=2026-10-13&to=2026-10-15"),now),null);
+assert.equal(resolveBusinessStatsRange(new URLSearchParams("period=bogus"),now),null);

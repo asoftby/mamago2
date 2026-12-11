@@ -22,6 +22,8 @@ import {
   removeTrailingSlash,
 } from "@/lib/routing/trailingSlashPolicy";
 import { prismaBase } from "@/lib/prisma";
+import { resolveDeletedEventUrl } from "@/server/services/events/eventDeletedUrlResolution";
+import { prestreamEventGone, eventGoneHttpResponse } from "@/lib/routing/prestreamEventGone";
 import { resolveReadyLegacyEditorialRouteArticlePath } from "@/server/routes/legacyEditorialRouteCutover";
 
 let didLogDevLocalHostDetection = false;
@@ -186,6 +188,15 @@ export async function proxy(request: NextRequest) {
 
   if (decision.kind === "redirect") {
     return NextResponse.redirect(decision.location);
+  }
+
+  if (surface === "public" && decision.kind === "next") {
+    const gone = await prestreamEventGone({ pathname, method: request.method }, resolveDeletedEventUrl);
+    if (gone) {
+      const response = eventGoneHttpResponse(gone,url.origin,request.method);
+      if (isGlobalNoindexEnabled()) response.headers.set("X-Robots-Tag","noindex, nofollow");
+      return response;
+    }
   }
 
   if (decision.kind === "rewrite") {

@@ -118,6 +118,7 @@ model User {
   offerRevisionsAuthored            OfferRevision[]                  @relation("OfferRevisionAuthor")
   offerRevisionsReviewed            OfferRevision[]                  @relation("OfferRevisionReviewer")
   planItems                         PlanItem[]                       @relation("PlanItemOwner")
+  externalParticipationAttempts     PlanExternalParticipation[]
   assignedPlanItems                 PlanItem[]                       @relation("PlanItemAssignee")
   inboxItems                        InboxItem[]
   experiences                       Experience[]
@@ -583,6 +584,7 @@ model Idea {
 
   @@unique([userId, activityId])
   @@index([userId])
+  @@index([activityId])
 }
 
 enum PlanItemSource {
@@ -698,6 +700,9 @@ model PlanItem {
   /// Решение по записи; все существующие строки — CONFIRMED.
   /// CHECK: visibility=PRIVATE и status=PROPOSED одновременно запрещены (см. миграцию).
   status            PlanDecisionStatus        @default(CONFIRMED)
+  /// true when a booking request created this item (not the user saving it).
+  /// Such an item leaves the plan when its request is rejected, cancelled or expires.
+  addedByBooking    Boolean                   @default(false)
   family            Family?                   @relation(fields: [familyId], references: [id], onDelete: Cascade)
   bookingRequests   BookingRequest[]
   activity          Activity?                 @relation(fields: [activityId], references: [id])
@@ -712,6 +717,7 @@ model PlanItem {
   recurrenceSeries  PlanRecurrenceSeries? @relation(fields: [recurrenceSeriesId], references: [id], onDelete: SetNull)
   scenarioOverrides DayScenarioItemOverride[]
   requirements      PlanItemRequirement[]
+  externalParticipation PlanExternalParticipation?
   /// «Сценарий дня»: сценарий, который создал запись (null = запись не из сценария).
   scenarioId        String?
   scenario          DayScenario?              @relation("DayScenarioPlanItems", fields: [scenarioId], references: [id], onDelete: SetNull)
@@ -740,6 +746,21 @@ model PlanItem {
   @@index([activityId, cancelledAt, status, familyId])
   @@unique([id, familyId])
   @@unique([recurrenceSeriesId, recurrenceDate])
+}
+
+/// Self-reported external participation for one exact plan occurrence.
+model PlanExternalParticipation {
+  planItemId     String   @id
+  planItem       PlanItem @relation(fields: [planItemId], references: [id], onDelete: Cascade)
+  occurrenceKey  String
+  kind           String
+  actorUserId    String?
+  actor          User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  confirmedAt    DateTime?
+  promptDueAt    DateTime?
+  notificationId String?
+  @@index([promptDueAt])
+  @@index([actorUserId])
 }
 
 model PlanRecurrenceSeries {
@@ -1498,6 +1519,7 @@ model Activity {
   programCategoryLinks ActivityProgramCategory[]
   sessions             ActivitySession[]
   slugHistory          ActivitySlugHistory[]
+  seoArchive           EventSeoArchive?
   venue                EventVenue?
   importedRecords      ImportedRecord[]          @relation("ImportedRecordActivity")
   planItems            PlanItem[]
@@ -1617,6 +1639,79 @@ model EventVenue {
   @@index([territoryId])
 }
 
+/// Immutable identity of a deleted event for historical analytics.
+/// No Activity FK: the catalog publication is physically deleted.
+model DeletedEventPublication {
+  id         String   @id
+  businessId String?
+  title      String
+  createdAt  DateTime
+  deletedAt  DateTime @default(now())
+
+  @@index([businessId, deletedAt])
+}
+
+/// Immutable-at-read snapshot of the last verified public version, captured on archive.
+model EventSeoArchive {
+  activityId    String   @id
+  citySlug      String
+  cityId        String?
+  slug          String
+  title         String
+  shortDesc     String
+  description   String?
+  coverImageUrl String?
+  seoTitle      String?
+  seoDescription String?
+  seoRobots     String?
+  lastSessionAt DateTime?
+  archivedAt    DateTime @default(now())
+  verifiedArchiveBy String?
+  verificationEvidence String?
+  activity      Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([citySlug, slug])
+}
+
+/// Reserved public address of a manually deleted or consolidated event.
+model DeletedEventUrl {
+  path       String   @id
+  activityId String
+  cityId     String?
+  slug       String
+  deletedAt  DateTime @default(now())
+  replacementActivityId String?
+
+  @@index([slug, cityId])
+  @@index([replacementActivityId])
+  @@index([activityId])
+}
+
+/// Exact-URL Search Console evidence, collected by a credentialed operator before hard deletion.
+model EventSeoDeletionReview {
+  activityId String @id
+  property String
+  addressHash String
+  checkedAt DateTime @default(now())
+  startDate String
+  endDate String
+  clicks Float
+  impressions Float
+  trafficApprovedBy String?
+  trafficApprovalReason String?
+}
+
+/// Reviewed non-destructive consolidation. Original Activity and all its history are retained.
+model EventConsolidation {
+  sourceActivityId String @id
+  targetActivityId String
+  reviewedByUserId String
+  reason String
+  createdAt DateTime @default(now())
+
+  @@index([targetActivityId])
+}
+
 model ActivitySession {
   id              String           @id @default(cuid())
   activityId      String
@@ -1637,6 +1732,7 @@ model ActivitySession {
 
   @@unique([source, externalId])
   @@index([activityId])
+  @@index([activityId, withdrawnAt, startsAt], map: "ActivitySession_assistant_active_start_idx")
   @@index([startsAt])
 }
 
@@ -1696,6 +1792,8 @@ model Business {
   invites                 BusinessInvite[]
   members                 BusinessMember[]
   onboardingStates        BusinessOnboardingState[]
+  contentAssistantState   BusinessContentAssistantState?
+  contentAssistantCandidates BusinessContentAssistantCandidate[]
   placements              BusinessPlacement[]
   servicePlacements       BusinessServicePlacement[]
   verificationLogs        BusinessVerificationLog[]
@@ -2089,6 +2187,13 @@ model PlaceRevision {
   revisionResubmittedAt DateTime?
   title                 String?
   category              String?
+  primaryCategoryId     String?
+  subcategoryIds        String[]             @default([])
+  categoryEdited        Boolean              @default(false)
+  priceItems            Json?
+  priceEdited           Boolean              @default(false)
+  faqEdited             Boolean              @default(false)
+  instagramEdited       Boolean              @default(false)
   shortDesc             String?
   description           String?
   logoImageId           String?
@@ -3294,6 +3399,8 @@ model BillingTransaction {
   type                BillingTransactionType
   status              BillingTransactionStatus @default(PENDING)
   amount              Decimal                  @db.Decimal(10, 2)
+  /// Historical ledger entries keep their existing effect on the advertising deposit.
+  affectsAdvertisingDeposit Boolean @default(true)
   currency            String                   @default("BYN")
   description         String
   occurredAt          DateTime                 @default(now())
@@ -4104,7 +4211,7 @@ model UserNotificationSchedule {
   timeZone                  String   @default("Europe/Minsk")
   timeZoneMode              String   @default("AUTO")
   planEveningEnabled        Boolean  @default(true)
-  planEveningTime           String   @default("19:00")
+  planEveningTime           String   @default("20:00")
   planEveningNextRunAt      DateTime
   planReminderEnabled       Boolean  @default(true)
   planReminderOffsetMinutes Int      @default(120)
@@ -4746,6 +4853,7 @@ enum NotificationType {
   SUPPORT_BUSINESS_REPLY
   SUPPORT_STAFF_MESSAGE
   IMPORT_CHANNELS_DIGEST
+  BUSINESS_CONTENT_ASSISTANT
 }
 
 enum NotificationAudience {
@@ -6511,6 +6619,7 @@ model BookingReoffer {
 
   @@index([customerUserId, status, expiresAt])
   @@index([businessId, status, createdAt])
+  @@index([activityId])
 }
 
 /// Тип события в истории заявки
@@ -7535,6 +7644,37 @@ model FeedbackReputationAggregate {
 }
 
 // Independent business Telegram bot connections. Existing TelegramConnection is family-only.
+/// One reminder schedule per business; separate from individual publication data.
+model BusinessContentAssistantState {
+  businessId        String   @id
+  business          Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  activityCheckedAt DateTime
+  nextCheckAt       DateTime
+  sentCount         Int      @default(0)
+
+  @@index([nextCheckAt, businessId])
+}
+
+/// Transactional projection; only the database triggers write this model.
+enum BusinessContentAssistantPublicationKind {
+  PLACE
+  EVENT
+}
+
+model BusinessContentAssistantCandidate {
+  kind            BusinessContentAssistantPublicationKind
+  publicationId   String
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  title           String
+  issues          String[]
+  hasIssues       Boolean
+  eligibleThrough DateTime?
+
+  @@id([kind, publicationId])
+  @@index([businessId, kind, hasIssues, eligibleThrough, publicationId], map: "BusinessContentAssistantCandidate_lookup_idx")
+}
+
 model BusinessTelegramConnection {
   id               String              @id @default(cuid())
   businessId       String

@@ -98,6 +98,9 @@ function main() {
   testBareHandlePassesThrough();
   testFullUrlIsNormalizedToHandle();
   testFullUrlWithTrailingSlashAndQuery();
+  assert.deepEqual(normalizeInstagramHandle("https://instagram.com/example.profile?igsh=test"), {
+    instagramHandle: "example.profile", instagramUrl: "https://instagram.com/example.profile",
+  });
   testWhitespaceIsTrimmed();
   testEmptyInputYieldsNullUrl();
   testFilledHandleAndSessionShowsImport();
