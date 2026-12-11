@@ -75,26 +75,67 @@ test("landing SEO has unique city copy, clean canonical paths and appropriate ro
   }
 });
 
-test("sitemap uses bounded public availability queries across all cities and skips empty or inactive landings", async () => {
+test("sitemap groups availability per city without an event-row cap and preserves geographic precedence", async () => {
   const occasion = mock.fn(async () => null);
-  type Match = { cityId: string; place: { cityId: string } | null; venue: { cityId: string } | null };
-  const events = mock.fn<(query: { take: number; where: unknown }) => Promise<Match[]>>(async () => []);
-  events.mock.mockImplementationOnce(async () => [
-    { cityId: "other", place: { cityId: "brest" }, venue: { cityId: "minsk" } },
-    { cityId: "brest", place: null, venue: null },
+  // Minsk has 500 matching events; Brest and Grodno have one each. The old
+  // global sample of 240 event rows could never include the latter cities.
+  const source = [
+    ...Array.from({ length: 500 }, () => ({ cityId: "other", placeCity: "brest", venueCity: "minsk" })),
+    { cityId: "other", placeCity: "brest", venueCity: null },
+    { cityId: "grodno", placeCity: null, venueCity: null },
+    { cityId: "vitebsk", placeCity: "vitebsk", venueCity: "minsk" },
+    { cityId: "gomel", placeCity: null, venueCity: null },
+  ];
+  type GroupQuery = { by: string[]; where: Record<string, unknown> };
+  type GroupRow = { cityId: string };
+  const makeGroup = (field: "venueCity" | "placeCity" | "cityId") => {
+    const group = mock.fn<(query: GroupQuery) => Promise<GroupRow[]>>(async () => []);
+    group.mock.mockImplementationOnce(async ({ where }) => {
+      const cityIds = (where.cityId as { in: string[] }).in;
+      const matches = source.filter((event) =>
+        (field === "venueCity" || event.venueCity === null) &&
+        (field !== "cityId" || event.placeCity === null)
+      ).map((event) => event[field]);
+      return [...new Set(matches)].flatMap((cityId) => cityId && cityIds.includes(cityId) ? [{ cityId }] : []);
+    });
+    return group;
+  };
+  const venues = makeGroup("venueCity");
+  const places = makeGroup("placeCity");
+  const events = makeGroup("cityId");
+  const claims = mock.fn(async () => [{ city: "gomel", landing: "today" }]);
+  const db = {
+    $queryRaw: claims,
+    occasion: { findFirst: occasion },
+    eventVenue: { groupBy: venues },
+    place: { groupBy: places },
+    activity: { groupBy: events },
+  };
+  const cities = ["minsk", "brest", "grodno", "vitebsk", "gomel"].map((id) => ({ id, slug: id }));
+  const result = await listEventLandingSitemapEntries(cities, "https://example.test", new Date("2026-12-11T10:00Z"),
+    db as unknown as Parameters<typeof listEventLandingSitemapEntries>[3]);
+  assert.deepEqual(result.map((entry) => entry.url), [
+    "https://example.test/minsk/events/today",
+    "https://example.test/brest/events/today",
+    "https://example.test/grodno/events/today",
   ]);
-  const claims = mock.fn(async () => [{ city: "brest", landing: "today" }]);
-  const db = { $queryRaw: claims, occasion: { findFirst: occasion }, activity: { findMany: events } };
-  const result = await listEventLandingSitemapEntries([
-    { id: "minsk", slug: "minsk" }, { id: "brest", slug: "brest" },
-  ], "https://example.test", new Date("2026-12-11T10:00Z"), db as unknown as Parameters<typeof listEventLandingSitemapEntries>[3]);
-  assert.deepEqual(result.map((entry) => entry.url), ["https://example.test/minsk/events/today"]);
   assert.equal(claims.mock.callCount(), 1);
   assert.equal(occasion.mock.callCount(), 1);
-  assert.equal(events.mock.callCount(), 3);
-  for (const call of events.mock.calls) {
-    assert.equal(call.arguments[0]?.take, 240);
-    assert.match(JSON.stringify(call.arguments[0]?.where), /withdrawnAt/);
-    assert.match(JSON.stringify(call.arguments[0]?.where), /"agePolicy":\{"not":"ADULT_ONLY"\}/);
+  for (const group of [venues, places, events]) {
+    assert.equal(group.mock.callCount(), 3); // inactive season skipped; independent of number of cities
+    for (const call of group.mock.calls) {
+      const query = call.arguments[0]!;
+      assert.deepEqual(query.by, ["cityId"]);
+      assert.equal("take" in query, false);
+      assert.match(JSON.stringify(query.where), /withdrawnAt/);
+      assert.match(JSON.stringify(query.where), /"agePolicy":\{"not":"ADULT_ONLY"\}/);
+    }
+    assert.deepEqual(group.mock.calls[0]!.arguments[0]!.where.cityId,
+      { in: ["minsk", "brest", "grodno", "vitebsk"] });
   }
+  assert.match(JSON.stringify(places.mock.calls[0]!.arguments[0]!.where),
+    /"activities":\{"some":.*"venue":null/);
+  const directWhere = JSON.stringify(events.mock.calls[0]!.arguments[0]!.where);
+  assert.match(directWhere, /"venue":null/);
+  assert.match(directWhere, /"placeId":null/);
 });
