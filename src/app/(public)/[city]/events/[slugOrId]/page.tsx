@@ -95,7 +95,7 @@ function HistoricalEventPage({ id, title, description, cover, lastSessionAt, cit
     {cover ? <img src={cover} alt={title} className="max-h-96 rounded-xl object-contain" /> : null}
     <p className="whitespace-pre-line leading-relaxed">{extractPlainTextFromHtml(description)}</p>
     <Link href={`/${citySlug}/events`} className="inline-flex rounded-xl bg-primary px-4 py-3 text-primary-foreground">Посмотреть актуальные события</Link>
-    {similar.length ? <SimilarEventsSection items={similar.slice(0,4)} allHref={`/${citySlug}/events`} /> : null}
+    {similar.length ? <SimilarEventsSection items={similar} allHref={`/${citySlug}/events`} /> : null}
     <AnalyticsDetailBeacon entityType="EVENT" entityId={id} vertical="CITY" cityId={cityId} citySlug={citySlug}/>
   </main>;
 }
@@ -181,7 +181,7 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
     if (completed) {
       const similar = fromDb.eventCategory?.id ? await loadSimilarActivitiesWithTrace({
         activityId: fromDb.id, cityId: fromDb.cityId, citySlug: city,
-        eventCategoryId: fromDb.eventCategory.id, limit: 4, sameCategoryOnly: true, userId: null,
+        eventCategoryId: fromDb.eventCategory.id, limit: 12, sameCategoryOnly: true, userId: null,
       }) : { similar: [] };
       return <>{detailMarker}<HistoricalEventPage id={fromDb.id} title={fromDb.title} description={fromDb.description || fromDb.shortDesc}
         cover={fromDb.coverImageUrl} lastSessionAt={fromDb.schemaStartDate} citySlug={city} cityId={fromDb.cityId}

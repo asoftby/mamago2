@@ -160,46 +160,42 @@ export async function rejectPlaceClaim(
   console.log(`[CLAIM] Rejected claim ${claimId} - Reason: ${note}`);
 }
 
-/**
- * Manually assign a business as owner of a place
- * Admin only - direct assignment without claim request
- * 
- * @param placeId - Place ID
- * @param businessId - Business ID to assign as owner
- * @param assignedByUserId - Admin user ID
- */
-export async function manuallyAssignPlaceOwner(
-  placeId: string,
-  businessId: string,
-  assignedByUserId: string
-) {
-  // Verify place exists
-  const place = await prisma.place.findUnique({
-    where: { id: placeId },
-    select: { id: true, title: true, ownerBusinessId: true },
+/** Assign an unowned place, preserving any existing business ownership. */
+export async function manuallyAssignPlaceOwner(placeId: string, businessId: string, assignedByUserId: string) {
+  return prisma.$transaction(async (tx) => {
+    const actor = await tx.user.findFirst({
+      where: { id: assignedByUserId, role: "ADMIN", status: "ACTIVE", deletedAt: null },
+      select: { id: true },
+    });
+    if (!actor) return { ok: false, code: "FORBIDDEN" } as const;
+
+    const businesses = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Business"
+      WHERE id = ${businessId} AND "operationalStatus" = 'ACTIVE' AND "verificationStatus" = 'APPROVED'
+      FOR SHARE
+    `;
+    if (!businesses.length) return { ok: false, code: "BUSINESS_NOT_ELIGIBLE" } as const;
+
+    const assigned = await tx.place.updateMany({
+      where: { id: placeId, ownerBusinessId: null },
+      data: { ownerBusinessId: businessId },
+    });
+    if (!assigned.count) {
+      const current = await tx.place.findUnique({ where: { id: placeId }, select: { ownerBusinessId: true } });
+      if (!current) return { ok: false, code: "PLACE_NOT_FOUND" } as const;
+      if (current.ownerBusinessId === businessId) return { ok: true, changed: false } as const;
+      return { ok: false, code: "PLACE_ALREADY_OWNED" } as const;
+    }
+
+    await logAdminAudit({
+      actorId: actor.id,
+      actorRole: "ADMIN",
+      action: "PLACE_OWNER_ASSIGNED",
+      entityType: "PLACE",
+      entityId: placeId,
+      before: { ownerBusinessId: null },
+      after: { ownerBusinessId: businessId },
+    }, tx);
+    return { ok: true, changed: true } as const;
   });
-
-  if (!place) {
-    throw new Error("Place not found");
-  }
-
-  // Verify business exists
-  const business = await prisma.business.findUnique({
-    where: { id: businessId },
-    select: { id: true, name: true },
-  });
-
-  if (!business) {
-    throw new Error("Business not found");
-  }
-
-  // Update place ownership
-  await prisma.place.update({
-    where: { id: placeId },
-    data: {
-      ownerBusinessId: businessId,
-    },
-  });
-
-  console.log(`[CLAIM] Manual assignment - Place ${placeId} (${place.title}) assigned to Business ${businessId} (${business.name}) by admin ${assignedByUserId}`);
 }
