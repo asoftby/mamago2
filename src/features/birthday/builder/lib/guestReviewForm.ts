@@ -1,6 +1,6 @@
 /**
  * Application fields a guest typed before «Войти и отправить заявку»: login leaves the page,
- * so they are kept for a short time and read back once. The key prefix is swept on sign-out.
+ * so they are kept for this tab only (they hold a name and a phone) and for a short time.
  */
 export type GuestReviewForm = {
   date: string;
@@ -13,7 +13,7 @@ export type GuestReviewForm = {
 };
 
 const FIELDS = ["date", "timeFrom", "timeTo", "children", "adults", "name", "phone"] as const;
-/** Long enough to register and confirm, short enough not to leave a phone on a shared device. */
+/** Long enough to register and confirm, short enough not to leave a phone in a forgotten tab. */
 const TTL_MS = 30 * 60 * 1000;
 
 function storageKey(citySlug: string): string {
@@ -22,13 +22,13 @@ function storageKey(citySlug: string): string {
 
 export function saveGuestReviewForm(citySlug: string, form: GuestReviewForm, now = Date.now()): void {
   try {
-    localStorage.setItem(storageKey(citySlug), JSON.stringify({ at: now, form }));
+    sessionStorage.setItem(storageKey(citySlug), JSON.stringify({ at: now, form }));
   } catch { /* Storage is optional. */ }
 }
 
 export function readGuestReviewForm(citySlug: string, now = Date.now()): GuestReviewForm | null {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey(citySlug)) ?? "null");
+    const saved = JSON.parse(sessionStorage.getItem(storageKey(citySlug)) ?? "null");
     if (!saved) return null;
     const valid = typeof saved.at === "number" && now - saved.at < TTL_MS &&
       FIELDS.every((field) => typeof saved.form?.[field] === "string");
@@ -39,5 +39,5 @@ export function readGuestReviewForm(citySlug: string, now = Date.now()): GuestRe
 }
 
 export function forgetGuestReviewForm(citySlug: string): void {
-  try { localStorage.removeItem(storageKey(citySlug)); } catch { /* Storage is optional. */ }
+  try { sessionStorage.removeItem(storageKey(citySlug)); } catch { /* Storage is optional. */ }
 }
