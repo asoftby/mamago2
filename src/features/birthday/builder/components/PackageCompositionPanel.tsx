@@ -45,7 +45,7 @@ export function PackageCompositionPanel({
     <h3 className="font-semibold">Состав пакета</h3>
     {hasChanges && originalPrice != null && <p className="text-sm text-muted-foreground">
       Исходная цена пакета: {originalIsFrom ? "от " : ""}{originalPrice} BYN
-      {currentPriceLabel && <> · с изменениями: {currentPriceLabel}</>}
+      {currentPriceLabel && <> · с изменениями: {currentPriceLabel.charAt(0).toLowerCase() + currentPriceLabel.slice(1)}</>}
     </p>}
     <ul className="space-y-3">
       {items.map(item => {

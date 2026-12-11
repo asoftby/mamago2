@@ -402,7 +402,7 @@ export function StepReview({
         onCancelReplacement={() => setPackageReplacement(null)}
         onChange={(itemId, offerId, undo) => void changeIncluded(itemId, offerId, undo)} />
       {hasPackageChanges && <p role="status" className="text-sm text-muted-foreground">
-        {unsupportedPackageChanges ? "Согласование изменений выездного пакета пока недоступно. Состав сохранён в черновике." :
+        {unsupportedPackageChanges ? "Согласование изменений выездного пакета пока недоступно. Состав сохранён в черновике. Чтобы отправить заявку, верните изменённые компоненты." :
           "Изменение требует согласования стоимости. Запрос получит владелец пакета; услуги других исполнителей согласуются отдельно."}
       </p>}
       {!authLoading && !authenticated && anchor && <Button type="button" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal" onClick={requestLogin}>
@@ -520,7 +520,7 @@ export function StepReview({
         )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <button type="submit" disabled={busy || unsupportedPackageChanges || authLoading || !offers.length || hasUnavailableSelection || Boolean(scope && restoreState !== "ready")} className="w-full rounded-xl bg-primary p-4 font-semibold text-primary-foreground disabled:opacity-50">
-          {busy ? "Отправляем…" : authenticated ? hasPackageChanges ? "Запросить согласование пакета" : "Отправить заявку основному исполнителю" : "Войти и отправить заявку"}
+          {busy ? "Отправляем…" : authenticated ? unsupportedPackageChanges ? "Отправка с изменённым составом недоступна" : hasPackageChanges ? "Запросить согласование пакета" : "Отправить заявку основному исполнителю" : "Войти и отправить заявку"}
         </button>
         <p className="text-center text-xs text-muted-foreground">Остальные исполнители получат заявки после согласования основного исполнителя.</p>
       </form>
