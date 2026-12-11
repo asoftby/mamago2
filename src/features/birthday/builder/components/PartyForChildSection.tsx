@@ -127,6 +127,7 @@ function ChildPickerPanelSections({
                   <button
                     type="button"
                     onClick={() => onPickRow(c)}
+                    aria-pressed={selected}
                     className={cn(
                       "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition-colors",
                       selected
@@ -265,6 +266,22 @@ function PartyForChildSectionInner({
   const [freeOpen, setFreeOpen] = useState(false);
   const [freeName, setFreeName] = useState("");
   const [freeAge, setFreeAge] = useState("");
+  const guestRecipient =
+    state.quiz.partyForChild?.recipientType === "guest"
+      ? state.quiz.partyForChild
+      : null;
+  const openFreeEditor = useCallback(() => {
+    // После «Назад» показываем ранее введённые данные, а не пустую форму.
+    if (guestRecipient) {
+      setFreeName(guestRecipient.name === "Гость" ? "" : guestRecipient.name);
+      setFreeAge(
+        guestRecipient.statedAgeYears == null
+          ? ""
+          : String(guestRecipient.statedAgeYears),
+      );
+    }
+    setFreeOpen((value) => !value);
+  }, [guestRecipient]);
   const [allInterestsOpen, setAllInterestsOpen] = useState(false);
   const [adultLoading, setAdultLoading] = useState(true);
   useEffect(() => {
@@ -864,10 +881,21 @@ function PartyForChildSectionInner({
           </button>
         )}
 
-        <button type="button" onClick={() => setFreeOpen((value) => !value)}
-          className="w-full rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm font-semibold text-left hover:border-[#EF8759]">
-          + Другой человек · свободный выбор
-        </button>
+        {guestRecipient ? (
+          <button type="button" onClick={openFreeEditor} aria-expanded={freeOpen}
+            className="w-full rounded-2xl border border-[#EF8759] bg-[#FFF7F3] px-4 py-3 text-left text-sm">
+            <span className="sr-only">Выбрано: </span>
+            <span className="font-semibold">{guestRecipient.name}</span>
+            <span className="block text-xs text-muted-foreground">
+              {guestRecipient.ageLabel} · нажмите, чтобы изменить
+            </span>
+          </button>
+        ) : (
+          <button type="button" onClick={openFreeEditor} aria-expanded={freeOpen}
+            className="w-full rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm font-semibold text-left hover:border-[#EF8759]">
+            + Другой человек · свободный выбор
+          </button>
+        )}
         {freeOpen && (
           <div className="rounded-xl border border-zinc-200 p-3 space-y-3">
             <label className="block text-xs font-medium">Имя (необязательно)
@@ -891,6 +919,7 @@ function PartyForChildSectionInner({
             <div className="flex flex-wrap gap-2">
               {partyForChild.interestSlugs.map((slug) => (
                 <button key={slug} type="button" onClick={() => toggleScenarioInterest(slug)}
+                  aria-label={`Убрать интерес «${SYSTEM_INTERESTS.find((item) => item.slug === slug)?.label ?? slug}»`}
                   className="rounded-full border border-[#EF8759] bg-orange-50 px-3 py-2 text-xs font-medium">
                   {SYSTEM_INTERESTS.find((item) => item.slug === slug)?.label ?? slug} ×
                 </button>
