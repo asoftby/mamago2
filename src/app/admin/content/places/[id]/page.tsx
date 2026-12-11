@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { PlaceDetailHeaderActions } from "@/components/admin/PlaceDetailHeaderActions";
 import { getCurrentUser } from "@/lib/auth/server";
+import { adminPath } from "@/lib/routing/surface";
 import { PlaceModerationView } from "@/components/admin/PlaceModerationView";
 import { PlaceRevisionModerationView } from "@/components/admin/PlaceRevisionModerationView";
 import { ImprovementRequestForm } from "@/components/admin/moderation/ImprovementRequestForm";
@@ -48,7 +49,13 @@ export default async function PlaceModerationPage({
 
   const withNavigation = (content: ReactNode) => (
     <>
-      <PlaceDetailHeaderActions place={place} returnTo={returnTo} />
+      <PlaceDetailHeaderActions
+        place={place}
+        returnTo={returnTo}
+        assignOwnerHref={user.role === "ADMIN" && !place.ownerBusinessId
+          ? adminPath(`/content/places/${place.id}/assign-owner`)
+          : undefined}
+      />
       {content}
     </>
   );
