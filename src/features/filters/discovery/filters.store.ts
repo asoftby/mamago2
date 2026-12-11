@@ -15,6 +15,7 @@ import {
   getIntentFromPath,
   getDiscoveryIntentForPublicationPath,
   isDiscoveryListingPath,
+  isEventCategoryHubPath,
   shouldHideMobileBottomNav,
   type Intent,
 } from "@/lib/intent";
@@ -399,12 +400,17 @@ export function useDiscoveryFilters() {
     [pathname],
   );
 
-  /** На страницах публикаций без query — подставляем последние фильтры этого раздела из sessionStorage */
+  /** На страницах публикаций без query — подставляем последние фильтры этого раздела из sessionStorage.
+   * Category hubs are listings with a route-implied category: never hydrate stale
+   * occasion/date/age from a previous «Все события» visit onto a clean hub URL. */
   const resolvedApplied = useMemo(() => {
     if (!isDiscoveryFiltersEmpty(appliedFromUrl)) {
       return appliedFromUrl;
     }
     if (!hasMounted || typeof window === "undefined") {
+      return appliedFromUrl;
+    }
+    if (isEventCategoryHubPath(pathname)) {
       return appliedFromUrl;
     }
     if (
@@ -522,11 +528,13 @@ export function useDiscoveryFilters() {
     saveDiscoveryFiltersSession(cityForSession, intent, appliedFromUrl);
   }, [pathname, cityForSession, appliedFromUrl]);
 
-  /** Возврат в список без query — восстанавливаем из sessionStorage */
+  /** Возврат в список без query — восстанавливаем из sessionStorage.
+   * Clean category hubs must stay clean (route owns category; no inherited occasion). */
   useEffect(() => {
     const intent = getIntentFromPath(pathname);
     if (!intent || !cityForSession) return;
     if (!isDiscoveryListingPath(pathname)) return;
+    if (isEventCategoryHubPath(pathname)) return;
     // Any non-tracking query params in the URL take precedence over local
     // storage — keeps shared links stable even when they carry non-filter
     // params. utm/gclid/fbclid/yclid are exempt: the main traffic channel
