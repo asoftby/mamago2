@@ -140,7 +140,9 @@ console.log("✅ publicContentVisibility.test.ts — all assertions passed");
 // Redirects must not expose canonical paths for non-public places.
 for (const [path, expected] of [
   ["src/app/(public)/places/[slug]/page.tsx", 1],
-  ["src/app/(public)/[city]/places/[slug]/page.tsx", 3],
+  // Moved and renamed places redirect through getPublicPlaceRedirectPath.
+  ["src/app/(public)/[city]/places/[slug]/page.tsx", 1],
+  ["src/lib/slug/placeSlugService.ts", 1],
   ["src/app/api/places/[id]/reviews/route.ts", 1],
 ] as const) {
   const source = readFileSync(path, "utf8");
