@@ -5,6 +5,19 @@ import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { NOT_CANCELLED, familyReadsEnabled, sharedHistoryFromMembership } from "@/server/family/familyScope";
 
 const PAGE_SIZE = 200;
+
+/** Require direct ownership and reject conflicts with the canonical Place owner. */
+export function sessionChangeScope(businessId: string): Prisma.ActivityWhereInput {
+  return {
+    type: "EVENT", businessId,
+    OR: [
+      { placeId: null },
+      { place: { ownerBusinessId: null } },
+      { place: { ownerBusinessId: businessId } },
+    ],
+  };
+}
+
 type Db = Pick<Prisma.TransactionClient, "activitySession" | "planItem" | "familyMembership" | "bookingRequest">;
 
 export type EventSessionRecipientPage = {
@@ -38,7 +51,7 @@ export async function listEventSessionChangeRecipients(
   const session = await db.activitySession.findFirst({
     where: {
       id: input.sessionId, activityId: input.activityId,
-      activity: { type: "EVENT", businessId: input.businessId },
+      activity: sessionChangeScope(input.businessId),
     },
     select: { id: true, startsAt: true },
   });

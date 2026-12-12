@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
-import { listEventSessionChangeRecipients } from "./eventSessionChangeRecipients";
+import { listEventSessionChangeRecipients, sessionChangeScope } from "./eventSessionChangeRecipients";
 
 const SOURCE = "EVENT_SESSION_CHANGE";
 const MAX_PAGES_PER_CRON = 4;
@@ -47,7 +47,7 @@ export async function processEventSessionNoticePage(
     const old = await tx.activitySession.findFirst({
       where: {
         id: operation.oldSessionId, activityId: operation.activityId,
-        activity: { type: "EVENT", businessId: operation.businessId, status: { not: "DELETED" } },
+        activity: { ...sessionChangeScope(operation.businessId), status: { not: "DELETED" } },
       },
       select: { startsAt: true, withdrawnAt: true, activity: { select: { title: true } } },
     });

@@ -1,4 +1,5 @@
 import "server-only";
+import { sessionChangeScope } from "./eventSessionChangeRecipients";
 
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { extractScheduleOccurrences } from "@/lib/event/materializeScheduleSessions";
@@ -66,7 +67,7 @@ export async function executeEventSessionChange(
     // All occurrence writers must serialize through the same parent lock.
     await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${input.activityId} AND "businessId" = ${input.businessId} FOR UPDATE`;
     const activity = await tx.activity.findFirst({
-      where: { id: input.activityId, businessId: input.businessId, type: "EVENT" },
+      where: { id: input.activityId, ...sessionChangeScope(input.businessId) },
       select: { updatedAt: true, status: true, scheduleMode: true },
     });
     if (!activity) throw new EventSessionChangeError("FORBIDDEN");
@@ -132,7 +133,7 @@ export async function executeEventSessionChange(
     }
     // Ensure the next editor resync cannot resurrect the old occurrence.
     const saved = await tx.activity.findFirst({
-      where: { id: input.activityId, businessId: input.businessId, type: "EVENT" },
+      where: { id: input.activityId, ...sessionChangeScope(input.businessId) },
       select: { scheduleJson: true, scheduleMode: true },
     });
     if (!saved || saved.scheduleMode !== activity.scheduleMode) throw new EventSessionChangeError("INVALID_CHANGE");
