@@ -17,8 +17,48 @@ import { normalizeAgePolicy } from "@/lib/age/agePolicy";
 import { validatePlaceCategories, validatePlaceCategoriesDraft } from "@/lib/validation/placeCategoryValidation";
 import { normalizePublicationPrice } from "@/domain/pricing/normalizedPrice";
 import { normalizeInstagramUsername } from "@/lib/instagram/extractUsername";
+import { PriceDataInputSchema } from "@/lib/priceItems";
+import { ensureUniquePlaceSlug } from "@/lib/slug/placeSlugService";
+import { syncPlaceCanonical } from "@/lib/seo/syncEntityCanonical";
 
 export class PlaceRevisionValidationError extends Error {}
+
+/** Moderation decision refused: the revision is missing, or no longer the one being reviewed. */
+export class PlaceRevisionModerationError extends Error {
+  constructor(readonly code: "NOT_FOUND" | "CONFLICT", message: string) {
+    super(message);
+  }
+}
+
+/** `placeId` from the request path, when the route has one: a decision must never land on another place. */
+type ModerationTarget = { placeId?: string };
+
+function assertModeratableRevision<T extends { placeId: string; status: PlaceRevisionStatus }>(
+  revision: T | null,
+  target: ModerationTarget,
+): asserts revision is T {
+  if (!revision || (target.placeId !== undefined && revision.placeId !== target.placeId)) {
+    throw new PlaceRevisionModerationError("NOT_FOUND", "Изменения места не найдены");
+  }
+  if (revision.status !== "PENDING") {
+    throw new PlaceRevisionModerationError("CONFLICT", "По этим изменениям уже принято решение. Обновите страницу.");
+  }
+}
+
+/** Compare-and-set on the loaded row, so two moderators cannot both decide on one revision. */
+async function claimPendingRevision(
+  tx: Prisma.TransactionClient,
+  revision: { id: string; updatedAt: Date },
+  data: Prisma.PlaceRevisionUncheckedUpdateManyInput,
+) {
+  const claimed = await tx.placeRevision.updateMany({
+    where: { id: revision.id, status: "PENDING", updatedAt: revision.updatedAt },
+    data,
+  });
+  if (claimed.count !== 1) {
+    throw new PlaceRevisionModerationError("CONFLICT", "Изменения места обновились. Обновите страницу и проверьте их ещё раз.");
+  }
+}
 
 /**
  * Data structure for revision snapshot fields
@@ -384,43 +424,16 @@ export async function savePlaceRevisionDraft(
       : {}),
   } as Prisma.PlaceRevisionUncheckedUpdateInput;
 
-  if (revisionData.primaryCategoryId !== undefined || revisionData.subcategoryIds !== undefined) {
-    // Older revisions have no category snapshot. Read the live values only for
-    // partial category edits; full wizard submissions need no additional read.
-    const fallback = !revision.categoryEdited &&
-      (revisionData.primaryCategoryId === undefined || revisionData.subcategoryIds === undefined)
-      ? await prisma.place.findUniqueOrThrow({
-          where: { id: revision.placeId },
-          select: { primaryCategoryId: true, subcategories: {
-            orderBy: { position: "asc" }, select: { categoryId: true },
-          } },
-        })
-      : null;
-    const primaryCategoryId = revisionData.primaryCategoryId !== undefined
-      ? revisionData.primaryCategoryId
-      : fallback ? fallback.primaryCategoryId : revision.primaryCategoryId;
-    const subcategoryIds = revisionData.subcategoryIds !== undefined
-      ? revisionData.subcategoryIds
-      : fallback ? fallback.subcategories.map(item => item.categoryId) : revision.subcategoryIds;
-    if ((primaryCategoryId !== null && typeof primaryCategoryId !== "string") ||
-        !Array.isArray(subcategoryIds) || subcategoryIds.some(id => typeof id !== "string") ||
-        subcategoryIds.length > 3 || (!primaryCategoryId && subcategoryIds.length > 0)) {
-      throw new PlaceRevisionValidationError("Проверьте выбранные категории места");
-    }
-    const validation = await validatePlaceCategoriesDraft({ primaryCategoryId, subcategoryIds });
-    if (!validation.valid) throw new PlaceRevisionValidationError(validation.error ?? "Проверьте категории места");
-    validDataFiltered.primaryCategoryId = primaryCategoryId || null;
-    validDataFiltered.subcategoryIds = subcategoryIds;
-    validDataFiltered.categoryEdited = true;
-  }
   if (revisionData.priceItems !== undefined) {
-    validDataFiltered.priceItems = revisionData.priceItems ?? Prisma.DbNull;
+    const price = revisionData.priceItems === null ? null : PriceDataInputSchema.safeParse(revisionData.priceItems);
+    if (price && !price.success) throw new PlaceRevisionValidationError("Проверьте цены места");
+    validDataFiltered.priceItems = price ? price.data : Prisma.DbNull;
     validDataFiltered.priceEdited = true;
   }
   if (revisionData.instagramHandle !== undefined || revisionData.instagramUrl !== undefined) {
     const raw = revisionData.instagramHandle !== undefined ? revisionData.instagramHandle : revisionData.instagramUrl;
     if (raw != null && typeof raw !== "string") throw new PlaceRevisionValidationError("Проверьте ссылку Instagram");
-    const handle = raw?.trim() ? normalizeInstagramUsername(raw.split(/[?#]/)[0]) : null;
+    const handle = raw?.trim() ? normalizeInstagramUsername(raw) : null;
     if (raw?.trim() && !handle) throw new PlaceRevisionValidationError("Проверьте ссылку Instagram");
     validDataFiltered.instagramEdited = true;
     validDataFiltered.instagramHandle = handle;
@@ -433,6 +446,36 @@ export async function savePlaceRevisionDraft(
     const current = await tx.placeRevision.findUnique({ where: { id: revisionId } });
     if (!current || (current.status !== "DRAFT" && current.status !== "NEEDS_REVISION")) {
       throw new PlaceMediaSelectionError("Cannot edit revision");
+    }
+    if (revisionData.primaryCategoryId !== undefined || revisionData.subcategoryIds !== undefined) {
+      // Older revisions have no category snapshot. Read the live values only for
+      // partial category edits; full wizard submissions need no additional read.
+      // Inside the serializable transaction, so the stored pair is one consistent taxonomy.
+      const fallback = !current.categoryEdited &&
+        (revisionData.primaryCategoryId === undefined || revisionData.subcategoryIds === undefined)
+        ? await tx.place.findUniqueOrThrow({
+            where: { id: current.placeId },
+            select: { primaryCategoryId: true, subcategories: {
+              orderBy: { position: "asc" }, select: { categoryId: true },
+            } },
+          })
+        : null;
+      const primaryCategoryId = revisionData.primaryCategoryId !== undefined
+        ? revisionData.primaryCategoryId
+        : fallback ? fallback.primaryCategoryId : current.primaryCategoryId;
+      const subcategoryIds = revisionData.subcategoryIds !== undefined
+        ? revisionData.subcategoryIds
+        : fallback ? fallback.subcategories.map(item => item.categoryId) : current.subcategoryIds;
+      if ((primaryCategoryId !== null && typeof primaryCategoryId !== "string") ||
+          !Array.isArray(subcategoryIds) || subcategoryIds.some(id => typeof id !== "string") ||
+          subcategoryIds.length > 3 || (!primaryCategoryId && subcategoryIds.length > 0)) {
+        throw new PlaceRevisionValidationError("Проверьте выбранные категории места");
+      }
+      const validation = await validatePlaceCategoriesDraft({ primaryCategoryId, subcategoryIds }, tx);
+      if (!validation.valid) throw new PlaceRevisionValidationError(validation.error ?? "Проверьте категории места");
+      validDataFiltered.primaryCategoryId = primaryCategoryId || null;
+      validDataFiltered.subcategoryIds = subcategoryIds;
+      validDataFiltered.categoryEdited = true;
     }
     if (mediaSelection !== undefined) {
       validDataFiltered.logoImageId = await applyPlaceMediaSelection(
@@ -568,7 +611,8 @@ export async function submitPlaceRevisionForModeration(
  */
 export async function approvePlaceRevision(
   revisionId: string,
-  adminId: string
+  adminId: string,
+  target: ModerationTarget = {}
 ) {
   // Get revision; place.images and place.openingHours loaded here to enable
   // fingerprint guards for both images (Phase 6F-2) and opening hours (Phase 6F-3).
@@ -618,18 +662,19 @@ export async function approvePlaceRevision(
     },
   });
 
-  if (!revision) {
-    throw new Error("Revision not found");
-  }
-
-  if (revision.status !== "PENDING") {
-    throw new Error(`Cannot approve revision from status: ${revision.status}`);
-  }
+  assertModeratableRevision(revision, target);
 
   if (revision.categoryEdited) {
     const validation = await validatePlaceCategories(revision);
     if (!validation.valid) throw new PlaceRevisionValidationError(validation.error ?? "Проверьте категории места");
   }
+  // Place URLs are city-scoped: a move needs a slug free in the new city and a
+  // history row, so the old address keeps redirecting.
+  const previousSlug = revision.place.slug;
+  const cityChanged = revision.cityId !== null && revision.cityId !== revision.place.cityId;
+  const slugInNewCity = cityChanged && previousSlug
+    ? await ensureUniquePlaceSlug(previousSlug, revision.placeId, revision.cityId)
+    : null;
   const normalizedPrice = revision.priceEdited ? normalizePublicationPrice({ priceItems: revision.priceItems }) : null;
 
   // Copy revision data to Place in a transaction.
@@ -642,11 +687,13 @@ export async function approvePlaceRevision(
   //                              or a PlaceImage.id (snapshot copy from place, no upload)
   // Approval must translate revision.logoImageId → the correct PlaceImage.id.
   await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    const claimed = await tx.placeRevision.updateMany({
-      where: { id: revisionId, status: "PENDING", updatedAt: revision.updatedAt },
-      data: { status: "APPROVED" },
-    });
-    if (claimed.count !== 1) throw new Error("Revision changed. Reload before approval.");
+    await claimPendingRevision(tx, revision, { status: "APPROVED" });
+    if (slugInNewCity && previousSlug) {
+      await tx.placeSlugHistory.createMany({
+        data: [{ placeId: revision.placeId, slug: previousSlug, cityId: revision.place.cityId }],
+        skipDuplicates: true,
+      });
+    }
     // ── Opening hours ───────────────────────────────────────────────────────────
     // Skip delete+create when revision opening hours are identical to current place
     // opening hours (fingerprint comparison in memory — no extra DB reads).
@@ -786,6 +833,7 @@ export async function approvePlaceRevision(
         addressJson: revision.addressJson ?? revision.place.addressJson ?? Prisma.DbNull,
         countryCode: revision.countryCode ?? revision.place.countryCode,
         cityId: revision.cityId ?? revision.place.cityId,
+        ...(slugInNewCity && slugInNewCity !== previousSlug ? { slug: slugInNewCity, slugUpdatedAt: new Date() } : {}),
         locationSource: revision.locationSource ?? revision.place.locationSource,
         customAddress: revision.customAddress ?? revision.place.customAddress,
         districtAutoId: revision.districtAutoId ?? revision.place.districtAutoId,
@@ -805,7 +853,8 @@ export async function approvePlaceRevision(
         phone2Label: revision.phone2 ? revision.phone2Label : null,
         phone3: revision.phone3,
         phone3Label: revision.phone3 ? revision.phone3Label : null,
-        website: revision.website ?? revision.place.website,
+        // Snapshot always carries the site, so null here is an explicit removal.
+        website: revision.website,
         instagramHandle: revision.instagramEdited ? revision.instagramHandle : revision.instagramHandle ?? revision.place.instagramHandle,
         instagramUrl: revision.instagramEdited ? revision.instagramUrl : revision.instagramUrl ?? revision.place.instagramUrl,
         reelsUrl: revision.reelsUrl,
@@ -857,6 +906,11 @@ export async function approvePlaceRevision(
     await prisma.mediaUsage.deleteMany({ where: { entityType: "OTHER", entityId: revisionId, field: "place-revision" } });
   } catch (error) { console.error("Place media usage sync failed", error); }
 
+  if (cityChanged) {
+    try { await syncPlaceCanonical(revision.placeId); }
+    catch (error) { console.error("Place canonical sync failed", error); }
+  }
+
   // Create notification (outside transaction for resilience)
   try {
     if (revision.place.ownerBusinessId) {
@@ -891,7 +945,8 @@ export async function approvePlaceRevision(
 export async function requestPlaceRevisionChanges(
   revisionId: string,
   adminId: string,
-  comment: string
+  comment: string,
+  target: ModerationTarget = {}
 ) {
   if (!comment || comment.trim().length === 0) {
     throw new Error("Comment is required when requesting changes");
@@ -902,31 +957,20 @@ export async function requestPlaceRevisionChanges(
     where: { id: revisionId },
   });
 
-  if (!revision) {
-    throw new Error("Revision not found");
-  }
-
-  if (revision.status !== "PENDING") {
-    throw new Error(
-      `Cannot request changes from status: ${revision.status}`
-    );
-  }
+  assertModeratableRevision(revision, target);
 
   // Update revision
-  await prisma.$transaction([
-    prisma.placeRevision.update({
-      where: { id: revisionId },
-      data: {
-        status: "NEEDS_REVISION",
-        moderatorComment: comment,
-        reviewedAt: new Date(),
-        reviewedByUserId: adminId,
-        revisionRequestedAt: new Date(),
-      },
-    }),
+  await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await claimPendingRevision(tx, revision, {
+      status: "NEEDS_REVISION",
+      moderatorComment: comment,
+      reviewedAt: new Date(),
+      reviewedByUserId: adminId,
+      revisionRequestedAt: new Date(),
+    });
 
     // Log moderation action
-    prisma.moderationLog.create({
+    await tx.moderationLog.create({
       data: {
         entityType: "PLACE",
         entityId: revision.placeId,
@@ -934,8 +978,8 @@ export async function requestPlaceRevisionChanges(
         message: comment,
         reviewedByUserId: adminId,
       },
-    }),
-  ]);
+    });
+  });
 
   // Get Place for notification
   const place = await prisma.place.findUnique({
@@ -973,7 +1017,8 @@ export async function requestPlaceRevisionChanges(
 export async function rejectPlaceRevision(
   revisionId: string,
   adminId: string,
-  comment: string
+  comment: string,
+  target: ModerationTarget = {}
 ) {
   if (!comment || comment.trim().length === 0) {
     throw new Error("Comment is required when rejecting revision");
@@ -984,28 +1029,19 @@ export async function rejectPlaceRevision(
     where: { id: revisionId },
   });
 
-  if (!revision) {
-    throw new Error("Revision not found");
-  }
-
-  if (revision.status !== "PENDING") {
-    throw new Error(`Cannot reject revision from status: ${revision.status}`);
-  }
+  assertModeratableRevision(revision, target);
 
   // Update revision
-  await prisma.$transaction([
-    prisma.placeRevision.update({
-      where: { id: revisionId },
-      data: {
-        status: "REJECTED",
-        moderatorComment: comment,
-        reviewedAt: new Date(),
-        reviewedByUserId: adminId,
-      },
-    }),
+  await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+    await claimPendingRevision(tx, revision, {
+      status: "REJECTED",
+      moderatorComment: comment,
+      reviewedAt: new Date(),
+      reviewedByUserId: adminId,
+    });
 
     // Log moderation action
-    prisma.moderationLog.create({
+    await tx.moderationLog.create({
       data: {
         entityType: "PLACE",
         entityId: revision.placeId,
@@ -1013,8 +1049,8 @@ export async function rejectPlaceRevision(
         message: comment,
         reviewedByUserId: adminId,
       },
-    }),
-  ]);
+    });
+  });
 
   // Get Place for notification
   const place = await prisma.place.findUnique({

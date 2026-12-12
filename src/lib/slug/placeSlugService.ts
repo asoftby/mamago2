@@ -62,7 +62,7 @@ async function isSlugAvailable(slug: string, excludePlaceId?: string, cityId?: s
  * Ensure slug is unique by adding numeric suffix if needed
  * Only used as last resort fallback
  */
-async function ensureUniquePlaceSlug(
+export async function ensureUniquePlaceSlug(
   candidateSlug: string,
   excludePlaceId?: string,
   cityId?: string | null,

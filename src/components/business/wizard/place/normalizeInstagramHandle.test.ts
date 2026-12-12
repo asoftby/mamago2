@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import { normalizeInstagramHandle, shouldShowInstagramAvatarImport } from "./normalizeInstagramHandle";
+import { normalizeInstagramUsername } from "@/lib/instagram/extractUsername";
 
 function testAtPrefixedHandleIsStripped() {
   const result = normalizeInstagramHandle("@mamago.by");
@@ -34,6 +35,13 @@ function testEmptyInputYieldsNullUrl() {
   const result = normalizeInstagramHandle("");
   assert.equal(result.instagramHandle, "");
   assert.equal(result.instagramUrl, null);
+}
+
+function testNonProfileInputKeepsTextWithoutUrl() {
+  for (const value of ["https://www.instagram.com/p/Cxyz/", "https://instagram.com/", "@", "имя профиля"]) {
+    assert.deepEqual(normalizeInstagramHandle(value), { instagramHandle: value, instagramUrl: null });
+    assert.equal(normalizeInstagramUsername(value), null, "client and server agree that this is not a profile");
+  }
 }
 
 function testFilledHandleAndSessionShowsImport() {
@@ -103,6 +111,7 @@ function main() {
   });
   testWhitespaceIsTrimmed();
   testEmptyInputYieldsNullUrl();
+  testNonProfileInputKeepsTextWithoutUrl();
   testFilledHandleAndSessionShowsImport();
   testEmptyHandleNeverShowsImport();
   testMissingSessionNeverShowsImportEvenWithHandle();
