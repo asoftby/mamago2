@@ -148,3 +148,9 @@ for (const [path, expected] of [
   const source = readFileSync(path, "utf8");
   assert.ok((source.match(/\.\.\.getPublicPublishedPlaceWhere\(\)/g) ?? []).length >= expected, path);
 }
+
+// Both generateMetadata and the page body follow a moved place to its own city.
+assert.equal(
+  readFileSync("src/app/(public)/[city]/places/[slug]/page.tsx", "utf8").match(/await getPublicPlaceRedirectPath\(/g)?.length,
+  3,
+);

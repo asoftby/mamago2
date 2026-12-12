@@ -131,6 +131,11 @@ export async function generateMetadata({ params }: PlacePageProps): Promise<Meta
     if (!slugResult) {
       notFound();
     }
+    // Same redirect as the page body: metadata must not name the old city.
+    if (slugResult.isRedirect) {
+      const target = await getPublicPlaceRedirectPath(slugResult.placeId);
+      if (target) permanentRedirect(target);
+    }
     place = await prisma.place.findUnique({
       where: { id: slugResult.placeId },
       select: {

@@ -901,7 +901,7 @@ export async function approvePlaceRevision(
     });
   }).catch((error: unknown) => {
     // Another place took the address in the new city between the check and the write.
-    if (slugInNewCity && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+    if (slugInNewCity && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002" && String(error.meta?.target).includes("slug")) {
       throw new PlaceRevisionModerationError("CONFLICT", "Адрес страницы в новом городе только что заняли. Повторите одобрение.");
     }
     throw error;
