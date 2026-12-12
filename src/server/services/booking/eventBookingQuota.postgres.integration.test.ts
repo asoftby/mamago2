@@ -323,12 +323,27 @@ test("explicit session change commits exact schedule and journal atomically, rej
     assert.ok((await db.activitySession.findUniqueOrThrow({ where: { id: original.id } })).withdrawnAt);
     assert.equal((await db.activitySession.findUniqueOrThrow({ where: { id: other.id } })).withdrawnAt, null);
     assert.equal((await db.planItem.findUniqueOrThrow({ where: { id: plan.id } })).startsAt?.getTime(), original.startsAt.getTime());
+    // Model a transaction that began before the booking and withdrew the session afterwards.
+    await db.eventSessionChange.update({ where: { id: changed.id }, data: {
+      createdAt: new Date(original.createdAt.getTime() - 1000),
+    } });
+    await db.userNotificationPreference.create({ data: {
+      userId: outsider, notificationType: "REMINDER", inAppEnabled: false,
+    } });
+    await db.planItem.create({ data: {
+      userId: outsider, activityId, date, startsAt: original.startsAt, createdAt: original.createdAt,
+    } });
+    await db.planItem.create({ data: {
+      userId: actorUserId, activityId, date, startsAt: original.startsAt,
+      createdAt: new Date(changed.oldWithdrawnAt.getTime() + 1000),
+    } });
     const runNotices = () => runEventSessionChangeNotices(db, { operationId: changed.id, familyReads: false });
     assert.deepEqual(await runNotices(), { processedPages: 2, inserted: 1 }, "booking and plan recipient must not duplicate");
     assert.deepEqual(await runNotices(), { processedPages: 0, inserted: 0 });
     const noticeState = await db.eventSessionChange.findUniqueOrThrow({ where: { id: changed.id } });
     assert.equal(noticeState.noticePhase, "DONE");
     assert.equal(noticeState.noticeGuestCount, 1);
+    assert.equal(await db.notification.count({ where: { entityId: activityId, userId: { in: [outsider, actorUserId] } } }), 0);
     const notices = await db.notification.findMany({ where: { userId: customer, entityId: activityId, type: "REMINDER" }, include: { deliveries: true } });
     assert.equal(notices.length, 1);
     assert.match(notices[0]!.body, /автоматически не перенесены/);

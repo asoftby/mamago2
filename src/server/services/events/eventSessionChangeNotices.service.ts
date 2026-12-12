@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
+import { getNotificationSurfaceDefaults, resolveNotificationSettingsSurfaceForType } from "@/lib/notifications/settingsDomain";
 import { listEventSessionChangeRecipients, sessionChangeScope } from "./eventSessionChangeRecipients";
 
 const SOURCE = "EVENT_SESSION_CHANGE";
@@ -74,7 +75,7 @@ export async function processEventSessionNoticePage(
     const recipients = await listEventSessionChangeRecipients(tx, {
       businessId: operation.businessId, activityId: operation.activityId, sessionId: operation.oldSessionId,
       source, afterId: operation.noticeCursor ?? undefined, familyReads: options.familyReads,
-      createdBefore: operation.createdAt,
+      createdBefore: operation.oldWithdrawnAt,
     });
 
     const oldLabel = formatInstant(old.startsAt);
@@ -85,7 +86,14 @@ export async function processEventSessionNoticePage(
         ? `Сеанс «${old.activity.title}» (${oldLabel}) недоступен. Организатор предложил новое время: ${formatInstant(replacement.startsAt)}. Ваш план и запись автоматически не перенесены.`
         : `Сеанс «${old.activity.title}» (${oldLabel}) недоступен. Уточните актуальное расписание у организатора. Ваш план и запись автоматически не перенесены.`;
     const actionUrl = source === "booking" ? "/me/bookings" : `/me/plan?date=${encodeURIComponent(getLocalDateKey(old.startsAt))}`;
-    const rows = recipients.userIds.map(userId => ({
+    const defaults = getNotificationSurfaceDefaults(resolveNotificationSettingsSurfaceForType("REMINDER"), "REMINDER");
+    const preferences = recipients.userIds.length ? await tx.userNotificationPreference.findMany({
+      where: { userId: { in: recipients.userIds }, notificationType: "REMINDER" },
+      select: { userId: true, inAppEnabled: true },
+    }) : [];
+    const overrides = new Map(preferences.map(pref => [pref.userId, pref.inAppEnabled]));
+    const enabled = recipients.userIds.filter(userId => overrides.get(userId) ?? defaults.inApp);
+    const rows = enabled.map(userId => ({
       id: noticeId(operation.id, userId), userId, audience: "USER" as const, type: "REMINDER" as const,
       title, body, entityType: "EVENT" as const, entityId: operation.activityId,
       actionMode: "PAGE" as const, actionUrl, ctaAction: actionUrl,
