@@ -58,6 +58,53 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Required CI covers the complete local gate
+        run: node --test scripts/git/required-ci-gate-coverage.test.cjs
+
+      - name: Remaining local-gate suites (isolated synthetic PostgreSQL)
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/push_gate_test
+          PGPASSWORD: synthetic_only
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          createdb -h 127.0.0.1 -p 5432 -U seo_redirect_test push_gate_test
+          pnpm exec prisma migrate deploy
+          pnpm test:day-scenario-engine
+          pnpm test:day-scenario-mocks
+          pnpm test:gsc-dev-config
+          pnpm test:responsive-wizard
+          pnpm test:telegram-channel-import
+          pnpm test:abws-review-queue-pagination
+          pnpm test:event-media-upload-safety
+          pnpm test:event-card-cta
+          pnpm test:event-prebook-plan
+          pnpm test:guest-booking-sms
+          pnpm test:publication-display-status
+          pnpm test:public-edit-permissions
+          pnpm test:similar-events-persona
+          pnpm test:poster-frame
+          pnpm test:session-title
+          pnpm test:offer-operational-version
+          pnpm test:offer-revision-payload
+          pnpm test:offer-interests
+          pnpm test:offer-categories
+          pnpm test:offer-wizard-v2-steps
+          pnpm test:offer-live-comparable
+          pnpm test:offer-phone
+          pnpm test:offer-published-edit-gate
+          pnpm test:offer-description-placements
+          pnpm test:plan-owner
+          pnpm test:family-core-foundation
+          pnpm test:family-core-events
+          pnpm test:telegram-capture
+          pnpm test:telegram-capture-parser
+          pnpm test:business-features
+          pnpm test:birthday-catalog
+          pnpm test:offer-schedule
+          pnpm test:territory
+          pnpm test:migrate-with-backup
+          pnpm test:price-notes
+
       - name: Full push-gate proof invalidation regressions
         run: node --test scripts/git/full-gate-proof.test.cjs
 
@@ -573,7 +620,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
           NODE_OPTIONS: --conditions=react-server
-        run: pnpm exec tsx --test src/server/services/analytics/publicationReport.integration.test.ts
+        run: pnpm exec tsx --test --test-concurrency=1 src/server/services/analytics/publicationReport.integration.test.ts src/server/services/analytics/contentPerformancePagination.integration.test.ts
 
       - name: Direct PostgreSQL moderation/send concurrency
         run: |
