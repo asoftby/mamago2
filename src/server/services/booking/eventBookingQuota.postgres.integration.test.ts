@@ -357,10 +357,19 @@ test("explicit session change commits exact schedule and journal atomically, rej
     await assert.rejects(executeEventSessionChange(db, { ...command, action: { kind: "CANCEL" } }), errorCode("KEY_REUSED"));
     await assert.rejects(executeEventSessionChange(db, { ...command, requestKey: randomUUID() }), errorCode("STALE"));
     const current = await db.activity.findUniqueOrThrow({ where: { id: activity.id } });
-    const cancel = await executeEventSessionChange(db, {
-      ...command, requestKey: randomUUID(), sessionId: other.id, expectedActivityUpdatedAt: current.updatedAt, action: { kind: "CANCEL" },
-    });
+    assert.deepEqual(current.nextOccurrenceAt, at("13:00"));
+    const cancelCommand = {
+      ...command, sessionId: other.id, expectedActivityUpdatedAt: current.updatedAt, action: { kind: "CANCEL" as const },
+    };
+    const attempts = await Promise.allSettled([randomUUID(), randomUUID()].map(requestKey =>
+      executeEventSessionChange(db, { ...cancelCommand, requestKey })));
+    const winner = attempts.find(result => result.status === "fulfilled");
+    const loser = attempts.find(result => result.status === "rejected");
+    assert.ok(winner && loser);
+    assert.ok(errorCode("STALE")(loser.reason) || loser.reason?.code === "P2034");
+    const cancel = winner.value;
     const remaining = await db.activity.findUniqueOrThrow({ where: { id: activityId } });
+    assert.deepEqual(remaining.nextOccurrenceAt, at("13:00"));
     assert.deepEqual(remaining.scheduleJson, { ...schedule("13:00"), dates: [date], startTime: "13:00", endTime: "14:00" });
     await assert.rejects(executeEventSessionChange(db, {
       ...command, requestKey: randomUUID(), sessionId: changed.newSessionId!, expectedActivityUpdatedAt: remaining.updatedAt,

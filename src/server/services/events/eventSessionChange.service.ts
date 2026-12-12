@@ -156,6 +156,14 @@ export async function executeEventSessionChange(
 
     if (nextAt && original.buyUrl) throw new EventSessionChangeError("UNSUPPORTED");
     const scheduleJson = changeFixedSchedule(activity.scheduleJson, original.startsAt, nextAt);
+    // The complete bounded set is already locked through Activity. Use the
+    // same active/future rule as syncActivityNextOccurrenceAt in this write.
+    let nextOccurrenceAt = nextAt;
+    for (const row of before) {
+      if (row.id !== original.id && !row.withdrawnAt && row.startsAt >= now &&
+          (!nextOccurrenceAt || row.startsAt < nextOccurrenceAt)) nextOccurrenceAt = row.startsAt;
+    }
+    if (!nextOccurrenceAt) throw new EventSessionChangeError("UNSUPPORTED");
     const quota = await captureEventBookingQuotaState(tx, input.activityId);
     // Preserve the exact old row even on the current legacy canonical writer.
     // The existing writer treats an already withdrawn missing row as history.
@@ -165,7 +173,7 @@ export async function executeEventSessionChange(
     });
     if (withdrawn.count !== 1) throw new EventSessionChangeError("STALE");
 
-    await tx.activity.update({ where: { id: input.activityId }, data: { scheduleJson } });
+    await tx.activity.update({ where: { id: input.activityId }, data: { scheduleJson, nextOccurrenceAt } });
     await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: input.activityId, scheduleJson });
 
     const after = await tx.activitySession.findMany({
@@ -178,11 +186,15 @@ export async function executeEventSessionChange(
     }
     const unaffected = before.filter(row => row.id !== original.id && !row.withdrawnAt);
     const afterActive = after.filter(row => !row.withdrawnAt);
+    const activeById = new Map(afterActive.map(row => [row.id, row]));
     const replacement = nextAt ? afterActive.find(row => row.startsAt.getTime() === nextAt.getTime()) : null;
     if ((nextAt && (!replacement || before.some(row => row.id === replacement.id))) ||
         afterActive.length !== unaffected.length + (nextAt ? 1 : 0) ||
-        unaffected.some(row => !afterActive.some(current => current.id === row.id && current.title === row.title &&
-          current.buyUrl === row.buyUrl && current.startsAt.getTime() === row.startsAt.getTime()))) {
+        unaffected.some(row => {
+          const current = activeById.get(row.id);
+          return !current || current.title !== row.title || current.buyUrl !== row.buyUrl ||
+            current.startsAt.getTime() !== row.startsAt.getTime();
+        })) {
       throw new EventSessionChangeError("INVALID_CHANGE");
     }
     // Ensure the next editor resync cannot resurrect the old occurrence.
