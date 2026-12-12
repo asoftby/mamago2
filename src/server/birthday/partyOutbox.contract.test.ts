@@ -12,7 +12,7 @@ assert.notEqual(partyNotificationId("event-1", "user-1"), partyNotificationId("e
 assert.equal(partyOutboxBackoff(0), 60_000);
 assert.equal(partyOutboxBackoff(2), 240_000);
 assert.equal(partyOutboxBackoff(20), 3_600_000);
-for (const type of ["PARTY_REQUEST_SENT", "PARTY_QUOTE_SENT", "PARTY_REQUEST_DECLINED", "PARTY_REQUEST_EXPIRED"]) {
+for (const type of ["PARTY_REQUEST_SENT", "PARTY_QUOTE_SENT", "PARTY_REQUEST_DECLINED", "PARTY_REQUEST_EXPIRED", "PARTY_PREPAID_MARKED"]) {
   assert.equal(isPartyOutboxEventType(type), true);
   const copy = partyOutboxCopy({ type: type as "PARTY_REQUEST_SENT", offerTitle: "Квест", dateLabel: "2026-10-20" });
   assert.match(copy.body, /Квест/);
@@ -24,6 +24,9 @@ assert.equal(partyOutboxCopy({ type: "PARTY_QUOTE_EXPIRED", offerTitle: "Кве�
 assert.equal(partyOutboxCopy({ type: "PARTY_QUOTE_EXPIRED_BUSINESS", offerTitle: "Квест", dateLabel: "x" }).audience, "BUSINESS");
 assert.equal(isBusinessPartyEvent("PARTY_QUOTE_EXPIRED_BUSINESS"), true);
 assert.equal(isBusinessPartyEvent("PARTY_QUOTE_EXPIRED"), false);
+// The prepayment mark goes to the parent and is never held behind the business inbox flag.
+assert.equal(isBusinessPartyEvent("PARTY_PREPAID_MARKED"), false);
+assert.equal(partyOutboxCopy({ type: "PARTY_PREPAID_MARKED", offerTitle: "Квест", dateLabel: "x" }).audience, "USER");
 assert.ok(heldPartyOutboxEventTypes({}).includes("PARTY_QUOTE_EXPIRED_BUSINESS"));
 // #818 D1: a parent cancellation notifies the business about each closed request.
 assert.equal(isBusinessPartyEvent("PARTY_REQUEST_CANCELLED"), true);
