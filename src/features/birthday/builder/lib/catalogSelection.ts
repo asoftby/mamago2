@@ -122,10 +122,14 @@ export function catalogPriceSummary(offers: readonly BirthdayCatalogItem[]) {
  */
 export function partyBudgetWarning(
   prices: { minimumByn: number; hasUnknownPrices: boolean }, maxBudget: number | null,
+  exact = false,
 ): string | null {
   if (maxBudget == null || prices.minimumByn <= maxBudget) return null;
   const byn = (value: number) => value.toLocaleString("ru-RU") + " BYN";
-  return "Предварительная стоимость праздника — от " + byn(prices.minimumByn) +
+  const total = exact
+    ? "Стоимость праздника — " + byn(prices.minimumByn)
+    : "Предварительная стоимость праздника — от " + byn(prices.minimumByn);
+  return total +
     ". Это выше выбранного бюджета на " + byn(prices.minimumByn - maxBudget) +
     ". Вы можете изменить состав праздника или продолжить оформление.";
 }
