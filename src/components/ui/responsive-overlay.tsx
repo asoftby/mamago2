@@ -103,7 +103,7 @@ export function ResponsiveOverlay({
             <h2 className="text-lg font-semibold leading-snug text-neutral-900">{title}</h2>
           ) : null}
           {subtitle != null ? (
-            <p className="text-sm leading-snug text-neutral-500">{subtitle}</p>
+            <div className="text-sm leading-snug text-neutral-500">{subtitle}</div>
           ) : null}
         </div>
         {showCloseButton ? (
