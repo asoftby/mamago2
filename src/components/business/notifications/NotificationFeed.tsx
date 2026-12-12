@@ -228,6 +228,7 @@ export function NotificationFeed({
               <NotificationListItem
                 key={notification.id}
                 notification={notification}
+                onParticipationAnswered={async () => { await useNotificationStore.getState().refreshUnreadOnly({ force: true }); await refreshList(); }}
                 onClick={handleRowClick}
                 onCtaClick={handleCtaClick}
                 ctaLabel={ctaProps.label}

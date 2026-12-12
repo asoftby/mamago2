@@ -44,17 +44,23 @@ export function isJournalPath(pathname: string | null): boolean {
   return segments[0] === "blog" || segments[1] === "blog";
 }
 
-/** Категория афиши — список событий, не детальная страница. */
+/**
+ * SEO category hub: `/{city}/events/category/{slug}`.
+ * Listing surface with a route-implied category — not an event detail card.
+ */
 export function isEventCategoryHubPath(pathname: string | null): boolean {
   if (!pathname) return false;
   const segments = pathname.split("/").filter(Boolean);
-  return segments.length === 4 && !isReservedTopLevelSegment(segments[0]) &&
-    segments[1] === "events" && segments[2] === "category";
+  if (segments.length < 4) return false;
+  const hub = segments[0];
+  if (!hub || isReservedTopLevelSegment(hub)) return false;
+  return segments[1] === "events" && segments[2] === "category" && Boolean(segments[3]);
 }
 
 /**
  * Карточка публикации в городе: `/{city}/activity/...`, `/{city}/events/{slug|id}`, `/{city}/offers/...`.
  * (Витрина `/city/events` без slug — не деталь.)
+ * Category hubs `/{city}/events/category/{slug}` are listings, not details.
  * Первый сегмент — любой незарезервированный slug (город из витрины), не только KNOWN_CITY_SLUGS.
  */
 export function isPublicationDetailPath(pathname: string | null): boolean {
@@ -248,8 +254,12 @@ export function getDiscoveryIntentForPublicationPath(
   if (s[0] === "p") return "kuda";
   if (s[0] === "routes" && s[1] !== "new") return "routes";
   if (s.length >= 3 && s[1] === "activity") return "kuda";
-  /** `/{city}/events/{slug|id}` — тот же discovery-контекст, что и витрина событий */
-  if (s.length >= 3 && s[1] === "events") return "kuda";
+  /** `/{city}/events/{slug|id}` — тот же discovery-контекст, что и витрина событий.
+   * Category hubs are not publication pages: do not hydrate listing session filters. */
+  if (s.length >= 3 && s[1] === "events") {
+    if (s[2] === "category") return null;
+    return "kuda";
+  }
   return null;
 }
 
@@ -277,6 +287,7 @@ export function getIntentFromPath(pathname: string | null): Intent | null {
     return null;
   }
 
+  // Category hubs use the discovery header and filters, not publication chrome.
   if (isEventCategoryHubPath(pathname)) return "kuda";
 
   /** Детальные страницы /city/events/… и т.д. */

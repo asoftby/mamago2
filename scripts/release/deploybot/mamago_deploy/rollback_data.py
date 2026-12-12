@@ -85,7 +85,148 @@ UPDATE mamago_ops.notification_type_rollback_audit a SET restored_at = now()
 FROM restored WHERE a.rollback_op_id = :'op_id' AND a.notification_id = restored.id;
 """
 
+
+# The prod-1356 Prisma client cannot decode BUSINESS_CONTENT_ASSISTANT.
+# Keep the existing v1 step unchanged: it targets a different rollback.
+ASSISTANT_V1 = "business-content-assistant-rollback-v1"
+ASSISTANT_TARGET_SHA = "a5531a16c9e131b1d49f35ae2803a5f77bfb8ebd"
+ASSISTANT_COUNT_SQL = """
+SELECT (SELECT count(*) FROM "Notification" WHERE type::text = 'BUSINESS_CONTENT_ASSISTANT')
+     + (SELECT count(*) FROM "UserNotificationPreference" WHERE "notificationType"::text = 'BUSINESS_CONTENT_ASSISTANT')
+     + (SELECT count(*) FROM "NotificationPolicy" WHERE "notificationType"::text = 'BUSINESS_CONTENT_ASSISTANT')
+"""
+
+# Preserve full preferences/policies separately rather than remapping into
+# existing unique (userId, notificationType) or policy keys.
+ASSISTANT_APPLY_SQL = """
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '120s';
+LOCK TABLE "Notification", "UserNotificationPreference", "NotificationPolicy" IN SHARE ROW EXCLUSIVE MODE;
+CREATE SCHEMA IF NOT EXISTS mamago_ops;
+CREATE TABLE IF NOT EXISTS mamago_ops.assistant_rollback_audit (
+  rollback_op_id text NOT NULL,
+  source_table text NOT NULL CHECK (source_table IN ('Notification', 'UserNotificationPreference', 'NotificationPolicy')),
+  row_id text NOT NULL,
+  original_row jsonb NOT NULL,
+  from_build text NOT NULL,
+  to_build text NOT NULL,
+  archived_at timestamptz NOT NULL DEFAULT now(),
+  restored_at timestamptz,
+  PRIMARY KEY (rollback_op_id, source_table, row_id)
+);
+SELECT set_config('mamago.rollback_op_id', :'op_id', true);
+DO $$
+DECLARE pending_ops text;
+BEGIN
+  SELECT string_agg(DISTINCT rollback_op_id, ', ' ORDER BY rollback_op_id)
+    INTO pending_ops FROM mamago_ops.assistant_rollback_audit
+    WHERE restored_at IS NULL;
+  IF pending_ops IS NOT NULL THEN
+    RAISE EXCEPTION 'assistant rollback blocked: outstanding archive operation(s): %', pending_ops;
+  END IF;
+  IF EXISTS (SELECT 1 FROM mamago_ops.assistant_rollback_audit
+             WHERE rollback_op_id = current_setting('mamago.rollback_op_id')) THEN
+    RAISE EXCEPTION 'assistant rollback operation id already used';
+  END IF;
+END $$;
+INSERT INTO mamago_ops.assistant_rollback_audit
+  (rollback_op_id, source_table, row_id, original_row, from_build, to_build)
+SELECT :'op_id', 'Notification', n.id, to_jsonb(n), :'from_build', :'to_build'
+FROM "Notification" n WHERE type::text = 'BUSINESS_CONTENT_ASSISTANT';
+UPDATE "Notification" SET type = 'SYSTEM_INFO' WHERE type::text = 'BUSINESS_CONTENT_ASSISTANT';
+WITH moved AS (
+  DELETE FROM "UserNotificationPreference"
+  WHERE "notificationType"::text = 'BUSINESS_CONTENT_ASSISTANT' RETURNING *
+)
+INSERT INTO mamago_ops.assistant_rollback_audit
+  (rollback_op_id, source_table, row_id, original_row, from_build, to_build)
+SELECT :'op_id', 'UserNotificationPreference', id, to_jsonb(moved), :'from_build', :'to_build' FROM moved;
+WITH moved AS (
+  DELETE FROM "NotificationPolicy"
+  WHERE "notificationType"::text = 'BUSINESS_CONTENT_ASSISTANT' RETURNING *
+)
+INSERT INTO mamago_ops.assistant_rollback_audit
+  (rollback_op_id, source_table, row_id, original_row, from_build, to_build)
+SELECT :'op_id', 'NotificationPolicy', id, to_jsonb(moved), :'from_build', :'to_build' FROM moved;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "Notification" WHERE type::text = 'BUSINESS_CONTENT_ASSISTANT')
+     OR EXISTS (SELECT 1 FROM "UserNotificationPreference" WHERE "notificationType"::text = 'BUSINESS_CONTENT_ASSISTANT')
+     OR EXISTS (SELECT 1 FROM "NotificationPolicy" WHERE "notificationType"::text = 'BUSINESS_CONTENT_ASSISTANT') THEN
+    RAISE EXCEPTION 'assistant rollback incomplete';
+  END IF;
+END $$;
+SELECT 'REMAPPED ' || source_table || '=' || count(*)
+FROM mamago_ops.assistant_rollback_audit WHERE rollback_op_id = :'op_id' GROUP BY source_table ORDER BY source_table;
+SELECT 'REMAPPED_TOTAL=' || count(*) FROM mamago_ops.assistant_rollback_audit WHERE rollback_op_id = :'op_id';
+"""
+
+# Explicit, reviewed recovery after switching back to a compatible newer image.
+# Do not resurrect deleted users or overwrite preferences/policies created since
+# rollback. Leave conflicts archived and visible to the operator.
+ASSISTANT_RESTORE_SQL = r"""
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '120s';
+LOCK TABLE "Notification", "UserNotificationPreference", "NotificationPolicy" IN SHARE ROW EXCLUSIVE MODE;
+SELECT to_regclass('mamago_ops.assistant_rollback_audit') IS NOT NULL AS assistant_audit_present \gset
+\if :assistant_audit_present
+SELECT set_config('mamago.rollback_op_id', :'op_id', true);
+DO $$
+DECLARE pending_ops text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM mamago_ops.assistant_rollback_audit
+                 WHERE rollback_op_id = current_setting('mamago.rollback_op_id')) THEN
+    SELECT string_agg(DISTINCT rollback_op_id, ', ' ORDER BY rollback_op_id)
+      INTO pending_ops FROM mamago_ops.assistant_rollback_audit WHERE restored_at IS NULL;
+    IF pending_ops IS NOT NULL THEN
+      RAISE EXCEPTION 'wrong restore operation id; outstanding archive operation(s): %', pending_ops;
+    END IF;
+  END IF;
+END $$;
+WITH restored AS (
+  UPDATE "Notification" n SET type = 'BUSINESS_CONTENT_ASSISTANT'
+  FROM mamago_ops.assistant_rollback_audit a
+  WHERE a.rollback_op_id = :'op_id' AND a.source_table = 'Notification' AND a.restored_at IS NULL
+    AND n.id = a.row_id AND n.type = 'SYSTEM_INFO'
+  RETURNING n.id
+)
+UPDATE mamago_ops.assistant_rollback_audit a SET restored_at = now()
+FROM restored r WHERE a.rollback_op_id = :'op_id' AND a.source_table = 'Notification' AND a.row_id = r.id;
+WITH restored AS (
+  INSERT INTO "UserNotificationPreference"
+  SELECT (jsonb_populate_record(NULL::"UserNotificationPreference", a.original_row)).*
+  FROM mamago_ops.assistant_rollback_audit a
+  JOIN "User" u ON u.id = a.original_row->>'userId'
+  WHERE a.rollback_op_id = :'op_id' AND a.source_table = 'UserNotificationPreference' AND a.restored_at IS NULL
+  ON CONFLICT DO NOTHING RETURNING id
+)
+UPDATE mamago_ops.assistant_rollback_audit a SET restored_at = now()
+FROM restored r WHERE a.rollback_op_id = :'op_id' AND a.source_table = 'UserNotificationPreference' AND a.row_id = r.id;
+WITH restored AS (
+  INSERT INTO "NotificationPolicy"
+  SELECT (jsonb_populate_record(NULL::"NotificationPolicy", a.original_row)).*
+  FROM mamago_ops.assistant_rollback_audit a
+  WHERE a.rollback_op_id = :'op_id' AND a.source_table = 'NotificationPolicy' AND a.restored_at IS NULL
+  ON CONFLICT DO NOTHING RETURNING id
+)
+UPDATE mamago_ops.assistant_rollback_audit a SET restored_at = now()
+FROM restored r WHERE a.rollback_op_id = :'op_id' AND a.source_table = 'NotificationPolicy' AND a.row_id = r.id;
+SELECT 'UNRESTORED ' || source_table || '=' || count(*)
+FROM mamago_ops.assistant_rollback_audit WHERE rollback_op_id = :'op_id' AND restored_at IS NULL GROUP BY source_table;
+SELECT 'UNRESTORED_TOTAL=' || count(*) FROM mamago_ops.assistant_rollback_audit
+WHERE rollback_op_id = :'op_id' AND restored_at IS NULL;
+\else
+SELECT 'UNRESTORED_TOTAL=0';
+\endif
+"""
+
 STEPS = {
+    ASSISTANT_V1: {
+        "count_sql": ASSISTANT_COUNT_SQL,
+        "apply_sql": ASSISTANT_APPLY_SQL,
+        "restore_sql": ASSISTANT_RESTORE_SQL,
+        "label": "Помощник mamaGo: уведомления → SYSTEM_INFO, настройки и политики в mamago_ops",
+    },
     NOTIFICATION_TYPES_V1: {
         "count_sql": NOTIFICATION_COUNT_SQL,
         "apply_sql": NOTIFICATION_APPLY_SQL,
@@ -103,6 +244,8 @@ def valid_steps(value) -> bool:
         if (not isinstance(item, dict) or set(item) != {"id", "to_source_sha"}
                 or item["id"] not in STEPS or not isinstance(item["to_source_sha"], str)
                 or not COMMIT.fullmatch(item["to_source_sha"]) or item["id"] in seen):
+            return False
+        if item["id"] == ASSISTANT_V1 and item["to_source_sha"] != ASSISTANT_TARGET_SHA:
             return False
         seen.add(item["id"])
     return True

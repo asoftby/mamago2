@@ -485,8 +485,13 @@ export default async function MePlacePreviewPage({ params }: PageProps) {
 
   const districtName = districtManual?.name || districtAuto?.name;
   const metroName = metroManual?.name || metroAuto?.name;
+  const previewPrimaryCategory = activeRevision?.categoryEdited && activeRevision.primaryCategoryId !== place.primaryCategoryId
+    ? activeRevision.primaryCategoryId
+      ? await prisma.eventCategory.findUnique({ where: { id: activeRevision.primaryCategoryId }, select: { nameRu: true } })
+      : null
+    : place.primaryCategory;
   const categoryLabel =
-    place.primaryCategory?.nameRu?.trim() ||
+    previewPrimaryCategory?.nameRu?.trim() ||
     (activeRevision ? activeRevision.category?.trim() : place.category?.trim()) ||
     undefined;
   const heroAddressRaw =
@@ -585,7 +590,7 @@ export default async function MePlacePreviewPage({ params }: PageProps) {
     hoursStatusShort,
     fallbackUrl: `/${previewCity?.slug || "minsk"}`,
     media: placeMedia,
-    priceData: parsePriceData(place.priceItems),
+    priceData: parsePriceData(activeRevision?.priceEdited ? activeRevision.priceItems : place.priceItems),
     faqItems,
     updatedAt: activeRevision?.updatedAt ?? place.updatedAt,
   };
