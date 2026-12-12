@@ -19,8 +19,6 @@ export interface PlaceStickyActionBarProps {
   placeTitle: string;
   coverImageUrl?: string | null;
   className?: string;
-  /** Optional "Заявка" CTA (Direct) — additive, mirrors the desktop PlaceHero slot so mobile isn't missing the primary request path. */
-  directSlot?: React.ReactNode;
 }
 
 export function PlaceStickyActionBar({
@@ -33,9 +31,7 @@ export function PlaceStickyActionBar({
   placeId,
   placeTitle,
   className,
-  directSlot,
 }: PlaceStickyActionBarProps) {
-  const hasThreeActions = Boolean(directSlot) && phones.length > 0;
   const [ctaPassed, setCtaPassed] = useState(false);
   useEffect(() => {
     const el = ctaRef?.current;
@@ -81,7 +77,7 @@ export function PlaceStickyActionBar({
       aria-label="Действия с местом"
       aria-hidden={!ctaPassed}
     >
-      <div className={cn("min-w-0 flex-1", hasThreeActions && "hidden sm:block")}>
+      <div className="min-w-0 flex-1">
         {detailLine && (
           <div className="truncate font-sans text-[18px] font-normal leading-tight tracking-[-0.03em] text-[#141210]">
             {detailLine}
@@ -106,19 +102,17 @@ export function PlaceStickyActionBar({
         )}
       </div>
 
-      {directSlot}
-
       {phones.length > 0 && (
         <PlacePhoneActionButton
           phones={phones}
           placeTitle={placeTitle}
           className={cn(
             "inline-flex h-[46px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#E86A3A] text-[14px] font-semibold text-white transition-colors hover:bg-primary-hover active:translate-y-px",
-            hasThreeActions ? "w-[46px] px-0 sm:w-auto sm:px-5" : "px-5",
+            "px-5",
           )}
         >
           <Phone className="h-4 w-4 shrink-0" aria-hidden />
-          <span className={cn(hasThreeActions && "sr-only sm:not-sr-only")}>Позвонить</span>
+          <span>Позвонить</span>
         </PlacePhoneActionButton>
       )}
     </div>
