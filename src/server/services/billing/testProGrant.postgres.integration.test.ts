@@ -66,6 +66,25 @@ test("manual test PRO is an audited trial with no payment, bonus or duplicate en
     await prisma.subscription.update({ where: { id: trial.id }, data: { status: "ACTIVE" } });
     assert.equal((await postAs(admin.id, { ...input, requestId: randomUUID() })).status, 409);
     assert.equal(await prisma.subscription.count({ where: { billingAccountId: account.id } }), 1);
+    // Distinct business locks must still enforce one global request ID.
+    const owners = await Promise.all(["A", "B"].map(() =>
+      prisma.user.create({ data: { email: randomUUID() + "@example.test" } })));
+    const pair = await Promise.all(owners.map(({ id }) =>
+      prisma.business.create({ data: { name: "Synthetic grant", ownerUserId: id } })));
+    const ids = pair.map(row => row.id);
+    try {
+      const requestId = randomUUID();
+      const grants = await Promise.all(ids.map(businessId =>
+        postAs(admin.id, { ...input, businessId, requestId })));
+      assert.deepEqual(grants.map(result => result.status).sort(), [200, 409]);
+      assert.equal(await prisma.billingAccount.count({ where: { businessId: { in: ids } } }), 1);
+      assert.equal(await prisma.subscription.count({
+        where: { billingAccount: { businessId: { in: ids } } },
+      }), 1);
+    } finally {
+      await prisma.business.deleteMany({ where: { id: { in: ids } } });
+      await prisma.user.deleteMany({ where: { id: { in: owners.map(row => row.id) } } });
+    }
     process.env.APP_ENV = "prod";
     try { assert.equal((await postAs(admin.id, input)).status, 404); }
     finally { process.env.APP_ENV = "test"; }

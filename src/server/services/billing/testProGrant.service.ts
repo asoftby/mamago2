@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { BILLING_CURRENCY } from "@/lib/billing/money";
@@ -62,7 +63,13 @@ export async function grantTestPro(input: z.infer<typeof testProGrantSchema>, ac
       id, planId: plan.id, billingAccountId: account.id, status: "TRIALING", autoRenew: false,
       currentPeriodStart: now, currentPeriodEnd: until, trialStart: now, trialEnd: until,
       metadata: { synthetic: true, actorId, reason: input.reason },
-    }, select: { id: true } });
+    }, select: { id: true } }).catch((error: unknown) => {
+      // Concurrent requests for different businesses hold different business locks.
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new TestGrantConflict();
+      }
+      throw error;
+    });
     await logAdminAudit({
       actorId, actorRole: "ADMIN", action: "TEST_PRO_GRANTED", entityType: "SUBSCRIPTION", entityId: id,
       reason: input.reason, after: { planId: plan.id, startsAt: now.toISOString(), endsAt: until.toISOString() },
