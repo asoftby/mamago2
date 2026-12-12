@@ -18,6 +18,7 @@ import { listPartyConfirmChoices } from "./partyConfirmChoices.service";
 import { replyToPartyRequest } from "./partyBusiness.service";
 import { requestPartyAddonsAfterAnchor } from "./partyAddonFanout";
 import { PartyApiError } from "./partyDraft.validation";
+import { markPartyPrepaid } from "./partyPrepaid.service";
 
 const databaseUrl = process.env.DATABASE_URL;
 let url: URL;
@@ -330,6 +331,26 @@ test("fixed-price auto-confirmation at home requests each add-on exactly once", 
   }));
   assert.equal(repeated, 0);
   assert.equal((await addonRequests()).length, 1);
+});
+
+test("marking the prepayment notifies the parent exactly once", async () => {
+  const ctx = await fixture();
+  const setup = await homeSetup(ctx);
+  const { anchor, request } = await homeOrder(ctx, setup, "15:00", "16:00");
+  await fixedPriceReply(ctx, request.id, 60);
+  const mark = (key: string) => markPartyPrepaid({
+    businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: request.id, idempotencyKey: key,
+  });
+  const first = await mark(`prepaid-${suffix}`);
+  assert.equal(first.alreadyMarked, false);
+  const replay = await mark(`prepaid-${suffix}-again`);
+  assert.equal(replay.alreadyMarked, true);
+  assert.ok((await db.partyOrderItem.findUniqueOrThrow({ where: { id: anchor.id } })).prepaidAt);
+  const events = await db.partyOutbox.findMany({
+    where: { eventType: "PARTY_PREPAID_MARKED", aggregateId: request.id }, select: { payload: true },
+  });
+  assert.equal(events.length, 1, "one parent notification, none on replay");
+  assert.deepEqual(events[0].payload, { requestId: request.id, businessId: ctx.business.id });
 });
 
 test("one performer cannot be auto-confirmed for two overlapping parties", async () => {
