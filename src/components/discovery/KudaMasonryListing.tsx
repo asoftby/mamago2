@@ -299,6 +299,7 @@ export function KudaMasonryListing({
       const params = buildNextPageParams(window.location.search, {
         page: lastPage + 1,
         citySlug,
+        pathname,
         implicitFilters,
       });
       const response = await fetch(`/api/discovery/events/page?${params.toString()}`, {
@@ -318,7 +319,7 @@ export function KudaMasonryListing({
     } finally {
       setLoading(false);
     }
-  }, [loading, hasMore, lastPage, citySlug, implicitFilters]);
+  }, [loading, hasMore, lastPage, citySlug, pathname, implicitFilters]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
