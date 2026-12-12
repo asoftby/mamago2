@@ -3,6 +3,10 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { PrismaClient, type BookingMode, type ContentStatus } from "@prisma/client";
 import { updateActivity } from "@/server/services/activity.service";
+import { listEventSessionChangeRecipients } from "@/server/services/events/eventSessionChangeRecipients";
+import { executeEventSessionChange, EventSessionChangeError } from "@/server/services/events/eventSessionChange.service";
+import { processEventSessionNoticePage, runEventSessionChangeNotices } from "@/server/services/events/eventSessionChangeNotices.service";
+import { replaceActivitySessionsFromScheduleJson } from "@/lib/business/syncEventActivitySessions";
 import { searchIndexer } from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import {
@@ -165,6 +169,257 @@ test("event booking quota is atomic, tenant-scoped, subscription-aware and prese
     await db.business.deleteMany({ where: { id: { in: businessIds } } });
     await db.user.deleteMany({ where: { id: { in: ownerIds } } });
     await db.plan.deleteMany({ where: { id: { in: planIds } } });
+    await db.$disconnect();
+  }
+});
+
+
+test("session change recipients are occurrence-scoped, family-ACL-safe and bounded", async () => {
+  const db = new PrismaClient();
+  const suffix = randomUUID();
+  const users: string[] = [];
+  let businessId: string | undefined;
+  let activityId: string | undefined;
+  let familyId: string | undefined;
+  async function user(label: string) {
+    const row = await db.user.create({ data: { email: `${label}-recipient-${suffix}@example.test` } });
+    users.push(row.id);
+    return row.id;
+  }
+  try {
+    const owner = await user("owner");
+    const a = await user("a");
+    const b = await user("b");
+    const departed = await user("departed");
+    const other = await user("other");
+    const booked = await user("booked");
+    const business = await db.business.create({ data: { ownerUserId: owner, name: "Synthetic session recipient test" } });
+    businessId = business.id;
+    const family = await db.family.create({ data: {} });
+    familyId = family.id;
+    await db.familyMembership.createMany({ data: [
+      { userId: a, familyId, role: "OWNER" },
+      { userId: b, familyId, role: "ADULT" },
+      { userId: departed, familyId, role: "ADULT", leftAt: new Date() },
+    ] });
+    const date = getLocalDateKey(new Date(Date.now() + 7 * 86400_000));
+    const startsAt = localWallClockToUtc(date, "12:00");
+    const later = localWallClockToUtc(date, "15:00");
+    const activity = await db.activity.create({ data: {
+      ownerUserId: owner, businessId, title: "Synthetic event", shortDesc: "Test",
+      type: "EVENT", scheduleMode: "MULTI_DATE",
+    } });
+    activityId = activity.id;
+    const session = await db.activitySession.create({ data: { activityId, startsAt } });
+    const second = await db.activitySession.create({ data: { activityId, startsAt: later } });
+    const shared = await db.planItem.create({ data: { activityId, userId: a, familyId, date, startsAt, visibility: "FAMILY" } });
+    await db.planItem.createMany({ data: [
+      { activityId, userId: a, familyId, date, startsAt, visibility: "PRIVATE" },
+      { activityId, userId: departed, familyId, date, startsAt, visibility: "PRIVATE" },
+      { activityId, userId: other, date, startsAt: later },
+      { activityId, userId: other, date, startsAt, status: "CANCELLED" },
+      { activityId, userId: other, date, startsAt, timeType: "SUGGESTED" },
+      { activityId, userId: other, date, startsAt: null },
+    ] });
+    const booking = { businessId, activityId, publicationType: "EVENT" as const,
+      customerName: "Synthetic", customerPhone: "+375291112233", adultsCount: 1, childrenCount: 0 };
+    await db.bookingRequest.createMany({ data: [
+      { ...booking, selectedSessionId: session.id, userId: booked, status: "CONFIRMED" },
+      { ...booking, selectedSessionId: session.id, userId: a, status: "NEW" },
+      { ...booking, selectedSessionId: session.id, userId: null, status: "NEW" },
+      { ...booking, selectedSessionId: session.id, userId: other, status: "CANCELLED" },
+      { ...booking, selectedSessionId: second.id, userId: other, status: "CONFIRMED" },
+    ] });
+    const input = { businessId, activityId, sessionId: session.id, familyReads: true };
+    const plan = () => listEventSessionChangeRecipients(db, { ...input, source: "plan" });
+    const bookedPage = () => listEventSessionChangeRecipients(db, { ...input, source: "booking" });
+    assert.deepEqual((await plan()).userIds.sort(), [a, b].sort());
+    assert.deepEqual((await bookedPage()).userIds.sort(), [booked, a].sort());
+    assert.equal((await bookedPage()).unreachableBookings, 1);
+    assert.deepEqual((await listEventSessionChangeRecipients(db, { ...input, businessId: "foreign-business", source: "booking" })).userIds, []);
+    assert.deepEqual((await listEventSessionChangeRecipients(db, { ...input, businessId: "foreign-business", source: "plan" })).userIds, []);
+    await db.familyMembership.updateMany({ where: { userId: b, familyId }, data: { leftAt: new Date() } });
+    assert.deepEqual((await plan()).userIds, [a]);
+    await db.planItem.update({ where: { id: shared.id }, data: { visibility: "PRIVATE" } });
+    assert.deepEqual((await plan()).userIds, [a]);
+    const alias = await db.activitySession.create({ data: { activityId, startsAt } });
+    assert.deepEqual((await plan()).userIds, [], "a remaining same-time session makes unlinked plans ambiguous");
+    assert.deepEqual((await bookedPage()).userIds.sort(), [booked, a].sort(), "exact booking IDs are not ambiguous");
+    await db.activitySession.update({ where: { id: alias.id }, data: { withdrawnAt: new Date() } });
+    assert.deepEqual((await plan()).userIds, [a]);
+    // Page size is fixed, cursor is monotonic, no recipient is silently lost.
+    await db.planItem.createMany({ data: Array.from({ length: 205 }, () => ({
+      activityId, userId: a, familyId, date, startsAt, visibility: "PRIVATE" as const,
+    })) });
+    const first = await plan();
+    assert.ok(first.nextCursor);
+    const next = await listEventSessionChangeRecipients(db, { ...input, source: "plan", afterId: first.nextCursor! });
+    assert.deepEqual(next.userIds, [a]);
+    assert.equal(next.nextCursor, null);
+  } finally {
+    if (activityId) {
+      await db.bookingRequest.deleteMany({ where: { activityId } });
+      await db.planItem.deleteMany({ where: { activityId } });
+      await db.activity.deleteMany({ where: { id: activityId } });
+    }
+    if (familyId) await db.family.deleteMany({ where: { id: familyId } });
+    if (businessId) await db.business.deleteMany({ where: { id: businessId } });
+    await db.user.deleteMany({ where: { id: { in: users } } });
+    await db.$disconnect();
+  }
+});
+
+
+test("explicit session change commits exact schedule and journal atomically, rejects replay conflicts", async () => {
+  const db = new PrismaClient();
+  const users: string[] = [];
+  let businessId: string | undefined;
+  let activityId: string | undefined;
+  try {
+    const suffix = randomUUID();
+    for (const name of ["operator", "customer", "outsider"]) {
+      users.push((await db.user.create({ data: { email: `${name}-change-${suffix}@example.test` } })).id);
+    }
+    const [actorUserId, customer, outsider] = users as [string, string, string];
+    const business = await db.business.create({ data: { ownerUserId: actorUserId, name: "Synthetic session change" } });
+    businessId = business.id;
+    await db.businessMember.create({ data: { userId: actorUserId, businessId, role: "OWNER" } });
+    const date = getLocalDateKey(new Date(Date.now() + 8 * 86400_000));
+    const at = (time: string) => localWallClockToUtc(date, time);
+    const schedule = (...times: string[]) => ({ durationMinutes: 60, timeSlots: { dates: [] },
+      scheduleItems: times.map(startTime => ({ date, startTime, endTime: (Number(startTime.slice(0, 2)) + 1) + ":00" })) });
+    const activity = await db.activity.create({ data: {
+      ownerUserId: actorUserId, businessId, title: "Synthetic change", shortDesc: "Test", type: "EVENT",
+      status: "PUBLISHED", scheduleMode: "MULTI_DATE", scheduleJson: schedule("12:00", "15:00"),
+    } });
+    activityId = activity.id;
+    await replaceActivitySessionsFromScheduleJson({ prisma: db, activityId, scheduleJson: schedule("12:00", "15:00") });
+    const original = await db.activitySession.findFirstOrThrow({ where: { activityId, startsAt: at("12:00") } });
+    const other = await db.activitySession.findFirstOrThrow({ where: { activityId, startsAt: at("15:00") } });
+    const plan = await db.planItem.create({ data: { userId: customer, activityId, date, startsAt: original.startsAt } });
+    await db.bookingRequest.createMany({ data: [
+      { businessId, activityId, selectedSessionId: original.id, userId: customer, publicationType: "EVENT",
+        status: "NEW", customerName: "Synthetic", customerPhone: "+375291112233", adultsCount: 1, childrenCount: 0 },
+      { businessId, activityId, selectedSessionId: original.id, userId: null, publicationType: "EVENT",
+        status: "NEW", customerName: "Synthetic guest", customerPhone: "+375291112234", adultsCount: 1, childrenCount: 0 },
+    ] });
+    const command = {
+      activityId, businessId, actorUserId, sessionId: original.id, requestKey: randomUUID(),
+      expectedActivityUpdatedAt: activity.updatedAt, action: { kind: "TRANSFER" as const, newStartsAt: at("13:00") },
+    };
+    const errorCode = (code: string) => (error: unknown) => error instanceof EventSessionChangeError && error.code === code;
+    await assert.rejects(executeEventSessionChange(db, { ...command, actorUserId: outsider }), errorCode("FORBIDDEN"));
+    await assert.rejects(executeEventSessionChange(db, { ...command, action: { kind: "TRANSFER", newStartsAt: at("15:00") } }), errorCode("INVALID_CHANGE"));
+    assert.equal((await db.activitySession.findUniqueOrThrow({ where: { id: original.id } })).withdrawnAt, null);
+    assert.equal(await db.eventSessionChange.count({ where: { activityId } }), 0);
+    assert.deepEqual(await processEventSessionNoticePage(db, { operationId: "missing", familyReads: false }), { processed: false, inserted: 0 });
+    // A sub-minute instant cannot round-trip through the editor. Verify rollback
+    // of both the schedule write and withdrawal after materialization.
+    await assert.rejects(executeEventSessionChange(db, {
+      ...command, action: { kind: "TRANSFER", newStartsAt: new Date(at("13:00").getTime() + 1) },
+    }), errorCode("INVALID_CHANGE"));
+    assert.equal((await db.activitySession.findUniqueOrThrow({ where: { id: original.id } })).withdrawnAt, null);
+    assert.deepEqual((await db.activity.findUniqueOrThrow({ where: { id: activityId } })).scheduleJson, schedule("12:00", "15:00"));
+    const changed = await executeEventSessionChange(db, command);
+    assert.deepEqual((await db.activity.findUniqueOrThrow({ where: { id: activityId } })).scheduleJson,
+      { ...schedule("13:00", "15:00"), dates: [date], startTime: "13:00", endTime: "14:00" });
+    assert.equal(changed.oldSessionId, original.id);
+    assert.ok(changed.newSessionId);
+    assert.ok((await db.activitySession.findUniqueOrThrow({ where: { id: original.id } })).withdrawnAt);
+    assert.equal((await db.activitySession.findUniqueOrThrow({ where: { id: other.id } })).withdrawnAt, null);
+    assert.equal((await db.planItem.findUniqueOrThrow({ where: { id: plan.id } })).startsAt?.getTime(), original.startsAt.getTime());
+    // Model a transaction that began before the booking and withdrew the session afterwards.
+    await db.eventSessionChange.update({ where: { id: changed.id }, data: {
+      createdAt: new Date(original.createdAt.getTime() - 1000),
+    } });
+    await db.userNotificationPreference.create({ data: {
+      userId: outsider, notificationType: "REMINDER", inAppEnabled: false,
+    } });
+    await db.planItem.create({ data: {
+      userId: outsider, activityId, date, startsAt: original.startsAt, createdAt: original.createdAt,
+    } });
+    await db.planItem.create({ data: {
+      userId: actorUserId, activityId, date, startsAt: original.startsAt,
+      createdAt: new Date(changed.oldWithdrawnAt.getTime() + 1000),
+    } });
+    const runNotices = () => runEventSessionChangeNotices(db, { operationId: changed.id, familyReads: false });
+    assert.deepEqual(await runNotices(), { processedPages: 2, inserted: 1 }, "booking and plan recipient must not duplicate");
+    assert.deepEqual(await runNotices(), { processedPages: 0, inserted: 0 });
+    const noticeState = await db.eventSessionChange.findUniqueOrThrow({ where: { id: changed.id } });
+    assert.equal(noticeState.noticePhase, "DONE");
+    assert.equal(noticeState.noticeGuestCount, 1);
+    assert.equal(await db.notification.count({ where: { entityId: activityId, userId: { in: [outsider, actorUserId] } } }), 0);
+    const notices = await db.notification.findMany({ where: { userId: customer, entityId: activityId, type: "REMINDER" }, include: { deliveries: true } });
+    assert.equal(notices.length, 1);
+    assert.match(notices[0]!.body, /автоматически не перенесены/);
+    assert.deepEqual(notices[0]!.deliveries.map(row => [row.channel, row.status]), [["IN_APP", "SENT"]]);
+    assert.equal((await executeEventSessionChange(db, command)).id, changed.id);
+    await assert.rejects(executeEventSessionChange(db, { ...command, action: { kind: "CANCEL" } }), errorCode("KEY_REUSED"));
+    await assert.rejects(executeEventSessionChange(db, { ...command, requestKey: randomUUID() }), errorCode("STALE"));
+    const current = await db.activity.findUniqueOrThrow({ where: { id: activity.id } });
+    assert.deepEqual(current.nextOccurrenceAt, at("13:00"));
+    const cancelCommand = {
+      ...command, sessionId: other.id, expectedActivityUpdatedAt: current.updatedAt, action: { kind: "CANCEL" as const },
+    };
+    const attempts = await Promise.allSettled([randomUUID(), randomUUID()].map(requestKey =>
+      executeEventSessionChange(db, { ...cancelCommand, requestKey })));
+    const winner = attempts.find(result => result.status === "fulfilled");
+    const loser = attempts.find(result => result.status === "rejected");
+    assert.ok(winner && loser);
+    assert.ok(errorCode("STALE")(loser.reason));
+    const cancel = winner.value;
+    const remaining = await db.activity.findUniqueOrThrow({ where: { id: activityId } });
+    assert.deepEqual(remaining.nextOccurrenceAt, at("13:00"));
+    assert.deepEqual(remaining.scheduleJson, { ...schedule("13:00"), dates: [date], startTime: "13:00", endTime: "14:00" });
+    await assert.rejects(executeEventSessionChange(db, {
+      ...command, requestKey: randomUUID(), sessionId: changed.newSessionId!, expectedActivityUpdatedAt: remaining.updatedAt,
+      action: { kind: "CANCEL" },
+    }), errorCode("UNSUPPORTED"));
+    const calendar = await db.activity.update({ where: { id: activityId }, data: {
+      scheduleJson: { ...schedule("13:00"), timeSlots: { dates: [{ isoDate: date }] } },
+    } });
+    await assert.rejects(executeEventSessionChange(db, {
+      ...command, requestKey: randomUUID(), sessionId: changed.newSessionId!, expectedActivityUpdatedAt: calendar.updatedAt,
+      action: { kind: "TRANSFER", newStartsAt: at("16:00") },
+    }), errorCode("UNSUPPORTED"));
+    assert.equal(cancel.newSessionId, null);
+    assert.ok((await db.activitySession.findUniqueOrThrow({ where: { id: other.id } })).withdrawnAt);
+    assert.equal(await db.eventSessionChange.count({ where: { activityId } }), 2);
+    // Keep the direct business ID, but transfer the Place to another business.
+    const newOwner = await db.business.create({ data: { ownerUserId: outsider, name: "Other owner" } });
+    const venue = await db.place.create({ data: {
+      title: "Test venue", shortDesc: "Fixture", createdByUserId: outsider, ownerBusinessId: newOwner.id,
+    } });
+    try {
+      await db.activity.update({ where: { id: activityId }, data: { placeId: venue.id } });
+      await assert.rejects(executeEventSessionChange(db, command), errorCode("FORBIDDEN"));
+      const recipients = await listEventSessionChangeRecipients(db, {
+        businessId, activityId, sessionId: original.id, source: "booking",
+      });
+      assert.deepEqual(recipients, { userIds: [], unreachableBookings: 0, nextCursor: null });
+      assert.deepEqual(await processEventSessionNoticePage(db, { operationId: cancel.id }), { processed: true, inserted: 0 });
+      assert.equal((await db.eventSessionChange.findUniqueOrThrow({ where: { id: cancel.id } })).noticePhase, "SUPERSEDED");
+    } finally {
+      await db.activity.update({ where: { id: activityId }, data: { placeId: null } });
+      await db.place.delete({ where: { id: venue.id } });
+      await db.business.delete({ where: { id: newOwner.id } });
+    }
+    // Requeue the fixture to exercise restoration independently of ownership.
+    await db.eventSessionChange.update({ where: { id: cancel.id }, data: { noticePhase: "BOOKING" } });
+    // Restoring an occurrence before its queued page runs invalidates the old notice.
+    await db.activitySession.update({ where: { id: other.id }, data: { withdrawnAt: null } });
+    assert.deepEqual(await processEventSessionNoticePage(db, { operationId: cancel.id, familyReads: false }), { processed: true, inserted: 0 });
+    assert.equal((await db.eventSessionChange.findUniqueOrThrow({ where: { id: cancel.id } })).noticePhase, "SUPERSEDED");
+  } finally {
+    if (activityId) {
+      await db.notification.deleteMany({ where: { entityId: activityId, userId: { in: users } } });
+      await db.bookingRequest.deleteMany({ where: { activityId } });
+      await db.eventSessionChange.deleteMany({ where: { activityId } });
+      await db.planItem.deleteMany({ where: { activityId } });
+      await db.activity.deleteMany({ where: { id: activityId } });
+    }
+    if (businessId) await db.business.deleteMany({ where: { id: businessId } });
+    await db.user.deleteMany({ where: { id: { in: users } } });
     await db.$disconnect();
   }
 });
