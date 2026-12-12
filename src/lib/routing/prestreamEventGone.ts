@@ -4,7 +4,7 @@ export async function prestreamEventGone(
   request: { pathname: string; method: string },
   resolve: (pathname: string) => Promise<EventGoneResolution | null>,
 ): Promise<EventGoneResolution | null> {
-  if (!["GET","HEAD"].includes(request.method) || !/^\/[a-z-]+\/events\/[^/]+$/i.test(request.pathname)) return null;
+  if (!["GET","HEAD"].includes(request.method) || !/^\/[a-z0-9-]+\/events\/[^/]+$/i.test(request.pathname)) return null;
   try { return await resolve(request.pathname); }
   catch {
     // Old releases may run during additive migration rollout. No redirect without a verified row.

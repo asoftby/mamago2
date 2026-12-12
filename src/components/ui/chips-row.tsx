@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +12,9 @@ export type ChipItem = {
   active?: boolean;
   disabled?: boolean;
   onClick?: () => void;
+  href?: string;
+  onNavigate?: () => void;
+  linkLabel?: string;
   className?: string;
 };
 
@@ -97,19 +101,22 @@ function ChipButton({
       it.label
     );
 
+  const className = cn(
+    "min-h-[2.75rem] shrink-0 rounded-full border bg-background px-5 text-sm font-medium text-foreground transition-colors",
+    "disabled:pointer-events-none disabled:opacity-50",
+    layout === "wrap" && "whitespace-normal text-center",
+    isActive ? "border-primary/50 bg-primary/50" : "border-border",
+    it.className,
+  );
+  if (it.href && !it.disabled) {
+    return <Link href={it.href} prefetch={false} scroll={false} aria-label={it.linkLabel}
+      onNavigate={it.onNavigate}
+      className={cn(className, "inline-flex items-center focus-visible:outline-2 focus-visible:outline-primary")}
+    >{labelContent}</Link>;
+  }
+
   return (
-    <button
-      type="button"
-      disabled={it.disabled}
-      onClick={it.onClick}
-      className={cn(
-        "min-h-[2.75rem] shrink-0 rounded-full border bg-background px-5 text-sm font-medium text-foreground transition-colors",
-        "disabled:pointer-events-none disabled:opacity-50",
-        layout === "wrap" && "whitespace-normal text-center",
-        isActive ? "border-primary/50 bg-primary/50" : "border-border",
-        it.className,
-      )}
-    >
+    <button type="button" disabled={it.disabled} onClick={it.onClick} className={className}>
       {labelContent}
     </button>
   );
