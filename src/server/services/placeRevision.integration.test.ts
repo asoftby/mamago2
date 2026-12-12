@@ -7,7 +7,7 @@ import {
   rejectPlaceRevision, requestPlaceRevisionChanges, savePlaceRevisionDraft, submitPlaceRevisionForModeration,
 } from "./placeRevision.service";
 import { loadPlaceForWizard } from "@/lib/content-editor/loadPlaceForWizard";
-import { findPlaceBySlugInCity } from "@/lib/slug/placeSlugService";
+import { findPlaceBySlugInCity, getPublicPlaceRedirectPath } from "@/lib/slug/placeSlugService";
 
 const url = process.env.DATABASE_URL;
 if (!url || !["127.0.0.1", "localhost"].includes(new URL(url).hostname)) {
@@ -211,4 +211,15 @@ test("moving to another city keeps the old address resolvable and avoids a taken
   assert.equal(live.slug, `${slug}-2`);
   assert.match(live.seoCanonicalUrl ?? "", new RegExp(`/rev-${run}-to/places/${slug}-2$`));
   assert.deepEqual(await findPlaceBySlugInCity(from, slug), { placeId: place.id, isRedirect: true });
+  assert.equal(await getPublicPlaceRedirectPath(place.id), `/rev-${run}-to/places/${slug}-2`);
+
+  // With the slug free in the new city it stays the same, so only the city may change.
+  const free = `free-${run}`;
+  const second = await publishedPlace({ cityId: from, slug: free });
+  const secondRevision = await getOrCreatePlaceRevision(second.id, owner);
+  await savePlaceRevisionDraft(secondRevision.id, { cityId: to }, owner);
+  await submitPlaceRevisionForModeration(secondRevision.id, owner);
+  await approvePlaceRevision(secondRevision.id, admin.id);
+  assert.deepEqual(await findPlaceBySlugInCity(from, free), { placeId: second.id, isRedirect: true });
+  assert.equal(await getPublicPlaceRedirectPath(second.id), `/rev-${run}-to/places/${free}`);
 });

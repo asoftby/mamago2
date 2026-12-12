@@ -23,7 +23,7 @@ export function normalizeInstagramHandle(value: string): {
 
 /**
  * Whether the Photos step should offer one-click Instagram avatar import —
- * only once a handle is set (Contacts step) and the wizard has a session to
+ * only once a real profile handle is set (Contacts step) and the wizard has a session to
  * upload into. A missing handle must never block or affect the normal
  * manual logo upload — it only means this optional shortcut isn't shown.
  */
@@ -31,5 +31,5 @@ export function shouldShowInstagramAvatarImport(params: {
   instagramHandle: string | null | undefined;
   wizardSessionId: string | null | undefined;
 }): boolean {
-  return !!params.instagramHandle?.trim() && !!params.wizardSessionId;
+  return !!normalizeInstagramUsername(params.instagramHandle ?? "") && !!params.wizardSessionId;
 }

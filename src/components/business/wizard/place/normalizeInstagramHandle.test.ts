@@ -61,6 +61,11 @@ function testEmptyHandleNeverShowsImport() {
     false,
   );
   assert.equal(
+    shouldShowInstagramAvatarImport({ instagramHandle: "https://www.instagram.com/p/Cxyz/", wizardSessionId: "sess-1" }),
+    false,
+    "a post link is not a profile to import an avatar from",
+  );
+  assert.equal(
     shouldShowInstagramAvatarImport({ instagramHandle: "   ", wizardSessionId: "sess-1" }),
     false,
   );
