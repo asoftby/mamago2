@@ -73,14 +73,14 @@ export function parseDateParams(searchParams: Pick<URLSearchParams, "get">): {
   dateTo: string | null;
   whenPreset: WhenPreset;
 } {
-  const from = searchParams.get("from") || searchParams.get("dateFrom");
-  const to = searchParams.get("to") || searchParams.get("dateTo");
+  const key = (value: string | null | undefined) => (isDateKey(value) ? value : null);
+  const from = key(searchParams.get("from") || searchParams.get("dateFrom"));
+  const to = key(searchParams.get("to") || searchParams.get("dateTo"));
   const when = from || to ? null : searchParams.get("when");
   const [whenFrom, whenTo] = when?.split(",") ?? [];
-  const key = (value: string | null | undefined) => (isDateKey(value) ? value : null);
   return {
-    dateFrom: key(from || whenFrom),
-    dateTo: key(to || whenTo),
+    dateFrom: from ?? key(whenFrom),
+    dateTo: to ?? key(whenTo),
     whenPreset: parseQuickFilterPreset(searchParams.get("preset") ?? when),
   };
 }

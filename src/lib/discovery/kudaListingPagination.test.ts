@@ -154,10 +154,18 @@ for (const preset of ["today", "tomorrow", "weekend"]) {
   assert.deepEqual(queriedDays(`when=${preset}`), queriedDays(`preset=${preset}`));
 }
 assert.deepEqual(queriedDays("when=2026-12-13,2026-12-14"), queriedDays("from=2026-12-13&to=2026-12-14"));
-// Explicit dates win over the old `when`.
+// Explicit dates win over the old `when`, broken ones do not.
+assert.deepEqual(queriedDays("from=foo&when=today"), queriedDays("preset=today"));
 assert.deepEqual(queriedDays("from=2026-12-20&when=today"), queriedDays("from=2026-12-20"));
 import("node:fs").then(({ readFileSync }) => {
-  const source = readFileSync("src/server/discovery/kudaListingPage.ts", "utf8");
-  assert.match(source, /const dates = parseDateParams\(params\)/);
-  assert.doesNotMatch(source, /params\.get\("(?:preset|from|to|dateFrom|dateTo|when)"\)/);
+  for (const path of [
+    "src/server/discovery/kudaListingPage.ts",
+    "src/components/discovery/BelarusTripIdeas.tsx",
+    "src/app/api/discovery/events/facets/route.ts",
+    "src/app/api/discovery/events/price-distribution/route.ts",
+  ]) {
+    const source = readFileSync(path, "utf8");
+    assert.match(source, /const dates = parseDateParams\(/, path);
+    assert.doesNotMatch(source, /(?:get|first)\("(?:preset|from|to|dateFrom|dateTo|when)"\)/, path);
+  }
 });
