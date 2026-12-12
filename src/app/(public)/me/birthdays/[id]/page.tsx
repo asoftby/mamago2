@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { readPartyOrder } from "@/server/birthday/partyDraft.service";
 import { PartyApiError } from "@/server/birthday/partyDraft.validation";
 import { partyCancelBlocker } from "@/server/birthday/partyCancelRules";
+import { partyAlternativeBlocker } from "@/server/birthday/partyAlternativeRules";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
 import { wishlistEnabled } from "@/server/wishlist/wishlistPure";
 import { partyGiftsHref } from "@/features/wishlist/lib/wishlistView";
@@ -28,6 +29,7 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
   const normalized: PartyOrderScreenData = {
     id: party.id,
     childName: party.childName || "ребёнка",
+    citySlug: party.citySlug,
     status: party.status,
     // The draft stays here too, so it can be cancelled as well as continued.
     continueHref: canContinueDraft(party) ? partyDraftContinueHref(party.citySlug, party.id) : null,
@@ -47,9 +49,18 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     items: party.items.map((item) => {
       const request = item.requests[0];
       const quote = request?.partyQuotes[0];
+      const alternativeBlocker = partyAlternativeBlocker({
+        orderStatus: party.status, role: item.role, itemStatus: item.status,
+        confirmed: item.confirmedBookingRequestId !== null,
+        hasIncludedItems: party.items.some((other) => other.parentItemId === item.id),
+        hasActiveInvites: false, // rechecked on the server when the parent chooses
+        openStages: item.requests.map((request) => request.partyStage),
+      });
       return {
         id: item.id, title: item.offer?.title ?? item.category,
-        role: item.role, status: item.status,
+        role: item.role, status: item.status, category: item.category,
+        alternative: alternativeBlocker === null ? "CHOOSE" as const
+          : item.role === "ANCHOR" && party.status === "NEEDS_ALTERNATIVE" ? "REBUILD" as const : null,
         request: request ? {
           id: request.id, partyStage: request.partyStage, packageScope: readPackageChangeScope(request.bookingPriceSnapshot),
           quote: quote ? {
