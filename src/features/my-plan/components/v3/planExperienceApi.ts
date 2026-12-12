@@ -2,7 +2,9 @@ import type { PlanSentiment } from "./PlanFace";
 
 export type PlanExperiencePending = {
   planItemId: string;
-  activityId: string;
+  activityId: string | null;
+  entityType?: "EVENT" | "PLACE" | "OFFER";
+  entityId?: string;
   title: string;
   plannedDate: string;
   plannedStartsAt: string | null;
@@ -18,6 +20,9 @@ export type PlanExperienceRow = {
   feedbackComment: string | null;
   /** Own unrated visit may be corrected via PATCH …/attendance. */
   canCorrectAttendance?: boolean;
+  canSubmitPublicReview?: boolean;
+  publicReviewStatus?: "PENDING" | "PUBLISHED" | "REJECTED";
+  publicReviewRejectionReason?: string | null;
 };
 
 export type PlanExperienceFeed = {

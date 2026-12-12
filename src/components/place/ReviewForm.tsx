@@ -13,7 +13,7 @@ import { PhoneVerificationModal } from "@/components/place/PhoneVerificationModa
  * 
  * ЛОГИКА ВЕРИФИКАЦИИ ТЕЛЕФОНА:
  * 1. Пользователь заполняет форму (рейтинг + текст)
- * 2. Нажимает "Отправить отзыв"
+ * 2. Нажимает "Отправить публичный отзыв"
  * 3. Если не авторизован → показываем модалку авторизации
  * 4. Если авторизован, но телефон не подтвержден → показываем модалку подтверждения телефона
  * 5. Если всё ОК → отзыв отправляется на модерацию (status = PENDING)
@@ -52,11 +52,6 @@ export function ReviewForm({
       return;
     }
 
-    if (text.trim().length < 10) {
-      setError("Отзыв должен содержать минимум 10 символов");
-      return;
-    }
-
     setIsSubmitting(true);
     setError(null);
 
@@ -69,6 +64,7 @@ export function ReviewForm({
         body: JSON.stringify({
           rating,
           text: text.trim(),
+          consent: true,
         }),
       });
 
@@ -101,6 +97,7 @@ export function ReviewForm({
         throw new Error(data.message || "Не удалось отправить отзыв");
       }
 
+      if (data.data?.status === "PUBLISHED") { setError("Ваш отзыв уже опубликован"); return; }
       setSuccess(true);
       
       // Вызвать callback через 2 секунды
@@ -209,7 +206,7 @@ export function ReviewForm({
       {/* Text */}
       <div className="space-y-2">
         <label htmlFor="review-text" className="block text-sm font-medium text-gray-700">
-          Ваш отзыв <span className="text-red-500">*</span>
+          Ваш отзыв (необязательно)
         </label>
         <Textarea
           id="review-text"
@@ -217,13 +214,13 @@ export function ReviewForm({
           onChange={(e) => setText(e.target.value)}
           placeholder="Расскажите о своих впечатлениях: что понравилось, что можно улучшить..."
           rows={6}
-          maxLength={5000}
+          maxLength={2000}
           className="resize-none"
           disabled={isSubmitting}
         />
         <div className="flex items-center justify-between text-xs text-gray-500">
-          <span>Минимум 10 символов</span>
-          <span>{text.length} / 5000</span>
+          <span>По желанию</span>
+          <span>{text.length} / 2000</span>
         </div>
       </div>
 
@@ -238,7 +235,7 @@ export function ReviewForm({
       <div className="flex items-center gap-3">
         <Button
           type="submit"
-          disabled={isSubmitting || rating === 0 || text.trim().length < 10}
+          disabled={isSubmitting || rating === 0}
           className="flex-1"
         >
           {isSubmitting ? (
@@ -247,7 +244,7 @@ export function ReviewForm({
               Отправка...
             </>
           ) : (
-            "Отправить отзыв"
+            "Отправить публичный отзыв"
           )}
         </Button>
         {onCancel && (
@@ -263,7 +260,7 @@ export function ReviewForm({
       </div>
 
       <p className="text-xs text-gray-500">
-        Отзыв будет опубликован после модерации. Мы проверяем все отзывы чтобы убедиться что они соответствуют нашим правилам.
+        Отправляя отзыв, вы соглашаетесь на публикацию оценки и текста после модерации.
       </p>
 
       {/* Auth Modal */}

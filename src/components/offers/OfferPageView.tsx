@@ -52,6 +52,7 @@ export interface OfferPageViewProps {
   wishlistEnabled?: boolean;
   otherOffers?: Array<{ id: string; title: string; href: string; image: string | null; price: string | null }>;
   data: OfferPageData;
+  publicReviews?: React.ReactNode;
   isPrimaryLoading?: boolean;
   isSecondaryLoading?: boolean;
   isInPlan?: boolean;
@@ -117,6 +118,7 @@ function sortShiftContextsByNearest(shifts: ShiftCtaContext[]): ShiftCtaContext[
 export function OfferPageView({
   data,
   presentation = "preview",
+  publicReviews,
   wishlistEnabled = false,
   isPrimaryLoading,
   isSecondaryLoading,
@@ -432,6 +434,7 @@ export function OfferPageView({
     <main className={isPublicPage ? PUBLICATION_PAGE_CLASS : "ep-surface min-h-screen"}>
       <PageContainer {...(presentation === "preview" ? { className: "mx-auto max-w-[1200px] space-y-16 px-4 py-8 sm:px-6 lg:space-y-24 lg:px-8 lg:py-12" } : {})}>
         {presentation === "public" ? (
+          <>
           <PublicOfferContent
             data={data}
             canEditOffer={canEditOffer}
@@ -448,6 +451,8 @@ export function OfferPageView({
             directSlot={directSlot}
             ownerEditSlot={canEditOffer ? <OwnerOfferEditDropdown offerId={data.id} offerType={data.offerType} productType={data.productType} /> : undefined}
           />
+          {publicReviews}
+          </>
         ) : (
           <>
             <OfferHero

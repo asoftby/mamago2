@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { PublicEventReviews } from "@/components/event-page/PublicEventReviews";
 import { getReleaseScopedPublicOfferWhere } from "@/server/public/publicContentVisibility";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import type { Metadata } from "next";
@@ -338,6 +340,7 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
       />
       <OfferPageView
         presentation="public"
+        publicReviews={<Suspense fallback={null}><PublicEventReviews eventId={offer.id} targetType="OFFER" /></Suspense>}
         data={data}
         canEditOffer={canEditOffer}
         direct={directCta}

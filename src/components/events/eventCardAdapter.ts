@@ -106,5 +106,5 @@ export function activityMockToEventCard(
     priceListUsesOt: activity.priceListUsesOt ?? null,
     priceMode: activity.priceMode ?? null,
     cta: activity.cta ?? null,
-  }), isPromoted: activity.isPromoted };
+  }), isPromoted: activity.isPromoted, rating: activity.rating, reviewsCount: activity.reviewsCount };
 }

@@ -332,7 +332,7 @@ jobs:
           pnpm exec tsx src/server/discovery/crossRegionThreshold.test.ts
           pnpm exec tsx src/server/discovery/discoveryPerf.test.ts
           pnpm exec tsx src/lib/discovery/partitionDiscoveryFeed.agePolicy.test.ts
-          pnpm exec tsx src/server/discovery/classesDiscoveryFeed.agePolicy.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/discovery/classesDiscoveryFeed.agePolicy.test.ts
           pnpm exec tsx src/server/services/ranking/businessQualityBoost.test.ts
           pnpm exec tsx src/components/business/events/boostBadgePolicy.test.ts
           pnpm exec tsx src/lib/publication/displayStatus.test.ts
@@ -766,10 +766,10 @@ jobs:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
         run: |
           pnpm exec prisma migrate deploy
-          pnpm exec tsx src/server/discovery/crossRegionFamilySignal.integration.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/discovery/crossRegionFamilySignal.integration.test.ts
           pnpm exec tsx src/lib/discovery/promotionComposition.test.ts
           pnpm exec tsx src/server/geo/boostRegionTargeting.test.ts
           pnpm exec tsx src/server/services/promotion/dailyFreeBoost.service.test.ts
           node --conditions=react-server --import tsx src/server/services/business/businessEventsList.service.test.ts
-          pnpm exec tsx src/server/discovery/kudaListingHydration.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/discovery/kudaListingHydration.test.ts
 

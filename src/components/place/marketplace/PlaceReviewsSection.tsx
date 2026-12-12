@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
+import { EventFeedbackReviewCard, formatPublicReviewDate } from "@/components/event-page/EventFeedbackReviewCard";
 import { cn } from "@/lib/utils";
 import {
   Dialog,
@@ -14,6 +15,7 @@ import {
 
 interface Review {
   id: string;
+  isPublicReview?: boolean;
   source: "MAMAGO" | "GOOGLE";
   authorName: string;
   authorAvatarUrl?: string | null;
@@ -47,6 +49,7 @@ export function PlaceReviewsSection({
   reviews,
   placeId,
   rating,
+  reviewCount,
   legacyMode = false,
   googleRating,
   googleReviewCount,
@@ -57,7 +60,6 @@ export function PlaceReviewsSection({
 
   if (reviews.length === 0) return null;
 
-  const displayRating = rating ?? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length);
   const displayCount = reviews.length;
   const googleAvailable = reviews.filter(r => r.source === "GOOGLE").length;
   const mamagoAvailable = reviews.filter(r => r.source === "MAMAGO").length;
@@ -98,12 +100,13 @@ export function PlaceReviewsSection({
                 fontWeight: 400,
               }}
             >
-              {legacyMode ? (
-                <>Ранее опубликованные отзывы mamaGo · {reviews.length}</>
-              ) : (
-                <>{googleRating != null ? googleRating.toFixed(1) : displayRating.toFixed(1)}{" · "}{googleReviewCount != null && googleReviewCount > 0 ? `${googleReviewCount} оценок Google` : `${displayCount} доступных отзывов`}</>
-              )}
+              Отзывы о месте
+
             </h2>
+            <div className="mt-2 flex flex-wrap gap-3 text-sm text-muted-foreground">
+              {reviewCount ? <span>mamaGo · {rating != null ? `★ ${rating.toFixed(1)} · ` : ""}{reviewCount} оценок</span> : null}
+              {googleRating != null && googleReviewCount != null && googleReviewCount > 0 ? <span>Google Maps · ★ {googleRating.toFixed(1)} · {googleReviewCount} оценок</span> : null}
+            </div>
           </div>
           <button
             type="button"
@@ -234,6 +237,8 @@ function ReviewCard({
   const replyAt = review.ownerReplyCreatedAt
     ? format(new Date(review.ownerReplyCreatedAt), "d MMMM yyyy", { locale: ru })
     : null;
+
+  if (review.isPublicReview) return <EventFeedbackReviewCard text={review.text ?? ""} date={formatPublicReviewDate(review.publishedAt)} rating={review.rating} />;
 
   return (
     <div

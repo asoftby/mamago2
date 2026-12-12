@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import { publicReviewInput, publicReviewModerationInput } from "./publicReview";
+import { readFileSync } from "node:fs";
+for (const rating of [1,2,3,4,5]) assert.ok(publicReviewInput.safeParse({rating, consent:true}).success);
+for (const rating of [0,6,2.5,-1,"5"]) assert.equal(publicReviewInput.safeParse({rating,consent:true}).success,false);
+assert.equal(publicReviewInput.safeParse({rating:5,consent:false}).success,false);
+assert.equal(publicReviewInput.safeParse({rating:5}).success,false);
+assert.equal(publicReviewModerationInput.safeParse({action:"reject",reason:" ",version:"2026-12-09T12:00:00.000Z"}).success,false);
+assert.ok(publicReviewModerationInput.safeParse({action:"publish",version:"2026-12-09T12:00:00.000Z"}).success);
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+assert.doesNotMatch(read("../../server/services/feedback/syncPlanFeedback.service.ts"), /feedbackReview\.upsert/);
+assert.match(read("../../server/services/feedback/publicEventReviews.service.ts"), /status: "PUBLISHED", publicationConsentAt: \{ not: null \}/);
+assert.match(read("../../server/services/feedback/moderatePublicReview.service.ts"), /publicationConsentAt: \{ not: null \}/);
+assert.match(read("../../app/api/plan/experiences/[id]/public-review/route.ts"), /userId: user.id, attendance: "ATTENDED"/);
+console.log("public review contracts: OK");
+
+import { planReviewTarget } from "./reviewTarget";
+assert.deepEqual(planReviewTarget({ activityId: "e", placeId: "p" }), { type: "EVENT", id: "e" });
+assert.deepEqual(planReviewTarget({ offerId: "o", placeId: "p" }), { type: "OFFER", id: "o" });
+assert.deepEqual(planReviewTarget({ placeId: "p" }), { type: "PLACE", id: "p" });
+assert.equal(planReviewTarget({}), null);

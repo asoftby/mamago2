@@ -7598,6 +7598,12 @@ model FeedbackReview {
   id                String               @id @default(cuid())
   reactionId        String               @unique
   text              String               @db.Text
+  /// Explicit public stars; old personal reactions are never converted.
+  rating            Int?
+  publicTargetType  FeedbackTargetType?
+  publicTargetId    String?
+  publicationConsentAt DateTime?
+  rejectionReason   String?              @db.Text
   status            FeedbackReviewStatus @default(DRAFT)
   phoneVerifiedAt   DateTime?
   moderatedById     String?
@@ -7609,6 +7615,7 @@ model FeedbackReview {
   reaction          FeedbackReaction     @relation(fields: [reactionId], references: [id], onDelete: Cascade)
 
   @@index([status, createdAt])
+  @@index([publicTargetType, publicTargetId, status])
 }
 
 model FeedbackTag {
@@ -8071,4 +8078,13 @@ model GovernmentDataRequest {
   @@index([status, createdAt])
   @@index([receivedAt])
   @@index([subjectUserId])
+}
+
+/// Exact public-star counters maintained atomically by the FeedbackReview trigger.
+model FeedbackPublicRatingSummary {
+  targetType FeedbackTargetType
+  targetId   String
+  count      Int @default(0)
+  sum        Int @default(0)
+  @@id([targetType, targetId])
 }

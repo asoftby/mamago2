@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { cache } from "react";
+import { cache, Suspense } from "react";
 import { SimilarEventsSection } from "@/components/event-page/SimilarEventsSection";
 import type { EventPageSimilar } from "@/lib/event/eventPageTypes";
 import { loadArchivedEventSeoPage, isDeletedEventPublicPath } from "@/server/services/events/eventSeoHistory";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { extractPlainTextFromHtml } from "@/lib/richtext/utils";
+import { PublicEventReviews } from "@/components/event-page/PublicEventReviews";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -317,7 +318,7 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
         <JsonLd
           data={[jsonLd, breadcrumbJsonLd, faqJsonLd].filter(Boolean) as Record<string, unknown>[]}
         />
-        <EventPageView data={data} />
+        <EventPageView data={data} publicReviews={previewBannerLabel ? undefined : <Suspense fallback={null}><PublicEventReviews eventId={fromDb.id} /></Suspense>} />
       </>
     );
   }

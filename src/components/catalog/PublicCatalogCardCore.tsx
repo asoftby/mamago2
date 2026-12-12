@@ -85,11 +85,14 @@ export function PublicCatalogCardMeta({ label, priceLabel }: {
   </div>;
 }
 
-export function PublicCatalogCardDetails({ category, title, label, priceLabel }: {
-  category?: ReactNode; title: string; label?: string | null; priceLabel?: string | null;
+export function PublicCatalogCardDetails({ category, title, label, priceLabel, rating, reviewsCount }: {
+  category?: ReactNode; title: string; label?: string | null; priceLabel?: string | null; rating?: number; reviewsCount?: number;
 }) {
   return <div className="mt-3 flex flex-col gap-1 px-0.5">
-    {category}
+    {rating != null && reviewsCount != null && reviewsCount >= 5 ? <div className="flex items-start justify-between gap-1.5">
+      <div className="min-w-0">{category}</div>
+      <span className="shrink-0 text-[11px] font-medium tabular-nums text-[#141210]" aria-label={`Оценка ${rating.toFixed(1)} из 5, ${reviewsCount} оценок`}>★ {rating.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ({reviewsCount})</span>
+    </div> : category}
     <div className="line-clamp-2 text-[15px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210] transition-colors duration-150 group-hover:text-[#C24E22]">{title}</div>
     <PublicCatalogCardMeta label={label} priceLabel={priceLabel} />
   </div>;

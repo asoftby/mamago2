@@ -66,11 +66,10 @@ export function isEventCategoryHubPath(pathname: string | null): boolean {
 export function isPublicationDetailPath(pathname: string | null): boolean {
   if (!pathname) return false;
   const segments = pathname.split("/").filter(Boolean);
-  if (segments.length < 3) return false;
+  if (segments.length < 3 || isEventCategoryHubPath(pathname)) return false;
   const hub = segments[0];
   if (!hub || isReservedTopLevelSegment(hub)) return false;
   const section = segments[1];
-  if (section === "events" && segments[2] === "category") return false;
   return section === "activity" || section === "events" || section === "offers";
 }
 
@@ -249,7 +248,7 @@ export function getDiscoveryIntentForPublicationPath(
 ): Intent | null {
   if (!pathname) return null;
   const s = pathname.split("/").filter(Boolean);
-  if (s.length < 2) return null;
+  if (s.length < 2 || isEventCategoryHubPath(pathname)) return null;
   if (s[0] === "blog") return "kuda";
   if (s[0] === "places") return "kuda";
   if (s[0] === "p") return "kuda";
@@ -314,6 +313,11 @@ export function getIntentFromPath(pathname: string | null): Intent | null {
  */
 export function isDiscoveryListingPath(pathname: string | null): boolean {
   return getIntentFromPath(pathname) !== null;
+}
+
+/** Only the general catalog restores its saved session. Category hubs are URL-scoped. */
+export function isDiscoverySessionListingPath(pathname: string | null): boolean {
+  return isDiscoveryListingPath(pathname) && !isEventCategoryHubPath(pathname);
 }
 
 export function getCityFromPath(pathname: string | null): string | null {

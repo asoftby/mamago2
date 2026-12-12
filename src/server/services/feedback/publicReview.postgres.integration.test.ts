@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { prisma } from "@/lib/prisma";
+import { submitPublicReview, loadRatingSummaries } from "./publicReview.service";
+import { moderatePublicReview } from "./moderatePublicReview.service";
+import { loadPublicReviews } from "./publicEventReviews.service";
+import { confirmPlanExperience, listPendingExperienceCandidates, listAttendedExperienceVisits, submitExperienceFeedback } from "../experience/experience.service";
+import { syncPlanExperienceReaction } from "./syncPlanFeedback.service";
+
+// Intentionally refuse any database other than the dedicated local fixture DB.
+async function main() {
+const url = new URL(process.env.DATABASE_URL ?? "invalid:");
+if (url.hostname !== "127.0.0.1" || url.pathname !== "/feedback_test" || url.username !== "feedback_test") throw new Error("Dedicated feedback_test DB required");
+const marker = randomUUID();
+const users = await Promise.all(Array.from({ length: 7 }, (_, i) => prisma.user.create({ data: { email: `${marker}-${i}@example.invalid`, role: i === 6 ? "ADMIN" : "USER" } })));
+const owner = users[0]!;
+const moderator = users[6]!;
+const phoneVerifiedAt = new Date();
+const place = await prisma.place.create({ data: { title: `Fixture ${marker}`, shortDesc: "fixture", createdByUserId: moderator.id, status: "PUBLISHED" } });
+const offer = await prisma.offer.create({ data: { title: "Fixture offer", placeId: place.id, kind: "SERVICE", productType: "PLACE_VISIT", status: "PUBLISHED" } });
+const event = await prisma.activity.create({ data: { title: "Fixture event", shortDesc: "fixture", ownerUserId: moderator.id, type: "EVENT", scheduleMode: "ONE_TIME", ageTags: [] } });
+const targets = [{ type: "EVENT", id: event.id }, { type: "PLACE", id: place.id }, { type: "OFFER", id: offer.id }] as const;
+try {
+  // Old text and even a legacy PUBLISHED status do not confer public consent.
+  const legacy = await prisma.feedbackReaction.create({ data: { actorKey: `user:${owner.id}`, userId: owner.id, targetType: "EVENT", targetId: event.id, occurrenceKey: "old-visit", value: 1, source: "PLAN", review: { create: { text: "Private historical comment", status: "PUBLISHED" } } } });
+  assert.equal((await loadPublicReviews("EVENT", event.id)).count, 0);
+  assert.equal((await loadPublicReviews("EVENT", event.id)).reviews.length, 0);
+  const old = await prisma.feedbackReview.findUniqueOrThrow({ where: { reactionId: legacy.id } });
+  assert.equal(await moderatePublicReview(old.id, { action: "reject", reason: "not public", version: old.updatedAt.toISOString(), moderatorId: moderator.id }), false);
+  // All three real plan target types create private attendance and reaction rows.
+  const items = await Promise.all(targets.map(target => prisma.planItem.create({ data: { userId: owner.id, date: "2026-12-01", ...(target.type === "EVENT" ? { activityId: target.id } : target.type === "PLACE" ? { placeId: target.id } : { offerId: target.id }) } })));
+  const pending = await listPendingExperienceCandidates({ userId: owner.id, today: "2026-12-09", take: 3 });
+  assert.equal(pending.length, 3);
+  for (const [i, item] of items.entries()) {
+    const visit = await confirmPlanExperience({ userId: owner.id, planItemId: item.id, attendance: "ATTENDED", today: "2026-12-09" });
+    assert.equal(visit.entityType, targets[i]!.type);
+    assert.equal(visit.entityId, targets[i]!.id);
+    const rated = await submitExperienceFeedback({ userId: owner.id, experienceId: visit.id, sentiment: "LIKE", comment: "personal only" });
+    await syncPlanExperienceReaction({ userId: owner.id, experience: rated });
+  }
+  assert.equal((await listAttendedExperienceVisits({ userId: owner.id })).length, 3);
+  for (const target of targets) {
+    const submit = (user: typeof owner, rating: number) => prisma.$transaction(tx => submitPublicReview(tx, { user: { ...user, phoneVerifiedAt }, target, rating, text: "Public fixture", visit: { sentiment: "LIKE", familyId: null } }));
+    const first = await submit(owner, 5);
+    assert.equal(first.status, "PENDING");
+    assert.equal((await submit(owner, 1)).id, first.id);
+    assert.equal((await submit(owner, 1)).rating, 5);
+    assert.equal((await loadPublicReviews(target.type, target.id)).count, 0);
+    const decisions = await Promise.all([1, 2].map(() => moderatePublicReview(first.id, { action: "publish", version: first.updatedAt.toISOString(), moderatorId: moderator.id })));
+    assert.equal(decisions.filter(Boolean).length, 1);
+    assert.equal(await prisma.notification.count({ where: { userId: owner.id, metadata: { path: ["reviewId"], equals: first.id } } }), 1);
+    const published = await prisma.feedbackReview.findUniqueOrThrow({ where: { id: first.id } });
+    assert.equal((await loadPublicReviews(target.type, target.id)).count, 1);
+    assert.equal((await loadRatingSummaries(target.type, [target.id])).size, 0);
+    for (const [i, user] of users.slice(1, 5).entries()) {
+      const review = await submit(user, i + 1);
+      assert.equal(await moderatePublicReview(review.id, { action: "publish", version: review.updatedAt.toISOString(), moderatorId: moderator.id }), true);
+    }
+    assert.deepEqual((await loadRatingSummaries(target.type, [target.id])).get(target.id), { rating: 3, reviewsCount: 5 });
+    assert.equal((await loadPublicReviews(target.type, target.id)).average, 3);
+    assert.equal(await moderatePublicReview(first.id, { action: "reject", reason: "fixture hide", version: published.updatedAt.toISOString(), moderatorId: moderator.id }), true);
+    assert.equal((await loadPublicReviews(target.type, target.id)).count, 4);
+    assert.equal((await loadRatingSummaries(target.type, [target.id])).size, 0);
+    const resubmitted = await submit(owner, 4);
+    assert.equal(resubmitted.status, "PENDING");
+    assert.equal(await moderatePublicReview(resubmitted.id, { action: "publish", version: published.updatedAt.toISOString(), moderatorId: moderator.id }), false);
+    assert.equal(await moderatePublicReview(resubmitted.id, { action: "publish", version: resubmitted.updatedAt.toISOString(), moderatorId: moderator.id }), true);
+    assert.deepEqual((await loadRatingSummaries(target.type, [target.id])).get(target.id), { rating: 2.8, reviewsCount: 5 });
+  }
+  assert.ok((await listAttendedExperienceVisits({ userId: owner.id })).every(visit => visit.publicReviewStatus === "PUBLISHED"));
+  // Cascading reaction deletion must decrement each counter, including when the parent row is gone.
+  await prisma.feedbackReaction.deleteMany({ where: { userId: users[1]!.id, occurrenceKey: "public-review" } });
+  for (const target of targets) assert.equal((await loadPublicReviews(target.type, target.id)).count, 4);
+  console.log("Public reviews: consent, three targets, dedup, CAS, notification, threshold, hide/re-submit, cascade PASS");
+} finally {
+  // The container is disposable; do not mutate any non-test database.
+  await prisma.$disconnect();
+}
+
+}
+void main().catch(error => { console.error(error); process.exitCode = 1; });

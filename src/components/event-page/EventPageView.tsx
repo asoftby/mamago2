@@ -276,8 +276,10 @@ function EventFinalCta({
 
 export function EventPageView({
   data,
+  publicReviews,
 }: {
   data: EventPageData;
+  publicReviews?: React.ReactNode;
 }) {
   const { isAuthenticated } = useAuthMe();
   const setPublicationIntent = useSetPublicationIntent();
@@ -731,6 +733,8 @@ export function EventPageView({
         about={data.about}
         descriptionHtml={data.about.descriptionHtml}
       />
+
+      {publicReviews}
 
       {Boolean(data.priceNotesHtml) && (
         <PublicationSection className="py-14 md:py-16">

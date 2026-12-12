@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { PublicVisitReview } from "./PublicVisitReview";
 import { PhoneVerificationModal } from "@/components/place/PhoneVerificationModal";
 import { MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH } from "@/lib/experience/feedback";
 import { toast } from "@/lib/toast";
@@ -77,7 +78,7 @@ function RateBox({
             value={text}
             maxLength={MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH}
             onChange={(event) => setText(event.target.value)}
-            placeholder="Комментарий — по желанию"
+            placeholder="Личный комментарий — по желанию"
             className="mt-2 block w-full resize-none rounded-xl border border-[var(--mp-line)] bg-[var(--mp-bg)] px-3 py-2.5 text-[14.5px] leading-[1.4] text-[var(--mp-tx)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--mp-line-strong)] focus:bg-white"
           />
           <div className="mt-2 flex items-center justify-end gap-1.5">
@@ -257,6 +258,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
                       Как было? Оценить
                     </button>
                   )}
+                  {visit.canSubmitPublicReview && visit.feedbackSentiment ? <PublicVisitReview experienceId={visit.id} initialStatus={visit.publicReviewStatus} rejectionReason={visit.publicReviewRejectionReason} privateComment={visit.feedbackComment} /> : null}
                 </div>
               ))}
               </div>

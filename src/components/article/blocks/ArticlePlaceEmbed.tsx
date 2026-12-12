@@ -377,7 +377,7 @@ export function ArticlePlaceEmbed({
                 {card.rating && (
                   <span style={{ ...capsStyle, display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap", flexShrink: 0 }}>
                     <Star size={10} style={{ color: T.accent, fill: T.accent }} />
-                    {card.rating.value.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}
+                    {card.rating.value.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}{card.rating.source ? ` · ${card.rating.source === "GOOGLE" ? "Google" : "mamaGo"}` : ""}
                   </span>
                 )}
               </div>

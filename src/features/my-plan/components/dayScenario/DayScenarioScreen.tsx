@@ -379,7 +379,7 @@ export function DayScenarioScreen({
                 {items.length < MAX_TARGET_COUNT ? (
                   <button type="button" disabled={loading || api.pending || saving} onClick={() => activeDate && api.addMore(activeDate)} className={cn(QUIET_BTN, "mt-4 w-full border-dashed")}>
                     <Plus className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
-                    Добавить место
+                    Добавить событие
                   </button>
                 ) : null}
                 {/* Also when the day was emptied by hand: the previous draft must stay one tap away. */}

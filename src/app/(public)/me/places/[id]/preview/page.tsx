@@ -1,3 +1,6 @@
+import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
+import { loadPublicReviews } from "@/server/services/feedback/publicEventReviews.service";
+import { selectPlaceRatingSummary } from "@/lib/place/placeRatingPolicy";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Prisma, type PlaceRevisionStatus } from "@prisma/client";
@@ -423,6 +426,7 @@ export default async function MePlacePreviewPage({ params }: PageProps) {
     where: {
       placeId: place.id,
       status: "PUBLISHED",
+      source: "MAMAGO",
     },
     _avg: {
       rating: true,
@@ -430,33 +434,31 @@ export default async function MePlacePreviewPage({ params }: PageProps) {
     _count: true,
   });
 
+  const publicStars = await loadPublicReviews("PLACE", place.id);
+  const nativeCount = reviewStats._count + publicStars.count;
+  const nativeAverage = nativeCount ? ((reviewStats._avg.rating ?? 0) * reviewStats._count + publicStars.sum) / nativeCount : null;
+  const nativeReviews = publicStars.reviews.map(review => ({
+    id: review.id, source: "MAMAGO" as const, isPublicReview: true, authorName: "Пользователь mamaGo", authorAvatarUrl: null,
+    rating: review.rating, text: review.text, publishedAt: new Date(review.date), relativeTimeDescription: null,
+    ownerReplyText: null, ownerReplyAuthorName: null, ownerReplyCreatedAt: null,
+  }));
   const hasPersistedGoogleReviews = placeReviews.some((review) => review.source === "GOOGLE");
   const fallbackGoogleReviews = !hasPersistedGoogleReviews && googleReviewsEnabled
     ? mapStoredGoogleReviewsToPublicReviews(googleReviewsPayload?.reviews)
     : [];
 
-  const combinedReviews = [...placeReviews, ...fallbackGoogleReviews].sort(
+  const combinedReviews = [...nativeReviews, ...placeReviews, ...fallbackGoogleReviews].sort(
     (left, right) =>
       new Date(right.publishedAt).getTime() - new Date(left.publishedAt).getTime(),
   );
 
-  const fallbackGoogleStats = getFallbackGoogleStats({
-    placeGoogleRating: canReuseStoredGoogleData ? place.googleRating : null,
-    placeGoogleUserRatingsTotal: canReuseStoredGoogleData
-      ? place.googleUserRatingsTotal
-      : null,
-    googleReviews: fallbackGoogleReviews,
+  const googleRating = googleReviewsEnabled && canReuseStoredGoogleData ? place.googleRating : null;
+  const googleReviewCount = googleReviewsEnabled && canReuseStoredGoogleData ? place.googleUserRatingsTotal : null;
+  const ratingSummary = selectPlaceRatingSummary({
+    mamagoAverage: nativeAverage, mamagoCount: nativeCount,
+    googleRating, googleUserRatingsTotal: googleReviewCount,
   });
 
-  const averageRating = fallbackGoogleStats
-    ? combineAverageRatings({
-        primaryAverage: reviewStats._avg.rating,
-        primaryCount: reviewStats._count,
-        secondaryAverage: fallbackGoogleStats.averageRating,
-        secondaryCount: fallbackGoogleStats.reviewCount,
-      })
-    : reviewStats._avg.rating || undefined;
-  const totalReviewCount = reviewStats._count + (fallbackGoogleStats?.reviewCount ?? 0);
 
   const placeCitySlug = previewCity?.slug || "minsk";
   const placeCitySlugById = new Map(
@@ -468,7 +470,9 @@ export default async function MePlacePreviewPage({ params }: PageProps) {
     currentUserId: user.id,
   });
 
+  const offerRatings = await loadRatingSummaries("OFFER", activeOffers.map(offer => offer.id));
   const formattedOffers = activeOffers.map((offer) => ({
+    ...offerRatings.get(offer.id),
     id: offer.id,
     title: offer.title,
     slug: offer.slug || offer.id,
@@ -558,8 +562,13 @@ export default async function MePlacePreviewPage({ params }: PageProps) {
     shortDesc: previewShortDesc,
     description: previewDescription || previewShortDesc,
     logoUrl: logoUrl ?? logoImage?.url,
-    rating: averageRating,
-    reviewCount: totalReviewCount,
+    rating: ratingSummary?.value,
+    reviewCount: ratingSummary?.count,
+    ratingSource: ratingSummary?.source,
+    mamagoRating: nativeCount >= 5 ? nativeAverage : null,
+    mamagoReviewCount: nativeCount,
+    googleRating,
+    googleReviewCount,
     phones: placePhones,
     website: previewWebsite || undefined,
     instagramUrl: resolvedInstagramUrl,
@@ -632,51 +641,6 @@ function mapStoredGoogleReviewsToPublicReviews(
     ownerReplyAuthorName: null,
     ownerReplyCreatedAt: null,
   }));
-}
-
-function getFallbackGoogleStats(input: {
-  placeGoogleRating: number | null;
-  placeGoogleUserRatingsTotal: number | null;
-  googleReviews: Array<{ rating: number }> | undefined;
-}): { averageRating: number; reviewCount: number } | null {
-  if (
-    input.placeGoogleRating != null &&
-    input.placeGoogleUserRatingsTotal != null &&
-    input.placeGoogleUserRatingsTotal > 0
-  ) {
-    return {
-      averageRating: input.placeGoogleRating,
-      reviewCount: input.placeGoogleUserRatingsTotal,
-    };
-  }
-
-  if (!input.googleReviews || input.googleReviews.length === 0) {
-    return null;
-  }
-
-  const reviewCount = input.googleReviews.length;
-  const averageRating =
-    input.googleReviews.reduce((sum, review) => sum + review.rating, 0) / reviewCount;
-
-  return { averageRating, reviewCount };
-}
-
-function combineAverageRatings(input: {
-  primaryAverage: number | null;
-  primaryCount: number;
-  secondaryAverage: number;
-  secondaryCount: number;
-}): number | undefined {
-  const weightedPrimary = input.primaryAverage != null
-    ? input.primaryAverage * input.primaryCount
-    : 0;
-  const totalCount = input.primaryCount + input.secondaryCount;
-
-  if (totalCount === 0) {
-    return undefined;
-  }
-
-  return (weightedPrimary + input.secondaryAverage * input.secondaryCount) / totalCount;
 }
 
 function buildGoogleMapsPlaceUrl(
