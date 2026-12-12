@@ -1,3 +1,7 @@
+import { permanentRedirect } from "next/navigation";
+import { resolveEventLandingAddress } from "@/server/discovery/eventLandingAddresses";
+import { legacyEventLandingRedirect, parseEventLandingPath } from "@/lib/discovery/eventLandings";
+import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import type { Metadata } from "next";
 import { CityShell } from "@/components/city/CityShell";
 import { BelarusTripIdeas } from "@/components/discovery/BelarusTripIdeas";
@@ -6,7 +10,7 @@ import {
   cityEventsListingPath,
   withListingPage,
 } from "@/lib/seo/cityKudaListingMetadata";
-import { parseListingPage } from "@/server/discovery/kudaListingPage";
+import { parseListingPage, toUrlSearchParams } from "@/server/discovery/kudaListingPage";
 import { applyGlobalRobotsOverride } from "@/lib/seo/globalNoindex";
 
 interface PageProps {
@@ -28,6 +32,9 @@ export async function generateMetadata({
   if (citySlug === "belarus") {
     return applyGlobalRobotsOverride({ title: "Куда поехать с детьми по Беларуси — mamaGo", robots: { index: false, follow: true } });
   }
+  if (legacyEventLandingRedirect(citySlug, toUrlSearchParams(query))) {
+    return applyGlobalRobotsOverride({ robots: { index: false, follow: true } });
+  }
   const metadata = withListingPage(
     await buildCityEventsListingMetadata(citySlug),
     cityEventsListingPath(citySlug),
@@ -48,6 +55,14 @@ export default async function CityEventsListingPage({
   const { city: citySlug } = await params;
   const resolvedSearchParams = await searchParams;
   if (citySlug === "belarus") return <BelarusTripIdeas searchParams={resolvedSearchParams} />;
+
+  const destination = legacyEventLandingRedirect(citySlug, toUrlSearchParams(resolvedSearchParams));
+  const candidate = destination && parseEventLandingPath(destination.split("?")[0]);
+  if (destination && candidate &&
+      await resolveEventLandingAddress(citySlug, candidate.landing) &&
+      await findCityBySlug(citySlug, { isActive: true, select: { id: true } })) {
+    permanentRedirect(destination);
+  }
 
   return (
     <CityShell

@@ -1,6 +1,7 @@
 import "server-only";
 import { BookingKind, BookingStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { requirePartyBusinessActor } from "./partyBusinessActor";
 import { PartyApiError } from "./partyDraft.validation";
 
 /**
@@ -12,6 +13,12 @@ export async function markPartyPrepaid(params: {
 }) {
   const { businessId, actorUserId, requestId, idempotencyKey } = params;
   return prisma.$transaction(async (tx) => {
+    // Tenant check before the row lock (AUDIT LX-14): another business must not be
+    // able to hold FOR UPDATE on this request. businessId never changes on a request.
+    const visible = await tx.bookingRequest.findFirst({
+      where: { id: requestId, businessId, kind: BookingKind.PARTY }, select: { id: true },
+    });
+    if (!visible) throw new PartyApiError(404, "Праздничная заявка не найдена");
     await tx.$queryRaw`SELECT "id" FROM "BookingRequest" WHERE "id" = ${requestId} FOR UPDATE`;
     const req = await tx.bookingRequest.findFirst({
       where: { id: requestId, businessId, kind: BookingKind.PARTY },
@@ -22,6 +29,7 @@ export async function markPartyPrepaid(params: {
     });
     // Another business's request is indistinguishable from a missing one.
     if (!req || !req.partyOrderItem) throw new PartyApiError(404, "Праздничная заявка не найдена");
+    const actorRole = await requirePartyBusinessActor(tx, businessId, actorUserId);
     const item = req.partyOrderItem;
     if (item.prepaidAt) {
       return { requestId, prepaidAt: item.prepaidAt, alreadyMarked: true };
@@ -44,7 +52,7 @@ export async function markPartyPrepaid(params: {
     await tx.bookingActivity.create({
       data: {
         bookingId: requestId, type: "PREPAYMENT_MARKED", actorType: "BUSINESS",
-        actorId: actorUserId, payload: { idempotencyKey },
+        actorId: actorUserId, payload: { idempotencyKey, actorRole },
       },
     });
     return { requestId, prepaidAt: now, alreadyMarked: false };

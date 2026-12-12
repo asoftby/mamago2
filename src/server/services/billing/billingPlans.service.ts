@@ -188,7 +188,6 @@ export async function updatePlan(
   input: {
     name?: string;
     description?: string;
-    price?: number;
     maxPlaces?: number;
     maxOffers?: number;
     maxEvents?: number;
@@ -199,9 +198,15 @@ export async function updatePlan(
     isVisible?: boolean;
   }
 ) {
+  // Price changes must never pass through an unaudited generic plan update,
+  // including callers that bypass the TypeScript input type at runtime.
+  if ("price" in input) throw new Error("PLAN_PRICE_REQUIRES_AUDITED_UPDATE");
+  const { name, description, maxPlaces, maxOffers, maxEvents, storiesPerMonth,
+    hasPriorityBoost, hasLeadAccess, hasAnalytics, isVisible } = input;
   return prisma.plan.update({
     where: { id },
-    data: input,
+    data: { name, description, maxPlaces, maxOffers, maxEvents, storiesPerMonth,
+      hasPriorityBoost, hasLeadAccess, hasAnalytics, isVisible },
   });
 }
 
