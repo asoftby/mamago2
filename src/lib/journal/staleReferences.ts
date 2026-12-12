@@ -54,17 +54,18 @@ export type ReferenceLookup = Record<Kind, { rows: ReferencedRow[]; liveIds: Rea
  * Titles of referenced items readers can no longer use: past events and
  * unpublished content. A missing card is reported; an unknown slug is not,
  * because the same address space holds landings, categories and old slugs.
- * Slugs are unique per city only, so a link is checked against its own city
- * and against content without a city, which opens under any of them.
+ * Slugs are unique per city only. As in the public routes, content of the
+ * linked city wins; another namesake is used only when that city has none.
  */
 export function findStaleReferences(references: readonly ContentReference[], lookup: ReferenceLookup): string[] {
   const stale = new Set<string>();
   for (const reference of references) {
     const { rows, liveIds } = lookup[reference.kind];
-    const matches = rows.filter((row) => reference.by === "id"
-      ? row.id === reference.value
-      : row.slug === reference.value &&
-        (row.cityId === null || row.cityId === lookup.cityIdBySlug.get(reference.citySlug)));
+    const named = rows.filter((row) => (reference.by === "id" ? row.id : row.slug) === reference.value);
+    const local = reference.by === "slug"
+      ? named.filter((row) => row.cityId === lookup.cityIdBySlug.get(reference.citySlug))
+      : [];
+    const matches = local.length > 0 ? local : named;
     if (matches.some((row) => liveIds.has(row.id))) continue;
     if (matches.length > 0) stale.add(matches[0].title);
     else if (reference.by === "id") stale.add("Удалённая карточка");

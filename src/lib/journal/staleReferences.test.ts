@@ -29,7 +29,10 @@ test("only references without a live target in the linked city are stale", () =>
       { id: "e2", slug: "elka", title: "Минская ёлка", cityId: "c-minsk" },
       { id: "e3", slug: "elka", title: "Гродненская ёлка", cityId: "c-grodno" },
       { id: "e4", slug: "country", title: "По всей стране", cityId: null },
-    ], liveIds: new Set(["e3", "e4"]) },
+      { id: "e5", slug: "park", title: "Минский праздник", cityId: "c-minsk" },
+      { id: "e6", slug: "park", title: "Праздник без города", cityId: null },
+      { id: "e7", slug: "solo", title: "Только в Гродно", cityId: "c-grodno" },
+    ], liveIds: new Set(["e3", "e4", "e6", "e7"]) },
     PLACE: none, OFFER: none, ARTICLE: none,
     cityIdBySlug: new Map([["minsk", "c-minsk"], ["grodno", "c-grodno"]]),
   };
@@ -38,6 +41,10 @@ test("only references without a live target in the linked city are stale", () =>
   // A live namesake in another city does not repair the Minsk link.
   assert.deepEqual(findStaleReferences([slug("elka")], lookup), ["Минская ёлка"]);
   assert.deepEqual(findStaleReferences([slug("elka", "grodno"), slug("country")], lookup), []);
+  // A dead Minsk page is not repaired by a namesake without a city either.
+  assert.deepEqual(findStaleReferences([slug("park")], lookup), ["Минский праздник"]);
+  // With nothing in Minsk, the public route opens the only namesake.
+  assert.deepEqual(findStaleReferences([slug("solo")], lookup), []);
   // A landing such as /minsk/events/weekend is not an event slug.
   assert.deepEqual(findStaleReferences([slug("weekend")], lookup), []);
   assert.deepEqual(findStaleReferences([{ kind: "PLACE", by: "id", value: "gone" }], lookup), ["Удалённая карточка"]);
