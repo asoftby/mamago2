@@ -2,8 +2,11 @@ import "server-only";
 import { sessionChangeScope } from "./eventSessionChangeRecipients";
 
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { replaceActivitySessionsFromScheduleJson } from "@/lib/business/syncEventActivitySessions";
+import { expandScheduleItemDates } from "@/lib/event/expandScheduleItemDates";
+import { formatHHMM } from "@/lib/formatters/date";
 import { extractScheduleOccurrences } from "@/lib/event/materializeScheduleSessions";
-import { localWallClockToUtc } from "@/lib/date/localDateKey";
+import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { captureEventBookingQuotaState, assertEventBookingQuotaAfterMutation } from "@/server/services/booking/eventBookingQuota.service";
 
 type Action = { kind: "CANCEL" } | { kind: "TRANSFER"; newStartsAt: Date };
@@ -25,16 +28,64 @@ export class EventSessionChangeError extends Error {
 }
 
 const MAX_SESSIONS = 1000;
-const sessionSelect = { id: true, startsAt: true, source: true, withdrawnAt: true } as const;
+const sessionSelect = { id: true, startsAt: true, source: true, title: true, buyUrl: true, withdrawnAt: true } as const;
 
 function equalTimes(a: readonly number[], b: readonly number[]) {
   const right = [...b].sort((x, y) => x - y);
   return a.length === b.length && [...a].sort((x, y) => x - y).every((x, i) => x === right[i]);
 }
 
+// A separate booking calendar or ticket mapping needs an explicit decision
+// about capacity and links. Never leave a second copy of the old slot active.
+function changeFixedSchedule(value: Prisma.JsonValue, oldAt: Date, nextAt: Date | null) {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      value.repeatEnabled || value.simpleBookingDate || value.allDay ||
+      (value.timeSlots && (typeof value.timeSlots !== "object" || Array.isArray(value.timeSlots) ||
+        !Array.isArray(value.timeSlots.dates) || value.timeSlots.dates.length > 0)) ||
+      value.participationMode === "simple-booking" || value.participationMode === "time-slots" ||
+      !Array.isArray(value.scheduleItems) || value.scheduleItems.length > MAX_SESSIONS) {
+    throw new EventSessionChangeError("UNSUPPORTED");
+  }
+  const items: (Prisma.JsonObject & { date: string; startTime: string })[] = [];
+  const oldDate = getLocalDateKey(oldAt);
+  const oldTime = formatHHMM(oldAt);
+  let matches = 0;
+  for (const item of value.scheduleItems) {
+    if (!item || typeof item !== "object" || Array.isArray(item) ||
+        item.allDay || item.recurringEnabled || item.dateEnd || typeof item.date !== "string" ||
+        typeof item.startTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(item.startTime) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) throw new EventSessionChangeError("UNSUPPORTED");
+    if (item.date !== oldDate || item.startTime !== oldTime) {
+      items.push({ ...item, date: item.date, startTime: item.startTime });
+      continue;
+    }
+    matches++;
+    if (nextAt) {
+      if (item.buyUrl || item.buyUrlOverrides) {
+        throw new EventSessionChangeError("UNSUPPORTED");
+      }
+      const date = getLocalDateKey(nextAt);
+      let endTime = item.endTime;
+      if (endTime) {
+        if (typeof endTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)) {
+          throw new EventSessionChangeError("UNSUPPORTED");
+        }
+        const duration = localWallClockToUtc(oldDate, endTime).getTime() - oldAt.getTime();
+        const end = new Date(nextAt.getTime() + duration);
+        if (duration <= 0 || getLocalDateKey(end) !== date) throw new EventSessionChangeError("UNSUPPORTED");
+        endTime = formatHHMM(end);
+      }
+      items.push({ ...item, date, startTime: formatHHMM(nextAt), ...(endTime ? { endTime } : {}) });
+    }
+  }
+  if (matches !== 1 || !items.length) throw new EventSessionChangeError("UNSUPPORTED");
+  // Mirror the editor's legacy projection from the first remaining row.
+  return { ...value, scheduleItems: items, dates: expandScheduleItemDates(items),
+    startTime: items[0].startTime, endTime: items[0].endTime ?? null };
+}
+
 /**
- * Internal transaction boundary, not a public route. The trusted schedule
- * callback must use the existing canonical schedule writer with this tx only.
+ * Internal transaction boundary for one explicit organizer action.
  * Never call external services, indexers or notification transports in it.
  * The route adapter is responsible for normal post-commit projections and
  * cache invalidation. Do not retry a serialization failure with a new key.
@@ -42,7 +93,6 @@ function equalTimes(a: readonly number[], b: readonly number[]) {
 export async function executeEventSessionChange(
   db: PrismaClient,
   input: EventSessionChangeCommand,
-  saveCanonicalSchedule: (tx: Prisma.TransactionClient) => Promise<void>,
 ) {
   const nextAt = input.action.kind === "TRANSFER" ? input.action.newStartsAt : null;
   if (!/^[A-Za-z0-9_-]{16,80}$/.test(input.requestKey)
@@ -68,7 +118,7 @@ export async function executeEventSessionChange(
     await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${input.activityId} AND "businessId" = ${input.businessId} FOR UPDATE`;
     const activity = await tx.activity.findFirst({
       where: { id: input.activityId, ...sessionChangeScope(input.businessId) },
-      select: { updatedAt: true, status: true, scheduleMode: true },
+      select: { updatedAt: true, scheduleJson: true, status: true, scheduleMode: true },
     });
     if (!activity) throw new EventSessionChangeError("FORBIDDEN");
 
@@ -104,6 +154,8 @@ export async function executeEventSessionChange(
       throw new EventSessionChangeError("INVALID_CHANGE");
     }
 
+    if (nextAt && original.buyUrl) throw new EventSessionChangeError("UNSUPPORTED");
+    const scheduleJson = changeFixedSchedule(activity.scheduleJson, original.startsAt, nextAt);
     const quota = await captureEventBookingQuotaState(tx, input.activityId);
     // Preserve the exact old row even on the current legacy canonical writer.
     // The existing writer treats an already withdrawn missing row as history.
@@ -113,7 +165,8 @@ export async function executeEventSessionChange(
     });
     if (withdrawn.count !== 1) throw new EventSessionChangeError("STALE");
 
-    await saveCanonicalSchedule(tx);
+    await tx.activity.update({ where: { id: input.activityId }, data: { scheduleJson } });
+    await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: input.activityId, scheduleJson });
 
     const after = await tx.activitySession.findMany({
       where: { activityId: input.activityId }, select: sessionSelect, take: MAX_SESSIONS + 1,
@@ -128,7 +181,8 @@ export async function executeEventSessionChange(
     const replacement = nextAt ? afterActive.find(row => row.startsAt.getTime() === nextAt.getTime()) : null;
     if ((nextAt && (!replacement || before.some(row => row.id === replacement.id))) ||
         afterActive.length !== unaffected.length + (nextAt ? 1 : 0) ||
-        unaffected.some(row => !afterActive.some(current => current.id === row.id && current.startsAt.getTime() === row.startsAt.getTime()))) {
+        unaffected.some(row => !afterActive.some(current => current.id === row.id && current.title === row.title &&
+          current.buyUrl === row.buyUrl && current.startsAt.getTime() === row.startsAt.getTime()))) {
       throw new EventSessionChangeError("INVALID_CHANGE");
     }
     // Ensure the next editor resync cannot resurrect the old occurrence.
