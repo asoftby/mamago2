@@ -536,7 +536,9 @@ export default async function MePlacePreviewPage({ params }: PageProps) {
       hoursStatusShort = openingStatus.statusShort;
     }
     if (openingStatus.todayIntervals && openingStatus.todayIntervals.length > 0) {
-      todayHoursText = openingStatus.todayIntervals
+      todayHoursText = openingStatus.todayIntervals.length === 1 && openingStatus.todayIntervals[0].startTime === "00:00" && openingStatus.todayIntervals[0].endTime === "24:00"
+        ? "Круглосуточно"
+        : openingStatus.todayIntervals
         .map((interval) => `${interval.startTime.slice(0, 5)} — ${interval.endTime.slice(0, 5)}`)
         .join(", ");
     }

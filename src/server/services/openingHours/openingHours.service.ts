@@ -241,6 +241,9 @@ export function getOpeningStatus(
 
   if (isOpen) {
     const window = currentWindow(openingHours, now);
+    if (window && window.startMin === 0 && window.endMin === 1440) {
+      return { isOpen: true, status: "open", message: "Открыто круглосуточно", statusShort: "круглосуточно", todayIntervals: intervals };
+    }
     const closingTime = window ? clockLabel(window.endMin) : null;
 
     if (closingTime) {

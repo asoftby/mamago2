@@ -3,8 +3,8 @@
  * Server-side validation for opening hours payloads
  */
 
-import { intervalWindow } from "@/domain/opening-hours/calendarWindows";
-import type { OpeningHoursData, TimeInterval } from "@/components/openingHours";
+import { intervalsOverlap } from "@/domain/opening-hours/calendarWindows";
+import type { OpeningHoursData } from "@/components/openingHours";
 
 /**
  * Validation error
@@ -36,15 +36,6 @@ function isValidTimeFormat(time: string): boolean {
 function timeToMinutes(time: string): number {
   const [hours, minutes] = time.split(":").map(Number);
   return hours * 60 + minutes;
-}
-
-/**
- * Check if two intervals overlap
- */
-function intervalsOverlap(a: TimeInterval, b: TimeInterval): boolean {
-  const first = intervalWindow(a);
-  const second = intervalWindow(b);
-  return Boolean(first && second && first.startMin < second.endMin && second.startMin < first.endMin);
 }
 
 /**

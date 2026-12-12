@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SharedOpeningHoursDataSchema, openingHoursFromRelational } from "./structuredOpeningHours";
 import { validateOpeningHours } from "@/lib/openingHours/openingHoursValidator";
+import { isTimeInInterval } from "@/server/services/openingHours/openingHours.utils";
 import { getOpeningStatus } from "@/server/services/openingHours/openingHours.service";
 
 const source = {
@@ -132,4 +133,31 @@ test("Place validator accepts overnight and rejects equal or overlapping interva
   assert.equal(withIntervals([{ startTime: "10:00", endTime: "00:00" }]), true);
   assert.equal(withIntervals([{ startTime: "10:00", endTime: "10:00" }]), false);
   assert.equal(withIntervals([{ startTime: "18:00", endTime: "02:00" }, { startTime: "22:00", endTime: "03:00" }]), false);
+});
+
+test("open date exception overrides overnight carry and keeps its own hours", () => {
+  const value = SharedOpeningHoursDataSchema.parse({
+    mode: "WEEKLY", timezone: "Europe/Minsk",
+    rules: [{ dayOfWeek: "SUN", isOpen: true, allDay: false, intervals: [{ startTime: "18:00", endTime: "02:00" }] }],
+    exceptions: [{ date: "2026-08-31", isClosed: false, allDay: false, intervals: [{ startTime: "09:00", endTime: "12:00" }] }],
+  });
+  assert.equal(getOpeningStatus(value, new Date("2026-08-30T19:00:00Z")).statusShort, "до 00:00");
+  assert.equal(getOpeningStatus(value, new Date("2026-08-30T22:00:00Z")).isOpen, false);
+  assert.equal(getOpeningStatus(value, new Date("2026-08-31T07:00:00Z")).statusShort, "до 12:00");
+  const allDay = { ...value, exceptions: [{ date: "2026-08-31", isClosed: false, allDay: true, intervals: [] }] };
+  assert.equal(getOpeningStatus(allDay, new Date("2026-08-31T20:59:00Z")).statusShort, "круглосуточно");
+});
+
+test("shared schema rejects overlapping hours in rules and exceptions", () => {
+  const value = openingHoursFromRelational(source);
+  const intervals = [{ startTime: "18:00", endTime: "02:00" }, { startTime: "22:00", endTime: "03:00" }];
+  assert.equal(SharedOpeningHoursDataSchema.safeParse({ ...value, rules: [{ dayOfWeek: "MON", isOpen: true, allDay: false, intervals }] }).success, false);
+  assert.equal(SharedOpeningHoursDataSchema.safeParse({ ...value, exceptions: [{ date: "2026-08-31", isClosed: false, allDay: false, intervals }] }).success, false);
+});
+
+test("interval helper handles midnight and exclusive closing boundary", () => {
+  assert.equal(isTimeInInterval("01:00", "18:00", "02:00"), true);
+  assert.equal(isTimeInInterval("02:00", "18:00", "02:00"), false);
+  assert.equal(isTimeInInterval("23:59", "00:00", "24:00"), true);
+  assert.equal(isTimeInInterval("00:00", "10:00", "00:00"), false);
 });

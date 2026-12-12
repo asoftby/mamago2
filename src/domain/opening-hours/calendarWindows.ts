@@ -32,6 +32,17 @@ export function intervalWindow(interval: HoursInterval): HoursWindow | null {
   return { startMin, endMin: end < startMin ? end + 1440 : end };
 }
 
+/** Intervals on the same opening date may not overlap; midnight carry is evaluated separately. */
+export function intervalsOverlap(a: HoursInterval, b: HoursInterval): boolean {
+  const first = intervalWindow(a);
+  const second = intervalWindow(b);
+  return Boolean(first && second && first.startMin < second.endMin && second.startMin < first.endMin);
+}
+
+export function hasOverlappingIntervals(intervals: HoursInterval[]): boolean {
+  return intervals.some((item, index) => intervals.slice(index + 1).some(other => intervalsOverlap(item, other)));
+}
+
 export function clockLabel(minutes: number): string {
   const local = minutes % 1440;
   return String(Math.floor(local / 60)).padStart(2, "0") + ":" + String(local % 60).padStart(2, "0");
@@ -63,8 +74,26 @@ export function calendarWindows(schedule: CalendarSchedule, date: string): Hours
   const merged: HoursWindow[] = [];
   for (const w of sorted) {
     const last = merged[merged.length - 1];
-    if (last && w.startMin < last.endMin) last.endMin = Math.max(last.endMin, w.endMin);
+    if (last && w.startMin <= last.endMin) last.endMin = Math.max(last.endMin, w.endMin);
     else merged.push(w);
   }
   return merged;
+}
+
+/** Calendar week containing the specified local date, Monday through Sunday. */
+export function calendarWeekDate(today: string, day: Day): string {
+  const mondayIndex = (DAYS.indexOf(weekdayOf(today)) + 6) % 7;
+  const targetIndex = (DAYS.indexOf(day) + 6) % 7;
+  return shiftCalendarDate(today, targetIndex - mondayIndex);
+}
+
+/** For day-by-day display, show just the hours belonging to that calendar day. */
+export function calendarDayDisplay(schedule: CalendarSchedule, date: string) {
+  const windows = calendarWindows(schedule, date)
+    .map(w => ({ ...w, endMin: Math.min(w.endMin, 1440) }));
+  return {
+    isOpen: windows.length > 0,
+    allDay: windows.length === 1 && windows[0].startMin === 0 && windows[0].endMin === 1440,
+    intervals: windows.map(w => ({ startTime: clockLabel(w.startMin), endTime: clockLabel(w.endMin) })),
+  };
 }

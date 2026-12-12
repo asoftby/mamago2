@@ -2,7 +2,7 @@
  * Pure evaluation of a Place's opening hours for one calendar day, for the
  * day-scenario filler places. No database, no clock.
  *
- * - WEEKLY: the day's rule decides (exceptions for the exact date override it).
+ * - WEEKLY: the day's rule and previous-day overnight carry decide (date exceptions override carry and rule).
  * - ALWAYS_OPEN: open all day.
  * - BY_APPOINTMENT / TEMPORARILY_CLOSED: never offered as a filler.
  * - No hours record at all: availability is unknown (offered with a note).
