@@ -24,6 +24,7 @@ import {
 } from "./boostPurchase.service";
 import { reconcileBillingAccounts } from "./billingReconciliation.service";
 import { getBillingOverview } from "./billingAdmin.service";
+import { getBusinessWorkspaceData } from "../business/businessWorkspace.service";
 import { PaidBoostMembershipRequiredError } from "./paidBoostAuthorization";
 import { registerPromotionActionFromUserEvent } from "../promotion/promotion.service";
 
@@ -360,6 +361,27 @@ test("billing overview separates successful service charges and advertising adva
   assert.equal(overview.serviceChargesThisMonth, 72);
   assert.equal(overview.advertisingAdvancesToday, 20);
   assert.equal(overview.advertisingAdvancesThisMonth, 30);
+});
+
+test("business dashboard excludes PRO and advances from advertising spend in the selected period", async () => {
+  await resetFinancialState("0.00");
+  const inPeriod = new Date("2040-01-15T09:00:00Z");
+  const previous = new Date("2040-01-14T09:00:00Z");
+  const common = { billingAccountId: accountId, description: "Synthetic dashboard entry" };
+  await prisma.billingTransaction.createMany({ data: [
+    { ...common, type: "DEPOSIT_TOPUP", status: "SUCCEEDED", amount: "20.00", occurredAt: inPeriod },
+    { ...common, type: "PROMOTION_CHARGE", status: "SUCCEEDED", amount: "-5.00", occurredAt: inPeriod },
+    { ...common, type: "SUBSCRIPTION_CHARGE", status: "SUCCEEDED", amount: "-59.00", occurredAt: inPeriod, affectsAdvertisingDeposit: false },
+    { ...common, type: "LEAD_CHARGE", status: "SUCCEEDED", amount: "-2.50", occurredAt: inPeriod },
+    { ...common, type: "LEAD_CHARGE", status: "SUCCEEDED", amount: "-15.00", occurredAt: previous },
+    { ...common, type: "LEAD_CHARGE", status: "PENDING", amount: "-3.00", occurredAt: inPeriod },
+  ] });
+  const workspace = await getBusinessWorkspaceData({
+    businessId, userId,
+    dateRange: { start: new Date("2040-01-15T00:00:00Z"), end: inPeriod },
+  });
+  assert.equal(workspace.periodSpend, 7.5);
+  assert.equal(workspace.periodLeadCount, 1);
 });
 
 test("decimal credit limit permits exact boundary debit", async () => {
