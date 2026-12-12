@@ -439,6 +439,10 @@ engineering work to `docs/engineering/backlog.md`, and update checklist
 status/proof after completion. Do not expand the frozen release scope with
 non-blocking work.
 
+## PROD backup retention — mandatory
+
+The owner-approved policy (2026-12-10) is one latest verified off-host PROD backup on the Mac (database + media), not a daily history on the Mac. Hoster.by retains its own daily backups; those are not a substitute for the release-specific signed attestation. During replacement, keep the preceding verified copy until the new archives, checksums, isolated restore check and signed attestation are complete. Never delete on a failed or incomplete backup. Use the managed rotation command in `docs/release/deployment-runbooks.md` §7; never prune DEV, other projects, unclassified legacy copies, or a backup required for incident recovery. After an owner-approved release preparation, successful automated archive integrity and isolated restore checks are sufficient evidence to prepare the signed attestation without asking the owner to reconfirm the test. Use only the authorized signing path; if unavailable or any check fails, STOP and report. Final PROD deployment confirmation remains owner-only in Telegram. No change to strict PROD gates, six-hour attestation or local pre-migration dump. S3/off-host automation beyond this retention policy is separate.
+
 ## Engineering Backlog
 
 Any consciously deferred engineering task must be recorded in
