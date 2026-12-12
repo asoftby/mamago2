@@ -122,6 +122,8 @@ jobs:
         env:
           APP_ENV: test
         run: node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/offers/birthdayPlacementModeration.postgres.integration.test.ts
+      - name: Verify parent picks one other performer after a refusal
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyAlternative.postgres.integration.test.ts
 
   # End-to-end party flow (add-on fan-out, races, manual home/outdoor, cross-tenant,
   # expiry). The test and its seed only accept 127.0.0.1:55443/mamago_birthday_it.
