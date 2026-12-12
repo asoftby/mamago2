@@ -12,6 +12,12 @@ export async function markPartyPrepaid(params: {
 }) {
   const { businessId, actorUserId, requestId, idempotencyKey } = params;
   return prisma.$transaction(async (tx) => {
+    // Tenant check before the row lock (AUDIT LX-14): another business must not be
+    // able to hold FOR UPDATE on this request. businessId never changes on a request.
+    const visible = await tx.bookingRequest.findFirst({
+      where: { id: requestId, businessId, kind: BookingKind.PARTY }, select: { id: true },
+    });
+    if (!visible) throw new PartyApiError(404, "Праздничная заявка не найдена");
     await tx.$queryRaw`SELECT "id" FROM "BookingRequest" WHERE "id" = ${requestId} FOR UPDATE`;
     const req = await tx.bookingRequest.findFirst({
       where: { id: requestId, businessId, kind: BookingKind.PARTY },

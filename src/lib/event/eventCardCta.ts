@@ -115,6 +115,6 @@ export function withEventCardPlanDate(
 /** Caption after an outside link put the event in the plan (decision 2026-12-08). */
 export function linkedEventPlanCaption(label: string): string {
   return label === "Записаться"
-    ? "Мы не знаем, записались ли вы, но добавили событие в План, чтобы не забыть"
-    : "Мы не знаем, купили ли вы билет, но добавили событие в План, чтобы не забыть";
+    ? "После записи отметьте это в «Моём плане»."
+    : "После покупки отметьте билеты в «Моём плане».";
 }

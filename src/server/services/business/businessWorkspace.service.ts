@@ -1,7 +1,8 @@
-import { AnalyticsEntityType, BillingTransactionType, type UserEventType } from "@prisma/client";
+import { AnalyticsEntityType, BillingTransactionType, Prisma, type UserEventType } from "@prisma/client";
 import { PUBLICATION_METRIC_EVENT_TYPES, addPublicationMetricCount, emptyPublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
 import { businessPublicationDayRange } from "@/lib/business/publicationAnalyticsRange";
 import prisma from "@/lib/prisma";
+import { loadDeletedEventAnalyticsRows, mergeEventAnalyticsRows } from "./deletedEventAnalytics";
 import { analyticsActivityOwnerWhere, analyticsPlaceOwnerWhere } from "./businessAnalyticsAccess";
 import { resolveInternalTrafficExclusion, internalTrafficExclusionWhere } from "@/server/services/analytics/canonicalAudience";
 import { getUserInbox } from "@/server/notifications/notification.service";
@@ -133,7 +134,7 @@ export async function getBusinessWorkspaceData(params: {
   const periodTo = params.dateRange?.end ?? presetRange.to;
   const currentMonthStart = monthStart();
 
-  const [billingSummary, places, events, placeOffers, promotionSummary] = await Promise.all([
+  const [billingSummary, places, events, placeOffers, promotionSummary, deletedEvents] = await Promise.all([
     getBusinessBillingSummary(params.businessId),
     prisma.place.findMany({
       where: {
@@ -151,7 +152,7 @@ export async function getBusinessWorkspaceData(params: {
     }),
     prisma.activity.findMany({
       where: {
-        OR: [{ businessId: params.businessId }, { ownerUserId: params.userId }],
+        ...analyticsActivityOwnerWhere(params.userId, params.businessId),
         type: "EVENT",
       },
       select: {
@@ -182,10 +183,11 @@ export async function getBusinessWorkspaceData(params: {
       orderBy: { updatedAt: "desc" },
     }),
     getPromotionOverviewData(params.businessId),
+    loadDeletedEventAnalyticsRows(params.businessId),
   ]);
 
   const metricsByEntity = await getPerformanceMetricsByEntity({
-    events,
+    events: mergeEventAnalyticsRows<{ id: string; title: string; updatedAt: Date; status: string }>(events, deletedEvents),
     offers: placeOffers,
     dateRange: { start: periodFrom, end: periodTo },
   });
@@ -231,26 +233,28 @@ export async function getBusinessWorkspaceData(params: {
       })
     : [];
 
-  // Period-aware spend
-  const periodTransactions = billingSummary?.account.id
-    ? await prisma.billingTransaction.findMany({
+  const periodAdvertisingCharges = billingSummary?.account.id
+    ? await prisma.billingTransaction.groupBy({
+        by: ["type"],
         where: {
           billingAccountId: billingSummary.account.id,
           occurredAt: { gte: periodFrom, lte: periodTo },
           status: "SUCCEEDED",
+          affectsAdvertisingDeposit: true,
           amount: { lt: 0 },
         },
-        select: { amount: true, type: true },
+        _sum: { amount: true },
+        _count: { _all: true },
       })
     : [];
 
-  const periodSpend = periodTransactions.reduce(
-    (sum, tx) => sum + Math.abs(tx.amount.toNumber()),
-    0,
-  );
-  const periodLeadCount = periodTransactions.filter(
-    (tx) => tx.type === BillingTransactionType.LEAD_CHARGE,
-  ).length;
+  const periodSpend = periodAdvertisingCharges.reduce(
+    (sum, charge) => sum.minus(charge._sum.amount ?? 0),
+    new Prisma.Decimal(0),
+  ).toNumber();
+  const periodLeadCount = periodAdvertisingCharges.find(
+    (charge) => charge.type === BillingTransactionType.LEAD_CHARGE,
+  )?._count._all ?? 0;
 
   // Never derive pending bookings from notification delivery: an in-app/Telegram
   // outage must not hide actual customer requests on the business dashboard.
@@ -402,7 +406,7 @@ export async function getBusinessPublicationsPerformance(params: {
   businessId: string;
   dateRange?: { start: Date; end: Date };
 }): Promise<BusinessPublicationRow[]> {
-  const [events, offers, places] = await Promise.all([
+  const [liveEvents, offers, places, deletedEvents] = await Promise.all([
     prisma.activity.findMany({
       where: {
         ...analyticsActivityOwnerWhere(params.userId, params.businessId),
@@ -425,7 +429,9 @@ export async function getBusinessPublicationsPerformance(params: {
       select: { id: true, title: true, updatedAt: true, status: true, archivedAt: true },
       orderBy: { updatedAt: "desc" },
     }),
+    loadDeletedEventAnalyticsRows(params.businessId),
   ]);
+  const events = mergeEventAnalyticsRows<{ id: string; title: string; updatedAt: Date; status: string }>(liveEvents, deletedEvents);
 
   const metricsByEntity = await getPerformanceMetricsByEntity({
     events,

@@ -1,4 +1,6 @@
+import { listEventLandingSitemapEntries } from "@/server/discovery/eventLandingSitemap";
 import type { MetadataRoute } from "next";
+import { archivedEventSeoWhere } from "@/server/services/events/eventSeoHistory";
 import prisma from "@/lib/prisma";
 import { isGlobalNoindexEnabled } from "@/lib/seo/globalNoindex";
 import { getBaseUrl, buildCityPublicPath } from "@/lib/routing/cityPaths";
@@ -51,7 +53,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const [cities, tags, categories, articlesForHubs, categoryEvents] = await Promise.all([
       prisma.city.findMany({
         where: { isActive: true, isLegacyNonCity: false },
-        select: { id: true, slug: true, regionId: true, updatedAt: true },
+        select: { id: true, slug: true, regionId: true, updatedAt: true, country: { select: { isoCode: true } } },
         orderBy: { name: "asc" },
         take: 50,
       }),
@@ -102,6 +104,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         },
       }),
     ]);
+
+    try {
+      const landingCities = cities.filter((city) => city.country.isoCode === "BY" && city.slug !== "belarus");
+      entries.push(...await listEventLandingSitemapEntries(landingCities, baseUrl));
+    } catch (error) {
+      console.warn("[sitemap] event landing query failed:", error);
+    }
 
     const eligibleTagArticleCounts = new Map<string, number>();
     const populatedArticleCategoryHubs = new Set<string>();
@@ -439,5 +448,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.warn("[sitemap] events query failed, skipping:", error);
   }
 
+  try {
+    const archived = await prisma.eventSeoArchive.findMany({
+      where: archivedEventSeoWhere(),
+      select: { citySlug: true, slug: true, seoRobots: true, archivedAt: true },
+    });
+    const archiveCities = await prisma.city.findMany({ where: { slug: { in: [...new Set(archived.map(event=>event.citySlug))] }, isActive: true, isLegacyNonCity: false, country: { isoCode: "BY" } }, select: { slug: true } });
+    const activeSlugs = new Set(archiveCities.map(city => city.slug));
+    const present = new Set(entries.map(entry => entry.url));
+    for (const event of archived) {
+      if (hasNoindexRobots(event.seoRobots) || !activeSlugs.has(event.citySlug)) continue;
+      const url = `${baseUrl}/${event.citySlug}/events/${event.slug}`;
+      if (present.has(url)) continue;
+      entries.push({ url, lastModified: event.archivedAt, changeFrequency: "monthly", priority: 0.3 });
+      present.add(url);
+    }
+  } catch (error) {
+    console.warn("[sitemap] archived event history query failed:", error);
+  }
   return entries;
 }
