@@ -4,10 +4,12 @@ import {
   defaultFilters,
   discoveryFiltersSignature,
   parseAppliedFromUrl,
+  parseDateParams,
   resetListingPage,
   withImplicitListingFilters,
 } from "@/features/filters/discovery/discoveryFilterParams";
 import { serializeAppliedToSearchParams } from "@/features/filters/discovery/filters.store";
+import { resolveEventDateRange } from "@/server/discovery/eventFilterSemantics";
 import { buildBudgetSearchParams } from "@/features/filters/discovery/useBudgetFilter";
 
 assert.equal(KUDA_LISTING_PAGE_SIZE, 24);
@@ -139,3 +141,23 @@ assert.deepEqual(
   (({ dateFrom, dateTo }) => [dateFrom, dateTo])(parseAppliedFromUrl(new URLSearchParams("when=2026-12-13,2026-12-14"))),
   ["2026-12-13", "2026-12-14"],
 );
+
+// The listing query reads dates through the same parser as the title and chips.
+const thursday = new Date("2026-08-13T09:00:00.000Z");
+const queriedDays = (query: string) => {
+  const { dateFrom, dateTo, whenPreset } = parseDateParams(new URLSearchParams(query));
+  const range = resolveEventDateRange({ preset: whenPreset, from: dateFrom, to: dateTo }, thursday, "Europe/Minsk");
+  return range && [range.start.toISOString(), range.end.toISOString()];
+};
+for (const preset of ["today", "tomorrow", "weekend"]) {
+  assert.ok(queriedDays(`when=${preset}`), preset);
+  assert.deepEqual(queriedDays(`when=${preset}`), queriedDays(`preset=${preset}`));
+}
+assert.deepEqual(queriedDays("when=2026-12-13,2026-12-14"), queriedDays("from=2026-12-13&to=2026-12-14"));
+// Explicit dates win over the old `when`.
+assert.deepEqual(queriedDays("from=2026-12-20&when=today"), queriedDays("from=2026-12-20"));
+import("node:fs").then(({ readFileSync }) => {
+  const source = readFileSync("src/server/discovery/kudaListingPage.ts", "utf8");
+  assert.match(source, /const dates = parseDateParams\(params\)/);
+  assert.doesNotMatch(source, /params\.get\("(?:preset|from|to|dateFrom|dateTo|when)"\)/);
+});

@@ -61,24 +61,34 @@ export function mergeCatalogPersonaAge(
   return { ...(stored ?? defaultFilters), age: [...age], adultOnly: false, profile: null };
 }
 
+/**
+ * The only reading of the date part of a listing URL: labels and the listing
+ * query both use it, so a title never promises a day the feed does not filter.
+ * Old addresses carry `when=today`, `when=2026-12-13` or `when=from,to`.
+ * Anything but a real calendar day is ignored: date labels throw on it during
+ * server rendering and the whole listing answers 500.
+ */
+export function parseDateParams(searchParams: Pick<URLSearchParams, "get">): {
+  dateFrom: string | null;
+  dateTo: string | null;
+  whenPreset: WhenPreset;
+} {
+  const from = searchParams.get("from") || searchParams.get("dateFrom");
+  const to = searchParams.get("to") || searchParams.get("dateTo");
+  const when = from || to ? null : searchParams.get("when");
+  const [whenFrom, whenTo] = when?.split(",") ?? [];
+  const key = (value: string | null | undefined) => (isDateKey(value) ? value : null);
+  return {
+    dateFrom: key(from || whenFrom),
+    dateTo: key(to || whenTo),
+    whenPreset: parseQuickFilterPreset(searchParams.get("preset") ?? when),
+  };
+}
+
 export function parseAppliedFromUrl(
   searchParams: Pick<URLSearchParams, "get">,
 ): DiscoveryFilters {
-  let dFrom = searchParams.get("from") || searchParams.get("dateFrom");
-  let dTo = searchParams.get("to") || searchParams.get("dateTo");
-
-  if (!dFrom && !dTo) {
-    const w = searchParams.get("when");
-    if (w) {
-      if (w.includes(",")) {
-        const parts = w.split(",");
-        dFrom = parts[0];
-        dTo = parts[1];
-      } else {
-        dFrom = w;
-      }
-    }
-  }
+  const { dateFrom, dateTo, whenPreset } = parseDateParams(searchParams);
 
   const ageRaw = searchParams.get("age")?.split(",").filter(Boolean) || [];
   const categories = searchParams.get("category")?.split(",").filter(Boolean) || [];
@@ -120,18 +130,13 @@ export function parseAppliedFromUrl(
   const priceMax = !free && Number.isFinite(parsedPriceMax) && parsedPriceMax >= 0 ? parsedPriceMax : null;
   const adultOnly = searchParams.get("adultOnly") === "true";
 
-  // `when=today` is an old address form of the same quick presets.
-  const whenPreset: WhenPreset = parseQuickFilterPreset(searchParams.get("preset") ?? searchParams.get("when"));
-
   return {
     categories: [...new Set(categories)],
     genres: [...new Set(genres)],
     occasionSlug,
     profile,
-    // Anything but a real calendar day is ignored: date labels throw on it
-    // during server rendering and the whole listing answers 500.
-    dateFrom: isDateKey(dFrom) ? dFrom : null,
-    dateTo: isDateKey(dTo) ? dTo : null,
+    dateFrom,
+    dateTo,
     whenPreset,
     age: mappedAge,
     format,
