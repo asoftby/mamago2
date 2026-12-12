@@ -11,6 +11,12 @@ on:
       - dev
       - "feat/birthday-package-business-rules-*"
 
+# Only initial PR runs share a cancellation group. Pushes and explicit
+# reruns stay independent, including reruns of older commits.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' && format('mamago-ci-pr-{0}', github.event.pull_request.number) || format('mamago-ci-run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
+
 jobs:
   typecheck:
     runs-on: ubuntu-latest
