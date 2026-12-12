@@ -126,3 +126,16 @@ import("node:fs").then(({ readFileSync }) => {
 });
 
 console.log("Kuda listing pagination (24/page, stable order, buckets, hrefs, hub category, page reset): OK");
+
+// A broken or legacy date in a public URL must not reach the date labels (HTTP 500).
+for (const query of ["from=foo", "dateFrom=x", "to=bar", "from=2026-99-99", "from=2026-02-30", "when=foo"]) {
+  const parsed = parseAppliedFromUrl(new URLSearchParams(query));
+  assert.deepEqual([parsed.dateFrom, parsed.dateTo, parsed.whenPreset], [null, null, null], query);
+}
+assert.equal(parseAppliedFromUrl(new URLSearchParams("from=2026-12-13&to=bar")).dateFrom, "2026-12-13");
+const legacyToday = parseAppliedFromUrl(new URLSearchParams("when=today"));
+assert.deepEqual([legacyToday.dateFrom, legacyToday.whenPreset], [null, "TODAY"]);
+assert.deepEqual(
+  (({ dateFrom, dateTo }) => [dateFrom, dateTo])(parseAppliedFromUrl(new URLSearchParams("when=2026-12-13,2026-12-14"))),
+  ["2026-12-13", "2026-12-14"],
+);

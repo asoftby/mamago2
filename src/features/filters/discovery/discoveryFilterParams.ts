@@ -3,6 +3,7 @@
  * `filters.store.ts` re-exports these; the server listing pagination parses the
  * same URL with the same rules, so client and server never disagree.
  */
+import { isDateKey } from "@/lib/date/dateKey";
 import { AGE_GROUPS } from "@/features/filters/age/ageGroups";
 import { parseActivityFormatQuery } from "@/domain/activities/activity-format";
 import { parseQuickFilterPreset } from "./quickFilterPresets";
@@ -119,15 +120,18 @@ export function parseAppliedFromUrl(
   const priceMax = !free && Number.isFinite(parsedPriceMax) && parsedPriceMax >= 0 ? parsedPriceMax : null;
   const adultOnly = searchParams.get("adultOnly") === "true";
 
-  const whenPreset: WhenPreset = parseQuickFilterPreset(searchParams.get("preset"));
+  // `when=today` is an old address form of the same quick presets.
+  const whenPreset: WhenPreset = parseQuickFilterPreset(searchParams.get("preset") ?? searchParams.get("when"));
 
   return {
     categories: [...new Set(categories)],
     genres: [...new Set(genres)],
     occasionSlug,
     profile,
-    dateFrom: dFrom || null,
-    dateTo: dTo || null,
+    // Anything but a real calendar day is ignored: date labels throw on it
+    // during server rendering and the whole listing answers 500.
+    dateFrom: isDateKey(dFrom) ? dFrom : null,
+    dateTo: isDateKey(dTo) ? dTo : null,
     whenPreset,
     age: mappedAge,
     format,
