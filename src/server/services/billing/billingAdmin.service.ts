@@ -3,6 +3,10 @@ import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import prisma from "@/lib/prisma";
 
 type BillingOverviewTotals = {
+  promotionChargesThisMonth: Prisma.Decimal;
+  subscriptionChargesThisMonth: Prisma.Decimal;
+  promotionChargesToday: Prisma.Decimal;
+  subscriptionChargesToday: Prisma.Decimal;
   serviceChargesToday: Prisma.Decimal;
   serviceChargesThisMonth: Prisma.Decimal;
   advertisingAdvancesToday: Prisma.Decimal;
@@ -25,6 +29,10 @@ export async function getBillingOverview(now = new Date()) {
     // Gross successful operations. Advances are cash received, separate from service charge amounts.
     prisma.$queryRaw<BillingOverviewTotals[]>`
       SELECT
+        COALESCE(SUM(ABS("amount")) FILTER (WHERE "type" = 'PROMOTION_CHARGE'), 0) AS "promotionChargesThisMonth",
+        COALESCE(SUM(ABS("amount")) FILTER (WHERE "type" IN ('SUBSCRIPTION_CHARGE', 'SUBSCRIPTION_RENEWAL')), 0) AS "subscriptionChargesThisMonth",
+        COALESCE(SUM(ABS("amount")) FILTER (WHERE "type" = 'PROMOTION_CHARGE' AND "occurredAt" >= (${todayStart.toISOString()}::timestamptz AT TIME ZONE 'UTC')), 0) AS "promotionChargesToday",
+        COALESCE(SUM(ABS("amount")) FILTER (WHERE "type" IN ('SUBSCRIPTION_CHARGE', 'SUBSCRIPTION_RENEWAL') AND "occurredAt" >= (${todayStart.toISOString()}::timestamptz AT TIME ZONE 'UTC')), 0) AS "subscriptionChargesToday",
         COALESCE(SUM(ABS("amount")) FILTER (WHERE "type" <> 'DEPOSIT_TOPUP'
           AND "occurredAt" >= (${todayStart.toISOString()}::timestamptz AT TIME ZONE 'UTC')), 0) AS "serviceChargesToday",
         COALESCE(SUM(ABS("amount")) FILTER (WHERE "type" <> 'DEPOSIT_TOPUP'), 0) AS "serviceChargesThisMonth",
@@ -33,6 +41,8 @@ export async function getBillingOverview(now = new Date()) {
         COALESCE(SUM("amount") FILTER (WHERE "type" = 'DEPOSIT_TOPUP'), 0) AS "advertisingAdvancesThisMonth"
       FROM "BillingTransaction"
       WHERE "status" = 'SUCCEEDED'
+        AND "currency" = 'BYN'
+        AND ("affectsAdvertisingDeposit" OR "type" IN ('SUBSCRIPTION_CHARGE', 'SUBSCRIPTION_RENEWAL'))
         AND "type" IN ('SUBSCRIPTION_CHARGE', 'SUBSCRIPTION_RENEWAL', 'LEAD_CHARGE',
                        'PROMOTION_CHARGE', 'FEATURE_CHARGE', 'DEPOSIT_TOPUP')
         AND "occurredAt" >= (${monthStart.toISOString()}::timestamptz AT TIME ZONE 'UTC')
@@ -41,16 +51,20 @@ export async function getBillingOverview(now = new Date()) {
     // Successful charges this month
     prisma.billingTransaction.count({
       where: {
-        occurredAt: { gte: monthStart },
+        occurredAt: { gte: monthStart, lte: now },
         status: "SUCCEEDED",
-        amount: { lt: 0 },
+        amount: { lt: 0 }, currency: "BYN",
+        OR: [
+          { type: { in: ["SUBSCRIPTION_CHARGE", "SUBSCRIPTION_RENEWAL"] } },
+          { affectsAdvertisingDeposit: true, type: { in: ["PROMOTION_CHARGE", "LEAD_CHARGE", "FEATURE_CHARGE"] } },
+        ],
       },
     }),
     // Failed payments
     prisma.billingTransaction.count({
       where: {
         status: "FAILED",
-        occurredAt: { gte: monthStart },
+        occurredAt: { gte: monthStart, lte: now },
       },
     }),
     // Active paid businesses
@@ -93,6 +107,10 @@ export async function getBillingOverview(now = new Date()) {
   ]);
 
   return {
+    subscriptionChargesToday: totals?.subscriptionChargesToday.toNumber() ?? 0,
+    promotionChargesToday: totals?.promotionChargesToday.toNumber() ?? 0,
+    subscriptionChargesThisMonth: totals?.subscriptionChargesThisMonth.toNumber() ?? 0,
+    promotionChargesThisMonth: totals?.promotionChargesThisMonth.toNumber() ?? 0,
     serviceChargesToday: totals?.serviceChargesToday.toNumber() ?? 0,
     serviceChargesThisMonth: totals?.serviceChargesThisMonth.toNumber() ?? 0,
     advertisingAdvancesToday: totals?.advertisingAdvancesToday.toNumber() ?? 0,

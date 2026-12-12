@@ -7,6 +7,10 @@ const source = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
 
 for (const text of [
   'title="Финансовый обзор"',
+  "overview?.subscriptionChargesToday",
+  "overview?.promotionChargesToday",
+  "overview?.subscriptionChargesThisMonth",
+  "overview?.promotionChargesThisMonth",
   'label="Начислено за услуги сегодня"',
   'label="Начислено за услуги за месяц"',
   'label="Рекламные авансы сегодня"',

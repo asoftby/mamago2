@@ -353,10 +353,18 @@ test("billing overview separates successful service charges and advertising adva
     { ...common, type: "DEPOSIT_TOPUP", status: "SUCCEEDED", amount: "10.00", occurredAt: earlier },
     { ...common, type: "FEATURE_CHARGE", status: "SUCCEEDED", amount: "-8.00", occurredAt: earlier },
     { ...common, type: "SUBSCRIPTION_CHARGE", status: "FAILED", amount: "-19.00", occurredAt: sameDay },
+    { ...common, type: "PROMOTION_CHARGE", status: "SUCCEEDED", amount: "-3.00", occurredAt: sameDay, affectsAdvertisingDeposit: false },
+    { ...common, type: "BONUS_CREDIT", status: "SUCCEEDED", amount: "50.00", occurredAt: sameDay, affectsAdvertisingDeposit: false },
+    { ...common, type: "PROMOTION_CHARGE", status: "SUCCEEDED", amount: "-1.00", occurredAt: new Date(now.getTime() + 1) },
   ] });
   await prisma.billingAccount.update({ where: { id: accountId }, data: { depositBalance: "17.00" } });
 
   const overview = await getBillingOverview(now);
+  assert.equal(overview.subscriptionChargesToday, 59);
+  assert.equal(overview.promotionChargesToday, 5);
+  assert.equal(overview.subscriptionChargesThisMonth, 59);
+  assert.equal(overview.promotionChargesThisMonth, 5);
+  assert.equal(overview.successfulChargesMonth, 3);
   assert.equal(overview.serviceChargesToday, 64);
   assert.equal(overview.serviceChargesThisMonth, 72);
   assert.equal(overview.advertisingAdvancesToday, 20);
