@@ -8,11 +8,13 @@ import { AccountPage } from "@/components/account/AccountPage";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CheckCircle2, Clock3 } from "lucide-react";
+import { PartyAlternativePicker } from "./PartyAlternativePicker";
 import { cn } from "@/lib/utils";
 
 export type PartyOrderScreenData = {
   id: string;
   childName: string;
+  citySlug?: string;
   status: string;
   /** Set for a draft the builder can reopen. */
   continueHref?: string | null;
@@ -31,6 +33,9 @@ export type PartyOrderScreenData = {
     status: string;
     /** Set when the performer marked the prepayment as received. */
     prepaidAt?: string | null;
+    category?: string;
+    /** CHOOSE: pick one other performer here; REBUILD: a package anchor is replaced in the builder. */
+    alternative?: "CHOOSE" | "REBUILD" | null;
     request: {
       id: string;
       partyStage: string | null;
@@ -212,6 +217,18 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                   </button>
                   <Button type="button" variant="outline" className="min-h-11" disabled={Boolean(pending)}
                     onClick={() => void accept(item.request!.id, quote.id, quote.version, "reject")}>Отклонить предложение</Button></div>
+                ) : null}
+                {!cancelled && item.alternative === "CHOOSE" && item.category ? (
+                  <PartyAlternativePicker partyId={party.id} itemId={item.id} category={item.category} version={party.version} />
+                ) : null}
+                {!cancelled && item.alternative === "REBUILD" ? (
+                  <p className="border-t border-border pt-3 text-sm text-muted-foreground">
+                    Пакет нельзя заменить внутри этого заказа.{" "}
+                    <Link href={"/" + (party.citySlug ?? "minsk") + "/birthday/make"} className="font-medium text-primary underline-offset-2 hover:underline">
+                      Выбрать другой пакет
+                    </Link>
+                    {". Этот праздник можно отменить ниже, исполнители ничего не подтверждали."}
+                  </p>
                 ) : null}
               </section>
             );
