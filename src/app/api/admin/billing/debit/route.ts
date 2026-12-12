@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import {
   BillingInsufficientFundsError,
+  BillingIdempotencyConflictError,
   debitBusinessDepositWithResult,
   getBillingAccountByBusinessId,
 } from "@/server/services/billing/billingAccount.service";
 import { BillingReferenceType, BillingTransactionType } from "@prisma/client";
 import { debitDepositSchema } from "@/lib/validation/billing";
-import { logAdminAudit } from "@/server/services/adminAuditLog.service";
 
 export async function POST(request: NextRequest) {
   try {
@@ -40,8 +40,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const currentBalance = account.depositBalance.toNumber();
-
     // Create debit transaction (service handles balance check and atomicity)
     try {
       const result = await debitBusinessDepositWithResult({
@@ -62,29 +60,7 @@ export async function POST(request: NextRequest) {
           idempotencyKey,
         },
         allowNegative,
-      });
-
-      if (!result.idempotentReplay) await logAdminAudit({
-        actorId: user.id,
-        actorRole: user.role,
-        action: "BILLING_MANUAL_DEBIT",
-        entityType: "BILLING_TRANSACTION",
-        entityId: result.transaction.id,
-        before: {
-          balance: currentBalance,
-        },
-        after: {
-          balance: currentBalance - amount,
-          transactionAmount: result.transaction.amount.toNumber(),
-          allowNegative,
-        },
-        reason,
-        metadata: {
-          note: note || null,
-          businessId,
-          billingAccountId: account.id,
-        },
-      });
+      }, { actorId: user.id, businessId, reason, note });
 
       return NextResponse.json({
         success: true,
@@ -112,7 +88,10 @@ export async function POST(request: NextRequest) {
       throw error;
     }
   } catch (error: unknown) {
-    console.error("Debit deposit error:", error);
+    if (error instanceof BillingIdempotencyConflictError) {
+      return NextResponse.json({ error: error.code }, { status: 409 });
+    }
+    console.error("Debit deposit failed");
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }
