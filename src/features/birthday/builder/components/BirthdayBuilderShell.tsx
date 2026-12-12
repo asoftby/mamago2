@@ -366,6 +366,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
             maxBudget={maxBudget}
             childBirthDateIso={state.quiz.partyForChild?.birthDateIso ?? null}
             statedAgeYears={state.quiz.partyForChild?.statedAgeYears ?? null}
+            guestsGroup={state.quiz.guestsGroup}
             timeStart={state.partyPlanning.timeStart}
             timeEnd={state.partyPlanning.timeEnd}
             venueMode={venueModeOf(state.quiz.placeType)}
