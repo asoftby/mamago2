@@ -314,6 +314,10 @@ test("admin registry filters, counts and paginates persisted Boosts without trea
     assert.equal(Number(pending.confirmed), 0);
     const running = new Date(start.getTime() + 300_000);
     assert.deepEqual(await checkBoostFulfillment(running), { checked: 1, confirmed: 0, blocked: 0 });
+    // Last event occurrence is after service completion but before the cron runs.
+    await prisma.activity.update({ where: { id: event.id }, data: {
+      scheduleMode: "ONE_TIME", nextOccurrenceAt: new Date(stop.getTime() + 60_000),
+    } });
     // A delayed job after service completion does not extend the monitoring interval.
     const results = await Promise.all([checkBoostFulfillment(now), checkBoostFulfillment(now)]);
     assert.equal(results.reduce((sum, r) => sum + r.confirmed, 0), 1);

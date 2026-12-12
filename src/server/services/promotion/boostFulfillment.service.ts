@@ -47,10 +47,22 @@ async function checkBatch(now: Date) {
       LIMIT 100 FOR UPDATE OF f, t SKIP LOCKED
     `;
     if (!rows.length) return { checked: 0, confirmed: 0, blocked: 0 };
-    const events = rows.flatMap(r => r.activityId ? [r.activityId] : []);
+    const events = rows.filter(r => r.activityId);
     const offers = rows.flatMap(r => r.offerId ? [r.offerId] : []);
-    const eventIds = new Set(events.length ? (await tx.activity.findMany({
-      where: { AND: [{ id: { in: events }, type: "EVENT" }, getPublicListingActivityWhere(now)] },
+    // Test calendar expiry at the end of each paid window, even if the job is late.
+    // Key by Boost: two periods for the same event can have different cutoffs.
+    const windows = new Map<number, string[]>();
+    for (const r of events) {
+      const cutoff = Math.min(now.getTime(), r.endAt.getTime());
+      const ids = windows.get(cutoff) ?? [];
+      ids.push(r.boostId);
+      windows.set(cutoff, ids);
+    }
+    const availableBoosts = new Set(events.length ? (await tx.boost.findMany({
+      where: { OR: Array.from(windows, ([cutoff, ids]) => ({
+        id: { in: ids },
+        activity: { type: "EVENT" as const, AND: [getPublicListingActivityWhere(new Date(cutoff))] },
+      })) },
       select: { id: true },
     })).map(x => x.id) : []);
     const offerIds = new Set(offers.length && isDeferredPublicFeatureEnabled("classes") ? (await tx.offer.findMany({
@@ -59,7 +71,7 @@ async function checkBatch(now: Date) {
     })).map(x => x.id) : []);
     const blocked: string[] = [], confirmed: string[] = [], active: string[] = [];
     for (const r of rows) {
-      const available = r.activityId ? eventIds.has(r.activityId) : r.offerId && offerIds.has(r.offerId);
+      const available = r.activityId ? availableBoosts.has(r.boostId) : r.offerId && offerIds.has(r.offerId);
       if (!r.valid || !available || Math.min(now.getTime(), r.endAt.getTime()) - r.checkedAt.getTime() > 600_000 ||
           (now >= r.endAt && !r.activatedAt)) blocked.push(r.chargeId);
       else if (now >= r.endAt) confirmed.push(r.chargeId);
