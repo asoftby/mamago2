@@ -48,3 +48,12 @@ export function childAgeYearsOnDate(
   const years = Math.floor(months / 12);
   return years <= 20 ? years : null;
 }
+
+const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Minutes between two "HH:MM" times of the same day; 0 when either is not a valid clock time. */
+export function partyDurationMinutes(timeFrom: string, timeTo: string): number {
+  if (!CLOCK_TIME.test(timeFrom) || !CLOCK_TIME.test(timeTo)) return 0;
+  const minutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+  return minutes(timeTo) - minutes(timeFrom);
+}
