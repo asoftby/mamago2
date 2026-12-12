@@ -295,6 +295,13 @@ export const GROUP_COMMERCIAL: AdminSidebarGroup = {
       matchers: [{ type: "prefix", value: adminPath("/commercial/placements") }],
     },
     {
+      id: "commercial-boosts",
+      label: "Продвижение",
+      href: adminPath("/commercial/boosts"),
+      matchers: [{ type: "prefix", value: adminPath("/commercial/boosts") }],
+      adminOnly: true,
+    },
+    {
       id: "commercial-service-placements",
       label: "Услуги",
       href: adminPath("/commercial/service-placements"),

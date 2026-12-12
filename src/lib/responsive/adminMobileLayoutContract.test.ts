@@ -122,6 +122,11 @@ assert.match(
   "Mobile AdminSidebar (inside the drawer) must receive the same badge counts as the desktop sidebar",
 );
 
+// Both desktop and mobile must receive the authenticated staff role.
+assert.match(layout, /<AdminHeader\b[^>]*role=\{user\.role\}/);
+assert.match(layout, /<AdminSidebar\b[^>]*role=\{user\.role\}/);
+assert.match(header, /<AdminSidebar\b[^>]*role=\{role\}/);
+
 // --- Shared BottomSheet: dynamic viewport + safe area ---------------------
 
 assert.match(
