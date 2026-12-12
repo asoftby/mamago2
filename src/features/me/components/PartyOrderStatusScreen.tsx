@@ -31,6 +31,8 @@ export type PartyOrderScreenData = {
     title: string;
     role: string;
     status: string;
+    /** Set when the performer marked the prepayment as received. */
+    prepaidAt?: string | null;
     category?: string;
     /** CHOOSE: pick one other performer here; REBUILD: a package anchor is replaced in the builder. */
     alternative?: "CHOOSE" | "REBUILD" | null;
@@ -171,7 +173,8 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                     <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                       {confirmed ? <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden /> :
                         <Clock3 className="h-4 w-4" aria-hidden />}
-                      {offerExpired ? "Срок предложения истёк" : stage ? stageLabels[stage] ?? "Ожидаем действий" :
+                      {offerExpired ? "Срок предложения истёк" : confirmed && item.prepaidAt ? "Забронировано, предоплата получена" :
+                        stage ? stageLabels[stage] ?? "Ожидаем действий" :
                         item.status === "PLANNED" ? "Будет отправлено после подтверждения основной услуги" :
                           item.status === "NEEDS_DECISION" ? "Нужен новый выбор" : "В подготовке"}
                     </p>
@@ -191,6 +194,9 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                     {quote.changeReason ? <p><span className="font-medium">Изменения исполнителя:</span> {quote.changeReason}</p> : null}
                     {quote.includes ? <p><span className="font-medium">Включено:</span> {quote.includes}</p> : null}
                     {quote.prepaymentTerms ? <p><span className="font-medium">Предоплата:</span> {quote.prepaymentTerms}</p> : null}
+                    {confirmed ? <p className="text-muted-foreground">{item.prepaidAt
+                      ? "Исполнитель отметил предоплату " + new Date(item.prepaidAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) + "."
+                      : "Исполнитель ещё не отметил предоплату. Договоритесь об оплате напрямую по его условиям."}</p> : null}
                     {quote.cancellationTerms ? <p><span className="font-medium">Отмена:</span> {quote.cancellationTerms}</p> : null}
                     {isAvailable && quote.validUntil ? (
                       <p className="text-muted-foreground">
