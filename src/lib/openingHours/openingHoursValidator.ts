@@ -3,6 +3,7 @@
  * Server-side validation for opening hours payloads
  */
 
+import { intervalWindow } from "@/domain/opening-hours/calendarWindows";
 import type { OpeningHoursData, TimeInterval } from "@/components/openingHours";
 
 /**
@@ -41,13 +42,9 @@ function timeToMinutes(time: string): number {
  * Check if two intervals overlap
  */
 function intervalsOverlap(a: TimeInterval, b: TimeInterval): boolean {
-  const aStart = timeToMinutes(a.startTime);
-  const aEnd = timeToMinutes(a.endTime);
-  const bStart = timeToMinutes(b.startTime);
-  const bEnd = timeToMinutes(b.endTime);
-
-  // Check if intervals overlap
-  return aStart < bEnd && bStart < aEnd;
+  const first = intervalWindow(a);
+  const second = intervalWindow(b);
+  return Boolean(first && second && first.startMin < second.endMin && second.startMin < first.endMin);
 }
 
 /**
@@ -125,7 +122,7 @@ export function validateOpeningHours(data: OpeningHoursData): ValidationResult {
         });
       }
 
-      // Validate startTime < endTime
+      // Equal times are ambiguous; earlier end means next day
       if (
         isValidTimeFormat(interval.startTime) &&
         isValidTimeFormat(interval.endTime)
@@ -133,10 +130,10 @@ export function validateOpeningHours(data: OpeningHoursData): ValidationResult {
         const startMinutes = timeToMinutes(interval.startTime);
         const endMinutes = timeToMinutes(interval.endTime);
 
-        if (startMinutes >= endMinutes) {
+        if (startMinutes === endMinutes) {
           errors.push({
             field: `${prefix}`,
-            message: `${dayLabel}: время начала должно быть раньше времени окончания`,
+            message: `${dayLabel}: время начала и окончания не должно совпадать`,
           });
         }
       }

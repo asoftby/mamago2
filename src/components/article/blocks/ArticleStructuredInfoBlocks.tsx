@@ -260,13 +260,6 @@ function weeklyStatusSummary(data: SharedOpeningHoursData, now: Date): WeeklySta
   const todayIntervals = getTodayIntervals(data, now);
   const currentTime = getTimeStringInTimezone(now, data.timezone);
   const status = getOpeningStatus(data, now);
-  const currentInterval = status.isOpen
-    ? todayIntervals.find((interval) => {
-        const afterStart = compareTime(currentTime, interval.startTime);
-        const beforeEnd = compareTime(currentTime, interval.endTime);
-        return afterStart !== null && beforeEnd !== null && afterStart >= 0 && beforeEnd < 0;
-      })
-    : undefined;
   const nextIntervalToday = status.isOpen
     ? undefined
     : todayIntervals.find((interval) => compareTime(currentTime, interval.startTime) === -1);
@@ -279,7 +272,7 @@ function weeklyStatusSummary(data: SharedOpeningHoursData, now: Date): WeeklySta
       ? "выходной"
       : `закрылось в ${todayIntervals[todayIntervals.length - 1].endTime}`;
   const caption = status.isOpen
-    ? [currentInterval ? `до ${currentInterval.endTime}` : null, todayLabel].filter(Boolean).join(", ")
+    ? [status.statusShort ?? null, todayLabel].filter(Boolean).join(", ")
     : [nextIntervalToday ? `откроется в ${nextIntervalToday.startTime}` : null, todayLabel, todayClosedDetail].filter(Boolean).join(", ");
   return { isOpen: status.isOpen, caption, todayKey, todayException };
 }

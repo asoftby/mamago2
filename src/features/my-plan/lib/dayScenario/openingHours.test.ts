@@ -30,7 +30,8 @@ assert.deepEqual(resolveDayAvailability(weekly({ mode: "TEMPORARILY_CLOSED" }), 
 assert.deepEqual(resolveDayAvailability(weekly(), "2026-11-14"), { kind: "windows", windows: [{ startMin: 540, endMin: 570 }, { startMin: 600, endMin: 840 }] });
 assert.deepEqual(resolveDayAvailability(weekly(), "2026-11-15"), { kind: "closed" });
 assert.deepEqual(resolveDayAvailability(weekly(), "2026-11-09"), { kind: "always" });
-assert.deepEqual(resolveDayAvailability(weekly(), "2026-11-11"), { kind: "closed" }, "WEEKLY without a rule for that weekday is closed");
+assert.deepEqual(resolveDayAvailability(weekly(), "2026-11-11"), { kind: "windows", windows: [{ startMin: 0, endMin: 120 }] }, "overnight carry from Tuesday");
+assert.deepEqual(resolveDayAvailability(weekly(), "2026-11-12"), { kind: "closed" }, "missing rule without carry");
 assert.deepEqual(resolveDayAvailability(weekly(), "2026-11-10"), { kind: "windows", windows: [{ startMin: 1080, endMin: 1440 }] });
 assert.deepEqual(resolveDayAvailability(weekly({ rules: [] }), "2026-11-14"), { kind: "closed" }, "WEEKLY with no open rules is closed");
 

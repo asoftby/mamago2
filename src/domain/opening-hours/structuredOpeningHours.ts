@@ -36,8 +36,8 @@ const scheduleEntry = z
       ctx.addIssue({ code: "custom", message: "Open entries require an interval" });
     }
     for (const item of value.intervals) {
-      if (item.startTime >= item.endTime) {
-        ctx.addIssue({ code: "custom", message: "Opening intervals must end after they start" });
+      if (item.startTime === item.endTime) {
+        ctx.addIssue({ code: "custom", message: "Opening intervals must have different start and end times" });
       }
     }
   });
@@ -62,8 +62,8 @@ export const SharedOpeningHoursDataSchema = z.object({
         ctx.addIssue({ code: "custom", message: "Open exceptions require an interval" });
       }
       for (const item of value.intervals) {
-        if (item.startTime >= item.endTime) {
-          ctx.addIssue({ code: "custom", message: "Exception intervals must end after they start" });
+        if (item.startTime === item.endTime) {
+          ctx.addIssue({ code: "custom", message: "Exception intervals must have different start and end times" });
         }
       }
     }),
