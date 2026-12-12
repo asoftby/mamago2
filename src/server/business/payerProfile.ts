@@ -24,7 +24,13 @@ export async function saveBusinessPayer(ownerUserId: string, payload: unknown) {
   if (!business) throw new Error("OWNER_REQUIRED");
   await requireActiveOwner(ownerUserId, business.id);
   // No writable duplicate of canonical registration identity in BUSINESS mode.
-  const identity = mode.identityMode === "BUSINESS" ? { payerType: "BUSINESS", legalName: "", unp: null } : {};
-  const data = { ...parsed, ...identity, identityMode: mode.identityMode };
+  const identity = mode.identityMode === "BUSINESS" ? { payerType: "BUSINESS", legalName: "" } : {};
+  // This PUT omits cleared optional identity fields. Prisma skips undefined
+  // on update, which would retain the previous payer's address or UNP.
+  const data = {
+    ...parsed, ...identity, identityMode: mode.identityMode,
+    legalAddress: parsed.legalAddress || null,
+    unp: "unp" in parsed && typeof parsed.unp === "string" ? parsed.unp : null,
+  };
   return prisma.billingPayerProfile.upsert({ where: { businessId: business.id }, create: { businessId: business.id, payerType: "BUSINESS", legalName: "", ...data }, update: data });
 }
