@@ -206,8 +206,8 @@ export function EditSourceModal({ source }: Props) {
               className="rounded-lg px-5 py-2 text-sm font-medium bg-gray-900 text-white hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition">
               {loading ? "Сохранение…" : "Сохранить"}
             </button>
-            <button type="button" onClick={() => setOpen(false)}
-              className="rounded-lg px-4 py-2 text-sm border border-gray-300 text-gray-600 hover:bg-gray-50 transition">
+            <button type="button" onClick={() => setOpen(false)} disabled={loading}
+              className="rounded-lg px-4 py-2 text-sm border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40 transition">
               Отмена
             </button>
           </div>

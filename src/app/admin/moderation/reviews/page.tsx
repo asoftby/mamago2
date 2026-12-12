@@ -533,7 +533,7 @@ export default function ReviewsPage() {
           title="Ответить на отзыв"
           onInteractOutside={(event) => event.preventDefault()}
           footer={
-            <div className="flex justify-end gap-2 px-5 pt-3 [&_button]:min-h-11">
+            <div className="flex flex-col-reverse gap-2 px-5 pt-3 sm:flex-row sm:justify-end [&_button]:min-h-11">
               <Button
                 onClick={closeReply}
                 variant="outline"
