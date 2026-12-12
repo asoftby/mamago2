@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import prisma from "@/lib/prisma";
 
@@ -15,6 +15,15 @@ type BillingOverviewTotals = {
 
 export async function getBillingOverview(now = new Date()) {
   const dateKey = getLocalDateKey(now);
+  // Event and offer Boost purchases use FEATURE_CHARGE alongside unrelated services.
+  const promotion = Prisma.sql`("type" = 'PROMOTION_CHARGE' OR (
+    "type" = 'FEATURE_CHARGE' AND "referenceType" IN ('EVENT', 'OFFER')
+    AND EXISTS (
+      SELECT 1 FROM "Boost" b
+      WHERE b."billingTransactionId" = "BillingTransaction"."id"
+        AND b."id" = "BillingTransaction"."referenceId" AND NOT b."isFreeDaily"
+    )
+  ))`;
   const todayStart = localWallClockToUtc(dateKey, "00:00");
   const monthStart = localWallClockToUtc(`${dateKey.slice(0, 7)}-01`, "00:00");
 
@@ -29,9 +38,9 @@ export async function getBillingOverview(now = new Date()) {
     // Gross successful operations. Advances are cash received, separate from service charge amounts.
     prisma.$queryRaw<BillingOverviewTotals[]>`
       SELECT
-        COALESCE(SUM(ABS("amount")) FILTER (WHERE "type" = 'PROMOTION_CHARGE'), 0) AS "promotionChargesThisMonth",
+        COALESCE(SUM(ABS("amount")) FILTER (WHERE ${promotion}), 0) AS "promotionChargesThisMonth",
         COALESCE(SUM(ABS("amount")) FILTER (WHERE "type" IN ('SUBSCRIPTION_CHARGE', 'SUBSCRIPTION_RENEWAL')), 0) AS "subscriptionChargesThisMonth",
-        COALESCE(SUM(ABS("amount")) FILTER (WHERE "type" = 'PROMOTION_CHARGE' AND "occurredAt" >= (${todayStart.toISOString()}::timestamptz AT TIME ZONE 'UTC')), 0) AS "promotionChargesToday",
+        COALESCE(SUM(ABS("amount")) FILTER (WHERE ${promotion} AND "occurredAt" >= (${todayStart.toISOString()}::timestamptz AT TIME ZONE 'UTC')), 0) AS "promotionChargesToday",
         COALESCE(SUM(ABS("amount")) FILTER (WHERE "type" IN ('SUBSCRIPTION_CHARGE', 'SUBSCRIPTION_RENEWAL') AND "occurredAt" >= (${todayStart.toISOString()}::timestamptz AT TIME ZONE 'UTC')), 0) AS "subscriptionChargesToday",
         COALESCE(SUM(ABS("amount")) FILTER (WHERE "type" <> 'DEPOSIT_TOPUP'
           AND "occurredAt" >= (${todayStart.toISOString()}::timestamptz AT TIME ZONE 'UTC')), 0) AS "serviceChargesToday",

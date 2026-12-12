@@ -359,14 +359,25 @@ test("billing overview separates successful service charges and advertising adva
   ] });
   await prisma.billingAccount.update({ where: { id: accountId }, data: { depositBalance: "17.00" } });
 
+  // Event and offer purchases use FEATURE_CHARGE. Unrelated features must
+  // remain in service totals without increasing the promotion subtotal.
+  const boost = await prisma.boost.create({ data: {
+    businessId, offerId, price: "2.50", currency: "BYN", startAt: sameDay, endAt: now,
+  } });
+  const charge = await prisma.billingTransaction.create({ data: {
+    ...common, type: "FEATURE_CHARGE", status: "SUCCEEDED", amount: "-2.50", occurredAt: sameDay,
+    referenceType: "OFFER", referenceId: boost.id,
+  } });
+  await prisma.boost.update({ where: { id: boost.id }, data: { billingTransactionId: charge.id } });
+
   const overview = await getBillingOverview(now);
   assert.equal(overview.subscriptionChargesToday, 59);
-  assert.equal(overview.promotionChargesToday, 5);
+  assert.equal(overview.promotionChargesToday, 7.5);
   assert.equal(overview.subscriptionChargesThisMonth, 59);
-  assert.equal(overview.promotionChargesThisMonth, 5);
-  assert.equal(overview.successfulChargesMonth, 3);
-  assert.equal(overview.serviceChargesToday, 64);
-  assert.equal(overview.serviceChargesThisMonth, 72);
+  assert.equal(overview.promotionChargesThisMonth, 7.5);
+  assert.equal(overview.successfulChargesMonth, 4);
+  assert.equal(overview.serviceChargesToday, 66.5);
+  assert.equal(overview.serviceChargesThisMonth, 74.5);
   assert.equal(overview.advertisingAdvancesToday, 20);
   assert.equal(overview.advertisingAdvancesThisMonth, 30);
 });
