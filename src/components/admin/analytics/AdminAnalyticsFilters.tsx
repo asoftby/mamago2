@@ -8,36 +8,30 @@ import type { AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewType
 import { SEGMENT_KEYS, segmentTitle } from "@/lib/analytics/segmentCatalog";
 
 const DATE_RANGE_OPTIONS: FilterSelectOption[] = [
-  { value: "today", label: "Today" },
-  { value: "7d", label: "7d" },
-  { value: "30d", label: "30d" },
-  { value: "90d", label: "90d" },
-  { value: "1y", label: "1y" },
+  { value: "today", label: "Сегодня" },
+  { value: "7d", label: "7 дней" },
+  { value: "30d", label: "30 дней" },
+  { value: "90d", label: "90 дней" },
+  { value: "1y", label: "Год" },
 ];
 
 const ENTITY_OPTIONS: FilterSelectOption[] = [
-  { value: "all", label: "All" },
-  { value: "event", label: "Event" },
-  { value: "place", label: "Place" },
-  { value: "offer", label: "Offer" },
-  { value: "route", label: "Route" },
-  { value: "article", label: "Article" },
+  { value: "all", label: "Все" },
+  { value: "event", label: "События" },
+  { value: "place", label: "Места" },
+  { value: "offer", label: "Предложения" },
+  { value: "route", label: "Маршруты" },
+  { value: "article", label: "Статьи" },
 ];
 
 const VERTICAL_OPTIONS: FilterSelectOption[] = [
-  { value: "all", label: "All" },
-  { value: "city", label: "City" },
-  { value: "travel", label: "Travel" },
-  { value: "birthday", label: "Birthday" },
-  { value: "education", label: "Education" },
-  { value: "weekend", label: "Weekend" },
-  { value: "seasonal", label: "Seasonal" },
-];
-
-const CITY_OPTIONS: FilterSelectOption[] = [
-  { value: "minsk", label: "Minsk" },
-  { value: "gomel", label: "Gomel" },
-  { value: "brest", label: "Brest" },
+  { value: "all", label: "Все" },
+  { value: "city", label: "Город" },
+  { value: "travel", label: "Путешествия" },
+  { value: "birthday", label: "Праздники" },
+  { value: "education", label: "Занятия" },
+  { value: "weekend", label: "Выходные" },
+  { value: "seasonal", label: "Сезонное" },
 ];
 
 const SEGMENT_OPTIONS: FilterSelectOption[] = SEGMENT_KEYS.map((k) => ({
@@ -54,6 +48,7 @@ const CHILD_AGE_OPTIONS: FilterSelectOption[] = [
 
 type AdminAnalyticsFiltersProps = {
   value: AnalyticsOverviewFilters;
+  cityOptions: FilterSelectOption[];
   onChange: (next: AnalyticsOverviewFilters) => void;
 };
 
@@ -63,6 +58,7 @@ type AdminAnalyticsFiltersProps = {
 export function AdminAnalyticsFilters({
   value,
   onChange,
+  cityOptions,
 }: AdminAnalyticsFiltersProps) {
   const patch = (partial: Partial<AnalyticsOverviewFilters>) => {
     onChange({ ...value, ...partial });
@@ -73,7 +69,7 @@ export function AdminAnalyticsFilters({
       <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
         <div className="w-full min-w-0 md:flex-1 md:min-w-[140px] lg:max-w-[180px]">
           <label className="mb-1 block text-sm font-medium text-gray-700">
-            Date range
+            Период
           </label>
           <FilterSelect
             value={value.dateRange}
@@ -84,7 +80,7 @@ export function AdminAnalyticsFilters({
 
         <div className="w-full min-w-0 md:flex-1 md:min-w-[140px] lg:max-w-[180px]">
           <label className="mb-1 block text-sm font-medium text-gray-700">
-            Entity type
+            Тип публикации
           </label>
           <FilterSelect
             value={value.entity}
@@ -95,7 +91,7 @@ export function AdminAnalyticsFilters({
 
         <div className="w-full min-w-0 md:flex-1 md:min-w-[160px] lg:max-w-[200px]">
           <label className="mb-1 block text-sm font-medium text-gray-700">
-            Vertical
+            Раздел
           </label>
           <FilterSelect
             value={value.vertical}
@@ -106,23 +102,23 @@ export function AdminAnalyticsFilters({
 
         <div className="w-full min-w-0 md:flex-1 md:min-w-[140px] lg:max-w-[180px]">
           <label className="mb-1 block text-sm font-medium text-gray-700">
-            City
+            Город
           </label>
           <FilterSelect
             value={value.city}
-            placeholder="All cities"
-            options={CITY_OPTIONS}
+            placeholder="Все города"
+            options={cityOptions}
             onChange={(city) => patch({ city })}
           />
         </div>
 
         <div className="w-full min-w-0 md:flex-1 md:min-w-[140px] lg:max-w-[200px]">
           <label className="mb-1 block text-sm font-medium text-gray-700">
-            Segment
+            Сегмент
           </label>
           <FilterSelect
             value={value.segment}
-            placeholder="All segments"
+            placeholder="Все сегменты"
             options={SEGMENT_OPTIONS}
             onChange={(segment) => patch({ segment })}
           />
@@ -130,11 +126,11 @@ export function AdminAnalyticsFilters({
 
         <div className="w-full min-w-0 md:flex-1 md:min-w-[140px] lg:max-w-[180px]">
           <label className="mb-1 block text-sm font-medium text-gray-700">
-            Child age
+            Возраст ребёнка
           </label>
           <FilterSelect
             value={value.childAgeBand}
-            placeholder="All ages"
+            placeholder="Любой возраст"
             options={CHILD_AGE_OPTIONS}
             onChange={(childAgeBand) => patch({ childAgeBand })}
           />

@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -14,6 +15,8 @@ import type { Intent } from "@/lib/intent";
 
 type PublicationIntentContextValue = {
   intent: Intent | null;
+  eventDetailPath: string | null;
+  setEventDetailPath: (path: string | null) => void;
   setPublicationIntent: (intent: Intent | null) => void;
   /** Действие «сохранить» страницы публикации: мобильный хедер показывает вместо 🔔/👤 «поделиться» и «сохранить». */
   saveAction: HeaderSaveAction | null;
@@ -33,16 +36,32 @@ const PublicationIntentContext =
 
 export function PublicationIntentProvider({ children }: { children: ReactNode }) {
   const [intent, setPublicationIntent] = useState<Intent | null>(null);
+  const [eventDetailPath, setEventDetailPath] = useState<string | null>(null);
   const [saveAction, setSaveAction] = useState<HeaderSaveAction | null>(null);
   const value = useMemo(
-    () => ({ intent, setPublicationIntent, saveAction, setSaveAction }),
-    [intent, saveAction],
+    () => ({ intent, setPublicationIntent, saveAction, setSaveAction, eventDetailPath, setEventDetailPath }),
+    [intent, saveAction, eventDetailPath],
   );
   return (
     <PublicationIntentContext.Provider value={value}>
       {children}
     </PublicationIntentContext.Provider>
   );
+}
+
+/** Registers a resolved event detail when a landing shares its URL shape. */
+export function EventDetailRouteMarker({ path }: { path: string }) {
+  const setPath = useContext(PublicationIntentContext)?.setEventDetailPath;
+  useLayoutEffect(() => {
+    setPath?.(path);
+    return () => setPath?.(null);
+  }, [path, setPath]);
+  return null;
+}
+
+export function useResolvedEventDetail(pathname: string | null): boolean {
+  const path = useContext(PublicationIntentContext)?.eventDetailPath;
+  return Boolean(path && path === pathname);
 }
 
 export function usePublicationIntent(): Intent | null {
