@@ -74,9 +74,10 @@ export function parseDateParams(searchParams: Pick<URLSearchParams, "get">): {
   whenPreset: WhenPreset;
 } {
   const key = (value: string | null | undefined) => (isDateKey(value) ? value : null);
-  const from = key(searchParams.get("from") || searchParams.get("dateFrom"));
-  const to = key(searchParams.get("to") || searchParams.get("dateTo"));
-  const when = from || to ? null : searchParams.get("when");
+  const from = key(searchParams.get("from")) ?? key(searchParams.get("dateFrom"));
+  const to = key(searchParams.get("to")) ?? key(searchParams.get("dateTo"));
+  // A range needs a start, so a lone `to` does not replace the old `when`.
+  const when = from ? null : searchParams.get("when");
   const [whenFrom, whenTo] = when?.split(",") ?? [];
   return {
     dateFrom: from ?? key(whenFrom),

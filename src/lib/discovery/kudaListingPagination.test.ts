@@ -155,6 +155,8 @@ for (const preset of ["today", "tomorrow", "weekend"]) {
 }
 assert.deepEqual(queriedDays("when=2026-12-13,2026-12-14"), queriedDays("from=2026-12-13&to=2026-12-14"));
 // Explicit dates win over the old `when`, broken ones do not.
+assert.deepEqual(queriedDays("from=foo&dateFrom=2026-12-25&when=today"), queriedDays("from=2026-12-25"));
+assert.deepEqual(queriedDays("to=2026-12-20&when=today"), queriedDays("preset=today"));
 assert.deepEqual(queriedDays("from=foo&when=today"), queriedDays("preset=today"));
 assert.deepEqual(queriedDays("from=2026-12-20&when=today"), queriedDays("from=2026-12-20"));
 import("node:fs").then(({ readFileSync }) => {
