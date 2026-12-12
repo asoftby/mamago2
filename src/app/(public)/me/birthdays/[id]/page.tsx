@@ -59,6 +59,7 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
       return {
         id: item.id, title: item.offer?.title ?? item.category,
         role: item.role, status: item.status, category: item.category,
+        prepaidAt: item.prepaidAt?.toISOString() ?? null,
         alternative: alternativeBlocker === null ? "CHOOSE" as const
           : item.role === "ANCHOR" && party.status === "NEEDS_ALTERNATIVE" ? "REBUILD" as const : null,
         request: request ? {

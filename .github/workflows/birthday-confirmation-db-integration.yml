@@ -118,6 +118,10 @@ jobs:
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyQuoteExpiry.postgres.integration.test.ts
       - name: Verify parent cancellation before confirmation
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyCancel.postgres.integration.test.ts
+      - name: «Праздники» placement follows moderation, admin withdrawal and backfill (LX-01)
+        env:
+          APP_ENV: test
+        run: node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/offers/birthdayPlacementModeration.postgres.integration.test.ts
       - name: Verify parent picks one other performer after a refusal
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyAlternative.postgres.integration.test.ts
 
