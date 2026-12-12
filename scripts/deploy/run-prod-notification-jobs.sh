@@ -27,9 +27,40 @@ run_job() {
     curl -fsS --max-time 240 -o /dev/null \
       -H "Authorization: Bearer $CRON_SECRET" \
       "http://127.0.0.1:3000'"$endpoint"'"
-  '
+  ' || {
+    # errexit is suspended inside `if ! run_job`, so propagate explicitly.
+    local status=$?
+    echo "[mamago-notifications] $(date -u +'%Y-%m-%dT%H:%M:%SZ') error $label status=$status" >&2
+    return "$status"
+  }
 
   echo "[mamago-notifications] $(date -u +'%Y-%m-%dT%H:%M:%SZ') finish $label"
+}
+
+# Like run_job, but keeps the JSON body (counts only, no personal data) so the
+# runner can alert when party deliveries need manual reconciliation.
+run_job_with_body() {
+  local endpoint="$1"
+  local label="$2"
+
+  echo "[mamago-notifications] $(date -u +'%Y-%m-%dT%H:%M:%SZ') start $label container=$APP_CONTAINER" >&2
+
+  docker exec "$APP_CONTAINER" sh -lc '
+    set -eu
+    if [ -z "${CRON_SECRET:-}" ]; then
+      echo "CRON_SECRET is missing" >&2
+      exit 2
+    fi
+    curl -fsS --max-time 240 \
+      -H "Authorization: Bearer $CRON_SECRET" \
+      "http://127.0.0.1:3000'"$endpoint"'"
+  ' || {
+    local status=$?
+    echo "[mamago-notifications] $(date -u +'%Y-%m-%dT%H:%M:%SZ') error $label status=$status" >&2
+    return "$status"
+  }
+
+  echo "[mamago-notifications] $(date -u +'%Y-%m-%dT%H:%M:%SZ') finish $label" >&2
 }
 
 overall_status=0
@@ -77,6 +108,19 @@ fi
 # STANDARD booking requests: unanswered past responseDueAt -> EXPIRED + client notification (idempotent, retried).
 if ! run_job "/api/cron/standard-booking-expiry" "standard-booking-expiry"; then
   echo "[mamago-notifications] standard-booking-expiry failed" >&2
+  overall_status=1
+fi
+
+# «Праздники» (AUDIT LX-02): expiry of requests/quotes, candidate waves, outbox
+# delivery with retries (row-claimed, MAX_ATTEMPTS) and delivery health. The
+# whole runner is serialized by flock in install-prod-notification-cron.sh.
+if party_body="$(run_job_with_body "/api/cron/party-outbox" "party-outbox")"; then
+  if printf '%s' "$party_body" | grep -q '"requiresAttention":true'; then
+    echo "[mamago-notifications] ALERT party-outbox: deliveries require reconciliation $(printf '%s' "$party_body" | grep -o '"deliveryHealth":{[^}]*}')" >&2
+    overall_status=1
+  fi
+else
+  echo "[mamago-notifications] party-outbox failed" >&2
   overall_status=1
 fi
 

@@ -520,6 +520,7 @@ jobs:
           pnpm exec tsx src/lib/my-plan/planItemTimezoneRepair.test.ts
           bash -n scripts/deploy/run-prod-notification-jobs.sh
           bash -n scripts/deploy/install-prod-notification-cron.sh
+          bash scripts/deploy/run-prod-notification-jobs.test.sh
 
       - name: Telegram recommendation policy regressions
         run: pnpm exec tsx src/server/services/recommendations/telegramSurfacePolicy.test.ts
@@ -757,6 +758,7 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           pnpm exec tsx src/server/ops/metrics/collectors/partyDelivery.integration.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx --test src/server/birthday/partyDeliveryHealth.postgres.integration.test.ts
 
       - name: Direct booking-scoped messaging PostgreSQL regressions
         env:
