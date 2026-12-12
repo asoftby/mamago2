@@ -19,9 +19,14 @@ import { normalizePublicationPrice } from "@/domain/pricing/normalizedPrice";
 import { normalizeInstagramUsername } from "@/lib/instagram/extractUsername";
 import { PriceDataInputSchema } from "@/lib/priceItems";
 import { ensureUniquePlaceSlug } from "@/lib/slug/placeSlugService";
-import { syncPlaceCanonical } from "@/lib/seo/syncEntityCanonical";
+import { syncPlaceCanonical, syncOfferCanonical } from "@/lib/seo/syncEntityCanonical";
 
 export class PlaceRevisionValidationError extends Error {}
+
+async function businessOwnerUserId(businessId: string): Promise<string> {
+  const business = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { ownerUserId: true } });
+  return business.ownerUserId;
+}
 
 /** Moderation decision refused: the revision is missing, or no longer the one being reviewed. */
 export class PlaceRevisionModerationError extends Error {
@@ -823,7 +828,8 @@ export async function approvePlaceRevision(
         } : {}),
         ...(revision.faqEdited ? { faqItems: revision.faqItems ?? Prisma.DbNull } : {}),
         shortDesc: revision.shortDesc ?? revision.place.shortDesc,
-        description: revision.description ?? revision.place.description,
+        // The revision is a full snapshot, so null here means the owner cleared it.
+        description: revision.description,
         // approvedLogoImageId is a PlaceImage.id resolved above — never a PlaceRevisionImage.id.
         logoImageId: approvedLogoImageId,
         googlePlaceId: revision.googlePlaceId ?? revision.place.googlePlaceId,
@@ -844,9 +850,9 @@ export async function approvePlaceRevision(
         metroManualDistanceM: revision.metroManualDistanceM ?? revision.place.metroManualDistanceM,
         placeKind: revision.placeKind ?? revision.place.placeKind,
         parentPlaceId: revision.parentPlaceId ?? revision.place.parentPlaceId,
-        unitLabel: revision.unitLabel ?? revision.place.unitLabel,
-        floor: revision.floor ?? revision.place.floor,
-        unit: revision.unit ?? revision.place.unit,
+        unitLabel: revision.unitLabel,
+        floor: revision.floor,
+        unit: revision.unit,
         phone: revision.phone,
         phoneLabel: revision.phone ? revision.phoneLabel : null,
         phone2: revision.phone2,
@@ -913,8 +919,12 @@ export async function approvePlaceRevision(
   } catch (error) { console.error("Place media usage sync failed", error); }
 
   if (cityChanged) {
-    try { await syncPlaceCanonical(revision.placeId); }
-    catch (error) { console.error("Place canonical sync failed", error); }
+    try {
+      await syncPlaceCanonical(revision.placeId);
+      // Offer URLs take the city from the Place, so they moved with it.
+      const offers = await prisma.offer.findMany({ where: { placeId: revision.placeId }, select: { id: true } });
+      for (const offer of offers) await syncOfferCanonical(offer.id);
+    } catch (error) { console.error("Place canonical sync failed", error); }
   }
 
   // Create notification (outside transaction for resilience)
@@ -923,7 +933,7 @@ export async function approvePlaceRevision(
       await notifyPlaceUpdateApproved(
         revision.placeId,
         revision.title ?? revision.place.title,
-        revision.place.ownerBusinessId
+        await businessOwnerUserId(revision.place.ownerBusinessId)
       );
     }
   } catch (notificationError) {
@@ -1005,7 +1015,7 @@ export async function requestPlaceRevisionChanges(
         await notifyPlaceUpdateNeedsRevision(
           revision.placeId,
           revision.title ?? place.title,
-          place.ownerBusinessId,
+          await businessOwnerUserId(place.ownerBusinessId),
           comment
         );
       }
@@ -1077,7 +1087,7 @@ export async function rejectPlaceRevision(
         await notifyPlaceUpdateRejected(
           revision.placeId,
           revision.title ?? place.title,
-          place.ownerBusinessId,
+          await businessOwnerUserId(place.ownerBusinessId),
           comment
         );
       }

@@ -223,3 +223,24 @@ test("moving to another city keeps the old address resolvable and avoids a taken
   assert.deepEqual(await findPlaceBySlugInCity(from, free), { placeId: second.id, isRedirect: true });
   assert.equal(await getPublicPlaceRedirectPath(second.id), `/rev-${run}-to/places/${free}`);
 });
+
+test("cleared fields stay cleared, offers follow the city and the owner account is notified", async () => {
+  const from = cityIds[0]!;
+  const to = cityIds[1]!;
+  const place = await publishedPlace({ cityId: from, slug: `cleared-${run}`, description: "Было", floor: "2", unit: "14", unitLabel: "павильон" });
+  const offer = await db.offer.create({ data: {
+    title: "Кружок", placeId: place.id, cityId: from, slug: `offer-${run}`, kind: "EVENT",
+    seoCanonicalUrl: "https://mamago.by/old", seoCanonicalSource: "AUTO",
+  } });
+  const revision = await getOrCreatePlaceRevision(place.id, owner);
+  await savePlaceRevisionDraft(revision.id, { cityId: to, description: null, floor: null, unit: null, unitLabel: null }, owner);
+  await submitPlaceRevisionForModeration(revision.id, owner);
+  await approvePlaceRevision(revision.id, admin.id);
+
+  const live = await db.place.findUniqueOrThrow({ where: { id: place.id } });
+  assert.deepEqual([live.description, live.floor, live.unit, live.unitLabel], [null, null, null, null]);
+  const moved = await db.offer.findUniqueOrThrow({ where: { id: offer.id } });
+  assert.match(moved.seoCanonicalUrl ?? "", new RegExp(`/rev-${run}-to/offers/offer-${run}$`));
+  const notification = await db.notification.findFirst({ where: { entityId: place.id, type: "PLACE_UPDATE_APPROVED" } });
+  assert.equal(notification?.userId, owner.id);
+});
