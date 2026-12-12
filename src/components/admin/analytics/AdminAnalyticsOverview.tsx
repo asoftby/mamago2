@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatAdminDateRange } from "@/lib/admin/formatRu";
 import type {
+  AnalyticsProductKpis,
   AnalyticsOverviewFilters,
   AnalyticsOverviewResult,
 } from "@/lib/analytics/adminOverviewTypes";
@@ -51,8 +52,10 @@ function KpiCard({
 
 export function AdminAnalyticsOverview({
   filters,
+  productKpis,
 }: {
   filters: AnalyticsOverviewFilters;
+  productKpis: AnalyticsProductKpis;
 }) {
   const [data, setData] = useState<AnalyticsOverviewResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -62,13 +65,14 @@ export function AdminAnalyticsOverview({
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     async function load() {
       setLoading(true);
       setError(null);
       try {
         const res = await fetch(
           `/api/admin/analytics/overview?${queryKey}`,
-          { credentials: "include" },
+          { credentials: "include", signal: controller.signal },
         );
         const payload = (await res.json()) as
           | AnalyticsOverviewResult
@@ -86,7 +90,7 @@ export function AdminAnalyticsOverview({
       } catch (e) {
         if (!cancelled) {
           setData(null);
-          setError(e instanceof Error ? e.message : "Failed to load");
+          setError(e instanceof Error ? e.message : "Не удалось загрузить данные");
         }
       } finally {
         if (!cancelled) {
@@ -97,6 +101,7 @@ export function AdminAnalyticsOverview({
     void load();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [queryKey]);
 
@@ -125,15 +130,25 @@ export function AdminAnalyticsOverview({
         {formatRangeLabel(data.range.start, data.range.end)}
       </p>
 
+      <section>
+        <h2 className="mb-1 text-sm font-semibold text-gray-900">Ключевые показатели продукта</h2>
+        <p className="mb-3 text-xs text-gray-500">По всей платформе, независимо от фильтров выше. Данные из готового снимка дашборда{productKpis.generatedAt ? `, обновлено ${new Date(productKpis.generatedAt).toLocaleString("ru-RU", { timeZone: "Europe/Minsk" })}` : " — снимок отсутствует или устарел"}.</p>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <KpiCard label="Планирующие семьи (WPF)" value={productKpis.northStar.wpf?.toLocaleString("ru-RU") ?? "—"} subtitle="Аккаунты с плановым действием за 7 дней" />
+          <KpiCard label="Возврат W1" value={formatPct(productKpis.habit.w1)} subtitle="Планирование на следующей неделе" />
+          <KpiCard label="Возврат W4" value={formatPct(productKpis.habit.w4)} subtitle="Планирование через 4 недели" />
+          <KpiCard label="Привычка" value={formatPct(productKpis.habit.habit3of4)} subtitle="Планируют в 3 из 4 недель" />
+        </div>
+      </section>
       <div>
         <h2 className="mb-3 text-sm font-semibold text-gray-900">
-          Key metrics
+          Метрики за выбранный период
         </h2>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <KpiCard
             label="Визиторы"
             value={data.visitors.toLocaleString("ru-RU")}
-            subtitle={`Profiles seen: ${data.profilesActiveInRange.toLocaleString("ru-RU")}`}
+            subtitle={`Активные профили: ${data.profilesActiveInRange.toLocaleString("ru-RU")}`}
           />
           <KpiCard
             label="Устройства"
@@ -212,7 +227,7 @@ export function AdminAnalyticsOverview({
 
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <h3 className="mb-4 text-sm font-semibold text-gray-900">
-            Views & opens (daily)
+            Просмотры и открытия по дням
           </h3>
           <div className="flex h-[180px] items-end justify-between gap-1 rounded-xl bg-muted/20 px-2 pb-1 pt-2">
             {data.dailySeries.map((d) => (
@@ -248,7 +263,7 @@ export function AdminAnalyticsOverview({
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block size-2 rounded-sm bg-amber-500/70" />
-              Opens
+              Открытия
             </span>
           </div>
         </div>
@@ -257,11 +272,11 @@ export function AdminAnalyticsOverview({
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <h3 className="mb-4 text-sm font-semibold text-gray-900">
-            Top verticals
+            Популярные разделы
           </h3>
           <ul className="space-y-3">
             {data.topVerticals.length === 0 ? (
-              <li className="text-sm text-gray-500">No data</li>
+              <li className="text-sm text-gray-500">Нет данных</li>
             ) : (
               data.topVerticals.map((row) => (
                 <li
@@ -282,11 +297,11 @@ export function AdminAnalyticsOverview({
 
         <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <h3 className="mb-4 text-sm font-semibold text-gray-900">
-            Top entities
+            Популярные публикации
           </h3>
           <ul className="space-y-3">
             {data.topEntities.length === 0 ? (
-              <li className="text-sm text-gray-500">No data</li>
+              <li className="text-sm text-gray-500">Нет данных</li>
             ) : (
               data.topEntities.map((row) => (
                 <li

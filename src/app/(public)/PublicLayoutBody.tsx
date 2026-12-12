@@ -1,5 +1,7 @@
 "use client";
 
+import { useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
+
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { PublicFooter } from "@/components/shell/PublicFooter";
@@ -46,9 +48,10 @@ function isContentEditDestination(url: URL): boolean {
  */
 export function PublicLayoutBody({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const hideBottomBar = shouldHideMobileBottomNav(pathname);
+  const resolvedEventDetail = useResolvedEventDetail(pathname);
+  const hideBottomBar = shouldHideMobileBottomNav(pathname, resolvedEventDetail);
   // Отступ под «Мой план» нужен только в слоте `plan` (на деталях внизу свой бар покупки).
-  const hasMobilePlanWidget = resolveMobileBottomSlot(pathname) === "plan";
+  const hasMobilePlanWidget = resolveMobileBottomSlot(pathname, resolvedEventDetail) === "plan";
   const isFullPlanPage = isMyPlanFullPageRoute(pathname);
   useNavigationReloadDebug(process.env.NODE_ENV !== "production");
 

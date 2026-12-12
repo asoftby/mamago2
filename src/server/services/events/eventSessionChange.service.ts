@@ -214,5 +214,13 @@ export async function executeEventSessionChange(
       requestKey: input.requestKey, kind: input.action.kind, oldSessionId: original.id,
       oldStartsAt: original.startsAt, oldWithdrawnAt: retained.withdrawnAt, newSessionId: replacement?.id ?? null, newStartsAt: nextAt,
     } });
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }).catch((error: unknown) => {
+    // A competing edit can invalidate the snapshot at SELECT FOR UPDATE.
+    // Prisma wraps the raw SQL serialization failure differently from writes.
+    if (error instanceof Prisma.PrismaClientKnownRequestError &&
+        (error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001"))) {
+      throw new EventSessionChangeError("STALE");
+    }
+    throw error;
+  });
 }

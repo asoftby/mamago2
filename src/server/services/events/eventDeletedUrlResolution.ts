@@ -16,7 +16,7 @@ export async function resolveDeletedEventUrl(pathname: string): Promise<EventGon
   });
   if (!target) return { kind:"gone" };
   const path = await resolveCanonicalEventPublicPathById(target.id);
-  if (!path || path === pathname || !/^\/[a-z-]+\/events\/[^/]+$/i.test(path) ||
+  if (!path || path === pathname || !/^\/[a-z0-9-]+\/events\/[^/]+$/i.test(path) ||
       await prismaBase.deletedEventUrl.findUnique({ where: { path }, select: { path:true } })) return { kind:"gone" };
   return { kind:"redirect", path };
 }

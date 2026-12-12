@@ -366,7 +366,7 @@ test("explicit session change commits exact schedule and journal atomically, rej
     const winner = attempts.find(result => result.status === "fulfilled");
     const loser = attempts.find(result => result.status === "rejected");
     assert.ok(winner && loser);
-    assert.ok(errorCode("STALE")(loser.reason) || loser.reason?.code === "P2034");
+    assert.ok(errorCode("STALE")(loser.reason));
     const cancel = winner.value;
     const remaining = await db.activity.findUniqueOrThrow({ where: { id: activityId } });
     assert.deepEqual(remaining.nextOccurrenceAt, at("13:00"));
