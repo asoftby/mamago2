@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (!principal) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Добавьте заголовок статьи" }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: "Проверьте заголовок и текст статьи: заголовок от 3 до 300 символов" }, { status: 400 });
 
   try {
     // The same occasions the editor's select offers for a new choice.

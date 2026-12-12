@@ -1132,6 +1132,7 @@ export function ArticleEditorClient({
             <p className="text-xs text-muted-foreground">
               Сезонные статьи используют даты повода из админки. После окончания сезона
               они остаются доступны по URL, но опускаются ниже актуальных материалов.
+              Если статья не зависит от сезона, оставьте «Без повода» и включите «Постоянный материал».
             </p>
             {hydrated ? (
               <Select
@@ -1143,10 +1144,10 @@ export function ArticleEditorClient({
                 }}
               >
                 <SelectTrigger id="article-occasion" className="w-full">
-                  <SelectValue placeholder="Постоянная статья (без повода)" />
+                  <SelectValue placeholder="Без повода" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__none__">Без повода — постоянная статья</SelectItem>
+                  <SelectItem value="__none__">Без повода</SelectItem>
                   {occasions.map((occasion) => (
                     <SelectItem key={occasion.id} value={occasion.id}>
                       {occasion.label}{!occasion.isActive ? " (неактивен)" : ""}

@@ -263,8 +263,9 @@ async function resolveArticleSeasonalFields(
     if (input.occasionId) throw new Error("Повод доступен только для статей и подборок");
     return { occasionId: null, seasonReviewedForStart: null, evergreenConfirmedAt: null };
   }
-  if (input.occasionId === undefined) return {};
-  if (input.occasionId === null) {
+  const occasionId = input.occasionId === undefined ? previous?.occasionId ?? null : input.occasionId;
+  if (input.occasionId === undefined && (occasionId !== null || input.evergreenConfirmed === undefined)) return {};
+  if (occasionId === null) {
     return {
       occasionId: null,
       seasonReviewedForStart: null,
@@ -273,11 +274,11 @@ async function resolveArticleSeasonalFields(
       }),
     };
   }
-  if (previous?.occasionId === input.occasionId && !input.seasonReviewRequested) {
-    return { occasionId: input.occasionId, evergreenConfirmedAt: null };
+  if (previous?.occasionId === occasionId && !input.seasonReviewRequested) {
+    return { occasionId, evergreenConfirmedAt: null };
   }
   const occasion = await prisma.occasion.findUnique({
-    where: { id: input.occasionId },
+    where: { id: occasionId },
     select: { id: true, type: true, isActive: true, startsAt: true, endsAt: true },
   });
   if (!occasion || !occasion.isActive || !PUBLIC_DISCOVERY_OCCASION_TYPES.includes(occasion.type)

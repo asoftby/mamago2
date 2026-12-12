@@ -25,6 +25,8 @@ test("evergreen confirmation and stale references survive a real save and list",
     // A client that does not know the field must not drop the decision.
     assert.equal((await saveArticleDraft(created.id, save({ occasionId: null }))).evergreenConfirmed, true);
     assert.equal((await saveArticleDraft(created.id, save({}))).evergreenConfirmed, true);
+    assert.equal((await saveArticleDraft(created.id, save({ evergreenConfirmed: false }))).evergreenConfirmed, false);
+    assert.equal((await saveArticleDraft(created.id, save({ evergreenConfirmed: true }))).evergreenConfirmed, true);
 
     const occasion = await prisma.occasion.create({ data: {
       name: `Test ${suffix}`, slug: `test-${suffix}`, type: "HOLIDAY", isActive: true,

@@ -15,25 +15,30 @@ test("collects catalogue cards and own links once, ignores other sites", () => {
   ] });
   assert.deepEqual(refs, [
     { kind: "EVENT", by: "id", value: "e1" },
-    { kind: "EVENT", by: "slug", value: "elka" },
-    { kind: "PLACE", by: "slug", value: "park" },
-    { kind: "OFFER", by: "slug", value: "skidka" },
+    { kind: "EVENT", by: "slug", value: "elka", citySlug: "minsk" },
+    { kind: "PLACE", by: "slug", value: "park", citySlug: "minsk" },
+    { kind: "OFFER", by: "slug", value: "skidka", citySlug: "minsk" },
   ]);
   assert.deepEqual(extractContentReferences(null), []);
 });
 
-test("only references without a live target are stale", () => {
+test("only references without a live target in the linked city are stale", () => {
   const lookup: ReferenceLookup = {
     EVENT: { rows: [
-      { id: "e1", slug: "past", title: "Прошедшая ёлка" },
-      { id: "e2", slug: "same", title: "Архив" },
-      { id: "e3", slug: "same", title: "Актуальное" },
-    ], liveIds: new Set(["e3"]) },
+      { id: "e1", slug: "past", title: "Прошедшая ёлка", cityId: "c-minsk" },
+      { id: "e2", slug: "elka", title: "Минская ёлка", cityId: "c-minsk" },
+      { id: "e3", slug: "elka", title: "Гродненская ёлка", cityId: "c-grodno" },
+      { id: "e4", slug: "country", title: "По всей стране", cityId: null },
+    ], liveIds: new Set(["e3", "e4"]) },
     PLACE: none, OFFER: none, ARTICLE: none,
+    cityIdBySlug: new Map([["minsk", "c-minsk"], ["grodno", "c-grodno"]]),
   };
-  assert.deepEqual(findStaleReferences([{ kind: "EVENT", by: "id", value: "e1" }, { kind: "EVENT", by: "slug", value: "past" }], lookup), ["Прошедшая ёлка"]);
-  assert.deepEqual(findStaleReferences([{ kind: "EVENT", by: "slug", value: "same" }], lookup), []);
+  const slug = (value: string, citySlug = "minsk") => ({ kind: "EVENT" as const, by: "slug" as const, value, citySlug });
+  assert.deepEqual(findStaleReferences([{ kind: "EVENT", by: "id", value: "e1" }, slug("past")], lookup), ["Прошедшая ёлка"]);
+  // A live namesake in another city does not repair the Minsk link.
+  assert.deepEqual(findStaleReferences([slug("elka")], lookup), ["Минская ёлка"]);
+  assert.deepEqual(findStaleReferences([slug("elka", "grodno"), slug("country")], lookup), []);
   // A landing such as /minsk/events/weekend is not an event slug.
-  assert.deepEqual(findStaleReferences([{ kind: "EVENT", by: "slug", value: "weekend" }], lookup), []);
+  assert.deepEqual(findStaleReferences([slug("weekend")], lookup), []);
   assert.deepEqual(findStaleReferences([{ kind: "PLACE", by: "id", value: "gone" }], lookup), ["Удалённая карточка"]);
 });
