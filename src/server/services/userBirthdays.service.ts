@@ -11,6 +11,8 @@ function statusOfParty(input: {
 }): UserBirthdayPartyStatus {
   if (input.status === PartyOrderStatus.DRAFT) return "draft";
   if (input.status === PartyOrderStatus.CANCELLED) return "archived";
+  if (input.status === PartyOrderStatus.COMPLETED) return "completed";
+  if (input.status === PartyOrderStatus.AGREED) return "ready";
   if (input.total > 0 && input.confirmed === input.total) return "ready";
   if (input.confirmed > 0) return "partial";
   return "awaiting";

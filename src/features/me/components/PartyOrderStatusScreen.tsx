@@ -70,6 +70,8 @@ const stageLabels: Record<string, string> = {
 const orderNotices: Record<string, string> = {
   NEEDS_ALTERNATIVE: "Основная услуга не подтверждена. Можно выбрать другой вариант или отменить праздник.",
   CANCELLED: "Праздник отменён. Заявки исполнителям закрыты.",
+  AGREED: "План праздника подтверждён. Все выбранные исполнители подтвердили свои услуги.",
+  COMPLETED: "Праздник прошёл.",
 };
 
 export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData }) {
