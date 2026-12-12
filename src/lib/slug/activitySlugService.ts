@@ -9,30 +9,37 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { isEventLandingSlug } from "@/lib/discovery/eventLandings";
 import { slugifyRu } from "@/lib/slugify";
 import { ensureUniqueSlug } from "@/lib/slug/ensureUniqueSlug";
 import { createActivitySlugHistoryIgnoreDuplicate } from "@/lib/slug/slugHistoryDedupe";
 import { syncActivityCanonical } from "@/lib/seo/syncEntityCanonical";
 
-async function isSlugAvailable(slug: string, cityId: string | null | undefined, excludeActivityId?: string) {
-  const existing = await prisma.activity.findFirst({
+async function isSlugAvailable(
+  slug: string,
+  cityId: string | null | undefined,
+  excludeActivityId?: string,
+  db: Pick<typeof prisma, "activity" | "activitySlugHistory" | "deletedEventUrl" | "eventSeoArchive"> = prisma,
+) {
+  if (isEventLandingSlug(slug)) return false;
+  const existing = await db.activity.findFirst({
     where: { slug, ...(cityId ? { cityId } : {}) },
     select: { id: true },
   });
   if (existing && existing.id !== excludeActivityId) return false;
 
-  const history = await prisma.activitySlugHistory.findFirst({
+  const history = await db.activitySlugHistory.findFirst({
     where: { slug, ...(cityId ? { cityId } : {}) },
     select: { activityId: true },
   });
   if (history && history.activityId !== excludeActivityId) return false;
 
-  const reserved = await prisma.deletedEventUrl.findFirst({
+  const reserved = await db.deletedEventUrl.findFirst({
     where: { slug, ...(cityId ? { OR: [{ cityId }, { cityId: null }] } : {}) },
     select: { path: true },
   });
   if (reserved) return false;
-  const snapshot = await prisma.eventSeoArchive.findFirst({ where: { slug, ...(cityId ? { OR: [{ cityId }, { cityId: null }] } : {}) }, select: { activityId: true } });
+  const snapshot = await db.eventSeoArchive.findFirst({ where: { slug, ...(cityId ? { OR: [{ cityId }, { cityId: null }] } : {}) }, select: { activityId: true } });
   return !snapshot || snapshot.activityId === excludeActivityId;
 }
 
@@ -95,35 +102,10 @@ export async function updateActivitySlug(activityId: string, newSlugRaw: string)
       await createActivitySlugHistoryIgnoreDuplicate(tx, activityId, activityId, activity.cityId);
     }
 
-    // ensure uniqueness across current + history
-    const base = newSlug;
-    let candidate = base;
-    let i = 2;
-
-    while (true) {
-      const conflict = await tx.activity.findFirst({
-        where: { slug: candidate, ...(activity.cityId ? { cityId: activity.cityId } : {}) },
-        select: { id: true },
-      });
-      const hist = await tx.activitySlugHistory.findFirst({
-        where: { slug: candidate, ...(activity.cityId ? { cityId: activity.cityId } : {}) },
-        select: { activityId: true },
-      });
-      const reserved = await tx.deletedEventUrl.findFirst({
-        where: { slug: candidate, ...(activity.cityId ? { OR: [{ cityId: activity.cityId }, { cityId: null }] } : {}) },
-        select: { path: true },
-      });
-      const snapshot = await tx.eventSeoArchive.findFirst({ where: { slug: candidate, ...(activity.cityId ? { OR: [{ cityId: activity.cityId }, { cityId: null }] } : {}) }, select: { activityId: true } });
-      const ok = !reserved && (!snapshot || snapshot.activityId === activityId) &&
-        (!conflict || conflict.id === activityId) &&
-        (!hist || hist.activityId === activityId);
-      if (ok) break;
-      candidate = `${base}-${i}`;
-      i++;
-      if (i > 200) throw new Error(`Could not set unique activity slug: ${base}`);
-    }
-
-    finalSlug = candidate;
+    finalSlug = await ensureUniqueSlug({
+      base: newSlug,
+      isAvailable: (slug) => isSlugAvailable(slug, activity.cityId, activityId, tx),
+    });
 
     if (activity.slug) {
       await createActivitySlugHistoryIgnoreDuplicate(tx, activityId, activity.slug, activity.cityId);
