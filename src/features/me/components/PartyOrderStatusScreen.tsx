@@ -14,6 +14,8 @@ export type PartyOrderScreenData = {
   id: string;
   childName: string;
   status: string;
+  /** Set for a draft the builder can reopen. */
+  continueHref?: string | null;
   version: number;
   /** Why the parent cannot cancel at once (confirmed services); null when cancellation is allowed. */
   cancelBlocker: string | null;
@@ -128,8 +130,9 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
               day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
             }) : "Дата уточняется"}{party.time ? " · " + party.time : ""}
         <span className="mt-2 block">
-          Вы можете принимать предложения исполнителей. Бронирование считается завершённым
-          только после подтверждения исполнителем.
+          {party.status === "DRAFT" ? "Это черновик: заявки исполнителям ещё не отправлены." :
+            <>Вы можете принимать предложения исполнителей. Бронирование считается завершённым
+              только после подтверждения исполнителем.</>}
         </span>
       </>}
     >
@@ -138,6 +141,12 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
           <p role="status" className="rounded-xl border border-border bg-muted/50 p-3 text-sm text-foreground">
             {orderNotices[party.status]}
           </p>
+        ) : null}
+        {party.continueHref ? (
+          <Link href={party.continueHref}
+            className="inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:opacity-90">
+            Продолжить в конструкторе
+          </Link>
         ) : null}
         {error ? <p role="alert" className="rounded-xl border border-destructive/20 p-3 text-sm text-destructive">{error}</p> : null}
         <div className="space-y-4">
