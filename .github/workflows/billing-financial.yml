@@ -39,3 +39,11 @@ jobs:
       - run: pnpm exec prisma migrate deploy
       - name: Financial integration tests
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx --test src/server/services/billing/billingFinancial.integration.test.ts
+      - name: Synthetic PRO confirmation PostgreSQL tests
+        env:
+          NODE_ENV: test
+        run: node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/billing/testProConfirmation.postgres.integration.test.ts
+      - name: Business advertising balance PostgreSQL tests
+        env:
+          NODE_ENV: test
+        run: node --conditions=react-server --import tsx --test src/server/services/billing/billingBalance.postgres.integration.test.ts
