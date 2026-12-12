@@ -597,19 +597,19 @@ export async function approveOffer(
   // could get a "success" result before canonical sync even ran), and the
   // explicit final upsertOffer() call below is the single, deterministic,
   // awaited index of the final published state.
-  await prismaBase.offer.update({
-    where: { id: offerId },
-    data: { status: "PUBLISHED", publishedAt: new Date() },
+  //
+  // Publication and the requested «Праздники» placement (LX-01, with its audit
+  // entry) commit together: if the placement fails, the Offer stays PENDING and
+  // the moderator can simply retry.
+  const { approveRequestedBirthdayPlacementInTx } = await import("@/server/offers/birthdayPlacementModeration");
+  await prismaBase.$transaction(async (tx) => {
+    await tx.offer.update({
+      where: { id: offerId },
+      data: { status: "PUBLISHED", publishedAt: new Date() },
+    });
+    await approveRequestedBirthdayPlacementInTx(tx, offerId, { id: reviewedByUserId, role: reviewerRole }, "offer.approve");
   });
   timer.mark("status");
-
-  // Successful moderation of a party Offer approves its requested
-  // «Праздники» placement, with an audit entry (LX-01).
-  {
-    const { approveRequestedBirthdayPlacementInTx } = await import("@/server/offers/birthdayPlacementModeration");
-    await prismaBase.$transaction((tx) =>
-      approveRequestedBirthdayPlacementInTx(tx, offerId, { id: reviewedByUserId, role: reviewerRole }, "offer.approve"));
-  }
 
   const { ensurePublishedOfferHasSlug } = await import("@/lib/slug/publishSlugGuards");
   await ensurePublishedOfferHasSlug(offerId);

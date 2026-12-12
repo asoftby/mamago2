@@ -13,6 +13,7 @@ import {
   BirthdayPlacementError,
   setBirthdayPlacementByAdmin,
 } from "./birthdayPlacementModeration";
+import { syncOfferPersistenceLayer } from "./offerPersistence";
 import {
   applyBirthdayPlacementBackfill,
   planBirthdayPlacementBackfill,
@@ -114,6 +115,32 @@ test("admin can withdraw with a reason; withdrawal survives later moderation", a
   // Explicit admin re-approval is allowed and idempotent.
   assert.equal((await setBirthdayPlacementByAdmin({ offerId: id, actor: actor(), action: "APPROVE" })).changed, true);
   assert.equal((await setBirthdayPlacementByAdmin({ offerId: id, actor: actor(), action: "APPROVE" })).changed, false);
+});
+
+test("an ordinary save that still lists «Праздники» keeps an admin withdrawal", async () => {
+  const id = await partyOffer("PUBLISHED", "REJECTED");
+  const changed = await prisma.$transaction(async (tx) => {
+    await syncOfferPersistenceLayer({
+      db: tx, offerId: id, actorUserId: ownerId, productType: "PARTY_PACKAGE",
+      requestedPlacements: ["BIRTHDAY"], requestedPlacementsProvided: true,
+    });
+    return approveRequestedBirthdayPlacementInTx(tx, id, actor(), "offer.direct_publish");
+  });
+  assert.equal(changed, false);
+  assert.equal(await placementOf(id), "REJECTED");
+  assert.equal(await inCatalogue(id), false);
+});
+
+test("a failed placement approval leaves the offer pending, so moderation can be retried", async () => {
+  const id = await partyOffer("PENDING");
+  // An unknown reviewer violates the placement's foreign key inside the transaction.
+  await assert.rejects(approveOffer(id, `missing-${run}`, "MODERATOR"));
+  const offer = await prisma.offer.findUnique({ where: { id }, select: { status: true, publishedAt: true } });
+  assert.deepEqual(offer, { status: "PENDING", publishedAt: null });
+  assert.equal(await placementOf(id), "REQUESTED");
+  await approveOffer(id, adminId, "MODERATOR");
+  assert.equal(await placementOf(id), "APPROVED");
+  assert.equal(await inCatalogue(id), true);
 });
 
 test("admin approval is refused for unpublished or non-party offers", async () => {
