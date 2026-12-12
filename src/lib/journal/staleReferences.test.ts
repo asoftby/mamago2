@@ -49,3 +49,23 @@ test("only references without a live target in the linked city are stale", () =>
   assert.deepEqual(findStaleReferences([slug("weekend")], lookup), []);
   assert.deepEqual(findStaleReferences([{ kind: "PLACE", by: "id", value: "gone" }], lookup), ["Удалённая карточка"]);
 });
+
+test("country and region articles are linked without a city", () => {
+  const refs = extractContentReferences({ blocks: [
+    { type: "paragraph", text: '<a href="/blog/kupale">a</a> <a href="https://mamago.by/blog/leto">b</a> <a href="/events/x">c</a> <a href="https://other.by/blog/foreign">d</a>' },
+  ] });
+  assert.deepEqual(refs, [
+    { kind: "ARTICLE", by: "slug", value: "kupale", citySlug: "" },
+    { kind: "ARTICLE", by: "slug", value: "leto", citySlug: "" },
+  ]);
+  const lookup: ReferenceLookup = {
+    EVENT: none, PLACE: none, OFFER: none,
+    ARTICLE: { rows: [
+      { id: "a1", slug: "kupale", title: "Купалье", cityId: null },
+      { id: "a2", slug: "kupale", title: "Купалье в Минске", cityId: "c-minsk" },
+    ], liveIds: new Set(["a2"]) },
+    cityIdBySlug: new Map([["minsk", "c-minsk"]]),
+  };
+  // An archived national article is not repaired by a city namesake.
+  assert.deepEqual(findStaleReferences(refs, lookup), ["Купалье"]);
+});

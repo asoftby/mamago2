@@ -16,7 +16,7 @@ const PATH_KIND: Record<string, Kind> = { events: "EVENT", places: "PLACE", offe
 // Own addresses only: either relative, or on mamago.by. The delimiter before a
 // relative path keeps `https://other.by/minsk/events/x` out.
 const INTERNAL_LINK =
-  /(?:https?:\/\/(?:www\.)?mamago\.by|(?<=["'(\s]))\/([a-z0-9-]+)\/(events|places|offers|blog)\/([a-z0-9-]+)(?=[/?#"')\s<]|$)/g;
+  /(?:https?:\/\/(?:www\.)?mamago\.by|(?<=["'(\s]))(?:\/([a-z0-9-]+))?\/(events|places|offers|blog)\/([a-z0-9-]+)(?=[/?#"')\s<]|$)/g;
 
 function collectStrings(value: unknown, out: string[]): void {
   if (typeof value === "string") out.push(value);
@@ -39,7 +39,10 @@ export function extractContentReferences(contentJson: unknown): ContentReference
   collectStrings(contentJson, strings);
   for (const text of strings) {
     for (const match of text.matchAll(INTERNAL_LINK)) {
-      add({ kind: PATH_KIND[match[2]], by: "slug", value: match[3], citySlug: match[1] });
+      // Only the Journal has a cityless public address (`/blog/{slug}`, country and region articles).
+      const citySlug = match[1] ?? "";
+      if (!citySlug && match[2] !== "blog") continue;
+      add({ kind: PATH_KIND[match[2]], by: "slug", value: match[3], citySlug });
     }
   }
   return [...found.values()];
@@ -63,7 +66,7 @@ export function findStaleReferences(references: readonly ContentReference[], loo
     const { rows, liveIds } = lookup[reference.kind];
     const named = rows.filter((row) => (reference.by === "id" ? row.id : row.slug) === reference.value);
     const local = reference.by === "slug"
-      ? named.filter((row) => row.cityId === lookup.cityIdBySlug.get(reference.citySlug))
+      ? named.filter((row) => row.cityId === (reference.citySlug ? lookup.cityIdBySlug.get(reference.citySlug) : null))
       : [];
     const matches = local.length > 0 ? local : named;
     if (matches.some((row) => liveIds.has(row.id))) continue;
@@ -88,7 +91,7 @@ export async function loadReferenceLookup(references: readonly ContentReference[
     return { rows, liveIds: new Set(liveIds) };
   }
   const select = { id: true, slug: true, title: true, cityId: true } as const;
-  const citySlugs = [...new Set(references.flatMap((reference) => reference.by === "slug" ? [reference.citySlug] : []))];
+  const citySlugs = [...new Set(references.flatMap((reference) => reference.by === "slug" && reference.citySlug ? [reference.citySlug] : []))];
   const [cities, EVENT, PLACE, OFFER, ARTICLE] = await Promise.all([
     citySlugs.length ? prisma.city.findMany({ where: { slug: { in: citySlugs } }, select: { id: true, slug: true } }) : [],
     load("EVENT", (where) => prisma.activity.findMany({ where, select }),
