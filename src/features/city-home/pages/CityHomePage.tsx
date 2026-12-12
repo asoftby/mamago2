@@ -1,3 +1,4 @@
+import { getBlockedEventLandingSlugs } from "@/server/discovery/eventLandingAddresses";
 import { loadHomeEvents } from "@/server/services/recommendations/familyPicks/home";
 import { HomeEventsBoundary } from "@/features/city-home/components/HomeEventsBoundary";
 import { ActiveOccasionsProvider } from "@/components/discovery/FestiveOccasion";
@@ -269,17 +270,18 @@ async function HomeEventsStream({
   authenticated: boolean;
 }) {
   // Holiday chips (e.g. «Новый год») follow the admin date range; failures just hide them.
-  const [events, activeOccasions] = await Promise.all([
+  const [events, activeOccasions, blockedLandings] = await Promise.all([
     eventsPromise,
     getActivePublicOccasions().catch(() => []),
+    getBlockedEventLandingSlugs(citySlug),
   ]);
   return (
     <ActiveOccasionsProvider occasions={activeOccasions}>
         {events.mode === "error" ? <CityHomeSection title="Мероприятия для семьи"><p role="alert">Не удалось проверить профиль. Обновите страницу, чтобы повторить.</p></CityHomeSection> :
           <HomeEventsBoundary key={`${events.actorId}:${citySlug}:${events.mode}`} actorId={events.actorId} citySlug={citySlug}>
-            {events.mode === "personal" ? <CityHomeFamilyPicks citySlug={citySlug} initialContext={events.context} /> :
+            {events.mode === "personal" ? <CityHomeFamilyPicks citySlug={citySlug} initialContext={events.context} blockedLandings={blockedLandings} /> :
               <CityHomeGeneralEvents activities={events.activities} citySlug={citySlug}
-                periodLabel={events.periodLabel} authenticated={authenticated} />}
+                periodLabel={events.periodLabel} authenticated={authenticated} blockedLandings={blockedLandings} />}
           </HomeEventsBoundary>}
     </ActiveOccasionsProvider>
   );

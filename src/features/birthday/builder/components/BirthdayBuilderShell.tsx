@@ -185,7 +185,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
           return;
         }
         try {
-          sessionStorage.setItem(partyReviewStorageKey(partyReviewScope(ownerId, citySlug,
+          localStorage.setItem(partyReviewStorageKey(partyReviewScope(ownerId, citySlug,
             venueModeOf(next.quiz.placeType), next.selection.selectedBaseId)), draft.id);
         } catch { /* Storage is optional; the parent can save the composition again. */ }
         // Another draft may share city, format and base: drop the one held in memory.
@@ -366,6 +366,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
             maxBudget={maxBudget}
             childBirthDateIso={state.quiz.partyForChild?.birthDateIso ?? null}
             statedAgeYears={state.quiz.partyForChild?.statedAgeYears ?? null}
+            guestsGroup={state.quiz.guestsGroup}
             timeStart={state.partyPlanning.timeStart}
             timeEnd={state.partyPlanning.timeEnd}
             venueMode={venueModeOf(state.quiz.placeType)}

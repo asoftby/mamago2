@@ -97,7 +97,11 @@ const registrySelect = {
   businessId: true,
   business: { select: { name: true } },
   // Paid event purchase may store the buyer only on the linked ledger account.
-  billingTransaction: { select: { billingAccount: { select: { businessId: true, business: { select: { name: true } } } } } },
+  billingTransaction: { select: {
+    id: true, billingAccountId: true, type: true, status: true, currency: true, amount: true,
+    occurredAt: true, affectsAdvertisingDeposit: true, referenceType: true, referenceId: true,
+    billingAccount: { select: { businessId: true, business: { select: { name: true } } } },
+  } },
   activityId: true,
   activity: { select: { title: true, type: true, cityId: true, place: { select: { cityId: true } } } },
   offerId: true,
@@ -122,6 +126,37 @@ type SummaryRow = {
   paid: number;
   legacy: number;
 };
+// Cash-funded purchase cohorts only. Refunds reduce net amounts even after
+// confirmation. Keep gross and returns visible without changing the ledger.
+async function readRevenue(now: Date) {
+  const cutoff = new Date(now.getTime() - 30 * 86_400_000);
+  const [totals] = await prisma.$queryRaw<{
+    debited: string; returned: string; blocked: string; pending: string; confirmed: string; gross: string;
+  }[]>`
+    WITH charges AS (
+      SELECT -t.amount AS debit, f."blockedAt" IS NOT NULL AS blocked, f."confirmedAt" IS NOT NULL AND f."confirmedAt" <= ${utcEventTimestampSql(now)} AS delivered,
+        COALESCE((
+          SELECT SUM(r.amount) FROM "BillingTransaction" r
+          WHERE r."parentTransactionId" = t.id AND r."billingAccountId" = t."billingAccountId"
+            AND r.type = 'REFUND' AND r.status = 'SUCCEEDED' AND r.currency = 'BYN'
+            AND r."affectsAdvertisingDeposit" AND r.amount > 0 AND r."occurredAt" <= ${utcEventTimestampSql(now)}
+        ), 0) AS returned
+      FROM "BoostFulfillment" f JOIN "BillingTransaction" t ON t.id = f."chargeId"
+      WHERE f."startAt" BETWEEN ${utcEventTimestampSql(cutoff)} AND ${utcEventTimestampSql(now)}
+        AND t.type = 'FEATURE_CHARGE' AND t.status = 'SUCCEEDED' AND t.amount < 0
+        AND t."affectsAdvertisingDeposit" AND t.currency = 'BYN' AND t."occurredAt" <= ${utcEventTimestampSql(now)}
+        AND t."referenceId" = f."boostId" AND t."referenceType" IN ('EVENT','OFFER')
+    )
+    SELECT COALESCE(SUM(debit), 0)::text AS debited,
+      COALESCE(SUM(returned), 0)::text AS returned,
+      COALESCE(SUM(GREATEST(0, debit - returned)) FILTER (WHERE NOT delivered AND NOT blocked), 0)::text AS pending,
+      COALESCE(SUM(GREATEST(0, debit - returned)) FILTER (WHERE blocked), 0)::text AS blocked,
+      COALESCE(SUM(debit) FILTER (WHERE delivered), 0)::text AS gross,
+      COALESCE(SUM(GREATEST(0, debit - returned)) FILTER (WHERE delivered), 0)::text AS confirmed
+    FROM charges
+  `;
+  return totals;
+}
 async function readSummary(now: Date): Promise<SummaryRow> {
   const cutoff = new Date(now.getTime() - 30 * 86_400_000);
   // One aggregate over the active / recent interval. Amounts are deliberately
@@ -160,6 +195,29 @@ async function readEligiblePublications(rows: BoostRow[], now: Date) {
   ]);
   return { events: new Set(events.map(e => e.id)), offers: new Set(offers.map(o => o.id)) };
 }
+function boostDebit(row: BoostRow, now: Date) {
+  const tx = row.billingTransaction;
+  const target = row.activityId && !row.offerId ? "EVENT" : row.offerId && !row.activityId ? "OFFER" : null;
+  if (row.isFreeDaily || !tx || !target || tx.referenceType !== target || tx.referenceId !== row.id ||
+      (row.businessId && row.businessId !== tx.billingAccount.businessId) ||
+      tx.status !== "SUCCEEDED" || tx.type !== "FEATURE_CHARGE" || !tx.affectsAdvertisingDeposit ||
+      tx.currency !== "BYN" || !tx.amount.lt(0) || tx.occurredAt > now) return null;
+  return { amount: tx.amount.abs().toFixed(2), at: tx.occurredAt };
+}
+async function readRefunds(row: BoostRow | undefined, now: Date) {
+  const tx = row?.billingTransaction;
+  if (!row || !tx || !boostDebit(row, now)) return [];
+  const refunds = await prisma.billingTransaction.findMany({
+    where: {
+      parentTransactionId: tx.id, billingAccountId: tx.billingAccountId, type: "REFUND",
+      status: "SUCCEEDED", currency: "BYN", affectsAdvertisingDeposit: true,
+      amount: { gt: 0 }, occurredAt: { lte: now },
+    },
+    select: { id: true, occurredAt: true, amount: true },
+    orderBy: [{ occurredAt: "desc" }, { id: "desc" }], take: 20,
+  });
+  return refunds.map(r => ({ id: r.id, at: r.occurredAt, amount: r.amount.toFixed(2) }));
+}
 async function readPublicationActivity(row: BoostRow, now: Date) {
   const publication = registryPublication(row);
   const end = now < row.endAt ? now : row.endAt;
@@ -170,7 +228,9 @@ async function readPublicationActivity(row: BoostRow, now: Date) {
 export async function getAdminBoostRegistry(role: string | undefined, filters: Filters, now = new Date()) {
   if (role !== "ADMIN") throw new Error("Admin access required");
   const where = buildBoostRegistryWhere(filters, now);
-  const [total, summary] = await Promise.all([prisma.boost.count({ where }), readSummary(now)]);
+  const [total, summary, revenue] = await Promise.all([
+    prisma.boost.count({ where }), readSummary(now), readRevenue(now),
+  ]);
   const pagination = getAdminPagination({ page: filters.page, total });
   const rows = total ? await prisma.boost.findMany({
     where,
@@ -180,12 +240,14 @@ export async function getAdminBoostRegistry(role: string | undefined, filters: F
     take: pagination.take,
   }) : [];
   const selected = rows.find(row => row.id === filters.detail);
-  const [eligible, detail] = await Promise.all([
+  const [eligible, refunds, detail] = await Promise.all([
     readEligiblePublications(rows, now),
+    readRefunds(selected, now),
     selected ? readPublicationActivity(selected, now) : null,
   ]);
   return {
     summary,
+    revenue,
     pagination,
     rows: rows.map(row => {
       const publication = registryPublication(row);
@@ -194,6 +256,7 @@ export async function getAdminBoostRegistry(role: string | undefined, filters: F
         id: row.id,
         status: boostIntervalStatus(row, now),
         kind: boostRegistryKind(row),
+        debit: boostDebit(row, now),
         startAt: row.startAt,
         endAt: row.endAt,
         businessId: row.businessId ?? row.billingTransaction?.billingAccount.businessId ?? null,
@@ -202,6 +265,6 @@ export async function getAdminBoostRegistry(role: string | undefined, filters: F
         available,
       };
     }),
-    detail: selected ? { id: selected.id, metrics: detail } : null,
+    detail: selected ? { id: selected.id, metrics: detail, refunds } : null,
   };
 }

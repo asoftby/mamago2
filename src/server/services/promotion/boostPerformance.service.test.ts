@@ -1,3 +1,7 @@
+import { utcEventTimestampSql } from "@/server/services/analytics/canonicalAudience";
+import { NextRequest } from "next/server";
+import { GET as runMonitor } from "@/app/api/cron/boost-fulfillment/route";
+import { checkBoostFulfillment } from "./boostFulfillment.service";
 import assert from "node:assert/strict";
 import test from "node:test";
 import prisma from "@/lib/prisma";
@@ -6,7 +10,8 @@ import { getBusinessPublicationBookingCounts } from "../business/businessPublica
 import { getPublicationPromotionPeriods, getActiveBoostEndByActivityIds, parsePromotionHistoryCursor, PROMOTION_HISTORY_PAGE_SIZE } from "./boostPerformance.service";
 
 const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl || !["localhost", "127.0.0.1"].includes(new URL(databaseUrl).hostname)) {
+if (!databaseUrl || !["localhost", "127.0.0.1"].includes(new URL(databaseUrl).hostname) ||
+    !new URL(databaseUrl).pathname.endsWith("_test")) {
   throw new Error("Boost history tests require disposable localhost PostgreSQL");
 }
 
@@ -188,6 +193,19 @@ test("history keyset is bounded, stable on equal start times and excludes foreig
   }
 });
 
+test("fulfillment fails closed without a configured secret and valid bearer", async () => {
+  const prior = process.env.CRON_SECRET;
+  try {
+    const request = new NextRequest("https://example.invalid/api/cron/boost-fulfillment");
+    delete process.env.CRON_SECRET;
+    assert.equal((await runMonitor(request)).status, 503);
+    process.env.CRON_SECRET = "synthetic-only";
+    assert.equal((await runMonitor(request)).status, 401);
+  } finally {
+    if (prior === undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET = prior;
+  }
+});
+
 test("admin registry filters, counts and paginates persisted Boosts without treating legacy rows as paid", async () => {
   const now = new Date("2026-12-11T12:00:00.000Z");
   const hour = 3_600_000;
@@ -229,7 +247,12 @@ test("admin registry filters, counts and paginates persisted Boosts without trea
     accountId = account.id;
     const charge = await prisma.billingTransaction.create({ data: {
       billingAccountId: account.id, type: "FEATURE_CHARGE", status: "SUCCEEDED", amount: -5, description: "Synthetic Boost",
+      referenceType: "EVENT", referenceId: paidId, occurredAt: at(-2),
     } });
+    await prisma.billingTransaction.createMany({ data: (["SUCCEEDED", "FAILED"] as const).map(status => ({
+      billingAccountId: account.id, type: "REFUND" as const, parentTransactionId: charge.id,
+      status, amount: "1.25", occurredAt: at(-1), description: "Synthetic refund",
+    })) });
     const staff = await prisma.user.create({ data: { email: prefix + "-staff@example.invalid", role: "ADMIN" } });
     staffId = staff.id;
     await prisma.boost.createMany({ data: [
@@ -255,6 +278,8 @@ test("admin registry filters, counts and paginates persisted Boosts without trea
     assert.deepEqual(active.rows.map(row => row.id), [activeId, paidId, offerBoostId]);
     assert.deepEqual(active.rows.map(row => row.kind), ["free", "paid", "legacy"]);
     assert.deepEqual(active.rows.map(row => row.available), [true, false, false]);
+    assert.deepEqual(active.rows.map(row => row.debit), [null, { amount: "5.00", at: at(-2) }, null]);
+    assert.deepEqual(active.detail?.refunds.map(r => r.amount), ["1.25"]);
     assert.equal(active.rows[1]?.businessId, businessId);
     assert.equal(active.rows[1]?.businessName, prefix);
     assert.deepEqual(active.detail?.metrics, { views: 1, opens: 1, saves: 1, planAdds: 0, ctaClicks: 0 });
@@ -266,7 +291,7 @@ test("admin registry filters, counts and paginates persisted Boosts without trea
     assert.equal(active.summary.paid - before.paid, 1);
     assert.equal(active.summary.legacy - before.legacy, 3);
     assert.deepEqual((await getAdminBoostRegistry("ADMIN", filters({ kind: "paid", q: prefix }), now)).rows.map(row => row.id), [paidId]);
-    assert.deepEqual((await getAdminBoostRegistry("ADMIN", filters({ status: "scheduled", detail: scheduledId }), now)).detail, { id: scheduledId, metrics: null });
+    assert.deepEqual((await getAdminBoostRegistry("ADMIN", filters({ status: "scheduled", detail: scheduledId }), now)).detail, { id: scheduledId, metrics: null, refunds: [] });
     assert.deepEqual((await getAdminBoostRegistry("ADMIN", filters({ status: "completed", kind: "legacy", period: "7" }), now)).rows.map(row => row.id), [completedId, legacyPricedId]);
     const first = await getAdminBoostRegistry("ADMIN", filters({ status: "completed" }), now);
     const second = await getAdminBoostRegistry("ADMIN", filters({ status: "completed", page: "999" }), now);
@@ -275,6 +300,51 @@ test("admin registry filters, counts and paginates persisted Boosts without trea
     assert.equal(new Set([...first.rows, ...second.rows].map(row => row.id)).size, first.pagination.total);
     assert.equal((await getAdminBoostRegistry("ADMIN", filters({ detail: completedId }), now)).detail, null);
     process.env.ENABLE_PUBLIC_CLASSES = "true";
+    // A monitored period can complete with no clicks or impressions.
+    const start = at(-1);
+    const stop = new Date(start.getTime() + 600_000);
+    await prisma.boost.update({ where: { id: paidId }, data: {
+      activityId: event.id, currency: "BYN", startAt: start, endAt: stop,
+    } });
+    await prisma.$executeRaw`INSERT INTO "BoostFulfillment" ("chargeId","boostId","startAt","endAt","checkedAt")
+      VALUES (${charge.id}, ${paidId}, ${utcEventTimestampSql(start)}, ${utcEventTimestampSql(stop)}, ${utcEventTimestampSql(start)})`;
+    const current = async () => (await getAdminBoostRegistry("ADMIN", filters(), now)).revenue;
+    const pending = await current();
+    assert.equal(pending.pending, "3.75");
+    assert.equal(Number(pending.confirmed), 0);
+    const running = new Date(start.getTime() + 300_000);
+    assert.deepEqual(await checkBoostFulfillment(running), { checked: 1, confirmed: 0, blocked: 0 });
+    // A delayed job after service completion does not extend the monitoring interval.
+    const results = await Promise.all([checkBoostFulfillment(now), checkBoostFulfillment(now)]);
+    assert.equal(results.reduce((sum, r) => sum + r.confirmed, 0), 1);
+    assert.equal((await checkBoostFulfillment(now)).checked, 0);
+    assert.deepEqual(await current(), { debited: "5.00", returned: "1.25", pending: "0", blocked: "0", gross: "5.00", confirmed: "3.75" });
+    const finalRefund = await prisma.billingTransaction.create({ data: {
+      billingAccountId: account.id, parentTransactionId: charge.id, type: "REFUND",
+      status: "SUCCEEDED", currency: "BYN", amount: "3.75", occurredAt: now, description: "Remaining refund",
+    } });
+    assert.equal(Number((await current()).confirmed), 0);
+    await prisma.billingTransaction.delete({ where: { id: finalRefund.id } });
+    for (const reason of ["gap", "canceled", "free", "bonus", "missing activation"]) {
+      await prisma.$executeRaw`UPDATE "BoostFulfillment" SET "confirmedAt" = NULL, "activatedAt" = NULL,
+        "blockedAt" = NULL, "checkedAt" = ${utcEventTimestampSql(start)} WHERE "chargeId" = ${charge.id}`;
+      await prisma.billingTransaction.update({ where: { id: charge.id }, data: {
+        status: reason === "canceled" ? "CANCELED" : "SUCCEEDED", affectsAdvertisingDeposit: reason !== "bonus",
+      } });
+      await prisma.boost.update({ where: { id: paidId }, data: {
+        isFreeDaily: reason === "free", freeDailyDateKey: reason === "free" ? "2026-12-10" : null, businessId,
+      } });
+      if (reason === "gap") {
+        await prisma.$executeRaw`UPDATE "BoostFulfillment" SET "checkedAt" = ${utcEventTimestampSql(at(-2))}
+          WHERE "chargeId" = ${charge.id}`;
+      }
+      const result = await checkBoostFulfillment(reason === "missing activation" ? stop : running);
+      assert.equal(result.blocked, 1, reason);
+      const failed = await current();
+      assert.equal(Number(failed.gross), 0);
+      assert.equal(Number(failed.pending), 0);
+      if (reason === "gap") assert.equal(failed.blocked, "3.75");
+    }
     const enabled = await getAdminBoostRegistry("ADMIN", filters({ target: "offer" }), now);
     assert.deepEqual(enabled.rows.map(row => [row.id, row.available]), [[offerBoostId, true]]);
   } finally {

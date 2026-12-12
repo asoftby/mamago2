@@ -8,7 +8,7 @@ export function normalizeInstagramHandle(value: string): {
   instagramHandle: string;
   instagramUrl: string | null;
 } {
-  let normalized = value.trim();
+  let normalized = value.trim().split(/[?#]/)[0];
   if (normalized.startsWith("@")) {
     normalized = normalized.slice(1);
   }

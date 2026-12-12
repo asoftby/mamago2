@@ -1,4 +1,4 @@
-import type { AnalyticsEntityType, AnalyticsVertical } from "@prisma/client";
+import type { NorthStarViewModel, HabitViewModel } from "@/lib/admin/dashboardViewModels";
 
 export type AnalyticsOverviewDateRange = "today" | "7d" | "30d" | "90d" | "1y";
 
@@ -73,3 +73,6 @@ export type AnalyticsOverviewResult = {
   /** Ряд по дням для графика (ограничен по длине) */
   dailySeries: AnalyticsOverviewDayPoint[];
 };
+
+/** Global materialized operations KPIs; not scoped by analytics report filters. */
+export type AnalyticsProductKpis = { generatedAt: string | null; northStar: NorthStarViewModel; habit: HabitViewModel };

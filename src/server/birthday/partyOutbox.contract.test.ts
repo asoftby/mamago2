@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   heldPartyOutboxEventTypes, isBusinessPartyEvent, isPartyOutboxEventType, partyNotificationId,
-  partyOutboxBackoff, partyOutboxCopy,
+  partyDateLabel, partyOutboxBackoff, partyOutboxCopy, partyOutboxActionUrl
 } from "./partyOutbox.logic";
 import { authorizeCronRequest } from "@/server/cron/authorizeCron";
 
@@ -12,7 +12,7 @@ assert.notEqual(partyNotificationId("event-1", "user-1"), partyNotificationId("e
 assert.equal(partyOutboxBackoff(0), 60_000);
 assert.equal(partyOutboxBackoff(2), 240_000);
 assert.equal(partyOutboxBackoff(20), 3_600_000);
-for (const type of ["PARTY_REQUEST_SENT", "PARTY_QUOTE_SENT", "PARTY_REQUEST_DECLINED", "PARTY_REQUEST_EXPIRED"]) {
+for (const type of ["PARTY_REQUEST_SENT", "PARTY_QUOTE_SENT", "PARTY_REQUEST_DECLINED", "PARTY_REQUEST_EXPIRED", "PARTY_PREPAID_MARKED"]) {
   assert.equal(isPartyOutboxEventType(type), true);
   const copy = partyOutboxCopy({ type: type as "PARTY_REQUEST_SENT", offerTitle: "Квест", dateLabel: "2026-10-20" });
   assert.match(copy.body, /Квест/);
@@ -24,6 +24,9 @@ assert.equal(partyOutboxCopy({ type: "PARTY_QUOTE_EXPIRED", offerTitle: "Кве�
 assert.equal(partyOutboxCopy({ type: "PARTY_QUOTE_EXPIRED_BUSINESS", offerTitle: "Квест", dateLabel: "x" }).audience, "BUSINESS");
 assert.equal(isBusinessPartyEvent("PARTY_QUOTE_EXPIRED_BUSINESS"), true);
 assert.equal(isBusinessPartyEvent("PARTY_QUOTE_EXPIRED"), false);
+// The prepayment mark goes to the parent and is never held behind the business inbox flag.
+assert.equal(isBusinessPartyEvent("PARTY_PREPAID_MARKED"), false);
+assert.equal(partyOutboxCopy({ type: "PARTY_PREPAID_MARKED", offerTitle: "Квест", dateLabel: "x" }).audience, "USER");
 assert.ok(heldPartyOutboxEventTypes({}).includes("PARTY_QUOTE_EXPIRED_BUSINESS"));
 // #818 D1: a parent cancellation notifies the business about each closed request.
 assert.equal(isBusinessPartyEvent("PARTY_REQUEST_CANCELLED"), true);
@@ -69,4 +72,21 @@ assert.ok(worker.includes("notIn: heldPartyOutboxEventTypes(process.env)"), "Inb
 for (const type of heldPartyOutboxEventTypes({})) {
   assert.ok(partyOutboxCopy({ type, offerTitle: "x", dateLabel: "y" }).actionUrl.startsWith("/business/bookings"));
 }
+// The worker publishes partyOutboxActionUrl, not the copy's actionUrl.
+for (const type of ["PARTY_REQUEST_CANCELLED", "PARTY_QUOTE_EXPIRED_BUSINESS"] as const) {
+  assert.equal(partyOutboxActionUrl(type, "r 1", "o1"), "/business/bookings?tab=archive&kind=party&request=r%201");
+}
+assert.equal(partyOutboxActionUrl("PARTY_QUOTE_ACCEPTED", "r1", "o1"), "/business/bookings?tab=action&kind=party&request=r1");
+assert.match(worker, /const actionUrl = partyOutboxActionUrl\(row\.eventType, request\.id, order\.id\);/);
 console.log("partyOutbox.contract.test.ts: OK");
+
+// A declined quote is not a cancelled party: the business must not read it as one.
+{
+  const rejected = partyOutboxCopy({ type: "PARTY_REQUEST_CANCELLED", offerTitle: "Квест", dateLabel: "5 декабря 2026", quoteRejected: true });
+  assert.equal(rejected.audience, "BUSINESS");
+  assert.equal(rejected.title, "Клиент отклонил предложение");
+  assert.doesNotMatch(rejected.body, /отменил/);
+  assert.match(partyOutboxCopy({ type: "PARTY_REQUEST_CANCELLED", offerTitle: "Квест", dateLabel: "x" }).title, /отменил праздник/);
+  assert.equal(partyDateLabel(new Date("2026-12-05T00:00:00Z")), "5 декабря 2026");
+  assert.equal(partyDateLabel(null), "указанную дату");
+}

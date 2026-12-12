@@ -37,6 +37,7 @@ export function parseListingPage(value: string | string[] | null | undefined): n
 export function buildKudaEventFilters(
   params: Pick<URLSearchParams, "get">,
   activeOccasionSlugs: ReadonlySet<string>,
+  calendar?: { now: Date; timeZone: string },
 ): EventRuntimeFilters {
   const preset = params.get("preset");
   const occasion = params.get("occasion");
@@ -56,7 +57,7 @@ export function buildKudaEventFilters(
       preset: parseQuickFilterPreset(preset),
       from: params.get("from") ?? params.get("dateFrom") ?? null,
       to: params.get("to") ?? params.get("dateTo") ?? null,
-    }),
+    }, calendar?.now, calendar?.timeZone),
     free,
     priceMin: num("priceMin", (value) => value > 0),
     priceMax: num("priceMax", (value) => value >= 0),
@@ -81,9 +82,12 @@ export async function loadKudaListingPage(input: {
   /** Events-only territory scope (`explore=1`, #795); null = default city hub expansion. */
   explicitTerritorySlug?: string | null;
   pageSize?: number;
+  eventFilters?: EventRuntimeFilters;
+  /** SEO landing candidates are bounded before ranking. */
+  candidatePoolCap?: number;
 }): Promise<KudaListingResult> {
   const filters = parseAppliedFromUrl(input.searchParams);
-  const eventFilters = buildKudaEventFilters(input.searchParams, input.activeOccasionSlugs);
+  const eventFilters = input.eventFilters ?? buildKudaEventFilters(input.searchParams, input.activeOccasionSlugs);
   // Family personas never reach the server listing (no persona IDs in URLs,
   // #799): the partition uses only explicit filters (manual age chips), so
   // `?page=N`, infinite scroll and guests all see the same membership/order.
@@ -94,6 +98,7 @@ export async function loadKudaListingPage(input: {
   const feed = await unstable_cache(
     async () => getKudaDiscoveryFeed(input.cityId, input.citySlug, null, {
       allCandidates: true,
+      candidatePoolCap: input.candidatePoolCap,
       hydrateImages: false,
       rankOnly: true,
       format,
@@ -107,7 +112,7 @@ export async function loadKudaListingPage(input: {
       input.cityId,
       input.citySlug,
       input.explicitTerritorySlug ?? "",
-      JSON.stringify({ format, eventFilters }),
+      JSON.stringify({ format, eventFilters, candidatePoolCap: input.candidatePoolCap }),
     ],
     { revalidate: 60 },
   )();

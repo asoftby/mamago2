@@ -80,8 +80,8 @@ async function seedBilling() {
     create: {
       code: "business_pro_yearly",
       name: "Business Pro (Годовой)",
-      description: "Годовая подписка со скидкой 20%",
-      price: 566, // 59 * 12 * 0.8
+      description: "Годовая подписка mamaGo PRO",
+      price: 590,
       currency: "BYN",
       interval: PlanInterval.YEAR,
       maxPlaces: 0,

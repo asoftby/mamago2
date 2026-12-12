@@ -75,6 +75,11 @@ if ! run_job "/api/cron/wishlist-archive" "wishlist-archive"; then
 fi
 
 # STANDARD booking requests: unanswered past responseDueAt -> EXPIRED + client notification (idempotent, retried).
+if ! run_job "/api/cron/boost-fulfillment" "boost-fulfillment"; then
+  echo "[mamago-notifications] boost-fulfillment failed" >&2
+  overall_status=1
+fi
+
 if ! run_job "/api/cron/standard-booking-expiry" "standard-booking-expiry"; then
   echo "[mamago-notifications] standard-booking-expiry failed" >&2
   overall_status=1

@@ -80,7 +80,7 @@ export default async function AdminBoostRegistryPage({ searchParams }: {
       <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">Не удалось загрузить данные. Попробуйте обновить страницу.</p>
     </div>;
   }
-  const { summary, rows, pagination, detail } = registry;
+  const { summary, revenue, rows, pagination, detail } = registry;
   const params = {
     status: filters.status, kind: filters.kind, target: filters.target, period: filters.period,
     ...(filters.q ? { q: filters.q } : {}),
@@ -106,7 +106,17 @@ export default async function AdminBoostRegistryPage({ searchParams }: {
         <CommercialKpiCard icon={History} label="Активации за 30 дней" value={summary.started} context={"Бесплатных: " + summary.free + " · платных: " + summary.paid + " · иных: " + summary.legacy} />
         <CommercialKpiCard icon={Calendar} label="Бизнесы за 30 дней" value={summary.businesses} context="Уникальные участники" />
       </div>
-      <p className="text-xs text-gray-500">Общая сводка не зависит от фильтров. Срок действия Boost не гарантирует показ или позицию. Финансовые начисления здесь не учитываются.</p>
+      <p className="text-xs text-gray-500">Общая сводка не зависит от фильтров. Срок действия Boost не гарантирует показ или позицию. </p>
+      <h2 className="font-semibold">Денежные покупки Boost за 30 дней, BYN</h2>
+      <dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-3">
+        <div><dt>Списано</dt><dd>{revenue.debited}</dd></div>
+        <div><dt>Возвращено</dt><dd>{revenue.returned}</dd></div>
+        <div><dt>Ожидает подтверждения</dt><dd>{revenue.pending}</dd></div>
+        <div><dt>Нужна проверка</dt><dd>{revenue.blocked}</dd></div>
+        <div><dt>Валовая выручка</dt><dd>{revenue.gross}</dd></div>
+        <div><dt>Подтверждено после возвратов</dt><dd>{revenue.confirmed}</dd></div>
+      </dl>
+      <p className="text-xs text-gray-500">Учитываются покупки с системным контролем исполнения по дате начала. Валовая выручка показана до возвратов. Бесплатные и бонусные периоды исключены.</p>
     </section>
 
     <form method="get" action={basePath} className="space-y-3 rounded-lg border border-gray-200 bg-white p-3 sm:p-4">
@@ -145,6 +155,11 @@ export default async function AdminBoostRegistryPage({ searchParams }: {
         <Link href={returnTo} prefetch={false} className="text-sm underline">Закрыть</Link>
       </div>
       <p className="text-xs text-gray-500">{dateFormatter.format(detailRow.startAt)} — {dateFormatter.format(detailRow.endAt)} (Минск)</p>
+      {detailRow.debit && <div className="space-y-1 text-sm">
+        <h3 className="font-medium">Списание и последние 20 возвратов</h3>
+        <p>{dateFormatter.format(detailRow.debit.at)} · Списано {detailRow.debit.amount} BYN</p>
+        {detail.refunds.map(refund => <p key={refund.id}>{dateFormatter.format(refund.at)} · Возвращено {refund.amount} BYN</p>)}
+      </div>}
       <MetricDetails metrics={detail.metrics} />
     </section>}
 
@@ -159,10 +174,10 @@ export default async function AdminBoostRegistryPage({ searchParams }: {
             <tbody className="divide-y divide-gray-200">{rows.map(row => <tr key={row.id} className="align-top">
               <td className="max-w-[260px] px-3 py-3"><PublicationLink row={row} returnTo={returnTo} /><p className="mt-1 text-xs text-gray-500">{row.publication?.type === "EVENT" ? "Событие" : row.publication?.type === "OFFER" ? "Предложение" : "Не определена"} · {cityName(row)}</p></td>
               <td className="max-w-[200px] px-3 py-3"><BusinessLink row={row} />{row.businessId && <p className="mt-1"><Link prefetch={false} href={href({ businessId: row.businessId }, false)} className="text-xs text-gray-500 underline">Только этот бизнес</Link></p>}</td>
-              <td className="px-3 py-3"><StatusBadge status={row.status} /><p className="mt-1 text-xs text-gray-600">{kindLabels[row.kind]}</p></td>
+              <td className="px-3 py-3"><StatusBadge status={row.status} /><p className="mt-1 text-xs text-gray-600">{kindLabels[row.kind]}</p>{row.debit && <p>Списано {row.debit.amount} BYN</p>}</td>
               <td className="whitespace-nowrap px-3 py-3 text-gray-700"><div>{dateFormatter.format(row.startAt)}</div><div>{dateFormatter.format(row.endAt)}</div></td>
               <td className="px-3 py-3"><Availability row={row} /></td>
-              <td className="px-3 py-3"><Link prefetch={false} href={href({ detail: row.id })} className="underline">Статистика</Link></td>
+              <td className="px-3 py-3"><Link prefetch={false} href={href({ detail: row.id })} className="underline">Подробности</Link></td>
             </tr>)}</tbody>
           </table>
         </TableContainer>
@@ -172,12 +187,13 @@ export default async function AdminBoostRegistryPage({ searchParams }: {
         <DataCardBody>
           <DataCardRow label="Бизнес" value={<BusinessLink row={row} />} />
           <DataCardRow label="Город" value={cityName(row)} />
+          {row.debit && <DataCardRow label="Списано" value={row.debit.amount + " BYN"} />}
           <DataCardRow label="Начало" value={dateFormatter.format(row.startAt)} />
           <DataCardRow label="Окончание" value={dateFormatter.format(row.endAt)} />
           <DataCardRow label="Доступность" value={<Availability row={row} />} />
         </DataCardBody>
         <DataCardActions>
-          <Button asChild variant="outline" size="sm"><Link prefetch={false} href={href({ detail: row.id })}>Статистика</Link></Button>
+          <Button asChild variant="outline" size="sm"><Link prefetch={false} href={href({ detail: row.id })}>Подробности</Link></Button>
           {row.businessId && <Button asChild variant="ghost" size="sm"><Link prefetch={false} href={href({ businessId: row.businessId }, false)}>Только этот бизнес</Link></Button>}
         </DataCardActions>
       </DataCard>)}</DataCardList>
