@@ -116,8 +116,17 @@ async function main() {
       where: { AND: [{ id: { in: offerIds } }, getReleaseScopedPublicOfferWhere()] },
     });
     assert.deepEqual(new Set(classesEnabled.map((offer) => offer.productType)),
-      new Set(["PLACE_VISIT", "ONE_TIME_ACTIVITY", "REGULAR_ACTIVITY", "CAMP"]));
+      new Set(["PLACE_VISIT", "ONE_TIME_ACTIVITY", "REGULAR_ACTIVITY"]));
     delete process.env.ENABLE_PUBLIC_CLASSES;
+
+    // LX-05: camps follow their own flag, independent of «Занятия».
+    process.env.ENABLE_PUBLIC_CAMPS = "true";
+    const campsEnabled = await prisma.offer.findMany({
+      where: { AND: [{ id: { in: offerIds } }, getReleaseScopedPublicOfferWhere()] },
+    });
+    assert.deepEqual(new Set(campsEnabled.map((offer) => offer.productType)),
+      new Set(["PLACE_VISIT", "CAMP"]));
+    delete process.env.ENABLE_PUBLIC_CAMPS;
 
     process.env.ENABLE_PUBLIC_BIRTHDAY = "true";
     const birthdayEnabled = await prisma.offer.findMany({
