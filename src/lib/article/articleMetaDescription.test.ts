@@ -16,6 +16,10 @@ assert.equal(
 const long = articleMetaDescription({ ...empty, blocks: [{ type: "intro", text: "слово ".repeat(60) }] })!;
 assert.ok(long.length <= 160 && long.endsWith("слово…"), long);
 assert.equal(articleMetaDescription(empty), undefined);
+assert.equal(
+  articleMetaDescription({ ...empty, subtitle: "__breaking_news__", blocks: [{ type: "text", text: "Новость" }] }),
+  "Новость",
+);
 
 for (const path of ["src/app/(public)/[city]/blog/[slug]/page.tsx", "src/app/(public)/blog/[slug]/page.tsx"]) {
   assert.match(readFileSync(path, "utf8"), /seoDescription\?\.trim\(\) \|\| articleMetaDescription\(mvp\)/, path);

@@ -1,3 +1,4 @@
+import { BREAKING_NEWS_SUBTITLE } from "../publications/breakingNewsArticle";
 import { stripHtml, truncateSeoText } from "../publications/breakingNewsSeo";
 
 const META_DESCRIPTION_LIMIT = 160;
@@ -11,7 +12,9 @@ export function articleMetaDescription(article: {
   subtitle: string | null;
   blocks: ReadonlyArray<{ type: string; text?: unknown }>;
 }): string | undefined {
-  const own = article.excerpt?.trim() || article.subtitle?.trim();
+  // Breaking news keeps an internal marker in `subtitle`, never public text.
+  const subtitle = article.subtitle === BREAKING_NEWS_SUBTITLE ? undefined : article.subtitle?.trim();
+  const own = article.excerpt?.trim() || subtitle;
   if (own) return own;
   for (const block of article.blocks) {
     if ((block.type !== "intro" && block.type !== "text") || typeof block.text !== "string") continue;
