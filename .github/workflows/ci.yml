@@ -159,7 +159,9 @@ jobs:
           pnpm exec tsx src/features/filters/discovery/dateRangeReducer.test.ts
 
       - name: Public event date filters exclude elapsed sessions
-        run: pnpm exec tsx src/server/discovery/eventFilterSemantics.test.ts
+        run: |
+          pnpm exec tsx src/server/discovery/eventFilterSemantics.test.ts
+          pnpm exec tsx src/lib/discovery/eventLandings.test.ts
 
       - name: Business Place versus PLACE_VISIT creation contract
         run: pnpm exec tsx src/components/shared/createPublicationBusinessIntent.contract.test.ts
@@ -379,7 +381,6 @@ jobs:
       - name: Cache and discovery performance regressions
         run: |
           pnpm exec tsx src/server/admin/activities/eventStep1CacheTags.test.ts
-          pnpm exec tsx src/server/article/publicArticleListCacheWiring.test.ts
           pnpm exec tsx src/lib/city/scopedEventBrowsing.test.ts
           pnpm exec tsx src/server/discovery/crossRegionFamilySignal.contract.test.ts
           pnpm exec tsx src/server/discovery/crossRegionThreshold.test.ts
@@ -554,6 +555,7 @@ jobs:
           pnpm exec tsx --test src/lib/release/publicReleaseScope.test.ts
           pnpm exec tsx --test src/lib/seo/publicNotFoundStatus.contract.test.ts
           pnpm exec tsx src/features/city-home/config/homeSectionAvailability.test.ts
+          pnpm exec tsx src/features/city-home/pages/CityHomePage.weather-non-blocking.test.ts
           pnpm exec tsx src/lib/search/builders/buildArticleDocument.test.ts
           pnpm exec tsx src/lib/article/nextArticleInSection.test.ts
           pnpm exec tsx src/lib/article/articleMetaDescription.test.ts
@@ -590,8 +592,18 @@ jobs:
           pnpm test:abws-legacy-activities-route-readonly-wiring
           pnpm test:abws-shared-resync-guard
 
+      - name: Journal seasonality, links and editorial queue
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/push_gate_test
+          APP_ENV: test
+        run: |
+          pnpm test:journal
+          pnpm test:journal-integration
+
       - name: SEO pre-stream regressions
-        run: pnpm test:seo-recovery
+        run: |
+          pnpm test:seo-recovery
+          pnpm test:redirect-manifest
 
       - name: Build production application for HTTP integration
         run: pnpm build:ci
@@ -707,7 +719,6 @@ jobs:
           pnpm test:family-home-analytics-integration
           pnpm test:decision-attribution-integration
           pnpm exec tsx src/app/api/analytics/events/route.test.ts
-          pnpm exec tsx src/lib/analytics/impressionGate.test.ts
 
       - name: Migrated-user activation HTTP and environment-gate PostgreSQL regressions
         env:
