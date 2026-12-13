@@ -159,7 +159,9 @@ jobs:
           pnpm exec tsx src/features/filters/discovery/dateRangeReducer.test.ts
 
       - name: Public event date filters exclude elapsed sessions
-        run: pnpm exec tsx src/server/discovery/eventFilterSemantics.test.ts
+        run: |
+          pnpm exec tsx src/server/discovery/eventFilterSemantics.test.ts
+          pnpm exec tsx src/lib/discovery/eventLandings.test.ts
 
       - name: Business Place versus PLACE_VISIT creation contract
         run: pnpm exec tsx src/components/shared/createPublicationBusinessIntent.contract.test.ts
@@ -591,7 +593,9 @@ jobs:
           pnpm test:abws-shared-resync-guard
 
       - name: SEO pre-stream regressions
-        run: pnpm test:seo-recovery
+        run: |
+          pnpm test:seo-recovery
+          pnpm test:redirect-manifest
 
       - name: Build production application for HTTP integration
         run: pnpm build:ci
