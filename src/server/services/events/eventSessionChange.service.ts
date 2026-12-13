@@ -35,14 +35,50 @@ function equalTimes(a: readonly number[], b: readonly number[]) {
   return a.length === b.length && [...a].sort((x, y) => x - y).every((x, i) => x === right[i]);
 }
 
-// A separate booking calendar or ticket mapping needs an explicit decision
-// about capacity and links. Never leave a second copy of the old slot active.
+// Keep the editor's calendar and publication in lockstep. Do not guess which
+// booking row should move if times, durations or target dates are ambiguous.
+function moveSlot(calendar: Prisma.JsonObject, oldAt: Date, nextAt: Date | null, oldEnd: unknown, newEnd: unknown) {
+  const dates = calendar.dates;
+  if (!Array.isArray(dates) || dates.length > MAX_SESSIONS) throw new EventSessionChangeError("UNSUPPORTED");
+  const source = getLocalDateKey(oldAt);
+  const target = nextAt ? getLocalDateKey(nextAt) : null;
+  let moved: Prisma.JsonObject | undefined;
+  const days = new Map<string, Prisma.JsonObject & { slots: Prisma.JsonObject[] }>();
+  let total = 0;
+  for (const day of dates) {
+    if (!day || typeof day !== "object" || Array.isArray(day) || typeof day.isoDate !== "string" ||
+        days.has(day.isoDate) || !Array.isArray(day.slots)) throw new EventSessionChangeError("UNSUPPORTED");
+    const slots: Prisma.JsonObject[] = [];
+    for (const slot of day.slots) {
+      if (!slot || typeof slot !== "object" || Array.isArray(slot) || ++total > MAX_SESSIONS)
+        throw new EventSessionChangeError("UNSUPPORTED");
+      if (day.isoDate === source && slot.startTime === formatHHMM(oldAt)) {
+        if (moved || (slot.endTime && slot.endTime !== oldEnd)) throw new EventSessionChangeError("UNSUPPORTED");
+        moved = slot;
+      } else {
+        if (nextAt && target === day.isoDate && slot.startTime === formatHHMM(nextAt))
+          throw new EventSessionChangeError("INVALID_CHANGE");
+        slots.push(slot);
+      }
+    }
+    if (slots.length || day.isoDate === target) days.set(day.isoDate, { ...day, slots });
+  }
+  if (!moved) throw new EventSessionChangeError("UNSUPPORTED");
+  if (target && nextAt) {
+    const day = days.get(target) ?? { isoDate: target, slots: [] as Prisma.JsonObject[] };
+    day.slots.push({ ...moved, startTime: formatHHMM(nextAt), ...(typeof newEnd === "string" ? { endTime: newEnd } : {}) });
+    day.slots.sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
+    days.set(target, day);
+  }
+  return { ...calendar, dates: [...days.values()] };
+}
+
 function changeFixedSchedule(value: Prisma.JsonValue, oldAt: Date, nextAt: Date | null) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       value.repeatEnabled || value.simpleBookingDate || value.allDay ||
       (value.timeSlots && (typeof value.timeSlots !== "object" || Array.isArray(value.timeSlots) ||
-        !Array.isArray(value.timeSlots.dates) || value.timeSlots.dates.length > 0)) ||
-      value.participationMode === "simple-booking" || value.participationMode === "time-slots" ||
+        !Array.isArray(value.timeSlots.dates))) ||
+      value.participationMode === "simple-booking" ||
       !Array.isArray(value.scheduleItems) || value.scheduleItems.length > MAX_SESSIONS) {
     throw new EventSessionChangeError("UNSUPPORTED");
   }
@@ -50,6 +86,7 @@ function changeFixedSchedule(value: Prisma.JsonValue, oldAt: Date, nextAt: Date 
   const oldDate = getLocalDateKey(oldAt);
   const oldTime = formatHHMM(oldAt);
   let matches = 0;
+  let originalEnd: unknown, replacementEnd: unknown;
   for (const item of value.scheduleItems) {
     if (!item || typeof item !== "object" || Array.isArray(item) ||
         item.allDay || item.recurringEnabled || item.dateEnd || typeof item.date !== "string" ||
@@ -60,6 +97,7 @@ function changeFixedSchedule(value: Prisma.JsonValue, oldAt: Date, nextAt: Date 
       continue;
     }
     matches++;
+    originalEnd = item.endTime;
     if (nextAt) {
       if (item.buyUrl || item.buyUrlOverrides) {
         throw new EventSessionChangeError("UNSUPPORTED");
@@ -75,12 +113,18 @@ function changeFixedSchedule(value: Prisma.JsonValue, oldAt: Date, nextAt: Date 
         if (duration <= 0 || getLocalDateKey(end) !== date) throw new EventSessionChangeError("UNSUPPORTED");
         endTime = formatHHMM(end);
       }
+      replacementEnd = endTime;
       items.push({ ...item, date, startTime: formatHHMM(nextAt), ...(endTime ? { endTime } : {}) });
     }
   }
   if (matches !== 1 || !items.length) throw new EventSessionChangeError("UNSUPPORTED");
+  const calendar = value.timeSlots;
+  const updated = calendar && typeof calendar === "object" && !Array.isArray(calendar) &&
+    Array.isArray(calendar.dates) && calendar.dates.length
+    ? moveSlot(calendar, oldAt, nextAt, originalEnd, replacementEnd) : null;
+  if (!updated && value.participationMode === "time-slots") throw new EventSessionChangeError("UNSUPPORTED");
   // Mirror the editor's legacy projection from the first remaining row.
-  return { ...value, scheduleItems: items, dates: expandScheduleItemDates(items),
+  return { ...value, ...(updated ? { timeSlots: updated } : {}), scheduleItems: items, dates: expandScheduleItemDates(items),
     startTime: items[0].startTime, endTime: items[0].endTime ?? null };
 }
 

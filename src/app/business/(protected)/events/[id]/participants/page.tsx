@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { SessionForm } from "./SessionForm";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { BookingMode, BookingStatus } from "@prisma/client";
@@ -48,7 +50,7 @@ export default async function EventParticipantsPage({
   // Tenant scope is mandatory. Do not load attendees before ownership is checked.
   const activity = await prisma.activity.findFirst({
     where: { id, businessId: business.id, type: "EVENT" },
-    select: { id: true, title: true, bookingCapacityPerSlot: true, scheduleJson: true, bookingMode: true },
+    select: { id: true, title: true, updatedAt: true, scheduleMode: true, bookingCapacityPerSlot: true, scheduleJson: true, bookingMode: true },
   });
   if (!activity) notFound();
 
@@ -183,6 +185,10 @@ export default async function EventParticipantsPage({
             </Link>
           ))}
         </nav>
+        {selected.startsAt > now && ["MULTI_DATE", "ONE_TIME"].includes(activity.scheduleMode ?? "") && (
+          <SessionForm key={selected.id} sessionId={selected.id} activityId={id}
+            expected={activity.updatedAt.toISOString()} requestKey={randomUUID()} />
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

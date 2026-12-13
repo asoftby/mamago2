@@ -1,3 +1,5 @@
+import { getParentBookings } from "./parentBookings.service";
+import { answerSessionTransfer } from "../events/eventSessionConsent.service";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
@@ -286,11 +288,15 @@ test("explicit session change commits exact schedule and journal atomically, rej
     await db.businessMember.create({ data: { userId: actorUserId, businessId, role: "OWNER" } });
     const date = getLocalDateKey(new Date(Date.now() + 8 * 86400_000));
     const at = (time: string) => localWallClockToUtc(date, time);
-    const schedule = (...times: string[]) => ({ durationMinutes: 60, timeSlots: { dates: [] },
+    const schedule = (...times: string[]) => ({ durationMinutes: 60, participationMode: "time-slots",
+      timeSlots: { dates: [{ isoDate: date, slots: times.map(startTime => ({
+        startTime, endTime: (Number(startTime.slice(0, 2)) + 1) + ":00", capacity: 1,
+      })) }] },
       scheduleItems: times.map(startTime => ({ date, startTime, endTime: (Number(startTime.slice(0, 2)) + 1) + ":00" })) });
     const activity = await db.activity.create({ data: {
       ownerUserId: actorUserId, businessId, title: "Synthetic change", shortDesc: "Test", type: "EVENT",
       status: "PUBLISHED", scheduleMode: "MULTI_DATE", scheduleJson: schedule("12:00", "15:00"),
+      bookingEnabled: true, bookingMode: "USE_PUBLICATION_SLOTS",
     } });
     activityId = activity.id;
     await replaceActivitySessionsFromScheduleJson({ prisma: db, activityId, scheduleJson: schedule("12:00", "15:00") });
@@ -298,7 +304,7 @@ test("explicit session change commits exact schedule and journal atomically, rej
     const other = await db.activitySession.findFirstOrThrow({ where: { activityId, startsAt: at("15:00") } });
     const plan = await db.planItem.create({ data: { userId: customer, activityId, date, startsAt: original.startsAt } });
     await db.bookingRequest.createMany({ data: [
-      { businessId, activityId, selectedSessionId: original.id, userId: customer, publicationType: "EVENT",
+      { businessId, activityId, selectedSessionId: original.id, userId: customer, publicationType: "EVENT", planItemId: plan.id,
         status: "NEW", customerName: "Synthetic", customerPhone: "+375291112233", adultsCount: 1, childrenCount: 0 },
       { businessId, activityId, selectedSessionId: original.id, userId: null, publicationType: "EVENT",
         status: "NEW", customerName: "Synthetic guest", customerPhone: "+375291112234", adultsCount: 1, childrenCount: 0 },
@@ -356,6 +362,40 @@ test("explicit session change commits exact schedule and journal atomically, rej
     assert.equal((await executeEventSessionChange(db, command)).id, changed.id);
     await assert.rejects(executeEventSessionChange(db, { ...command, action: { kind: "CANCEL" } }), errorCode("KEY_REUSED"));
     await assert.rejects(executeEventSessionChange(db, { ...command, requestKey: randomUUID() }), errorCode("STALE"));
+    const request = await db.bookingRequest.findFirstOrThrow({ where: { activityId, userId: customer } });
+    const parentView = async () => (await getParentBookings(customer)).active.find(item => item.id === request.id);
+    assert.deepEqual((await parentView())?.sessionChange, {
+      operationId: changed.id, replacement: at("13:00").toISOString(), declined: false,
+    });
+    const answer = { bookingId: request.id, operationId: changed.id, userId: customer, accept: true };
+    await assert.rejects(answerSessionTransfer(db, { ...answer, userId: outsider }), errorCode("FORBIDDEN"));
+    const occupied = await db.bookingRequest.create({ data: {
+      businessId, activityId, selectedSessionId: changed.newSessionId, publicationType: "EVENT",
+      status: "CONFIRMED", customerName: "Occupied", customerPhone: "+375291112239", adultsCount: 1, childrenCount: 0,
+    } });
+    await assert.rejects(answerSessionTransfer(db, answer), errorCode("INVALID_CHANGE"));
+    assert.deepEqual((await db.planItem.findUniqueOrThrow({ where: { id: plan.id } })).startsAt, original.startsAt);
+    assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: request.id } })).selectedSessionId, original.id);
+    await db.bookingRequest.delete({ where: { id: occupied.id } });
+    assert.equal((await answerSessionTransfer(db, answer)).replay, false);
+    assert.equal((await answerSessionTransfer(db, answer)).replay, true);
+    await assert.rejects(answerSessionTransfer(db, { ...answer, accept: false }), errorCode("KEY_REUSED"));
+    assert.deepEqual((await db.planItem.findUniqueOrThrow({ where: { id: plan.id } })).startsAt, at("13:00"));
+    const moved = await db.bookingRequest.findUniqueOrThrow({ where: { id: request.id } });
+    assert.equal(moved.selectedSessionId, changed.newSessionId);
+    assert.equal(moved.status, "NEW");
+    assert.equal((await parentView())?.sessionChange, undefined);
+    const declined = await db.bookingRequest.create({ data: {
+      businessId, activityId, selectedSessionId: original.id, userId: outsider, publicationType: "EVENT",
+      status: "CONFIRMED", customerName: "Synthetic", customerPhone: "+375291112237", adultsCount: 1, childrenCount: 0,
+      createdAt: original.createdAt,
+    } });
+    const decline = { ...answer, bookingId: declined.id, userId: outsider, accept: false };
+    await answerSessionTransfer(db, decline);
+    assert.equal((await answerSessionTransfer(db, decline)).replay, true);
+    assert.equal((await getParentBookings(outsider)).active.find(b => b.id === declined.id)?.sessionChange?.declined, true);
+    assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: declined.id } })).selectedSessionId, original.id);
+    assert.equal(await db.notification.count({ where: { userId: actorUserId, entityId: request.id } }), 1);
     const current = await db.activity.findUniqueOrThrow({ where: { id: activity.id } });
     assert.deepEqual(current.nextOccurrenceAt, at("13:00"));
     const cancelCommand = {

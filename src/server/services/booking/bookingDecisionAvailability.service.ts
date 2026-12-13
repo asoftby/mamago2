@@ -75,7 +75,7 @@ const unavailable = (message: string): BookingDecisionAvailability => ({
  */
 export async function getBusinessBookingDecisionAvailability(
   db: Db, bookingId: string, businessId: string, now: Date = new Date(),
-  options: { reoffer?: boolean } = {},
+  options: { reoffer?: boolean; transferConfirmedEvent?: boolean } = {},
 ): Promise<BookingDecisionAvailability | null> {
   const request = await db.bookingRequest.findFirst({
     where: { id: bookingId, businessId, kind: BookingKind.STANDARD },
@@ -92,10 +92,12 @@ export async function getBusinessBookingDecisionAvailability(
   if (options.reoffer && request.publicationType !== PublicationType.EVENT) {
     return unavailable("Повторное предложение пока доступно только для событий");
   }
-  if (request.status !== (options.reoffer ? BookingStatus.REJECTED : BookingStatus.NEW)) {
+  const expected = options.transferConfirmedEvent && request.publicationType === PublicationType.EVENT
+    ? BookingStatus.CONFIRMED : options.reoffer ? BookingStatus.REJECTED : BookingStatus.NEW;
+  if (request.status !== expected) {
     return unavailable("Заявка недоступна для выбранного действия");
   }
-  if (!options.reoffer && request.holdUntil && request.holdUntil.getTime() <= now.getTime()) {
+  if (!options.reoffer && expected === BookingStatus.NEW && request.holdUntil && request.holdUntil.getTime() <= now.getTime()) {
     return unavailable("Срок резервирования истёк. Подтвердить эту заявку нельзя");
   }
   if (request.publicationType === PublicationType.EVENT && !request.activityId) {
