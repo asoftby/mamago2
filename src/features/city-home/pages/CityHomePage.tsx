@@ -198,6 +198,8 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
     <div className="min-h-screen pb-20">
       {/* Mobile (< lg, where MobileHeader has no section tabs): the header's categories sit right under it. */}
       <Container className="pt-6 lg:pt-[30px]">
+        {/* The sections below stream in and change with the visitor, so the page keeps its own stable H1. */}
+        <h1 className="sr-only">{`Куда сходить с ребёнком или всей семьёй ${getCityLocativePhrase(city.slug)}`}</h1>
         <div className="mb-10 lg:hidden">
           <DiscoveryIntentTabs city={city.slug} currentIntent={null} variant="chips" />
         </div>
