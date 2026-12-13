@@ -60,3 +60,17 @@ test("public discovery excludes family occasions even when active for many years
     endsAt: new Date("2036-12-31T23:59:59.999Z"),
   }, now), true);
 });
+
+test("a winter window crosses the year and includes 29 February", () => {
+  const winter = {
+    isActive: true,
+    startsAt: new Date("2027-12-01T00:00:00.000Z"),
+    endsAt: new Date("2028-02-29T23:59:59.999Z"),
+  };
+  const active = (iso: string) => isOccasionWithinActiveWindow(winter, new Date(iso));
+  assert.equal(active("2027-11-30T23:59:59.999Z"), false);
+  assert.equal(active("2027-12-31T23:59:59.999Z"), true);
+  assert.equal(active("2028-01-01T00:00:00.000Z"), true);
+  assert.equal(active("2028-02-29T12:00:00.000Z"), true);
+  assert.equal(active("2028-03-01T00:00:00.000Z"), false);
+});

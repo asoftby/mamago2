@@ -227,6 +227,7 @@ test("all occasion slugs use the admin-managed active period, not title keywords
       startsAt: { lte: now },
       endsAt: { gte: now },
       type: { in: ["HOLIDAY", "SEASON", "EVENT"] },
+      editorialOnly: false,
     } } },
   }]);
   assert.deepEqual(buildEventRuntimeWhere({ ...input, occasionSlug: null }, now), []);
