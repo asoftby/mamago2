@@ -17,7 +17,8 @@ const USERNAME_RE = /^[a-zA-Z0-9._]{1,30}$/;
 export function normalizeInstagramUsername(input: string): string | null {
   if (!input || typeof input !== "string") return null;
 
-  let s = input.trim();
+  // Share links carry tracking params: `name?igsh=…`.
+  let s = input.trim().split(/[?#]/)[0].trim();
   if (!s) return null;
 
   // Strip leading @
