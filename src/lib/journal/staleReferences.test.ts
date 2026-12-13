@@ -66,8 +66,8 @@ test("country and region articles are linked without a city", () => {
     ], liveIds: new Set(["a2"]) },
     cityIdBySlug: new Map([["minsk", "c-minsk"]]),
   };
-  // An archived national article is not repaired by a city namesake.
-  assert.deepEqual(findStaleReferences(refs, lookup), ["Купалье"]);
+  // An archived national article cannot shadow a unique public city target.
+  assert.deepEqual(findStaleReferences(refs, lookup), []);
 });
 
 test("article links follow the public route: national first, then a single namesake", () => {
@@ -87,7 +87,13 @@ test("article links follow the public route: national first, then a single names
   assert.deepEqual(findStaleReferences([link("twins", "minsk")], lookup), ["Гродненские близнецы"]);
   assert.deepEqual(findStaleReferences([link("twins", "")], lookup), ["Гродненские близнецы"]);
   assert.deepEqual(findStaleReferences([link("twins", "grodno")], lookup), []);
-  // An archived national article takes precedence over a live city namesake.
-  assert.deepEqual(findStaleReferences([link("both", "minsk")], lookup), ["Общая"]);
+  // Only public rows participate in precedence, even for an archived local slug.
+  assert.deepEqual(findStaleReferences([link("both", "minsk")], lookup), []);
+  const visible = new Set(lookup.ARTICLE.liveIds);
+  const filtered = { ...lookup, ARTICLE: { ...lookup.ARTICLE, liveIds: visible } };
+  visible.delete("b1");
+  assert.deepEqual(findStaleReferences([link("twins", "grodno")], filtered), []);
+  visible.delete("b2");
+  assert.deepEqual(findStaleReferences([link("twins", "grodno")], filtered), ["Гродненские близнецы"]);
   assert.deepEqual(findStaleReferences([link("solo", "minsk"), link("solo", "")], lookup), []);
 });
