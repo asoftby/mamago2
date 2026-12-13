@@ -68,7 +68,17 @@ export function findStaleReferences(references: readonly ContentReference[], loo
     const local = reference.by === "slug"
       ? named.filter((row) => row.cityId === (reference.citySlug ? lookup.cityIdBySlug.get(reference.citySlug) : null))
       : [];
-    const matches = local.length > 0 ? local : named;
+    let matches = local.length > 0 ? local : named;
+    // Article addresses: the national article wins, and several live namesakes
+    // in other cities open nothing (resolveCityArticlePublicRoute).
+    if (local.length === 0 && reference.kind === "ARTICLE" && reference.by === "slug") {
+      const national = named.filter((row) => row.cityId === null);
+      if (national.length > 0) matches = national;
+      else if (named.filter((row) => liveIds.has(row.id)).length > 1) {
+        stale.add(named[0].title);
+        continue;
+      }
+    }
     if (matches.some((row) => liveIds.has(row.id))) continue;
     if (matches.length > 0) stale.add(matches[0].title);
     else if (reference.by === "id") stale.add("Удалённая карточка");

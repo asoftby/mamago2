@@ -69,3 +69,25 @@ test("country and region articles are linked without a city", () => {
   // An archived national article is not repaired by a city namesake.
   assert.deepEqual(findStaleReferences(refs, lookup), ["Купалье"]);
 });
+
+test("article links follow the public route: national first, then a single namesake", () => {
+  const lookup: ReferenceLookup = {
+    EVENT: none, PLACE: none, OFFER: none,
+    ARTICLE: { rows: [
+      { id: "b1", slug: "twins", title: "Гродненские близнецы", cityId: "c-grodno" },
+      { id: "b2", slug: "twins", title: "Брестские близнецы", cityId: "c-brest" },
+      { id: "n1", slug: "both", title: "Общая", cityId: null },
+      { id: "n2", slug: "both", title: "Гродненская", cityId: "c-grodno" },
+      { id: "s1", slug: "solo", title: "Только в Гродно", cityId: "c-grodno" },
+    ], liveIds: new Set(["b1", "b2", "n2", "s1"]) },
+    cityIdBySlug: new Map([["minsk", "c-minsk"], ["grodno", "c-grodno"]]),
+  };
+  const link = (value: string, citySlug: string) => ({ kind: "ARTICLE" as const, by: "slug" as const, value, citySlug });
+  // Two live namesakes elsewhere answer 404 from Minsk and without a city.
+  assert.deepEqual(findStaleReferences([link("twins", "minsk")], lookup), ["Гродненские близнецы"]);
+  assert.deepEqual(findStaleReferences([link("twins", "")], lookup), ["Гродненские близнецы"]);
+  assert.deepEqual(findStaleReferences([link("twins", "grodno")], lookup), []);
+  // An archived national article takes precedence over a live city namesake.
+  assert.deepEqual(findStaleReferences([link("both", "minsk")], lookup), ["Общая"]);
+  assert.deepEqual(findStaleReferences([link("solo", "minsk"), link("solo", "")], lookup), []);
+});
