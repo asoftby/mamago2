@@ -14,6 +14,8 @@ import { prisma } from "@/lib/prisma";
 import { slugifyRu } from "@/lib/slugify";
 import { createPlaceSlugHistoryIgnoreDuplicate } from "@/lib/slug/slugHistoryDedupe";
 import { syncPlaceCanonical } from "@/lib/seo/syncEntityCanonical";
+import { buildCityPublicPath } from "@/lib/routing/cityPaths";
+import { getPublicPublishedPlaceWhere } from "@/server/public/publicContentVisibility";
 import {
   normalizePlaceName,
   buildBasePlaceSlug,
@@ -62,7 +64,7 @@ async function isSlugAvailable(slug: string, excludePlaceId?: string, cityId?: s
  * Ensure slug is unique by adding numeric suffix if needed
  * Only used as last resort fallback
  */
-async function ensureUniquePlaceSlug(
+export async function ensureUniquePlaceSlug(
   candidateSlug: string,
   excludePlaceId?: string,
   cityId?: string | null,
@@ -355,4 +357,18 @@ export async function findPlaceBySlugInCity(
   }
 
   return null;
+}
+
+/**
+ * Where an old place address must redirect: always the place's own current
+ * city. The city of the requested URL is wrong after a move, and with an
+ * unchanged slug it would redirect the page to itself.
+ */
+export async function getPublicPlaceRedirectPath(placeId: string): Promise<string | null> {
+  const place = await prisma.place.findFirst({
+    where: { id: placeId, ...getPublicPublishedPlaceWhere() },
+    select: { slug: true, city: { select: { slug: true } } },
+  });
+  if (!place?.slug || !place.city?.slug) return null;
+  return buildCityPublicPath({ citySlug: place.city.slug, type: "place", slug: place.slug });
 }
