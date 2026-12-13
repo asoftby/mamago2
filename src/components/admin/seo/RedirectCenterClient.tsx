@@ -116,8 +116,7 @@ export function RedirectCenterClient({
 
         <TabsContent value="automatic" className="mt-6 space-y-3">
           <p className="text-sm text-gray-600">
-            Источник — build-time migration manifest (scripts/data/wp-redirect-map.json,
-            893 строки), тот же, что использует runtime-конфигурация редиректов
+            Источник — build-time migration manifest (scripts/data/wp-redirect-map.json), тот же, что использует runtime-конфигурация редиректов
             (next.config.ts). Редактирование и удаление недоступны — только чтение.
           </p>
 
