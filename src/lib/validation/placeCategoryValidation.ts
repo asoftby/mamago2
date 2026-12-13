@@ -18,6 +18,7 @@
  *    - все должны быть детьми выбранной primaryCategoryId
  */
 
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export interface PlaceCategoryValidationInput {
@@ -149,7 +150,8 @@ export async function validatePlaceCategories(
  * Валидация для черновиков (DRAFT) - более мягкая
  */
 export async function validatePlaceCategoriesDraft(
-  input: PlaceCategoryValidationInput
+  input: PlaceCategoryValidationInput,
+  db: Pick<Prisma.TransactionClient, "eventCategory"> = prisma
 ): Promise<PlaceCategoryValidationResult> {
   const { primaryCategoryId, subcategoryIds = [] } = input;
 
@@ -159,7 +161,7 @@ export async function validatePlaceCategoriesDraft(
   }
 
   // Если категория указана, проверяем её корректность
-  const primaryCategory = await prisma.eventCategory.findUnique({
+  const primaryCategory = await db.eventCategory.findUnique({
     where: { id: primaryCategoryId },
     select: {
       id: true,
@@ -203,7 +205,7 @@ export async function validatePlaceCategoriesDraft(
       };
     }
 
-    const subcategories = await prisma.eventCategory.findMany({
+    const subcategories = await db.eventCategory.findMany({
       where: {
         id: { in: subcategoryIds },
       },

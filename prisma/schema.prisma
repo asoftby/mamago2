@@ -3860,6 +3860,8 @@ model Article {
   occasion           Occasion? @relation("ArticleOccasion", fields: [occasionId], references: [id], onDelete: SetNull)
   /// Start of the season explicitly approved by an editor.
   seasonReviewedForStart DateTime?
+  /// Editor confirmed the article is evergreen. Null with no occasion = not classified yet.
+  evergreenConfirmedAt DateTime?
   category           EventCategory?       @relation("ArticleCategory", fields: [categoryId], references: [id], onDelete: SetNull)
   additionalCategoryLinks ArticleCategoryLink[]
   additionalGeographyTargets ArticleGeographyTarget[]
