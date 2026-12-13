@@ -5,7 +5,7 @@ import prisma from "@/lib/prisma";
 import { Metadata } from "next";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { getPlaceDisplayTitle } from "@/lib/placeDisplayTitle";
-import { findPlaceBySlug, findPlaceBySlugInCity } from "@/lib/slug/placeSlugService";
+import { findPlaceBySlug, findPlaceBySlugInCity, getPublicPlaceRedirectPath } from "@/lib/slug/placeSlugService";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { formatMarketplaceHeroAddress } from "@/lib/placeLocationString";
 import { formatAgeTagsCompact } from "@/lib/config/ages";
@@ -129,6 +129,11 @@ export async function generateMetadata({ params }: PlacePageProps): Promise<Meta
     if (!slugResult) {
       notFound();
     }
+    // Same redirect as the page body: metadata must not name the old city.
+    if (slugResult.isRedirect) {
+      const target = await getPublicPlaceRedirectPath(slugResult.placeId);
+      if (target) permanentRedirect(target);
+    }
     place = await prisma.place.findUnique({
       where: { id: slugResult.placeId },
       select: {
@@ -245,9 +250,9 @@ export default async function PlacePage({ params }: PlacePageProps) {
     if (slugResult) {
       placeId = slugResult.placeId;
       if (slugResult.isRedirect) {
-        const currentPlace = await prisma.place.findFirst({ where: { id: placeId, ...getPublicPublishedPlaceWhere() }, select: { slug: true } });
-        if (!currentPlace?.slug) notFound();
-        permanentRedirect(buildCityPublicPath({ citySlug: city.slug, type: "place", slug: currentPlace.slug }));
+        const target = await getPublicPlaceRedirectPath(placeId);
+        if (!target) notFound();
+        permanentRedirect(target);
       }
     } else {
       // Not found under this city — check whether the slug belongs to a
@@ -256,12 +261,9 @@ export default async function PlacePage({ params }: PlacePageProps) {
       // only ever a redirect or a genuine not-found.
       const globalResult = await findPlaceBySlug(slug);
       if (!globalResult) notFound();
-      const otherPlace = await prisma.place.findFirst({
-        where: { id: globalResult.placeId, ...getPublicPublishedPlaceWhere() },
-        select: { slug: true, city: { select: { slug: true } } },
-      });
-      if (!otherPlace?.slug || !otherPlace.city?.slug) notFound();
-      permanentRedirect(buildCityPublicPath({ citySlug: otherPlace.city.slug, type: "place", slug: otherPlace.slug }));
+      const target = await getPublicPlaceRedirectPath(globalResult.placeId);
+      if (!target) notFound();
+      permanentRedirect(target);
     }
   }
   perf.mark("resolve");
