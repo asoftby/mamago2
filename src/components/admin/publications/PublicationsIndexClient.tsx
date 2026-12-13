@@ -26,7 +26,7 @@ import {
   type PublicationListRow,
 } from "@/lib/publications/domain";
 import { PUBLICATION_STATUS_LABEL, PUBLICATION_TYPE_LABEL } from "@/lib/publications/labels";
-import { EDITORIAL_SEASON_LABELS, type EditorialSeasonStatus } from "@/lib/journal/editorialSeasonStatus";
+import { EDITORIAL_SEASON_LABELS, needsEditorialAttention, type EditorialSeasonStatus } from "@/lib/journal/editorialSeasonStatus";
 import { PublicationStatsDrawer } from "./PublicationStatsDrawer";
 import type { PublicationStatsDrawerProps } from "./PublicationStatsDrawer";
 import { resolveContentLinks } from "@/lib/content-success/resolver";
@@ -78,6 +78,8 @@ function hasArticleLikeActions(row: PublicationListRow): boolean {
     row.type === PublicationType.COLLECTION
   );
 }
+
+type SeasonFilter = "all" | "ATTENTION" | EditorialSeasonStatus;
 
 type JournalFlags = { featured: boolean; pinned: boolean };
 
@@ -201,7 +203,7 @@ export function PublicationsIndexClient({
   }, []);
   const [tab, setTab] = useState<PublicationTabFilter>(PublicationTabFilter.ALL);
   const [status, setStatus] = useState<string>("all");
-  const [seasonStatus, setSeasonStatus] = useState<"all" | EditorialSeasonStatus>("all");
+  const [seasonStatus, setSeasonStatus] = useState<SeasonFilter>("all");
   /** id пользователя-автора; пусто = все (как справочник в редакторе статьи) */
   const [authorUserIdFilter, setAuthorUserIdFilter] = useState("");
   const [authorOptions, setAuthorOptions] = useState<
@@ -289,7 +291,9 @@ export function PublicationsIndexClient({
       if (quickFeatured && !row.featured) return false;
       if (quickPinned && !row.pinned) return false;
       if (status !== "all" && row.status !== status) return false;
-      if (seasonStatus !== "all" && row.editorialSeasonStatus !== seasonStatus) return false;
+      if (seasonStatus === "ATTENTION") {
+        if (!needsEditorialAttention(row)) return false;
+      } else if (seasonStatus !== "all" && row.editorialSeasonStatus !== seasonStatus) return false;
       if (authorUserIdFilter && row.authorUserId !== authorUserIdFilter) {
         return false;
       }
@@ -590,12 +594,13 @@ export function PublicationsIndexClient({
           </div>
           <div className="min-w-0">
             <label htmlFor="publications-season-status" className="block text-sm font-medium text-gray-700 mb-1">Актуальность</label>
-            <Select value={seasonStatus} onValueChange={(v) => { resetPageForFilters(); setSeasonStatus(v as "all" | EditorialSeasonStatus); }}>
+            <Select value={seasonStatus} onValueChange={(v) => { resetPageForFilters(); setSeasonStatus(v as SeasonFilter); }}>
               <SelectTrigger id="publications-season-status" className="w-full min-w-0">
                 <SelectValue placeholder="Актуальность" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Все материалы</SelectItem>
+                <SelectItem value="ATTENTION">Требуют внимания</SelectItem>
                 {(Object.keys(EDITORIAL_SEASON_LABELS) as EditorialSeasonStatus[]).map((value) => (
                   <SelectItem key={value} value={value}>
                     {EDITORIAL_SEASON_LABELS[value]}
@@ -830,6 +835,11 @@ export function PublicationsIndexClient({
                                   <div className="mt-1 text-xs text-muted-foreground" title={row.editorialOccasionName ?? undefined}>
                                     {EDITORIAL_SEASON_LABELS[row.editorialSeasonStatus]}
                                     {row.editorialOccasionName ? <div>{row.editorialOccasionName}</div> : null}
+                                  </div>
+                                ) : null}
+                                {row.staleReferences?.length ? (
+                                  <div className="mt-1 text-xs text-destructive" title={row.staleReferences.join("\n")}>
+                                    Устаревшие ссылки: {row.staleReferences.length}
                                   </div>
                                 ) : null}
                               </td>
