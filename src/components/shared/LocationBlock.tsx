@@ -282,12 +282,14 @@ export function LocationBlock({
                 {mapDoc ? (
                   <iframe
                     srcDoc={mapDoc}
+                    loading="lazy"
                     className="absolute inset-0 h-full w-full border-0"
                     title={`Карта: ${name}`}
                   />
                 ) : mapImageUrl ? (
                   <img
                     src={mapImageUrl}
+                    loading="lazy"
                     alt={`Карта: ${name}`}
                     className="h-full w-full object-cover"
                   />

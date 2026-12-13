@@ -73,6 +73,8 @@ function GalleryImage({
         className={className}
         sizes={thumbnail ? "192px" : "(min-width: 1024px) 440px, 100vw"}
         priority={priority}
+        // Next 16 preloads a priority image but no longer raises its fetch priority.
+        fetchPriority={priority ? "high" : undefined}
         onError={onError}
       />
     );
@@ -86,6 +88,7 @@ function GalleryImage({
       alt={alt}
       className={className}
       loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : undefined}
       onError={onError}
     />
   );

@@ -1,16 +1,7 @@
 import Link from "next/link";
-import Image from "next/image";
-import { canOptimizeWithNextImage } from "@/lib/media/nextImagePolicy";
+import { JournalChipThumbnail } from "@/components/journal/JournalChipThumbnail";
 import type { CityBlogCategory } from "@/server/article/cityBlogCategories";
 import { JOURNAL_CHIP, JOURNAL_CHIP_THUMB } from "@/components/journal/journalCategoryChipStyles";
-
-/** Use one small cached variant for both the mosaic and individual chips.
- * Keep external URLs on the existing direct-loading path. */
-function JournalChipThumbnail({ src }: { src: string }) {
-  return <Image src={src} width={36} height={36}
-    unoptimized={!(src.startsWith("/") && canOptimizeWithNextImage(src))}
-    loading="lazy" alt="" className="size-full object-cover" />;
-}
 
 /** Home-only presentation of the same live categories and pill styling as BlogPersistentNav. */
 export function HomeJournalCategoryChips({ citySlug, categories }: {
