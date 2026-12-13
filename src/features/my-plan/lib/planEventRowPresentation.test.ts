@@ -36,6 +36,14 @@ const registration: PlanItemWithActivity = { ...base, activity: { ...base.activi
 assert.equal(planEventRowPresentation(registration, now)?.status, "Нужно записаться");
 const confirmed: PlanItemWithActivity = { ...registration, booking: { status: "CONFIRMED", label: "Подтверждено", requestedDate: base.date, requestedTime: "18:00", isMine: false, bookedByName: "Таня" } };
 assert.equal(planEventRowPresentation(confirmed, now)?.status, "Запись подтверждена · Таня");
+for (const status of ["NEW", "CONFIRMED"] as const) {
+  const row = planEventRowPresentation({ ...confirmed, booking: {
+    ...confirmed.booking!, status, sessionUnavailable: true, label: "Сеанс отменён",
+  } }, now);
+  assert.equal(row?.status, "Сеанс отменён · Таня");
+  assert.equal(row?.confirmed, false);
+  assert.equal(row?.cta, null);
+}
 assert.equal(planEventRowPresentation(confirmed, now)?.cta, null);
 assert.equal(planEventRowPresentation({ ...confirmed, booking: { ...confirmed.booking!, status: "NEW" } }, now)?.cta, null);
 assert.equal(planEventRowPresentation({ ...base, eventPublic: false }, now)?.cta, null);

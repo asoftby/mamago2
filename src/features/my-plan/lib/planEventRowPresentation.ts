@@ -44,7 +44,8 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
   if (unavailable) {
     status = "Событие недоступно";
   } else if (booking) {
-    status = booking.status === "NEW" ? "Заявка отправлена · ждём подтверждения"
+    status = booking.sessionUnavailable ? booking.label
+      : booking.status === "NEW" ? "Заявка отправлена · ждём подтверждения"
       : booking.status === "CONFIRMED" ? "Запись подтверждена" : booking.label;
     if (!booking.isMine) status += ` · ${booking.bookedByName ?? "другой взрослый"}`;
   } else if (external) {
@@ -59,7 +60,7 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
   }
   return {
     timeLabel, venueName, address, price: formatPlanCardPrice(activity), status,
-    confirmed: !unavailable && (booking?.status === "CONFIRMED" || external?.confirmed === true),
+    confirmed: !unavailable && !booking?.sessionUnavailable && (booking?.status === "CONFIRMED" || external?.confirmed === true),
     external, externalEditable,
     unavailable,
     needsSession: needsSession && !past && !unavailable && !activeBooking,
