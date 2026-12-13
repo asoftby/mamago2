@@ -3,6 +3,14 @@ import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 
+export function monthlyAdvertisingCharges(billingAccountId: string, now: Date) {
+  const startOfMonth = localWallClockToUtc(`${getLocalDateKey(now).slice(0, 7)}-01`, "00:00");
+  return {
+    billingAccountId, affectsAdvertisingDeposit: true, status: "SUCCEEDED",
+    occurredAt: { gte: startOfMonth, lte: now }, amount: { lt: 0 },
+  } satisfies Prisma.BillingTransactionWhereInput;
+}
+
 export async function getAdvertisingBalancePageData(businessId: string, now = new Date()) {
   const account = await prisma.billingAccount.findUnique({
     where: { businessId },
@@ -10,7 +18,6 @@ export async function getAdvertisingBalancePageData(businessId: string, now = ne
   });
   if (!account) return null;
 
-  const startOfMonth = localWallClockToUtc(`${getLocalDateKey(now).slice(0, 7)}-01`, "00:00");
   const advertising = { billingAccountId: account.id, affectsAdvertisingDeposit: true };
   const latestFirst = [{ occurredAt: "desc" }, { id: "desc" }] satisfies Prisma.BillingTransactionOrderByWithRelationInput[];
 
@@ -22,7 +29,7 @@ export async function getAdvertisingBalancePageData(businessId: string, now = ne
       take: 5,
     }),
     prisma.billingTransaction.findMany({
-      where: { ...advertising, occurredAt: { gte: startOfMonth, lte: now }, amount: { lt: 0 }, status: "SUCCEEDED" },
+      where: monthlyAdvertisingCharges(account.id, now),
       select: { type: true, amount: true, occurredAt: true },
       orderBy: latestFirst,
     }),
