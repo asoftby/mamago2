@@ -9,6 +9,7 @@ on:
       - "src/server/services/booking/**"
       - "src/lib/event/**"
       - "src/lib/business/syncEventActivitySessions.ts"
+      - "src/lib/business/syncEventActivitySessions.postgres.integration.test.ts"
       - "prisma/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -100,7 +101,7 @@ jobs:
       - name: Event booking modes, slot capacity, and business visibility
         env:
           NODE_OPTIONS: "--conditions=react-server"
-        run: pnpm exec tsx --test src/server/services/booking/eventBooking.postgres.integration.test.ts
+        run: pnpm exec tsx --test src/server/services/booking/eventBooking.postgres.integration.test.ts src/lib/business/syncEventActivitySessions.postgres.integration.test.ts
       - name: Declined, cancelled or expired requests leave the plan only when they created the item
         env:
           NODE_OPTIONS: "--conditions=react-server"

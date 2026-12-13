@@ -110,6 +110,8 @@ export interface OfferPageData {
   offerType: OfferType;
   productType?: OfferProductType | null;
   classSlotBookingEnabled?: boolean;
+  /** Set for PARTY_* offers while the builder is public: the primary CTA opens it with this offer as the base. */
+  partyBuilderHref?: string | null;
   citySlug: string;
   slug: string;
   title: string;

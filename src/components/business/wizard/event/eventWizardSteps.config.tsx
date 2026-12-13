@@ -17,6 +17,7 @@ import { Step2Description } from "./steps/Step2Description";
 import { Step3Media } from "./steps/Step3Media";
 import { Step4DateTime } from "./steps/Step4DateTime";
 import { Step5PricingParticipation } from "./steps/Step5PricingParticipation";
+import { hasCompleteSessionTicketLinks } from "@/lib/event/sessionTicketLinks";
 import { getEventBookingCapacityIssues } from "./eventBookingCapacityValidation";
 import { Step7Contacts } from "./steps/Step7Contacts";
 import { Step8Organizer } from "./steps/Step8Organizer";
@@ -346,7 +347,7 @@ export const EVENT_WIZARD_STEPS: WizardStepConfig<EventFormData>[] = [
       if (!data.participationMode) return false;
       
       // If external link, ticketLink must be filled
-      if (data.participationMode === "external-link" && !data.ticketLink?.trim()) {
+      if (data.participationMode === "external-link" && !data.ticketLink?.trim() && !hasCompleteSessionTicketLinks(data)) {
         return false;
       }
       
@@ -416,7 +417,7 @@ export const EVENT_WIZARD_STEPS: WizardStepConfig<EventFormData>[] = [
       if (!data.participationMode) {
         missing.push("Формат участия");
       } else {
-        if (data.participationMode === "external-link" && !data.ticketLink?.trim()) {
+        if (data.participationMode === "external-link" && !data.ticketLink?.trim() && !hasCompleteSessionTicketLinks(data)) {
           missing.push("Ссылка на покупку билетов");
         }
         missing.push(...getEventBookingCapacityIssues(data));

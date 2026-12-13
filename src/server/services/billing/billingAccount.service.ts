@@ -256,6 +256,7 @@ export async function recalculateDepositBalance(accountId: string) {
       where: {
         billingAccountId: accountId,
         status: "SUCCEEDED",
+        affectsAdvertisingDeposit: true,
       },
       select: {
         amount: true,
@@ -324,6 +325,7 @@ async function creditBusinessDepositInTx(
   });
   if (existingTransaction) {
     if (
+      !existingTransaction.affectsAdvertisingDeposit ||
       existingTransaction.type !== BillingTransactionType.DEPOSIT_TOPUP ||
       !existingTransaction.amount.equals(normalizedAmount) ||
       existingTransaction.referenceType !== referenceType ||
@@ -410,6 +412,7 @@ async function debitBusinessDepositInTx(
   });
   if (existingTransaction) {
     if (
+      !existingTransaction.affectsAdvertisingDeposit ||
       existingTransaction.type !== type ||
       !existingTransaction.amount.equals(normalizedAmount.negated()) ||
       existingTransaction.referenceType !== referenceType ||

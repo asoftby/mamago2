@@ -22,7 +22,7 @@ export async function POST(
     const body = await request.json();
     const { note } = body;
 
-    await approvePlaceClaim(claimId, user.id, note);
+    await approvePlaceClaim(claimId, { id: user.id, role: user.role }, note);
 
     return NextResponse.json({ 
       success: true,

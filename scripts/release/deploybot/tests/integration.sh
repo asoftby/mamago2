@@ -16,6 +16,9 @@ pending=20261126144500_booking_request_reference_number
 
 step() { echo; echo "=== $*"; }
 
+step "assistant rollback SQL against isolated PostgreSQL"
+TEST_ASSISTANT_POSTGRES=1 python3 -B "$src/tests/test_assistant_rollback_sql.py"
+
 step "registry and stand-in images"
 docker run -d --name registry -p 5000:5000 registry:2 >/dev/null
 cat > "$img/server.js" <<'JS'

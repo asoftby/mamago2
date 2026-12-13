@@ -25,6 +25,7 @@ import { getActivityDateDisplay } from "@/lib/event/getActivityDateDisplay";
 import { getNormalizedPhones, type NormalizedPhone } from "@/lib/phones/normalizePhones";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { resolveCanonicalCta } from "@/lib/cta-platform";
+import { normalizeSessionTicketUrl } from "./sessionTicketUrl";
 import { decorateStoredTicketLink } from "@/lib/abws/saleframeUrl";
 import { normalizeSessionTitle } from "@/lib/event/sessionTitle";
 
@@ -63,6 +64,8 @@ export type ActivityForEventPageInput = {
   scheduleMode?: string | null;
   /** Public loader evaluates expiry against the full session relation. */
   bookingClosedAsPast?: boolean;
+  /** No future session remains for a fixed schedule with a recorded withdrawal. */
+  externalPurchaseClosed?: boolean;
   /** Денормализованный URL обложки; может дублировать запись по coverImageId в images */
   coverImageUrl: string | null;
   /** Primary media asset id for cover image. */
@@ -75,7 +78,7 @@ export type ActivityForEventPageInput = {
     width?: number | null;
     height?: number | null;
   }>;
-  sessions: Array<{ id: string; startsAt: Date; isSaleOpen?: boolean | null; withdrawnAt?: Date | null; title?: string | null }>;
+  sessions: Array<{ id: string; startsAt: Date; isSaleOpen?: boolean | null; withdrawnAt?: Date | null; title?: string | null; buyUrl?: string | null }>;
   /** Контактные телефоны события (собственные, до фоллбэка на площадку) */
   phone?: string | null;
   phoneLabel?: string | null;
@@ -302,8 +305,8 @@ export function resolveEventActionPhones(activity: ActivityForEventPageInput): N
 export function resolvePurchaseUrl(activity: Pick<ActivityForEventPageInput, "scheduleJson">): string | undefined {
   const participationMode = getScheduleJsonString(activity, "participationMode");
   if (participationMode === "external-link") {
-    const ticketLink = getScheduleJsonString(activity, "ticketLink")?.trim() ?? "";
-    return ticketLink && isHttpUrl(ticketLink) ? decorateStoredTicketLink(ticketLink) : undefined;
+    const ticketLink = normalizeSessionTicketUrl(getScheduleJsonString(activity, "ticketLink"));
+    return ticketLink ? decorateStoredTicketLink(ticketLink) : undefined;
   }
   if (participationMode === "prebook") {
     const prebookMethod = getScheduleJsonString(activity, "prebookMethod");
@@ -411,10 +414,10 @@ function resolveEventCanonicalCta(
       participationMode: wizardBooking && !booking ? "walk-in" : canonicalMode,
       bookingEnabled: wizardBooking ? Boolean(booking) : activity.bookingEnabled ?? null,
       bookingMode: activity.bookingMode ?? null,
-      ticketLink: decorateStoredTicketLink(getScheduleJsonString(activity, "ticketLink")),
+      ticketLink: activity.externalPurchaseClosed ? undefined : decorateStoredTicketLink(getScheduleJsonString(activity, "ticketLink")),
       prebookMethod: getScheduleJsonString(activity, "prebookMethod"),
       prebookPhone: getScheduleJsonString(activity, "prebookPhone") ?? primaryPhone,
-      prebookUrl: getScheduleJsonString(activity, "prebookUrl"),
+      prebookUrl: activity.externalPurchaseClosed ? undefined : getScheduleJsonString(activity, "prebookUrl"),
       bookingPhone: primaryPhone,
     },
   });
@@ -634,11 +637,17 @@ export function buildEventPageDataFromPrismaActivity(
     activity.bookingClosedAsPast ??
     (activity.sessions.length > 0 && activity.sessions.every((s) => s.startsAt.getTime() < bookingCutoffMs));
   const simpleBooking = bookingClosedAsPast ? undefined : resolveSimpleBookingWithAgeRule(activity.id, activity);
-  const sessions: EventPageData["sessions"] = activity.sessions.map((s) => ({
-    id: s.id,
-    startsAt: s.startsAt.toISOString(),
-    ...(normalizeSessionTitle(s.title) ? { title: normalizeSessionTitle(s.title)! } : {}),
-  }));
+  const usesExternalTickets = getScheduleJsonString(activity, "participationMode") === "external-link";
+  const sessions: EventPageData["sessions"] = activity.sessions.filter((s) => !s.withdrawnAt).map((s) => {
+    const purchaseUrl = usesExternalTickets && s.isSaleOpen !== false ? normalizeSessionTicketUrl(s.buyUrl) : undefined;
+    return {
+      id: s.id,
+      startsAt: s.startsAt.toISOString(),
+      ...(normalizeSessionTitle(s.title) ? { title: normalizeSessionTitle(s.title)! } : {}),
+      ...(purchaseUrl ? { purchaseUrl: decorateStoredTicketLink(purchaseUrl) } : {}),
+      ...(usesExternalTickets && s.isSaleOpen === false ? { purchaseClosed: true } : {}),
+    };
+  });
 
   const plainDesc = activity.description
     ? extractPlainTextFromHtml(activity.description)
@@ -719,7 +728,7 @@ export function buildEventPageDataFromPrismaActivity(
         ? "Записаться"
         : activity.format === "ONLINE" ? "Участвовать онлайн" : "Купить билет",
       saveLabel: "В идеи",
-      purchaseUrl: resolvePurchaseUrl(activity),
+      purchaseUrl: activity.externalPurchaseClosed ? undefined : resolvePurchaseUrl(activity),
       simpleBooking,
       phones: resolveEventActionPhones(activity),
     },

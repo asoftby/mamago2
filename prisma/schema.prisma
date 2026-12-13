@@ -2187,6 +2187,13 @@ model PlaceRevision {
   revisionResubmittedAt DateTime?
   title                 String?
   category              String?
+  primaryCategoryId     String?
+  subcategoryIds        String[]             @default([])
+  categoryEdited        Boolean              @default(false)
+  priceItems            Json?
+  priceEdited           Boolean              @default(false)
+  faqEdited             Boolean              @default(false)
+  instagramEdited       Boolean              @default(false)
   shortDesc             String?
   description           String?
   logoImageId           String?
@@ -3392,6 +3399,8 @@ model BillingTransaction {
   type                BillingTransactionType
   status              BillingTransactionStatus @default(PENDING)
   amount              Decimal                  @db.Decimal(10, 2)
+  /// Historical ledger entries keep their existing effect on the advertising deposit.
+  affectsAdvertisingDeposit Boolean @default(true)
   currency            String                   @default("BYN")
   description         String
   occurredAt          DateTime                 @default(now())

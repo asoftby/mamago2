@@ -70,6 +70,26 @@ assert.equal(next.get("listingCity"), "minsk");
 assert.equal(next.get("age"), "3-5");
 assert.equal(buildNextPageParams("?category=circus", { page: 3, citySlug: "minsk" }).get("category"), "circus");
 
+// Clean hub after New Year: route category wins; stale occasion must NOT stay in the
+// effective client signature (otherwise DiscoveryActivitiesGrid shows eternal skeleton).
+{
+  const staleFromNewYear = parseAppliedFromUrl(new URLSearchParams("occasion=new-year&age=3-5"));
+  assert.equal(staleFromNewYear.occasionSlug, "new-year");
+  // Clean hub URL has no query — client applied is empty; only implicit category applies.
+  const cleanHubClient = withImplicitListingFilters(defaultFilters, hub);
+  assert.equal(cleanHubClient.occasionSlug ?? null, null);
+  assert.deepEqual(cleanHubClient.categories, ["theatre"]);
+  assert.equal(discoveryFiltersSignature(cleanHubClient), serverSignature);
+  // Explicit query filters on the hub are preserved; route category still wins.
+  const hubWithExplicit = withImplicitListingFilters(
+    parseAppliedFromUrl(new URLSearchParams("age=3-5&occasion=new-year")),
+    hub,
+  );
+  assert.equal(hubWithExplicit.occasionSlug, "new-year");
+  assert.deepEqual(hubWithExplicit.age, ["3-5"]);
+  assert.deepEqual(hubWithExplicit.categories, ["theatre"]);
+}
+
 // ── Every filter write resets `page` (Codex P2) ──────────────────────────────
 const onPage3 = new URLSearchParams("age=3-5&page=3&priceMax=80");
 assert.equal(buildBudgetSearchParams(onPage3, 40).get("page"), null, "budget slider drops page");

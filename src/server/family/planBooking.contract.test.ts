@@ -46,11 +46,13 @@ assert.match(read("src/app/(public)/me/plan/page.tsx"), /loadFamilyCalendarRange
 
 const eventPage = read("src/components/event-page/EventPageView.tsx");
 const decisionPanel = read("src/components/event-page/EventDecisionPanel.tsx");
+assert.match(eventPage, /if \(bookableSessionIds\.has\(session\.id\)\) return session\.id/, "an exact booking slot keeps the selected session ID");
+assert.match(eventPage, /initialBookingSlotId = selectedSession \? getBookableSlotId\(selectedSession\) \?\? selectedId : selectedId/, "the form gets the selected session or its configured booking date");
 for (const component of ["EventDecisionPanel", "EventSimpleBookingModal"]) {
   const invocation = eventPage.match(new RegExp("<" + component + "[\\s\\S]*?/>"))?.[0] ?? "";
   assert.match(invocation, /isAuthenticated=\{isAuthenticated\}/, component + " preserves signed-in success wording");
   assert.match(invocation, /onBooked=\{handleBookingSuccess\}/, component + " refreshes saved-plan status");
-  assert.match(invocation, /initialSessionId=\{selectedId\}/, component + " preserves the selected session");
+  assert.match(invocation, /initialSessionId=\{initialBookingSlotId\}/, component + " preserves the selected booking slot");
 }
 const heroModal = decisionPanel.match(/<EventSimpleBookingModal[\s\S]*?\/>/)?.[0] ?? "";
 assert.match(heroModal, /isAuthenticated=\{isAuthenticated\}/);

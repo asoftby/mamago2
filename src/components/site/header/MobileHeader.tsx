@@ -2,7 +2,7 @@
 
 /**
  * Хедер для viewport **< lg** — одна строка (48px).
- * Discovery: лого/«←» · чип «🧭 Минск · Я и Степан ▾» (город, даты, спутники) · 🔍 (общий SearchOverlay) · 🔔 · 👤. Кнопка ⚙ фильтров — в строке заголовка раздела.
+ * Discovery: лого/«←» · чип «🧭 Минск · Я и Степан» (город, даты, спутники) · 🔔 · 👤. Кнопка ⚙ фильтров — в строке заголовка раздела.
  * Landing (любая публикация): «←» · «поделиться» · «сохранить» (если страница его регистрирует).
  * Скролл вниз → хедер уезжает через transform (без layout shift), скролл вверх → возвращается.
  */
@@ -11,8 +11,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { MobileSearchEntry } from "@/components/mobile/MobileSearchEntry";
 import { MobileSearchSheet } from "@/components/mobile/MobileSearchSheet";
-import { Search } from "lucide-react";
-import { NavIconButton, getNavIconButtonClassName } from "@/components/mobile/NavIconButton";
+import { NavIconButton } from "@/components/mobile/NavIconButton";
 import {
   getIntentFromPath,
   getDiscoveryIntentForPublicationPath,
@@ -23,13 +22,12 @@ import {
 } from "@/lib/intent";
 import { getSiteHeaderVariant } from "@/lib/site/siteHeaderVariant";
 import { useCity } from "@/contexts/CityContext";
-import { useHeaderSaveAction, usePublicationIntent } from "@/contexts/PublicationIntentContext";
+import { useHeaderSaveAction, usePublicationIntent, useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
 import { useArticleGeoLabel } from "@/contexts/ArticleGeoLabelContext";
 import { useHeaderScrolled } from "@/hooks/useHeaderScrolled";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
 import { useBranding } from "@/contexts/BrandingContext";
 import { OPEN_MOBILE_SEARCH_EVENT } from "@/lib/mobile/openMobileSearchEvent";
-import { dispatchOpenPublicSearch } from "@/lib/search/openPublicSearchEvent";
 import { MobileHeaderActions } from "./MobileHeaderActions";
 import { MobileEventActions } from "./MobileEventActions";
 import { MobileHeaderBackButton } from "./MobileHeaderBackButton";
@@ -50,6 +48,7 @@ function shareNounForPath(pathname: string): string | undefined {
 export function MobileHeader() {
   const [isSearchSheetOpen, setIsSearchSheetOpen] = useState(false);
   const pathname = usePathname();
+  const resolvedEventDetail = useResolvedEventDetail(pathname);
   const isScrolled = useHeaderScrolled(50);
   const { logoUrl } = useBranding();
   const row1Ref = useRef<HTMLDivElement>(null);
@@ -67,7 +66,7 @@ export function MobileHeader() {
   const routeIntent = getIntentFromPath(pathname);
   const publicationIntent = usePublicationIntent();
   const saveAction = useHeaderSaveAction();
-  const isPublicationPage = isPublicationDetailPath(pathname);
+  const isPublicationPage = isPublicationDetailPath(pathname, resolvedEventDetail);
   /** Intent из pathname, чтобы SSR и первый клиентский кадр совпадали (контекст публикации заполняется позже в useEffect). */
   const intentFromPathForPublication = getDiscoveryIntentForPublicationPath(pathname);
   const intentFromMe = getDiscoveryIntentForMePath(pathname);
@@ -90,7 +89,7 @@ export function MobileHeader() {
     : searchIntent ?? (isCityHubRoute ? undefined : "kuda");
 
   const cityHubOnly = isPublicationPage || isJournalRoute;
-  const isLanding = getSiteHeaderVariant(pathname) === "landing";
+  const isLanding = getSiteHeaderVariant(pathname, resolvedEventDetail) === "landing";
   /** Корневые страницы города (хаб, витрины, подборки) — лого; внутренние — «←». */
   const pathSegments = pathname.split("/").filter(Boolean);
   const isRootPage = !isLanding && pathSegments.length <= 2 && pathSegments[0] !== "page";
@@ -157,14 +156,6 @@ export function MobileHeader() {
                 locationLabelOverride={articleGeoLabel}
                 className="!h-12"
               />
-              <button
-                type="button"
-                aria-label="Поиск"
-                onClick={() => dispatchOpenPublicSearch()}
-                className={getNavIconButtonClassName({ isActive: false, chrome: "dark", size: "compact" })}
-              >
-                <Search aria-hidden className="h-5 w-5 text-gray-400" />
-              </button>
               <MobileHeaderActions />
             </>
           )}

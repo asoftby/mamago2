@@ -8,12 +8,16 @@ import { AccountPage } from "@/components/account/AccountPage";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CheckCircle2, Clock3 } from "lucide-react";
+import { PartyAlternativePicker } from "./PartyAlternativePicker";
 import { cn } from "@/lib/utils";
 
 export type PartyOrderScreenData = {
   id: string;
   childName: string;
+  citySlug?: string;
   status: string;
+  /** Set for a draft the builder can reopen. */
+  continueHref?: string | null;
   version: number;
   /** Why the parent cannot cancel at once (confirmed services); null when cancellation is allowed. */
   cancelBlocker: string | null;
@@ -27,6 +31,11 @@ export type PartyOrderScreenData = {
     title: string;
     role: string;
     status: string;
+    /** Set when the performer marked the prepayment as received. */
+    prepaidAt?: string | null;
+    category?: string;
+    /** CHOOSE: pick one other performer here; REBUILD: a package anchor is replaced in the builder. */
+    alternative?: "CHOOSE" | "REBUILD" | null;
     request: {
       id: string;
       partyStage: string | null;
@@ -128,8 +137,9 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
               day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
             }) : "Дата уточняется"}{party.time ? " · " + party.time : ""}
         <span className="mt-2 block">
-          Вы можете принимать предложения исполнителей. Бронирование считается завершённым
-          только после подтверждения исполнителем.
+          {party.status === "DRAFT" ? "Это черновик: заявки исполнителям ещё не отправлены." :
+            <>Вы можете принимать предложения исполнителей. Бронирование считается завершённым
+              только после подтверждения исполнителем.</>}
         </span>
       </>}
     >
@@ -138,6 +148,12 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
           <p role="status" className="rounded-xl border border-border bg-muted/50 p-3 text-sm text-foreground">
             {orderNotices[party.status]}
           </p>
+        ) : null}
+        {party.continueHref ? (
+          <Link href={party.continueHref}
+            className="inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:opacity-90">
+            Продолжить в конструкторе
+          </Link>
         ) : null}
         {error ? <p role="alert" className="rounded-xl border border-destructive/20 p-3 text-sm text-destructive">{error}</p> : null}
         <div className="space-y-4">
@@ -157,7 +173,8 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                     <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                       {confirmed ? <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden /> :
                         <Clock3 className="h-4 w-4" aria-hidden />}
-                      {offerExpired ? "Срок предложения истёк" : stage ? stageLabels[stage] ?? "Ожидаем действий" :
+                      {offerExpired ? "Срок предложения истёк" : confirmed && item.prepaidAt ? "Забронировано, предоплата получена" :
+                        stage ? stageLabels[stage] ?? "Ожидаем действий" :
                         item.status === "PLANNED" ? "Будет отправлено после подтверждения основной услуги" :
                           item.status === "NEEDS_DECISION" ? "Нужен новый выбор" : "В подготовке"}
                     </p>
@@ -177,6 +194,9 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                     {quote.changeReason ? <p><span className="font-medium">Изменения исполнителя:</span> {quote.changeReason}</p> : null}
                     {quote.includes ? <p><span className="font-medium">Включено:</span> {quote.includes}</p> : null}
                     {quote.prepaymentTerms ? <p><span className="font-medium">Предоплата:</span> {quote.prepaymentTerms}</p> : null}
+                    {confirmed ? <p className="text-muted-foreground">{item.prepaidAt
+                      ? "Исполнитель отметил предоплату " + new Date(item.prepaidAt).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) + "."
+                      : "Исполнитель ещё не отметил предоплату. Договоритесь об оплате напрямую по его условиям."}</p> : null}
                     {quote.cancellationTerms ? <p><span className="font-medium">Отмена:</span> {quote.cancellationTerms}</p> : null}
                     {isAvailable && quote.validUntil ? (
                       <p className="text-muted-foreground">
@@ -197,6 +217,18 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                   </button>
                   <Button type="button" variant="outline" className="min-h-11" disabled={Boolean(pending)}
                     onClick={() => void accept(item.request!.id, quote.id, quote.version, "reject")}>Отклонить предложение</Button></div>
+                ) : null}
+                {!cancelled && item.alternative === "CHOOSE" && item.category ? (
+                  <PartyAlternativePicker partyId={party.id} itemId={item.id} category={item.category} version={party.version} />
+                ) : null}
+                {!cancelled && item.alternative === "REBUILD" ? (
+                  <p className="border-t border-border pt-3 text-sm text-muted-foreground">
+                    Пакет нельзя заменить внутри этого заказа.{" "}
+                    <Link href={"/" + (party.citySlug ?? "minsk") + "/birthday/make"} className="font-medium text-primary underline-offset-2 hover:underline">
+                      Выбрать другой пакет
+                    </Link>
+                    {". Этот праздник можно отменить ниже, исполнители ничего не подтверждали."}
+                  </p>
                 ) : null}
               </section>
             );

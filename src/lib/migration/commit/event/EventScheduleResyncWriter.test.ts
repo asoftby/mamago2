@@ -11,6 +11,7 @@ type FakeCall = { delegate: "activity" | "activitySession"; method: string; args
 function createFakeClient(nextUpcomingSession: { startsAt: Date } | null) {
   const calls: FakeCall[] = [];
   const tx: EventScheduleResyncTransactionClient = {
+    $executeRaw: (async () => { throw new Error("Unexpected bulk session update"); }) as unknown as EventScheduleResyncTransactionClient["$executeRaw"],
     activity: {
       update: (async (args: unknown) => {
         calls.push({ delegate: "activity", method: "update", args });

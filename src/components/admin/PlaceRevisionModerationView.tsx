@@ -33,6 +33,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { OpeningHoursWithRelations } from "@/server/services/openingHours/openingHours.types";
 import { GoogleReviewsStatusBadge } from "@/components/admin/moderation/GoogleReviewsStatusBadge";
 import { FaqReadonlySection } from "@/components/admin/moderation/FaqReadonlySection";
+import { parsePriceData } from "@/lib/priceItems";
 
 interface PlaceRevisionModerationViewProps {
   place: {
@@ -45,6 +46,9 @@ interface PlaceRevisionModerationViewProps {
     createdBy?: { business: { name: string } | null } | null;
     ownerBusiness?: { id: string; name: string } | null;
     status: string;
+    primaryCategoryId?: string | null;
+    subcategories?: Array<{ categoryId: string }>;
+    priceItems?: unknown;
     slug?: string | null;
     districtManual?: { name: string } | null;
     districtAuto?: { name: string } | null;
@@ -85,6 +89,12 @@ interface PlaceRevisionModerationViewProps {
     id: string;
     title: string | null;
     status: string;
+    categoryEdited?: boolean;
+    primaryCategoryId?: string | null;
+    subcategoryIds?: string[];
+    priceEdited?: boolean;
+    priceItems?: unknown;
+    instagramEdited?: boolean;
     createdAt: Date;
     submittedAt?: Date | null;
     images?: Array<{ id: string; url: string; kind: string; sortOrder?: number }>;
@@ -130,10 +140,16 @@ interface PlaceRevisionModerationViewProps {
     [key: string]: unknown;
   };
   canDeletePlace?: boolean;
+  categoryNames?: Record<string, string>;
+}
+
+function formatModerationPrices(raw: unknown) {
+  const { items, note } = parsePriceData(raw);
+  return [...items.map(item => [item.label, item.price, item.unit, item.oldPrice ? `Старая цена: ${item.oldPrice}` : "", item.description].filter(Boolean).join(" — ")), note].filter(Boolean).join("\n");
 }
 
 const BLOCK_FIELDS = {
-  basic: ["title", "shortDesc", "description", "category", "placeKind"],
+  basic: ["title", "shortDesc", "description", "category", "taxonomy", "priceText", "placeKind"],
   location: [
     "formattedAddr",
     "displayAddress",
@@ -160,6 +176,7 @@ export function PlaceRevisionModerationView({
   place,
   revision,
   canDeletePlace = false,
+  categoryNames = {},
 }: PlaceRevisionModerationViewProps) {
   const router = useRouter();
   const [comment, setComment] = useState("");
@@ -211,6 +228,8 @@ export function PlaceRevisionModerationView({
       { field: "shortDesc" as const, label: "Краткое описание" },
       { field: "description" as const, label: "Полное описание" },
       { field: "category" as const, label: "Категория" },
+      { field: "taxonomy" as const, label: "Категория и подкатегории" },
+      { field: "priceText" as const, label: "Стоимость" },
       { field: "placeKind" as const, label: "Тип места" },
       { field: "formattedAddr" as const, label: "Адрес" },
       { field: "displayAddress" as const, label: "Адрес для показа" },
@@ -245,11 +264,18 @@ export function PlaceRevisionModerationView({
     const revisionMetroName =
       revision.metroManual?.name ?? revision.metroAuto?.name ?? placeMetroName;
 
+    const categoryText = (primaryId: string | null | undefined, subIds: string[]) =>
+      [primaryId, ...subIds].filter((id): id is string => Boolean(id)).map(id => categoryNames[id] ?? id).join(" → ");
+    const liveTaxonomy = revision.categoryEdited
+      ? categoryText(place.primaryCategoryId, place.subcategories?.map(item => item.categoryId) ?? []) : "";
+    const livePrices = revision.priceEdited ? formatModerationPrices(place.priceItems) : "";
     const oldData = {
       title: place.title,
       shortDesc: place.shortDesc,
       description: place.description,
       category: place.category,
+      taxonomy: liveTaxonomy,
+      priceText: livePrices,
       placeKind: place.placeKind,
       formattedAddr: place.formattedAddr,
       displayAddress: place.displayAddress,
@@ -282,6 +308,8 @@ export function PlaceRevisionModerationView({
       shortDesc: revision.shortDesc !== null ? revision.shortDesc : place.shortDesc,
       description: revision.description !== null ? revision.description : place.description,
       category: revision.category !== null ? revision.category : place.category,
+      taxonomy: revision.categoryEdited ? categoryText(revision.primaryCategoryId, revision.subcategoryIds ?? []) : liveTaxonomy,
+      priceText: revision.priceEdited ? formatModerationPrices(revision.priceItems) : livePrices,
       placeKind: revision.placeKind !== null ? revision.placeKind : place.placeKind,
       formattedAddr: revision.formattedAddr !== null ? revision.formattedAddr : place.formattedAddr,
       displayAddress: revision.displayAddress !== null ? revision.displayAddress : place.displayAddress,
@@ -297,8 +325,8 @@ export function PlaceRevisionModerationView({
       lng: revision.lng !== null ? revision.lng : place.lng,
       phone: revision.phone !== null ? revision.phone : place.phone,
       website: revision.website !== null ? revision.website : place.website,
-      instagramUrl: revision.instagramUrl !== null ? revision.instagramUrl : place.instagramUrl,
-      instagramHandle: revision.instagramHandle !== null ? revision.instagramHandle : place.instagramHandle,
+      instagramUrl: revision.instagramEdited ? revision.instagramUrl : revision.instagramUrl !== null ? revision.instagramUrl : place.instagramUrl,
+      instagramHandle: revision.instagramEdited ? revision.instagramHandle : revision.instagramHandle !== null ? revision.instagramHandle : place.instagramHandle,
       ageTags: revision.ageTags.length > 0 ? revision.ageTags : place.ageTags ?? [],
       visitFormats: revision.visitFormats.length > 0 ? revision.visitFormats : place.visitFormats ?? [],
       activityTypes: revision.activityTypes.length > 0 ? revision.activityTypes : place.activityTypes ?? [],
@@ -380,7 +408,7 @@ export function PlaceRevisionModerationView({
       openingHoursChange,
       summary,
     };
-  }, [place, revision]);
+  }, [place, revision, categoryNames]);
 
   // Location info (from revision if changed, otherwise from place)
   const displayAddress =

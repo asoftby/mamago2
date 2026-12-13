@@ -25,7 +25,7 @@ import { getSiteHeaderVariant } from "@/lib/site/siteHeaderVariant";
 import { shouldShowDesktopHeaderSearch } from "@/lib/site/shouldShowDesktopHeaderSearch";
 import { useBranding } from "@/contexts/BrandingContext";
 import { useCity } from "@/contexts/CityContext";
-import { usePublicationIntent } from "@/contexts/PublicationIntentContext";
+import { usePublicationIntent, useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
 import { DiscoveryIntentTabs } from "@/components/city/DiscoveryIntentTabs";
 import { DesktopSearchControl } from "./DesktopSearchControl";
 import { Button } from "@/components/ui/button";
@@ -79,8 +79,9 @@ const HEADER_SEARCH_BAR_WRAP_CLASS = "w-full max-w-[760px]";
  */
 export function SiteHeaderShell() {
   const pathname = usePathname();
+  const resolvedEventDetail = useResolvedEventDetail(pathname);
   const { logoUrl } = useBranding();
-  const headerVariant = getSiteHeaderVariant(pathname);
+  const headerVariant = getSiteHeaderVariant(pathname, resolvedEventDetail);
   const isLandingHeader = headerVariant === "landing";
   const routeIntent = getIntentFromPath(pathname);
   const headerRef = useRef<HTMLElement>(null);
@@ -96,7 +97,7 @@ export function SiteHeaderShell() {
   });
   const centerFadeDuration = reduceMotion ? 0.01 : 0.34;
   const publicationIntent = usePublicationIntent();
-  const isPublicationPage = isPublicationDetailPath(pathname);
+  const isPublicationPage = isPublicationDetailPath(pathname, resolvedEventDetail);
   const searchIntent =
     routeIntent ??
     publicationIntent ??
@@ -199,7 +200,7 @@ export function SiteHeaderShell() {
         data-header-shell
         className={cn(
           // На страницах событий и деталях маршрута хедер не sticky — не перекрывает контент при скролле
-          isNonStickyHeaderPath(pathname) ? "relative z-50 m-0 w-full" : "sticky top-0 z-50 m-0 w-full",
+          isNonStickyHeaderPath(pathname, resolvedEventDetail) ? "relative z-50 m-0 w-full" : "sticky top-0 z-50 m-0 w-full",
           "bg-[#F6F2EA]",
           "border-b border-[#EBEBEB]",
           "transition-shadow duration-300 ease-out",

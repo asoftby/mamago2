@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SessionTicketLinkFields } from "./SessionTicketLinkFields";
 import { ChevronDown, ChevronUp, Trash2, Plus, Calendar as CalendarIcon } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
@@ -690,6 +691,7 @@ function EventSessionFields({
         </button>
       ) : null}
 
+      <SessionTicketLinkFields item={item} onChange={handleUpdate} disabled={disabled} />
     </>
   );
 }
