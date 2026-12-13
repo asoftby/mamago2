@@ -382,6 +382,33 @@ test("billing overview separates successful service charges and advertising adva
   assert.equal(overview.advertisingAdvancesThisMonth, 30);
 });
 
+test("billing overview respects exact UTC ledger boundaries in the Minsk calendar", async () => {
+  await resetFinancialState("0.00");
+  const now = new Date("2040-01-15T09:00:00Z");
+  const common = {
+    billingAccountId: accountId, description: "Synthetic period boundary",
+    type: "PROMOTION_CHARGE" as const, status: "SUCCEEDED" as const, currency: "BYN",
+  };
+  await prisma.billingTransaction.createMany({ data: [
+    { ...common, amount: "-101.00", occurredAt: new Date("2039-12-31T20:59:59.999Z") },
+    { ...common, amount: "-2.00", occurredAt: new Date("2039-12-31T21:00:00Z") },
+    { ...common, amount: "-4.00", occurredAt: new Date("2040-01-14T20:59:59.999Z") },
+    { ...common, amount: "-8.00", occurredAt: new Date("2040-01-14T21:00:00Z") },
+    { ...common, amount: "-16.00", occurredAt: now },
+    { ...common, amount: "-32.00", occurredAt: new Date(now.getTime() + 1) },
+    { ...common, type: "SUBSCRIPTION_RENEWAL", affectsAdvertisingDeposit: false,
+      amount: "-7.00", occurredAt: new Date("2040-01-14T21:00:00Z") },
+  ] });
+  const overview = await getBillingOverview(now);
+  assert.equal(overview.promotionChargesToday, 24);
+  assert.equal(overview.promotionChargesThisMonth, 30);
+  assert.equal(overview.subscriptionChargesToday, 7);
+  assert.equal(overview.subscriptionChargesThisMonth, 7);
+  assert.equal(overview.serviceChargesToday, 31);
+  assert.equal(overview.serviceChargesThisMonth, 37);
+  assert.equal(overview.successfulChargesMonth, 5);
+});
+
 test("business dashboard excludes PRO and advances from advertising spend in the selected period", async () => {
   await resetFinancialState("0.00");
   const inPeriod = new Date("2040-01-15T09:00:00Z");
