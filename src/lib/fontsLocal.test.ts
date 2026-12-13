@@ -25,6 +25,12 @@ for (const [face, weight] of [
   );
 }
 
+// All four faces are fetched on a first visit, so their sum is what a reader pays (#1409).
+const googleSansBytes = ["Regular", "Medium", "SemiBold", "Bold"].reduce(
+  (sum, face) => sum + statSync(join(root, `public/fonts/GoogleSans/GoogleSans-${face}.woff2`)).size,
+  0,
+);
+assert.ok(googleSansBytes < 170_000, `Google Sans faces total ${googleSansBytes} bytes`);
 assert.ok(fontsSource.includes('variable: "--font-google-sans"'));
 assert.ok(!fontsSource.includes('variable: "--font-ntsomic"'));
 assert.ok(!fontsSource.includes("SourceSerifPro-"));
