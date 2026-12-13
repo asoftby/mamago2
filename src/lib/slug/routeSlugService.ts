@@ -7,20 +7,25 @@
  * - Manual slug change via SEO editor stores old slug in history
  */
 
+import { lockSlugOwner } from "@/lib/slug/lockSlugOwner";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { slugifyRu } from "@/lib/slugify";
 import { ensureUniqueSlug } from "@/lib/slug/ensureUniqueSlug";
 import { createRouteSlugHistoryIgnoreDuplicate } from "@/lib/slug/slugHistoryDedupe";
-import { syncRouteCanonical } from "@/lib/seo/syncEntityCanonical";
 
-async function isSlugAvailable(slug: string, excludeRouteId?: string) {
-  const existing = await prisma.route.findUnique({
+async function isSlugAvailable(
+  slug: string,
+  excludeRouteId?: string,
+  db: Pick<Prisma.TransactionClient, "route" | "routeSlugHistory"> = prisma,
+) {
+  const existing = await db.route.findUnique({
     where: { slug },
     select: { id: true },
   });
   if (existing && existing.id !== excludeRouteId) return false;
 
-  const history = await prisma.routeSlugHistory.findUnique({
+  const history = await db.routeSlugHistory.findUnique({
     where: { slug },
     select: { routeId: true },
   });
@@ -37,32 +42,30 @@ export async function generateRouteSlugFromTitle(title: string, excludeRouteId?:
   });
 }
 
-export async function updateRouteSlug(routeId: string, newSlugRaw: string) {
+export async function updateRouteSlugInTransaction(
+  tx: Prisma.TransactionClient,
+  routeId: string,
+  newSlugRaw: string,
+): Promise<void> {
   const newSlug = slugifyRu(newSlugRaw);
-  await prisma.$transaction(async (tx) => {
-    const route = await tx.route.findUnique({
-      where: { id: routeId },
-      select: { slug: true },
-    });
-    if (!route) throw new Error(`Route not found: ${routeId}`);
-    if (route.slug === newSlug) return;
-
-    const finalSlug = await ensureUniqueSlug({
-      base: newSlug,
-      isAvailable: async (s) => {
-        const conflict = await tx.route.findUnique({ where: { slug: s }, select: { id: true } });
-        const hist = await tx.routeSlugHistory.findUnique({ where: { slug: s }, select: { routeId: true } });
-        return (!conflict || conflict.id === routeId) && (!hist || hist.routeId === routeId);
-      },
-    });
-
-    await createRouteSlugHistoryIgnoreDuplicate(tx, routeId, route.slug);
-    await tx.route.update({
-      where: { id: routeId },
-      data: { slug: finalSlug, slugUpdatedAt: new Date() },
-    });
+  await lockSlugOwner(tx, "Route", routeId);
+  const route = await tx.route.findUnique({
+    where: { id: routeId },
+    select: { slug: true },
   });
-  await syncRouteCanonical(routeId);
+  if (!route) throw new Error(`Route not found: ${routeId}`);
+  if (route.slug === newSlug) return;
+
+  const finalSlug = await ensureUniqueSlug({
+    base: newSlug,
+    isAvailable: (s) => isSlugAvailable(s, routeId, tx),
+  });
+
+  await createRouteSlugHistoryIgnoreDuplicate(tx, routeId, route.slug);
+  await tx.route.update({
+    where: { id: routeId },
+    data: { slug: finalSlug, slugUpdatedAt: new Date() },
+  });
 }
 
 export async function findRouteBySlug(slug: string): Promise<{ routeId: string; isRedirect: boolean } | null> {

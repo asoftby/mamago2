@@ -88,12 +88,14 @@ test("SEO PATCH authorizes before parsing and writes only the supplied fields", 
       return { providerForApiRoute: () => ({ updateSeo: updateActivity }) };
     }
     if (id === "@/lib/prisma") {
+      const db = { activity: { update: async (query: unknown) => {
+        if (prismaError) throw prismaError;
+        writes.push(query);
+      } } };
       return {
         __esModule: true,
-        default: { activity: { update: async (query: unknown) => {
-          if (prismaError) throw prismaError;
-          writes.push(query);
-        } } },
+        default: { ...db, $transaction: (run: (tx: typeof db) => unknown) => run(db) },
+        searchIndexer: { upsertActivity: async () => {} },
       };
     }
     if (id.startsWith("@/lib/slug/") && id.endsWith("SlugService")) return {};

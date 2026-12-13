@@ -6312,6 +6312,7 @@ distributor_company_id=550) и хотели бы уточнить несколь
 - Priority: P2
 - Area: Admin SEO / slug services / производительность
 - Added: 2026-12-11
+- Progress: 2026-12-13 — атомарная смена slug сделана (`test:slug-atomicity-integration`). Открыты компактные агрегаты обзора.
 - Reason deferred: общая транзакция для Event, Place, Offer и Route затрагивает доменные slug-сервисы. Запросы агрегации требуют сопоставить правила географии и реальный план SQL.
 - Current state: Article объединяет критические записи в транзакции. У других провайдеров SEO PATCH вызывает slug-сервис перед отдельной записью метаданных. Обзор загружает пять полных списков сущностей и фильтрует рынок в памяти. Event в «Страницах» проходит по любому из трёх городов, а URL использует приоритет Activity → Place → Venue.
 - Dependencies: сверить slug/history и резервирование адресов после #270, просмотр с синтетической PostgreSQL. Внешние проверки индексации остаются в [#249](https://github.com/asoftby/mamago2/issues/249) и [#689](https://github.com/asoftby/mamago2/issues/689).

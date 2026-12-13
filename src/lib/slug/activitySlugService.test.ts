@@ -19,7 +19,8 @@ test("event creation and SEO rename skip reserved slugs while preserving existin
       findUnique: async () => ({ id: "event-id", cityId: "city-id", slug: existingSlug }),
       update: write,
     },
-    activitySlugHistory: { findFirst: async () => null, create: historyWrite },
+    activitySlugHistory: { findFirst: async () => null, createMany: historyWrite },
+    $queryRaw: async () => [],
     deletedEventUrl: { findFirst: async () => null },
     eventSeoArchive: { findFirst: async () => null },
   };

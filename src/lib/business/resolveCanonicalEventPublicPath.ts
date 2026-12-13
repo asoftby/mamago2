@@ -5,10 +5,13 @@ import { ActivityType } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { getPublicActivityDetailWhere } from "@/server/public/publicContentVisibility";
 
-async function citySlugById(cityId: string | null | undefined): Promise<string | null> {
+async function citySlugById(
+  cityId: string | null | undefined,
+  db: Prisma.TransactionClient = prisma,
+): Promise<string | null> {
   const id = typeof cityId === "string" ? cityId.trim() : "";
   if (!id) return null;
-  const city = await prisma.city.findUnique({
+  const city = await db.city.findUnique({
     where: { id },
     select: { slug: true },
   });
@@ -17,8 +20,9 @@ async function citySlugById(cityId: string | null | undefined): Promise<string |
 
 export async function resolveCanonicalEventPublicPathById(
   activityId: string,
+  db: Prisma.TransactionClient = prisma,
 ): Promise<string | null> {
-  const activity = await prisma.activity.findUnique({
+  const activity = await db.activity.findUnique({
     where: { id: activityId },
     select: {
       id: true,
@@ -44,10 +48,10 @@ export async function resolveCanonicalEventPublicPathById(
 
   if (!activity) return null;
 
-  const activityCitySlug = await citySlugById(activity.cityId);
+  const activityCitySlug = await citySlugById(activity.cityId, db);
   const venueCitySlug =
     activity.venue?.place?.city?.slug ??
-    (await citySlugById(activity.venue?.cityId));
+    (await citySlugById(activity.venue?.cityId, db));
 
   return canonicalPublicActivityPath({
     activityId: activity.id,
