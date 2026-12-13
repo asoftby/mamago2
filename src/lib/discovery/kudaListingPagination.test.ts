@@ -159,6 +159,10 @@ assert.deepEqual(queriedDays("from=foo&dateFrom=2026-12-25&when=today"), queried
 assert.deepEqual(queriedDays("to=2026-12-20&when=today"), queriedDays("preset=today"));
 assert.deepEqual(queriedDays("from=foo&when=today"), queriedDays("preset=today"));
 assert.deepEqual(queriedDays("from=2026-12-20&when=today"), queriedDays("from=2026-12-20"));
+// A dated `when` stays one day or range even with a stray `to`.
+assert.deepEqual(queriedDays("when=2026-12-13&to=2026-12-20"), queriedDays("from=2026-12-13&to=2026-12-13"));
+assert.deepEqual(queriedDays("when=2026-12-13,2026-12-14&to=2026-12-20"), queriedDays("from=2026-12-13&to=2026-12-14"));
+assert.deepEqual(queriedDays("when=today&to=2026-12-20"), queriedDays("preset=today"));
 import("node:fs").then(({ readFileSync }) => {
   for (const path of [
     "src/server/discovery/kudaListingPage.ts",

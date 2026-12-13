@@ -79,9 +79,11 @@ export function parseDateParams(searchParams: Pick<URLSearchParams, "get">): {
   // A range needs a start, so a lone `to` does not replace the old `when`.
   const when = from ? null : searchParams.get("when");
   const [whenFrom, whenTo] = when?.split(",") ?? [];
+  // A dated `when` is one whole day or range: a separate `to` must not widen it.
+  const legacyFrom = key(whenFrom);
   return {
-    dateFrom: from ?? key(whenFrom),
-    dateTo: to ?? key(whenTo),
+    dateFrom: from ?? legacyFrom,
+    dateTo: legacyFrom ? key(whenTo) : to,
     whenPreset: parseQuickFilterPreset(searchParams.get("preset") ?? when),
   };
 }
