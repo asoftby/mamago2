@@ -1,3 +1,4 @@
+import { getPlanBookingStates } from "@/server/family/planBooking.service";
 import { getParentBookings } from "./parentBookings.service";
 import { answerSessionTransfer } from "../events/eventSessionConsent.service";
 import assert from "node:assert/strict";
@@ -289,6 +290,10 @@ test("explicit session change commits exact schedule and journal atomically, rej
     const date = getLocalDateKey(new Date(Date.now() + 8 * 86400_000));
     const at = (time: string) => localWallClockToUtc(date, time);
     const schedule = (...times: string[]) => ({ durationMinutes: 60, participationMode: "time-slots",
+      ctaStepDraft: { actionChoice: "REQUEST", requestMode: "CALENDAR", calendarMode: "DATE_AND_TIME",
+        instructions: "Keep me", calendarDays: [{ date, id: "day", capacity: null, slots: times.map(startTime => ({
+          startTime, endTime: (Number(startTime.slice(0, 2)) + 1) + ":00", capacity: 1,
+        })) }] },
       timeSlots: { dates: [{ isoDate: date, slots: times.map(startTime => ({
         startTime, endTime: (Number(startTime.slice(0, 2)) + 1) + ":00", capacity: 1,
       })) }] },
@@ -363,6 +368,9 @@ test("explicit session change commits exact schedule and journal atomically, rej
     await assert.rejects(executeEventSessionChange(db, { ...command, action: { kind: "CANCEL" } }), errorCode("KEY_REUSED"));
     await assert.rejects(executeEventSessionChange(db, { ...command, requestKey: randomUUID() }), errorCode("STALE"));
     const request = await db.bookingRequest.findFirstOrThrow({ where: { activityId, userId: customer } });
+    const planState = async () => (await getPlanBookingStates(customer, [plan.id])).get(plan.id);
+    assert.equal((await planState())?.label, "Сеанс отменён");
+    assert.equal((await planState())?.sessionUnavailable, true);
     const parentView = async () => (await getParentBookings(customer)).active.find(item => item.id === request.id);
     assert.deepEqual((await parentView())?.sessionChange, {
       operationId: changed.id, replacement: at("13:00").toISOString(), declined: false,
@@ -385,6 +393,8 @@ test("explicit session change commits exact schedule and journal atomically, rej
     assert.equal(moved.selectedSessionId, changed.newSessionId);
     assert.equal(moved.status, "NEW");
     assert.equal((await parentView())?.sessionChange, undefined);
+    assert.equal((await planState())?.sessionUnavailable, undefined);
+    assert.equal((await planState())?.requestedTime, "13:00");
     const declined = await db.bookingRequest.create({ data: {
       businessId, activityId, selectedSessionId: original.id, userId: outsider, publicationType: "EVENT",
       status: "CONFIRMED", customerName: "Synthetic", customerPhone: "+375291112237", adultsCount: 1, childrenCount: 0,

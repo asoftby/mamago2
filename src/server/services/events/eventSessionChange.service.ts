@@ -123,8 +123,25 @@ function changeFixedSchedule(value: Prisma.JsonValue, oldAt: Date, nextAt: Date 
     Array.isArray(calendar.dates) && calendar.dates.length
     ? moveSlot(calendar, oldAt, nextAt, originalEnd, replacementEnd) : null;
   if (!updated && value.participationMode === "time-slots") throw new EventSessionChangeError("UNSUPPORTED");
+  // The shared editor reads the draft first. Keep its slot IDs and unrelated CTA fields.
+  const draft = value.ctaStepDraft;
+  let draftPatch = {};
+  if (updated && draft && typeof draft === "object" && !Array.isArray(draft) &&
+      draft.requestMode === "CALENDAR") {
+    if (draft.calendarMode !== "DATE_AND_TIME" || !Array.isArray(draft.calendarDays) ||
+        draft.calendarDays.length > MAX_SESSIONS) throw new EventSessionChangeError("UNSUPPORTED");
+    const dates = draft.calendarDays.map(day => {
+      if (!day || typeof day !== "object" || Array.isArray(day)) throw new EventSessionChangeError("UNSUPPORTED");
+      return { ...day, isoDate: day.date };
+    });
+    const moved = moveSlot({ dates }, oldAt, nextAt, originalEnd, replacementEnd);
+    const calendarDays = moved.dates.map(({ isoDate, ...day }) => ({
+      ...day, id: day.id ?? isoDate, date: isoDate, capacity: day.capacity ?? null,
+    }));
+    draftPatch = { ctaStepDraft: { ...draft, calendarDays } };
+  }
   // Mirror the editor's legacy projection from the first remaining row.
-  return { ...value, ...(updated ? { timeSlots: updated } : {}), scheduleItems: items, dates: expandScheduleItemDates(items),
+  return { ...value, ...draftPatch, ...(updated ? { timeSlots: updated } : {}), scheduleItems: items, dates: expandScheduleItemDates(items),
     startTime: items[0].startTime, endTime: items[0].endTime ?? null };
 }
 
