@@ -427,6 +427,7 @@ export default async function ArticlePage({
     const continuous = await loadArticleContinuousContext(mvp.id);
     const articleView = (
       <ArticleMvpView
+        optimizeImages
         title={mvp.title}
         subtitle={mvp.subtitle}
         publicationType={mvp.publicationType}

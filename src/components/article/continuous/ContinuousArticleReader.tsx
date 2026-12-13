@@ -481,6 +481,7 @@ export function ContinuousArticleReader({
               data-article-pos={index + 1}
             >
               <ArticleMvpView
+                optimizeImages
                 title={article.title}
                 subtitle={article.subtitle}
                 excerpt={article.excerpt}
