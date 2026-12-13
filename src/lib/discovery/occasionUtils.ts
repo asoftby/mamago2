@@ -8,6 +8,11 @@ import type { Occasion, OccasionType, Prisma } from "@prisma/client";
 export const PUBLIC_DISCOVERY_OCCASION_TYPES: OccasionType[] = ["HOLIDAY", "SEASON", "EVENT"];
 
 export function publicDiscoveryOccasionWhere(now: Date): Prisma.OccasionWhereInput {
+  return { ...journalSeasonOccasionWhere(now), editorialOnly: false };
+}
+
+/** The Journal also dates articles by editor-only occasions, which never reach the catalog. */
+export function journalSeasonOccasionWhere(now: Date): Prisma.OccasionWhereInput {
   return {
     ...activeOccasionWhere(now),
     type: { in: PUBLIC_DISCOVERY_OCCASION_TYPES },

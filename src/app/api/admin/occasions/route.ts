@@ -91,6 +91,7 @@ export async function POST(req: Request) {
         type,
         sortOrder: 0,
         isActive: true,
+        editorialOnly: body.editorialOnly === true,
       },
     });
     invalidatePublicArticleLists();

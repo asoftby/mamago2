@@ -4,6 +4,7 @@ import {
   PUBLIC_DISCOVERY_OCCASION_TYPES,
   activeOccasionWhere,
   publicDiscoveryOccasionWhere,
+  journalSeasonOccasionWhere,
   isOccasionCurrentlyActive,
   isOccasionWithinActiveWindow,
 } from "./occasionUtils";
@@ -43,6 +44,12 @@ test("public discovery excludes family occasions even when active for many years
   const now = new Date("2026-11-08T12:00:00.000Z");
   assert.deepEqual(PUBLIC_DISCOVERY_OCCASION_TYPES, ["HOLIDAY", "SEASON", "EVENT"]);
   assert.deepEqual(publicDiscoveryOccasionWhere(now), {
+    ...activeOccasionWhere(now),
+    type: { in: ["HOLIDAY", "SEASON", "EVENT"] },
+    editorialOnly: false,
+  });
+  // Editor-only occasions date Journal articles and stay out of every public chip and facet.
+  assert.deepEqual(journalSeasonOccasionWhere(now), {
     ...activeOccasionWhere(now),
     type: { in: ["HOLIDAY", "SEASON", "EVENT"] },
   });

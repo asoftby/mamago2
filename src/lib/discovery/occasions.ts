@@ -80,6 +80,7 @@ export async function getActiveOccasionsForEditor(
       where: {
         ...activeOccasionWhere(now),
         autoSuggest: true,
+        editorialOnly: false,
       },
       select: {
         id: true,
@@ -98,6 +99,7 @@ export async function getActiveOccasionsForEditor(
     where: {
       ...activeOccasionWhere(now),
       autoSuggest: true,
+      editorialOnly: false,
     },
     select: {
       id: true,

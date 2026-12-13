@@ -1130,6 +1130,8 @@ model Occasion {
   boostScore  Int          @default(0)
   /// Показывать ли редактору как актуальную подсказку в wizard
   autoSuggest Boolean      @default(true)
+  /// Для редакции Журнала: определяет сезон статей, но не показывается в афише и мастерах
+  editorialOnly Boolean    @default(false)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 

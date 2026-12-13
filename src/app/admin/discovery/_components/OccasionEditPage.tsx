@@ -33,6 +33,7 @@ type OccasionEntry = {
   endsAt: string | null;
   boostScore: number;
   autoSuggest: boolean;
+  editorialOnly: boolean;
 };
 
 export function OccasionEditPage({
@@ -176,6 +177,7 @@ function OccasionEditor({
   const [endsAt, setEndsAt] = useState(entry.endsAt ?? "");
   const [boostScore, setBoostScore] = useState(String(entry.boostScore));
   const [autoSuggest, setAutoSuggest] = useState(entry.autoSuggest);
+  const [editorialOnly, setEditorialOnly] = useState(entry.editorialOnly);
   const [saving, setSaving] = useState(false);
 
   const parsedOrder =
@@ -219,6 +221,7 @@ function OccasionEditor({
       endsAt: endsAt.trim() || null,
       boostScore: parsedBoost,
       autoSuggest,
+      editorialOnly,
     });
   };
 
@@ -230,7 +233,8 @@ function OccasionEditor({
     (startsAt.trim() || null) !== entry.startsAt ||
     (endsAt.trim() || null) !== entry.endsAt ||
     parsedBoost !== entry.boostScore ||
-    autoSuggest !== entry.autoSuggest;
+    autoSuggest !== entry.autoSuggest ||
+    editorialOnly !== entry.editorialOnly;
 
   return (
     <Card>
@@ -280,6 +284,20 @@ function OccasionEditor({
             <Checkbox checked={isActive} onCheckedChange={(c) => setIsActive(!!c)} />
             <Label>Active</Label>
           </div>
+        </div>
+
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id="occasion-editorial-only"
+            checked={editorialOnly}
+            onCheckedChange={(c) => setEditorialOnly(!!c)}
+          />
+          <label htmlFor="occasion-editorial-only" className="text-sm font-medium leading-snug">
+            Только для Журнала
+            <span className="block text-xs font-normal text-gray-500">
+              Определяет сезон статей. Не показывается в афише и при создании событий.
+            </span>
+          </label>
         </div>
 
         {/* ── Период актуальности ─────────────────────────────────────── */}

@@ -20,7 +20,7 @@ export async function syncActivityOccasions(
 
     // Verify occasions exist and are active (ignore invalid ids silently)
     const valid = await tx.occasion.findMany({
-      where: { id: { in: occasionIds }, isActive: true },
+      where: { id: { in: occasionIds }, isActive: true, editorialOnly: false },
       select: { id: true },
     });
 

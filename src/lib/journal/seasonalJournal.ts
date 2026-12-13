@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
-import { publicDiscoveryOccasionWhere } from "@/lib/discovery/occasionUtils";
+import { journalSeasonOccasionWhere } from "@/lib/discovery/occasionUtils";
 
 /**
  * Evergreen articles are always current. Dated public occasions are eligible
@@ -26,12 +26,12 @@ export function seasonallyCurrentJournalWhere(
   };
 }
 
-/** One source of truth: the existing public discovery occasion date predicate. */
+/** One source of truth: the calendar window shared with discovery, editor-only occasions included. */
 export async function getSeasonallyCurrentJournalWhere(
   now: Date = new Date(),
 ): Promise<Prisma.ArticleWhereInput> {
   const active = await prisma.occasion.findMany({
-    where: publicDiscoveryOccasionWhere(now),
+    where: journalSeasonOccasionWhere(now),
     select: { id: true, startsAt: true },
   });
   return seasonallyCurrentJournalWhere(active);

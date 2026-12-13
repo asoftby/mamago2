@@ -154,6 +154,7 @@ export async function PATCH(req: Request, { params }: RouteParams) {
       data.boostScore = Math.floor(n);
     }
     if (body.autoSuggest !== undefined) data.autoSuggest = Boolean(body.autoSuggest);
+    if (body.editorialOnly !== undefined) data.editorialOnly = Boolean(body.editorialOnly);
 
     if (Object.keys(data).length === 0) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
