@@ -113,7 +113,7 @@ export async function getKudaDiscoveryFeed(
     take?: number;
     /** Max DB candidates ranked in memory (default 200). Paginated listings raise it. */
     candidatePoolCap?: number;
-    /** Only public paginated listings: rank every matching event, without the homepage candidate ceiling. */
+    /** Paginated listings skip the homepage ceiling unless an explicit candidate cap is supplied. */
     allCandidates?: boolean;
     /** Listing pages resolve image dimensions only for the visible 24 cards. */
     hydrateImages?: boolean;
@@ -157,13 +157,17 @@ export async function getKudaDiscoveryFeed(
   const GALLERY_FOR_COVER = 40;
 
   /** Пул кандидатов для сортировки; без избыточного findMany (было ×5 до 400 — долго на TTFB). */
+  const cardRange = runtimeFilters.dateRangeForCards ? runtimeFilters.dateRange : null;
+  const cardSessionDates = cardRange
+    ? { gte: effectiveEventSessionStart(cardRange, now), lt: cardRange.end }
+    : undefined;
   const candidateInclude = {
       images: {
         orderBy: { sortOrder: "asc" },
         take: options?.rankOnly ? 0 : GALLERY_FOR_COVER,
         select: { id: true, url: true, mediaAssetId: true },
       },
-      sessions: { where: { withdrawnAt: null }, orderBy: { startsAt: "asc" }, take: 100 },
+      sessions: { where: { withdrawnAt: null, startsAt: cardSessionDates }, orderBy: { startsAt: "asc" }, take: 100 },
       eventCategory: { select: { nameRu: true } },
       place: { select: { cityId: true, city: { select: { slug: true } } } },
       venue: { select: { cityId: true } },
@@ -180,7 +184,9 @@ export async function getKudaDiscoveryFeed(
   const queryOrder = [{ nextOccurrenceAt: { sort: "asc" as const, nulls: "last" as const } }, { createdAt: "desc" as const }, { id: "asc" as const }];
   const baseRows = await prisma.activity.findMany({
     where: options?.onlyIds ? { AND: [where, { id: { in: options.onlyIds } }] } : where,
-    ...(!options?.allCandidates ? { take: Math.min(take * 3, options?.candidatePoolCap ?? 200) } : {}),
+    ...(!options?.allCandidates || options.candidatePoolCap != null
+      ? { take: options?.allCandidates ? options.candidatePoolCap : Math.min(take * 3, options?.candidatePoolCap ?? 200) }
+      : {}),
     orderBy: queryOrder,
     include: candidateInclude,
   });
@@ -197,7 +203,13 @@ export async function getKudaDiscoveryFeed(
   });
   const byId = new Map(baseRows.map(row => [row.id, row]));
   for (const row of boostedRows) byId.set(row.id, row);
-  const rows = [...byId.values()];
+  const candidates = [...byId.values()];
+  const rows = cardSessionDates ? candidates.map((row) => {
+    const fallback = row.nextOccurrenceAt;
+    const nextOccurrenceAt = row.sessions[0]?.startsAt ??
+      (fallback && fallback >= cardSessionDates.gte && fallback < cardSessionDates.lt ? fallback : null);
+    return { ...row, nextOccurrenceAt };
+  }) : candidates;
   perf.mark("candidates");
 
   const cityIds = Array.from(

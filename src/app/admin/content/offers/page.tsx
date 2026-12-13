@@ -1,3 +1,4 @@
+import { BirthdayPlacementControl } from "@/components/admin/offers/BirthdayPlacementControl";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPublicationStatisticsButton } from "@/components/admin/analytics/AdminPublicationStatisticsButton";
@@ -105,6 +106,7 @@ async function getOffers(params: SearchParams) {
   const items = await prisma.offer.findMany({
     where,
     include: {
+      placements: { where: { key: "BIRTHDAY" }, select: { status: true } },
       place: {
         select: {
           title: true,
@@ -287,6 +289,13 @@ function OffersTable({
                   </td>
                   <td className="px-4 py-3">
                     <ContentLifecycleStatusBadge viewModel={lifecycleViewModel} />
+                    {offer.placements[0] ? (
+                      <BirthdayPlacementControl
+                        offerId={offer.id}
+                        status={offer.placements[0].status}
+                        published={offer.status === "PUBLISHED" && !offer.archivedAt}
+                      />
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-gray-600">
                     {offer.agePolicy === "SPECIFIC"

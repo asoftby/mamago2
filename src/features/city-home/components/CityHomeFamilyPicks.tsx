@@ -1,5 +1,7 @@
 "use client";
 
+import type { EventLanding } from "@/lib/discovery/eventLandings";
+
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthMe } from "@/lib/auth/useAuthMe";
@@ -29,7 +31,11 @@ import { homeAgeEligible } from "../lib/rankHomeByAudience";
 import type { ActivityMock } from "@/types/activity";
 
 /** One read-only family recommendation feed. Audience filtering belongs in the header/catalog. */
-export function CityHomeFamilyPicks({ citySlug, initialContext }: { citySlug: string; initialContext: HomeFamilyContext }) {
+export function CityHomeFamilyPicks({ citySlug, initialContext, blockedLandings }: {
+  citySlug: string;
+  initialContext: HomeFamilyContext;
+  blockedLandings?: readonly EventLanding[];
+}) {
   const router = useRouter();
   const auth = useAuthMe();
   const family = useFamilyPersona();
@@ -224,7 +230,7 @@ export function CityHomeFamilyPicks({ citySlug, initialContext }: { citySlug: st
   const catalogHref = `/${citySlug}/events`;
   const carouselHeader = <HomeCarouselHeading title="События, которые подходят вашей семье" />;
   const carouselLink = <CityHomeAllLink href={catalogHref} label="[все события]" />;
-  const carouselChips = <HomeEventsQuickChips citySlug={citySlug} />;
+  const carouselChips = <HomeEventsQuickChips citySlug={citySlug} blockedLandings={blockedLandings} />;
   return <CityHomeSection title="События, которые подходят вашей семье" hideHeader>
     <div className="min-h-40" data-placement="HOME_FOR_FAMILY" aria-busy={state === "loading" && !data}>
       {!actorMatches || (state === "loading" && !data) ? (
@@ -254,7 +260,7 @@ export function CityHomeFamilyPicks({ citySlug, initialContext }: { citySlug: st
         <>
           {/* Preserve authoritative server order and exposure positions. Only retain
               the strict adult gate during the brief debounced audience transition. */}
-          <FamilyHomeResults showHomeHeader data={{ ...data, items: homeAgeEligible(data.items, headerAudience, item => ({
+          <FamilyHomeResults showHomeHeader blockedLandings={blockedLandings} data={{ ...data, items: homeAgeEligible(data.items, headerAudience, item => ({
             ageFrom: item.ageMinMonths == null ? null : item.ageMinMonths / 12,
             ageTo: item.ageMaxMonths == null ? null : item.ageMaxMonths / 12,
             agePolicy: item.agePolicy,
@@ -266,11 +272,12 @@ export function CityHomeFamilyPicks({ citySlug, initialContext }: { citySlug: st
   </CityHomeSection>;
 }
 
-export function FamilyHomeResults({ data, context, citySlug, impressed, onImpression, audienceSections, showHomeHeader = false }: {
+export function FamilyHomeResults({ data, context, citySlug, impressed, onImpression, audienceSections, showHomeHeader = false, blockedLandings }: {
   data: HomeFamilyDelivery; context: HomeFamilyContext; citySlug: string;
   impressed: Set<string>; onImpression: (identity: string) => void;
   audienceSections?: { primary: HomeFamilyDelivery["items"]; alternatives: HomeFamilyDelivery["items"]; active: boolean };
   showHomeHeader?: boolean;
+  blockedLandings?: readonly EventLanding[];
 }) {
   const sections = audienceSections ?? { primary: data.items, alternatives: [], active: false };
   const items = [...sections.primary, ...sections.alternatives];
@@ -285,7 +292,7 @@ export function FamilyHomeResults({ data, context, citySlug, impressed, onImpres
   return <HorizontalCardRow
     headerTitle={showHomeHeader ? <HomeCarouselHeading title="События, которые подходят вашей семье" /> : undefined}
     navLeading={showHomeHeader ? <CityHomeAllLink href={href} label="[все события]" /> : undefined}
-    underHeader={showHomeHeader ? <HomeEventsQuickChips citySlug={citySlug} /> : undefined}
+    underHeader={showHomeHeader ? <HomeEventsQuickChips citySlug={citySlug} blockedLandings={blockedLandings} /> : undefined}
   >
     {items.length === 0 && !data.hasCatalogEvents && <p role="status" className="py-6 text-sm text-muted-foreground">Пока нет опубликованных событий.</p>}
     {items.slice(0, 10).map((item, index) => {

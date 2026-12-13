@@ -17,6 +17,11 @@ export async function cancelPartyBeforeConfirmation(
   ownerUserId: string, partyId: string, expectedVersion: number,
 ) {
   return prisma.$transaction(async (tx) => {
+    // Ownership first, without locks (AUDIT LX-14): a foreign user must not be able
+    // to hold FOR UPDATE on someone else's order rows. ownerUserId never changes,
+    // and the locked read below re-checks it.
+    const owned = await tx.partyOrder.findFirst({ where: { id: partyId, ownerUserId }, select: { id: true } });
+    if (!owned) throw new PartyApiError(404, "Праздник не найден");
     // FOR UPDATE on the order's requests in a stable order, then the order itself.
     await tx.$queryRaw`
       SELECT br."id" FROM "BookingRequest" br
