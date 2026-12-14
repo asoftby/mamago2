@@ -333,6 +333,32 @@ test("fixed-price auto-confirmation at home requests each add-on exactly once", 
   assert.equal((await addonRequests()).length, 1);
 });
 
+test("only one offer of a service can be accepted at a time", async () => {
+  const ctx = await fixture();
+  const setup = await homeSetup(ctx);
+  const { order, anchor, request } = await homeOrder(ctx, setup, "18:00", "19:00");
+  const rival = await db.bookingRequest.create({
+    data: {
+      businessId: ctx.business.id, userId: ctx.parent.id, publicationType: "OFFER",
+      offerId: setup.photo.id, kind: "PARTY", partyOrderItemId: anchor.id,
+      status: "NEW", partyStage: "SENT", responseDueAt: oneDayLater(),
+      requestedDate: eventDate, requestedTime: "18:00", customerName: null, customerPhone: null,
+    },
+  });
+  const offer = async (requestId: string) => (await replyToPartyRequest({
+    businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId, idempotencyKey: randomUUID(),
+    input: { type: "MODIFIED", expectedStage: "SENT", expectedQuoteVersion: 0,
+      priceByn: 200, includes: "Programme", changeReason: "Другая программа", durationMinutes: 60 },
+  })).quote;
+  const [first, second] = [await offer(request.id), await offer(rival.id)];
+  const accept = (requestId: string, quote: { id: string; version: number }) => acceptPartyQuote({
+    userId: ctx.parent.id, orderId: order.id, requestId, quoteId: quote.id, expectedVersion: quote.version,
+  });
+  const outcomes = await Promise.allSettled([accept(request.id, first), accept(rival.id, second)]);
+  assert.equal(outcomes.filter((o) => o.status === "fulfilled").length, 1);
+  assert.ok(isPartyError(409)((outcomes.find((o) => o.status === "rejected") as PromiseRejectedResult).reason));
+});
+
 test("marking the prepayment notifies the parent exactly once", async () => {
   const ctx = await fixture();
   const setup = await homeSetup(ctx);

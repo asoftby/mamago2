@@ -60,6 +60,14 @@ async function decidePartyQuote(input: QuoteDecisionInput, rejecting: boolean) {
     if (!rejecting && item.confirmedBookingRequestId) {
       throw new PartyApiError(409, "Для этой услуги уже подтверждён другой исполнитель");
     }
+    // One acceptance per service: the other offers stay open as a fallback until the
+    // accepted company confirms (which closes them) or lets the deadline pass.
+    if (!rejecting && await tx.bookingRequest.count({
+      where: { partyOrderItemId: item.id, id: { not: requestId }, kind: BookingKind.PARTY,
+        status: BookingStatus.NEW, partyStage: "AWAITING_RECONFIRM" },
+    }) > 0) {
+      throw new PartyApiError(409, "По этой услуге вы уже приняли другое предложение. Дождитесь ответа исполнителя");
+    }
     if (request.partyStage !== "QUOTED" || request.status !== BookingStatus.NEW ||
         latest?.id !== quoteId || latest.version !== expectedVersion || latest.status !== "ACTIVE") {
       throw new PartyApiError(409, "Предложение уже изменилось, обновите страницу");
