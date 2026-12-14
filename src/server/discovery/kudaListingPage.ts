@@ -106,7 +106,7 @@ export async function loadKudaListingPage(input: {
       eventFilters,
     }),
     [
-      "kuda-ranked-candidates-v1",
+      "kuda-ranked-candidates-v2",
       process.env.CROSS_REGION_FAMILY_THRESHOLDS ?? "",
       input.cityId,
       input.citySlug,

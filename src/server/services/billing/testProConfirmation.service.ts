@@ -82,15 +82,15 @@ export async function confirmTestProPayment(input: TestProConfirmation, actorId:
       if (account.currency !== BILLING_CURRENCY || account.status === "CLOSED") throw new TestProConfirmationError("CONFLICT");
       const active = await tx.subscription.findFirst({
         where: {
-          billingAccountId: account.id, status: "ACTIVE",
+          billingAccountId: account.id, status: { in: ["ACTIVE", "TRIALING"] },
           currentPeriodStart: { lte: now }, currentPeriodEnd: { gt: now },
           plan: { code: { in: PRO_PLAN_CODES } },
         },
         orderBy: [{ currentPeriodEnd: "desc" }, { id: "asc" }],
-        select: { id: true, planId: true, currentPeriodEnd: true },
+        select: { id: true, planId: true, currentPeriodEnd: true, status: true },
       });
       // Keep the paid entitlement intact; replacing active plan terms is a separate operation.
-      if (active && active.planId !== plan.id) throw new TestProConfirmationError("CONFLICT");
+      if (active && (active.status === "TRIALING" || active.planId !== plan.id)) throw new TestProConfirmationError("CONFLICT");
       const paidFrom = active?.currentPeriodEnd ?? now;
       const paidUntil = endOfPaidPeriod(paidFrom, plan.interval);
       const subscription = active
@@ -114,6 +114,21 @@ export async function confirmTestProPayment(input: TestProConfirmation, actorId:
           },
         },
       });
+      // A bonus is neither cash nor a discount on the paid subscription.
+      // Insert in the payment transaction, after replay detection under the business lock.
+      if (plan.interval === "YEAR" && plan.code === "business_pro_yearly") {
+        await tx.billingTransaction.create({
+          data: {
+            id: "bonus_" + transactionId, billingAccountId: account.id, parentTransactionId: transactionId,
+            subscriptionId: subscription.id, type: "BONUS_CREDIT", status: "SUCCEEDED",
+            amount: new Prisma.Decimal("50.00"), currency: BILLING_CURRENCY, affectsAdvertisingDeposit: false,
+            occurredAt: now, referenceType: "SUBSCRIPTION", referenceId: subscription.id,
+            description: "Тестовый рекламный бонус за годовой mamaGo PRO",
+            metadata: { synthetic: true, source: "ANNUAL_PRO_AD_BONUS" },
+          },
+          select: { id: true },
+        });
+      }
       await logAdminAudit({
         actorId, actorRole: "ADMIN", action: "TEST_PRO_PAYMENT_CONFIRMED",
         entityType: "BILLING_TRANSACTION", entityId: transactionId,

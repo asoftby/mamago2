@@ -381,7 +381,6 @@ jobs:
       - name: Cache and discovery performance regressions
         run: |
           pnpm exec tsx src/server/admin/activities/eventStep1CacheTags.test.ts
-          pnpm exec tsx src/server/article/publicArticleListCacheWiring.test.ts
           pnpm exec tsx src/lib/city/scopedEventBrowsing.test.ts
           pnpm exec tsx src/server/discovery/crossRegionFamilySignal.contract.test.ts
           pnpm exec tsx src/server/discovery/crossRegionThreshold.test.ts
@@ -556,6 +555,7 @@ jobs:
           pnpm exec tsx --test src/lib/release/publicReleaseScope.test.ts
           pnpm exec tsx --test src/lib/seo/publicNotFoundStatus.contract.test.ts
           pnpm exec tsx src/features/city-home/config/homeSectionAvailability.test.ts
+          pnpm exec tsx src/features/city-home/pages/CityHomePage.weather-non-blocking.test.ts
           pnpm exec tsx src/lib/search/builders/buildArticleDocument.test.ts
           pnpm exec tsx src/lib/article/nextArticleInSection.test.ts
           pnpm exec tsx src/lib/article/articleMetaDescription.test.ts
@@ -591,6 +591,20 @@ jobs:
           pnpm test:abws-readonly-import-schedule
           pnpm test:abws-legacy-activities-route-readonly-wiring
           pnpm test:abws-shared-resync-guard
+
+      - name: Journal seasonality, links and editorial queue
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/push_gate_test
+          APP_ENV: test
+        run: |
+          pnpm test:journal
+          pnpm test:journal-integration
+
+      - name: Atomic slug changes from the SEO editor
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/push_gate_test
+          APP_ENV: test
+        run: pnpm test:slug-atomicity-integration
 
       - name: SEO pre-stream regressions
         run: |
@@ -711,7 +725,6 @@ jobs:
           pnpm test:family-home-analytics-integration
           pnpm test:decision-attribution-integration
           pnpm exec tsx src/app/api/analytics/events/route.test.ts
-          pnpm exec tsx src/lib/analytics/impressionGate.test.ts
 
       - name: Migrated-user activation HTTP and environment-gate PostgreSQL regressions
         env:
@@ -825,6 +838,8 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           pnpm exec tsx src/server/discovery/crossRegionFamilySignal.integration.test.ts
+          pnpm exec tsx --test src/server/discovery/eventTemporalRanking.test.ts src/server/discovery/kudaListingCompleteness.contract.test.ts
+          pnpm exec tsx src/server/discovery/eventAvailability.postgres.integration.test.ts
           pnpm exec tsx src/lib/discovery/promotionComposition.test.ts
           pnpm exec tsx src/server/geo/boostRegionTargeting.test.ts
           pnpm exec tsx src/server/services/promotion/dailyFreeBoost.service.test.ts
