@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { timeToMinutes, type ClassScheduleInput } from "@/lib/offers/offerClassSchedule";
-import { localMinuteToUtc } from "./slotTime";
+import { dateKeyInZone, isoWeekday, localMinuteKey, localMinuteToUtc } from "./slotTime";
 import { mapToCreatePayload, mapToUpdatePayload, validateOpeningHours } from "@/lib/openingHours";
 import type { OpeningHoursData } from "@/components/openingHours/openingHours.types";
 import {
@@ -276,8 +276,13 @@ async function applyClassSchedule(db: Db, offerId: string, schedule: ClassSchedu
     // Group-specific rules are separate even when their weekday/time overlap.
     const unique = rows;
     if (unique.length > 0) await db.offerScheduleRule.createMany({ data: unique });
-    // Сохраняем историю и ссылки заявок, но прежние разовые даты больше не активны.
-    await db.offerSession.updateMany({ where: { offerId, isCancelled: false }, data: { isCancelled: true } });
+    await reconcileRecurringSessions(db, {
+      offerId,
+      timezone: booking.timezone,
+      durationMin: schedule.durationMin,
+      rules: unique,
+      closedDates: new Set(schedule.closedDates),
+    });
     return;
   }
 
@@ -312,5 +317,44 @@ async function applyClassSchedule(db: Db, offerId: string, schedule: ClassSchedu
   if (removable.length > 0) await db.offerSession.deleteMany({ where: { id: { in: removable } } });
   if (booked.length > 0) {
     await db.offerSession.updateMany({ where: { id: { in: booked } }, data: { isCancelled: true } });
+  }
+}
+
+/**
+ * Сессии регулярного расписания материализуются при первой записи. Пустые можно удалить: слот
+ * снова посчитается из правил. Сессии с заявками сохраняются и остаются активными, пока их время
+ * есть в расписании; отменённая сессия навсегда закрывает слот и не даёт подтвердить заявку.
+ */
+async function reconcileRecurringSessions(db: Db, params: {
+  offerId: string;
+  timezone: string;
+  durationMin: number;
+  rules: Array<{ weekday: number; startMinutes: number; validFrom: Date | null; validTo: Date | null; capacity: number | null }>;
+  closedDates: Set<string>;
+}): Promise<void> {
+  const { offerId } = params;
+  // Ждём параллельную запись на эти сессии, чтобы не удалить только что занятую.
+  await db.$queryRaw`SELECT "id" FROM "OfferSession" WHERE "offerId" = ${offerId} FOR UPDATE`;
+  await db.offerSession.deleteMany({
+    where: { offerId, bookingRequests: { none: {} }, allocations: { none: {} } },
+  });
+  const kept = await db.offerSession.findMany({ where: { offerId }, select: { id: true, startAt: true } });
+  for (const session of kept) {
+    const date = dateKeyInZone(session.startAt, params.timezone);
+    const local = localMinuteKey(session.startAt, params.timezone);
+    const minute = Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16));
+    const matching = params.closedDates.has(date) ? [] : params.rules.filter((rule) =>
+      rule.weekday === isoWeekday(date) && rule.startMinutes === minute &&
+      (!rule.validFrom || rule.validFrom.toISOString().slice(0, 10) <= date) &&
+      (!rule.validTo || rule.validTo.toISOString().slice(0, 10) >= date));
+    await db.offerSession.update({
+      where: { id: session.id },
+      data: matching.length === 0 ? { isCancelled: true } : {
+        isCancelled: false,
+        endAt: new Date(session.startAt.getTime() + params.durationMin * 60_000),
+        // Квоты групп берутся из правил; общее значение нужно расписанию без групп.
+        capacity: matching[0].capacity,
+      },
+    });
   }
 }
