@@ -17,7 +17,7 @@ import {
   touchTelegramConnectionByChatIdForCurrentEnvironment,
 } from "@/server/services/telegram/telegramConnection.service";
 import { TelegramChannel } from "../TelegramChannel";
-import { CAPTURE_ALLOWLIST_ENV, parseCaptureAccess, type CaptureAccess } from "./captureAllowlist";
+import { CAPTURE_ALLOWLIST_ENV, isSchedulePilotUser, parseCaptureAccess, type CaptureAccess } from "./captureAllowlist";
 import { createCaptureInboxProcessor } from "./captureProcessor";
 import type { InboxProcessor } from "./inboxProcessor";
 import { createInboxIntake, type IntakeNotifier, type IntakeResult } from "./inboxIntake.service";
@@ -92,10 +92,7 @@ export function createDefaultCaptureProcessor(): InboxProcessor {
     openrouter: createOpenRouterClient({ getProviderPolicy: readCaptureProviderPolicy }),
     telegram: getTelegramCaptureClient(),
     models: () => readCaptureModelConfig(),
-    schedulePilotForUser: (userId) => {
-      const access = parseCaptureAccess(process.env.TELEGRAM_CAPTURE_MODE, process.env[CAPTURE_ALLOWLIST_ENV]);
-      return access.mode === "PILOT" && access.allowlist.has(userId);
-    },
+    schedulePilotForUser: isSchedulePilotUser,
     presenter,
     notifier: createNotifier(),
     context: {
@@ -134,6 +131,7 @@ export function createDefaultCaptureRoutingDeps(): CaptureRoutingDeps {
       db: prismaBase,
       notifier,
       processor: createDefaultCaptureProcessor(),
+      schedulePilotForUser: isSchedulePilotUser,
     });
     return intake;
   };
@@ -146,7 +144,10 @@ export function createDefaultCaptureRoutingDeps(): CaptureRoutingDeps {
     },
     touchConnection: (chatId) => touchTelegramConnectionByChatIdForCurrentEnvironment(chatId).then(() => undefined),
     getEnvironment: () => getTelegramConfig().environment,
-    tryEdit: (owner, environment, capture) => edits.tryReceive(owner, environment, capture),
+    tryEdit: (owner, environment, capture) =>
+      isSchedulePilotUser(owner.userId) && capture.sourceKind === "FORWARD"
+        ? Promise.resolve(null)
+        : edits.tryReceive(owner, environment, capture),
     receive: (owner, environment, capture) => getIntake().receive(owner, environment, capture),
     handleCallback: (owner, callback, decoded) => callbacks.handle(owner, callback, decoded),
     acknowledgeCallback: async (callbackQueryId) => {

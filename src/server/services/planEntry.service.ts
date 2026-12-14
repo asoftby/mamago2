@@ -9,6 +9,7 @@ import {
   CAPTURE_TARGET_ME_RULE,
 } from "@/server/services/telegram/capture/captureReplies";
 import { CaptureDraftSchema, type CaptureDraft, type CaptureEntry } from "@/server/services/telegram/capture/captureDraft.schema";
+import { acceptsScheduleRevision, SCHEDULE_REVISION_RULE } from "@/server/services/telegram/capture/schedulePilot";
 
 export type CreateFromDraftResult =
   | { status: "created"; planItemIds: string[] }
@@ -132,14 +133,14 @@ function planData(
 export async function createFromDraft(
   owner: PlanOwner,
   inboxItemId: string,
-  options: { allowDuplicate?: boolean } = {},
+  options: { allowDuplicate?: boolean; expectedRevision?: number } = {},
 ): Promise<CreateFromDraftResult> {
   const item = await prisma.inboxItem.findFirst({
     where: { id: inboxItemId, userId: owner.userId },
-    select: { status: true, draft: true, ruleCodes: true },
+    select: { status: true, draft: true, ruleCodes: true, draftVersion: true },
   });
   if (!item) throw new PlanEntryError("NOT_FOUND");
-  if (item.status !== "DRAFT_READY") {
+  if (item.status !== "DRAFT_READY" || !acceptsScheduleRevision(item.ruleCodes, item.draftVersion, options.expectedRevision)) {
     return { status: "already_handled", planItemIds: [] };
   }
   if (item.ruleCodes.includes("DUPLICATE_FOUND") && !options.allowDuplicate) {
@@ -163,7 +164,7 @@ export async function createFromDraft(
 
   return prisma.$transaction(async (tx) => {
     const claimed = await tx.inboxItem.updateMany({
-      where: { id: inboxItemId, userId: owner.userId, status: "DRAFT_READY" },
+      where: { id: inboxItemId, userId: owner.userId, status: "DRAFT_READY", draftVersion: item.draftVersion },
       data: { status: "CONFIRMED", draft: Prisma.DbNull, awaitingEditUntil: null },
     });
     if (claimed.count !== 1) {
@@ -189,10 +190,14 @@ export async function createFromDraft(
 export async function discardInboxDraft(
   owner: PlanOwner,
   inboxItemId: string,
+  expectedRevision?: number,
 ): Promise<"discarded" | "already_handled"> {
   return prisma.$transaction(async (tx) => {
     const claimed = await tx.inboxItem.updateMany({
-      where: { id: inboxItemId, userId: owner.userId, status: "DRAFT_READY" },
+      where: {
+        id: inboxItemId, userId: owner.userId, status: "DRAFT_READY",
+        ...(expectedRevision === undefined ? { NOT: { ruleCodes: { has: SCHEDULE_REVISION_RULE } } } : { draftVersion: expectedRevision }),
+      },
       data: { status: "DISCARDED", draft: Prisma.DbNull, awaitingEditUntil: null },
     });
     if (claimed.count !== 1) return "already_handled";

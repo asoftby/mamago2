@@ -1,6 +1,7 @@
 import type { CaptureDraft, CaptureEntry } from "./captureDraft.schema";
 import { normalizeText } from "./captureText";
 import { CAPTURE_TARGET_CHILD_RULE } from "./captureReplies";
+import { isPlanCommand } from "./schedulePilot";
 
 /**
  * Deterministic post-LLM rules (forward-to-plan spec v1.3, section 8).
@@ -203,8 +204,7 @@ export function prepareSchedulePilotPreview(
   input: { text: string; sourceKind: "TEXT" | "FORWARD" | "PHOTO"; children: readonly RuleChild[] },
 ): RuleResult {
   if (result.draft.intent !== "CREATE" || input.sourceKind === "FORWARD") return result;
-  const command = /(?:^|[^\p{L}])(?:запиши|записать|добавь|добавить|внеси|внести|составь|составить)(?![\p{L}])/iu.test(input.text);
-  if (!command) return result;
+  if (!isPlanCommand(input.text)) return result;
   const draft = cloneDraft(result.draft);
   const ruleCodes = [...result.ruleCodes];
 

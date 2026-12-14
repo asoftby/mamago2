@@ -615,3 +615,104 @@ test("daily photo cap rejects screenshots but allows text", async () => {
   assert.equal((await h.intake.receive(owner, "DEV", capture())).outcome.status, "stored");
   assert.deepEqual(h.replies, [CAPTURE_REPLIES.photoRateLimited]);
 });
+
+test("pilot combines a forward and a separate schedule command before parsing; redelivery is idempotent", async () => {
+  const owner = await makeUser("pilot-forward");
+  const h = makeIntake({ schedulePilotForUser: (id) => id === owner.userId });
+  const first = await h.intake.receive(owner, "DEV", capture({ sourceKind: "FORWARD", anchorIsForward: true, text: "Пн 17:45 белая группа" }));
+  assert.equal(first.outcome.status, "stored");
+  if (first.outcome.status !== "stored") return;
+  assert.equal(first.outcome.debounceUntil.getTime() - h.clock.t, 12_000);
+  const command = capture({ text: "Запиши Алисе расписание на неделю, белая группа" });
+  const second = await h.intake.receive(owner, "DEV", command);
+  assert.equal(second.outcome.status, "stored");
+  if (second.outcome.status !== "stored") return;
+  assert.equal(second.outcome.inboxItemId, first.outcome.inboxItemId);
+  assert.equal(second.outcome.joinedSource, true);
+  assert.equal((await h.intake.receive(owner, "DEV", command)).outcome.status, "duplicate");
+  await second.afterResponse?.();
+  await first.afterResponse?.();
+  assert.deepEqual(h.processed, [first.outcome.inboxItemId]);
+  const item = await db.inboxItem.findUniqueOrThrow({ where: { id: first.outcome.inboxItemId }, include: { parts: { orderBy: { position: "asc" } } } });
+  assert.equal(item.anchorIsForward, true);
+  assert.equal(item.parts.length, 2);
+  assert.equal(item.parts[1]?.text, command.text);
+  assert.ok(item.ruleCodes.includes("CAPTURE_SCHEDULE_JOINED"));
+  assert.equal(await countItems(owner.userId), 1);
+});
+
+test("pilot attaches a followup received during processing without scheduling a second worker", async () => {
+  const owner = await makeUser("pilot-running");
+  const h = makeIntake({ schedulePilotForUser: () => true });
+  const first = await h.intake.receive(owner, "DEV", photo("pilot-album"));
+  if (first.outcome.status !== "stored") throw new Error("source not stored");
+  h.clock.t += 13_000;
+  assert.equal(await h.intake.claim(first.outcome.inboxItemId), true);
+  const command = await h.intake.receive(owner, "DEV", capture({ text: "Добавь Алисе расписание на неделю" }));
+  if (command.outcome.status !== "stored") throw new Error("followup not stored");
+  assert.equal(command.outcome.inboxItemId, first.outcome.inboxItemId);
+  assert.equal(command.outcome.alreadyProcessing, true);
+  assert.equal(command.afterResponse, null);
+  const item = await db.inboxItem.findUniqueOrThrow({ where: { id: first.outcome.inboxItemId } });
+  assert.equal(item.status, "PROCESSING");
+  assert.equal(item.draftVersion, 1);
+});
+
+test("pilot refuses an ambiguous implicit source, supports explicit Telegram reply, and isolates chats/environments", async () => {
+  const owner = await makeUser("pilot-ambiguous");
+  const h = makeIntake({ schedulePilotForUser: () => true });
+  const source1 = capture({ sourceKind: "FORWARD" });
+  const first = await h.intake.receive(owner, "DEV", source1);
+  h.clock.t += 1;
+  await h.intake.receive(owner, "DEV", capture({ sourceKind: "FORWARD" }));
+  const command = "Запиши Алисе расписание на неделю";
+  assert.deepEqual((await h.intake.receive(owner, "DEV", capture({ text: command }))).outcome, { status: "rejected", reason: "SCHEDULE_SOURCE_AMBIGUOUS" });
+  assert.deepEqual((await h.intake.receive(owner, "PROD", capture({ text: command, replyToMessageId: source1.messageId }))).outcome, { status: "rejected", reason: "SCHEDULE_SOURCE_MISSING" });
+  assert.deepEqual((await h.intake.receive(owner, "DEV", capture({ chatId: 9999, text: command, replyToMessageId: source1.messageId }))).outcome, { status: "rejected", reason: "SCHEDULE_SOURCE_MISSING" });
+  const other = await makeUser("pilot-other-owner");
+  assert.deepEqual((await h.intake.receive(other, "DEV", capture({ text: command, replyToMessageId: source1.messageId }))).outcome, { status: "rejected", reason: "SCHEDULE_SOURCE_MISSING" });
+  const chosen = await h.intake.receive(owner, "DEV", capture({ text: command, replyToMessageId: source1.messageId }));
+  assert.equal(chosen.outcome.status, "stored");
+  if (chosen.outcome.status === "stored" && first.outcome.status === "stored") assert.equal(chosen.outcome.inboxItemId, first.outcome.inboxItemId);
+  assert.equal(await countItems(owner.userId), 2);
+});
+
+test("pilot late command reopens only a fresh unedited draft and preserves its source", async () => {
+  const owner = await makeUser("pilot-late");
+  const h = makeIntake({ schedulePilotForUser: () => true });
+  const first = await h.intake.receive(owner, "DEV", capture({ sourceKind: "FORWARD" }));
+  if (first.outcome.status !== "stored") throw new Error("source not stored");
+  await db.inboxItem.update({ where: { id: first.outcome.inboxItemId }, data: { status: "DRAFT_READY", draftVersion: 1, ruleCodes: ["CAPTURE_SCHEDULE_SOURCE", "CAPTURE_SCHEDULE_REVISION", "CAPTURE_TARGET_ME"], cardMessageId: 77 } });
+  h.clock.t += 40_000;
+  const joined = await h.intake.receive(owner, "DEV", capture({ text: "Запиши Алисе расписание на неделю" }));
+  if (joined.outcome.status !== "stored") throw new Error("followup not stored");
+  assert.equal(joined.outcome.inboxItemId, first.outcome.inboxItemId);
+  const item = await db.inboxItem.findUniqueOrThrow({ where: { id: first.outcome.inboxItemId } });
+  assert.equal(item.status, "RECEIVED");
+  assert.equal(item.draftVersion, 2);
+  assert.equal(item.cardMessageId, 77);
+  assert.ok(!item.ruleCodes.includes("CAPTURE_TARGET_ME"));
+  assert.ok(item.ruleCodes.includes("CAPTURE_SCHEDULE_JOINED"));
+});
+
+test("pilot refuses an expired source and never merges a new independently timed event", async () => {
+  const owner = await makeUser("pilot-expired");
+  const h = makeIntake({ schedulePilotForUser: () => true });
+  const first = await h.intake.receive(owner, "DEV", capture({ sourceKind: "FORWARD" }));
+  if (first.outcome.status !== "stored") throw new Error("source not stored");
+  h.clock.t += 301_000;
+  assert.deepEqual((await h.intake.receive(owner, "DEV", capture({ text: "Запиши Алисе расписание на неделю" }))).outcome, { status: "rejected", reason: "SCHEDULE_SOURCE_MISSING" });
+  const standalone = await h.intake.receive(owner, "DEV", capture({ text: "Добавь тренировку завтра в 17:30" }));
+  assert.equal(standalone.outcome.status, "stored");
+  if (standalone.outcome.status === "stored") assert.notEqual(standalone.outcome.inboxItemId, first.outcome.inboxItemId);
+});
+
+test("legacy intake does not hold a forward or merge the next command", async () => {
+  const owner = await makeUser("pilot-legacy");
+  const h = makeIntake();
+  const first = await h.intake.receive(owner, "DEV", capture({ sourceKind: "FORWARD" }));
+  if (first.outcome.status !== "stored") throw new Error("source not stored");
+  assert.equal(first.outcome.debounceUntil.getTime(), h.clock.t);
+  await h.intake.receive(owner, "DEV", capture({ text: "Запиши Алисе расписание на неделю" }));
+  assert.equal(await countItems(owner.userId), 2);
+});

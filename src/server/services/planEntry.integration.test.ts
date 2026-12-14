@@ -5,6 +5,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { draft, entry } from "./telegram/capture/captureDraft.testkit";
 import {
   createFromDraft,
+  discardInboxDraft,
   PlanEntryError,
 } from "./planEntry.service";
 
@@ -203,4 +204,17 @@ test("Telegram draft cannot be added before choosing a family member", async () 
     (error: unknown) => error instanceof PlanEntryError && error.code === "TARGET_NOT_SELECTED",
   );
   assert.equal((await db.inboxItem.findUniqueOrThrow({ where: { id: unselected } })).status, "DRAFT_READY");
+});
+
+test("pilot preview rejects old and unversioned confirmation or cancellation; current revision saves once", async () => {
+  const id = `pr4-${run}-revision`;
+  await seedInbox({ id });
+  await db.inboxItem.update({ where: { id }, data: { draftVersion: 3, ruleCodes: ["CAPTURE_TARGET_CHILD", "CAPTURE_SCHEDULE_REVISION"] } });
+  assert.equal((await createFromDraft({ userId }, id)).status, "already_handled");
+  assert.equal((await createFromDraft({ userId }, id, { expectedRevision: 1 })).status, "already_handled");
+  assert.equal(await discardInboxDraft({ userId }, id), "already_handled");
+  assert.equal(await discardInboxDraft({ userId }, id, 1), "already_handled");
+  assert.equal(await db.planItem.count({ where: { inboxItemId: id } }), 0);
+  assert.equal((await createFromDraft({ userId }, id, { expectedRevision: 3 })).status, "created");
+  assert.equal((await createFromDraft({ userId }, id, { expectedRevision: 3 })).status, "already_handled");
 });

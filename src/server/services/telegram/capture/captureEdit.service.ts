@@ -40,6 +40,7 @@ import { CAPTURE_LIMITS } from "./captureLimits";
 import { CAPTURE_REPLIES, CAPTURE_REPLACE_TEXT_RULE, CAPTURE_EDIT_ACCEPTED_REPLY } from "./captureReplies";
 import { applyOwnerCorrection, parseOwnerOnlyCorrection, reconcileEditedTarget } from "./captureEditTarget";
 import { resolveCaptureEditAnchor } from "./captureEditAnchor";
+import { SCHEDULE_REVISION_RULE, SCHEDULE_SOURCE_RULE, SCHEDULE_JOINED_RULE } from "./schedulePilot";
 
 type Usage = {
   model: string | null;
@@ -85,6 +86,9 @@ export type CaptureEditDeps = {
 const PRESERVED_INTAKE_RULES = new Set([
   "ALBUM_TRUNCATED",
   "ALBUM_LATE_PART",
+  SCHEDULE_REVISION_RULE,
+  SCHEDULE_SOURCE_RULE,
+  SCHEDULE_JOINED_RULE,
 ]);
 
 function sumUsage(previous: number | null, added: number | null): number | null {

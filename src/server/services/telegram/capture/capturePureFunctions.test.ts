@@ -229,3 +229,26 @@ test("public capture access: explicit ALL, backwards-compatible PILOT, fail-clos
     assert.equal(canCaptureUser(off, "a"), false);
   }
 });
+
+test("Telegram reply metadata is preserved without consuming the quoted source content", () => {
+  const parsed = asCapture(update({ text: "Добавь расписание", reply_to_message: { message_id: 8 } }));
+  assert.equal(parsed.replyToMessageId, 8);
+  assert.equal(parsed.text, "Добавь расписание");
+  assert.equal(asCapture(update({ reply_to_message: { message_id: -1 } })).replyToMessageId, undefined);
+});
+
+test("versioned inbox callbacks preserve legacy decoding and fit Telegram's 64-byte limit", () => {
+  const id = "x".repeat(25);
+  for (const decoded of [
+    { kind: "inbox" as const, action: "add" as const, inboxItemId: id, revision: 3 },
+    { kind: "inbox_child" as const, inboxItemId: id, childId: id, revision: 1200 },
+    { kind: "inbox_target" as const, inboxItemId: id, target: "me" as const, revision: 3 },
+  ]) {
+    const encoded = encodeCallback(decoded);
+    assert.ok(encoded.length <= 64);
+    assert.deepEqual(decodeCallback(encoded), decoded);
+  }
+  assert.equal(decodeCallback("iv:add:abc:0"), null);
+  assert.equal(decodeCallback("iv:add:abc:01"), null);
+  assert.equal(decodeCallback("inb:add:abc:1"), null);
+});

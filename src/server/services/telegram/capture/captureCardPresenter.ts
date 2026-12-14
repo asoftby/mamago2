@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { childScopeFor } from "@/server/family/familyAccess";
 import { CaptureDraftSchema } from "./captureDraft.schema";
 import { renderCaptureCard } from "./captureCard";
+import { SCHEDULE_REVISION_RULE } from "./schedulePilot";
 
 export type CaptureCardChannel = {
   sendMessage(input: {
@@ -35,6 +36,7 @@ export function createCaptureCardPresenter(deps: {
           status: true,
           telegramChatId: true,
           draft: true,
+          draftVersion: true,
           ruleCodes: true,
           cardMessageId: true,
         },
@@ -55,6 +57,7 @@ export function createCaptureCardPresenter(deps: {
         parsed.data,
         item.ruleCodes,
         new Map(children.map((child) => [child.id, child.name?.trim() || "Ребёнок"])),
+        item.ruleCodes.includes(SCHEDULE_REVISION_RULE) ? item.draftVersion : undefined,
       );
 
       const chatId = item.telegramChatId.toString();

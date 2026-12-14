@@ -132,3 +132,8 @@ test("pilot preview explains incomplete entries and shows selected child before 
   assert.ok(card.replyMarkup?.inline_keyboard.flat().some((button) => button.text === "✓ Маша"));
   assert.ok(card.replyMarkup?.inline_keyboard.flat().some((button) => button.text === "Добавить в план"));
 });
+
+test("pilot card binds every action to the shown revision", () => {
+  const card = renderCaptureCard("versioned", draft(), [], new Map([["child-1", "Маша"]]), 3);
+  assert.ok(card.replyMarkup?.inline_keyboard.flat().every((button) => button.callback_data.startsWith("iv:") && button.callback_data.endsWith(":3")));
+});
