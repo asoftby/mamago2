@@ -3,6 +3,11 @@ import { NextRequest } from "next/server";
 import { GET as runMonitor } from "@/app/api/cron/boost-fulfillment/route";
 import { checkBoostFulfillment } from "./boostFulfillment.service";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import prisma from "@/lib/prisma";
 import { getAdminBoostRegistry, parseBoostRegistryFilters, boostIntervalStatus } from "./adminBoostRegistry.service";
@@ -362,5 +367,175 @@ test("admin registry filters, counts and paginates persisted Boosts without trea
     if (offerId) await prisma.offer.delete({ where: { id: offerId } });
     if (placeId) await prisma.place.delete({ where: { id: placeId } });
     if (eventId) await prisma.activity.delete({ where: { id: eventId } });
+  }
+});
+
+test("offer fulfillment evaluates each paid cutoff and fails closed on uncertain late evidence", async () => {
+  const start = new Date("2026-12-11T12:00:00.000Z");
+  const minute = (n: number) => new Date(start.getTime() + n * 60_000);
+  const end = minute(10);
+  const late = minute(15);
+  const originalBusiness = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, select: { updatedAt: true } });
+  const oldAppEnv = process.env.APP_ENV;
+  const oldClasses = process.env.ENABLE_PUBLIC_CLASSES;
+  let accountId: string | undefined;
+  let placeId: string | undefined;
+  let offerId: string | undefined;
+  const boostIds: string[] = [];
+  try {
+    process.env.APP_ENV = "production";
+    process.env.ENABLE_PUBLIC_CLASSES = "true";
+    const place = await prisma.place.create({ data: {
+      title: prefix + " cutoff place", shortDesc: "fixture", activityTypes: [], ageTags: [], visitFormats: [],
+      createdByUserId: ownerUserId, ownerBusinessId: businessId, status: "PUBLISHED", updatedAt: start,
+    } });
+    placeId = place.id;
+    const offer = await prisma.offer.create({ data: {
+      placeId, title: prefix + " cutoff offer", kind: "SERVICE", status: "PUBLISHED", updatedAt: start,
+    } });
+    offerId = offer.id;
+    const account = await prisma.billingAccount.create({ data: { businessId } });
+    accountId = account.id;
+
+    async function resetVisibility() {
+      process.env.ENABLE_PUBLIC_CLASSES = "true";
+      await prisma.business.update({ where: { id: businessId }, data: { operationalStatus: "ACTIVE", updatedAt: start } });
+      await prisma.place.update({ where: { id: place.id }, data: { status: "PUBLISHED", archivedAt: null, updatedAt: start } });
+      await prisma.offer.update({ where: { id: offer.id }, data: { status: "PUBLISHED", archivedAt: null, updatedAt: start } });
+    }
+    async function createWindow(label: string, from = start, until = end, checked = from, activated: Date | null = null) {
+      const id = prefix + "-offer-cutoff-" + label;
+      boostIds.push(id);
+      const charge = await prisma.billingTransaction.create({ data: {
+        billingAccountId: account.id, type: "FEATURE_CHARGE", status: "SUCCEEDED", amount: "-5.00",
+        currency: "BYN", affectsAdvertisingDeposit: true, description: "Synthetic offer Boost",
+        referenceType: "OFFER", referenceId: id, occurredAt: from,
+      } });
+      await prisma.boost.create({ data: {
+        id, businessId, offerId: offer.id, billingTransactionId: charge.id,
+        price: 5, currency: "BYN", startAt: from, endAt: until,
+      } });
+      await prisma.boostFulfillment.create({ data: {
+        chargeId: charge.id, boostId: id, startAt: from, endAt: until, checkedAt: checked, activatedAt: activated,
+      } });
+      return charge.id;
+    }
+
+    for (const scenario of ["stable late", "exact cutoff", "republished late", "unpublished late",
+      "place changed late", "business changed late", "gap", "no activation", "classes disabled"]) {
+      await resetVisibility();
+      const chargeId = await createWindow(scenario);
+      if (scenario !== "gap" && scenario !== "no activation") {
+        assert.deepEqual(await checkBoostFulfillment(minute(5)), { checked: 1, confirmed: 0, blocked: 0 }, scenario);
+      }
+      if (scenario === "republished late") {
+        await prisma.offer.update({ where: { id: offer.id }, data: { status: "DRAFT", updatedAt: minute(9) } });
+        await prisma.offer.update({ where: { id: offer.id }, data: { status: "PUBLISHED", updatedAt: minute(11) } });
+      }
+      if (scenario === "unpublished late") await prisma.offer.update({
+        where: { id: offer.id }, data: { status: "DRAFT", updatedAt: minute(11) },
+      });
+      if (scenario === "place changed late") await prisma.place.update({
+        where: { id: place.id }, data: { updatedAt: minute(11) },
+      });
+      if (scenario === "business changed late") await prisma.business.update({
+        where: { id: businessId }, data: { updatedAt: minute(11) },
+      });
+      if (scenario === "gap") await prisma.boostFulfillment.update({
+        where: { chargeId }, data: { checkedAt: minute(-1), activatedAt: minute(1) },
+      });
+      if (scenario === "classes disabled") process.env.ENABLE_PUBLIC_CLASSES = "false";
+      const confirmed = scenario === "stable late" || scenario === "exact cutoff";
+      const checkAt = scenario === "exact cutoff" ? end : late;
+      assert.deepEqual(await checkBoostFulfillment(checkAt), {
+        checked: 1, confirmed: confirmed ? 1 : 0, blocked: confirmed ? 0 : 1,
+      }, scenario);
+      const fulfillment = await prisma.boostFulfillment.findUniqueOrThrow({ where: { chargeId } });
+      assert.equal(fulfillment.confirmedAt?.getTime() ?? null, confirmed ? checkAt.getTime() : null, scenario);
+      assert.equal(fulfillment.blockedAt?.getTime() ?? null, confirmed ? null : checkAt.getTime(), scenario);
+    }
+
+    // One offer can have distinct paid windows. A later update must not make
+    // an earlier cutoff eligible just because the later cutoff is eligible.
+    await resetVisibility();
+    const earlier = await createWindow("earlier", start, end, minute(5), minute(5));
+    const later = await createWindow("later", minute(5), minute(15), minute(10), minute(10));
+    await prisma.offer.update({ where: { id: offer.id }, data: { updatedAt: minute(11) } });
+    assert.deepEqual(await checkBoostFulfillment(minute(20)), { checked: 2, confirmed: 1, blocked: 1 });
+    assert.ok((await prisma.boostFulfillment.findUniqueOrThrow({ where: { chargeId: earlier } })).blockedAt);
+    assert.ok((await prisma.boostFulfillment.findUniqueOrThrow({ where: { chargeId: later } })).confirmedAt);
+
+    // Batch capacity is bounded. An unchecked row must never silently become
+    // earned revenue when the next run arrives outside the observation gap.
+    await resetVisibility();
+    const backlog = Array.from({ length: 401 }, (_, i) => ({
+      boostId: prefix + "-offer-backlog-" + i,
+      chargeId: prefix + "-charge-backlog-" + i,
+    }));
+    boostIds.push(...backlog.map(r => r.boostId));
+    await prisma.billingTransaction.createMany({ data: backlog.map(r => ({
+      id: r.chargeId, billingAccountId: account.id, type: "FEATURE_CHARGE" as const,
+      status: "SUCCEEDED" as const, amount: "-5.00", currency: "BYN", affectsAdvertisingDeposit: true,
+      description: "Synthetic backlog", referenceType: "OFFER" as const, referenceId: r.boostId, occurredAt: start,
+    })) });
+    await prisma.boost.createMany({ data: backlog.map(r => ({
+      id: r.boostId, businessId, offerId: offer.id, billingTransactionId: r.chargeId,
+      price: 5, currency: "BYN", startAt: start, endAt: minute(30),
+    })) });
+    await prisma.boostFulfillment.createMany({ data: backlog.map(r => ({
+      chargeId: r.chargeId, boostId: r.boostId, startAt: start, endAt: minute(30), checkedAt: start,
+    })) });
+    assert.deepEqual(await checkBoostFulfillment(minute(5)), { checked: 400, confirmed: 0, blocked: 0 });
+    const stillUnchecked = await prisma.boostFulfillment.findMany({
+      where: { chargeId: { in: backlog.map(r => r.chargeId) }, activatedAt: null },
+      select: { chargeId: true },
+    });
+    assert.equal(stillUnchecked.length, 1);
+    const delayed = await checkBoostFulfillment(minute(11));
+    assert.deepEqual(delayed, { checked: 400, confirmed: 0, blocked: 1 });
+    const missed = await prisma.boostFulfillment.findUniqueOrThrow({ where: { chargeId: stillUnchecked[0].chargeId } });
+    assert.ok(missed.blockedAt);
+    assert.equal(missed.confirmedAt, null);
+    assert.equal(await prisma.boostFulfillment.count({
+      where: { chargeId: { in: backlog.map(r => r.chargeId) }, confirmedAt: { not: null } },
+    }), 0);
+  } finally {
+    if (oldAppEnv === undefined) delete process.env.APP_ENV; else process.env.APP_ENV = oldAppEnv;
+    if (oldClasses === undefined) delete process.env.ENABLE_PUBLIC_CLASSES; else process.env.ENABLE_PUBLIC_CLASSES = oldClasses;
+    await prisma.boost.deleteMany({ where: { id: { in: boostIds } } });
+    if (accountId) await prisma.billingAccount.delete({ where: { id: accountId } });
+    if (offerId) await prisma.offer.delete({ where: { id: offerId } });
+    if (placeId) await prisma.place.delete({ where: { id: placeId } });
+    await prisma.business.update({ where: { id: businessId }, data: { updatedAt: originalBusiness.updatedAt } });
+  }
+});
+
+test("notification runner reports Boost failure and continues other jobs", () => {
+  const directory = mkdtempSync(join(tmpdir(), "boost-cron-contract-"));
+  try {
+    // All docker calls are synthetic. Never connect to a real container.
+    writeFileSync(join(directory, "docker"), [
+      "#!/bin/sh",
+      'case "$*" in *"/api/cron/boost-fulfillment"*) exit "${MOCK_BOOST_EXIT:-0}";; esac',
+      "exit 0",
+      "",
+    ].join("\n"), { mode: 0o755 });
+    const script = fileURLToPath(new URL("../../../../scripts/deploy/run-prod-notification-jobs.sh", import.meta.url));
+    const env = { ...process.env, PATH: directory + ":" + process.env.PATH, MAMAGO_APP_CONTAINER: "synthetic-only" };
+    const failed = spawnSync("bash", [script], { env: { ...env, MOCK_BOOST_EXIT: "42" }, encoding: "utf8", timeout: 10_000 });
+    assert.ifError(failed.error);
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, /boost-fulfillment failed/);
+    assert.doesNotMatch(failed.stdout, /finish boost-fulfillment/);
+    const order = ["start plan-tomorrow-digests", "start boost-fulfillment", "start inbox-recover", "finish identity-retention-purge"];
+    const positions = order.map(marker => failed.stdout.indexOf(marker));
+    assert.ok(positions.every(i => i >= 0));
+    assert.deepEqual([...positions].sort((a, b) => a - b), positions);
+    const success = spawnSync("bash", [script], { env: { ...env, MOCK_BOOST_EXIT: "0" }, encoding: "utf8", timeout: 10_000 });
+    assert.ifError(success.error);
+    assert.equal(success.status, 0);
+    assert.match(success.stdout, /finish boost-fulfillment/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });

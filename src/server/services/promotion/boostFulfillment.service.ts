@@ -48,7 +48,7 @@ async function checkBatch(now: Date) {
     `;
     if (!rows.length) return { checked: 0, confirmed: 0, blocked: 0 };
     const events = rows.filter(r => r.activityId);
-    const offers = rows.flatMap(r => r.offerId ? [r.offerId] : []);
+    const offers = rows.filter(r => r.offerId);
     // Test calendar expiry at the end of each paid window, even if the job is late.
     // Key by Boost: two periods for the same event can have different cutoffs.
     const windows = new Map<number, string[]>();
@@ -65,13 +65,45 @@ async function checkBatch(now: Date) {
       })) },
       select: { id: true },
     })).map(x => x.id) : []);
-    const offerIds = new Set(offers.length && isDeferredPublicFeatureEnabled("classes") ? (await tx.offer.findMany({
-      where: { AND: [{ id: { in: offers } }, getBoostablePublishedOfferWhere(now)] },
+    const offerWindows = new Map<number, string[]>();
+    const runningOfferBoostIds: string[] = [];
+    for (const r of offers) {
+      if (now < r.endAt) {
+        runningOfferBoostIds.push(r.boostId);
+        continue;
+      }
+      const cutoff = r.endAt.getTime();
+      const ids = offerWindows.get(cutoff) ?? [];
+      ids.push(r.boostId);
+      offerWindows.set(cutoff, ids);
+    }
+    const offerChecks: Prisma.BoostWhereInput[] = Array.from(offerWindows, ([cutoff, ids]) => {
+      const end = new Date(cutoff);
+      return {
+        id: { in: ids },
+        offer: { AND: [
+          getBoostablePublishedOfferWhere(end),
+          // Publication/owner predicates read current state, not historical
+          // snapshots. Do not infer completion if relevant rows were changed
+          // after the paid window. Send ambiguous cases to manual review.
+          { updatedAt: { lte: end }, place: {
+            updatedAt: { lte: end },
+            OR: [{ ownerBusiness: { is: null } }, { ownerBusiness: { updatedAt: { lte: end } } }],
+          } },
+        ] },
+      };
+    });
+    if (runningOfferBoostIds.length) offerChecks.push({
+      id: { in: runningOfferBoostIds },
+      offer: getBoostablePublishedOfferWhere(now),
+    });
+    const availableOfferBoosts = new Set(offerChecks.length && isDeferredPublicFeatureEnabled("classes") ? (await tx.boost.findMany({
+      where: { OR: offerChecks },
       select: { id: true },
     })).map(x => x.id) : []);
     const blocked: string[] = [], confirmed: string[] = [], active: string[] = [];
     for (const r of rows) {
-      const available = r.activityId ? availableBoosts.has(r.boostId) : r.offerId && offerIds.has(r.offerId);
+      const available = r.activityId ? availableBoosts.has(r.boostId) : r.offerId && availableOfferBoosts.has(r.boostId);
       if (!r.valid || !available || Math.min(now.getTime(), r.endAt.getTime()) - r.checkedAt.getTime() > 600_000 ||
           (now >= r.endAt && !r.activatedAt)) blocked.push(r.chargeId);
       else if (now >= r.endAt) confirmed.push(r.chargeId);

@@ -113,10 +113,10 @@ export default async function AdminBoostRegistryPage({ searchParams }: {
         <div><dt>Возвращено</dt><dd>{revenue.returned}</dd></div>
         <div><dt>Ожидает подтверждения</dt><dd>{revenue.pending}</dd></div>
         <div><dt>Нужна проверка</dt><dd>{revenue.blocked}</dd></div>
-        <div><dt>Валовая выручка</dt><dd>{revenue.gross}</dd></div>
+        <div><dt>Подтверждённые списания до возвратов</dt><dd>{revenue.gross}</dd></div>
         <div><dt>Подтверждено после возвратов</dt><dd>{revenue.confirmed}</dd></div>
       </dl>
-      <p className="text-xs text-gray-500">Учитываются покупки с системным контролем исполнения по дате начала. Валовая выручка показана до возвратов. Бесплатные и бонусные периоды исключены.</p>
+      <p className="text-xs text-gray-500">Учитываются покупки с системным контролем исполнения по дате начала. Подтверждение основано на периодических проверках доступности, а не на непрерывном наблюдении. Это техническая сводка, не бухгалтерское признание выручки. Бесплатные и бонусные периоды исключены.</p>
     </section>
 
     <form method="get" action={basePath} className="space-y-3 rounded-lg border border-gray-200 bg-white p-3 sm:p-4">
