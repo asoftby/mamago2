@@ -40,7 +40,7 @@ export type ReserveSlotInput = {
 
 export class SlotReservationError extends Error {
   constructor(
-    public readonly code: "INVALID_SLOT" | "SLOT_UNAVAILABLE" | "OFFER_UNAVAILABLE" | "UNIT_REQUIRED",
+    public readonly code: "INVALID_SLOT" | "SLOT_UNAVAILABLE" | "OFFER_UNAVAILABLE" | "UNIT_REQUIRED" | "DUPLICATE_REQUEST",
     message: string,
   ) {
     super(message);
@@ -265,6 +265,27 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
         // materialization through the unique (offerId, startAt) upsert above.
         await tx.$queryRaw`SELECT "id" FROM "OfferSession" WHERE "id" = ${session.id} FOR UPDATE`;
         sessionId = session.id;
+        // Checked under the session lock, so two parallel submissions cannot both pass.
+        // The same family may still add another child by name.
+        if (!manual && await tx.bookingRequest.findFirst({
+          where: {
+            offerSessionId: session.id,
+            childName: input.childName?.trim() || null,
+            AND: [
+              { OR: [
+                { customerPhone: input.customerPhone.trim() },
+                ...(input.userId ? [{ userId: input.userId }] : []),
+              ] },
+              { OR: [
+                { status: BookingStatus.CONFIRMED },
+                { status: BookingStatus.NEW, OR: [{ holdUntil: null }, { holdUntil: { gt: now } }] },
+              ] },
+            ],
+          },
+          select: { id: true },
+        })) {
+          throw new SlotReservationError("DUPLICATE_REQUEST", "Заявка на эту запись уже существует");
+        }
       }
 
       // The row-lock wait may outlast the original preview or hold deadline.

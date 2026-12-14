@@ -32,6 +32,12 @@ let offerId = "";
 const startsAt = new Date(Date.now() + 7 * 86_400_000);
 startsAt.setUTCHours(9, 0, 0, 0);
 const endsAt = new Date(startsAt.getTime() + 60 * 60_000);
+/** One phone may enrol once per session, so repeated holds go to separate sessions. */
+const slot = (index: number) => ({
+  startAt: new Date(startsAt.getTime() + index * 60 * 60_000),
+  endAt: new Date(endsAt.getTime() + index * 60 * 60_000),
+  capacity: 100,
+});
 let phoneSeq = 0;
 const smallOfferIds: string[] = [];
 const phone = () => `+37529${run.replace(/\D/g, "").padEnd(4, "7").slice(0, 4)}${String(100 + phoneSeq++).padStart(3, "0")}`;
@@ -50,7 +56,7 @@ before(async () => {
     kind: "SERVICE", productType: "ONE_TIME_ACTIVITY", title: `Guest hold ${run}`,
     placeId, status: "PUBLISHED", bookingEnabled: true, bookingMode: "USE_PUBLICATION_DATES",
     offerBooking: { create: { scheduleKind: "DATED_SESSIONS", leadTimeHours: 0, capacity: 100 } },
-    sessions: { create: { startAt: startsAt, endAt: endsAt, capacity: 100 } },
+    sessions: { create: Array.from({ length: 12 }, (_, index) => slot(index)) },
   } })).id;
 });
 
@@ -67,9 +73,10 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-function book(input: { customerPhone: string; seats?: number; userId?: string | null; idempotencyKey?: string; trustedIp?: string | null }) {
+function book(input: { customerPhone: string; seats?: number; userId?: string | null; idempotencyKey?: string; trustedIp?: string | null; session?: number }) {
+  const { startAt, endAt } = slot(input.session ?? 0);
   return createPublicClassSlotBooking({
-    offerId, startsAt, endsAt, customerName: "Guest Parent",
+    offerId, startsAt: startAt, endsAt: endAt, customerName: "Guest Parent",
     seats: input.seats ?? 1,
     customerPhone: input.customerPhone,
     userId: input.userId ?? null,
@@ -98,7 +105,7 @@ test("guest hold at the cap uses the guest hold duration", async () => {
 test("parallel guest holds from one phone stop exactly at the hourly quota", async () => {
   const shared = phone();
   const outcomes = await Promise.allSettled(
-    Array.from({ length: GUEST_CLASS_HOLDS_PER_HOUR + 3 }, () => book({ customerPhone: shared })),
+    Array.from({ length: GUEST_CLASS_HOLDS_PER_HOUR + 3 }, (_, session) => book({ customerPhone: shared, session })),
   );
   const ok = outcomes.filter((o) => o.status === "fulfilled").length;
   assert.equal(ok, GUEST_CLASS_HOLDS_PER_HOUR);
@@ -115,8 +122,8 @@ test("a replay of the same submission returns the same hold without spending quo
   const third = await book({ customerPhone: p, idempotencyKey: key });
   assert.equal(again.bookingId, first.bookingId);
   assert.equal(third.bookingId, first.bookingId);
-  for (let i = 1; i < GUEST_CLASS_HOLDS_PER_HOUR; i++) await book({ customerPhone: p });
-  await assert.rejects(book({ customerPhone: p }), GuestClassHoldLimitError);
+  for (let i = 1; i < GUEST_CLASS_HOLDS_PER_HOUR; i++) await book({ customerPhone: p, session: i });
+  await assert.rejects(book({ customerPhone: p, session: GUEST_CLASS_HOLDS_PER_HOUR }), GuestClassHoldLimitError);
 });
 
 test("one trusted IP cannot rotate phones past the quota", async () => {
@@ -132,7 +139,7 @@ test("signed-in users keep the previous limits", async () => {
   const big = await book({ customerPhone: p, seats: GUEST_CLASS_MAX_SEATS + 1, userId: signedInId });
   assert.ok(big.bookingId);
   for (let i = 0; i < GUEST_CLASS_HOLDS_PER_HOUR + 1; i++) {
-    await book({ customerPhone: p, userId: signedInId });
+    await book({ customerPhone: p, userId: signedInId, session: i + 1 });
   }
 });
 
