@@ -8,7 +8,7 @@ test("SSR and infinite-scroll listing use the existing uncapped ranked feed, not
   assert.doesNotMatch(listing, /KUDA_LISTING_POOL/);
   assert.match(listing, /allCandidates:\s*true/);
   assert.match(listing, /hydrateImages:\s*false/);
-  assert.match(feed, /!options\?\.allCandidates\s*\?\s*\{\s*take:/);
+  assert.match(feed, /!options\?\.allCandidates \|\| options\.candidatePoolCap != null\s*\?\s*\{\s*take:/);
   assert.match(listing, /paginateKudaFeed\(partition,/);
   assert.match(listing, /withImageDimensions\(hydrated,/);
   assert.match(listing, /restoreHydratedKudaItems\(page\.items, details\)/, "revoked cached cards must not be resurrected");
@@ -19,9 +19,9 @@ test("ranked catalog reuse is keyed only on public explicit filters and has fini
   const listing = readFileSync("src/server/discovery/kudaListingPage.ts", "utf8");
   assert.match(listing, /unstable_cache\(/);
   assert.match(listing, /revalidate:\s*60/);
-  assert.match(listing, /JSON\.stringify\(\{ format, eventFilters \}\)/);
+  assert.match(listing, /JSON\.stringify\(\{ format, eventFilters, candidatePoolCap: input\.candidatePoolCap \}\)/);
   assert.match(listing, /getKudaDiscoveryFeed\(input\.cityId, input\.citySlug, null,/);
-  const cacheKeys = listing.slice(listing.indexOf('"kuda-ranked-candidates-v1"'), listing.indexOf("{ revalidate: 60 }"));
+  const cacheKeys = listing.slice(listing.indexOf('"kuda-ranked-candidates-v2"'), listing.indexOf("{ revalidate: 60 }"));
   assert.doesNotMatch(cacheKeys, /input\.userId|selectedPersonaIds|familyId/);
 });
 
@@ -34,4 +34,11 @@ test("full-card and media hydration is bounded to current page IDs", () => {
   assert.match(listing, /restoreHydratedKudaItems\(page\.items, details\)/, "revoked cached cards must not be resurrected");
   assert.match(feed, /id: \{ in: options\.onlyIds \}/);
   assert.match(listing, /page\.items\.map\(\(item\) => item\.id\)/);
+});
+
+test("ranking availability is independent of the card session filter and cap", () => {
+  const feed = readFileSync("src/server/discovery/kudaDiscoveryFeed.ts", "utf8");
+  assert.match(feed, /loadEventAvailability\(activityIds, now, rankStart, rankEnd\)/);
+  assert.match(feed, /availability: availabilityById\.get\(row.id\)/);
+  assert.doesNotMatch(feed, /eventTemporalScore\([\s\S]{0,300}sessions: row.sessions/);
 });

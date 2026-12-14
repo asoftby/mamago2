@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 import { join } from "node:path";
+import { parseEventLandingPath } from "./src/lib/discovery/eventLandings";
 import {
   deriveAllowedSectionsFromAppDir,
   loadRedirectManifest,
@@ -68,7 +69,14 @@ function loadManifestRedirects(): Array<{ source: string; destination: string; p
   return effectiveRules;
 }
 
+const manifestRedirects = loadManifestRedirects();
 const nextConfig: NextConfig = {
+  env: {
+    EVENT_LANDING_REDIRECT_PATHS: JSON.stringify(manifestRedirects
+      .flatMap(({ source, destination }) => [source, destination])
+      .map((path) => path.toLowerCase().replace(/\/$/, ""))
+      .filter((path) => parseEventLandingPath(path))),
+  },
   /* config options here */
   // No-trailing-slash policy: canonical URLs never end with `/`.
   // Incoming requests with a trailing slash are redirected (301) by middleware.
@@ -87,7 +95,6 @@ const nextConfig: NextConfig = {
   output: "standalone",
 
   async redirects() {
-    const manifestRedirects = loadManifestRedirects();
     // permanent: true → Next.js responds with 308 (not 301). Deliberate:
     // Google treats 308 as a permanent redirect, click equity transfers.
     return [
