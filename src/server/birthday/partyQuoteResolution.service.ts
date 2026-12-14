@@ -92,13 +92,31 @@ export async function resolveExpiredPartyQuote(input: {
     });
     if (claimed.count !== 1) throw new PartyApiError(409, "Заявка уже изменилась");
 
+    // Closing one company's offer ends the service only when nobody else can still take it.
+    let serviceLost = false;
+    if (resolution.action === "CLOSE") {
+      await tx.$queryRaw`SELECT "id" FROM "PartyOrderItem" WHERE "id" = ${item.id} FOR UPDATE`;
+      const current = await tx.partyOrderItem.findUniqueOrThrow({
+        where: { id: item.id }, select: { confirmedBookingRequestId: true },
+      });
+      const stillOpen = await tx.bookingRequest.count({
+        where: { partyOrderItemId: item.id, id: { not: requestId }, kind: BookingKind.PARTY,
+          status: BookingStatus.NEW,
+          partyStage: { in: ["SENT", "QUOTED", "AWAITING_RECONFIRM"] } },
+      });
+      const queued = await tx.partyProviderInvite.count({
+        where: { partyOrderItemId: item.id, status: "QUEUED" },
+      });
+      serviceLost = !current.confirmedBookingRequestId && stillOpen === 0 && queued === 0;
+    }
+
     const updatedOrder = await tx.partyOrder.updateMany({
       where: {
         id: order.id, status: { in: [PartyOrderStatus.ANCHOR_PENDING, PartyOrderStatus.ANCHOR_CONFIRMED] },
       },
       data: {
         version: { increment: 1 },
-        ...(resolution.action === "CLOSE" && item.role === "ANCHOR"
+        ...(serviceLost && item.role === "ANCHOR"
           ? { status: PartyOrderStatus.NEEDS_ALTERNATIVE } : {}),
       },
     });
@@ -111,9 +129,11 @@ export async function resolveExpiredPartyQuote(input: {
     if (superseded.count !== 1) throw new PartyApiError(409, "Предложение уже изменилось");
 
     if (resolution.action === "CLOSE") {
-      await tx.partyOrderItem.update({
-        where: { id: item.id }, data: { status: "CANCELLED" },
-      });
+      if (serviceLost) {
+        await tx.partyOrderItem.update({
+          where: { id: item.id }, data: { status: "CANCELLED" },
+        });
+      }
       await tx.bookingActivity.create({
         data: {
           bookingId: requestId, type: "REQUEST_WITHDRAWN", actorType: "BUSINESS",
