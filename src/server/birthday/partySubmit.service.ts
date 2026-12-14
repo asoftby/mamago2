@@ -66,6 +66,9 @@ export async function submitPartyAnchor(
   if (!/^\+?[0-9()\-\s]{7,24}$/.test(party.contactPhone.trim())) {
     throw new PartyApiError(422, "Некорректный контактный телефон");
   }
+  if ((party.venueMode === "HOME" || party.venueMode === "OUTDOOR") && !party.venueAddress?.trim()) {
+    throw new PartyApiError(422, "Укажите адрес, куда приехать исполнителю");
+  }
   const eventStart = partyStartAt(party.eventDate, party.timeFrom);
   const responseDueAt = validateSubmissionWindow(eventStart, now);
   const verified = await verifyPartyOffers(party.citySlug, [anchor.offerId]);

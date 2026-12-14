@@ -11,6 +11,7 @@ export type GuestReviewForm = {
   name: string;
   phone: string;
   wishes: string;
+  address?: string;
 };
 
 const FIELDS = ["date", "timeFrom", "timeTo", "children", "adults", "name", "phone", "wishes"] as const;

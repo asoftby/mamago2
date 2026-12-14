@@ -75,6 +75,14 @@ export async function cancelConfirmedPartyRequest(params: {
         prepaidAt: null, prepaidMarkedByUserId: null },
     });
     if (released.count !== 1) throw new PartyApiError(409, "Заявка уже изменена");
+    if (item.role === PartyItemRole.ANCHOR) {
+      // Package parts were confirmed together with the cancelled booking. Left as they
+      // are, they would keep the parent from closing the order.
+      await tx.partyOrderItem.updateMany({
+        where: { partyOrderId: order.id, role: PartyItemRole.INCLUDED, status: PartyItemStatus.CONFIRMED },
+        data: { status: PartyItemStatus.CANCELLED },
+      });
+    }
     await tx.partyOrder.updateMany({
       where: { id: order.id, status: PartyOrderStatus.ANCHOR_CONFIRMED },
       data: {

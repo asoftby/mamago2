@@ -238,6 +238,7 @@ export async function updatePartyDraft(
       ? undefined : changes.budgetByn === null ? null : new Prisma.Decimal(changes.budgetByn),
     contactName: changes.contactName === undefined ? undefined : changes.contactName?.trim() || null,
     contactPhone: changes.contactPhone === undefined ? undefined : changes.contactPhone?.trim() || null,
+    venueAddress: changes.venueAddress === undefined ? undefined : changes.venueAddress?.trim() || null,
     childName: changes.childName === undefined ? undefined : changes.childName?.trim() || null,
     version: { increment: 1 },
   };

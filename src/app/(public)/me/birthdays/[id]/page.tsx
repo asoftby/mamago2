@@ -1,6 +1,7 @@
 import { readPackageChangeScope } from "@/lib/birthday/packageChangeScope";
 import { redirect, notFound } from "next/navigation";
 import prisma from "@/lib/prisma";
+import { getBookingThreadIndicators, isDirectAvailableForBooking } from "@/server/services/direct/directBookingThread.service";
 import { canContinueDraft, partyDraftContinueHref } from "@/features/birthday/builder/lib/partyDraftRestore";
 import { getCurrentUser } from "@/lib/auth/server";
 import { readPartyOrder } from "@/server/birthday/partyDraft.service";
@@ -13,6 +14,9 @@ import { partyGiftsHref } from "@/features/wishlist/lib/wishlistView";
 import {
   PartyOrderStatusScreen, type PartyOrderScreenData,
 } from "@/features/me/components/PartyOrderStatusScreen";
+
+/** Stages in which a performer's request is still alive and can be discussed. */
+const CHAT_STAGES = ["SENT", "QUOTED", "AWAITING_RECONFIRM", "CONFIRMED"];
 
 type PageProps = { params: Promise<{ id: string }> };
 
@@ -53,6 +57,11 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     return value?.toStage === "CANCELLED" && typeof value.reason === "string"
       ? [[bookingId, value.reason] as const] : [];
   }));
+  const requestIds = party.items.flatMap((item) => item.requests.map((request) => request.id));
+  const [chats, chatAvailable] = await Promise.all([
+    getBookingThreadIndicators(requestIds, { customerUserId: user.id }),
+    isDirectAvailableForBooking("OFFER"),
+  ]);
   const normalized: PartyOrderScreenData = {
     id: party.id,
     childName: party.childName || "ребёнка",
@@ -96,6 +105,9 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
           id: source.id, partyStage: source.partyStage,
           packageScope: readPackageChangeScope(source.bookingPriceSnapshot),
           businessCancelReason: cancelReasons.get(source.id) ?? null,
+          chatThreadId: chats.get(source.id)?.threadId ?? null,
+          canStartChat: chatAvailable && party.status !== "CANCELLED" &&
+            CHAT_STAGES.includes(source.partyStage ?? ""),
           quote: quote ? {
             id: quote.id, version: quote.version, status: quote.status,
             priceByn: quote.priceByn?.toString() ?? null,

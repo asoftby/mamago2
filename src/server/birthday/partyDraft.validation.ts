@@ -27,6 +27,7 @@ export const updatePartyDraftSchema = z.object({
   budgetByn: z.number().nonnegative().max(1_000_000).nullable().optional(),
   contactName: z.string().max(120).nullable().optional(),
   contactPhone: z.string().max(40).nullable().optional(),
+  venueAddress: z.string().max(300).nullable().optional(),
   packageChange: z.object({
     itemId: z.string().min(1).max(128),
     replacementOfferId: z.string().min(1).max(128).optional(),
