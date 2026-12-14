@@ -10,13 +10,20 @@ import { SESSION_COOKIE_NAME } from "@/lib/auth/cookie";
 import { POST } from "@/app/api/admin/billing/refund/route";
 
 const path = "/api/admin/billing/refund";
+const origin = "https://admin.mamago.by";
 
-async function postAs(userId: string | null, payload: object) {
+async function postAs(userId: string | null, payload: object, overrides: Record<string, string | null> = {}) {
   const token = userId ? await createSession(userId) : undefined;
   const cookies = {
     get(name: string) { return token && name === SESSION_COOKIE_NAME ? { name, value: token } : undefined; },
   };
-  const request = new NextRequest(`http://localhost${path}`, { method: "POST", body: JSON.stringify(payload) });
+  const headers = new Headers({ origin, host: "admin.mamago.by", "sec-fetch-site": "same-origin", "content-type": "application/json" });
+  for (const [name, value] of Object.entries(overrides)) {
+    if (value === null) headers.delete(name);
+    else headers.set(name, value);
+  }
+  // Standalone Next builds the request URL from its internal host/port.
+  const request = new NextRequest(`https://127.0.0.1:3000${path}`, { method: "POST", headers, body: JSON.stringify(payload) });
   return workAsyncStorage.run({ route: path, page: path, incrementalCache: {} } as never, () =>
     workUnitAsyncStorage.run({ type: "request", phase: "action", cookies, userspaceMutableCookies: cookies } as never, () => POST(request)));
 }
@@ -36,7 +43,30 @@ test("admin refund commits the audit and balance together, even across retries",
     } });
     const input = { transactionId: debit.id, amount: 1.25, currency: "BYN", reason: "Synthetic", idempotencyKey: randomUUID() };
     const balance = async () => (await prisma.billingAccount.findUniqueOrThrow({ where: { id: account.id } })).depositBalance.toFixed(2);
+    assert.equal((await postAs(null, input)).status, 401);
     assert.equal((await postAs(owner.id, input)).status, 401);
+    const rejectedOrigins: Record<string, string | null>[] = [
+      { origin: null },
+      { origin: "null" },
+      { origin: "http://admin.mamago.by" },
+      { origin: "https://127.0.0.1:3000" },
+      { host: "admin.mamago.by@attacker.example" },
+      { host: "admin.mamago.by,attacker.example" },
+      { origin: "https://attacker.example", "sec-fetch-site": "cross-site" },
+      { origin: "https://business.mamago.by", "sec-fetch-site": "same-site", "content-type": "text/plain" },
+      { origin: "https://business.mamago.by", "sec-fetch-site": null },
+      { origin, "sec-fetch-site": "cross-site" },
+      { origin: "https://attacker.example", "x-forwarded-host": "attacker.example" },
+    ];
+    for (const headers of rejectedOrigins) {
+      assert.equal((await postAs(admin.id, input, headers)).status, 403);
+    }
+    for (const contentType of [null, "text/plain", "application/x-www-form-urlencoded", "multipart/form-data"]) {
+      assert.equal((await postAs(admin.id, input, { "content-type": contentType })).status, 415);
+    }
+    assert.equal(await balance(), "2.00");
+    assert.equal(await prisma.billingTransaction.count({ where: { parentTransactionId: debit.id } }), 0);
+    assert.equal(await prisma.adminAuditLog.count({ where: { actorId: admin.id, action: "BILLING_REFUND_CREATED" } }), 0);
     await prisma.$executeRaw`ALTER TABLE "AdminAuditLog" ADD CONSTRAINT "qa_refund_reject"
       CHECK (reason IS DISTINCT FROM 'qa_atomic_refund_reject') NOT VALID`;
     try {
@@ -46,7 +76,10 @@ test("admin refund commits the audit and balance together, even across retries",
     } finally {
       await prisma.$executeRaw`ALTER TABLE "AdminAuditLog" DROP CONSTRAINT "qa_refund_reject"`;
     }
-    const responses = await Promise.all([postAs(admin.id, input), postAs(admin.id, input)]);
+    const responses = await Promise.all([
+      postAs(admin.id, input),
+      postAs(admin.id, input, { "content-type": "application/json; charset=utf-8", "sec-fetch-site": null }),
+    ]);
     assert.deepEqual(responses.map(r => r.status), [200, 200]);
     const bodies = await Promise.all(responses.map(r => r.json()));
     assert.equal(bodies.filter(b => b.idempotentReplay).length, 1);
