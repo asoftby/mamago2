@@ -9,6 +9,9 @@ import {
 } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/server";
+import { isProductionAppEnv } from "@/lib/config/productionEnvGuard";
+import { readAuditSmsId } from "@/lib/sms/smsByStatus";
+import { latestCheckableSmsQuery } from "@/server/notifications/smsAdminDeliveryPolicy";
 import { emailService } from "@/features/email/server/email-service";
 import { getTelegramConfig } from "@/server/config/telegram.config";
 import { getTelegramDiagnostics } from "@/server/services/telegram/telegramDiagnostics.service";
@@ -82,7 +85,7 @@ export default async function AdminSystemNotificationsPage({
   // and get the manual Resend action below.
   const reconciledCount = await reconcileStalePendingDeliveries();
 
-  const [notifications, deliveries, failedDeliveries, pendingCount, lastSmsFailure] = await Promise.all([
+  const [notifications, deliveries, failedDeliveries, pendingCount, lastSmsFailure, lastSuccessfulSmsTest] = await Promise.all([
     prisma.notification.findMany({
       where: notificationWhere,
       orderBy: { createdAt: "desc" },
@@ -131,6 +134,7 @@ export default async function AdminSystemNotificationsPage({
       orderBy: { createdAt: "desc" },
       select: { createdAt: true, metadata: true },
     }),
+    prisma.adminAuditLog.findFirst(latestCheckableSmsQuery(viewer.id)),
   ]);
 
   const smsFailureMetadata =
@@ -178,7 +182,7 @@ export default async function AdminSystemNotificationsPage({
             Последние уведомления, delivery-статусы по каналам, ручной resend и health-check без раскрытия секретов.
           </p>
         </div>
-        <AdminNotificationTestButtons />
+        <AdminNotificationTestButtons canCheckSmsDelivery={isProductionAppEnv() && readAuditSmsId(lastSuccessfulSmsTest?.metadata) !== null} />
       </div>
 
       <section className="grid gap-4 md:grid-cols-3">
@@ -187,6 +191,8 @@ export default async function AdminSystemNotificationsPage({
           lines={[
             `Режим: ${smsProviderMode}`,
             `SMS_BY_TOKEN: ${smsTokenSet ? "SET" : "MISSING"}`,
+            `Ручной тест: ${isProductionAppEnv() ? "LIVE" : "SIMULATED"}`,
+            `Последнее тестовое SMS с сохранённым ID: ${lastSuccessfulSmsTest?.createdAt.toLocaleString("ru-RU") ?? "нет"}`,
             `Последний сбой: ${lastSmsFailure
               ? `${lastSmsFailure.createdAt.toLocaleString("ru-RU")} (${smsFailureReason})`
               : "не зарегистрирован"}`,
