@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   calendarWeekRange,
+  calendarWeekForRefetch,
   resolveCalendarDateParam,
   shouldFetchCalendarWeek,
   upsertCalendarWeekItem,
@@ -50,4 +51,17 @@ test("a loaded week is fetched once and moving an item updates both cached weeks
   const moved = upsertCalendarWeekItem(cache, { id: "item", date: "2026-10-06" });
   assert.deepEqual(moved["2026-09-28"], []);
   assert.deepEqual(moved["2026-10-05"], [{ id: "item", date: "2026-10-06" }]);
+});
+
+test("participation changes refresh visible and cached weeks without prefetching unseen weeks", () => {
+  const cache = { "2026-09-28": [], "2026-10-12": [] };
+  const selected = "2026-10-07";
+  const pending = new Set(["2026-10-19"]);
+  assert.equal(calendarWeekForRefetch(cache, selected, "2026-10-08", pending), "2026-10-05");
+  assert.equal(calendarWeekForRefetch(cache, selected, "2026-10-01", pending), "2026-09-28");
+  assert.equal(calendarWeekForRefetch(cache, selected, "2026-10-15", pending), "2026-10-12");
+  assert.equal(calendarWeekForRefetch(cache, selected, "2026-10-20", pending), "2026-10-19");
+  assert.equal(calendarWeekForRefetch(cache, selected, "2026-11-01", pending), null);
+  assert.equal(calendarWeekForRefetch(cache, selected, "2026-02-30", pending), null);
+  assert.equal(calendarWeekForRefetch(cache, selected, undefined, pending), null);
 });

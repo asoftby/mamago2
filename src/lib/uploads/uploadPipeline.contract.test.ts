@@ -51,7 +51,7 @@ const eventWizardMedia = readFileSync(
   "utf8",
 );
 assert.ok(
-  eventWizardMedia.includes("await uploadMediaFile(file)"),
+  /await uploadMediaFile\(file[,)]/.test(eventWizardMedia),
   "event wizard media must upload through the shared transport boundary",
 );
 assert.ok(

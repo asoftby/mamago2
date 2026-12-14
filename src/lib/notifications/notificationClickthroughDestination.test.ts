@@ -65,4 +65,12 @@ assert.equal(
   null,
 );
 
+assert.equal(
+  resolveNotificationClickthroughDestination({
+    destination: "/me/plan?date=2026-12-12&focus=plan_123",
+    currentHost: "business.dev.mamago.by",
+    currentProtocol: "https:",
+  }),
+  "https://dev.mamago.by/me/plan?date=2026-12-12&focus=plan_123",
+);
 console.log("notification click-through destination tests: OK");

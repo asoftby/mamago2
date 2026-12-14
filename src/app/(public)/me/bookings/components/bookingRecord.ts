@@ -32,9 +32,14 @@ export function dateBlock(iso: string | null): { day: string; month: string } {
   return { day: String(d.getDate()), month: RU_MONTH_SHORT_NODOT[d.getMonth()] };
 }
 
-/** Основная дата брони: запрошенная дата либо начало смены лагеря. */
+/** Основная дата брони: запрошенная дата, начало смены лагеря, иначе дата события. */
 export function bookingDateISO(b: ParentBookingItem): string | null {
-  return b.requestedDate ?? b.campShiftDateFrom ?? null;
+  return b.requestedDate ?? b.campShiftDateFrom ?? b.eventDate ?? null;
+}
+
+/** Подпись для заявки на событие без единой даты (постоянное расписание). */
+export function undatedLabel(b: ParentBookingItem): string | null {
+  return bookingDateISO(b) ? null : "Дата по согласованию";
 }
 
 /** «заявка от 12 июн.» — когда оставлена заявка. */

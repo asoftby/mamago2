@@ -563,7 +563,7 @@ export async function loadPersonalFamilyPicks(input: {
         // never sufficient to claim that an activity suits a specific child.
         matchBadgeChildIds: [] as string[],
         allChildrenMatch: pick.allChildrenMatch, position: pick.position,
-        score: pick.candidate.sharedScore, exposureId: null,
+        score: pick.candidate.sharedScore, interestBoost: pick.candidate.interestBoost ?? 0, exposureId: null,
       })),
     };
   };
@@ -574,8 +574,10 @@ export async function loadPersonalFamilyPicks(input: {
     ? profile.children.filter(child => child.id === selection.selectedChildId)
     : selection.mode === "PERSONAS"
       ? profile.children.filter(child => selection.selectedChildIds.includes(child.id))
-      : selection.mode === "DISCOVERY" ? [] : profile.children;
-  const subjects: Subject[] = selectedChildren.map(child => ({ kind: "child", refId: child.id, source: "profile" }));
+      : selection.mode === "DISCOVERY" && (input.manualAgeRanges?.length ?? 0) > 0 ? [] : profile.children;
+  // Default Discovery reuses already-loaded interests, not additional history reads.
+  const subjects: Subject[] = selection.mode === "DISCOVERY" ? [] :
+    selectedChildren.map(child => ({ kind: "child", refId: child.id, source: "profile" }));
   const [storedExcluded, experienceAffinity] = await Promise.all([
     deps.loadExcluded(profile.userId, now, selection), deps.loadAffinity({ userId: profile.userId, subjects, now }),
   ]);
@@ -615,6 +617,7 @@ export async function loadPersonalFamilyPicks(input: {
         agePolicy: extra.agePolicy, ageMinMonths: extra.ageMinMonths, ageMaxMonths: extra.ageMaxMonths,
         // HOME personalization uses its own ranking path: apply the same
         // active publication signal without changing eligibility or My Plan ranking.
+        interestBoost: suggestion.scoreBreakdown?.interestBoost ?? 0,
         sharedScore: personalHomeBoostScore(
           suggestion.score,
           getPublicationBoostLevel((extra.boosts ?? []).filter(boost =>

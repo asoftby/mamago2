@@ -31,10 +31,10 @@ export function isMyPlanFullPageRoute(pathname: string | null): boolean {
   return false;
 }
 
-export function resolveMobileBottomSlot(pathname: string | null): MobileBottomSlot {
+export function resolveMobileBottomSlot(pathname: string | null, resolvedEventDetail = false): MobileBottomSlot {
   if (!pathname) return "none";
   if (isMyPlanShellExcludedPath(pathname) || isBirthdayMakeWizardPath(pathname)) return "none";
-  if (isPublicationDetailPath(pathname)) return "purchase";
+  if (isPublicationDetailPath(pathname, resolvedEventDetail)) return "purchase";
   if (isMyPlanFullPageRoute(pathname)) return "none";
   if (shouldHideMobileBottomNav(pathname)) return "none";
   return "plan";

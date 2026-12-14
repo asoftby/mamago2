@@ -87,16 +87,34 @@ export default async function AdminBillingPage() {
       />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <BillingKpiCard
           icon={Banknote}
-          label="Выручка сегодня"
-          value={renderCurrencyText(formatPrice(overview?.revenueToday || 0, { hideZero: true }), { iconSize: "xs" })}
+          label="Начислено за услуги сегодня"
+          value={renderCurrencyText(formatPrice(overview?.serviceChargesToday || 0, { hideZero: true }), { iconSize: "xs" })}
+          subtitle={<>
+            В том числе подписка — {renderCurrencyText(formatPrice(overview?.subscriptionChargesToday ?? 0, { hideZero: true }), { iconSize: "xs" })},
+            продвижение — {renderCurrencyText(formatPrice(overview?.promotionChargesToday ?? 0, { hideZero: true }), { iconSize: "xs" })}
+          </>}
         />
         <BillingKpiCard
           icon={TrendingUp}
-          label="Выручка за месяц"
-          value={renderCurrencyText(formatPrice(overview?.revenueThisMonth || 0, { hideZero: true }), { iconSize: "xs" })}
+          label="Начислено за услуги за месяц"
+          value={renderCurrencyText(formatPrice(overview?.serviceChargesThisMonth || 0, { hideZero: true }), { iconSize: "xs" })}
+          subtitle={<>
+            В том числе подписка — {renderCurrencyText(formatPrice(overview?.subscriptionChargesThisMonth ?? 0, { hideZero: true }), { iconSize: "xs" })},
+            продвижение — {renderCurrencyText(formatPrice(overview?.promotionChargesThisMonth ?? 0, { hideZero: true }), { iconSize: "xs" })}
+          </>}
+        />
+        <BillingKpiCard
+          icon={Banknote}
+          label="Рекламные авансы сегодня"
+          value={renderCurrencyText(formatPrice(overview?.advertisingAdvancesToday || 0, { hideZero: true }), { iconSize: "xs" })}
+        />
+        <BillingKpiCard
+          icon={TrendingUp}
+          label="Рекламные авансы за месяц"
+          value={renderCurrencyText(formatPrice(overview?.advertisingAdvancesThisMonth || 0, { hideZero: true }), { iconSize: "xs" })}
         />
         <BillingKpiCard
           icon={CheckCircle}

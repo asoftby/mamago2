@@ -1,9 +1,12 @@
 "use client";
 
+import { useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
+
 import { useCallback, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
-import { MyPlanWidget, MyPlanOverlay } from "@/features/my-plan";
+import { MyPlanWidget } from "@/features/my-plan/components/MyPlanWidget";
+import { MyPlanOverlay } from "@/features/my-plan/components/MyPlanOverlay";
 import { MobilePlanBottomStack } from "@/features/my-plan/components/MobilePlanBottomStack";
 import { PlanQuickAddHost } from "@/features/my-plan/components/PlanQuickAddHost";
 import { MyPlanStateProvider } from "@/features/my-plan/hooks/useMyPlan";
@@ -20,7 +23,8 @@ function MyPlanOverlayHost({ pathname }: { pathname: string }) {
   const hidePlanEntryEffective = hidePlanEntry;
   // Внизу максимум один липкий элемент: на деталях (events/activity/offers) это
   // EventStickyActionBar (`purchase`), «Мой план» рендерим только для слота `plan`.
-  const showMobilePlanBar = resolveMobileBottomSlot(pathname) === "plan";
+  const resolvedEventDetail = useResolvedEventDetail(pathname);
+  const showMobilePlanBar = resolveMobileBottomSlot(pathname, resolvedEventDetail) === "plan";
 
   // Открытие по URL param ?myPlan=open (гость или пользователь)
   useEffect(() => {

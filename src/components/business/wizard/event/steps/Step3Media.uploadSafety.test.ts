@@ -36,7 +36,7 @@ const source = readFileSync(
 );
 
 assert.ok(
-  source.includes("await uploadMediaFile(file)"),
+  /await uploadMediaFile\(file[,)]/.test(source),
   "Event media must upload the original supported file directly to the server",
 );
 

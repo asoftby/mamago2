@@ -195,7 +195,13 @@ export async function saveScenarioDraftForUser(
 
       await tx.planItem.update({
         where: { id: replacement.planItemId },
-        data: { activityId: activity.id, startsAt, title: activity.title, coverImageUrl: activity.coverImageUrl },
+        // The replacement is a user's decision, not an item created by a booking.
+        data: { activityId: activity.id, startsAt, title: activity.title, coverImageUrl: activity.coverImageUrl, addedByBooking: false },
+      });
+      // Keep requests in «Мои записи», but don't show an old event's status on its replacement.
+      await tx.bookingRequest.updateMany({
+        where: { planItemId: replacement.planItemId, publicationType: "EVENT", OR: [{ activityId: null }, { activityId: { not: activity.id } }] },
+        data: { planItemId: null },
       });
       await tx.dayScenarioItemOverride.deleteMany({ where: { scenarioId: scenario.id, planItemId: replacement.planItemId } });
     }

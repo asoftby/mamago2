@@ -1,4 +1,3 @@
-import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -9,6 +8,7 @@ import { resolveActivityVertical } from "@/lib/public/publicVerticalResolver";
 import { AnalyticsDetailBeacon } from "@/components/analytics/AnalyticsDetailBeacon";
 import { transformActivityToOfferPageData } from "@/server/services/offer/offerPageDataTransformer";
 import { applyGlobalRobotsOverride } from "@/lib/seo/globalNoindex";
+import { getPublicActivityDetailWhere } from "@/server/public/publicContentVisibility";
 
 interface ProgramPageProps {
   params: Promise<{
@@ -20,7 +20,7 @@ interface ProgramPageProps {
 async function getProgramData(slug: string, citySlug: string): Promise<OfferPageData | null> {
   // Find activity by slug (city-scoped via findFirst since slug is no longer globally @unique)
   const activity = await prisma.activity.findFirst({
-    where: { slug },
+    where: { AND: [{ slug }, getPublicActivityDetailWhere()] },
     include: {
       place: {
         select: {
@@ -79,9 +79,6 @@ async function getProgramData(slug: string, citySlug: string): Promise<OfferPage
 }
 
 export async function generateMetadata({ params }: ProgramPageProps): Promise<Metadata> {
-  if (!isDeferredPublicFeatureEnabled("classes")) {
-    return { title: "Страница не найдена", robots: { index: false, follow: false } };
-  }
   const { slug, city } = await params;
   const data = await getProgramData(slug, city);
 
@@ -110,9 +107,6 @@ export async function generateMetadata({ params }: ProgramPageProps): Promise<Me
 }
 
 export default async function ProgramPage({ params }: ProgramPageProps) {
-  if (!isDeferredPublicFeatureEnabled("classes")) {
-    notFound();
-  }
   const { slug, city } = await params;
   const data = await getProgramData(slug, city);
 

@@ -56,7 +56,7 @@ function makeSpy(allowlist: string[], connection: { userId: string } | null): Sp
   const counters = { find: 0, touch: 0, edit: 0, receive: 0, callback: 0, ack: 0 };
   const received: Spy["received"] = [];
   const deps: Spy["deps"] = {
-    getAllowlist: () => new Set(allowlist),
+    getCaptureAccess: () => ({ mode: "PILOT" as const, allowlist: new Set(allowlist) }),
     findActiveConnection: async () => {
       counters.find += 1;
       return connection;
@@ -259,4 +259,28 @@ test("inb: and req: callbacks route through capture handlers when the gate is op
   assert.equal(spy.counters.ack, 0);
   assert.equal(spy.counters.touch, 3);
   assert.deepEqual(calls, []);
+});
+
+test("ALL admits linked non-pilot photos and callbacks, but not unlinked chats", async () => {
+  const Service = await load();
+  const spy = makeSpy([], { userId: "new-user" });
+  spy.deps.getCaptureAccess = () => ({ mode: "ALL", allowlist: new Set() });
+  const svc = new Service(makeChannel().channel as never, spy.deps);
+  const photo = textUpdate({ text: undefined, photo: [{ file_id: "synthetic-photo", file_size: 100 }] });
+  await svc.handleUpdate(photo as never);
+  assert.equal(spy.counters.receive, 1);
+  await svc.handleUpdate({
+    update_id: 9900,
+    callback_query: { id: "cb-all", data: "inb:add:cmabc", from: { id: 777 }, message: { message_id: 1, chat: { id: 777 } } },
+  } as never);
+  assert.equal(spy.counters.callback, 1);
+  spy.deps.findActiveConnection = async () => null;
+  await svc.handleUpdate(photo as never);
+  assert.equal(spy.counters.receive, 1);
+  await svc.handleUpdate({
+    update_id: 9901,
+    callback_query: { id: "cb-unlinked", data: "inb:add:cmabc", from: { id: 777 }, message: { message_id: 1, chat: { id: 777 } } },
+  } as never);
+  assert.equal(spy.counters.callback, 1);
+  assert.equal(spy.counters.ack, 1);
 });

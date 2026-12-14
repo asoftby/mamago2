@@ -12,7 +12,7 @@ const row = {
   businessId: "business-1",
   bookingMode: "REQUEST_ONLY",
   scheduleJson: { participationMode: "request" },
-  sessions: [],
+  sessions: [{ id: "upcoming", startsAt: new Date(Date.now() + 7 * 86_400_000) }],
   ageTags: [],
   agePolicy: "SPECIFIC",
   ageMinMonths: 72,

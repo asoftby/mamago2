@@ -14,6 +14,7 @@ import {
 import {
   INITIAL_PARTICIPANTS_DRAFT,
   participantsDraftToPayload,
+  participantsForSeatMode,
   validateParticipantsDraft,
 } from "../../components/event-page/participantsDraft";
 
@@ -98,6 +99,16 @@ assert.deepEqual(participantsDraftToPayload({ ...draft, manual: [draft.manual[0]
   childrenCount: 2,
   children: [{ childId: "p1" }, { age: 6, name: "Ваня" }],
 });
+
+// CHILDREN mode never submits a stale adult count, and preserves both child sources.
+const childrenOnly = participantsForSeatMode({ ...draft, manual: [draft.manual[0]!] }, "CHILDREN");
+assert.deepEqual(participantsDraftToPayload(childrenOnly), {
+  adultsCount: 0, childrenCount: 2, children: [{ childId: "p1" }, { age: 6, name: "Ваня" }],
+});
+assert.equal(participantsForSeatMode(childrenOnly, "CHILDREN"), childrenOnly);
+for (const mode of ["ALL", "ADULTS", "SEPARATE"] as const) {
+  assert.equal(participantsForSeatMode(draft, mode), draft);
+}
 
 assert.equal(formatParticipantsSummary({ adultsCount: 2, childrenCount: 2, children: [{ name: "Секрет", age: 7 }, { name: null, age: 4 }] }), "Взрослые: 2 · Дети: 2 (7, 4)");
 assert.ok(!formatParticipantsSummary({ adultsCount: 1, childrenCount: 1, children: [{ name: "Секрет", age: 7 }] })!.includes("Секрет"), "list summary has no child names");

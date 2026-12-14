@@ -8,7 +8,7 @@ export async function renderEntitySeoEditorPage(kind: SeoEntityType, id: string)
   if (!entity) return notFound();
   return (
     <div className="space-y-8">
-      <EntitySeoEditor kind={kind} entity={entity} />
+      <EntitySeoEditor key={entity.slug ?? entity.id} kind={kind} entity={entity} />
     </div>
   );
 }
