@@ -21,6 +21,8 @@ let packageOfferId = "";
 let foreignOfferId = "";
 
 test.before(async () => {
+  // The CI step has no APP_ENV: Offer Boost needs the «Занятия» surface (LX-03).
+  process.env.ENABLE_PUBLIC_CLASSES = "true";
   const owner = await prisma.user.create({
     data: { email: `${prefix}-owner@example.invalid`, role: "BUSINESS_OWNER" },
   });
@@ -128,6 +130,46 @@ test.after(async () => {
     where: { id: { in: [ownerUserId, foreignUserId] } },
   });
   await prisma.$disconnect();
+});
+
+async function withProductionScopeClassesOff<T>(fn: () => Promise<T>): Promise<T> {
+  const previous = { APP_ENV: process.env.APP_ENV, ENABLE_PUBLIC_CLASSES: process.env.ENABLE_PUBLIC_CLASSES };
+  process.env.APP_ENV = "production";
+  process.env.ENABLE_PUBLIC_CLASSES = "false";
+  try {
+    return await fn();
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+test("LX-03: without a public «Занятия» surface no free Offer Boost is consumed", async () => {
+  await withProductionScopeClassesOff(async () => {
+    const candidates = await getFreeBoostCandidates({ businessId, userId: ownerUserId });
+    const offers = candidates.filter((candidate) => candidate.publicationType === "OFFER");
+    assert.ok(offers.length > 0);
+    assert.ok(offers.every((candidate) => !candidate.eligible && /Занятия/.test(candidate.reason ?? "")));
+    await assert.rejects(
+      createDailyFreeBoost({
+        businessId,
+        userId: ownerUserId,
+        publicationId: offerIds[0]!,
+        publicationType: "OFFER",
+        now: new Date("2026-08-20T09:00:00.000Z"),
+      }),
+      DailyFreeBoostTargetError,
+    );
+    const dashboard = await getDailyFreeBoostDashboardData({
+      businessId,
+      userId: ownerUserId,
+      now: new Date("2026-08-20T09:00:00.000Z"),
+    });
+    assert.equal(dashboard.availableToday, true, "the refused attempt must not spend the daily quota");
+  });
+  assert.equal(await prisma.boost.count({ where: { businessId } }), 0);
 });
 
 test("candidate list explains ineligible publications without leaking another Business", async () => {
