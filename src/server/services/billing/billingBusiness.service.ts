@@ -1,6 +1,15 @@
 import { monthlyAdvertisingCharges } from "./billingBalance.service";
 import prisma from "@/lib/prisma";
 
+/** Read only the value used by the shell after its business access check. */
+export async function getBusinessAdvertisingBalance(businessId: string): Promise<number | null> {
+  const account = await prisma.billingAccount.findUnique({
+    where: { businessId },
+    select: { depositBalance: true },
+  });
+  return account?.depositBalance.toNumber() ?? null;
+}
+
 /**
  * Get comprehensive billing summary for a specific business
  */
