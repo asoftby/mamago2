@@ -12,6 +12,7 @@ import {
   approvePlaceRevision,
   requestPlaceRevisionChanges,
   rejectPlaceRevision,
+  PlaceRevisionModerationError,
 } from "@/server/services/placeRevision.service";
 
 export async function POST(
@@ -49,6 +50,12 @@ export async function POST(
         case "REJECT":         await rejectPlaceRevision(revisionId, user.id, comment); break;
       }
     } catch (serviceError) {
+      if (serviceError instanceof PlaceRevisionModerationError) {
+        return NextResponse.json(
+          { error: serviceError.message },
+          { status: serviceError.code === "NOT_FOUND" ? 404 : 409 },
+        );
+      }
       return NextResponse.json(
         { error: serviceError instanceof Error ? serviceError.message : "Moderation failed" },
         { status: 400 },
