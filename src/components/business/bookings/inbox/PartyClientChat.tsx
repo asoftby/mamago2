@@ -29,7 +29,12 @@ export function PartyClientChat({ requestId, threadId }: { requestId: string; th
     try {
       const result = await postInboxAction(
         `/api/business/bookings/${encodeURIComponent(requestId)}/direct`, { message: message.trim() },
-      ) as { threadId: string };
+      ) as { threadId: string; created: boolean };
+      // The chat may have been started after this inbox loaded: the opening call
+      // then returns it without the text, so send the text as an ordinary message.
+      if (!result.created) {
+        await postInboxAction(`/api/direct/${result.threadId}/messages?as=business`, { body: message.trim() });
+      }
       router.push(`/business/direct/${result.threadId}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось выполнить действие");
