@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { BusinessShell } from "@/components/business/layout/BusinessShell";
 import { requireSettingsContext } from "@/lib/settings/resolveSettingsContext";
-import { getBusinessBillingSummary } from "@/server/services/billing/billingBusiness.service";
+import { getBusinessAdvertisingBalance } from "@/server/services/billing/billingBusiness.service";
 import { getBuildInfo } from "@/lib/system/buildInfo";
 import { PERMANENT_NOINDEX_ROBOTS } from "@/lib/seo/indexingPolicy";
 
@@ -26,8 +26,8 @@ export default async function UnifiedSettingsLayout({
   }
 
   const businessId = context.businessContext?.id ?? null;
-  const billingSummary = businessId
-    ? await getBusinessBillingSummary(businessId)
+  const businessBalanceBYN = businessId
+    ? await getBusinessAdvertisingBalance(businessId)
     : null;
   const buildInfo = getBuildInfo();
 
@@ -40,8 +40,7 @@ export default async function UnifiedSettingsLayout({
         role: context.viewer.role,
         hasApprovedBusinessProfile:
           context.businessContext?.verificationStatus === "APPROVED",
-        businessBalanceBYN:
-          billingSummary?.account.depositBalance?.toNumber() ?? 0,
+        businessBalanceBYN: businessBalanceBYN ?? 0,
       }}
     >
       {children}
