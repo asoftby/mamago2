@@ -29,6 +29,7 @@ const eventDate = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getU
   new Date().getUTCDate() + 10));
 
 async function fixture() {
+  const tag = `${run}-${randomUUID().slice(0, 4)}`;
   const country = await db.country.upsert({
     where: { slug: "belarus" }, update: { isActive: true, isoCode: "BY" },
     create: { name: "Belarus", slug: "belarus", isoCode: "BY", isActive: true },
@@ -38,22 +39,22 @@ async function fixture() {
     update: { isActive: true, isLegacyNonCity: false },
     create: { name: "Минск", slug: "minsk", countryId: country.id, isActive: true },
   });
-  const owner = await db.user.create({ data: { email: `expiry-owner-${run}@example.test` } });
-  const parent = await db.user.create({ data: { email: `expiry-parent-${run}@example.test` } });
+  const owner = await db.user.create({ data: { email: `expiry-owner-${tag}@example.test` } });
+  const parent = await db.user.create({ data: { email: `expiry-parent-${tag}@example.test` } });
   const business = await db.business.create({
-    data: { name: `Expiry business ${run}`, ownerUserId: owner.id, operationalStatus: "ACTIVE" },
+    data: { name: `Expiry business ${tag}`, ownerUserId: owner.id, operationalStatus: "ACTIVE" },
   });
   const city = await db.city.findFirstOrThrow({ where: { slug: "minsk" } });
   const place = await db.place.create({
     data: {
-      title: `Expiry hall ${run}`, shortDesc: "Disposable integration fixture",
+      title: `Expiry hall ${tag}`, shortDesc: "Disposable integration fixture",
       status: "PUBLISHED", cityId: city.id, ownerBusinessId: business.id,
       createdByUserId: owner.id, activityTypes: [], ageTags: [], visitFormats: [],
     },
   });
   const offer = await db.offer.create({
     data: {
-      title: `Expiry venue ${run}`, kind: "SERVICE", productType: "PARTY_SERVICE",
+      title: `Expiry venue ${tag}`, kind: "SERVICE", productType: "PARTY_SERVICE",
       category: "VENUE", placeId: place.id, status: "PUBLISHED",
       placements: { create: { key: "BIRTHDAY", status: "APPROVED" } },
     },
@@ -130,4 +131,37 @@ test("an offer not accepted in time is closed by the server and both sides are n
     key: randomUUID(), resolution: { action: "EXTEND", expectedQuoteVersion: 1,
       validUntil: new Date(Date.now() + 2 * 3_600_000) },
   }), (error: unknown) => error instanceof PartyApiError && error.status === 409);
+});
+
+test("closing one company's expired offer keeps the service while another can still take it", async () => {
+  const ctx = await fixture();
+  const stale = await ctx.quotedRequest(new Date(Date.now() - 60_000));
+  const sibling = await db.bookingRequest.create({
+    data: {
+      businessId: ctx.business.id, userId: stale.request.userId, publicationType: "OFFER",
+      offerId: stale.request.offerId, kind: "PARTY", partyOrderItemId: stale.item.id,
+      status: "NEW", partyStage: "SENT", responseDueAt: new Date(Date.now() + 3_600_000),
+      requestedDate: eventDate, requestedTime: "10:00", customerName: null, customerPhone: null,
+    },
+  });
+  const close = (requestId: string) => resolveExpiredPartyQuote({
+    businessId: ctx.business.id, requestId, actorUserId: ctx.owner.id,
+    key: randomUUID(), resolution: { action: "CLOSE", expectedQuoteVersion: 1 },
+  });
+  const state = async () => ({
+    item: (await db.partyOrderItem.findUniqueOrThrow({ where: { id: stale.item.id } })).status,
+    order: (await db.partyOrder.findUniqueOrThrow({ where: { id: stale.order.id } })).status,
+  });
+  await close(stale.request.id);
+  assert.deepEqual(await state(), { item: "NEEDS_DECISION", order: "ANCHOR_PENDING" });
+
+  // Once the last one closes, the service is gone and the parent is asked to choose again.
+  await db.bookingRequest.update({ where: { id: sibling.id }, data: { partyStage: "QUOTED" } });
+  await db.partyQuote.create({
+    data: { bookingRequestId: sibling.id, version: 1, type: "AS_REQUESTED", status: "ACTIVE",
+      priceByn: 450, includes: "Room for one hour", idempotencyKey: randomUUID(),
+      respondedByUserId: ctx.owner.id, validUntil: new Date(Date.now() - 60_000) },
+  });
+  await close(sibling.id);
+  assert.deepEqual(await state(), { item: "CANCELLED", order: "NEEDS_ALTERNATIVE" });
 });
