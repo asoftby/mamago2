@@ -52,7 +52,7 @@ let activityId = "";
 let originalPolicy: Awaited<ReturnType<typeof getDirectPlatformSettings>>["publicationTypePolicy"];
 const bookingIds: string[] = [];
 
-async function newBooking(overrides: Partial<{ userId: string | null; status: BookingStatus }> = {}) {
+async function newBooking(overrides: Partial<{ userId: string | null; status: BookingStatus; kind: "PARTY"; partyStage: "SENT" | "DECLINED" }> = {}) {
   const b = await prisma.bookingRequest.create({
     data: {
       businessId,
@@ -165,6 +165,22 @@ test("guest request, foreign business, customer and empty text are rejected with
   const cancelled = await newBooking({ status: BookingStatus.CANCELLED });
   assert.equal(await codeOf(openBusinessDirectThreadForBooking({ bookingRequestId: cancelled.id, actorUserId: owner, message: "hi" })), "PUBLICATION_MISMATCH");
   assert.equal(await prisma.directThread.count({ where: { bookingRequestId: { in: [guest.id, booking.id, cancelled.id] } } }), 0);
+});
+
+test("party request: either side can start the chat only while the request is alive", async () => {
+  const sent = await newBooking({ kind: "PARTY", partyStage: "SENT" });
+  const byBusiness = await openBusinessDirectThreadForBooking({ bookingRequestId: sent.id, actorUserId: owner, message: "Уточним детали" });
+  assert.equal(byBusiness.created, true);
+  const reply = await openCustomerDirectThreadForBooking({ bookingRequestId: sent.id, customerUserId: customer, message: "Да" });
+  assert.equal(reply.threadId, byBusiness.threadId);
+
+  const fresh = await newBooking({ kind: "PARTY", partyStage: "SENT" });
+  const byParent = await openCustomerDirectThreadForBooking({ bookingRequestId: fresh.id, customerUserId: customer, message: "Здравствуйте" });
+  assert.equal(byParent.created, true);
+
+  const declined = await newBooking({ kind: "PARTY", partyStage: "DECLINED" });
+  assert.equal(await codeOf(openBusinessDirectThreadForBooking({ bookingRequestId: declined.id, actorUserId: owner, message: "hi" })), "BOOKING_INACTIVE");
+  assert.equal(await codeOf(openCustomerDirectThreadForBooking({ bookingRequestId: declined.id, customerUserId: customer, message: "hi" })), "BOOKING_INACTIVE");
 });
 
 test("platform policy disabled → no thread (and restored policy allows again)", async () => {

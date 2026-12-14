@@ -22,6 +22,8 @@ export interface InboxItem {
   kind: "STANDARD" | "PARTY";
   status: string;
   partyStage: InboxPartyStage | null;
+  /** Existing chat for a party request, if one was started. */
+  directThreadId?: string | null;
   createdAt: string;
   title: string | null;
   offerId: string | null;

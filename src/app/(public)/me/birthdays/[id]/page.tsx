@@ -1,5 +1,6 @@
 import { readPackageChangeScope } from "@/lib/birthday/packageChangeScope";
 import { redirect, notFound } from "next/navigation";
+import { getBookingThreadIndicators, isDirectAvailableForBooking } from "@/server/services/direct/directBookingThread.service";
 import { canContinueDraft, partyDraftContinueHref } from "@/features/birthday/builder/lib/partyDraftRestore";
 import { getCurrentUser } from "@/lib/auth/server";
 import { readPartyOrder } from "@/server/birthday/partyDraft.service";
@@ -12,6 +13,9 @@ import { partyGiftsHref } from "@/features/wishlist/lib/wishlistView";
 import {
   PartyOrderStatusScreen, type PartyOrderScreenData,
 } from "@/features/me/components/PartyOrderStatusScreen";
+
+/** Stages in which a performer's request is still alive and can be discussed. */
+const CHAT_STAGES = ["SENT", "QUOTED", "AWAITING_RECONFIRM", "CONFIRMED"];
 
 type PageProps = { params: Promise<{ id: string }> };
 
@@ -26,6 +30,11 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     if (error instanceof PartyApiError && error.status === 404) notFound();
     throw error;
   }
+  const requestIds = party.items.flatMap((item) => item.requests[0] ? [item.requests[0].id] : []);
+  const [chats, chatAvailable] = await Promise.all([
+    getBookingThreadIndicators(requestIds, { customerUserId: user.id }),
+    isDirectAvailableForBooking("OFFER"),
+  ]);
   const normalized: PartyOrderScreenData = {
     id: party.id,
     childName: party.childName || "ребёнка",
@@ -63,7 +72,10 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
         alternative: alternativeBlocker === null ? "CHOOSE" as const
           : item.role === "ANCHOR" && party.status === "NEEDS_ALTERNATIVE" ? "REBUILD" as const : null,
         request: request ? {
-          id: request.id, partyStage: request.partyStage, packageScope: readPackageChangeScope(request.bookingPriceSnapshot),
+          id: request.id, partyStage: request.partyStage,
+          chatThreadId: chats.get(request.id)?.threadId ?? null,
+          canStartChat: chatAvailable && party.status !== "CANCELLED" &&
+            CHAT_STAGES.includes(request.partyStage ?? ""), packageScope: readPackageChangeScope(request.bookingPriceSnapshot),
           quote: quote ? {
             id: quote.id, version: quote.version, status: quote.status,
             priceByn: quote.priceByn?.toString() ?? null,

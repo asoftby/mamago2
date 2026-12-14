@@ -1,5 +1,6 @@
 "use client";
 
+import { PartyRequestChat } from "./PartyRequestChat";
 import { PartyPackageBrief } from "@/components/birthday/PartyPackageBrief";
 import type { PackageChangeScope } from "@/lib/birthday/packageChangeScope";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,8 @@ export type PartyOrderScreenData = {
     request: {
       id: string;
       partyStage: string | null;
+      chatThreadId?: string | null;
+      canStartChat?: boolean;
       packageScope?: PackageChangeScope | null;
       quote: {
         id: string;
@@ -217,6 +220,9 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                   </button>
                   <Button type="button" variant="outline" className="min-h-11" disabled={Boolean(pending)}
                     onClick={() => void accept(item.request!.id, quote.id, quote.version, "reject")}>Отклонить предложение</Button></div>
+                ) : null}
+                {item.request && (item.request.chatThreadId || item.request.canStartChat) ? (
+                  <PartyRequestChat requestId={item.request.id} threadId={item.request.chatThreadId ?? null} />
                 ) : null}
                 {!cancelled && item.alternative === "CHOOSE" && item.category ? (
                   <PartyAlternativePicker partyId={party.id} itemId={item.id} category={item.category} version={party.version} />

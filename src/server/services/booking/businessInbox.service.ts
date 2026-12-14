@@ -105,6 +105,12 @@ export async function getBusinessInbox({
   const briefs = focused ? [focused] : selectedIds.length ? await prisma.bookingRequest.findMany({
     where: { businessId, id: { in: selectedIds } }, select: { id: true, bookingPriceSnapshot: true },
   }) : [];
+  // One scoped query: which of the shown party requests already have a chat.
+  const threads = selectedIds.length || focused ? await prisma.directThread.findMany({
+    where: { businessId, bookingRequestId: { in: focused ? [focused.id] : selectedIds } },
+    select: { id: true, bookingRequestId: true },
+  }) : [];
+  const threadIds = new Map(threads.map(thread => [thread.bookingRequestId, thread.id]));
   const scopes = new Map(briefs.map(row => [row.id, readPackageChangeScope(row.bookingPriceSnapshot)]));
   return {
     items: result.items.map(({ row, decision, serviceEndsAt }) => ({
@@ -114,6 +120,7 @@ export async function getBusinessInbox({
       status: row.status,
       source: row.source,
       partyStage: row.partyStage,
+      directThreadId: threadIds.get(row.id) ?? null,
       createdAt: row.createdAt,
       // No parent PII, contact, comments or personal info in this endpoint.
       title: row.offer?.title ?? row.activity?.title ?? row.place?.title ?? null,

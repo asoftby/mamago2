@@ -15,6 +15,7 @@ import { requestBookingsBadgeRefresh } from "../bookingsBadgeEvents";
 import { StandardBookingDetails } from "./StandardBookingDetails";
 import { PartyConfirmOverlay } from "./PartyConfirmOverlay";
 import { PartyClientContacts } from "./PartyClientContacts";
+import { PartyClientChat } from "./PartyClientChat";
 import {
   PartyReplyOverlay, PartyResolveOverlay, VisitOutcomeOverlay,
 } from "./InboxActionOverlays";
@@ -198,6 +199,11 @@ function InboxSection({ title, count, muted, children }: { title: string; count:
   );
 }
 
+function canStartPartyChat(item: InboxItem): boolean {
+  return (item.status === "NEW" || item.status === "CONFIRMED") &&
+    ["SENT", "QUOTED", "AWAITING_RECONFIRM", "CONFIRMED"].includes(item.partyStage ?? "");
+}
+
 function InboxCard({
   item, onReply, onResolve, onOutcome, onStandard, onConfirm,
 }: {
@@ -287,6 +293,9 @@ function InboxCard({
       {item.packageScope ? <div className="mt-3"><PartyPackageBrief scope={item.packageScope} /></div> : null}
       {isParty && item.status === "CONFIRMED" && item.partyStage === "CONFIRMED" ? (
         <div className="mt-3"><PartyClientContacts requestId={item.id} /></div>
+      ) : null}
+      {isParty && (item.directThreadId || canStartPartyChat(item)) ? (
+        <div className="mt-3"><PartyClientChat requestId={item.id} threadId={item.directThreadId ?? null} /></div>
       ) : null}
     </article>
   );
