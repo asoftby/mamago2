@@ -387,6 +387,7 @@ jobs:
           pnpm exec tsx src/server/discovery/discoveryPerf.test.ts
           pnpm exec tsx src/lib/discovery/partitionDiscoveryFeed.agePolicy.test.ts
           pnpm exec tsx src/server/discovery/classesDiscoveryFeed.agePolicy.test.ts
+          pnpm exec tsx src/server/discovery/classesDiscoveryFeed.test.ts
           pnpm exec tsx src/server/services/ranking/businessQualityBoost.test.ts
           pnpm exec tsx src/components/business/events/boostBadgePolicy.test.ts
           pnpm exec tsx src/lib/publication/displayStatus.test.ts
