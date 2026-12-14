@@ -9,6 +9,7 @@ import {
 } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/server";
+import { isProductionAppEnv } from "@/lib/config/productionEnvGuard";
 import { emailService } from "@/features/email/server/email-service";
 import { getTelegramConfig } from "@/server/config/telegram.config";
 import { getTelegramDiagnostics } from "@/server/services/telegram/telegramDiagnostics.service";
@@ -82,7 +83,7 @@ export default async function AdminSystemNotificationsPage({
   // and get the manual Resend action below.
   const reconciledCount = await reconcileStalePendingDeliveries();
 
-  const [notifications, deliveries, failedDeliveries, pendingCount, lastSmsFailure] = await Promise.all([
+  const [notifications, deliveries, failedDeliveries, pendingCount, lastSmsFailure, lastSuccessfulSmsTest] = await Promise.all([
     prisma.notification.findMany({
       where: notificationWhere,
       orderBy: { createdAt: "desc" },
@@ -130,6 +131,11 @@ export default async function AdminSystemNotificationsPage({
       where: { type: "SYSTEM", audience: "ADMIN", title: "Сбой отправки SMS" },
       orderBy: { createdAt: "desc" },
       select: { createdAt: true, metadata: true },
+    }),
+    prisma.adminAuditLog.findFirst({
+      where: { actorId: viewer.id, action: "ADMIN_SMS_TEST_ACCEPTED" },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
     }),
   ]);
 
@@ -187,6 +193,8 @@ export default async function AdminSystemNotificationsPage({
           lines={[
             `Режим: ${smsProviderMode}`,
             `SMS_BY_TOKEN: ${smsTokenSet ? "SET" : "MISSING"}`,
+            `Ручной тест: ${isProductionAppEnv() ? "LIVE" : "SIMULATED"}`,
+            `Последнее принятие тестового SMS: ${lastSuccessfulSmsTest?.createdAt.toLocaleString("ru-RU") ?? "нет"}`,
             `Последний сбой: ${lastSmsFailure
               ? `${lastSmsFailure.createdAt.toLocaleString("ru-RU")} (${smsFailureReason})`
               : "не зарегистрирован"}`,
