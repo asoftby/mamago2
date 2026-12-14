@@ -436,6 +436,21 @@ test("manual confirmation cannot take a performer already booked by an auto-conf
   }), isPartyError(409));
 });
 
+test("«Могу» is refused while every resource of the offer is busy", async () => {
+  const ctx = await fixture();
+  const setup = await homeSetup(ctx);
+  await fixedPriceReply(ctx, (await homeOrder(ctx, setup, "09:30", "10:30")).request.id, 60);
+  const { request } = await homeOrder(ctx, setup, "10:00", "11:00");
+  // Another price than in the catalogue: not auto-confirmed, but still the requested time.
+  const reply = (priceByn: number) => replyToPartyRequest({
+    businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: request.id, idempotencyKey: randomUUID(),
+    input: { type: "AS_REQUESTED", expectedStage: "SENT", expectedQuoteVersion: 0,
+      priceByn, includes: "Programme", durationMinutes: 60 },
+  });
+  await assert.rejects(reply(200), isPartyError(409));
+  assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: request.id } })).partyStage, "SENT");
+});
+
 test("without a performer resource the reply waits for a manual confirmation", async () => {
   const ctx = await fixture();
   const setup = await homeSetup(ctx, { withUnit: false });
