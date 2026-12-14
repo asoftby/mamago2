@@ -106,6 +106,7 @@ jobs:
           pnpm test:telegram-capture-parser
           pnpm test:business-features
           pnpm test:birthday-catalog
+          pnpm exec tsx src/server/services/notificationDeliveryDedupeKey.test.ts
           pnpm test:offer-schedule
           pnpm test:territory
           pnpm test:migrate-with-backup
