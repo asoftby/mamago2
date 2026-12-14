@@ -92,11 +92,19 @@ export default async function AdminBillingPage() {
           icon={Banknote}
           label="Начислено за услуги сегодня"
           value={renderCurrencyText(formatPrice(overview?.serviceChargesToday || 0, { hideZero: true }), { iconSize: "xs" })}
+          subtitle={<>
+            В том числе подписка — {renderCurrencyText(formatPrice(overview?.subscriptionChargesToday ?? 0, { hideZero: true }), { iconSize: "xs" })},
+            продвижение — {renderCurrencyText(formatPrice(overview?.promotionChargesToday ?? 0, { hideZero: true }), { iconSize: "xs" })}
+          </>}
         />
         <BillingKpiCard
           icon={TrendingUp}
           label="Начислено за услуги за месяц"
           value={renderCurrencyText(formatPrice(overview?.serviceChargesThisMonth || 0, { hideZero: true }), { iconSize: "xs" })}
+          subtitle={<>
+            В том числе подписка — {renderCurrencyText(formatPrice(overview?.subscriptionChargesThisMonth ?? 0, { hideZero: true }), { iconSize: "xs" })},
+            продвижение — {renderCurrencyText(formatPrice(overview?.promotionChargesThisMonth ?? 0, { hideZero: true }), { iconSize: "xs" })}
+          </>}
         />
         <BillingKpiCard
           icon={Banknote}
