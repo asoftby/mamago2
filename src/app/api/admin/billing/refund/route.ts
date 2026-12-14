@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
+import { requireSameOriginJsonMutation } from "@/lib/auth/requireSameOriginJsonMutation";
 import {
   createRefund,
   RefundAmountExceedsAvailableError,
   RefundNotAllowedError,
 } from "@/server/services/billing/billingTransaction.service";
 import { refundTransactionSchema } from "@/lib/validation/billing";
-import { logAdminAudit } from "@/server/services/adminAuditLog.service";
+import { BillingIdempotencyConflictError } from "@/server/services/billing/billingAccount.service";
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,6 +16,9 @@ export async function POST(request: NextRequest) {
     if (!user || user.role !== "ADMIN") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const rejection = requireSameOriginJsonMutation(request);
+    if (rejection) return rejection;
 
     const body = await request.json();
     
@@ -37,41 +41,13 @@ export async function POST(request: NextRequest) {
       currency,
       idempotencyKey,
       reason: refundReason,
+      audit: { actorId: user.id, reason, note },
       metadata: {
         reason,
         note,
         adminId: user.id,
         adminEmail: user.email,
         timestamp: new Date().toISOString(),
-      },
-    });
-
-    if (!result.idempotentReplay) await logAdminAudit({
-      actorId: user.id,
-      actorRole: user.role,
-      action: "BILLING_REFUND_CREATED",
-      entityType: "BILLING_TRANSACTION",
-      entityId: transactionId,
-      before: {
-        refundedAmount: result.refundSummaryBefore.refundedAmount,
-        availableAmount: result.refundSummaryBefore.availableAmount,
-      },
-      after: {
-        refundedAmount: result.refundSummaryAfter.refundedAmount,
-        availableAmount: result.refundSummaryAfter.availableAmount,
-        refundId: result.refund.id,
-      },
-      reason,
-      metadata: {
-        businessId: result.business.id,
-        businessName: result.business.name,
-        refundId: result.refund.id,
-        parentTransactionId: transactionId,
-        amount,
-        reason,
-        note: note || null,
-        originalAmount: result.refundSummaryBefore.originalAmount,
-        refundTransactionId: result.refund.id,
       },
     });
 
@@ -86,7 +62,9 @@ export async function POST(request: NextRequest) {
       idempotentReplay: result.idempotentReplay,
     });
   } catch (error: unknown) {
-    console.error("Refund error:", error);
+    if (error instanceof BillingIdempotencyConflictError) {
+      return NextResponse.json({ error: error.code }, { status: 409 });
+    }
     
     if (error instanceof RefundAmountExceedsAvailableError) {
       return NextResponse.json(
@@ -106,10 +84,6 @@ export async function POST(request: NextRequest) {
         { error: error.message },
         { status: 400 }
       );
-    }
-
-    if (error instanceof Error) {
-      return NextResponse.json({ error: "Failed to create refund" }, { status: 400 });
     }
 
     return NextResponse.json(
