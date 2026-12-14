@@ -100,3 +100,12 @@ console.log("partyOutbox.contract.test.ts: OK");
   assert.equal(partyDateLabel(new Date("2026-12-05T00:00:00Z")), "5 декабря 2026");
   assert.equal(partyDateLabel(null), "указанную дату");
 }
+
+// The parent learns who cancelled a confirmed service, why, and what to do next.
+{
+  const copy = partyOutboxCopy({ type: "PARTY_BUSINESS_CANCELLED", offerTitle: "Квест", dateLabel: "x", reason: "Заболел ведущий.", wasPrepaid: true });
+  assert.equal(copy.audience, "USER");
+  assert.match(copy.body, /Причина: Заболел ведущий\. Выберите другого исполнителя/);
+  assert.match(copy.body, /возврате предоплаты/);
+  assert.equal(partyOutboxActionUrl("PARTY_BUSINESS_CANCELLED", "r1", "o1"), "/me/birthdays/o1");
+}

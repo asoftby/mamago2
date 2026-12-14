@@ -347,3 +347,65 @@ export function VisitOutcomeOverlay({ item, onClose, onDone }: OverlayProps) {
     </ResponsiveOverlay>
   );
 }
+
+export function PartyCancelOverlay({ item, onClose, onDone }: OverlayProps) {
+  return (
+    <ResponsiveOverlay
+      placement="right"
+      open={Boolean(item)}
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      a11yTitle="Отмена подтверждённой брони"
+      title="Отменить бронь"
+      subtitle={item ? `${item.title ?? "Праздник"} · ${formatInboxSchedule(item)}` : undefined}
+    >
+      {item ? <PartyCancelForm key={item.id} item={item} onClose={onClose} onDone={onDone} /> : null}
+    </ResponsiveOverlay>
+  );
+}
+
+function PartyCancelForm({ item, onClose, onDone }: { item: InboxItem; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const submit = async () => {
+    if (reason.trim().length < 5) {
+      setError("Укажите причину (от 5 символов)");
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await postInboxAction(`/api/business/party-requests/${item.id}/cancel`, { reason: reason.trim() });
+      toast.success("Бронь отменена, клиент получит уведомление");
+      onDone();
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось отменить бронь");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+        <p className="text-sm text-stone-600">
+          Время и ресурс освободятся, а родитель сможет выбрать другого исполнителя. Вернуть бронь будет нельзя.
+          Предоплата не возвращается автоматически: договоритесь о ней с клиентом.
+        </p>
+        <div>
+          <label className={labelClass} htmlFor="cancel-reason">Причина (увидит клиент)</label>
+          <textarea id="cancel-reason" className={fieldClass} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+        {error ? <p role="alert" className="text-sm font-medium text-red-600">{error}</p> : null}
+      </div>
+      <div className="flex shrink-0 gap-2 border-t border-stone-200 px-4 py-3 sm:px-5">
+        <Button type="button" variant="outline" className="h-11 flex-1" onClick={onClose} disabled={submitting}>Не отменять</Button>
+        <Button variant="business" type="button" className="h-11 flex-1" onClick={submit} disabled={submitting}>
+          {submitting ? "Отменяем…" : "Отменить бронь"}
+        </Button>
+      </div>
+    </div>
+  );
+}
