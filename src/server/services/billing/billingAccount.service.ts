@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { logAdminAudit } from "@/server/services/adminAuditLog.service";
 import {
   BillingAccountStatus,
   BillingReferenceType,
@@ -485,12 +486,27 @@ export async function debitBusinessDeposit(params: DebitBusinessDepositParams) {
   return prisma.$transaction(async (tx) => debitBusinessDepositInTx(tx, params));
 }
 
-export async function debitBusinessDepositWithResult(params: DebitBusinessDepositParams) {
+export async function debitBusinessDepositWithResult(
+  params: DebitBusinessDepositParams,
+  audit: { actorId: string; businessId: string; reason: string; note?: string },
+) {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "BillingAccount" WHERE id = ${params.accountId} FOR UPDATE`;
     const preExisting = await findExistingTransactionByIdempotencyKey(tx, params);
     const transaction = await debitBusinessDepositInTx(tx, params);
     const account = await tx.billingAccount.findUniqueOrThrow({ where: { id: params.accountId } });
+    if (account.businessId !== audit.businessId) throw new Error("Billing account mismatch");
+    if (!preExisting) await logAdminAudit({
+      actorId: audit.actorId, actorRole: "ADMIN", action: "BILLING_MANUAL_DEBIT",
+      entityType: "BILLING_TRANSACTION", entityId: transaction.id,
+      before: { balance: account.depositBalance.minus(transaction.amount).toNumber() },
+      after: {
+        balance: account.depositBalance.toNumber(), transactionAmount: transaction.amount.toNumber(),
+        allowNegative: params.allowNegative ?? false,
+      },
+      reason: audit.reason,
+      metadata: { note: audit.note || null, businessId: account.businessId, billingAccountId: account.id },
+    }, tx);
     return {
       transaction,
       idempotentReplay: Boolean(preExisting),
