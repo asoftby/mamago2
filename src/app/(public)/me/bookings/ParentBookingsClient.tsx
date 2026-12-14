@@ -63,8 +63,8 @@ export function ParentBookingsClient({ bookings }: Props) {
       title="Мои записи"
       lead={
         total > 0
-          ? `Заявки на занятия, лагеря и мероприятия. Всего ${total} ${pluralBookings(total)}: ${counts.ACTIVE} активны, ${counts.COMPLETED} завершены. Мы напомним накануне каждой.`
-          : "Заявки на занятия, лагеря и мероприятия. Следите за статусом — мы напомним накануне каждой."
+          ? `Заявки на занятия, лагеря и мероприятия. Всего ${total} ${pluralBookings(total)}. Активных: ${counts.ACTIVE}, завершённых: ${counts.COMPLETED}. О решении организатора придёт уведомление.`
+          : "Заявки на занятия, лагеря и мероприятия. О решении организатора придёт уведомление."
       }
     >
       <div className={styles.page}>
