@@ -1,0 +1,65 @@
+{
+  "id": "prod-1354",
+  "environments": [
+    "prod"
+  ],
+  "mode": "standard",
+  "image_tag": "prod-1354",
+  "image_digest": "sha256:d1e7125846d8bf19818855292260f16af55fbc7ddcd581b39171a560a7ab0454",
+  "source_sha": "8ea8455a92b7a9d4840c0982c1ef07d530f6ba77",
+  "build_id": "dev-1354",
+  "migrations_file": "prod-1354.migrations",
+  "expected_pending": [
+    "20261102200000_user_home_preference",
+    "20261103150000_add_place_improvement_requested_notification",
+    "20261103165000_verified_business_contact_separate_from_account",
+    "20261103181000_mini_crm_core",
+    "20261104190000_add_billing_payer_profile",
+    "20261106030000_package_component_history",
+    "20261106100000_offer_venue_pitch_visitor_note",
+    "20261107093000_package_component_removal_policy",
+    "20261107094500_party_draft_package_change",
+    "20261107120000_place_geo_cells",
+    "20261108190000_day_scenario_save_fields",
+    "20261109120000_family_travel_mode",
+    "20261109130000_day_scenario_share",
+    "20261109130000_discovery_tag_indexing_review",
+    "20261109140000_guest_scenario_dates",
+    "20261109143000_add_article_seasonal_occasion",
+    "20261109143000_booking_allocation_session_owners",
+    "20261109143001_validate_booking_allocation_session_owners",
+    "20261109143002_index_booking_allocation_offer_session",
+    "20261109143003_index_booking_allocation_activity_session",
+    "20261110140000_manual_booking_source",
+    "20261111170000_party_saved_offers",
+    "20261112021000_booking_submitted_user_notification",
+    "20261113090000_booking_participant_children",
+    "20261117120000_business_identity_rc1",
+    "20261117133000_government_data_request_registry",
+    "20261117140000_identity_retention_record",
+    "20261118120000_add_direct_complaint_notifications",
+    "20261118180000_add_direct_client_waiting_notification",
+    "20261125120000_booking_reoffer_consent",
+    "20261125143000_guest_booking_decision_sms",
+    "20261126144500_booking_request_reference_number"
+  ],
+  "seed": false,
+  "rollback_compatible": true,
+  "rollback_data_steps": [
+    {
+      "id": "notification-types-to-system-info-v1",
+      "to_source_sha": "0a8828f82be5f03d1463414a72be5b62ea30238d"
+    }
+  ],
+  "require_attestation": true,
+  "forbidden_true_env": [
+    "ENABLE_PUBLIC_CLASSES",
+    "ENABLE_PUBLIC_BIRTHDAY",
+    "ENABLE_PUBLIC_PLACES_CATALOG"
+  ],
+  "required_nonempty_env": [
+    "BOOST_PRICE_1D_BYN",
+    "BOOST_PRICE_3D_BYN",
+    "BOOST_PRICE_7D_BYN"
+  ]
+}

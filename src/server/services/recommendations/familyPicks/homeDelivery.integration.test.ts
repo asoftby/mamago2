@@ -91,6 +91,8 @@ async function main() {
     for (let i = 0; i < 800; i++) activityIds.push(`home_${marker.replaceAll("-", "")}_${i}`);
     await db.activity.createMany({ data: activityIds.map((id, index) => ({ id, ownerUserId: user.id, cityId: city.id, title: `Synthetic ${index}`, shortDesc: "Disposable benchmark", type: "EVENT", status: "PUBLISHED", agePolicy: index < 100 ? "UNKNOWN" : "SPECIFIC", ageMinMonths: index < 100 ? null : 0, ageMaxMonths: index < 100 ? null : 216, ageTags: [], scheduleMode: "MULTI_DATE", nextOccurrenceAt: day(1), priceMode: "FREE" })) });
     await db.activitySession.createMany({ data: activityIds.map(id => ({ activityId: id, startsAt: day(1) })) });
+    await db.childInterest.create({ data: { childId: first.id, interestSlug: "music" } });
+    await db.activity.update({ where: { id: activityIds[100]! }, data: { scheduleJson: { signals: { interests: ["music"] } } } });
     const prepared = await loadHomeContext(user.id);
     const signatureOnly = await loadHomeContext(user.id, undefined, { includeSelectionPreference: false });
     assert.equal(signatureOnly.context.signature, prepared.context.signature, "final delivery validation must retain the complete signed ACL/profile fingerprint");
@@ -104,6 +106,11 @@ async function main() {
     assert.equal(await db.recommendationRun.count({ where: { userId: user.id } }), 1);
     assert.equal(await db.recommendationExposure.count({ where: { run: { userId: user.id } } }), 10);
     const picked = firstDelivery.items[0]!;
+    assert.equal(picked.id, activityIds[100], "same-day canonical interest match ranks first");
+    assert.ok(firstDelivery.items.every(item => !("interestBoost" in item)), "trace-only interest signal is not serialized");
+    const exposure = await db.recommendationExposure.findUniqueOrThrow({ where: { id: picked.exposureId! } });
+    assert.equal((exposure.scoreBreakdown as { interestBoost: number }).interestBoost, 4);
+    assert.equal((exposure.scoreBreakdown as { startsAt: string }).startsAt, picked.startsAt);
     const invalid = await resolveHomeRequest({ action: "dismiss", city: city.slug, eventId: picked.id, exposureId: picked.exposureId, token: randomUUID() }, stranger.id, null, undefined);
     assert.equal(invalid.status, 404);
     const rejected = await resolveHomeRequest({ action: "dismiss", city: city.slug, eventId: picked.id, exposureId: picked.exposureId, token: randomUUID() }, user.id, null, undefined);

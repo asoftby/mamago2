@@ -5,7 +5,7 @@ import {
   indexationStatusForPublishedEntity,
   isIndexableForPublishedEntity,
 } from "../utils";
-import { buildSegmentEntityDiagnostics } from "../buildEntityDiagnostics";
+import { buildEntityDiagnostics } from "../buildEntityDiagnostics";
 import { applyPlaceSeoUpdate } from "@/lib/admin/seo/entities/applyEntitySeoUpdate";
 import { buildPlaceJsonLd } from "@/lib/seo/schema/buildPlaceJsonLd";
 import { buildCityPublicPath } from "@/lib/routing/cityPaths";
@@ -54,24 +54,20 @@ async function listPlaceRows(
 
   return places.map((p) => {
     const published = p.status === ContentStatus.PUBLISHED;
-    const seg = p.slug?.trim() || p.id;
-    const path = p.city?.slug ? buildCityPublicPath({ citySlug: p.city.slug, type: "place", slug: seg }) : `/places/${seg}`;
-    const canonical = p.seoCanonicalUrl?.trim() || path;
-    const entityDiagnostics = {
-      ...buildSegmentEntityDiagnostics("place", {
-        entityId: p.id,
-        title: p.title,
-        slug: p.slug,
-        seoCanonicalUrl: p.seoCanonicalUrl,
-        seoCanonicalSource: p.seoCanonicalSource,
-        seoRobots: p.seoRobots,
-        contentStatus: p.status,
-      }),
-      citySlug: p.city?.slug ?? null,
-    };
+    const entityDiagnostics = buildEntityDiagnostics({
+      entityKind: "place",
+      citySlug: p.city?.slug,
+      entityId: p.id,
+      title: p.title,
+      slug: p.slug,
+      seoCanonicalUrl: p.seoCanonicalUrl,
+      seoCanonicalSource: p.seoCanonicalSource,
+      seoRobots: p.seoRobots,
+      contentStatus: p.status,
+    });
     return {
       id: `entity:place:${p.id}`,
-      path,
+      path: entityDiagnostics.publicPath,
       section: "kuda" as const,
       type: "place" as const,
       filtersSnapshot: {
@@ -85,7 +81,7 @@ async function listPlaceRows(
       title: p.seoTitle?.trim() || p.title,
       h1: p.seoH1?.trim() || p.title,
       description: p.seoDescription?.trim() || p.shortDesc || "",
-      canonical,
+      canonical: p.seoCanonicalUrl,
       updatedAt: p.updatedAt.toISOString(),
       indexationStatus: indexationStatusForPublishedEntity(
         published,
@@ -137,7 +133,9 @@ export const placeProvider: SeoEntityProvider = {
       },
     });
     if (!p) return null;
-    const urlDiagnostics = buildSegmentEntityDiagnostics("place", {
+    const urlDiagnostics = buildEntityDiagnostics({
+      entityKind: "place",
+      citySlug: p.city?.slug,
       entityId: p.id,
       title: p.title,
       slug: p.slug,

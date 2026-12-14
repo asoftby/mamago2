@@ -2,8 +2,9 @@ import { ActivityType, ContentStatus } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
-import { getPublicActivityDetailWhere } from "@/server/public/publicContentVisibility";
-import type { ActivityForEventPageInput } from "@/lib/event/buildEventPageDataFromPrisma";
+import { getActivityNotExpiredForPublicWhere, getPublicActivityDetailWhere } from "@/server/public/publicContentVisibility";
+import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
+import { resolvePurchaseUrl, type ActivityForEventPageInput } from "@/lib/event/buildEventPageDataFromPrisma";
 import { resolveActivityCoverUrl } from "@/lib/event/resolveActivityCoverUrl";
 import { enrichPlaceWithResolvedLogo } from "@/lib/place/resolvePlaceLogoUrlFromDb";
 
@@ -22,6 +23,7 @@ export async function loadPublicActivityForCityPage(
   | (ActivityForEventPageInput & {
       cityId: string;
       status: ContentStatus;
+      scheduleMode: import("@prisma/client").ScheduleMode;
       slug: string | null;
       seoTitle: string | null;
       seoDescription: string | null;
@@ -177,7 +179,12 @@ export async function loadPublicActivityForCityPage(
     )?.startsAt ??
     null;
 
-  const [place, venuePlace, venueCity] = await Promise.all([
+  // The public relation only contains future sessions. Reuse the booking API's
+  // expiry predicate when this array is empty, without loading historical sessions.
+  const checkWithdrawnPurchase = activity.sessions.length === 0 &&
+    (activity.scheduleMode === "ONE_TIME" || activity.scheduleMode === "MULTI_DATE") &&
+    Boolean(resolvePurchaseUrl(activity));
+  const [place, venuePlace, venueCity, bookable, withdrawnPurchaseSession] = await Promise.all([
     enrichPlaceWithResolvedLogo(activity.place),
     enrichPlaceWithResolvedLogo(activity.venue?.place ?? null),
     activity.venue?.cityId
@@ -186,6 +193,21 @@ export async function loadPublicActivityForCityPage(
           select: { slug: true },
         })
       : Promise.resolve(null),
+    activity.bookingEnabled && activity.sessions.length === 0
+      ? prisma.activity.findFirst({
+          where: { id: activity.id, OR: [
+            getActivityNotExpiredForPublicWhere(localWallClockToUtc(getLocalDateKey(now), "00:00")),
+            { sessions: { none: {} } },
+          ] },
+          select: { id: true },
+        })
+      : Promise.resolve({ id: activity.id }),
+    checkWithdrawnPurchase
+      ? prisma.activitySession.findFirst({
+          where: { activityId: activity.id, withdrawnAt: { not: null } },
+          select: { id: true },
+        })
+      : null,
   ]);
 
   const redirectToSlug =
@@ -222,9 +244,12 @@ export async function loadPublicActivityForCityPage(
     priceItems: (activity.priceItems as unknown) ?? null,
     faqItems: (activity.faqItems as unknown) ?? null,
     scheduleJson: activity.scheduleJson,
+    scheduleMode: activity.scheduleMode,
     businessId: activity.businessId,
     bookingEnabled: activity.bookingEnabled,
     bookingMode: activity.bookingMode,
+    bookingClosedAsPast: !bookable,
+    externalPurchaseClosed: Boolean(withdrawnPurchaseSession),
     coverImageId: activity.coverImageId,
     coverImage: activity.coverImage,
     coverImageUrl: resolveActivityCoverUrl({
@@ -250,6 +275,7 @@ export async function loadPublicActivityForCityPage(
       startsAt: s.startsAt,
       isSaleOpen: s.isSaleOpen,
       title: s.title,
+      buyUrl: s.buyUrl,
     })),
     schemaStartDate,
     place: place

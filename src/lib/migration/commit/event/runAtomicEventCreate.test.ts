@@ -165,6 +165,7 @@ function createFakeTx(options: {
 } = {}) {
   const calls: FakeCall[] = [];
   const tx: EventCreateTransactionClient = {
+    $executeRaw: (async () => { throw new Error("Unexpected bulk session update"); }) as unknown as EventCreateTransactionClient["$executeRaw"],
     activity: {
       create: (async (args: unknown) => {
         calls.push({ delegate: "activity", method: "create", args });

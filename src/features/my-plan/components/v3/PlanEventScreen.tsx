@@ -1,6 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { trackExternalParticipationClick } from "../../lib/externalParticipationClient";
+import { EventCardCtaButton } from "@/components/events/EventCardCtaButton";
+import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
+import { useExternalParticipationNow } from "../../hooks/useExternalParticipationNow";
+import { planEventRowPresentation } from "../../lib/planEventRowPresentation";
 import { ExternalLink } from "lucide-react";
 import { useOptionalCity } from "@/contexts/CityContext";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
@@ -46,16 +51,19 @@ export function PlanEventScreen({
   const city = cityCtx?.citySlug ?? DEFAULT_CITY_SLUG;
   const activity = item.activity;
   const { title, poster, time } = planEntryDisplay(item);
+  const now = useExternalParticipationNow(item.date, item.externalParticipation);
+  const event = item.eventCta !== undefined ? planEventRowPresentation(item, now) : null;
   const address = resolveActivityAddress(activity);
   const placeTitle = activity?.place?.title?.trim() || activity?.venue?.title?.trim() || null;
-  const street = [address.streetAddressLabel, address.metroLabel].filter(Boolean).join(" · ");
-  const detailHref = activity ? publicActivityPath(activity.id, city, activity.slug) : null;
+  const street = [address.cityLabel, address.streetAddressLabel, address.metroLabel].filter(Boolean).join(" · ");
+  const detailHref = activity && item.eventPublic !== false ? publicActivityPath(activity.id, city, activity.slug) : null;
   const cta = activity ? resolveActivityParticipationCta(activity, city) : null;
-  const ctaHref = cta?.href ?? detailHref;
+  const ctaHref = event ? null : cta?.href ?? detailHref;
   const price = activity ? formatPlanCardPrice(activity) : null;
   const isClass = activity?.type === "COURSE";
 
-  const rows: PreviewRow[] = [{ icon: "date", primary: `${formatEventDate(item.date)}${time ? ` · ${time}` : ""}`, secondary: activity?.eventCategory?.nameRu ?? undefined }];
+  const displayTime = event?.timeLabel ?? time;
+  const rows: PreviewRow[] = [{ icon: "date", primary: `${formatEventDate(item.date)}${displayTime ? ` · ${displayTime}` : ""}`, secondary: activity?.eventCategory?.nameRu ?? undefined }];
   if (placeTitle || street) rows.push({ icon: "place", primary: placeTitle ?? street, secondary: placeTitle && street ? street : undefined });
 
   return (
@@ -69,6 +77,7 @@ export function PlanEventScreen({
       title={title}
       ageLabel={formatPlanAgeLabel(activity?.ageLabel)}
       rows={rows}
+      note={event?.status ?? null}
       linkSlot={
         detailHref ? (
           <Link
@@ -84,7 +93,15 @@ export function PlanEventScreen({
       footer={
         <>
           <PreviewFooterButtons onRemove={onRemove} onMove={onMove} />
-          {ctaHref ? (
+          {event?.needsSession && onMove ? (
+            <button type="button" className={PREVIEW_PRIMARY} onClick={onMove}>Выбрать сеанс</button>
+          ) : event?.cta && activity ? (
+            <EventCardCtaButton eventId={activity.id} eventTitle={title} cta={event.cta} externalConfirmed={event.external?.confirmed}
+              planItemId={item.id} planOccurrence={{ date: item.date, startsAt: event.external ? event.external.startsAt : (item.startsAt ?? item.effectiveStartsAt)?.toISOString() ?? null }}
+              onBooked={() => { requestPlanRefetchForDate(item.date); onBack(); }} />
+          ) : event?.phone ? (
+            <a href={event.phone} onClick={() => trackExternalParticipationClick({ planItemId: item.id, activityId: activity!.id, date: item.date, startsAt: event.external?.startsAt })} className={PREVIEW_PRIMARY}>Позвонить</a>
+          ) : ctaHref ? (
             <Link
               href={ctaHref}
               onClick={cta?.external ? undefined : onNavigate}

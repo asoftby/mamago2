@@ -168,13 +168,13 @@ export function evaluateGlobalNoindex(probe: GlobalNoindexProbe): DetectorResult
   const reasons: string[] = [];
 
   if (robotsHasSiteWideDisallow(probe.robotsTxt)) {
-    reasons.push("robots.txt disallows / for User-agent: *");
+    reasons.push("Файл robots.txt запрещает индексирование всего сайта всеми роботами");
   }
   if (xRobotsTagHasNoindex(probe.homepageXRobotsTag)) {
-    reasons.push(`homepage X-Robots-Tag contains noindex: "${probe.homepageXRobotsTag}"`);
+    reasons.push(`Заголовок X-Robots-Tag главной страницы запрещает индексирование: «${probe.homepageXRobotsTag}»`);
   }
   if (htmlHasNoindexMeta(probe.homepageHtml)) {
-    reasons.push("homepage HTML meta robots contains noindex");
+    reasons.push("Мета-тег robots главной страницы запрещает индексирование");
   }
 
   if (reasons.length === 0) {
@@ -185,7 +185,7 @@ export function evaluateGlobalNoindex(probe: GlobalNoindexProbe): DetectorResult
     fingerprint: GLOBAL_NOINDEX_FINGERPRINT,
     type: "GLOBAL_NOINDEX",
     severity: "CRITICAL",
-    title: "Public site is blocking search indexing",
+    title: "Сайт закрыт для поисковой индексации",
     summary: reasons.join("; "),
   };
   return { samples: [], signals: [signal] };

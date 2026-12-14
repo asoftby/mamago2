@@ -2,7 +2,7 @@
 
 /**
  * Хедер для viewport **< lg** — одна строка (48px).
- * Discovery: лого/«←» · чип «🧭 Минск · Я и Степан» (вход в поиск) · 🔔 · 👤. Кнопка ⚙ фильтров — в строке заголовка раздела.
+ * Discovery: лого/«←» · чип «🧭 Минск · Я и Степан» (город, даты, спутники) · 🔔 · 👤. Кнопка ⚙ фильтров — в строке заголовка раздела.
  * Landing (любая публикация): «←» · «поделиться» · «сохранить» (если страница его регистрирует).
  * Скролл вниз → хедер уезжает через transform (без layout shift), скролл вверх → возвращается.
  */
@@ -22,13 +22,12 @@ import {
 } from "@/lib/intent";
 import { getSiteHeaderVariant } from "@/lib/site/siteHeaderVariant";
 import { useCity } from "@/contexts/CityContext";
-import { useHeaderSaveAction, usePublicationIntent } from "@/contexts/PublicationIntentContext";
+import { useHeaderSaveAction, usePublicationIntent, useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
 import { useArticleGeoLabel } from "@/contexts/ArticleGeoLabelContext";
 import { useHeaderScrolled } from "@/hooks/useHeaderScrolled";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
 import { useBranding } from "@/contexts/BrandingContext";
 import { OPEN_MOBILE_SEARCH_EVENT } from "@/lib/mobile/openMobileSearchEvent";
-import { OPEN_PUBLIC_SEARCH_EVENT } from "@/lib/search/openPublicSearchEvent";
 import { MobileHeaderActions } from "./MobileHeaderActions";
 import { MobileEventActions } from "./MobileEventActions";
 import { MobileHeaderBackButton } from "./MobileHeaderBackButton";
@@ -49,6 +48,7 @@ function shareNounForPath(pathname: string): string | undefined {
 export function MobileHeader() {
   const [isSearchSheetOpen, setIsSearchSheetOpen] = useState(false);
   const pathname = usePathname();
+  const resolvedEventDetail = useResolvedEventDetail(pathname);
   const isScrolled = useHeaderScrolled(50);
   const { logoUrl } = useBranding();
   const row1Ref = useRef<HTMLDivElement>(null);
@@ -66,7 +66,7 @@ export function MobileHeader() {
   const routeIntent = getIntentFromPath(pathname);
   const publicationIntent = usePublicationIntent();
   const saveAction = useHeaderSaveAction();
-  const isPublicationPage = isPublicationDetailPath(pathname);
+  const isPublicationPage = isPublicationDetailPath(pathname, resolvedEventDetail);
   /** Intent из pathname, чтобы SSR и первый клиентский кадр совпадали (контекст публикации заполняется позже в useEffect). */
   const intentFromPathForPublication = getDiscoveryIntentForPublicationPath(pathname);
   const intentFromMe = getDiscoveryIntentForMePath(pathname);
@@ -89,26 +89,17 @@ export function MobileHeader() {
     : searchIntent ?? (isCityHubRoute ? undefined : "kuda");
 
   const cityHubOnly = isPublicationPage || isJournalRoute;
-  const isLanding = getSiteHeaderVariant(pathname) === "landing";
+  const isLanding = getSiteHeaderVariant(pathname, resolvedEventDetail) === "landing";
   /** Корневые страницы города (хаб, витрины, подборки) — лого; внутренние — «←». */
   const pathSegments = pathname.split("/").filter(Boolean);
   const isRootPage = !isLanding && pathSegments.length <= 2 && pathSegments[0] !== "page";
   const homeHref = `/${displayCity}`;
 
   useEffect(() => {
+    // Текстовый поиск (OPEN_PUBLIC_SEARCH_EVENT) открывает общий SearchOverlay в Header на любой ширине.
     const open = () => setIsSearchSheetOpen(true);
-    const openPublicSearch = () => {
-      if (typeof window === "undefined") return;
-      if (window.matchMedia("(min-width: 1024px)").matches) return;
-      open();
-    };
-
     window.addEventListener(OPEN_MOBILE_SEARCH_EVENT, open);
-    window.addEventListener(OPEN_PUBLIC_SEARCH_EVENT, openPublicSearch);
-    return () => {
-      window.removeEventListener(OPEN_MOBILE_SEARCH_EVENT, open);
-      window.removeEventListener(OPEN_PUBLIC_SEARCH_EVENT, openPublicSearch);
-    };
+    return () => window.removeEventListener(OPEN_MOBILE_SEARCH_EVENT, open);
   }, []);
 
   const leading = isRootPage ? (

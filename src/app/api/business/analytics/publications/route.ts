@@ -11,16 +11,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { getBusinessPublicationsPerformance } from "@/server/services/business/businessWorkspace.service";
-import type { AnalyticsOverviewDateRange } from "@/lib/analytics/adminOverviewTypes";
-import { resolveAnalyticsDateRange } from "@/server/services/analytics/analyticsDateRange";
-
-const DATE_RANGES: AnalyticsOverviewDateRange[] = [
-  "today",
-  "7d",
-  "30d",
-  "90d",
-  "1y",
-];
+import { getBusinessPublicationBookingCounts } from "@/server/services/business/businessPublicationBookings";
+import { emptyPublicationBookingCounts } from "@/lib/business/publicationBookingCounts";
+import { resolveBusinessStatsRange } from "@/lib/business/publicationAnalyticsRange";
 
 export async function GET(request: NextRequest) {
   try {
@@ -34,19 +27,23 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Business not found" }, { status: 404 });
     }
 
-    const dr = request.nextUrl.searchParams.get("dateRange") ?? "30d";
-    const dateRange = DATE_RANGES.includes(dr as AnalyticsOverviewDateRange)
-      ? (dr as AnalyticsOverviewDateRange)
-      : "30d";
-    const { start, end } = resolveAnalyticsDateRange(dateRange);
+    const range = resolveBusinessStatsRange(request.nextUrl.searchParams);
+    if (!range) {
+      return NextResponse.json({ error: "Проверьте даты (не более 366 дней)" }, { status: 400 });
+    }
+    const { start, end } = range;
 
     const publications = await getBusinessPublicationsPerformance({
       userId: user.id,
       businessId: business.id,
       dateRange: { start, end },
     });
+    const bookings = await getBusinessPublicationBookingCounts({ businessId: business.id, publications, range });
     return NextResponse.json({
-      publications,
+      publications: publications.map(row => ({
+        ...row,
+        bookings: bookings.get(`${row.entityType}:${row.entityId}`) ?? emptyPublicationBookingCounts(),
+      })),
       range: { start: start.toISOString(), end: end.toISOString() },
     });
   } catch (err) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { toast } from "@/lib/toast";
 import {
   applyAlternative,
   buildDraftBody,
@@ -33,7 +34,7 @@ type Action =
   | { type: "error"; date: string; error: DraftErrorKind }
   | { type: "history"; date: string; history: DraftHistory };
 
-const fresh = (): DateDraftState => ({ history: emptyHistory(), loading: false, error: null });
+const fresh = (): DateDraftState => ({ history: emptyHistory(), loading: true, error: null });
 
 function reducer(state: Record<string, DateDraftState>, action: Action): Record<string, DateDraftState> {
   switch (action.type) {
@@ -72,6 +73,8 @@ async function postDraft(body: unknown, signal: AbortSignal): Promise<DraftRespo
 
 export type DayScenarioDraftApi = {
   byDate: Record<string, DateDraftState>;
+  /** All initially requested days are settled (including empty or quota-blocked days). */
+  pending: boolean;
   /** "Другой вариант": a new variant that does not repeat a filler place already shown; may answer "exhausted". */
   another: (date: string) => void;
   /** "Показать заново" after "Мы показали всё, что подходит". */
@@ -119,12 +122,17 @@ export function useDayScenarioDraft(input: {
   const firstDateRef = useRef(dates[0]);
   firstDateRef.current = dates[0];
   const [byDate, dispatch] = useReducer(reducer, {} as Record<string, DateDraftState>);
+  const generation = useRef(0);
+  const [initialPending, setInitialPending] = useState(false);
+  const currentItems = useRef<Record<string, DraftItem[]>>({});
+  const requests = useRef<Promise<unknown>>(Promise.resolve());
+  const alternativeControllers = useRef(new Set<AbortController>());
   const stateRef = useRef(byDate);
   stateRef.current = byDate;
   const seq = useRef<Record<string, number>>({});
   const controllers = useRef<Record<string, AbortController>>({});
 
-  const queryKey = JSON.stringify([enabled, city, dates, mode, ageRanges, personaIds]);
+  const queryKey = JSON.stringify([enabled, city, dates, mode, ageRanges, personaIds, anonymousId]);
   const query = useMemo(
     () => (date: string) => ({ city, date, mode, ageRanges, personaIds, anonymousId, editScenario: Boolean(seedRef.current?.length) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- queryKey is the serialized identity of these inputs
@@ -138,35 +146,55 @@ export function useDayScenarioDraft(input: {
     return { ...q, mode: q.mode ?? stateRef.current[date]?.history.current?.mode };
   }, []);
 
-  const request = useCallback(async (date: string, body: unknown): Promise<DraftResponse | null> => {
+  // One network computation at a time per screen, even during a mode/parameter change.
+  // Exclusions are read when the request actually starts, not from stale render state.
+  const enqueue = useCallback((date: string, body: ReturnType<typeof buildDraftBody>, signal: AbortSignal) => {
+    const run = requests.current.then(async () => {
+      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+      const excludeActivityIds = Object.entries(currentItems.current)
+        .filter(([other]) => other !== date)
+        .flatMap(([, items]) => items.map(item => item.activityId));
+      return postDraft({ ...body, excludeActivityIds: [...new Set([...(body.excludeActivityIds ?? []), ...excludeActivityIds])].slice(0, 100) }, signal);
+    });
+    requests.current = run.catch(() => undefined);
+    return run;
+  }, []);
+
+  const updateHistory = useCallback((date: string, history: DraftHistory) => {
+    currentItems.current[date] = history.current?.items ?? [];
+    dispatch({ type: "history", date, history });
+  }, []);
+
+  const request = useCallback(async (date: string, body: ReturnType<typeof buildDraftBody>): Promise<DraftResponse | null> => {
     controllers.current[date]?.abort();
     const controller = new AbortController();
     controllers.current[date] = controller;
     const mine = (seq.current[date] = (seq.current[date] ?? 0) + 1);
     dispatch({ type: "loading", date });
     try {
-      const response = await postDraft(body, controller.signal);
-      return seq.current[date] === mine ? response : null;
+      const response = await enqueue(date, body, controller.signal);
+      return !controller.signal.aborted && seq.current[date] === mine ? response : null;
     } catch (error) {
-      if (seq.current[date] === mine && !(error instanceof DOMException && error.name === "AbortError")) {
+      if (!controller.signal.aborted && seq.current[date] === mine && !(error instanceof DOMException && error.name === "AbortError")) {
         dispatch({ type: "error", date, error: error instanceof DraftApiError ? error.kind : "failed" });
       }
       return null;
     }
-  }, []);
+  }, [enqueue]);
 
   const build = useCallback(
     async (date: string) => {
       const saved = seedRef.current;
       const seeded = saved && saved.length > 0 && date === firstDateRef.current;
+      const run = generation.current;
       const response = await request(
         date,
         seeded
           ? buildDraftBody(queryRef.current(date), "rebuild", { items: saved as unknown as DraftItem[], pinAll: true, targetCount: saved.length })
           : buildDraftBody(queryRef.current(date), "build"),
       );
-      if (response) {
-        dispatch({ type: "history", date, history: pushDraft(emptyHistory(), toDraft(response), 0) });
+      if (response && generation.current === run) {
+        updateHistory(date, pushDraft(emptyHistory(), toDraft(response), 0));
         // Saved points the pool no longer holds cannot be drawn, but they stay in the day: remembered for the save.
         if (seeded) {
           const missing = new Set(response.unpooledPinnedIds ?? []);
@@ -174,17 +202,29 @@ export function useDayScenarioDraft(input: {
         }
       }
     },
-    [request],
+    [request, updateHistory],
   );
 
   // A new audience / mode / day set: start every day over.
   useEffect(() => {
     if (!enabled || dates.length === 0) return;
+    const run = ++generation.current;
+    currentItems.current = {};
+    setKept([]);
+    setInitialPending(true);
     dispatch({ type: "reset", dates });
-    for (const date of dates) void build(date);
-    const running = controllers.current;
+    void (async () => {
+      // Sequential builds ensure later dates cannot repeat earlier points.
+      for (const date of dates) {
+        if (generation.current !== run) return;
+        await build(date);
+      }
+      if (generation.current === run) setInitialPending(false);
+    })();
     return () => {
-      for (const controller of Object.values(running)) controller.abort();
+      generation.current++;
+      for (const controller of Object.values(controllers.current)) controller.abort();
+      for (const controller of alternativeControllers.current) controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- queryKey covers enabled/city/dates/mode/ages/personas
   }, [queryKey, build]);
@@ -194,66 +234,78 @@ export function useDayScenarioDraft(input: {
       const history = stateRef.current[date]?.history;
       if (!history?.current) return;
       const variant = history.variant + 1;
+      const run = generation.current;
       const response = await request(
         date,
         buildDraftBody(queryFor(date), "another", { variant, items: history.current.items, shown: history.shown }),
       );
-      if (!response) return;
+      if (!response || generation.current !== run) return;
       const latest = stateRef.current[date]?.history ?? history;
-      dispatch({ type: "history", date, history: response.exhausted ? markExhausted(latest) : pushDraft(latest, toDraft(response), response.variant) });
+      updateHistory(date, response.exhausted ? markExhausted(latest) : pushDraft(latest, toDraft(response), response.variant));
     },
-    [request, queryFor],
+    [request, queryFor, updateHistory],
   );
 
   const restart = useCallback((date: string) => {
     const history = stateRef.current[date]?.history;
-    if (history) dispatch({ type: "history", date, history: restartVariants(history) });
-  }, []);
+    if (history) updateHistory(date, restartVariants(history));
+  }, [updateHistory]);
 
   const goBack = useCallback((date: string) => {
     const history = stateRef.current[date]?.history;
-    if (history && canGoBack(history)) dispatch({ type: "history", date, history: popDraft(history) });
-  }, []);
+    if (history && canGoBack(history)) {
+      const restored = popDraft(history);
+      const usedElsewhere = new Set(Object.entries(currentItems.current).filter(([other]) => other !== date).flatMap(([, items]) => items.map(item => item.activityId)));
+      if (!restored.current?.items.some(item => usedElsewhere.has(item.activityId))) updateHistory(date, restored);
+      else toast.message("Этот вариант уже используется в другом дне плана");
+    }
+  }, [updateHistory]);
 
   const remove = useCallback((date: string, activityId: string) => {
     const history = stateRef.current[date]?.history;
-    if (history) dispatch({ type: "history", date, history: removeItem(history, activityId) });
-  }, []);
+    if (history) updateHistory(date, removeItem(history, activityId));
+  }, [updateHistory]);
 
   const addMore = useCallback(
     async (date: string) => {
       const history = stateRef.current[date]?.history;
       if (!history?.current || history.current.items.length >= MAX_TARGET_COUNT) return;
       const items = history.current.items;
+      const run = generation.current;
       const response = await request(
         date,
         buildDraftBody(queryFor(date), "rebuild", { variant: history.variant, items, pinAll: true, targetCount: items.length + 1 }),
       );
-      if (response) dispatch({ type: "history", date, history: pushDraft(stateRef.current[date]?.history ?? history, toDraft(response), history.variant) });
+      if (response && generation.current === run) updateHistory(date, pushDraft(stateRef.current[date]?.history ?? history, toDraft(response), history.variant));
     },
-    [request, queryFor],
+    [request, queryFor, updateHistory],
   );
 
   const loadAlternatives = useCallback(async (date: string, activityId: string): Promise<DraftItem[][] | null> => {
     const history = stateRef.current[date]?.history;
     if (!history?.current) return null;
+    const controller = new AbortController();
+    alternativeControllers.current.add(controller);
     try {
       // Not routed through `request`: opening the sheet must not blank the draft behind it.
-      const controller = new AbortController();
-      const response = await postDraft(
-        buildDraftBody(queryFor(date), "alternatives", { items: history.current.items, replaceActivityId: activityId }),
+      const response = await enqueue(
+        date, buildDraftBody(queryFor(date), "alternatives", { items: history.current.items, replaceActivityId: activityId }),
         controller.signal,
       );
-      return response.alternatives;
+      return controller.signal.aborted ? null : response.alternatives;
     } catch {
       return null;
-    }
-  }, [queryFor]);
+    } finally { alternativeControllers.current.delete(controller); }
+  }, [queryFor, enqueue]);
 
   const chooseAlternative = useCallback((date: string, items: DraftItem[]) => {
     const history = stateRef.current[date]?.history;
-    if (history) dispatch({ type: "history", date, history: applyAlternative(history, items) });
-  }, []);
+    if (history) {
+      const usedElsewhere = new Set(Object.entries(currentItems.current).filter(([other]) => other !== date).flatMap(([, points]) => points.map(item => item.activityId)));
+      if (!items.some(item => usedElsewhere.has(item.activityId))) updateHistory(date, applyAlternative(history, items));
+      else toast.message("Выберите другой вариант: это место уже есть в другом дне");
+    }
+  }, [updateHistory]);
 
   const retry = useCallback(
     (date: string) => {
@@ -264,9 +316,11 @@ export function useDayScenarioDraft(input: {
     [another, build],
   );
 
+  const pending = enabled && (initialPending || dates.some(date => !byDate[date] || byDate[date].loading));
   return useMemo(
     () => ({
       byDate,
+      pending,
       another: (date: string) => void another(date),
       restart,
       goBack,
@@ -277,6 +331,6 @@ export function useDayScenarioDraft(input: {
       retry,
       kept,
     }),
-    [byDate, another, restart, goBack, remove, addMore, loadAlternatives, chooseAlternative, retry, kept],
+    [byDate, pending, another, restart, goBack, remove, addMore, loadAlternatives, chooseAlternative, retry, kept],
   );
 }

@@ -7,6 +7,7 @@ import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import type { ActivityMock } from "@/types/activity";
 import { formatCardAge } from "@/lib/discovery/formatCardAge";
 import type { EventCardProps } from "./EventCard";
+import type { EventCardCta } from "@/lib/event/eventCardCta";
 
 type EventListingSource = {
   id: string;
@@ -28,6 +29,7 @@ type EventListingSource = {
   priceMax?: number | null;
   priceListUsesOt?: boolean | null;
   priceMode?: PublicationPriceMode | null;
+  cta?: EventCardCta | null;
 };
 
 function buildPriceLabel(
@@ -71,6 +73,7 @@ function eventListingToEventCard(source: EventListingSource): EventCardProps {
     categoryLabel: buildCategoryLabel(source),
     metaLabel: buildMetaLabel(source),
     priceLabel: buildPriceLabel(source),
+    cta: source.cta ?? null,
     saveMeta: {
       dateISO: source.dateStart ?? null,
       dateEndISO: source.dateEnd ?? null,
@@ -102,5 +105,6 @@ export function activityMockToEventCard(
     priceMax: activity.priceMax ?? null,
     priceListUsesOt: activity.priceListUsesOt ?? null,
     priceMode: activity.priceMode ?? null,
+    cta: activity.cta ?? null,
   }), isPromoted: activity.isPromoted };
 }

@@ -5,6 +5,7 @@ import { serializeAppliedToSearchParams, useDiscoveryFilters, getDiscoveryFilter
 import { toggleEventCategory, useEventTaxonomy } from "@/features/filters/discovery/eventTaxonomy";
 import { Chip } from "@/components/ui/Chip";
 import { DiscoveryWhoFilter } from "./DiscoveryWhoFilter";
+import { FESTIVE_CHIP_CLASS, FestiveOccasionIcon } from "./FestiveOccasion";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { pluralize } from "@/lib/formatters/pluralize";
 import { useEventAvailableFacets } from "@/features/filters/discovery/useEventAvailableFacets";
@@ -271,10 +272,13 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
               <Chip
                 key={occasion.slug}
                 active={draft.occasionSlug === occasion.slug}
+                aria-pressed={draft.occasionSlug === occasion.slug}
+                className={`${FESTIVE_CHIP_CLASS} shrink-0 gap-2 whitespace-nowrap`}
                 onClick={() => patch({
                   occasionSlug: draft.occasionSlug === occasion.slug ? null : occasion.slug,
                 })}
               >
+                <FestiveOccasionIcon slug={occasion.slug} />
                 {occasion.name}
               </Chip>
             ))}

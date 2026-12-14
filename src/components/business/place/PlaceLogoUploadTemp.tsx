@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MediaUploadField, type MediaUploadItem } from "@/components/media/MediaUploadField";
 import { toast } from "@/lib/toast";
+import type { BeginPlaceMediaOperation } from "@/components/business/wizard/place/placeWizardOperationGate";
 import {
   attachAssetToPlaceWizard,
   loadPlaceMediaLibraryPage,
@@ -19,6 +20,7 @@ interface PlaceLogoUploadTempProps {
   onUploadComplete?: (mediaId: string, url: string) => void;
   onRemove?: () => void;
   disabled?: boolean;
+  beginMediaOperation?: BeginPlaceMediaOperation;
   /** Existing PlaceImage IDs are not TempMedia and must not be deleted here. */
   isExistingPlaceImage?: boolean;
 }
@@ -33,6 +35,7 @@ export function PlaceLogoUploadTemp({
   onUploadComplete,
   onRemove,
   disabled = false,
+  beginMediaOperation,
   isExistingPlaceImage = false,
 }: PlaceLogoUploadTempProps) {
   const [restored, setRestored] = useState<MediaUploadItem | null>(null);
@@ -43,6 +46,8 @@ export function PlaceLogoUploadTemp({
 
   useEffect(() => {
     if (!wizardSessionId || published) return;
+    const release = beginMediaOperation ? beginMediaOperation() : () => {};
+    if (!release) return;
     let cancelled = false;
     void fetch("/api/business/temp-media?wizardSessionId=" + encodeURIComponent(wizardSessionId))
       .then(async (response) => response.ok ? response.json() : null)
@@ -53,43 +58,48 @@ export function PlaceLogoUploadTemp({
         setRestored({ id: item.id, url: item.url });
         if (currentLogoMediaId !== item.id) onUploadComplete?.(item.id, item.url);
       })
-      .catch(() => { /* The current draft still holds its image; allow manual retry. */ });
-    return () => { cancelled = true; };
+      .catch(() => { /* The current draft still holds its image; allow manual retry. */ }).finally(release);
+    return () => { cancelled = true; release(); };
     // On session change only: callbacks and current data are intentionally not effect dependencies.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wizardSessionId, published]);
+  }, [wizardSessionId, published, beginMediaOperation]);
 
   const value: MediaUploadItem | null = currentLogoUrl
     ? { id: currentLogoMediaId || currentLogoUrl, url: currentLogoUrl }
     : restored;
 
   const uploadFiles = useCallback(async (files: File[]) => {
-    const uploaded = await uploadFilesToPlaceWizard(files, wizardSessionId, "PLACE_LOGO");
-    for (const item of uploaded) uploadedIds.current.add(item.id);
-    return uploaded;
-  }, [wizardSessionId]);
+    const release = beginMediaOperation ? beginMediaOperation() : () => {};
+    if (!release) throw new Error("Дождитесь завершения сохранения");
+    try {
+      const uploaded = await uploadFilesToPlaceWizard(files, wizardSessionId, "PLACE_LOGO");
+      for (const item of uploaded) uploadedIds.current.add(item.id);
+      return uploaded;
+    } finally { release(); }
+  }, [wizardSessionId, beginMediaOperation]);
 
   const handleChange = async (next: MediaUploadItem | MediaUploadItem[] | null) => {
     if (busyRef.current) return;
     hasInteracted.current = true;
     const item = !Array.isArray(next) ? next : next[0] ?? null;
     if (item?.id === value?.id) return;
+    const release = beginMediaOperation ? beginMediaOperation() : () => {};
+    if (!release) return;
     busyRef.current = true;
     setSaving(true);
     try {
       if (!item) {
         if (value && isExistingPlaceImage) {
           // A published Place must not be changed outside its moderated revision.
-          if (published || !placeId) {
-            toast.error("Для удаления этого логотипа требуется редактирование через ревизию");
-            return;
+          if (!published) {
+            if (!placeId) throw new Error("Место не найдено");
+            const response = await fetch(
+              "/api/business/places/" + encodeURIComponent(placeId) +
+                "/images/" + encodeURIComponent(value.id),
+              { method: "DELETE" },
+            );
+            if (!response.ok) throw new Error("Не удалось удалить логотип");
           }
-          const response = await fetch(
-            "/api/business/places/" + encodeURIComponent(placeId) +
-              "/images/" + encodeURIComponent(value.id),
-            { method: "DELETE" },
-          );
-          if (!response.ok) throw new Error("Не удалось удалить логотип");
         } else if (value) {
           await removeWizardTempMedia(value.id);
         }
@@ -108,6 +118,7 @@ export function PlaceLogoUploadTemp({
     } finally {
       busyRef.current = false;
       setSaving(false);
+      release();
     }
   };
 
@@ -116,7 +127,7 @@ export function PlaceLogoUploadTemp({
       mode="single"
       value={value}
       onChange={(next) => { void handleChange(next); }}
-      disabled={disabled || saving || !wizardSessionId || published}
+      disabled={disabled || saving || !wizardSessionId}
       allowUpload
       allowMediaLibrary
       onUploadFiles={uploadFiles}

@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 /** POST /api/business/places/[id]/images */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -99,6 +100,7 @@ export async function POST(
       where: { placeId },
       orderBy: [{ kind: "asc" }, { sortOrder: "asc" }],
     });
+    await recordBusinessContentActivity(user, "place", placeId);
     return NextResponse.json({ image, images: allImages });
   } catch (error) {
     console.error("Add place image error:", error);

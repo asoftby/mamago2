@@ -5,7 +5,7 @@ import {
   indexationStatusForPublishedEntity,
   isIndexableForPublishedEntity,
 } from "../utils";
-import { buildSegmentEntityDiagnostics } from "../buildEntityDiagnostics";
+import { buildEntityDiagnostics } from "../buildEntityDiagnostics";
 import { applyOfferSeoUpdate } from "@/lib/admin/seo/entities/applyEntitySeoUpdate";
 import { buildOfferStructuredData } from "@/lib/seo/schema/buildOfferStructuredData";
 import {
@@ -56,27 +56,21 @@ async function listOfferRows(
 
     return offers.map((o) => {
       const published = o.status === OfferStatus.PUBLISHED && !o.archivedAt;
-      const seg = o.slug?.trim() || o.id;
-      // A placeless/cityless Offer can't get a city-scoped path — see
-      // docs/migration/seo/final-url-architecture-2026-08-15.md §3.
-      const path = o.place?.city?.slug ? getOfferPublicPath({ slug: seg }, o.place.city.slug) : `/offers/${seg}`;
-      const canonical = o.seoCanonicalUrl?.trim() || path;
       const city = o.place?.city ?? null;
-      const entityDiagnostics = {
-        ...buildSegmentEntityDiagnostics("offer", {
-          entityId: o.id,
-          title: o.title,
-          slug: o.slug,
-          seoCanonicalUrl: o.seoCanonicalUrl,
-          seoCanonicalSource: o.seoCanonicalSource,
-          seoRobots: o.seoRobots,
-          contentStatus: o.status,
-        }),
-        citySlug: city?.slug ?? null,
-      };
+      const entityDiagnostics = buildEntityDiagnostics({
+        entityKind: "offer",
+        citySlug: o.place?.city?.slug,
+        entityId: o.id,
+        title: o.title,
+        slug: o.slug,
+        seoCanonicalUrl: o.seoCanonicalUrl,
+        seoCanonicalSource: o.seoCanonicalSource,
+        seoRobots: o.seoRobots,
+        contentStatus: o.status,
+      });
       return {
         id: `entity:offer:${o.id}`,
-        path,
+        path: entityDiagnostics.publicPath,
         section: "birthday" as const,
         type: "offer" as const,
         filtersSnapshot: {
@@ -90,7 +84,7 @@ async function listOfferRows(
         title: o.seoTitle?.trim() || o.title,
         h1: o.seoH1?.trim() || o.title,
         description: o.seoDescription?.trim() || o.description || "",
-        canonical,
+        canonical: o.seoCanonicalUrl,
         updatedAt: o.updatedAt.toISOString(),
         indexationStatus: indexationStatusForPublishedEntity(
           published,
@@ -143,7 +137,9 @@ export const offerProvider: SeoEntityProvider = {
       },
     });
     if (!o) return null;
-    const urlDiagnostics = buildSegmentEntityDiagnostics("offer", {
+    const urlDiagnostics = buildEntityDiagnostics({
+      entityKind: "offer",
+      citySlug: o.place?.city?.slug,
       entityId: o.id,
       title: o.title,
       slug: o.slug,

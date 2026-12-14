@@ -54,7 +54,9 @@ export async function syncOfferPersistenceLayer(params: {
         continue;
       }
 
-      if (existing.status === "REJECTED") {
+      // A «Праздники» placement withdrawn by an admin stays withdrawn: only the
+      // explicit admin action restores it, an ordinary save never does (LX-01).
+      if (existing.status === "REJECTED" && key !== "BIRTHDAY") {
         await params.db.offerPlacement.update({
           where: {
             offerId_key: {

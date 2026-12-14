@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MediaUploadField, type MediaUploadItem } from "@/components/media/MediaUploadField";
 import { MAX_IMAGE_FILES } from "@/lib/uploads/uploadConfig";
 import { toast } from "@/lib/toast";
+import type { BeginPlaceMediaOperation } from "@/components/business/wizard/place/placeWizardOperationGate";
 import {
   attachAssetToPlaceWizard,
   loadPlaceMediaLibraryPage,
@@ -29,6 +30,7 @@ interface PlaceGalleryUploadTempProps {
   initialImages?: GalleryItem[];
   onImagesChange?: (images: GalleryItem[]) => void;
   disabled?: boolean;
+  beginMediaOperation?: BeginPlaceMediaOperation;
   /** Published places require a revision before changing already attached photos. */
   published?: boolean;
 }
@@ -48,6 +50,7 @@ export function PlaceGalleryUploadTemp({
   initialImages = [],
   onImagesChange,
   disabled = false,
+  beginMediaOperation,
   published = false,
 }: PlaceGalleryUploadTempProps) {
   const [busy, setBusy] = useState(false);
@@ -58,6 +61,8 @@ export function PlaceGalleryUploadTemp({
   // Old drafts might have persisted TempMedia but an incomplete local autosave.
   useEffect(() => {
     if (!wizardSessionId || published) return;
+    const release = beginMediaOperation ? beginMediaOperation() : () => {};
+    if (!release) return;
     let cancelled = false;
     void fetch("/api/business/temp-media?wizardSessionId=" + encodeURIComponent(wizardSessionId))
       .then(async (response) => response.ok ? response.json() : null)
@@ -70,33 +75,37 @@ export function PlaceGalleryUploadTemp({
           .map((item) => ({ id: item.id, url: item.url, source: "temp" as const, status: "done" as const }));
         if (missing.length) onImagesChange?.([...initialImages, ...missing]);
       })
-      .catch(() => { /* The UI can still load images from the wizard draft. */ });
-    return () => { cancelled = true; };
+      .catch(() => { /* The UI can still load images from the wizard draft. */ }).finally(release);
+    return () => { cancelled = true; release(); };
     // Session restoration should happen once per wizard, not on every form edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wizardSessionId, published]);
+  }, [wizardSessionId, published, beginMediaOperation]);
 
   const uploadFiles = useCallback(async (files: File[]) => {
-    const results = await uploadFilesToPlaceWizard(
-      files, wizardSessionId, "PLACE_GALLERY", initialImages.length,
-    );
-    // Upload transport may de-duplicate an existing binary. All results are
-    // already TempMedia rows, so reject duplicate URLs BEFORE returning them
-    // to MediaUploadField; otherwise onChange can throw while invisible rows
-    // remain attached to the session.
-    const seenUrls = new Set(initialImages.map((item) => item.url));
-    const hasDuplicate = results.some((item) => {
-      if (seenUrls.has(item.url)) return true;
-      seenUrls.add(item.url);
-      return false;
-    });
-    if (hasDuplicate) {
-      await Promise.allSettled(results.map((item) => removeWizardTempMedia(item.id)));
-      throw new Error("Эта фотография уже добавлена в галерею");
-    }
-    for (const item of results) uploadedIds.current.add(item.id);
-    return results;
-  }, [wizardSessionId, initialImages]);
+    const release = beginMediaOperation ? beginMediaOperation() : () => {};
+    if (!release) throw new Error("Дождитесь завершения сохранения");
+    try {
+      const results = await uploadFilesToPlaceWizard(
+        files, wizardSessionId, "PLACE_GALLERY", initialImages.length,
+      );
+      // Upload transport may de-duplicate an existing binary. All results are
+      // already TempMedia rows, so reject duplicate URLs BEFORE returning them
+      // to MediaUploadField; otherwise onChange can throw while invisible rows
+      // remain attached to the session.
+      const seenUrls = new Set(initialImages.map((item) => item.url));
+      const hasDuplicate = results.some((item) => {
+        if (seenUrls.has(item.url)) return true;
+        seenUrls.add(item.url);
+        return false;
+      });
+      if (hasDuplicate) {
+        await Promise.allSettled(results.map((item) => removeWizardTempMedia(item.id)));
+        throw new Error("Эта фотография уже добавлена в галерею");
+      }
+      for (const item of results) uploadedIds.current.add(item.id);
+      return results;
+    } finally { release(); }
+  }, [wizardSessionId, initialImages, beginMediaOperation]);
 
   const handleChange = async (next: MediaUploadItem | MediaUploadItem[] | null) => {
     if (busyRef.current) return;
@@ -107,17 +116,8 @@ export function PlaceGalleryUploadTemp({
     const removed = initialImages.filter((item) => !nextIds.has(item.id));
     const added = selection.filter((item) => !existingById.has(item.id));
 
-    if (published && removed.some((item) => item.source === "place")) {
-      toast.error("Фотографии опубликованного места изменяются через ревизию");
-      return;
-    }
-    if (published && added.length === 0 &&
-      selection.some((item, i) => initialImages[i]?.id !== item.id) &&
-      initialImages.some((item) => item.source === "place")) {
-      toast.error("Порядок фото опубликованного места изменяется через ревизию");
-      return;
-    }
-
+    const release = beginMediaOperation ? beginMediaOperation() : () => {};
+    if (!release) return;
     busyRef.current = true;
     setBusy(true);
     const newlyAttachedIds: string[] = [];
@@ -137,7 +137,7 @@ export function PlaceGalleryUploadTemp({
       // Remove through the appropriate owner-checked endpoint; never delete the library asset.
       for (const item of removed) {
         if (item.source === "place" && placeId) {
-          await removeSavedPlaceImage(placeId, item.id);
+          if (!published) await removeSavedPlaceImage(placeId, item.id);
         } else {
           await removeWizardTempMedia(item.id);
         }
@@ -159,7 +159,7 @@ export function PlaceGalleryUploadTemp({
           wizardSessionId,
           reordered.flatMap((item, index) => item.source === "place" ? [] : [{ id: item.id, sortOrder: index }]),
         );
-        if (placeId && savedImageOrderChanged) {
+        if (!published && placeId && savedImageOrderChanged) {
           await reorderSavedPlaceGallery(
             placeId,
             reordered.flatMap((item, index) => item.source === "place" ? [{ id: item.id, sortOrder: index }] : []),
@@ -175,6 +175,7 @@ export function PlaceGalleryUploadTemp({
     } finally {
       busyRef.current = false;
       setBusy(false);
+      release();
     }
   };
 
@@ -188,7 +189,7 @@ export function PlaceGalleryUploadTemp({
       mode="multiple"
       value={mediaValue}
       onChange={(next) => { void handleChange(next); }}
-      disabled={disabled || busy || !wizardSessionId || published}
+      disabled={disabled || busy || !wizardSessionId}
       maxFiles={MAX_IMAGE_FILES}
       allowReorder
       allowUpload

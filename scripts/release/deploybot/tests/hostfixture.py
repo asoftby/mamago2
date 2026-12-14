@@ -18,6 +18,7 @@ MIGRATIONS = (ROOT / "releases" / "rc3-uat.migrations").read_text().split()
 PENDING = RELEASE["expected_pending"][0]
 SECRET = "postgresql://dev:super-secret-value@db:5432/dev"
 OLD_ID = "sha256:" + "c" * 64
+OLD_DIGEST = "sha256:" + "5" * 64  # repository digest the old image was pulled under
 OLD_SHA = "4" * 40
 
 
@@ -59,7 +60,8 @@ class Host:
                                                       "Health": "healthy", "Image": OLD_ID, "ImageRef": f"ghcr.io/asoftby/mamago2:{name}-1"}
         self.state = {
             "rollback_id": OLD_ID, "containers": containers,
-            "images": {"ghcr.io/asoftby/mamago2:dev-1": OLD_ID, "ghcr.io/asoftby/mamago2:prod-1": OLD_ID},
+            "images": {"ghcr.io/asoftby/mamago2:dev-1": OLD_ID, "ghcr.io/asoftby/mamago2:prod-1": OLD_ID,
+                       f"ghcr.io/asoftby/mamago2@{OLD_DIGEST}": OLD_ID},
             "compose": {"db": {"image": "postgres:16-alpine"}, "migrate": {"image": "old"},
                         "app": {"image": "old", "environment": env}, "worker": {"image": "old", "environment": env}},
             "registry_digest": released, "registry_config": RELEASE["config_digest"], "registry_revision": RELEASE["source_sha"],

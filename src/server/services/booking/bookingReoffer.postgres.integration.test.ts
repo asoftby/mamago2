@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { Prisma } from "@prisma/client";
-import prisma from "@/lib/prisma";
+import prisma, { prismaBase } from "@/lib/prisma";
+import { excludeWithdrawnPlanOccurrences } from "@/server/notifications/jobs/withdrawn-plan-occurrences";
 import { addDaysLocal } from "@/lib/date/localDateKey";
 import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
 import { replaceActivitySessionsFromScheduleJson } from "@/lib/business/syncEventActivitySessions";
@@ -106,5 +107,31 @@ test("reoffer creates only one new booking after consent, preserving rejected re
     await prisma.activity.delete({ where: { id: activity.id } }).catch(() => null);
     await prisma.business.delete({ where: { id: business.id } }).catch(() => null);
     await prisma.user.deleteMany({ where: { id: { in: [owner.id, customer.id] } } }).catch(() => null);
+  }
+});
+
+test("plan notification selection excludes only exact withdrawn occurrences in PostgreSQL", async () => {
+  const owner = await prisma.user.create({ data: { email: `withdrawn-reminder-${randomUUID()}@example.test` } });
+  const activity = await prisma.activity.create({ data: {
+    ownerUserId: owner.id, title: "Reminder fixture", shortDesc: "Fixture", type: "EVENT", scheduleMode: "ONE_TIME",
+  } });
+  try {
+    const startsAt = new Date("2031-01-01T10:00:00.000Z");
+    const later = new Date("2031-01-01T11:00:00.000Z");
+    await prisma.activitySession.createMany({ data: [
+      { activityId: activity.id, startsAt, withdrawnAt: new Date() },
+      { activityId: activity.id, startsAt: later, isSaleOpen: false },
+    ] });
+    const rows = [
+      { id: "withdrawn", activityId: activity.id, activity: { type: "EVENT" }, startsAt },
+      { id: "sale-closed", activityId: activity.id, activity: { type: "EVENT" }, startsAt: later },
+      { id: "unknown", activityId: activity.id, activity: { type: "EVENT" }, startsAt: new Date("2031-01-01T12:00:00.000Z") },
+    ];
+    assert.deepEqual((await excludeWithdrawnPlanOccurrences(prismaBase, rows)).map(row => row.id), ["sale-closed", "unknown"]);
+    await prisma.activitySession.create({ data: { activityId: activity.id, startsAt } });
+    assert.deepEqual((await excludeWithdrawnPlanOccurrences(prismaBase, rows)).map(row => row.id), ["withdrawn", "sale-closed", "unknown"]);
+  } finally {
+    await prisma.activity.delete({ where: { id: activity.id } });
+    await prisma.user.delete({ where: { id: owner.id } });
   }
 });
