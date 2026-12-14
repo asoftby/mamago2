@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import { addPublicationMetricCount, emptyPublicationMetricCounts, publicationRates } from "./publicationMetricCounts";
+const metrics = emptyPublicationMetricCounts();
+assert.equal(publicationRates(metrics).openRate, null);
+addPublicationMetricCount(metrics,"PAGE_VIEW",100);
+addPublicationMetricCount(metrics,"CARD_VIEW",20);
+addPublicationMetricCount(metrics,"DETAIL_OPEN",10);
+addPublicationMetricCount(metrics,"SAVE",4);
+addPublicationMetricCount(metrics,"PLAN_ADD",2);
+addPublicationMetricCount(metrics,"CTA_CLICK",3);
+assert.deepEqual(metrics,{impressions:20,opens:10,saves:4,planAdds:2,ctaClicks:3});
+assert.deepEqual(publicationRates(metrics),{openRate:0.5,saveRate:0.4,planRate:0.5,ctaRateVsOpens:0.3});
+console.log("publicationMetricCounts.test: OK");

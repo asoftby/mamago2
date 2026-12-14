@@ -1,5 +1,7 @@
+import { BirthdayPlacementControl } from "@/components/admin/offers/BirthdayPlacementControl";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AdminPublicationStatisticsButton } from "@/components/admin/analytics/AdminPublicationStatisticsButton";
 import prisma from "@/lib/prisma";
 import { OfferStatus, Prisma } from "@prisma/client";
 import { formatDistanceToNow } from "date-fns";
@@ -104,6 +106,7 @@ async function getOffers(params: SearchParams) {
   const items = await prisma.offer.findMany({
     where,
     include: {
+      placements: { where: { key: "BIRTHDAY" }, select: { status: true } },
       place: {
         select: {
           title: true,
@@ -286,6 +289,13 @@ function OffersTable({
                   </td>
                   <td className="px-4 py-3">
                     <ContentLifecycleStatusBadge viewModel={lifecycleViewModel} />
+                    {offer.placements[0] ? (
+                      <BirthdayPlacementControl
+                        offerId={offer.id}
+                        status={offer.placements[0].status}
+                        published={offer.status === "PUBLISHED" && !offer.archivedAt}
+                      />
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-gray-600">
                     {offer.agePolicy === "SPECIFIC"
@@ -295,7 +305,7 @@ function OffersTable({
                   <td className="px-4 py-3 text-gray-600">
                     {formatDistanceToNow(offer.createdAt, { addSuffix: true, locale: ru })}
                   </td>
-                  <td className="px-4 py-3">{actionsMenu}</td>
+                  <td className="px-4 py-3"><AdminPublicationStatisticsButton entityType="OFFER" entityId={offer.id} title={offer.title} />{actionsMenu}</td>
                 </tr>
               ))}
             </tbody>
@@ -345,7 +355,7 @@ function OffersTable({
                 })}
               />
             </DataCardBody>
-            <DataCardActions>{actionsMenu}</DataCardActions>
+            <DataCardActions><AdminPublicationStatisticsButton entityType="OFFER" entityId={offer.id} title={offer.title} />{actionsMenu}</DataCardActions>
           </DataCard>
         ))}
       </DataCardList>

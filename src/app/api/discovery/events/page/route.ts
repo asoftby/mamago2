@@ -1,3 +1,5 @@
+import { isEventLandingSlug } from "@/lib/discovery/eventLandings";
+import { loadEventLanding } from "@/server/discovery/eventLandingListing";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
@@ -10,6 +12,12 @@ import { loadKudaListingPage, parseListingPage } from "@/server/discovery/kudaLi
  */
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
+  const landing = params.get("landing");
+  if (landing && isEventLandingSlug(landing)) {
+    const data = await loadEventLanding(params.get("listingCity") ?? "minsk", landing, params.toString());
+    if (!data) return NextResponse.json({ error: "CITY_NOT_FOUND" }, { status: 404 });
+    return listingResponse(data.listing);
+  }
   // `listingCity` (not `city`): listing URLs may carry their own `city` query param.
   const city = await findCityBySlug(params.get("listingCity") ?? "minsk");
   if (!city) return NextResponse.json({ error: "CITY_NOT_FOUND" }, { status: 404 });
@@ -26,6 +34,10 @@ export async function GET(request: NextRequest) {
     explicitTerritorySlug: params.get("explore") === "1" ? city.slug : null,
   });
 
+  return listingResponse(listing);
+}
+
+function listingResponse(listing: Awaited<ReturnType<typeof loadKudaListingPage>>) {
   return NextResponse.json(
     {
       page: listing.page,

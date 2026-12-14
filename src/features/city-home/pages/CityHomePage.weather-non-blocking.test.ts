@@ -24,17 +24,19 @@ assert.ok(
 );
 
 assert.ok(
-  /<Suspense fallback=\{<HeroGreetingShell initialModel=\{heroFallbackModel\} \/>\}>\s*<HeroWeatherSection/.test(
-    source,
-  ),
+  /<Suspense fallback=\{<WeatherStoryRingSkeleton \/>\}>\s*<HeroWeatherSection/.test(source),
   "HeroWeatherSection must be wrapped in a Suspense boundary with a deterministic fallback",
 );
 
 // The events feed is derived from the user promise, independently of the
 // weather Suspense boundary; rendering does not await external weather.
 assert.ok(
-  source.includes("getFallbackHeroModel({") && /eventsPromise = userPromise\.then/.test(source),
-  "Home events must load independently of external weather using the deterministic hero fallback",
+  /eventsPromise = userPromise\.then/.test(source),
+  "Home events must load independently of external weather",
 );
+
+// Section headings stream in later, so the page itself must own exactly one H1.
+assert.equal(source.match(/<h1[ >]/g)?.length, 1, "Home page must render one H1 outside the streamed sections");
+assert.ok(source.indexOf("<h1") < source.indexOf("<StoriesSection cityId="), "H1 must precede the home sections");
 
 console.log("CityHomePage weather-non-blocking test: OK");

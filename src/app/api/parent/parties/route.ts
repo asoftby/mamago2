@@ -1,4 +1,3 @@
-import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { checkRateLimit } from "@/lib/security/rateLimit";
@@ -7,12 +6,6 @@ import { createPartyDraftSchema } from "@/server/birthday/partyDraft.validation"
 import { partyRouteError, privatePartyResponse } from "@/server/birthday/partyRouteResponses";
 
 export async function POST(request: NextRequest) {
-  if (!isDeferredPublicFeatureEnabled("birthdayBuilder")) {
-    return NextResponse.json(
-      { error: "Not found" },
-      { status: 404, headers: { "Cache-Control": "private, no-store" } },
-    );
-  }
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Требуется вход" }, { status: 401 });

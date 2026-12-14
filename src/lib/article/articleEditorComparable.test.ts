@@ -84,6 +84,9 @@ function currentStateShapeFromSnapshot(snap: ArticleEditorSnapshot) {
     authorLabel: snap.authorLabel ?? "",
     cityContext: snap.cityContext ?? "",
     categoryId: snap.categoryId ?? null,
+    occasionId: snap.occasionId ?? null,
+    seasonReviewRequested: false,
+    evergreenConfirmed: snap.evergreenConfirmed ?? false,
     additionalGeographyTargets: snap.additionalGeographyTargets ?? [],
     tagIds: snap.tagIds,
     geoScope: snap.geoScope ?? null,
@@ -228,3 +231,12 @@ function currentStateShapeFromSnapshot(snap: ArticleEditorSnapshot) {
 }
 
 console.log("articleEditorComparable.test.ts: all assertions passed");
+
+// ── Evergreen confirmation is an edit, and is clean again after the save ─────
+{
+  const before = baseSnapshot({ evergreenConfirmed: false });
+  const edited = { ...currentStateShapeFromSnapshot(before), evergreenConfirmed: true };
+  assert.notEqual(buildEditorComparable(edited), buildSavedComparable(before));
+  const after = baseSnapshot({ evergreenConfirmed: true });
+  assert.equal(buildEditorComparable(currentStateShapeFromSnapshot(after)), buildSavedComparable(after));
+}

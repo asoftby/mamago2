@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import { InstagramAvatarImport } from "@/components/business/place/InstagramAvatarImport";
 import { normalizeInstagramHandle, shouldShowInstagramAvatarImport } from "../normalizeInstagramHandle";
 import type { PlaceFormData } from "../types";
+import type { BeginPlaceMediaOperation } from "../placeWizardOperationGate";
 
 interface PlacePhotosInstagramFieldProps {
   data: PlaceFormData;
@@ -13,6 +14,7 @@ interface PlacePhotosInstagramFieldProps {
   hasLogo: boolean;
   onImportComplete: (mediaId: string, url: string) => void;
   isEditable?: boolean;
+  beginMediaOperation?: BeginPlaceMediaOperation;
 }
 
 /**
@@ -30,6 +32,7 @@ export function PlacePhotosInstagramField({
   hasLogo,
   onImportComplete,
   isEditable = true,
+  beginMediaOperation,
 }: PlacePhotosInstagramFieldProps) {
   const instagramHandle = data.instagramHandle?.trim() || "";
   const showImport = shouldShowInstagramAvatarImport({ instagramHandle, wizardSessionId });
@@ -71,6 +74,7 @@ export function PlacePhotosInstagramField({
           instagramHandle={instagramHandle}
           wizardSessionId={wizardSessionId}
           onImportComplete={onImportComplete}
+          beginMediaOperation={beginMediaOperation}
           disabled={!isEditable}
           replaceExisting={hasLogo}
         />

@@ -45,7 +45,7 @@ export async function POST(
 
     try {
       switch (action) {
-        case "APPROVE":        await approveOffer(id, user.id); break;
+        case "APPROVE":        await approveOffer(id, user.id, user.role); break;
         case "NEEDS_REVISION": await needsRevisionOffer(id, user.id, comment); break;
         case "REJECT":         await rejectOffer(id, user.id, comment); break;
       }

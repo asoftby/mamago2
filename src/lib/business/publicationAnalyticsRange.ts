@@ -1,5 +1,5 @@
 /** Civil-day analytics windows in Belarus time (UTC+03, no DST). */
-export type BusinessStatsPeriod = "today" | "yesterday" | "week" | "month" | "custom";
+export type BusinessStatsPeriod = "today" | "yesterday" | "week" | "month" | "quarter" | "year" | "custom";
 const MINSK_OFFSET_MS = 3 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 export function minskDateKey(at: Date): string {
@@ -17,7 +17,7 @@ export function businessPublicationDayRange(
   now: Date = new Date(),
 ): { start: Date; end: Date } {
   const today = parseMinskDay(minskDateKey(now))!;
-  const day = period === "yesterday" ? -1 : period === "week" ? -6 : period === "month" ? -29 : 0;
+  const day = period === "yesterday" ? -1 : period === "week" ? -6 : period === "month" ? -29 : period === "quarter" ? -89 : period === "year" ? -364 : 0;
   const start = new Date(today.getTime() + day * DAY_MS);
   const end = period === "yesterday"
     ? new Date(today.getTime() - 1)
@@ -40,4 +40,33 @@ export function businessPublicationCustomRange(args: {
   const end = new Date(Math.min(endDay.getTime() + DAY_MS - 1, now.getTime()));
   if (start > end) return null;
   return { start, end };
+}
+
+export const BUSINESS_STATS_PERIODS = [
+  { id: "today", label: "Сегодня" }, { id: "yesterday", label: "Вчера" },
+  { id: "week", label: "7 дней" }, { id: "month", label: "30 дней" },
+  { id: "quarter", label: "90 дней" }, { id: "year", label: "Год" },
+  { id: "custom", label: "Свой период" },
+] as const;
+export type BusinessStatsSelection = { period: BusinessStatsPeriod; from?: string; to?: string };
+export const DEFAULT_BUSINESS_STATS_SELECTION: BusinessStatsSelection = { period: "week" };
+
+export function businessStatsSearchParams(selection: BusinessStatsSelection): URLSearchParams {
+  const params = new URLSearchParams({ period: selection.period });
+  if (selection.period === "custom" && selection.from && selection.to) {
+    params.set("from", selection.from); params.set("to", selection.to);
+  }
+  return params;
+}
+
+/** Same Minsk civil-day window for list and detail; no publication-specific clipping. */
+export function resolveBusinessStatsRange(params: URLSearchParams, now = new Date()): {start: Date; end: Date} | null {
+  const legacy: Record<string, BusinessStatsPeriod> = { today: "today", "7d": "week", "30d": "month", "90d": "quarter", "1y": "year" };
+  const raw = params.get("period") ?? legacy[params.get("dateRange") ?? ""] ?? "week";
+  if (!BUSINESS_STATS_PERIODS.some(item => item.id === raw)) return null;
+  if (raw !== "custom") return businessPublicationDayRange(raw as Exclude<BusinessStatsPeriod, "custom">, now);
+  const from = parseMinskDay(params.get("from") ?? "");
+  const to = parseMinskDay(params.get("to") ?? "");
+  if (!from || !to || from > to || to > now || to.getTime() - from.getTime() >= 366 * DAY_MS) return null;
+  return { start: from, end: new Date(Math.min(to.getTime() + DAY_MS - 1, now.getTime())) };
 }

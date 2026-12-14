@@ -21,6 +21,7 @@ export type NotificationSettingsGroupId =
   | "user-bookings"
   | "business-places"
   | "business-updates"
+  | "business-assistant"
   | "business-content"
   | "business-verification"
   | "business-applications"
@@ -41,6 +42,7 @@ const REGISTRY_GROUP_MAPPING: Record<string, NotificationSettingsGroupId> = {
   
   // BUSINESS surface  
   "moderation": "business-places", // PLACE_*, ACTIVITY_*, OFFER_*
+  "content-assistant": "business-assistant",
   "business": "business-verification", // BUSINESS_*
   "bookings": "business-applications", // BOOKING_*
   
@@ -57,6 +59,7 @@ const SETTINGS_GROUP_REGISTRY_MAPPING: Record<NotificationSettingsGroupId, strin
   "user-bookings": ["user_bookings"],
   "business-places": ["moderation"],
   "business-updates": [],
+  "business-assistant": ["content-assistant"],
   "business-content": [],
   "business-verification": ["business"],
   "business-applications": ["bookings"],
@@ -183,6 +186,13 @@ const NOTIFICATION_SETTINGS_GROUP_DEFINITIONS: readonly NotificationSettingsGrou
     title: "События и предложения",
     description: "Модерация событий и спецпредложений",
     order: 30,
+  },
+  {
+    id: "business-assistant",
+    surface: "BUSINESS",
+    title: "Помощник mamaGo",
+    description: "Рекомендации по улучшению публикаций",
+    order: 35,
   },
   {
     id: "business-verification",

@@ -5,7 +5,7 @@ import { H1, H3, Label } from "@/components/ui/typography";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { Trash2, Pencil, Plus, Loader2, Download } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -330,12 +330,23 @@ export default function MetroStationsPage() {
         </CardContent>
       </Card>
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{editingStation ? "Редактировать станцию" : "Добавить станцию"}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
+      <ResponsiveOverlay
+        open={isDialogOpen}
+        onOpenChange={(next) => { if (!isSaving) setIsDialogOpen(next); }}
+        placement="right"
+        a11yTitle={editingStation ? "Редактировать станцию" : "Добавить станцию"}
+        title={editingStation ? "Редактировать станцию" : "Добавить станцию"}
+        footer={
+          <div className="flex justify-end gap-2 px-5 pt-3">
+            <Button variant="outline" onClick={() => setIsDialogOpen(false)} disabled={isSaving}>Отмена</Button>
+            <Button onClick={handleSave} disabled={isSaving}>
+              {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Сохранить
+            </Button>
+          </div>
+        }
+      >
+          <div className="grid gap-4 p-5">
             <div className="grid gap-2">
               <Label>Название</Label>
               <Input 
@@ -367,15 +378,7 @@ export default function MetroStationsPage() {
               </div>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Отмена</Button>
-            <Button onClick={handleSave} disabled={isSaving}>
-              {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Сохранить
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      </ResponsiveOverlay>
     </div>
   );
 }

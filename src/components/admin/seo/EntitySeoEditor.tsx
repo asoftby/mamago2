@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +26,7 @@ import {
   slugFieldHelperText,
   type SlugHistoryEntityKind,
 } from "@/lib/slug/slugHistorySupport";
+import { resolveSeoEditorCanonical } from "@/lib/admin/seo/seoEditorCanonical";
 import { SeoEntityDiagnosticsCard } from "./SeoEntityDiagnosticsCard";
 
 export type EntitySeoEditorKind = "event" | "place" | "offer" | "route" | "article";
@@ -85,6 +87,7 @@ export function EntitySeoEditor({
   kind: EntitySeoEditorKind;
   entity: SeoEntityEditorModel;
 }) {
+  const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
@@ -94,7 +97,9 @@ export function EntitySeoEditor({
   const [seoTitle, setSeoTitle] = useState(safeStr(entity.seoTitle));
   const [seoDescription, setSeoDescription] = useState(safeStr(entity.seoDescription));
   const [seoH1, setSeoH1] = useState(safeStr(entity.seoH1));
-  const [seoCanonicalUrl, setSeoCanonicalUrl] = useState(safeStr(entity.seoCanonicalUrl));
+  const [seoCanonicalUrl, setSeoCanonicalUrl] = useState(
+    entity.seoCanonicalSource === "MANUAL" ? safeStr(entity.seoCanonicalUrl) : "",
+  );
   const [seoOgTitle, setSeoOgTitle] = useState(safeStr(entity.seoOgTitle));
   const [seoOgDescription, setSeoOgDescription] = useState(safeStr(entity.seoOgDescription));
   const [seoOgImage, setSeoOgImage] = useState(safeStr(entity.seoOgImage));
@@ -133,30 +138,42 @@ export function EntitySeoEditor({
     Boolean(slug.trim()) &&
     normalizeSlug(slug, kind) !== normalizeSlug(initialSlug, kind);
 
-  const preview = useMemo(() => {
-    const t = seoTitle.trim() || entity.title;
-    const d = seoDescription.trim() || entity.summary;
-    const u = (seoCanonicalUrl.trim() || "").replace(/^https?:\/\/[^/]+/i, "");
-    return { t, d, u };
-  }, [seoTitle, seoDescription, seoCanonicalUrl, entity.title, entity.summary]);
+  const formValues = {
+    slug,
+    seoTitle,
+    seoDescription,
+    seoH1,
+    seoCanonicalUrl,
+    seoOgTitle,
+    seoOgDescription,
+    seoOgImage,
+    seoRobots: indexFollow ? SEO_ROBOTS_INDEX_FOLLOW : SEO_ROBOTS_NOINDEX_FOLLOW,
+    seoJsonLdOverride,
+  };
+  const lastSaved = useRef(formValues);
+  const canonicalCandidate = seoCanonicalUrl || (
+    entity.seoCanonicalSource !== "MANUAL" ? entity.seoCanonicalUrl : null
+  );
+  const { effectiveUrl } = resolveSeoEditorCanonical(entity.urlDiagnostics, canonicalCandidate);
+  const previewTitle = seoTitle.trim() || entity.title;
+  const previewDescription = seoDescription.trim() || entity.summary;
 
   async function save() {
     setSaving(true);
     setError(null);
     setOk(null);
     try {
-      const payload = {
-        slug: slug.trim() || null,
-        seoTitle: seoTitle.trim() || null,
-        seoDescription: seoDescription.trim() || null,
-        seoH1: seoH1.trim() || null,
-        seoCanonicalUrl: seoCanonicalUrl.trim() || null,
-        seoOgTitle: seoOgTitle.trim() || null,
-        seoOgDescription: seoOgDescription.trim() || null,
-        seoOgImage: seoOgImage.trim() || null,
-        seoRobots: indexFollow ? SEO_ROBOTS_INDEX_FOLLOW : SEO_ROBOTS_NOINDEX_FOLLOW,
-        seoJsonLdOverride: seoJsonLdOverride.trim() ? JSON.parse(seoJsonLdOverride) : null,
-      };
+      const payload: Record<string, unknown> = {};
+      for (const field of Object.keys(formValues) as (keyof typeof formValues)[]) {
+        const value = formValues[field].trim();
+        if (value === lastSaved.current[field].trim()) continue;
+        payload[field] = field === "seoJsonLdOverride" && value ? JSON.parse(value) : value || null;
+      }
+
+      if (Object.keys(payload).length === 0) {
+        setOk("Изменений нет");
+        return;
+      }
 
       const res = await fetch(endpointFor(kind, entity.id), {
         method: "PATCH",
@@ -165,7 +182,9 @@ export function EntitySeoEditor({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error || "Failed to save");
+      lastSaved.current = formValues;
       setOk("Сохранено");
+      if (typeof payload.slug === "string") router.refresh();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Ошибка сохранения");
     } finally {
@@ -188,7 +207,7 @@ export function EntitySeoEditor({
       </header>
 
       {entity.urlDiagnostics ? (
-        <SeoEntityDiagnosticsCard d={entity.urlDiagnostics} canonicalDraft={seoCanonicalUrl} />
+        <SeoEntityDiagnosticsCard d={entity.urlDiagnostics} canonicalDraft={canonicalCandidate} />
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -214,7 +233,7 @@ export function EntitySeoEditor({
           <div>
             <div className="text-sm font-semibold">Page title (H1)</div>
             <div className="mt-1 text-xs text-gray-500">
-              Если поле пустое, используется заголовок сущности
+              Запасное значение — заголовок сущности. Публичный H1 зависит от шаблона страницы.
             </div>
             <Input
               value={seoH1}
@@ -283,7 +302,7 @@ export function EntitySeoEditor({
                   <Input
                     value={seoCanonicalUrl}
                     onChange={(e) => setSeoCanonicalUrl(e.target.value)}
-                    placeholder="https://mamago.by/..."
+                    placeholder={entity.urlDiagnostics?.absolutePublicUrl ?? "https://mamago.by/…"}
                     className="mt-2"
                   />
                 </div>
@@ -341,13 +360,13 @@ export function EntitySeoEditor({
         <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <div className="text-sm font-semibold">Google snippet preview</div>
           <div className="rounded-lg border border-gray-200 p-4">
-            <div className="mb-1 text-xs text-gray-600">{preview.u || "https://mamago.by/…"}</div>
-            <div className="text-[15px] leading-snug text-blue-800">{preview.t}</div>
-            <div className="mt-1 text-sm text-gray-700">{preview.d}</div>
+            <div className="mb-1 break-all text-xs text-gray-600">{effectiveUrl ?? "Публичный URL недоступен"}</div>
+            <div className="text-[15px] leading-snug text-blue-800">{previewTitle}</div>
+            <div className="mt-1 text-sm text-gray-700">{previewDescription}</div>
           </div>
 
           <div className="text-xs text-gray-500">
-            Fallback: если поле пустое, используем данные сущности (title/summary) и canonical по public URL.
+            При пустых полях показаны название и описание сущности. Публичный шаблон и Google могут отображать другой текст. URL обновляется после сохранения slug.
           </div>
         </div>
       </div>

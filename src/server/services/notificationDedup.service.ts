@@ -71,6 +71,7 @@ const DEDUP_WINDOWS: Record<NotificationType, number | null> = {
   BUSINESS_NEWS: null,
   MODERATION_RESULT: null,
   BUSINESS_ACTION_REQUIRED: null,
+  BUSINESS_CONTENT_ASSISTANT: 0, // CAS on the business schedule owns deduplication.
   BOOKING_REQUEST: null,
   LEAD_CREATED: null,
   PLAN_REMINDER: null,

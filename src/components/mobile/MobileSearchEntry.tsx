@@ -57,7 +57,7 @@ interface MobileSearchEntryProps {
   showTapToSelectHint?: boolean;
   /**
    * `chip` — компактный контекст-чип для однострочного хедера:
-   * «🧭 Минск · Я и Степан ▾». Единственная точка входа в поиск.
+   * «🧭 Минск · Я и Степан». Единственная точка входа в поиск.
    */
   variant?: "field" | "chip";
 }
@@ -301,7 +301,7 @@ export function MobileSearchEntry({
       <button
         type="button"
         onClick={onSearchClick}
-        aria-label="Изменить город и спутников"
+        aria-label="Поиск, город и спутники"
         className={cn(
           "flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-left",
           MOBILE_DISCOVERY_FIELD_GEOMETRY,

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import type { SerializedPlanItem } from "./PlanPageClient";
 import { PlanItemCard, type VisibilityChange } from "./PlanItemCard";
@@ -16,6 +16,7 @@ function formatDayLabel(dateStr: string): { weekday: string; day: number; month:
 type Props = {
   date: string;
   items: SerializedPlanItem[];
+  focusItemId?: string | null;
   participantNameById: ReadonlyMap<string, string>;
   onRemove: (id: string) => void;
   familyView?: FamilyView | null;
@@ -64,9 +65,14 @@ function ScenarioCta({
   );
 }
 
-export function PlanDayList({ date, items, participantNameById, onRemove, familyView, onVisibilityChange, onEditManual, conflictIds, audienceLabel, scenarioStatus }: Props) {
+export function PlanDayList({ date, items, focusItemId, participantNameById, onRemove, familyView, onVisibilityChange, onEditManual, conflictIds, audienceLabel, scenarioStatus }: Props) {
   const { weekday, day, month } = formatDayLabel(date);
   const today = todayKey();
+  const focusedRef = useRef<HTMLDivElement>(null);
+  const hasFocusedItem = items.some((item) => item.id === focusItemId);
+  useEffect(() => {
+    if (hasFocusedItem) focusedRef.current?.scrollIntoView({ block: "nearest" });
+  }, [focusItemId, hasFocusedItem, date]);
 
   return (
     <div>
@@ -98,8 +104,9 @@ export function PlanDayList({ date, items, participantNameById, onRemove, family
       {items.length > 0 ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {items.map((item) => (
+            <div key={item.id} ref={item.id === focusItemId ? focusedRef : undefined}
+              className={item.id === focusItemId ? "rounded-[22px] ring-2 ring-blue-400 ring-offset-2" : undefined}>
             <PlanItemCard
-              key={item.id}
               item={item}
               participantName={item.childId ? participantNameById.get(`child:${item.childId}`) : item.assigneeUserId ? participantNameById.get(`adult:${item.assigneeUserId}`) : undefined}
               onRemove={onRemove}
@@ -108,6 +115,7 @@ export function PlanDayList({ date, items, participantNameById, onRemove, family
               familyView={familyView}
               onVisibilityChange={onVisibilityChange}
             />
+            </div>
           ))}
         </div>
       ) : (

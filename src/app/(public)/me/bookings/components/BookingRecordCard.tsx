@@ -14,6 +14,7 @@ import {
   createdAtLabel,
   dateBlock,
   timeLabel,
+  undatedLabel,
 } from "./bookingRecord";
 import { FeedbackWidget } from "../FeedbackWidget";
 import { DirectRequestModal } from "@/components/direct/DirectRequestModal";
@@ -114,6 +115,9 @@ export function BookingRecordCard({ booking }: Props) {
               </span>
             ) : null}
           </div>
+          {undatedLabel(booking) ? (
+            <div className={styles.recCode}>{undatedLabel(booking)}</div>
+          ) : null}
           {createdAtLabel(booking.createdAt) ? (
             <div className={styles.recCode}>{createdAtLabel(booking.createdAt)}</div>
           ) : null}
