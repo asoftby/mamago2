@@ -228,34 +228,42 @@ test("escalation: UPDATE/CANCEL without a match while candidates exist", () => {
 });
 
 
+const pilotChildren = [{ id: "child-a", name: "Алиса", age: 8 }, { id: "child-b", name: "Маша", age: 6 }];
+const pilotContext = { ...none, children: pilotChildren };
+const pilotChild = { childId: "child-a", raw: "Алисе", state: "stated" };
+
 test("pilot weekly package preselects only the explicitly named resolved child and omits incomplete activities", () => {
-  const child = { childId: "child-styopa", raw: "Ребёнку", state: "stated" };
   const input = draft({ entries: [
-    entry({ entryType: "ACTIVITY", child }),
-    entry({ entryType: "ACTIVITY", child, startsAt: { value: null, state: "missing", basis: null } }),
+    entry({ entryType: "ACTIVITY", child: pilotChild }),
+    entry({ entryType: "ACTIVITY", child: pilotChild, startsAt: { value: null, state: "missing", basis: null } }),
   ] });
-  const validated = applyPostLlmRules(input, { ...none, children: [taya, styopa] });
-  const prepared = prepareSchedulePilotPreview(validated, { sourceKind: "PHOTO", text: "Запиши ребёнку расписание на неделю, белая группа" });
+  const validated = applyPostLlmRules(input, pilotContext);
+  const prepared = prepareSchedulePilotPreview(validated, { sourceKind: "PHOTO", text: "Запиши Алисе расписание на неделю, белая группа", children: pilotChildren });
   assert.equal(prepared.draft.entries.length, 1);
   assert.deepEqual(prepared.ruleCodes, [SCHEDULE_INCOMPLETE_RULE, CAPTURE_TARGET_CHILD_RULE]);
   assert.equal(validated.draft.entries.length, 2, "do not mutate validated source");
 });
 
-test("pilot never preselects from a forward, absent name, foreign ID or mixed child assignments", () => {
-  const child = { childId: "child-styopa", raw: "Ребёнку", state: "stated" };
-  const validated = applyPostLlmRules(draft({ entries: [entry({ child })] }), { ...none, children: [taya, styopa] });
-  assert.equal(prepareSchedulePilotPreview(validated, { sourceKind: "FORWARD", text: "Запиши ребёнку" }), validated);
-  assert.ok(!prepareSchedulePilotPreview(validated, { sourceKind: "TEXT", text: "Запиши расписание" }).ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE));
-  for (const otherId of ["child-taya", "foreign"]) {
-    const mixed = applyPostLlmRules(draft({ entries: [entry({ child }), entry({ child: { ...child, childId: otherId } })] }), { ...none, children: [taya, styopa] });
-    assert.ok(!prepareSchedulePilotPreview(mixed, { sourceKind: "TEXT", text: "Запиши ребёнку расписание" }).ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE));
+test("pilot never preselects from a forward, absent name, foreign ID, generic name or mixed assignments", () => {
+  const validated = applyPostLlmRules(draft({ entries: [entry({ child: pilotChild })] }), pilotContext);
+  assert.equal(prepareSchedulePilotPreview(validated, { sourceKind: "FORWARD", text: "Запиши Алисе", children: pilotChildren }), validated);
+  assert.ok(!prepareSchedulePilotPreview(validated, { sourceKind: "TEXT", text: "Запиши расписание", children: pilotChildren }).ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE));
+  for (const otherId of ["child-b", "foreign"]) {
+    const mixed = applyPostLlmRules(draft({ entries: [entry({ child: pilotChild }), entry({ child: { ...pilotChild, childId: otherId } })] }), pilotContext);
+    assert.ok(!prepareSchedulePilotPreview(mixed, { sourceKind: "TEXT", text: "Запиши Алисе расписание", children: pilotChildren }).ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE));
   }
+  for (const child of [{ ...pilotChild, raw: "ребёнку" }, { ...pilotChild, childId: "child-b" }]) {
+    const invalid = applyPostLlmRules(draft({ entries: [entry({ child })] }), pilotContext);
+    assert.ok(!prepareSchedulePilotPreview(invalid, { sourceKind: "TEXT", text: "Запиши " + child.raw, children: pilotChildren }).ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE));
+  }
+  const ambiguous = [...pilotChildren, { id: "child-c", name: "Алиса", age: 10 }];
+  assert.ok(!prepareSchedulePilotPreview(validated, { sourceKind: "TEXT", text: "Запиши Алисе", children: ambiguous }).ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE));
 });
 
 test("pilot keeps an entirely incomplete draft available for correction", () => {
   const input = draft({ entries: [entry({ entryType: "ACTIVITY", startsAt: { value: null, state: "missing", basis: null } })] });
   const validated = applyPostLlmRules(input, none);
-  const prepared = prepareSchedulePilotPreview(validated, { sourceKind: "TEXT", text: "Запиши расписание" });
+  const prepared = prepareSchedulePilotPreview(validated, { sourceKind: "TEXT", text: "Запиши расписание", children: [] });
   assert.equal(prepared.draft.entries.length, 1);
   assert.ok(!prepared.ruleCodes.includes(SCHEDULE_INCOMPLETE_RULE));
 });

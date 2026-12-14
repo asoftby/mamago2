@@ -56,7 +56,7 @@ const badResponse = (): OpenRouterCallResult => ({
   retryable: true,
 });
 
-function harness(script: Scripted[] | Scripted, over: { models?: CaptureModelConfig; telegram?: { fileOk?: boolean }; schedulePilotForUser?: (userId: string) => boolean } = {}) {
+function harness(script: Scripted[] | Scripted, over: { models?: CaptureModelConfig; telegram?: { fileOk?: boolean }; schedulePilotForUser?: (userId: string) => boolean; now?: () => Date } = {}) {
   const calls: OpenRouterCallInput[] = [];
   const telegramCalls: Array<{ method: string; arg: unknown }> = [];
   const queue = Array.isArray(script) ? [...script] : null;
@@ -88,6 +88,7 @@ function harness(script: Scripted[] | Scripted, over: { models?: CaptureModelCon
     },
     models: () => models,
     schedulePilotForUser: over.schedulePilotForUser,
+    now: over.now,
     context: {
       db,
       city: { findCityIdBySlug: async () => cityId },
@@ -573,7 +574,7 @@ test("pilot weekly photo caption produces an actionable package without writing 
     })), entry({ entryType: "ACTIVITY", child, title: { value: "Игра", state: "stated" }, startsAt: { value: null, state: "missing", basis: null } })],
     match: { candidatePlanItemId: null, changes: [] },
   };
-  const h = harness(okReply(response), { schedulePilotForUser: (userId) => userId === users.one });
+  const h = harness(okReply(response), { schedulePilotForUser: (userId) => userId === users.one, now: () => new Date("2026-12-13T10:00:00Z") });
   const item = await makeItem({ owner: "one", photo: true, anchorIsForward: false, anchorAt: "2026-12-13T10:00:00Z", text: "Запиши Маше расписание на неделю 14–20 декабря, белая группа" });
   const plansBefore = await db.planItem.count({ where: { userId: users.one } });
   await h.processor.process(item.id);
@@ -588,6 +589,9 @@ test("pilot weekly photo caption produces an actionable package without writing 
   assert.equal(h.calls.length, 1);
   assert.match(h.calls[0]!.systemPrompt, /FAMILY SCHEDULE PILOT/);
   assert.match(h.calls[0]!.systemPrompt, /Source kind from trusted Telegram metadata: PHOTO/);
+  const pilotParts = h.calls[0]!.userParts[0]!;
+  assert.equal(pilotParts.type, "text");
+  if (pilotParts.type === "text") assert.match(pilotParts.text, /"currentTime":"2026-12-13T10:00:00.000Z"/);
 
   const legacy = harness(okReply(response));
   const legacyItem = await makeItem({ owner: "one", photo: true, anchorIsForward: false, text: "Запиши Маше расписание" });

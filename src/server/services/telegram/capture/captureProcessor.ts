@@ -122,7 +122,7 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
       anchorIsForward: item.anchorIsForward,
       text,
     });
-    const userParts = buildCaptureUserParts({ context, text, imageDataUrls, now: now() });
+    const userParts = buildCaptureUserParts({ context, text, imageDataUrls, now: now(), includeCurrentTime: schedulePilot });
     const responseFormat: OpenRouterResponseFormat =
       models.responseFormat === "json_schema"
         ? { type: "json_schema", name: "capture_draft", schema: captureDraftJsonSchema() }
@@ -166,7 +166,7 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
       }
     }
 
-    if (schedulePilot) rules = prepareSchedulePilotPreview(rules, { text, sourceKind: item.sourceKind });
+    if (schedulePilot) rules = prepareSchedulePilotPreview(rules, { text, sourceKind: item.sourceKind, children: context.children });
     const ruleCodes = [...escalationCodes, ...rules.ruleCodes];
 
     let duplicates: DuplicateMatch[] = [];
