@@ -74,7 +74,7 @@ export default async function AdminSeoPagesPage({ searchParams }: PageProps) {
     <div className="space-y-8">
       <SeoPageHeader
         title="Страницы"
-        subtitle={`SEO существующих страниц · ${session.presentation.marketLabel}`}
+        subtitle={`SEO существующих страниц · ${session.presentation.marketLabel}. Статус по публикации и полю robots. Наличие URL в индексе Google здесь не проверяется.`}
       />
       <SeoPagesClient
         initialRows={list.items}
