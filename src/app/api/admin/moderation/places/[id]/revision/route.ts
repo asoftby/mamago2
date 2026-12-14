@@ -9,11 +9,13 @@ import {
   approvePlaceRevision,
   requestPlaceRevisionChanges,
   rejectPlaceRevision,
+  PlaceRevisionModerationError,
+  PlaceRevisionValidationError,
 } from "@/server/services/placeRevision.service";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const user = await getCurrentUser();
@@ -22,9 +24,10 @@ export async function POST(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const { id: placeId } = await params;
     const { revisionId, action, comment } = await req.json();
 
-    if (!revisionId) {
+    if (typeof revisionId !== "string" || !revisionId) {
       return NextResponse.json(
         { error: "revisionId is required" },
         { status: 400 }
@@ -38,7 +41,7 @@ export async function POST(
     // Execute moderation action
     switch (action) {
       case "APPROVE":
-        await approvePlaceRevision(revisionId, user.id);
+        await approvePlaceRevision(revisionId, user.id, { placeId });
         break;
 
       case "NEEDS_REVISION":
@@ -48,7 +51,7 @@ export async function POST(
             { status: 400 }
           );
         }
-        await requestPlaceRevisionChanges(revisionId, user.id, comment);
+        await requestPlaceRevisionChanges(revisionId, user.id, comment, { placeId });
         break;
 
       case "REJECT":
@@ -58,12 +61,18 @@ export async function POST(
             { status: 400 }
           );
         }
-        await rejectPlaceRevision(revisionId, user.id, comment);
+        await rejectPlaceRevision(revisionId, user.id, comment, { placeId });
         break;
     }
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof PlaceRevisionModerationError) {
+      return NextResponse.json({ error: error.message }, { status: error.code === "NOT_FOUND" ? 404 : 409 });
+    }
+    if (error instanceof PlaceRevisionValidationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error("Place revision moderation error:", error);
     return NextResponse.json(
       {

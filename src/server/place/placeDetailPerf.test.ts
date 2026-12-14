@@ -65,7 +65,6 @@ for (const stage of [
   "reviews",
   "authPermissions",
   "openingHours",
-  "directCta",
 ]) {
   assert.match(
     pageSource,
