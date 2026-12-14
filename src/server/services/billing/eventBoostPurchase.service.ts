@@ -1,3 +1,4 @@
+import { utcEventTimestampSql } from "@/server/services/analytics/canonicalAudience";
 import { BillingReferenceType, BillingTransactionType, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { BILLING_CURRENCY } from "@/lib/billing/money";
@@ -102,6 +103,11 @@ export async function purchaseEventBoost(params: {
     await tx.boost.update({
       where: { id: boost.id }, data: { billingTransactionId: transaction.id },
     });
+    // Only the cash deposit purchase path schedules fulfillment.
+    await tx.$executeRaw`
+      INSERT INTO "BoostFulfillment" ("chargeId", "boostId", "startAt", "endAt", "checkedAt")
+      VALUES (${transaction.id}, ${boost.id}, ${utcEventTimestampSql(boost.startAt)}, ${utcEventTimestampSql(boost.endAt)}, ${utcEventTimestampSql(boost.startAt)})
+    `;
     return { boostId: boost.id, idempotentReplay: false };
   });
 }
