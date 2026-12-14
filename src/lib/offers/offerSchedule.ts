@@ -20,7 +20,8 @@ import {
   type ClassScheduleForm,
 } from "./offerClassSchedule";
 
-export const OFFER_BOOKING_METHODS = ["NONE", "REQUEST_ONLY", "EXTERNAL"] as const;
+/** `USE_PUBLICATION_SLOTS` — онлайн-запись на время с удержанием места; только для занятий. */
+export const OFFER_BOOKING_METHODS = ["NONE", "REQUEST_ONLY", "EXTERNAL", "USE_PUBLICATION_SLOTS"] as const;
 export type OfferBookingMethod = (typeof OFFER_BOOKING_METHODS)[number];
 
 export const OFFER_EXTERNAL_KINDS = ["WEBSITE", "TICKETS"] as const;
@@ -90,16 +91,20 @@ export function bookingColumnsForMethod(method: OfferBookingMethod): {
   bookingEnabled: boolean;
   bookingMode: OfferBookingMethod;
 } {
-  // Только REQUEST_ONLY включает `bookingEnabled`: по нему booking.service создаёт BookingRequest.
+  // `bookingEnabled` включают режимы, создающие BookingRequest: заявка и онлайн-запись.
   // NONE и EXTERNAL заявок не создают.
-  return { bookingEnabled: method === "REQUEST_ONLY", bookingMode: method };
+  return { bookingEnabled: method === "REQUEST_ONLY" || method === "USE_PUBLICATION_SLOTS", bookingMode: method };
 }
 
 export function bookingMethodFromColumns(offer: {
   bookingEnabled?: boolean | null;
   bookingMode?: string | null;
+  productType?: string | null;
 }): { method: OfferBookingMethod | null; legacy: OfferLegacyBookingMode | null } {
   const mode = offer.bookingMode ?? null;
+  if (mode === "USE_PUBLICATION_SLOTS" && offer.bookingEnabled && offerIsClass(offer.productType)) {
+    return { method: mode, legacy: null };
+  }
   if (mode === "USE_PUBLICATION_DATES" || mode === "USE_PUBLICATION_SLOTS") {
     return { method: null, legacy: mode };
   }
@@ -322,6 +327,16 @@ export function getScheduleMissingFields(
   }
   if (productType !== "CAMP" && form.bookingMethod === "EXTERNAL" && validateExternalUrl(form.externalUrl)) {
     missing.push("Ссылка для записи");
+  }
+  if (form.bookingMethod === "USE_PUBLICATION_SLOTS" && productType !== "CAMP") {
+    if (!offerIsClass(productType)) {
+      missing.push("Способ записи");
+    } else {
+      const sessions = productType === "REGULAR_ACTIVITY" ? form.classSchedule.groups : form.classSchedule.dates;
+      if (sessions.length === 0 || sessions.some((session) => !session.seats.trim())) {
+        missing.push("Количество мест для онлайн-записи");
+      }
+    }
   }
   if (offerUsesOpeningHours(productType) && form.hoursSource === "own") {
     const hasOpenDay = form.hours.mode !== "WEEKLY" || form.hours.rules.some((rule) => rule.isOpen);

@@ -35,6 +35,22 @@ assert.deepEqual(bookingMethodFromColumns({ bookingEnabled: false, bookingMode: 
   legacy: null,
 });
 
+// онлайн-запись (D-05): новый режим только у занятий; включает BookingRequest; требует мест
+assert.deepEqual(bookingColumnsForMethod("USE_PUBLICATION_SLOTS"), { bookingEnabled: true, bookingMode: "USE_PUBLICATION_SLOTS" });
+assert.deepEqual(
+  bookingMethodFromColumns({ bookingEnabled: true, bookingMode: "USE_PUBLICATION_SLOTS", productType: "REGULAR_ACTIVITY" }),
+  { method: "USE_PUBLICATION_SLOTS", legacy: null },
+);
+{
+  const form = { ...defaultOfferSchedule(), bookingMethod: "USE_PUBLICATION_SLOTS" as const };
+  const group = { id: "g", days: [1], time: "17:00", seats: "" };
+  const missing = (seats: string) => getScheduleMissingFields(
+    { ...form, classSchedule: { ...form.classSchedule, groups: [{ ...group, seats }] } }, "REGULAR_ACTIVITY");
+  assert.deepEqual(missing(""), ["Количество мест для онлайн-записи"]);
+  assert.deepEqual(missing("8"), []);
+  assert.deepEqual(getScheduleMissingFields(form, "PLACE_VISIT"), ["Способ записи"]);
+}
+
 // простой режим работы
 const hours = hoursFromSimple({ days: ["MON", "TUE", "WED"], from: "10:00", to: "20:00" });
 assert.equal(hours.rules.filter((rule) => rule.isOpen).length, 3);
