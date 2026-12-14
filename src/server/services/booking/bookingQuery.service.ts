@@ -164,6 +164,7 @@ const BOOKING_SELECT = {
   createdAt: true,
   endsAt: true,
   startsAt: true,
+  offerSessionId: true,
   offerSession: { select: { startAt: true, endAt: true } },
   lastActivityAt: true,
   firstResponseAt: true,
@@ -245,6 +246,7 @@ function mapBooking(raw: {
   createdAt: Date;
   endsAt: Date | null;
   startsAt: Date | null;
+  offerSessionId?: string | null;
   offerSession: { startAt: Date | null; endAt: Date | null } | null;
   lastActivityAt: Date;
   offerId: string | null;
@@ -298,9 +300,13 @@ function mapBooking(raw: {
   const campShiftDateFrom = raw.campShiftDateFrom?.toISOString() ?? null;
   const campShiftDateTo = raw.campShiftDateTo?.toISOString() ?? null;
   const requestedDate = raw.requestedDate?.toISOString() ?? null;
+  // Event bookings point at ActivitySession; class and service bookings keep the
+  // chosen slot on the request itself, and the cabinet must show it too.
   const session = raw.session
     ? { id: raw.session.id, startsAt: raw.session.startsAt.toISOString() }
-    : null;
+    : raw.startsAt
+      ? { id: raw.offerSessionId ?? raw.id, startsAt: raw.startsAt.toISOString() }
+      : null;
 
   const display = buildBookingDisplay({
     classGroupId: raw.classGroupId,
@@ -427,6 +433,7 @@ export async function getBusinessBookings(
         { requestedDate: { gte: date, lt: nextDay } },
         { campShiftDateFrom: { gte: date, lt: nextDay } },
         { session: { startsAt: { gte: date, lt: nextDay } } },
+        { startsAt: { gte: date, lt: nextDay } },
       ],
     };
   }
