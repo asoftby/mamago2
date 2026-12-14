@@ -10,13 +10,20 @@ import { SESSION_COOKIE_NAME } from "@/lib/auth/cookie";
 import { POST } from "@/app/api/admin/billing/debit/route";
 
 const path = "/api/admin/billing/debit";
+const origin = "https://admin.mamago.by";
 
-async function postAs(userId: string | null, payload: object) {
+async function postAs(userId: string | null, payload: object, overrides: Record<string, string | null> = {}) {
   const token = userId ? await createSession(userId) : undefined;
   const cookies = {
     get(name: string) { return token && name === SESSION_COOKIE_NAME ? { name, value: token } : undefined; },
   };
-  const request = new NextRequest(`http://localhost${path}`, { method: "POST", body: JSON.stringify(payload) });
+  const headers = new Headers({ origin, host: "admin.mamago.by", "sec-fetch-site": "same-origin", "content-type": "application/json" });
+  for (const [name, value] of Object.entries(overrides)) {
+    if (value === null) headers.delete(name);
+    else headers.set(name, value);
+  }
+  // Standalone Next builds the request URL from its internal host/port.
+  const request = new NextRequest(`https://127.0.0.1:3000${path}`, { method: "POST", headers, body: JSON.stringify(payload) });
   return workAsyncStorage.run({ route: path, page: path, incrementalCache: {} } as never, () =>
     workUnitAsyncStorage.run({ type: "request", phase: "action", cookies, userspaceMutableCookies: cookies } as never, () => POST(request)));
 }
@@ -31,8 +38,31 @@ test("admin debit records one atomic balance transition per key", async () => {
   const business = await prisma.business.create({ data: { name: "Synthetic debit", ownerUserId: owner.id } });
   const input = { businessId: business.id, amount: 0.1, currency: "BYN", reason: "Synthetic", idempotencyKey: randomUUID() };
   try {
+    assert.equal((await postAs(null, input)).status, 401);
     assert.equal((await postAs(owner.id, input)).status, 401);
     const account = await prisma.billingAccount.create({ data: { businessId: business.id, depositBalance: "0.30" } });
+    const rejectedOrigins: Record<string, string | null>[] = [
+      { origin: null },
+      { origin: "null" },
+      { origin: "http://admin.mamago.by" },
+      { origin: "https://127.0.0.1:3000" },
+      { host: "admin.mamago.by@attacker.example" },
+      { host: "admin.mamago.by,attacker.example" },
+      { origin: "https://attacker.example", "sec-fetch-site": "cross-site" },
+      { origin: "https://business.mamago.by", "sec-fetch-site": "same-site", "content-type": "text/plain" },
+      { origin: "https://business.mamago.by", "sec-fetch-site": null },
+      { origin, "sec-fetch-site": "cross-site" },
+      { origin: "https://attacker.example", "x-forwarded-host": "attacker.example" },
+    ];
+    for (const headers of rejectedOrigins) {
+      assert.equal((await postAs(admin.id, input, headers)).status, 403);
+    }
+    for (const contentType of [null, "text/plain", "application/x-www-form-urlencoded", "multipart/form-data"]) {
+      assert.equal((await postAs(admin.id, input, { "content-type": contentType })).status, 415);
+    }
+    assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: account.id } })).depositBalance.toFixed(2), "0.30");
+    assert.equal(await prisma.billingTransaction.count({ where: { billingAccountId: account.id } }), 0);
+    assert.equal(await prisma.adminAuditLog.count({ where: { actorId: admin.id, action: "BILLING_MANUAL_DEBIT" } }), 0);
     // A real database rejection after the ledger write must roll back even
     // the balance adjustment. This suite runs only in the isolated billing database.
     await prisma.$executeRaw`ALTER TABLE "AdminAuditLog" ADD CONSTRAINT "qa_debit_audit_reject"
@@ -44,7 +74,10 @@ test("admin debit records one atomic balance transition per key", async () => {
     } finally {
       await prisma.$executeRaw`ALTER TABLE "AdminAuditLog" DROP CONSTRAINT "qa_debit_audit_reject"`;
     }
-    const results = await Promise.all([postAs(admin.id, input), postAs(admin.id, input)]);
+    const results = await Promise.all([
+      postAs(admin.id, input),
+      postAs(admin.id, input, { "content-type": "application/json; charset=utf-8", "sec-fetch-site": null }),
+    ]);
     assert.deepEqual(results.map(r => r.status), [200, 200]);
     const bodies = await Promise.all(results.map(r => r.json()));
     assert.equal(bodies.filter(b => b.transaction.idempotentReplay).length, 1);

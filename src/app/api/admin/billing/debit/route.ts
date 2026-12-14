@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
+import { requireSameOriginJsonMutation } from "@/lib/auth/requireSameOriginJsonMutation";
 import {
   BillingInsufficientFundsError,
   BillingIdempotencyConflictError,
@@ -16,6 +17,9 @@ export async function POST(request: NextRequest) {
     if (!user || user.role !== "ADMIN") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const rejection = requireSameOriginJsonMutation(request);
+    if (rejection) return rejection;
 
     const body = await request.json();
     
