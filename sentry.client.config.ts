@@ -14,13 +14,24 @@ Sentry.init({
   // This sets the sample rate to be 10%. You may want this to be 100% while
   // in development and sample at a lower rate in production
   replaysSessionSampleRate: 0.1,
-
-  // You can remove this option if you're not planning to use the Sentry browser profiling integration:
-  integrations: [
-    Sentry.replayIntegration({
-      // Additional Replay configuration goes here, for example:
-      maskAllText: true,
-      blockAllMedia: true,
-    }),
-  ],
 });
+
+// Replay is the heaviest part of the SDK and is not needed to render a page:
+// load it once the browser is idle. Errors thrown before that carry no replay.
+function addSessionReplay() {
+  void import("@/lib/monitoring/sentryReplay")
+    .then(({ replayIntegration }) => {
+      Sentry.addIntegration(replayIntegration({ maskAllText: true, blockAllMedia: true }));
+    })
+    .catch(() => {
+      // A stale or unavailable chunk must not create an unhandled rejection.
+      Sentry.captureMessage("Deferred Session Replay failed to initialize", "warning");
+    });
+}
+
+if (typeof window !== "undefined") {
+  const whenLoaded = () =>
+    "requestIdleCallback" in window ? window.requestIdleCallback(addSessionReplay, { timeout: 2000 }) : setTimeout(addSessionReplay, 2000);
+  if (document.readyState === "complete") whenLoaded();
+  else window.addEventListener("load", whenLoaded, { once: true });
+}
