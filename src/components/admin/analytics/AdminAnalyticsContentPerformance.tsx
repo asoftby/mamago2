@@ -1,7 +1,7 @@
 "use client";
 
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { ChevronsUpDown } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react";
 import type { AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewTypes";
 import type { AnalyticsContentPerformanceResult } from "@/lib/analytics/analyticsContentPerformanceTypes";
 import { cn } from "@/lib/utils";
@@ -34,7 +34,7 @@ function pct(x: number | null): string {
   return `${(x * 100).toFixed(1)}%`;
 }
 
-const TABLE_SORT_KEYS = [
+const TABLE_COLUMNS = [
   "title",
   "entityType",
   "vertical",
@@ -71,46 +71,44 @@ export function AdminAnalyticsContentPerformance({
   } | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const q = buildQuery(filters, {
-        page: String(page),
-        pageSize: "25",
-        sortKey,
-        sortDir,
-      });
-      const res = await fetch(
-        `/api/admin/analytics/content-performance?${q}`,
-        { credentials: "include" },
-      );
-      const json = (await res.json()) as
-        | AnalyticsContentPerformanceResult
-        | { error?: string };
-      if (!res.ok) {
-        throw new Error(
-          "error" in json && json.error ? json.error : `HTTP ${res.status}`,
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      setLoading(true);
+      setError(null);
+      try {
+        const q = buildQuery(filters, {
+          page: String(page),
+          pageSize: "25",
+          sortKey,
+          sortDir,
+        });
+        const res = await fetch(
+          `/api/admin/analytics/content-performance?${q}`,
+          { credentials: "include", signal: controller.signal },
         );
+        const json = (await res.json()) as
+          | AnalyticsContentPerformanceResult
+          | { error?: string };
+        if (!res.ok) {
+          throw new Error(
+            "error" in json && json.error ? json.error : `HTTP ${res.status}`,
+          );
+        }
+        if (!controller.signal.aborted && "performanceTable" in json) {
+          setData(json);
+        }
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        setData(null);
+        setError(e instanceof Error ? e.message : "Не удалось загрузить статистику");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
-      if ("performanceTable" in json) {
-        setData(json);
-      }
-    } catch (e) {
-      setData(null);
-      setError(e instanceof Error ? e.message : "Failed to load");
-    } finally {
-      setLoading(false);
     }
-  }, [filters, page, sortKey, sortDir]);
-
-  useEffect(() => {
     void load();
-  }, [load]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [filters]);
+    return () => controller.abort();
+  }, [filters, page, sortKey, sortDir]);
 
   const toggleSort = (key: string) => {
     if (sortKey === key) {
@@ -129,7 +127,7 @@ export function AdminAnalyticsContentPerformance({
 
   if (loading && !data) {
     return (
-      <p className="text-sm text-gray-500">Loading content performance…</p>
+      <p className="text-sm text-gray-500">Загрузка статистики публикаций…</p>
     );
   }
   if (error && !data) {
@@ -149,47 +147,32 @@ export function AdminAnalyticsContentPerformance({
   return (
     <div className="space-y-6">
       <p className="text-xs text-gray-500">
-        Агрегаты событий (не сырые строки). Показы в ленте — только показы карточки в ленте, без просмотров страниц.{" "}
+        Показы в ленте не включают просмотры страниц. Отношения числа действий могут превышать 100% и не являются конверсиями уникальных пользователей.{" "}
         {formatAdminDate(data.range.start)} —{" "}
         {formatAdminDate(data.range.end)}
-        {loading ? " · updating…" : ""}
+        {loading ? " · обновление…" : ""}
       </p>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <TopBlock title="Топ по показам в ленте" items={data.topViews} metric="views" />
-        <TopBlock title="Топ по открытиям" items={data.topOpens} metric="opens" />
-        <TopBlock title="Топ по сохранениям" items={data.topSaves} metric="saves" />
-        <TopBlock
-          title="Топ по добавлениям в план"
-          items={data.topPlanAdds}
-          metric="planAdds"
-        />
-        <TopBlock
-          title="Топ по CTA"
-          items={data.topClicks}
-          metric="ctaClicks"
-        />
-      </div>
 
       <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
         <h2 className="text-sm font-semibold text-gray-900">
-          Performance table
+          Статистика публикаций
         </h2>
         <p className="mt-1 text-xs text-gray-500">
-          {data.performanceTotal.toLocaleString("ru-RU")} entities (max 400). Page{" "}
-          {data.page} of {totalPages}.
+          {data.performanceTotal.toLocaleString("ru-RU")} публикаций с действиями за период. Страница{" "}
+          {data.page} из {totalPages}.
         </p>
         <div className="mt-3">
           <TableContainer minWidthClassName="min-w-[1100px]" scrollLabel="Таблица показателей контента, прокручивается по горизонтали">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50/90">
-                {TABLE_SORT_KEYS.map((k) => (
+                {TABLE_COLUMNS.map((k) => (
                   <th
                     key={k}
                     className="whitespace-nowrap px-2 py-2 font-semibold text-gray-700"
+                    aria-sort={sortKey === k ? (sortDir === "asc" ? "ascending" : "descending") : undefined}
                   >
-                    <button
+                    {["entityType", "vertical", "cityName"].includes(k) ? labelForKey(k) : <button
                       type="button"
                       onClick={() => toggleSort(k)}
                       className={cn(
@@ -198,14 +181,15 @@ export function AdminAnalyticsContentPerformance({
                       )}
                     >
                       {labelForKey(k)}
-                      <ChevronsUpDown className="size-3 opacity-50" />
-                    </button>
+                      {sortKey === k ? (sortDir === "asc" ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />) : <ChevronsUpDown className="size-3 opacity-50" />}
+                    </button>}
                   </th>
                 ))}
                 <th className="whitespace-nowrap px-2 py-2 font-semibold text-gray-700" />
               </tr>
             </thead>
             <tbody>
+              {data.performanceTable.length === 0 && <tr><td colSpan={TABLE_COLUMNS.length + 1} className="p-6 text-center text-gray-500">Нет публикаций с действиями за выбранный период</td></tr>}
               {data.performanceTable.map((row) => (
                 <tr
                   key={`${row.entityType}-${row.entityId}`}
@@ -215,9 +199,9 @@ export function AdminAnalyticsContentPerformance({
                   <td className="max-w-[200px] truncate px-2 py-1.5 font-medium text-gray-900">
                     {row.title}
                   </td>
-                  <td className="px-2 py-1.5 text-gray-700">{row.entityType}</td>
+                  <td className="px-2 py-1.5 text-gray-700">{entityLabel(row.entityType)}</td>
                   <td className="px-2 py-1.5 text-gray-600">
-                    {row.vertical ?? "—"}
+                    {row.vertical ? verticalLabel(row.vertical) : "—"}
                   </td>
                   <td className="px-2 py-1.5 text-gray-600">
                     {row.cityName ?? "—"}
@@ -261,7 +245,7 @@ export function AdminAnalyticsContentPerformance({
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs disabled:opacity-50"
           >
-            Previous
+            Назад
           </button>
           <button
             type="button"
@@ -269,70 +253,20 @@ export function AdminAnalyticsContentPerformance({
             onClick={() => setPage((p) => p + 1)}
             className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs disabled:opacity-50"
           >
-            Next
+            Далее
           </button>
         </div>
       </section>
 
-      <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-900">
-          Лучшие по конверсии
-        </h2>
-        <p className="mt-1 text-xs text-gray-500">
-          Пороги: сохранения/открытия (показы ≥ 10, открытия ≥ 3); план/сохранения (сохранения ≥ 3); CTA/открытия (открытия ≥ 5).
-        </p>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          <ConverterList
-            title="Сохр./откр."
-            rows={data.bestConverters.bySaveRate}
-            rate={(r) => pct(r.saveRate)}
-          />
-          <ConverterList
-            title="План/сохр."
-            rows={data.bestConverters.byPlanRate}
-            rate={(r) => pct(r.planRate)}
-          />
-          <ConverterList
-            title="CTA/откр."
-            rows={data.bestConverters.byClickRate}
-            rate={(r) => pct(r.clickRateVsOpens)}
-          />
-        </div>
-      </div>
-
-      <section className="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-900">
-          Худшие по конверсии (много показов, мало сохранений)
-        </h2>
-        <p className="mt-1 text-xs text-gray-600">
-          показы ≥ 35, открытия ≥ 5, сохр./откр. &lt; 12%
-        </p>
-        <ul className="mt-2 space-y-2">
-          {data.worstConverters.length === 0 ? (
-            <li className="text-xs text-gray-500">Нет подходящих</li>
-          ) : (
-            data.worstConverters.map((r) => (
-              <li
-                key={`${r.entityType}-${r.entityId}`}
-                className="flex flex-wrap items-baseline justify-between gap-2 border-b border-amber-100/80 pb-2 text-xs last:border-0"
-              >
-                <span className="font-medium text-gray-900">{r.title}</span>
-                <span className="text-gray-600">
-                  показы {r.views} · сохр. {pct(r.saveRate)}
-                </span>
-              </li>
-            ))
-          )}
-        </ul>
-      </section>
-
       <div className="grid gap-4 lg:grid-cols-2">
         <ComparisonBlock
-          title="Тип сущности"
+          title="По типам публикаций"
+          label={entityLabel}
           rows={data.entityTypeComparison}
         />
         <ComparisonBlock
-          title="Раздел"
+          title="По разделам"
+          label={verticalLabel}
           rows={data.verticalComparison}
         />
       </div>
@@ -374,93 +308,31 @@ function labelForKey(k: string): string {
     opens: "Открытия",
     saves: "Сохранения",
     planAdds: "В план",
-    ctaClicks: "CTA",
-    openRate: "CTR (откр./показы)",
+    ctaClicks: "Переходы к партнёру",
+    openRate: "Откр./показы",
     saveRate: "Сохр./откр.",
     planRate: "План/сохр.",
-    clickRateVsOpens: "CTA/откр.",
-    clickRateVsPlans: "CTA/план",
+    clickRateVsOpens: "Переходы/откр.",
+    clickRateVsPlans: "Переходы/план",
   };
   return m[k] ?? k;
 }
 
-function TopBlock({
-  title,
-  items,
-  metric,
-}: {
-  title: string;
-  items: AnalyticsContentPerformanceResult["topViews"];
-  metric: "views" | "opens" | "saves" | "planAdds" | "ctaClicks";
-}) {
-  return (
-    <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
-      <h3 className="text-xs font-semibold text-gray-900">{title}</h3>
-      <ul className="mt-2 space-y-1.5">
-        {items.length === 0 ? (
-          <li className="text-[11px] text-gray-500">No data</li>
-        ) : (
-          items.map((it) => (
-            <li
-              key={`${it.entityType}-${it.entityId}`}
-              className="border-b border-gray-50 pb-1.5 text-[11px] last:border-0"
-            >
-              <p className="line-clamp-2 font-medium leading-snug text-gray-900">
-                {it.title}
-              </p>
-              <p className="mt-0.5 text-[10px] text-gray-500">
-                {it.entityType}
-                {it.vertical ? ` · ${it.vertical}` : ""}
-                {it.cityName ? ` · ${it.cityName}` : ""}
-              </p>
-              <p className="text-[10px] tabular-nums text-gray-700">
-                {metric}: {it.primaryMetric.toLocaleString("ru-RU")} · saves{" "}
-                {it.saves} · plan {it.planAdds}
-              </p>
-            </li>
-          ))
-        )}
-      </ul>
-    </div>
-  );
+function entityLabel(key: string) {
+  return ({ EVENT: "Событие", PLACE: "Место", OFFER: "Предложение", ROUTE: "Маршрут", ARTICLE: "Статья" } as Record<string, string>)[key] ?? key;
 }
 
-function ConverterList({
-  title,
-  rows,
-  rate,
-}: {
-  title: string;
-  rows: AnalyticsContentPerformanceResult["bestConverters"]["bySaveRate"];
-  rate: (r: (typeof rows)[number]) => string;
-}) {
-  return (
-    <div>
-      <p className="text-xs font-semibold text-gray-800">{title}</p>
-      <ul className="mt-2 space-y-2">
-        {rows.length === 0 ? (
-          <li className="text-[11px] text-gray-500">No data</li>
-        ) : (
-          rows.map((r) => (
-            <li
-              key={`${r.entityType}-${r.entityId}`}
-              className="border-b border-gray-100 pb-2 text-[11px] last:border-0"
-            >
-              <p className="line-clamp-2 font-medium text-gray-900">{r.title}</p>
-              <p className="text-[10px] text-gray-600">{rate(r)}</p>
-            </li>
-          ))
-        )}
-      </ul>
-    </div>
-  );
+function verticalLabel(key: string) {
+  return ({ CITY: "Город", TRAVEL: "Путешествия", BIRTHDAY: "Праздники", EDUCATION: "Занятия", WEEKEND: "Выходные", SEASONAL: "Сезонное" } as Record<string, string>)[key] ?? key;
 }
 
 function ComparisonBlock({
   title,
   rows,
+  label,
 }: {
   title: string;
+  label: (key: string) => string;
   rows: AnalyticsContentPerformanceResult["entityTypeComparison"];
 }) {
   const maxV = Math.max(1, ...rows.map((r) => r.views));
@@ -469,12 +341,12 @@ function ComparisonBlock({
       <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
       <div className="mt-3 space-y-3">
         {rows.length === 0 ? (
-          <p className="text-xs text-gray-500">No data</p>
+          <p className="text-xs text-gray-500">Нет данных</p>
         ) : (
           rows.map((r) => (
             <div key={r.key}>
               <div className="mb-1 flex justify-between text-xs">
-                <span className="font-medium text-gray-800">{r.label}</span>
+                <span className="font-medium text-gray-800">{label(r.key)}</span>
                 <span className="tabular-nums text-gray-600">
                   показы {r.views} · сохр. {pct(r.saveRate)}
                 </span>
@@ -486,7 +358,7 @@ function ComparisonBlock({
                 />
               </div>
               <p className="mt-0.5 text-[10px] text-gray-500">
-                opens {r.opens} · saves {r.saves} · plans {r.planAdds} · CTA{" "}
+                открытия {r.opens} · сохранения {r.saves} · в план {r.planAdds} · переходы{" "}
                 {r.ctaClicks} · в план {pct(r.planRate)}
               </p>
             </div>

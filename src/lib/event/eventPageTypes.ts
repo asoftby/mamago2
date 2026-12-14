@@ -109,6 +109,9 @@ export type EventPageSimilar = {
   imageWidth?: number | null;
   imageHeight?: number | null;
   dateLabel?: string;
+  /** Nearest upcoming session start (ISO) for SaveHeart / plan date. */
+  dateISO?: string | null;
+  dateEndISO?: string | null;
   priceLabel?: string;
   categoryLabel?: string;
   ageLabel?: string;
@@ -116,6 +119,8 @@ export type EventPageSimilar = {
   ageFrom: number;
   ageTo: number;
   agePolicy?: import("@prisma/client").AgePolicy;
+  /** Server-resolved cover CTA; null/undefined = no button (do not invent). */
+  cta?: import("@/lib/event/eventCardCta").EventCardCta | null;
 };
 
 export type EventPageData = {

@@ -2187,6 +2187,13 @@ model PlaceRevision {
   revisionResubmittedAt DateTime?
   title                 String?
   category              String?
+  primaryCategoryId     String?
+  subcategoryIds        String[]             @default([])
+  categoryEdited        Boolean              @default(false)
+  priceItems            Json?
+  priceEdited           Boolean              @default(false)
+  faqEdited             Boolean              @default(false)
+  instagramEdited       Boolean              @default(false)
   shortDesc             String?
   description           String?
   logoImageId           String?
@@ -3413,6 +3420,7 @@ model BillingTransaction {
   childTransactions   BillingTransaction[]     @relation("TransactionHierarchy")
   paymentMethod       PaymentMethod?           @relation(fields: [paymentMethodId], references: [id])
   subscription        Subscription?            @relation(fields: [subscriptionId], references: [id])
+  boostFulfillment BoostFulfillment?
   boosts              Boost[]
 
   @@unique([billingAccountId, idempotencyKey])
@@ -3853,6 +3861,8 @@ model Article {
   occasion           Occasion? @relation("ArticleOccasion", fields: [occasionId], references: [id], onDelete: SetNull)
   /// Start of the season explicitly approved by an editor.
   seasonReviewedForStart DateTime?
+  /// Editor confirmed the article is evergreen. Null with no occasion = not classified yet.
+  evergreenConfirmedAt DateTime?
   category           EventCategory?       @relation("ArticleCategory", fields: [categoryId], references: [id], onDelete: SetNull)
   additionalCategoryLinks ArticleCategoryLink[]
   additionalGeographyTargets ArticleGeographyTarget[]
@@ -8064,4 +8074,20 @@ model GovernmentDataRequest {
   @@index([status, createdAt])
   @@index([receivedAt])
   @@index([subjectUserId])
+}
+
+// One monitoring record per cash-funded Boost. Retain the period even if the publication disappears.
+model BoostFulfillment {
+  chargeId    String @id
+  charge      BillingTransaction @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  boostId     String @unique
+  startAt     DateTime
+  endAt       DateTime
+  activatedAt DateTime?
+  checkedAt   DateTime
+  confirmedAt DateTime?
+  blockedAt   DateTime?
+
+  @@index([startAt])
+  @@index([confirmedAt, blockedAt, checkedAt])
 }

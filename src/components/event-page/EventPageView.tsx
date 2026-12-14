@@ -632,15 +632,16 @@ export function EventPageView({
   // Сервер ранжирует по всей семье и не знает, кого пользователь выбрал в шапке («Я» / ребёнок / свободный
   // поиск), поэтому подходящих по аудитории оставляем на клиенте. Пока персоны грузятся — показываем всех.
   const familyPersona = useFamilyPersona();
+  // Server already caps the candidate pool (currently 12). Show every persona-matching
+  // card in the carousel — do not re-cap to 4 after the audience filter.
   const visibleSimilar = useMemo(() => {
-    const candidates = data.similar.filter((item) => {
+    return data.similar.filter((item) => {
       if (!familyPersona || familyPersona.loading) return true;
       return matchesSelectedPersonaAudience(item, {
         personas: familyPersona.personas,
         selectedPersonaIds: familyPersona.selectedPersonaIds,
       });
     });
-    return candidates.slice(0, 4);
   }, [data.similar, familyPersona]);
 
   // Сервер записал экспозиции по всем кандидатам; после клиентского фильтра и обрезки сообщаем, что

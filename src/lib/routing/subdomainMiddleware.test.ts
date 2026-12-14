@@ -483,6 +483,15 @@ assert.deepEqual(
   },
 );
 
+// Sign-out lands on `/?loggedOut=1`: the flag survives, other root params do not.
+for (const host of ["mamago.by", "localhost:3000"]) {
+  const protocol = host.startsWith("localhost") ? "http:" : "https:";
+  assert.deepEqual(
+    resolveSubdomainMiddlewareDecision({ host, protocol, pathname: "/", search: "?loggedOut=1&x=2" }),
+    { kind: "redirect", location: `${protocol}//${host}/minsk?loggedOut=1` },
+  );
+}
+
 // Localhost uses the same single-city default as apex public hosts.
 assert.deepEqual(
   resolveSubdomainMiddlewareDecision({

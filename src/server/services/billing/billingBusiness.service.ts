@@ -1,3 +1,4 @@
+import { monthlyAdvertisingCharges } from "./billingBalance.service";
 import prisma from "@/lib/prisma";
 
 /** Read only the value used by the shell after its business access check. */
@@ -12,7 +13,7 @@ export async function getBusinessAdvertisingBalance(businessId: string): Promise
 /**
  * Get comprehensive billing summary for a specific business
  */
-export async function getBusinessBillingSummary(businessId: string) {
+export async function getBusinessBillingSummary(businessId: string, now = new Date()) {
   const account = await prisma.billingAccount.findUnique({
     where: { businessId },
     include: {
@@ -56,28 +57,11 @@ export async function getBusinessBillingSummary(businessId: string) {
     return null;
   }
 
-  // Calculate month spent
-  const monthStart = new Date();
-  monthStart.setDate(1);
-  monthStart.setHours(0, 0, 0, 0);
-
-  const monthTransactions = await prisma.billingTransaction.findMany({
-    where: {
-      billingAccountId: account.id,
-      occurredAt: { gte: monthStart },
-      status: "SUCCEEDED",
-      affectsAdvertisingDeposit: true,
-      amount: { lt: 0 },
-    },
-    select: {
-      amount: true,
-    },
+  const { _sum } = await prisma.billingTransaction.aggregate({
+    where: monthlyAdvertisingCharges(account.id, now),
+    _sum: { amount: true },
   });
-
-  const monthSpent = monthTransactions.reduce(
-    (sum, tx) => sum + Math.abs(tx.amount.toNumber()),
-    0
-  );
+  const monthSpent = _sum.amount?.abs().toNumber() ?? 0;
 
   return {
     account,

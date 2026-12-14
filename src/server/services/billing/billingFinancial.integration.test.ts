@@ -23,6 +23,8 @@ import {
   purchaseOfferBoost,
 } from "./boostPurchase.service";
 import { reconcileBillingAccounts } from "./billingReconciliation.service";
+import { getBillingOverview } from "./billingAdmin.service";
+import { getBusinessWorkspaceData } from "../business/businessWorkspace.service";
 import { PaidBoostMembershipRequiredError } from "./paidBoostAuthorization";
 import { registerPromotionActionFromUserEvent } from "../promotion/promotion.service";
 
@@ -210,6 +212,23 @@ test("Boost uses server price and atomically links one debit", async () => {
     purchaseOfferBoost({ businessId: foreignBusinessId, actorUserId: foreignOwnerId, offerId, optionId: "BOOST_3_DAYS", requestKey: key }),
     BoostPurchaseNotAllowedError,
   );
+  const [{ count }] = await prisma.$queryRaw<{ count: number }[]>`
+    SELECT COUNT(*)::int AS count FROM "BoostFulfillment" WHERE "chargeId" = ${purchase.transaction?.id}
+      AND "boostId" = ${purchase.boost.id} AND "confirmedAt" IS NULL AND "activatedAt" IS NULL
+  `;
+  assert.equal(count, 1);
+  const oldEnv = process.env.APP_ENV;
+  const oldClasses = process.env.ENABLE_PUBLIC_CLASSES;
+  try {
+    process.env.APP_ENV = "production";
+    process.env.ENABLE_PUBLIC_CLASSES = "false";
+    const params = { businessId, actorUserId: userId, offerId, optionId: "BOOST_3_DAYS" as const };
+    assert.equal((await purchaseOfferBoost({ ...params, requestKey: key })).idempotentReplay, true);
+    await assert.rejects(purchaseOfferBoost({ ...params, requestKey: key + "-disabled" }), /Каталог занятий/);
+  } finally {
+    if (oldEnv === undefined) delete process.env.APP_ENV; else process.env.APP_ENV = oldEnv;
+    if (oldClasses === undefined) delete process.env.ENABLE_PUBLIC_CLASSES; else process.env.ENABLE_PUBLIC_CLASSES = oldClasses;
+  }
   assert.equal(purchase.boost.id, replay.boost.id);
   assert.equal(purchase.boost.price?.toFixed(2), "12.00");
   assert.equal(purchase.boost.durationDays, 3);
@@ -335,6 +354,97 @@ test("a separately paid subscription stays outside the advertising deposit", asy
     reason: "Synthetic refund attempt",
   }), RefundNotAllowedError);
   assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: accountId } })).depositBalance.toFixed(2), "15.00");
+});
+
+test("billing overview separates successful service charges and advertising advances", async () => {
+  await resetFinancialState("0.00");
+  const now = new Date("2040-01-15T09:00:00Z");
+  const sameDay = new Date("2040-01-14T22:00:00Z");
+  const earlier = new Date("2040-01-14T20:00:00Z");
+  const common = { billingAccountId: accountId, description: "Synthetic overview entry" };
+
+  await prisma.billingTransaction.createMany({ data: [
+    { ...common, type: "DEPOSIT_TOPUP", status: "SUCCEEDED", amount: "20.00", occurredAt: sameDay },
+    { ...common, type: "PROMOTION_CHARGE", status: "SUCCEEDED", amount: "-5.00", occurredAt: sameDay },
+    { ...common, type: "SUBSCRIPTION_CHARGE", status: "SUCCEEDED", amount: "-59.00", occurredAt: sameDay, affectsAdvertisingDeposit: false },
+    { ...common, type: "DEPOSIT_TOPUP", status: "SUCCEEDED", amount: "10.00", occurredAt: earlier },
+    { ...common, type: "FEATURE_CHARGE", status: "SUCCEEDED", amount: "-8.00", occurredAt: earlier },
+    { ...common, type: "SUBSCRIPTION_CHARGE", status: "FAILED", amount: "-19.00", occurredAt: sameDay },
+    { ...common, type: "PROMOTION_CHARGE", status: "SUCCEEDED", amount: "-3.00", occurredAt: sameDay, affectsAdvertisingDeposit: false },
+    { ...common, type: "BONUS_CREDIT", status: "SUCCEEDED", amount: "50.00", occurredAt: sameDay, affectsAdvertisingDeposit: false },
+    { ...common, type: "PROMOTION_CHARGE", status: "SUCCEEDED", amount: "-1.00", occurredAt: new Date(now.getTime() + 1) },
+  ] });
+  await prisma.billingAccount.update({ where: { id: accountId }, data: { depositBalance: "17.00" } });
+
+  // Event and offer purchases use FEATURE_CHARGE. Unrelated features must
+  // remain in service totals without increasing the promotion subtotal.
+  const boost = await prisma.boost.create({ data: {
+    businessId, offerId, price: "2.50", currency: "BYN", startAt: sameDay, endAt: now,
+  } });
+  const charge = await prisma.billingTransaction.create({ data: {
+    ...common, type: "FEATURE_CHARGE", status: "SUCCEEDED", amount: "-2.50", occurredAt: sameDay,
+    referenceType: "OFFER", referenceId: boost.id,
+  } });
+  await prisma.boost.update({ where: { id: boost.id }, data: { billingTransactionId: charge.id } });
+
+  const overview = await getBillingOverview(now);
+  assert.equal(overview.subscriptionChargesToday, 59);
+  assert.equal(overview.promotionChargesToday, 7.5);
+  assert.equal(overview.subscriptionChargesThisMonth, 59);
+  assert.equal(overview.promotionChargesThisMonth, 7.5);
+  assert.equal(overview.successfulChargesMonth, 4);
+  assert.equal(overview.serviceChargesToday, 66.5);
+  assert.equal(overview.serviceChargesThisMonth, 74.5);
+  assert.equal(overview.advertisingAdvancesToday, 20);
+  assert.equal(overview.advertisingAdvancesThisMonth, 30);
+});
+
+test("billing overview respects exact UTC ledger boundaries in the Minsk calendar", async () => {
+  await resetFinancialState("0.00");
+  const now = new Date("2040-01-15T09:00:00Z");
+  const common = {
+    billingAccountId: accountId, description: "Synthetic period boundary",
+    type: "PROMOTION_CHARGE" as const, status: "SUCCEEDED" as const, currency: "BYN",
+  };
+  await prisma.billingTransaction.createMany({ data: [
+    { ...common, amount: "-101.00", occurredAt: new Date("2039-12-31T20:59:59.999Z") },
+    { ...common, amount: "-2.00", occurredAt: new Date("2039-12-31T21:00:00Z") },
+    { ...common, amount: "-4.00", occurredAt: new Date("2040-01-14T20:59:59.999Z") },
+    { ...common, amount: "-8.00", occurredAt: new Date("2040-01-14T21:00:00Z") },
+    { ...common, amount: "-16.00", occurredAt: now },
+    { ...common, amount: "-32.00", occurredAt: new Date(now.getTime() + 1) },
+    { ...common, type: "SUBSCRIPTION_RENEWAL", affectsAdvertisingDeposit: false,
+      amount: "-7.00", occurredAt: new Date("2040-01-14T21:00:00Z") },
+  ] });
+  const overview = await getBillingOverview(now);
+  assert.equal(overview.promotionChargesToday, 24);
+  assert.equal(overview.promotionChargesThisMonth, 30);
+  assert.equal(overview.subscriptionChargesToday, 7);
+  assert.equal(overview.subscriptionChargesThisMonth, 7);
+  assert.equal(overview.serviceChargesToday, 31);
+  assert.equal(overview.serviceChargesThisMonth, 37);
+  assert.equal(overview.successfulChargesMonth, 5);
+});
+
+test("business dashboard excludes PRO and advances from advertising spend in the selected period", async () => {
+  await resetFinancialState("0.00");
+  const inPeriod = new Date("2040-01-15T09:00:00Z");
+  const previous = new Date("2040-01-14T09:00:00Z");
+  const common = { billingAccountId: accountId, description: "Synthetic dashboard entry" };
+  await prisma.billingTransaction.createMany({ data: [
+    { ...common, type: "DEPOSIT_TOPUP", status: "SUCCEEDED", amount: "20.00", occurredAt: inPeriod },
+    { ...common, type: "PROMOTION_CHARGE", status: "SUCCEEDED", amount: "-5.00", occurredAt: inPeriod },
+    { ...common, type: "SUBSCRIPTION_CHARGE", status: "SUCCEEDED", amount: "-59.00", occurredAt: inPeriod, affectsAdvertisingDeposit: false },
+    { ...common, type: "LEAD_CHARGE", status: "SUCCEEDED", amount: "-2.50", occurredAt: inPeriod },
+    { ...common, type: "LEAD_CHARGE", status: "SUCCEEDED", amount: "-15.00", occurredAt: previous },
+    { ...common, type: "LEAD_CHARGE", status: "PENDING", amount: "-3.00", occurredAt: inPeriod },
+  ] });
+  const workspace = await getBusinessWorkspaceData({
+    businessId, userId,
+    dateRange: { start: new Date("2040-01-15T00:00:00Z"), end: inPeriod },
+  });
+  assert.equal(workspace.periodSpend, 7.5);
+  assert.equal(workspace.periodLeadCount, 1);
 });
 
 test("decimal credit limit permits exact boundary debit", async () => {

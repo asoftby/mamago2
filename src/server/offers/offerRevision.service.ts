@@ -12,6 +12,7 @@ import {
 import { projectCampSessions } from "@/server/offers/campSessionProjection";
 import { syncOfferCategories } from "@/server/offers/offerCategories";
 import { syncOfferPersistenceLayer } from "@/server/offers/offerPersistence";
+import { approveRequestedBirthdayPlacementInTx } from "@/server/offers/birthdayPlacementModeration";
 import { syncOfferMediaUsage } from "@/server/services/media/media-usage.service";
 import { syncOfferHomeStoryPlacements } from "@/server/stories/homeStoryItems";
 import {
@@ -181,6 +182,10 @@ export async function approveOfferRevision(revisionId: string, reviewerId: strin
     if (approvedIsCamp || live.campProgramType) {
       await projectCampSessions(tx, live.id, approvedIsCamp ? nextCampSessions : []);
     }
+
+    // A moderator-approved revision of a published party Offer approves its
+    // requested «Праздники» placement (LX-01); withdrawn ones stay withdrawn.
+    await approveRequestedBirthdayPlacementInTx(tx, live.id, { id: reviewerId, role: reviewerRole }, "offer.revision_approve");
 
     const before = Object.fromEntries(
       Object.keys(payload).map((column) => [column, jsonSafe((live as Record<string, unknown>)[column])]),

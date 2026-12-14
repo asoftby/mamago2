@@ -185,6 +185,7 @@ export function AdminSidebar({
 
   /** Render a single nav item (may recurse for nested children). */
   const renderNavItem = (item: AdminSidebarNavItem, level = 0) => {
+    if (item.adminOnly && role !== "ADMIN") return null;
     const active = isNavItemActive(pathname, item);
     const childIsActive = item.children?.some((c) => isNavItemActive(pathname, c)) ?? false;
 
