@@ -1,5 +1,5 @@
 import prisma from "@/lib/prisma";
-import { ActivityType } from "@prisma/client";
+import { MODERATION_PENDING_EVENT_WHERE } from "@/lib/admin/queuePredicates";
 import { Badge } from "@/components/ui/badge";
 import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -54,7 +54,7 @@ async function getQueueItems(): Promise<QueueItem[]> {
         orderBy: { submittedAt: "asc" },
       }),
       prisma.activity.findMany({
-        where: { type: ActivityType.EVENT, status: "PENDING" },
+        where: MODERATION_PENDING_EVENT_WHERE,
         select: {
           id: true,
           title: true,

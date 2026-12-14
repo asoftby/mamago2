@@ -1,10 +1,12 @@
 import { prismaBase } from "@/lib/prisma";
+import { IMPORT_PENDING_REVIEW_WHERE } from "./queuePredicates";
+import type { Prisma } from "@prisma/client";
 
 export async function getImportPendingReviewCount(): Promise<number> {
   try {
     const db = prismaBase as unknown as {
       importedRecord?: {
-        count: (args: { where: { reviewStatus: string } }) => Promise<number>;
+        count: (args: { where: Prisma.ImportedRecordWhereInput }) => Promise<number>;
       };
     };
 
@@ -13,9 +15,7 @@ export async function getImportPendingReviewCount(): Promise<number> {
     }
 
     return await db.importedRecord.count({
-      where: {
-        reviewStatus: "PENDING",
-      },
+      where: IMPORT_PENDING_REVIEW_WHERE,
     });
   } catch (e) {
     console.error("getImportPendingReviewCount failed:", e);
