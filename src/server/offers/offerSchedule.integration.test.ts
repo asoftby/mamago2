@@ -7,6 +7,7 @@ import {
   OfferExternalUrlRequiresModerationError,
   OfferScheduleValidationError,
   applyOfferSchedule,
+  scheduleOfferColumns,
 } from "./offerSchedule.service";
 import { buildClassScheduleInput, defaultClassSchedule, groupsFromRules } from "@/lib/offers/offerClassSchedule";
 import { hoursFromSimple } from "@/lib/offers/offerSchedule";
@@ -451,6 +452,33 @@ test("две группы одновременно: собственные та�
     startsAt: start, endsAt: end, seats: 1, customerName: "Test Parent", customerPhone: "+375291112233",
     holdMinutes: 120,
   }), (error: unknown) => error instanceof SlotReservationError && error.code === "INVALID_SLOT");
+});
+
+test("онлайн-запись: только занятия с указанными местами; группа без тарифа бронируется", async () => {
+  const groupId = `online-${run}`;
+  const save = (offerId: string, seats: number | null) => db.$transaction(async (tx) => {
+    // Как в роуте: сначала колонки оффера, затем расписание.
+    await tx.offer.update({ where: { id: offerId }, data: scheduleOfferColumns({ bookingMethod: "USE_PUBLICATION_SLOTS" }) });
+    await applyOfferSchedule({ db: tx, offerId, externalUrlNeedsModeration: false, input: {
+      bookingMethod: "USE_PUBLICATION_SLOTS",
+      classSchedule: { kind: "recurring", durationMin: 60, dates: [], period: null, closedDates: [],
+        groups: [{ id: groupId, tariffs: [], days: [1], time: "17:00", seats }] },
+    } });
+  });
+  const offerId = await newOffer({ productType: "REGULAR_ACTIVITY", status: "PUBLISHED", publishedAt: new Date() });
+  await assert.rejects(save(offerId, null), OfferScheduleValidationError);
+  assert.equal(await db.offerBooking.count({ where: { offerId } }), 0, "отказ откатывает всё сохранение");
+  await assert.rejects(save(await newOffer({ productType: "PLACE_VISIT" }), 5), OfferScheduleValidationError);
+
+  await save(offerId, 3);
+  const monday = new Date(Date.now() + 14 * 86_400_000);
+  monday.setUTCDate(monday.getUTCDate() + ((8 - monday.getUTCDay()) % 7));
+  const startsAt = new Date(`${monday.toISOString().slice(0, 10)}T14:00:00.000Z`);
+  const booked = await reserveSlot({
+    offerId, classGroupId: groupId, startsAt, endsAt: new Date(startsAt.getTime() + 60 * 60_000),
+    seats: 2, customerName: "Test Parent", customerPhone: "+375291112233", holdMinutes: 120,
+  });
+  assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: booked.bookingId } })).classGroupId, groupId);
 });
 
 test("повторное сохранение регулярного расписания не отменяет занятые и будущие слоты", async () => {

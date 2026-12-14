@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { timeToMinutes, type ClassScheduleInput } from "@/lib/offers/offerClassSchedule";
+import { offerIsClass, timeToMinutes, type ClassScheduleInput } from "@/lib/offers/offerClassSchedule";
 import { dateKeyInZone, isoWeekday, localMinuteKey, localMinuteToUtc } from "./slotTime";
 import { mapToCreatePayload, mapToUpdatePayload, validateOpeningHours } from "@/lib/openingHours";
 import type { OpeningHoursData } from "@/components/openingHours/openingHours.types";
@@ -81,6 +81,13 @@ export async function applyOfferSchedule(params: ApplyOfferScheduleParams): Prom
   }
   assertScheduleValid(input);
 
+  if (input.bookingMethod === "USE_PUBLICATION_SLOTS") {
+    const offer = await db.offer.findUniqueOrThrow({ where: { id: offerId }, select: { productType: true } });
+    if (!offerIsClass(offer.productType)) {
+      throw new OfferScheduleValidationError("Онлайн-запись на время доступна только для занятий");
+    }
+  }
+
   if (input.bookingMethod) {
     const existing = await db.offerBooking.findUnique({
       where: { offerId },
@@ -103,6 +110,10 @@ export async function applyOfferSchedule(params: ApplyOfferScheduleParams): Prom
 
   if (input.classSchedule) {
     await applyClassSchedule(db, offerId, input.classSchedule);
+  }
+
+  if (input.bookingMethod === "USE_PUBLICATION_SLOTS" || input.classSchedule) {
+    await assertOnlineBookingHasSeats(db, offerId);
   }
 
   if (input.hours?.source === "own") {
@@ -136,6 +147,28 @@ export async function applyOfferSchedule(params: ApplyOfferScheduleParams): Prom
         });
       }
     }
+  }
+}
+
+/**
+ * Онлайн-запись держит конкретные места, поэтому без вместимости не работает: слот с пустым
+ * числом мест родителю не показывается. Колонки `Offer` к этому моменту уже записаны роутом.
+ */
+async function assertOnlineBookingHasSeats(db: Db, offerId: string): Promise<void> {
+  const offer = await db.offer.findUniqueOrThrow({
+    where: { id: offerId },
+    select: {
+      productType: true,
+      bookingMode: true,
+      offerBooking: { select: { scheduleKind: true, capacity: true, rules: { select: { capacity: true } } } },
+      sessions: { where: { isCancelled: false }, select: { capacity: true } },
+    },
+  });
+  if (offer.bookingMode !== "USE_PUBLICATION_SLOTS" || !offerIsClass(offer.productType)) return;
+  const booking = offer.offerBooking;
+  const seats = !booking ? [] : booking.scheduleKind === "RECURRING_SESSIONS" ? booking.rules : offer.sessions;
+  if (seats.length === 0 || seats.some((item) => (item.capacity ?? booking?.capacity) == null)) {
+    throw new OfferScheduleValidationError("Для онлайн-записи укажите расписание и количество мест");
   }
 }
 
