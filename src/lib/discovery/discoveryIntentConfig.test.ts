@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { statSync } from "node:fs";
 import { isJournalPath } from "@/lib/intent";
 
 import {
@@ -36,6 +37,12 @@ assert.equal(DISCOVERY_INTENT_CONFIG.kuda.comingSoon, false);
 for (const id of ["classes", "birthday", "routes"] as const) {
   assert.equal(DISCOVERY_INTENT_CONFIG[id].navigationEnabled, false, `${id}.navigationEnabled`);
   assert.equal(DISCOVERY_INTENT_CONFIG[id].comingSoon, true, `${id}.comingSoon`);
+}
+
+// The chips render at 40px or less: a heavy source costs every page view (#1409).
+for (const item of DISCOVERY_INTENT_ITEMS) {
+  const bytes = statSync(`public${item.image}`).size;
+  assert.ok(bytes < 20_000, `${item.id}: ${item.image} is ${bytes} bytes`);
 }
 
 console.log("discoveryIntentConfig.test.ts: OK");

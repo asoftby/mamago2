@@ -14,8 +14,11 @@ function absoluteBase(): string {
 /**
  * Синхронизирует seoCanonicalUrl с публичным URL (slug или id), если не MANUAL.
  */
-export async function syncActivityCanonical(activityId: string): Promise<void> {
-  const row = await prisma.activity.findUnique({
+export async function syncActivityCanonical(
+  activityId: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<void> {
+  const row = await db.activity.findUnique({
     where: { id: activityId },
     select: {
       id: true,
@@ -26,12 +29,12 @@ export async function syncActivityCanonical(activityId: string): Promise<void> {
   if (!row || row.seoCanonicalSource === SeoCanonicalSource.MANUAL) return;
 
   const path =
-    (await resolveCanonicalEventPublicPathById(row.id)) ??
+    (await resolveCanonicalEventPublicPathById(row.id, db)) ??
     `/minsk/events/${row.slug?.trim() || row.id}`;
   const absolute = `${absoluteBase()}${path}`;
   const hasSlug = !!row.slug?.trim();
 
-  await prisma.activity.update({
+  await db.activity.update({
     where: { id: activityId },
     data: {
       seoCanonicalUrl: absolute,
@@ -41,8 +44,11 @@ export async function syncActivityCanonical(activityId: string): Promise<void> {
   });
 }
 
-export async function syncPlaceCanonical(placeId: string): Promise<void> {
-  const row = await prisma.place.findUnique({
+export async function syncPlaceCanonical(
+  placeId: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<void> {
+  const row = await db.place.findUnique({
     where: { id: placeId },
     select: { id: true, slug: true, seoCanonicalSource: true, city: { select: { slug: true } } },
   });
@@ -57,7 +63,7 @@ export async function syncPlaceCanonical(placeId: string): Promise<void> {
   const absolute = `${absoluteBase()}${path}`;
   const hasSlug = !!row.slug?.trim();
 
-  await prisma.place.update({
+  await db.place.update({
     where: { id: placeId },
     data: {
       seoCanonicalUrl: absolute,
@@ -67,8 +73,11 @@ export async function syncPlaceCanonical(placeId: string): Promise<void> {
   });
 }
 
-export async function syncOfferCanonical(offerId: string): Promise<void> {
-  const row = await prisma.offer.findUnique({
+export async function syncOfferCanonical(
+  offerId: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<void> {
+  const row = await db.offer.findUnique({
     where: { id: offerId },
     select: {
       id: true,
@@ -87,7 +96,7 @@ export async function syncOfferCanonical(offerId: string): Promise<void> {
   const absolute = `${absoluteBase()}${path}`;
   const hasSlug = !!row.slug?.trim();
 
-  await prisma.offer.update({
+  await db.offer.update({
     where: { id: offerId },
     data: {
       seoCanonicalUrl: absolute,
@@ -97,8 +106,11 @@ export async function syncOfferCanonical(offerId: string): Promise<void> {
   });
 }
 
-export async function syncRouteCanonical(routeId: string): Promise<void> {
-  const row = await prisma.route.findUnique({
+export async function syncRouteCanonical(
+  routeId: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<void> {
+  const row = await db.route.findUnique({
     where: { id: routeId },
     select: { id: true, slug: true, seoCanonicalSource: true },
   });
@@ -107,7 +119,7 @@ export async function syncRouteCanonical(routeId: string): Promise<void> {
   const path = `/routes/${row.slug}`;
   const absolute = `${absoluteBase()}${path}`;
 
-  await prisma.route.update({
+  await db.route.update({
     where: { id: routeId },
     data: {
       seoCanonicalUrl: absolute,
