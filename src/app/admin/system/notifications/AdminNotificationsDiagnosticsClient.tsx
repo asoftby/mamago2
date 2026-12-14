@@ -36,17 +36,20 @@ export function AdminNotificationTestButtons({ canCheckSmsDelivery }: { canCheck
           : code === "SMS_TEST_NOT_FOUND" ? "Нет принятой тестовой SMS для проверки."
           : code === "SMS_STATUS_UNAVAILABLE" ? "Статус доставки пока недоступен. Это не означает, что SMS не доставлена."
           : `${code}${json?.httpStatus ? ` (HTTP ${json.httpStatus})` : ""}`;
-        if (smsKind) setSmsResult(`${new Date(json?.checkedAt ?? Date.now()).toLocaleString("ru-RU")}: ${detail}`);
+        if (kind === "sms-status" && code === "SMS_TEST_NOT_FOUND") setCanCheck(false);
+        if (smsKind) setSmsResult(`${new Date(json?.checkedAt ?? Date.now()).toLocaleString("ru-RU")}: ${detail}${json?.messageId ? `, ID: ${json.messageId}` : ""}${json?.auditWarning ? ". Не удалось записать результат в журнал." : ""}`);
         throw new Error(detail);
       }
       if (smsKind) {
-        if (kind === "sms" && json.status !== "SIMULATED") setCanCheck(json.canCheckDelivery === true);
+        if (kind === "sms" && json.canCheckDelivery === true) setCanCheck(true);
         const status = json.status === "SIMULATED" ? "Симуляция — SMS не отправлена"
           : json.status === "DELIVERED" ? "Провайдер сообщил о доставке"
           : json.status === "SENT" ? "Отправлено оператору; доставка на телефон не подтверждена"
           : json.status === "UNKNOWN" ? "Статус доставки не подтверждён"
           : "Принято sms.by; доставка на телефон не подтверждена";
-        const detail = `${new Date(json.checkedAt ?? Date.now()).toLocaleString("ru-RU")}: ${status}${json.providerStatus ? ` (${json.providerStatus})` : ""}${json.messageId ? `, ID: ${json.messageId}` : ""}${json.deliveredAt ? `, доставка: ${new Date(json.deliveredAt).toLocaleString("ru-RU")}` : ""}${json.auditWarning ? ". Не удалось записать результат в журнал." : ""}`;
+        const receiptHint = kind === "sms" && json.status !== "SIMULATED" && !json.canCheckDelivery
+          ? " Проверка доставки этой SMS недоступна; предыдущая SMS с сохранённым ID остаётся доступной для проверки, если была." : "";
+        const detail = `${new Date(json.checkedAt ?? Date.now()).toLocaleString("ru-RU")}: ${status}${json.providerStatus ? ` (${json.providerStatus})` : ""}${json.messageId ? `, ID: ${json.messageId}` : ""}${json.deliveredAt ? `, доставка: ${new Date(json.deliveredAt).toLocaleString("ru-RU")}` : ""}${json.auditWarning ? ". Не удалось записать результат в журнал." : ""}${receiptHint}`;
         setSmsResult(detail);
         toast.success(status);
       } else {
@@ -88,7 +91,7 @@ export function AdminNotificationTestButtons({ canCheckSmsDelivery }: { canCheck
           Проверить доставку SMS
         </Button>
       </div>
-      <p className="text-xs text-stone-600">Только на контакты текущего администратора. Проверка доставки — для последней принятой тестовой SMS.</p>
+      <p className="text-xs text-stone-600">Только на контакты текущего администратора. Проверка доставки — для последней тестовой SMS с сохранённым ID. Лимит SMS: 1 попытка в минуту, 5 за 24 часа.</p>
       {smsResult && <p role="status" className="max-w-md break-words text-sm text-stone-700">{smsResult}</p>}
     </div>
   );

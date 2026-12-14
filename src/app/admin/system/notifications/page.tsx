@@ -11,6 +11,7 @@ import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/server";
 import { isProductionAppEnv } from "@/lib/config/productionEnvGuard";
 import { readAuditSmsId } from "@/lib/sms/smsByStatus";
+import { latestCheckableSmsQuery } from "@/server/notifications/smsAdminDeliveryPolicy";
 import { emailService } from "@/features/email/server/email-service";
 import { getTelegramConfig } from "@/server/config/telegram.config";
 import { getTelegramDiagnostics } from "@/server/services/telegram/telegramDiagnostics.service";
@@ -133,11 +134,7 @@ export default async function AdminSystemNotificationsPage({
       orderBy: { createdAt: "desc" },
       select: { createdAt: true, metadata: true },
     }),
-    prisma.adminAuditLog.findFirst({
-      where: { actorId: viewer.id, action: "ADMIN_SMS_TEST_ACCEPTED" },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { createdAt: true, metadata: true },
-    }),
+    prisma.adminAuditLog.findFirst(latestCheckableSmsQuery(viewer.id)),
   ]);
 
   const smsFailureMetadata =
@@ -195,7 +192,7 @@ export default async function AdminSystemNotificationsPage({
             `Режим: ${smsProviderMode}`,
             `SMS_BY_TOKEN: ${smsTokenSet ? "SET" : "MISSING"}`,
             `Ручной тест: ${isProductionAppEnv() ? "LIVE" : "SIMULATED"}`,
-            `Последнее принятие тестового SMS: ${lastSuccessfulSmsTest?.createdAt.toLocaleString("ru-RU") ?? "нет"}`,
+            `Последнее тестовое SMS с сохранённым ID: ${lastSuccessfulSmsTest?.createdAt.toLocaleString("ru-RU") ?? "нет"}`,
             `Последний сбой: ${lastSmsFailure
               ? `${lastSmsFailure.createdAt.toLocaleString("ru-RU")} (${smsFailureReason})`
               : "не зарегистрирован"}`,

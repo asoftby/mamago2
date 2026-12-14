@@ -1,6 +1,7 @@
 import { SmsByDeliveryError, type SmsByResponse } from "@/lib/sms/smsByResponse";
 import { testError, testSuccess, type TestResult } from "./notificationTestPolicy";
 import { normalizeSmsId } from "@/lib/sms/smsByStatus";
+import { SMS_TEST_CHECKABLE_ACTION, SMS_TEST_UNCHECKABLE_ACTION } from "./smsAdminDeliveryPolicy";
 
 type Audit = (action: string, metadata: { providerStatus?: string; messageId?: string | null; smsId?: string | null; reason?: string; httpStatus?: number | null }) => Promise<unknown>;
 
@@ -19,6 +20,7 @@ export async function runSmsAdminTest(
       // The SMS may already have been accepted: do not report a false failure or retry.
       console.error("[admin:sms-test] result audit could not be persisted");
       result.body.auditWarning = true;
+      if (result.body.canCheckDelivery) result.body.canCheckDelivery = false;
     }
     return result;
   };
@@ -32,7 +34,7 @@ export async function runSmsAdminTest(
     const messageId = /^[a-zA-Z0-9_-]{1,128}$/.test(rawId) ? rawId : null;
     const smsId = normalizeSmsId(response.sms_id);
     const status = providerStatus === "DELIVERED" ? "DELIVERED" : "ACCEPTED";
-    return finish("ADMIN_SMS_TEST_ACCEPTED", { providerStatus, messageId, smsId }, testSuccess({
+    return finish(smsId ? SMS_TEST_CHECKABLE_ACTION : SMS_TEST_UNCHECKABLE_ACTION, { providerStatus, messageId, smsId }, testSuccess({
       status, providerStatus, messageId, canCheckDelivery: smsId !== null, checkedAt: new Date().toISOString(),
     }));
   } catch (error) {

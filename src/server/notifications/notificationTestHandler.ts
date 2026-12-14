@@ -50,7 +50,7 @@ export async function handleNotificationTest(request: NextRequest, channel: stri
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ ok: false, code: "UNAUTHORIZED" }, { status: 401 });
-    if ((adminOnly || channel === "sms") && user.role !== "ADMIN") {
+    if ((adminOnly || channel === "sms" || channel === "sms-status") && user.role !== "ADMIN") {
       return NextResponse.json({ ok: false, code: "FORBIDDEN" }, { status: 403 });
     }
     const rejection = requireSameOriginJsonMutation(request);
@@ -58,17 +58,14 @@ export async function handleNotificationTest(request: NextRequest, channel: stri
     if (!isEmptyTestBody(await request.json().catch(() => null))) {
       return NextResponse.json({ ok: false, code: "INVALID_REQUEST" }, { status: 400 });
     }
-    if (channel === "sms-status" && adminOnly) {
-      const result = await checkLastAdminSmsDelivery(user.id);
-      return NextResponse.json(result.body, { status: result.status });
-    }
-    if (!isTestChannel(channel) || (!adminOnly && channel === "sms")) {
+    if (!isTestChannel(channel)) {
       return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
     }
     const result = await executeNotificationTest(user, channel, adminOnly, {
       consume: async (key, limit, windowMs) => (await checkRateLimit(key, limit, windowMs, { failClosed: true })).allowed,
       email: emailTest,
       telegram: telegramTest,
+      smsStatus: checkLastAdminSmsDelivery,
       sms: (actorId, phoneDigits) => runSmsAdminTest(phoneDigits, isProductionAppEnv(), (action, metadata) => logAdminAudit({
         actorId, actorRole: "ADMIN", action, entityType: "USER", entityId: actorId, metadata,
       }), params => sendQuickSms({ ...params, reportFailure: false })),
