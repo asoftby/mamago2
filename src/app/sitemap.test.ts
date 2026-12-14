@@ -1,7 +1,7 @@
 /**
  * Task 8 (BACKLOG-064) regression tests for `src/app/sitemap.ts`:
  * - the newly-added listing-page entries (global /routes, /blog; per-city
- *   /programs, /classes, /routes, /blog) are present, birthday stays absent;
+ *   /routes, /blog) are present; deferred sections stay absent on PROD;
  * - `hasNoindexRobots()` matches the same comma-separated semantics as the
  *   per-entity `parseRobots()` helpers used by the detail pages;
  * - an entity with `seoRobots` explicitly set to "noindex" never gets a

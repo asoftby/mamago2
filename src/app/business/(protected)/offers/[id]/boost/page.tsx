@@ -8,6 +8,7 @@ import { listBoostTargetRegions } from "@/server/geo/boostRegionTargeting";
 import { isBoostableOfferProductType } from "@/lib/promotion/boostableOfferTypes";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { canPurchasePaidBoost } from "@/server/services/billing/paidBoostAuthorization";
+import { isOfferBoostSurfacePublic, OFFER_BOOST_SURFACE_UNAVAILABLE_REASON } from "@/server/services/promotion/boostEligibility";
 
 export default async function OfferBoostPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
@@ -34,7 +35,11 @@ export default async function OfferBoostPage({ params }: { params: Promise<{ id:
         title={`Boost: ${offer.title}`}
         description="Boost — единственное платное действие first PROD. Лиды и контакты бесплатны."
       />
-      {offer.status !== "PUBLISHED" || offer.archivedAt || !isBoostableOfferProductType(offer.kind, offer.productType) ? (
+      {!isOfferBoostSurfacePublic() ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+          {OFFER_BOOST_SURFACE_UNAVAILABLE_REASON}. Деньги не списываются.
+        </div>
+      ) : offer.status !== "PUBLISHED" || offer.archivedAt || !isBoostableOfferProductType(offer.kind, offer.productType) ? (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
           Boost доступен только для опубликованной активной услуги, которая участвует в каталожной выдаче.
         </div>
