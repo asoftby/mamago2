@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/typography";
 import { PRIMARY_NAVIGATION_ITEMS } from "@/lib/discovery/discoveryIntentConfig";
 import { appendCityQuery } from "@/lib/city/appendCityQuery";
 import { ComingSoonBadge } from "@/components/city/ComingSoonBadge";
+import { JOURNAL_CHIP, JOURNAL_CHIP_THUMB } from "@/components/journal/journalCategoryChipStyles";
 
 // Map intent IDs to icons (fallback if no image)
 const TAB_ICONS = {
@@ -27,7 +28,7 @@ interface DiscoveryIntentTabsProps {
   currentIntent: Intent | null;
   className?: string;
   /** Верхняя строка хедера: иконка + подпись, подчёркивание у активного (как Airbnb). */
-  variant?: "default" | "airbnb";
+  variant?: "default" | "airbnb" | "chips";
   /**
    * `"compact"` — однострочный текстовый режим без ряда иконок (мобильный
    * `MobileHeader`: вторичная строка под поисковой капсулой, высота ~40px).
@@ -144,6 +145,61 @@ function DiscoveryIntentTabsContent({
             );
           })}
         </div>
+      </nav>
+    );
+  }
+
+  if (variant === "chips") {
+    return (
+      <nav
+        className={cn("no-scrollbar flex w-full gap-2 overflow-x-auto overflow-y-hidden whitespace-nowrap [scrollbar-width:none]", className)}
+        aria-label="Разделы"
+      >
+        {PRIMARY_NAVIGATION_ITEMS.map((intentConfig, index) => {
+          const isActive = activeIndex >= 0 && index === activeIndex;
+          const Icon = TAB_ICONS[intentConfig.id];
+          const enabled = intentConfig.navigationEnabled;
+          const chipClass = cn(
+            JOURNAL_CHIP,
+            isActive
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-border bg-background text-foreground",
+            enabled ? "hover:border-primary/50" : "cursor-default text-muted-foreground",
+          );
+          const inner = (
+            <>
+              <span className={JOURNAL_CHIP_THUMB} aria-hidden="true">
+                {intentConfig.image ? (
+                  <Image
+                    src={intentConfig.image}
+                    alt=""
+                    width={24}
+                    height={24}
+                    className={cn("size-6 object-contain", !enabled && "grayscale opacity-60")}
+                  />
+                ) : (
+                  <Icon className={cn("size-6", !enabled && "opacity-60")} />
+                )}
+              </span>
+              {intentConfig.label}
+              {!enabled ? <ComingSoonBadge /> : null}
+            </>
+          );
+          return enabled ? (
+            <Link
+              key={intentConfig.id}
+              href={buildIntentHref(intentConfig.id)}
+              aria-current={isActive ? "page" : undefined}
+              className={chipClass}
+            >
+              {inner}
+            </Link>
+          ) : (
+            <span key={intentConfig.id} role="link" aria-disabled="true" tabIndex={-1} className={chipClass}>
+              {inner}
+            </span>
+          );
+        })}
       </nav>
     );
   }

@@ -1,3 +1,4 @@
+import { resolveEventCardCta, withEventCardPlanDate } from "@/lib/event/eventCardCta";
 import type { ActivityFormat, PublicationPriceMode } from "@prisma/client";
 import { resolveActivityCoverUrl } from "@/lib/event/resolveActivityCoverUrl";
 import { ageBoundsFromActivityFields } from "@/lib/event/activityAgeBounds";
@@ -74,6 +75,11 @@ export type DiscoveryEventCardRow = {
   eventCategory: { nameRu: string } | null;
   images: Array<{ id: string; url: string; mediaAssetId: string | null }>;
   sessions: Array<{ startsAt: Date }>;
+  /** Already loaded by the listing query (scalar columns); used for the card button. */
+  hasBookableSlot?: boolean;
+  bookingEnabled?: boolean | null;
+  bookingMode?: string | null;
+  businessId?: string | null;
 };
 
 export type MapDiscoveryEventToActivityMockOptions = {
@@ -138,5 +144,6 @@ export function mapDiscoveryEventToActivityMock(
     geoBadge,
     engagementScore,
     reviewsCount: 0,
+    cta: withEventCardPlanDate(resolveEventCardCta(a), a.nextOccurrenceAt ?? a.sessions[0]?.startsAt ?? null),
   };
 }

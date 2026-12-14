@@ -31,6 +31,12 @@ const OTP_EXPIRY_MS = 10 * 60 * 1000;
 const RESEND_COOLDOWN_SEC = 60;
 const SMS_SENDS_PER_HOUR = 12;
 const SMS_SEND_WINDOW_MS = 60 * 60 * 1000;
+/** Code comparisons allowed per issued code (claimed atomically before comparing). */
+export const BUSINESS_CONTACT_OTP_CHECKS_PER_CODE = 3;
+/** Verification requests per user, shared by every route that verifies a code. */
+export const BUSINESS_CONTACT_VERIFY_REQUESTS_PER_WINDOW = 10;
+const VERIFY_REQUEST_WINDOW_MS = 10 * 60 * 1000;
+const STALE_OTP_MESSAGE = "Код больше не действует. Запросите новый";
 
 const USER_OTP_ESCALATION_SELECT = {
   businessContactOtpFailedAttempts: true,
@@ -298,6 +304,20 @@ export async function verifyBusinessContactVerificationCode(params: {
     );
   }
 
+  // One request budget per user across every verification route. Fails
+  // CLOSED: a limiter failure must not open unlimited verification attempts.
+  const requestBudget = await checkActivationRateLimit({
+    key: `business-contact-verify:user:${params.userId}`,
+    limit: BUSINESS_CONTACT_VERIFY_REQUESTS_PER_WINDOW,
+    windowMs: VERIFY_REQUEST_WINDOW_MS,
+  });
+  if (!requestBudget.allowed) {
+    throw new BusinessContactOtpEscalationError(
+      "Слишком много попыток. Попробуйте позже.",
+      "OTP_LOCKED",
+    );
+  }
+
   const otpRecord = await prisma.phoneOtp.findUnique({
     where: {
       userId_phoneE164_purpose: {
@@ -313,8 +333,24 @@ export async function verifyBusinessContactVerificationCode(params: {
   }
 
   if (otpRecord.expiresAt < now) {
-    await prisma.phoneOtp.delete({ where: { id: otpRecord.id } });
+    await prisma.phoneOtp.deleteMany({ where: { id: otpRecord.id, codeHash: otpRecord.codeHash } });
     throw new Error("Код истёк. Запросите новый");
+  }
+
+  // Claim one comparison on this exact code before comparing (compare-and-swap).
+  // Parallel requests cannot read the lock state first and then all compare:
+  // at most BUSINESS_CONTACT_OTP_CHECKS_PER_CODE comparisons exist per code.
+  const claimed = await prisma.phoneOtp.updateMany({
+    where: {
+      id: otpRecord.id,
+      codeHash: otpRecord.codeHash,
+      attempts: { lt: BUSINESS_CONTACT_OTP_CHECKS_PER_CODE },
+      expiresAt: { gt: now },
+    },
+    data: { attempts: { increment: 1 } },
+  });
+  if (claimed.count !== 1) {
+    throw new Error(STALE_OTP_MESSAGE);
   }
 
   const inputHash = hashCode(code);
@@ -409,7 +445,13 @@ export async function verifyBusinessContactVerificationCode(params: {
       },
     });
 
-    await tx.phoneOtp.delete({ where: { id: otpRecord.id } });
+    // Consume exactly the code that was compared; a concurrent resend wins.
+    const consumed = await tx.phoneOtp.deleteMany({
+      where: { id: otpRecord.id, codeHash: otpRecord.codeHash },
+    });
+    if (consumed.count !== 1) {
+      throw new Error(STALE_OTP_MESSAGE);
+    }
   });
 
   const fresh = await prisma.user.findUnique({

@@ -1,5 +1,11 @@
 import type { SeoEntityListingRow } from "./types";
 
+export const SEO_ROBOTS_STATUS_LABEL: Record<SeoEntityListingRow["indexationStatus"], string> = {
+  indexed: "Разрешено страницей",
+  noindex: "noindex",
+  draft: "Не опубликовано",
+};
+
 export function indexationStatusFromRobots(
   robots: string | null
 ): SeoEntityListingRow["indexationStatus"] {

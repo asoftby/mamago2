@@ -22,8 +22,13 @@ async function fetchEnabled(): Promise<boolean> {
   }
 }
 
-export function useDayScenarioEnabled(): boolean {
-  const [enabled, setEnabled] = useState<boolean>(cached ?? false);
+/**
+ * The flag as the client knows it: `null` while the config request has not answered yet,
+ * then `true`/`false` (a failed request counts as `false`). Use it where "not known yet" must
+ * look different from "off", e.g. not to flash an "off" screen before the answer arrives.
+ */
+export function useDayScenarioFlag(): boolean | null {
+  const [enabled, setEnabled] = useState<boolean | null>(cached);
   useEffect(() => {
     if (cached !== null) {
       setEnabled(cached);
@@ -42,6 +47,10 @@ export function useDayScenarioEnabled(): boolean {
     };
   }, []);
   return enabled;
+}
+
+export function useDayScenarioEnabled(): boolean {
+  return useDayScenarioFlag() === true;
 }
 
 /** Test hook: forget the remembered answer. */

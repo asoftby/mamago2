@@ -847,3 +847,92 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
     font-size: 34px !important;
   }
 }
+
+/* Weather story hero animation (WeatherStoryAnimation) */
+.wsa { container-type: size; }
+.wsa[data-paused] * { animation-play-state: paused !important; }
+.wsa-p { position: absolute; display: block; }
+.wsa-snow { top: -24px; width: calc(14px * var(--s)); height: calc(14px * var(--s)); background: #fff; -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.6'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20transform='rotate%280%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%2860%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28120%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28180%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28240%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28300%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.6'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20transform='rotate%280%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%2860%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28120%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28180%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28240%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3Cpath%20transform='rotate%28300%2012%2012%29'%20d='M12%2012V2.5M12%207.2L9.4%204.8M12%207.2L14.6%204.8'/%3E%3C/svg%3E") center/contain no-repeat; animation: wsa-fall linear infinite; }
+.wsa-rain { top: -24px; width: 1.5px; height: 18px; background: linear-gradient(to bottom, transparent, rgba(255,255,255,.8));  animation: wsa-rain linear infinite; }
+.wsa-star { width: 2px; height: 2px; border-radius: 9999px; background: #fff; animation: wsa-twinkle ease-in-out infinite alternate; }
+.wsa-wind { left: -20%; width: 60px; height: 1.5px; border-radius: 9999px; background: rgba(255,255,255,.55); animation: wsa-wind linear infinite; }
+.wsa-sun { position: absolute; top: -30%; right: -20%; width: 70%; aspect-ratio: 1; border-radius: 9999px; background: radial-gradient(circle, rgba(255,214,120,.55), rgba(255,214,120,0) 65%); animation: wsa-pulse 6s ease-in-out infinite alternate; }
+.wsa-cloud { position: absolute; width: 60%; height: 26%; border-radius: 9999px; background: rgba(255,255,255,.12); filter: blur(18px); animation: wsa-drift 24s linear infinite alternate; }
+.wsa-cloud-a { top: 6%; left: -10%; }
+.wsa-cloud-b { top: 28%; right: -15%; animation-duration: 32s; animation-direction: alternate-reverse; }
+.wsa-flash { position: absolute; inset: 0; background: rgba(255,255,255,.35); opacity: 0; animation: wsa-flash 7s infinite; }
+@keyframes wsa-fall { from { transform: translate3d(0, 0, 0) rotate(0deg); } to { transform: translate3d(16px, calc(100cqh + 48px), 0) rotate(180deg); } }
+@keyframes wsa-rain { to { transform: translate3d(0, calc(100cqh + 48px), 0); } }
+@keyframes wsa-twinkle { from { opacity: .15; } to { opacity: 1; } }
+@keyframes wsa-wind { to { transform: translateX(140cqw); } }
+@keyframes wsa-pulse { to { transform: scale(1.12); opacity: .8; } }
+@keyframes wsa-drift { to { transform: translateX(40px); } }
+@keyframes wsa-flash { 0%, 92%, 96%, 100% { opacity: 0; } 93%, 97% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .wsa-p, .wsa-sun, .wsa-cloud, .wsa-flash { animation: none !important; }
+  .wsa-snow, .wsa-rain, .wsa-wind { top: 30%; }
+  .wsa-flash { display: none; }
+}
+
+/* Weather story: per-weather sky + richer layers */
+.wsa-sky { position: absolute; inset: 0; }
+.wsa[data-kind="sun"] .wsa-sky { background: linear-gradient(to bottom, #3C86D6, #8EC8F2 85%); }
+.wsa[data-kind="clouds"] .wsa-sky { background: linear-gradient(to bottom, #5B6E83, #9FB0C0); }
+.wsa[data-kind="rain"] .wsa-sky { background: linear-gradient(to bottom, #2D3A48, #55687B); }
+.wsa[data-kind="storm"] .wsa-sky { background: linear-gradient(to bottom, #14181F, #343F4E); }
+.wsa[data-kind="wind"] .wsa-sky { background: linear-gradient(to bottom, #4E7390, #9CB9CE); }
+.wsa[data-kind="sun"] .wsa-sun { top: -22%; right: -18%; width: 62%; background: radial-gradient(circle, #FFF6CF 0 18%, rgba(255,226,140,.85) 19% 30%, rgba(255,214,120,0) 68%); }
+.wsa-rays { position: absolute; top: -45%; right: -45%; width: 110%; aspect-ratio: 1; border-radius: 9999px; background: repeating-conic-gradient(from 0deg, rgba(255,255,255,.22) 0 6deg, transparent 6deg 24deg); -webkit-mask: radial-gradient(circle, #000 10%, transparent 62%); mask: radial-gradient(circle, #000 10%, transparent 62%); animation: wsa-spin 90s linear infinite; }
+.wsa[data-kind="clouds"] .wsa-cloud, .wsa[data-kind="sun"] .wsa-cloud { background: rgba(255,255,255,.55); filter: blur(14px); height: 20%; }
+.wsa[data-kind="clouds"] .wsa-cloud-c { top: 48%; left: -20%; animation-duration: 40s; }
+.wsa[data-kind="rain"] .wsa-cloud, .wsa[data-kind="wind"] .wsa-cloud { background: rgba(190,205,220,.28); filter: blur(16px); }
+.wsa[data-kind="storm"] .wsa-cloud { background: rgba(10,13,18,.75); filter: blur(14px); height: 30%; }
+.wsa-cloud-c { position: absolute; width: 70%; height: 20%; border-radius: 9999px; background: rgba(255,255,255,.4); filter: blur(16px); animation: wsa-drift 36s linear infinite alternate; }
+.wsa[data-kind="rain"] .wsa-rain { height: 26px; width: 1.25px; }
+.wsa[data-kind="storm"] .wsa-rain { height: 30px; background: linear-gradient(to bottom, transparent, rgba(200,215,235,.85)); }
+.wsa[data-kind="wind"] .wsa-wind { width: 110px; height: 1.5px; background: linear-gradient(to right, transparent, rgba(255,255,255,.8)); }
+.wsa-flash { background: radial-gradient(circle at 70% 20%, rgba(220,230,255,.85), rgba(180,200,255,.25) 60%, transparent 80%); }
+@keyframes wsa-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .wsa-rays { animation: none; } }
+
+/* Weather story: natural sun (soft core, bloom, blurred beams, faint lens flare) */
+.wsa[data-kind="sun"] .wsa-sky { background: radial-gradient(120% 70% at 78% 6%, #FFE9B8 0%, rgba(255,233,184,0) 55%), linear-gradient(to bottom, #3F8BDB, #93CBF3 88%); }
+.wsa[data-kind="sun"] .wsa-sun { top: -4%; right: 8%; width: 34%; aspect-ratio: 1; border-radius: 9999px; background: radial-gradient(circle, #FFFFFF 0%, #FFFBE6 22%, rgba(255,240,190,.95) 36%, rgba(255,226,140,.45) 52%, rgba(255,214,120,0) 72%); filter: blur(1.5px); box-shadow: 0 0 60px 30px rgba(255,236,170,.55), 0 0 140px 80px rgba(255,226,150,.28); animation: wsa-pulse 7s ease-in-out infinite alternate; }
+.wsa[data-kind="sun"] .wsa-rays { top: -52%; right: -34%; width: 118%; opacity: .9; filter: blur(5px); background: repeating-conic-gradient(from 8deg, rgba(255,255,255,.2) 0 3deg, transparent 3deg 17deg); -webkit-mask: radial-gradient(circle, #000 0%, transparent 58%); mask: radial-gradient(circle, #000 0%, transparent 58%); animation-duration: 140s; }
+.wsa-flare { position: absolute; border-radius: 9999px; background: radial-gradient(circle, rgba(255,255,255,.35), rgba(255,255,255,0) 70%); }
+.wsa-flare-a { top: 24%; right: 30%; width: 14%; aspect-ratio: 1; }
+.wsa-flare-b { top: 36%; right: 44%; width: 9%; aspect-ratio: 1; opacity: .7; }
+
+/* Weather story: varied cumulus shapes for «Облачно» */
+.wsa-puff { position: absolute; filter: blur(7px); animation: wsa-drift linear infinite alternate; }
+.wsa-puff-1 { top: 5%; left: -12%; width: 62%; height: 24%; background: radial-gradient(closest-side at 22% 62%, rgba(255,255,255,0.95), transparent 100%), radial-gradient(closest-side at 48% 42%, rgba(255,255,255,0.95), transparent 100%), radial-gradient(closest-side at 75% 60%, rgba(255,255,255,0.95), transparent 100%); animation-duration: 38s; }
+.wsa-puff-2 { top: 20%; right: -18%; width: 48%; height: 18%; background: radial-gradient(closest-side at 30% 55%, rgba(255,255,255,0.83), transparent 100%), radial-gradient(closest-side at 70% 50%, rgba(235,240,247,0.90), transparent 100%); animation-duration: 52s; animation-direction: alternate-reverse; }
+.wsa-puff-3 { top: 40%; left: -25%; width: 80%; height: 30%; background: radial-gradient(closest-side at 18% 60%, rgba(220,228,238,0.75), transparent 100%), radial-gradient(closest-side at 42% 38%, rgba(240,244,250,0.90), transparent 100%), radial-gradient(closest-side at 62% 55%, rgba(210,220,232,0.75), transparent 100%), radial-gradient(closest-side at 86% 45%, rgba(235,240,247,0.68), transparent 100%); animation-duration: 64s; filter: blur(10px); }
+.wsa-puff-4 { top: 66%; right: -10%; width: 55%; height: 22%; background: radial-gradient(closest-side at 35% 50%, rgba(205,215,228,0.75), transparent 100%), radial-gradient(closest-side at 72% 60%, rgba(225,232,242,0.68), transparent 100%); animation-duration: 46s; animation-direction: alternate-reverse; filter: blur(9px); }
+.wsa-puff-5 { top: 12%; left: 28%; width: 26%; height: 12%; background: radial-gradient(closest-side, rgba(255,255,255,0.75), transparent 100%); animation-duration: 30s; filter: blur(5px); }
+.wsa[data-kind="clouds"] .wsa-cloud, .wsa[data-kind="clouds"] .wsa-cloud-c { display: none; }
+@media (prefers-reduced-motion: reduce) { .wsa-puff { animation: none; } }
+
+/* Weather story: shaded cumulus clouds (SVG backgrounds) */
+.wsa-cl { position: absolute; background-repeat: no-repeat; background-size: 100% 100%; animation: wsa-drift linear infinite alternate; }
+.wsa-cl-1 { top:4%; left:-10%; width:66%; height:20%; opacity:0.95; animation-duration:46s; background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%20100'%20preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='0'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%23FFFFFF'/%3E%3Cstop%20offset='1'%20stop-color='%23C5D1DE'/%3E%3C/linearGradient%3E%3Cfilter%20id='b'%20x='-10%25'%20y='-10%25'%20width='120%25'%20height='120%25'%3E%3CfeGaussianBlur%20stdDeviation='1.2'/%3E%3C/filter%3E%3C/defs%3E%3Cg%20fill='url%28%23g%29'%20filter='url%28%23b%29'%3E%3Ccircle%20cx='40'%20cy='62'%20r='22'/%3E%3Ccircle%20cx='72'%20cy='48'%20r='30'/%3E%3Ccircle%20cx='108'%20cy='56'%20r='26'/%3E%3Ccircle%20cx='140'%20cy='64'%20r='20'/%3E%3Ccircle%20cx='100'%20cy='70'%20r='24'/%3E%3Crect%20x='24'%20y='68'%20width='130'%20height='26'%20rx='13'/%3E%3C/g%3E%3C/svg%3E"); }
+.wsa-cl-2 { top:22%; right:-14%; width:50%; height:15%; opacity:0.85; animation-duration:62s; animation-direction: alternate-reverse; background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%20100'%20preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='0'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%23F4F7FB'/%3E%3Cstop%20offset='1'%20stop-color='%23B9C7D6'/%3E%3C/linearGradient%3E%3Cfilter%20id='b'%20x='-10%25'%20y='-10%25'%20width='120%25'%20height='120%25'%3E%3CfeGaussianBlur%20stdDeviation='1.2'/%3E%3C/filter%3E%3C/defs%3E%3Cg%20fill='url%28%23g%29'%20filter='url%28%23b%29'%3E%3Ccircle%20cx='30'%20cy='66'%20r='18'/%3E%3Ccircle%20cx='60'%20cy='52'%20r='26'/%3E%3Ccircle%20cx='94'%20cy='60'%20r='22'/%3E%3Ccircle%20cx='126'%20cy='68'%20r='16'/%3E%3Crect%20x='18'%20y='58'%20width='118'%20height='26'%20rx='13'/%3E%3C/g%3E%3C/svg%3E"); }
+.wsa-cl-3 { top:38%; left:-22%; width:92%; height:27%; opacity:0.9; animation-duration:78s; background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%20100'%20preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='0'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%23E4EAF1'/%3E%3Cstop%20offset='1'%20stop-color='%239FB1C4'/%3E%3C/linearGradient%3E%3Cfilter%20id='b'%20x='-10%25'%20y='-10%25'%20width='120%25'%20height='120%25'%3E%3CfeGaussianBlur%20stdDeviation='1.2'/%3E%3C/filter%3E%3C/defs%3E%3Cg%20fill='url%28%23g%29'%20filter='url%28%23b%29'%3E%3Ccircle%20cx='34'%20cy='64'%20r='24'/%3E%3Ccircle%20cx='70'%20cy='44'%20r='32'/%3E%3Ccircle%20cx='112'%20cy='40'%20r='28'/%3E%3Ccircle%20cx='148'%20cy='56'%20r='26'/%3E%3Ccircle%20cx='176'%20cy='68'%20r='16'/%3E%3Ccircle%20cx='96'%20cy='66'%20r='28'/%3E%3Crect%20x='16'%20y='68'%20width='170'%20height='26'%20rx='13'/%3E%3C/g%3E%3C/svg%3E"); }
+.wsa-cl-4 { top:64%; right:-12%; width:58%; height:17%; opacity:0.8; animation-duration:56s; animation-direction: alternate-reverse; background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%20100'%20preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='0'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%23DDE5EE'/%3E%3Cstop%20offset='1'%20stop-color='%23A5B6C8'/%3E%3C/linearGradient%3E%3Cfilter%20id='b'%20x='-10%25'%20y='-10%25'%20width='120%25'%20height='120%25'%3E%3CfeGaussianBlur%20stdDeviation='1.2'/%3E%3C/filter%3E%3C/defs%3E%3Cg%20fill='url%28%23g%29'%20filter='url%28%23b%29'%3E%3Ccircle%20cx='46'%20cy='66'%20r='20'/%3E%3Ccircle%20cx='84'%20cy='52'%20r='28'/%3E%3Ccircle%20cx='120'%20cy='62'%20r='22'/%3E%3Ccircle%20cx='150'%20cy='70'%20r='14'/%3E%3Crect%20x='32'%20y='60'%20width='126'%20height='26'%20rx='13'/%3E%3C/g%3E%3C/svg%3E"); }
+.wsa-cl-5 { top:14%; left:30%; width:30%; height:10%; opacity:0.7; animation-duration:34s; background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%20100'%20preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='0'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%23FFFFFF'/%3E%3Cstop%20offset='1'%20stop-color='%23D6DFE9'/%3E%3C/linearGradient%3E%3Cfilter%20id='b'%20x='-10%25'%20y='-10%25'%20width='120%25'%20height='120%25'%3E%3CfeGaussianBlur%20stdDeviation='1.2'/%3E%3C/filter%3E%3C/defs%3E%3Cg%20fill='url%28%23g%29'%20filter='url%28%23b%29'%3E%3Ccircle%20cx='28'%20cy='64'%20r='16'/%3E%3Ccircle%20cx='54'%20cy='54'%20r='22'/%3E%3Ccircle%20cx='84'%20cy='62'%20r='18'/%3E%3Crect%20x='18'%20y='54'%20width='78'%20height='26'%20rx='13'/%3E%3C/g%3E%3C/svg%3E"); }
+.wsa-cl-6 { top:26%; left:-8%; width:36%; height:9%; opacity:0.95; animation-duration:70s; background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%20100'%20preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='0'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%23FFFFFF'/%3E%3Cstop%20offset='1'%20stop-color='%23E3EEF8'/%3E%3C/linearGradient%3E%3Cfilter%20id='b'%20x='-10%25'%20y='-10%25'%20width='120%25'%20height='120%25'%3E%3CfeGaussianBlur%20stdDeviation='1.2'/%3E%3C/filter%3E%3C/defs%3E%3Cg%20fill='url%28%23g%29'%20filter='url%28%23b%29'%3E%3Ccircle%20cx='30'%20cy='66'%20r='18'/%3E%3Ccircle%20cx='60'%20cy='52'%20r='26'/%3E%3Ccircle%20cx='94'%20cy='60'%20r='22'/%3E%3Ccircle%20cx='126'%20cy='68'%20r='16'/%3E%3Crect%20x='18'%20y='58'%20width='118'%20height='26'%20rx='13'/%3E%3C/g%3E%3C/svg%3E"); }
+.wsa-cl-7 { top:46%; right:-6%; width:30%; height:8%; opacity:0.85; animation-duration:58s; animation-direction: alternate-reverse; background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%20100'%20preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient%20id='g'%20x1='0'%20y1='0'%20x2='0'%20y2='1'%3E%3Cstop%20offset='0'%20stop-color='%23FFFFFF'/%3E%3Cstop%20offset='1'%20stop-color='%23E7F0F9'/%3E%3C/linearGradient%3E%3Cfilter%20id='b'%20x='-10%25'%20y='-10%25'%20width='120%25'%20height='120%25'%3E%3CfeGaussianBlur%20stdDeviation='1.2'/%3E%3C/filter%3E%3C/defs%3E%3Cg%20fill='url%28%23g%29'%20filter='url%28%23b%29'%3E%3Ccircle%20cx='28'%20cy='64'%20r='16'/%3E%3Ccircle%20cx='54'%20cy='54'%20r='22'/%3E%3Ccircle%20cx='84'%20cy='62'%20r='18'/%3E%3Crect%20x='18'%20y='54'%20width='78'%20height='26'%20rx='13'/%3E%3C/g%3E%3C/svg%3E"); }
+.wsa[data-kind="clouds"] .wsa-puff, .wsa[data-kind="sun"] .wsa-cloud, .wsa[data-kind="sun"] .wsa-cloud-c { display: none; }
+.wsa[data-kind="clouds"] .wsa-sky { background: linear-gradient(to bottom, #566A80, #8FA2B4 60%, #B3C1CF); }
+.wsa[data-kind="sun"] .wsa-sky { background: radial-gradient(120% 70% at 78% 6%, #FFEBBE 0%, rgba(255,235,190,0) 55%), linear-gradient(to bottom, #2F7FD8, #6FB1EA 55%, #BFE0F7 100%); }
+@media (prefers-reduced-motion: reduce) { .wsa-cl { animation: none; } }
+.wsa[data-kind="sun"] .wsa-sun { top: -14%; right: -4%; width: 72%; box-shadow: none; filter: none; background: radial-gradient(circle, #FFFFFF 0%, #FFFCEB 9%, rgba(255,244,205,.8) 18%, rgba(255,232,160,.4) 34%, rgba(255,222,140,.14) 50%, rgba(255,214,120,0) 70%); }
+.wsa-cl { filter: blur(5px); }
+.wsa-cl-3, .wsa-cl-4 { filter: blur(7px); }
+.wsa-cl-6, .wsa-cl-7 { filter: blur(3px); }
+
+/* Home ring (mini): isolate paint and avoid per-frame filter work; the
+   soft radial mask replaces blur() and keeps each state's cloud color. */
+.wsa[data-mini] { contain: strict; }
+.wsa[data-mini][data-kind] .wsa-cloud { filter: none; -webkit-mask: radial-gradient(closest-side, #000 15%, transparent); mask: radial-gradient(closest-side, #000 15%, transparent); }
+.wsa[data-mini][data-kind] .wsa-cl, .wsa[data-mini][data-kind] .wsa-rays { filter: none; }

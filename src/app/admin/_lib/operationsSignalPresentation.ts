@@ -112,13 +112,13 @@ export const NODE_STATE_STYLE: Record<NodeState, { dot: string; text: string; bg
 /**
  * Display label for the node strip — presentation only, never the
  * NodeKey/enum/DB value itself. "PROD" reads as an internal deployment
- * term to non-engineers; everything else already reads fine as-is.
+ * term to non-engineers; all labels are localized for the admin.
  */
 export const NODE_KEY_DISPLAY_LABEL: Record<NodeKey, string> = {
   PROD: "Приложение",
-  DB: "DB",
-  Operations: "Operations",
-  Indexability: "Indexability",
+  DB: "База данных",
+  Operations: "Мониторинг",
+  Indexability: "Индексация",
 };
 
 /**

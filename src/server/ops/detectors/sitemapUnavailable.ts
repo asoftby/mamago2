@@ -81,33 +81,34 @@ export function parseSitemapEntryCount(xml: string): number | null {
   return 0;
 }
 
-function signal(severity: "CRITICAL" | "WARNING", summary: string): SignalDraft {
+function signal(severity: "CRITICAL" | "WARNING", summary: string, payload?: unknown): SignalDraft {
   return {
     fingerprint: SITEMAP_FINGERPRINT,
     type: "SITEMAP_UNAVAILABLE",
     severity,
-    title: "Public sitemap is unavailable or invalid",
+    title: "Карта сайта недоступна или содержит ошибки",
     summary,
+    payload,
   };
 }
 
 export function evaluateSitemapUnavailable(probe: SitemapProbeOutcome): DetectorResult {
   switch (probe.kind) {
     case "network_error":
-      return { samples: [], signals: [signal("CRITICAL", `network error: ${probe.message}`)] };
+      return { samples: [], signals: [signal("CRITICAL", "Не удалось загрузить карту сайта: сетевая ошибка.", { message: probe.message })] };
     case "timeout":
       return {
         samples: [],
-        signals: [signal("CRITICAL", `request timed out after ${SITEMAP_TIMEOUT_MS}ms`)],
+        signals: [signal("CRITICAL", `Превышено время ожидания ответа (${SITEMAP_TIMEOUT_MS} мс)`)],
       };
     case "http_5xx":
-      return { samples: [], signals: [signal("CRITICAL", `HTTP ${probe.httpStatus}`)] };
+      return { samples: [], signals: [signal("CRITICAL", `Ошибка сервера, код HTTP: ${probe.httpStatus}`)] };
     case "http_other":
-      return { samples: [], signals: [signal("WARNING", `unexpected HTTP status ${probe.httpStatus}`)] };
+      return { samples: [], signals: [signal("WARNING", `Неожиданный код ответа HTTP: ${probe.httpStatus}`)] };
     case "parsed": {
       const count = parseSitemapEntryCount(probe.body);
-      if (count === null) return { samples: [], signals: [signal("WARNING", "response is not valid XML")] };
-      if (count === 0) return { samples: [], signals: [signal("WARNING", "sitemap contains zero entries")] };
+      if (count === null) return { samples: [], signals: [signal("WARNING", "Ответ не соответствует формату XML")] };
+      if (count === 0) return { samples: [], signals: [signal("WARNING", "Карта сайта не содержит ни одной записи")] };
       return { samples: [], signals: [] };
     }
   }

@@ -6,6 +6,8 @@ import {
   type BookingChildInput,
 } from "@/lib/booking/bookingParticipants";
 
+import type { EventSeatMode } from "@/lib/booking/eventSeatPolicy";
+
 /** Состояние блока «Кого записываем» в окне записи. */
 export type ParticipantsDraft = {
   adults: number;
@@ -18,6 +20,11 @@ export const INITIAL_PARTICIPANTS_DRAFT: ParticipantsDraft = { adults: 0, profil
 export function clampAdults(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.min(BOOKING_MAX_ADULTS, Math.max(0, Math.trunc(value)));
+}
+
+/** В режиме CHILDREN контактное лицо не записывается как сопровождающий. */
+export function participantsForSeatMode(draft: ParticipantsDraft, mode: EventSeatMode): ParticipantsDraft {
+  return mode === "CHILDREN" && draft.adults !== 0 ? { ...draft, adults: 0 } : draft;
 }
 
 export function totalChildren(draft: ParticipantsDraft): number {

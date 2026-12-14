@@ -18,6 +18,24 @@ export type PriceData = {
   note: string;
 };
 
+const boundedPriceItems = z.array(z.object({
+  id: PriceItemSchema.shape.id.max(200),
+  label: PriceItemSchema.shape.label.max(500),
+  price: PriceItemSchema.shape.price.max(200),
+  unit: PriceItemSchema.shape.unit.max(100),
+  description: z.string().max(2_000).optional(),
+  oldPrice: z.string().max(200).optional(),
+})).max(200);
+
+/**
+ * Strict counterpart of `parsePriceData` for untrusted writes: same two shapes,
+ * bounded, and rejecting instead of silently turning a malformed list into "no prices".
+ */
+export const PriceDataInputSchema = z.union([
+  boundedPriceItems.transform((items): PriceData => ({ items, note: "" })),
+  z.object({ items: boundedPriceItems, note: z.string().max(20_000).default("") }),
+]);
+
 export function emptyPriceData(): PriceData {
   return { items: [], note: "" };
 }

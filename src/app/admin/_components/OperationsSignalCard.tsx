@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ConfirmDestructiveActionDialog } from "@/components/ui/confirm-destructive-action-dialog";
 import { formatOpenedAge } from "../_lib/operationsSignalPresentation";
+import { formatAdminDateTime } from "@/lib/admin/formatRu";
 import { SNOOZE_CHOICES, type SnoozeChoice } from "@/server/ops/signals/computeSnoozeUntil";
 
 const SNOOZE_LABELS: Record<SnoozeChoice, string> = {
@@ -51,8 +52,14 @@ async function postAction(url: string, body?: unknown): Promise<{ ok: boolean; e
       body: body ? JSON.stringify(body) : undefined,
     });
     if (res.ok) return { ok: true };
-    const data = await res.json().catch(() => ({}));
-    return { ok: false, error: (data as { error?: string }).error ?? `Ошибка (${res.status})` };
+    const errors: Record<number, string> = {
+      400: "Недопустимые параметры действия",
+      401: "Необходимо войти в аккаунт",
+      403: "Недостаточно прав",
+      404: "Уведомление не найдено",
+      409: "Состояние уведомления изменилось. Обновите страницу",
+    };
+    return { ok: false, error: errors[res.status] ?? `Не удалось выполнить действие (${res.status})` };
   } catch {
     return { ok: false, error: "Сетевая ошибка" };
   }
@@ -120,10 +127,10 @@ export function OperationsSignalCard({ signal, now, canResolve }: OperationsSign
           )}
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wide">
             <span className={isCritical ? "text-red-700" : "text-amber-700"}>
-              {isCritical ? "Critical" : "Warning"}
+              {isCritical ? "Критическая ошибка" : "Предупреждение"}
             </span>
             {signal.isNew && (
-              <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">NEW</span>
+              <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">Новое</span>
             )}
             {isAcknowledged && (
               <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600 normal-case">
@@ -169,7 +176,7 @@ export function OperationsSignalCard({ signal, now, canResolve }: OperationsSign
 
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
         {signal.openedAt && (
-          <span title={signal.openedAt.toLocaleString("ru-RU")}>{formatOpenedAge(signal.openedAt, now)}</span>
+          <span title={formatAdminDateTime(signal.openedAt)}>{formatOpenedAge(signal.openedAt, now)}</span>
         )}
         {signal.release && (
           <span>

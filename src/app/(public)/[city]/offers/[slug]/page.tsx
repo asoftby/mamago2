@@ -20,7 +20,8 @@ import { OfferPageView } from "@/components/offers";
 import { getCurrentUser } from "@/lib/auth/server";
 import { canShowOfferOwnerEditOnPublicPage } from "@/lib/permissions/offerEditPermissions";
 import { resolveOfferStructuredDataType } from "@/lib/seo/schema/buildOfferJsonLd";
-import { isReleaseScopedOfferPubliclyVisible } from "@/lib/offers/offerVisibility";
+import { isOfferPubliclyVisible, isReleaseScopedOfferPubliclyVisible } from "@/lib/offers/offerVisibility";
+import { isOfferTypeInPublicReleaseScope } from "@/lib/config/publicReleaseScope";
 import { tryResolvePublicationForCta } from "@/server/services/direct/directThread.service";
 import { PublicationType } from "@prisma/client";
 
@@ -97,7 +98,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!resolved) notFound();
 
   const offer = await prisma.offer.findUnique({ where: { id: resolved.offerId }, select: offerMetaSelect });
-  if (!offer || !isReleaseScopedOfferPubliclyVisible(offer)) {
+  if (!offer || !isOfferPubliclyVisible(offer)) {
     notFound();
   }
 
@@ -120,7 +121,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description,
       image: offer.seoOgImage?.trim() || offer.coverImage,
       url: canonical,
-      robots: parseRobots(offer.seoRobots) ?? { index: true, follow: true },
+      robots: isOfferTypeInPublicReleaseScope(offer.productType)
+        ? (parseRobots(offer.seoRobots) ?? { index: true, follow: true })
+        : { index: false, follow: false },
     }),
     alternates: { canonical },
   };
@@ -170,7 +173,7 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
       },
     },
   });
-  if (!offer || !isReleaseScopedOfferPubliclyVisible(offer)) notFound();
+  if (!offer || !isOfferPubliclyVisible(offer)) notFound();
 
   const user = await getCurrentUser();
   let canEditOffer = false;

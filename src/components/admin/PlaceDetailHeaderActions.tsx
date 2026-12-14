@@ -13,12 +13,14 @@ type PlaceDetailHeaderActionsProps = {
     archivedAt: Date | null;
   };
   returnTo?: string | null;
+  assignOwnerHref?: string;
 };
 
 /** Navigation is always visible regardless of the place's moderation status. */
 export function PlaceDetailHeaderActions({
   place,
   returnTo,
+  assignOwnerHref,
 }: PlaceDetailHeaderActionsProps) {
   const back = getPlaceDetailBackLink(returnTo);
   const publicUrl = place.archivedAt ? null : getPlacePublicUrl(place);
@@ -37,6 +39,11 @@ export function PlaceDetailHeaderActions({
           </Link>
         </Button>
         <div className="flex flex-wrap items-center gap-2">
+          {assignOwnerHref && (
+            <Button variant="outline" size="sm" asChild>
+              <Link href={assignOwnerHref}>Назначить владельца</Link>
+            </Button>
+          )}
           <Button variant="outline" size="sm" asChild>
             <Link
               href={`/editor/place/${place.id}/edit?returnTo=${encodeURIComponent(`/admin/content/places/${place.id}`)}`}

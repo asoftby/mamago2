@@ -27,6 +27,7 @@
 import type { PrismaClient } from "@prisma/client";
 
 import { getDbNow } from "../dbTime";
+import { formatAdminDateTime } from "@/lib/admin/formatRu";
 import type { Detector, DetectorContext, DetectorResult, SignalDraft } from "../types";
 
 export const MODERATION_STALE_THRESHOLD_HOURS = 48;
@@ -41,6 +42,13 @@ interface QueueDefinition {
   key: string;
   label: string;
 }
+
+const QUEUE_TITLES_RU: Record<string, string> = {
+  place: "Просрочена модерация мест",
+  place_revision: "Просрочена модерация изменений мест",
+  event: "Просрочена модерация событий",
+  offer: "Просрочена модерация предложений",
+};
 
 const QUEUE_DEFINITIONS: readonly QueueDefinition[] = [
   { key: "place", label: "Places" },
@@ -101,8 +109,8 @@ export function evaluateModerationQueueStale(probe: ModerationQueueStaleProbe): 
       fingerprint: moderationQueueStaleFingerprint(queue.key),
       type: "MODERATION_QUEUE_STALE",
       severity: "WARNING",
-      title: `${queue.label} moderation queue has a stale item`,
-      summary: `Oldest pending item has been waiting since ${queue.oldestPendingAt.toISOString()} (> ${MODERATION_STALE_THRESHOLD_HOURS}h)`,
+      title: QUEUE_TITLES_RU[queue.key] ?? "Просрочена модерация",
+      summary: `Есть запись, ожидающая модерации более ${MODERATION_STALE_THRESHOLD_HOURS} часов. Самая ранняя поступила ${formatAdminDateTime(queue.oldestPendingAt)}.`,
       entityType: "moderation_queue",
       entityId: queue.key,
       detailsUrl: QUEUE_DETAILS_URL,

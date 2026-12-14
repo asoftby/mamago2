@@ -253,6 +253,7 @@ export async function resolveEventRevalidationTargets(
 export async function revalidateEventMutationPaths(
   activityId: string,
   scope: EventMutationRevalidateScope = "publish",
+  previousTargets?: EventRevalidationTargets,
 ): Promise<EventMutationRevalidateResult> {
   const started = isServerSavePerfEnabled() ? performance.now() : 0;
   const syncPaths = new Set<string>(getBusinessEventPaths());
@@ -273,7 +274,7 @@ export async function revalidateEventMutationPaths(
 
   const needsPublicTargets = scope !== "business-save";
   const targets = needsPublicTargets
-    ? await resolveEventRevalidationTargets(activityId)
+    ? previousTargets ?? await resolveEventRevalidationTargets(activityId)
     : { publicPath: null, citySlug: null, publicPaths: [] };
 
   if (

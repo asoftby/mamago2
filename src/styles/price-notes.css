@@ -1,0 +1,238 @@
+/**
+ * Единый стиль поля «Подробнее о стоимости» события.
+ * Один и тот же набор правил в редакторе (PriceNotesEditor) и в публичном блоке
+ * «Сколько это стоит» (EventPriceNotes): автор видит то, что увидит посетитель.
+ * Автор управляет только структурой; размеры и цвета берутся из палитры страницы
+ * события (#141210, rgba(20,18,16,…), #FAF7F1) без новых значений.
+ *
+ * Корень: `.price-notes` (публично) или `.price-notes .ProseMirror` (редактор).
+ */
+
+.price-notes {
+  color: #141210;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.price-notes p {
+  margin: 0 0 10px;
+}
+
+.price-notes h3 {
+  margin: 22px 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.price-notes > :first-child,
+.price-notes .ProseMirror > :first-child {
+  margin-top: 0;
+}
+
+.price-notes > :last-child,
+.price-notes .ProseMirror > :last-child {
+  margin-bottom: 0;
+}
+
+.price-notes strong,
+.price-notes b {
+  font-weight: 600;
+}
+
+.price-notes a {
+  color: var(--primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.price-notes ul,
+.price-notes ol {
+  margin: 6px 0 12px;
+  padding-left: 1.4rem;
+}
+
+.price-notes ul {
+  list-style: disc;
+}
+
+.price-notes ol {
+  list-style: decimal;
+}
+
+.price-notes li {
+  margin: 4px 0;
+}
+
+.price-notes li > p {
+  margin: 0;
+}
+
+.price-notes li::marker {
+  color: rgba(20, 18, 16, 0.45);
+}
+
+/* ── Мелкий текст (сноска со звёздочкой) ─────────────────────────────── */
+.price-notes .mg-fine-print {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(20, 18, 16, 0.55);
+}
+
+/* ── Таблица ─────────────────────────────────────────────────────────── */
+.price-notes table {
+  width: 100%;
+  margin: 8px 0 16px;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.price-notes td,
+.price-notes th {
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(20, 18, 16, 0.08);
+  vertical-align: top;
+  text-align: left;
+}
+
+.price-notes tr:last-child > td {
+  border-bottom: 0;
+}
+
+.price-notes td + td,
+.price-notes th + th {
+  padding-left: 24px;
+  text-align: right;
+}
+
+@media (max-width: 639px) {
+  .price-notes td + td,
+  .price-notes th + th {
+    padding-left: 14px;
+  }
+}
+
+/* Первая колонка забирает свободное место: цены держатся рядом справа. */
+.price-notes td:first-child,
+.price-notes th:first-child {
+  width: 100%;
+}
+
+/* Цена — последняя колонка: не переносится и читается одним взглядом. */
+.price-notes td + td > p {
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-notes td > p,
+.price-notes th > p {
+  margin: 0;
+}
+
+.price-notes td > .mg-fine-print {
+  margin: 2px 0 0;
+  white-space: normal;
+  font-weight: 400;
+}
+
+.price-notes th {
+  padding-top: 0;
+  padding-bottom: 8px;
+  border-bottom-color: rgba(20, 18, 16, 0.14);
+  font-family: Menlo, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(20, 18, 16, 0.55);
+}
+
+.price-notes th > p {
+  font-weight: 500;
+  white-space: normal;
+}
+
+/* ── Блок «Информация» ───────────────────────────────────────────────── */
+.price-notes .mg-info-block {
+  position: relative;
+  margin: 12px 0 16px;
+  padding: 12px 16px 12px 44px;
+  border-radius: 12px;
+  background: #faf7f1;
+}
+
+.price-notes .mg-info-block::before {
+  content: "i";
+  position: absolute;
+  left: 16px;
+  top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(20, 18, 16, 0.35);
+  border-radius: 9999px;
+  font-family: Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: rgba(20, 18, 16, 0.55);
+}
+
+.price-notes .mg-info-block > :last-child {
+  margin-bottom: 0;
+}
+
+/* ── Только редактор ─────────────────────────────────────────────────── */
+.price-notes .ProseMirror {
+  outline: none;
+}
+
+.price-notes .ProseMirror td,
+.price-notes .ProseMirror th {
+  position: relative;
+  border: 1px dashed rgba(20, 18, 16, 0.14);
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.price-notes .ProseMirror td + td > p {
+  white-space: normal;
+}
+
+.price-notes .ProseMirror td:first-child,
+.price-notes .ProseMirror th:first-child {
+  width: auto;
+}
+
+.price-notes .ProseMirror .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(20, 18, 16, 0.05);
+}
+
+.price-notes .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: rgba(20, 18, 16, 0.45);
+  white-space: pre-line;
+}
+
+.price-notes .ProseMirror .tableWrapper {
+  overflow-x: auto;
+}
+
+/* Курсив в сносках без смены гарнитуры (глобально em может быть serif). */
+.price-notes em,
+.price-notes i {
+  font-family: inherit;
+}
