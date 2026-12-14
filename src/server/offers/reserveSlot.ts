@@ -279,7 +279,9 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
       }
       const status = manual?.status ?? BookingStatus.NEW;
       const confirmed = status === BookingStatus.CONFIRMED;
-      const responseDueAt = standardResponseDeadline(now, input.startsAt) ?? new Date(0);
+      // D-06: the business sees the same deadline as the parent's hold.
+      const deadline = standardResponseDeadline(now, input.startsAt);
+      const responseDueAt = deadline && deadline > now && deadline < holdUntil ? deadline : holdUntil;
       const booking = await tx.bookingRequest.create({
         data: {
           businessId,
@@ -302,9 +304,8 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
           endsAt: input.endsAt,
           seats,
           holdUntil: confirmed ? null : holdUntil,
-          // Client slot requests auto-expire if the business stays silent; a
-          // deadline already in the past (last-minute request) is not set.
-          ...(!manual && responseDueAt.getTime() > now.getTime() ? { responseDueAt } : {}),
+          // Client slot requests auto-expire if the business stays silent.
+          ...(!manual ? { responseDueAt } : {}),
           status,
           ...(manual ? {
             source: "MANUAL", manualRequestKey: manual.requestKey, manualRequestHash: manual.hash,

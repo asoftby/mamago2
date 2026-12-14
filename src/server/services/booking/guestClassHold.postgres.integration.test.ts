@@ -169,6 +169,12 @@ test("an expired guest hold frees its seats at once and the cleanup marks it EXP
   const cleaned = await expireOfferHolds(prisma);
   assert.ok(cleaned.requests >= 1);
   assert.equal((await prisma.bookingRequest.findUniqueOrThrow({ where: { id: first.bookingId } })).status, "EXPIRED");
+  assert.equal(
+    await prisma.bookingActivity.count({ where: { bookingId: first.bookingId, type: "REQUEST_EXPIRED" } }), 1,
+    "an expired hold leaves the activity that drives the parent notification",
+  );
+  const held = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: second.bookingId } });
+  assert.deepEqual(held.responseDueAt, held.holdUntil, "business and parent see one deadline");
   assert.equal((await prisma.bookingRequest.findUniqueOrThrow({ where: { id: second.bookingId } })).status, "NEW");
 });
 
