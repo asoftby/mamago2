@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { seoEntityPatchSchema } from "./patchInput";
+import { SlugTakenError } from "@/lib/slug/slugTakenError";
 import { providerForApiRoute } from "./service";
 import {
   SEO_ROBOTS_INDEX_FOLLOW,
@@ -53,6 +54,9 @@ export async function handleEntitySeoPatch(
   try {
     await providerForApiRoute(routeKey).updateSeo(entityId, parsed.data);
   } catch (error) {
+    if (error instanceof SlugTakenError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === "P2025") {
         return NextResponse.json({ error: "Страница не найдена" }, { status: 404 });
