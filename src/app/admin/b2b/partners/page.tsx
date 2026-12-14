@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { adminPath } from "@/lib/routing/surface";
 import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
@@ -34,12 +37,16 @@ export default async function PartnersPage() {
 
   return (
     <div className="p-4 sm:p-6 space-y-6">
-      {/* AdminPageHeader */}
-      <div>
-        <h1 className="text-2xl md:text-xl font-bold text-gray-900">Контрагенты</h1>
-        <p className="text-sm text-gray-600 mt-1">
-          Список верифицированных бизнесов
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Контрагенты</h1>
+          <p className="mt-1 text-sm text-gray-600">Список верифицированных бизнесов</p>
+        </div>
+        {user.role === "ADMIN" && (
+          <Button asChild>
+            <Link href={adminPath("/b2b/partners/new")}>Создать бизнес-профиль</Link>
+          </Button>
+        )}
       </div>
       
       {/* AdminPageContent */}
