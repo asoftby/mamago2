@@ -56,7 +56,7 @@ export async function readPartyOrder(ownerUserId: string, partyId: string) {
           requests: {
             orderBy: { createdAt: "desc" },
             select: {
-              id: true, partyStage: true, responseDueAt: true, bookingPriceSnapshot: true,
+              id: true, partyStage: true, partyCloseReason: true, responseDueAt: true, bookingPriceSnapshot: true,
               partyQuotes: {
                 select: {
                   id: true, version: true, status: true, type: true,

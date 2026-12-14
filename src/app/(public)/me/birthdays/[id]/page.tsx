@@ -35,6 +35,19 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     select: { id: true, title: true, bookingPhone: true, contactPhone: true,
       place: { select: { title: true, phone: true } } },
   }) : [];
+  // D-09: the parent sees why the performer cancelled, not only that the service is cancelled.
+  const businessCancelledIds = party.items.flatMap((item) =>
+    item.requests[0]?.partyCloseReason === "BUSINESS_CANCELLED" ? [item.requests[0].id] : []);
+  const cancelActivities = businessCancelledIds.length ? await prisma.bookingActivity.findMany({
+    where: { bookingId: { in: businessCancelledIds }, type: "STATUS_CHANGED", actorType: "BUSINESS" },
+    orderBy: { createdAt: "asc" },
+    select: { bookingId: true, payload: true },
+  }) : [];
+  const cancelReasons = new Map(cancelActivities.flatMap(({ bookingId, payload }) => {
+    const value = payload as { toStage?: unknown; reason?: unknown } | null;
+    return value?.toStage === "CANCELLED" && typeof value.reason === "string"
+      ? [[bookingId, value.reason] as const] : [];
+  }));
   const normalized: PartyOrderScreenData = {
     id: party.id,
     childName: party.childName || "ребёнка",
@@ -77,6 +90,7 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
           : item.role === "ANCHOR" && party.status === "NEEDS_ALTERNATIVE" ? "REBUILD" as const : null,
         request: request ? {
           id: request.id, partyStage: request.partyStage, packageScope: readPackageChangeScope(request.bookingPriceSnapshot),
+          businessCancelReason: cancelReasons.get(request.id) ?? null,
           quote: quote ? {
             id: quote.id, version: quote.version, status: quote.status,
             priceByn: quote.priceByn?.toString() ?? null,
