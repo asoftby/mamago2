@@ -15,13 +15,15 @@ export async function replenishPartyCandidateWaves(limit = 10) {
   if (process.env.PARTY_CANDIDATE_AUTO_REPLENISH_ENABLED !== "true")
     return { scanned: 0, sent: 0, skipped: true };
   const boundedLimit = Math.max(1, Math.min(20, limit));
+  // Parties that already took place never get new invitations.
+  const upcoming = { eventDate: { gte: minskToday() } };
   // Initialize a durable five-provider queue only for category-only add-ons.
   // Explicitly selected fixed offers and legacy started waves retain their old flow.
   const toInitialize = await prisma.partyOrderItem.findMany({
     where: {
       role: "ADDON", status: "PLANNED", offerId: null, businessId: null,
       confirmedBookingRequestId: null,
-      partyOrder: { status: "ANCHOR_CONFIRMED", cancelledAt: null },
+      partyOrder: { status: "ANCHOR_CONFIRMED", cancelledAt: null, ...upcoming },
       requests: { none: {} }, providerInvites: { none: {} },
     },
     orderBy: { updatedAt: "asc" }, take: boundedLimit,
@@ -36,7 +38,10 @@ export async function replenishPartyCandidateWaves(limit = 10) {
       const chosen = proposal.candidates.slice(0, 5).map(c => ({
         offerId: c.offerId, businessId: c.businessId,
       }));
-      if (!chosen.length) continue;
+      if (!chosen.length) {
+        await moveToQueueEnd(item.id);
+        continue;
+      }
       await prisma.$transaction(async tx => {
         const order = await tx.partyOrder.findUnique({
           where: { id: item.partyOrderId }, select: { version: true },
@@ -48,6 +53,7 @@ export async function replenishPartyCandidateWaves(limit = 10) {
         });
       });
     } catch (error) {
+      await moveToQueueEnd(item.id);
       if (error instanceof PartyApiError && [404, 409, 410, 422].includes(error.status)) continue;
       console.error("[party-replenish] durable queue initialization failed");
     }
@@ -58,7 +64,7 @@ export async function replenishPartyCandidateWaves(limit = 10) {
       role: { in: ["ADDON", "STANDALONE"] },
       status: { in: ["PLANNED", "REQUESTED", "NEEDS_DECISION"] },
       confirmedBookingRequestId: null,
-      partyOrder: { status: "ANCHOR_CONFIRMED", cancelledAt: null },
+      partyOrder: { status: "ANCHOR_CONFIRMED", cancelledAt: null, ...upcoming },
       providerInvites: { some: { status: "QUEUED" } },
     },
     orderBy: { updatedAt: "asc" },
@@ -67,8 +73,11 @@ export async function replenishPartyCandidateWaves(limit = 10) {
   let sent = 0;
   for (const item of queuedItems) {
     try {
-      sent += (await dispatchQueuedPartyInvites(item.id)).sent;
+      const dispatched = (await dispatchQueuedPartyInvites(item.id)).sent;
+      if (dispatched === 0) await moveToQueueEnd(item.id);
+      sent += dispatched;
     } catch (error) {
+      await moveToQueueEnd(item.id);
       if (error instanceof PartyApiError && [404, 409, 410, 422].includes(error.status)) continue;
       console.error("[party-replenish] durable queue dispatch failed");
     }
@@ -80,7 +89,7 @@ export async function replenishPartyCandidateWaves(limit = 10) {
       status: { in: ["REQUESTED", "EXPIRED", "NEEDS_DECISION"] },
       confirmedBookingRequestId: null,
       providerInvites: { none: {} },
-      partyOrder: { status: "ANCHOR_CONFIRMED", cancelledAt: null },
+      partyOrder: { status: "ANCHOR_CONFIRMED", cancelledAt: null, ...upcoming },
       // The initial fanout has a normal CREATED activity; only our wave
       // dispatcher writes candidateWave:true. Never contact extra sellers
       // for a manually selected single-offer booking.
@@ -105,8 +114,10 @@ export async function replenishPartyCandidateWaves(limit = 10) {
         itemId: item.id, partyId: item.partyOrderId,
         ownerUserId: item.partyOrder.ownerUserId,
       });
+      if (result.invitationsSent === 0) await moveToQueueEnd(item.id);
       sent += result.invitationsSent;
     } catch (error) {
+      await moveToQueueEnd(item.id);
       if (error instanceof PartyApiError && [404, 409, 410, 422].includes(error.status))
         continue;
       // Avoid leaking party identities or booking details in cron logs.
@@ -114,4 +125,17 @@ export async function replenishPartyCandidateWaves(limit = 10) {
     }
   }
   return { scanned: toInitialize.length + queuedItems.length + items.length, sent, skipped: false };
+}
+
+/** Event dates are stored as calendar days; Minsk is UTC+3 all year. */
+function minskToday(now = new Date()): Date {
+  return new Date(`${new Date(now.getTime() + 3 * 3_600_000).toISOString().slice(0, 10)}T00:00:00.000Z`);
+}
+
+/**
+ * The scans take the oldest `updatedAt` first. An item that got nothing this run
+ * goes to the back, otherwise a few hopeless items hold every slot forever.
+ */
+async function moveToQueueEnd(itemId: string): Promise<void> {
+  await prisma.partyOrderItem.updateMany({ where: { id: itemId }, data: { updatedAt: new Date() } });
 }
