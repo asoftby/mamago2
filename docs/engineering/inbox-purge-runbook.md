@@ -82,6 +82,7 @@ docker exec <app-контейнер> node dist/ops/inbox-purge-smoke.js --confir
 
 ### Capture AI provider privacy
 
+- Capture, editing and recover use a dedicated `OPENROUTER_CAPTURE_API_KEY` assigned to the strict capture guardrail. Missing key or a key identical to the shared `OPENROUTER_API_KEY` fails closed; public content keeps the shared key. Before upgrading an active capture environment, configure its dedicated key or keep capture disabled. Never attach the capture guardrail to the shared key.
 - Capture and editing require an explicit comma-separated list of approved provider slugs in `OPENROUTER_CAPTURE_PROVIDERS`, with `data_collection: deny`, `zdr: true`, and `require_parameters: true`. Missing list fails closed. JSON fallback preserves the same policy. Public channel imports are unchanged.
 - Verify strict ZDR without Safety Retention for every model group in OpenRouter account privacy settings or guardrails, opt-in content logging disabled, approved endpoints, processing agreements and transfer conditions. Request-level ZDR alone is insufficient.
 - Before enabling ALL, verify both configured models with a synthetic image and the approved routing policy. Never print keys, model payloads or personal data in operational logs.

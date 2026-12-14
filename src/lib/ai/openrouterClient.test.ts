@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createOpenRouterClient,
   readCaptureModelConfig,
+  readCaptureOpenRouterConfig,
   readCaptureProviderPolicy,
   readOpenRouterConfig,
   type OpenRouterCallInput,
@@ -172,6 +173,49 @@ test("env readers: trimmed values, defaults, and opt-in json_schema", () => {
     }),
     { fast: "a/b", strong: "c/d", responseFormat: "json_schema" },
   );
+});
+
+test("capture credential is required and cannot equal the shared credential", () => {
+  assert.equal(readCaptureOpenRouterConfig({ OPENROUTER_API_KEY: "shared" }), null);
+  assert.equal(readCaptureOpenRouterConfig({ OPENROUTER_API_KEY: "shared", OPENROUTER_CAPTURE_API_KEY: "  " }), null);
+  assert.equal(readCaptureOpenRouterConfig({ OPENROUTER_API_KEY: "shared", OPENROUTER_CAPTURE_API_KEY: " shared " }), null);
+  assert.deepEqual(readCaptureOpenRouterConfig({
+    OPENROUTER_API_KEY: "shared",
+    OPENROUTER_CAPTURE_API_KEY: " dedicated ",
+    OPENROUTER_SITE_URL: "https://example.test",
+    OPENROUTER_APP_NAME: "test",
+  }), { apiKey: "dedicated", siteUrl: "https://example.test", appName: "test" });
+  assert.equal(readOpenRouterConfig({ OPENROUTER_CAPTURE_API_KEY: "dedicated" }), null);
+});
+
+test("production client defaults isolate capture and public requests; no capture fallback", async () => {
+  const sharedBefore = process.env.OPENROUTER_API_KEY;
+  const captureBefore = process.env.OPENROUTER_CAPTURE_API_KEY;
+  const authorization: string[] = [];
+  const fetchImpl = (async (_url: string, init?: RequestInit) => {
+    authorization.push(new Headers(init?.headers).get("Authorization") ?? "");
+    return ok("{}");
+  }) as typeof fetch;
+  const policy = readCaptureProviderPolicy({ OPENROUTER_CAPTURE_PROVIDERS: "test-provider" });
+  const capture = createOpenRouterClient({ getProviderPolicy: () => policy, fetchImpl });
+  const publicClient = createOpenRouterClient({ fetchImpl });
+  try {
+    process.env.OPENROUTER_API_KEY = "shared-test-key";
+    delete process.env.OPENROUTER_CAPTURE_API_KEY;
+    assert.deepEqual(await capture.chat(input), { ok: false, code: "OPENROUTER_NOT_CONFIGURED", retryable: false });
+    process.env.OPENROUTER_CAPTURE_API_KEY = "shared-test-key";
+    assert.deepEqual(await capture.chat(input), { ok: false, code: "OPENROUTER_NOT_CONFIGURED", retryable: false });
+    assert.deepEqual(authorization, []);
+    process.env.OPENROUTER_CAPTURE_API_KEY = "capture-test-key";
+    assert.equal((await capture.chat(input)).ok, true);
+    assert.equal((await publicClient.chat(input)).ok, true);
+    assert.deepEqual(authorization, ["Bearer capture-test-key", "Bearer shared-test-key"]);
+  } finally {
+    if (sharedBefore === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = sharedBefore;
+    if (captureBefore === undefined) delete process.env.OPENROUTER_CAPTURE_API_KEY;
+    else process.env.OPENROUTER_CAPTURE_API_KEY = captureBefore;
+  }
 });
 
 test("rejects truncated model output even when nonempty, without logging payload", async () => {

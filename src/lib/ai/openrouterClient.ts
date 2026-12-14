@@ -72,14 +72,24 @@ const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 export const VISION_TIMEOUT_MS = 45_000;
 const DEFAULT_MAX_TOKENS = 2_000;
 
-export function readOpenRouterConfig(env: Record<string, string | undefined> = process.env): OpenRouterConfig | null {
-  const apiKey = env.OPENROUTER_API_KEY?.trim();
+function readConfigWithKey(apiKey: string | undefined, env: Record<string, string | undefined>): OpenRouterConfig | null {
   if (!apiKey) return null;
   return {
     apiKey,
     siteUrl: env.OPENROUTER_SITE_URL?.trim() || "http://mamago.local:3000",
     appName: env.OPENROUTER_APP_NAME?.trim() || "mamaGo 2.0",
   };
+}
+
+export function readOpenRouterConfig(env: Record<string, string | undefined> = process.env): OpenRouterConfig | null {
+  return readConfigWithKey(env.OPENROUTER_API_KEY?.trim(), env);
+}
+
+/** Private Telegram capture must never use the shared public-content credential. */
+export function readCaptureOpenRouterConfig(env: Record<string, string | undefined> = process.env): OpenRouterConfig | null {
+  const apiKey = env.OPENROUTER_CAPTURE_API_KEY?.trim();
+  if (!apiKey || apiKey === env.OPENROUTER_API_KEY?.trim()) return null;
+  return readConfigWithKey(apiKey, env);
 }
 
 export function readCaptureModelConfig(env: Record<string, string | undefined> = process.env): CaptureModelConfig {
@@ -101,7 +111,9 @@ function asCount(value: unknown): number | null {
 }
 
 export function createOpenRouterClient(deps: OpenRouterClientDeps = {}) {
-  const getConfig = deps.getConfig ?? (() => readOpenRouterConfig());
+  const getConfig = deps.getConfig ?? (deps.getProviderPolicy
+    ? () => readCaptureOpenRouterConfig()
+    : () => readOpenRouterConfig());
   const fetchImpl = deps.fetchImpl ?? fetch;
 
   async function send(
