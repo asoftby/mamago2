@@ -97,3 +97,34 @@ export async function allocatePartyUnit(tx: Prisma.TransactionClient, params: {
     data: { bookingUnitId: unitId, serviceStart: window.serviceStart, serviceEnd: window.serviceEnd },
   });
 }
+
+/**
+ * «Могу» on an offer with resources needs at least one of them free: otherwise the parent
+ * accepts a quote that the business can never confirm. Offers without resources are not checked.
+ */
+export async function assertSomePartyUnitFree(tx: Prisma.TransactionClient, params: {
+  businessId: string; offerId: string;
+  order: Parameters<typeof lockAvailablePartyUnit>[1]["order"];
+  now: Date;
+}) {
+  const { businessId, offerId, order, now } = params;
+  const units = await tx.bookingUnitOffer.findMany({
+    where: { offerId, bookingUnit: { businessId, status: "ACTIVE" } },
+    select: { bookingUnitId: true },
+    orderBy: { bookingUnitId: "asc" },
+  });
+  if (units.length === 0) return;
+  // One lock for the whole set keeps the lock order stable between concurrent replies.
+  await lockBookingUnits(tx, businessId, units.map((unit) => unit.bookingUnitId));
+  let reason: PartyApiError | null = null;
+  for (const { bookingUnitId } of units) {
+    try {
+      await lockAvailablePartyUnit(tx, { unitId: bookingUnitId, businessId, offerId, order, now });
+      return;
+    } catch (error) {
+      if (!(error instanceof PartyApiError)) throw error;
+      reason = error;
+    }
+  }
+  throw new PartyApiError(409, reason?.message ?? "Нет свободного ресурса на это время");
+}

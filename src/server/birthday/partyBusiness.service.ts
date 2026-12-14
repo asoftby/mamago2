@@ -12,7 +12,7 @@ import { clockMinutes, isFixedPriceReply } from "./partyFixedPrice";
 import { requestPartyAddonsAfterAnchor } from "./partyAddonFanout";
 import { isPartyConfirmationEnabled } from "./partyConfirmationFlag";
 import {
-  allocatePartyUnit, lockAvailablePartyUnit, type PartyUnitWindow,
+  allocatePartyUnit, assertSomePartyUnitFree, lockAvailablePartyUnit, type PartyUnitWindow,
 } from "./partyUnitAllocation";
 
 
@@ -188,6 +188,10 @@ export async function replyToPartyRequest(params: {
         performerWindow = await lockAvailablePartyUnit(tx, {
           unitId: performerUnitId!, businessId, offerId,
           order: { ...datedOrder, timeTo: partyTimeTo! }, now,
+        });
+      } else if (input.type === "AS_REQUESTED" && !packageScope && existing.offerId && partyTimeTo) {
+        await assertSomePartyUnitFree(tx, {
+          businessId, offerId: existing.offerId, order: { ...datedOrder, timeTo: partyTimeTo }, now,
         });
       }
       // Compare-and-swap prevents two concurrent replies from both producing quotes.
