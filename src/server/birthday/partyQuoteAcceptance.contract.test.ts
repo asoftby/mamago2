@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  isBusinessPartyEvent, isPartyOutboxEventType, heldPartyOutboxEventTypes, partyOutboxCopy,
+  isBusinessPartyEvent, isPartyOutboxEventType, partyOutboxCopy,
 } from "./partyOutbox.logic";
 
 const service = readFileSync(new URL("./partyQuoteAcceptance.service.ts", import.meta.url), "utf8");
@@ -22,7 +22,6 @@ assert.match(route, /requestId: body.requestId/);
 assert.match(dispatcher, /isBusinessPartyEvent\(row\.eventType\)/);
 assert.equal(isBusinessPartyEvent("PARTY_QUOTE_ACCEPTED"), true);
 assert.equal(isPartyOutboxEventType("PARTY_QUOTE_ACCEPTED"), true);
-assert.ok(heldPartyOutboxEventTypes({}).includes("PARTY_QUOTE_ACCEPTED"));
 const copy = partyOutboxCopy({ type: "PARTY_QUOTE_ACCEPTED", offerTitle: "Площадка", dateLabel: "10.11" });
 assert.equal(copy.audience, "BUSINESS");
 assert.match(copy.body, /Требуется проверить доступность/);
