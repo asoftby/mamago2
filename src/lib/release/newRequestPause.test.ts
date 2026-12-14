@@ -6,23 +6,35 @@ import {
   newRequestSectionForProductType,
 } from "./newRequestPause";
 
-// Off by default; only an explicit "true" pauses a section.
-assert.equal(isNewRequestSectionPaused("classes", {}), false);
-assert.equal(isNewRequestSectionPaused("birthday", {}), false);
-assert.equal(isNewRequestSectionPaused("classes", { PAUSE_NEW_CLASS_REQUESTS: "1" }), false);
-assert.equal(isNewRequestSectionPaused("classes", { PAUSE_NEW_CLASS_REQUESTS: " TRUE " }), true);
-assert.equal(isNewRequestSectionPaused("birthday", { PAUSE_NEW_CLASS_REQUESTS: "true" }), false, "sections are independent");
-assert.equal(isNewRequestSectionPaused("birthday", { PAUSE_NEW_BIRTHDAY_REQUESTS: "true" }), true);
+// Released section (DEV/test, or PROD with the flag): open unless explicitly paused.
+const dev = { APP_ENV: "test" };
+assert.equal(isNewRequestSectionPaused("classes", dev), false);
+assert.equal(isNewRequestSectionPaused("birthday", dev), false);
+assert.equal(isNewRequestSectionPaused("classes", { ...dev, PAUSE_NEW_CLASS_REQUESTS: "1" }), false);
+assert.equal(isNewRequestSectionPaused("classes", { ...dev, PAUSE_NEW_CLASS_REQUESTS: " TRUE " }), true);
+assert.equal(isNewRequestSectionPaused("birthday", { ...dev, PAUSE_NEW_CLASS_REQUESTS: "true" }), false, "sections are independent");
+assert.equal(isNewRequestSectionPaused("birthday", { ...dev, PAUSE_NEW_BIRTHDAY_REQUESTS: "true" }), true);
+
+// PROD (and an unknown environment) refuses new requests until the section is released.
+for (const env of [{ APP_ENV: "production" }, {}]) {
+  assert.equal(isNewRequestSectionPaused("classes", env), true);
+  assert.equal(isNewRequestSectionPaused("birthday", env), true);
+}
+const classesLive = { APP_ENV: "production", ENABLE_PUBLIC_CLASSES: "true" };
+assert.equal(isNewRequestSectionPaused("classes", classesLive), false);
+assert.equal(isNewRequestSectionPaused("birthday", classesLive), true, "sections are released independently");
+assert.equal(isNewRequestSectionPaused("birthday", { APP_ENV: "production", ENABLE_PUBLIC_BIRTHDAY: "true" }), false);
+assert.equal(isNewRequestSectionPaused("classes", { ...classesLive, PAUSE_NEW_CLASS_REQUESTS: "true" }), true);
 
 // Product types: classes include camps; place visits and anything else are never paused.
 for (const type of ["ONE_TIME_ACTIVITY", "REGULAR_ACTIVITY", "CAMP"]) assert.equal(newRequestSectionForProductType(type), "classes");
 for (const type of ["PARTY_SERVICE", "PARTY_PACKAGE"]) assert.equal(newRequestSectionForProductType(type), "birthday");
 assert.equal(newRequestSectionForProductType("PLACE_VISIT"), null);
 assert.equal(newRequestSectionForProductType(null), null);
-const both = { PAUSE_NEW_CLASS_REQUESTS: "true", PAUSE_NEW_BIRTHDAY_REQUESTS: "true" };
+const both = { APP_ENV: "test", PAUSE_NEW_CLASS_REQUESTS: "true", PAUSE_NEW_BIRTHDAY_REQUESTS: "true" };
 assert.equal(isNewRequestPausedForProductType("PLACE_VISIT", both), false);
-assert.equal(isNewRequestPausedForProductType("CAMP", { PAUSE_NEW_CLASS_REQUESTS: "true" }), true);
-assert.equal(isNewRequestPausedForProductType("PARTY_PACKAGE", { PAUSE_NEW_CLASS_REQUESTS: "true" }), false);
+assert.equal(isNewRequestPausedForProductType("CAMP", { APP_ENV: "test", PAUSE_NEW_CLASS_REQUESTS: "true" }), true);
+assert.equal(isNewRequestPausedForProductType("PARTY_PACKAGE", { APP_ENV: "test", PAUSE_NEW_CLASS_REQUESTS: "true" }), false);
 
 // Wiring contracts: every public entry point for new requests checks the switch
 // before writing; business manual entries and existing requests are not gated.

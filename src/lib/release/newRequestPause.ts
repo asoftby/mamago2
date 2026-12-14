@@ -6,9 +6,13 @@
  * direct links stay available, and existing requests keep their whole
  * lifecycle (business decisions, quotes, cancellations, reminders).
  *
- * Off by default; a section is paused only when its env flag is exactly
- * "true" (case-insensitive). Pure and edge-safe.
+ * A section is paused when its env flag is exactly "true" (case-insensitive),
+ * and also while the section is not publicly released: a hidden section stays
+ * reachable by direct link, but must not collect requests nobody will serve.
+ * DEV/test environments count as released. Pure and edge-safe.
  */
+import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
+
 export type NewRequestSection = "classes" | "birthday";
 
 const PAUSE_ENV_KEYS = {
@@ -22,7 +26,8 @@ export const NEW_REQUESTS_PAUSED_MESSAGE =
 type Env = Record<string, string | undefined>;
 
 export function isNewRequestSectionPaused(section: NewRequestSection, env: Env = process.env): boolean {
-  return env[PAUSE_ENV_KEYS[section]]?.trim().toLowerCase() === "true";
+  if (env[PAUSE_ENV_KEYS[section]]?.trim().toLowerCase() === "true") return true;
+  return !isDeferredPublicFeatureEnabled(section, env);
 }
 
 /** Offer product type → the section whose switch governs new requests. */

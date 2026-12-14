@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+process.env.APP_ENV ??= "test"; // party submission needs a released section
 import prisma from "@/lib/prisma";
 import { createPartyDraft, readPartyOrder, updatePartyDraft } from "./partyDraft.service";
 import { submitPartyAnchor } from "./partySubmit.service";
