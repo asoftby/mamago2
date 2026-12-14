@@ -1,4 +1,6 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { NextRequest, NextResponse } from "next/server";
+import { sanitizeScheduleJsonPriceDetails } from "@/lib/richtext/priceNotesHtml";
 import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -84,9 +86,10 @@ export async function POST(request: NextRequest) {
           ? body.venue.placeId
           : undefined;
 
+    // HTML «Подробнее о стоимости» санитайзится до записи (allowlist редактора).
     const scheduleJsonUnknown =
       (body.scheduleJson && typeof body.scheduleJson === "object")
-        ? (body.scheduleJson as Record<string, unknown>)
+        ? sanitizeScheduleJsonPriceDetails(body.scheduleJson as Record<string, unknown>)
         : {};
     const organizerResolution =
       body.organizerInput && typeof body.organizerInput === "object"
@@ -379,6 +382,7 @@ export async function POST(request: NextRequest) {
       console.error(`Failed to sync media usage for activity ${event.id}:`, error);
     }
 
+    await recordBusinessContentActivity(user, "event", event.id);
     perf.mark("response");
     perf.log({ eventId: event.id, status: event.status });
 

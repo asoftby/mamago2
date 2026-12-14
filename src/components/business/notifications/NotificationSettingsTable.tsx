@@ -316,6 +316,8 @@ export function NotificationSettingsTable({
       const res = await fetch("/api/notifications/telegram/test", {
         method: "POST",
         credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
       });
       const json = (await res.json().catch(() => null)) as
         | { ok?: boolean; code?: string }
@@ -386,6 +388,8 @@ export function NotificationSettingsTable({
       const res = await fetch("/api/notifications/email/test", {
         method: "POST",
         credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
       });
       const json = (await res.json().catch(() => null)) as
         | {

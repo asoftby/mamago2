@@ -28,11 +28,15 @@ for (const [face, weight] of [
 assert.ok(fontsSource.includes('variable: "--font-google-sans"'));
 assert.ok(!fontsSource.includes('variable: "--font-ntsomic"'));
 assert.ok(!fontsSource.includes("SourceSerifPro-"));
-for (const face of ["Regular", "Bold", "Italic", "BoldItalic"]) {
-  const file = `public/fonts/PT_Serif-Web-${face}.ttf`;
+for (const [face, weight, style] of [["Regular", "400", "normal"], ["Bold", "700", "normal"], ["Italic", "400", "italic"], ["BoldItalic", "700", "italic"]] as const) {
+  const file = `public/fonts/PT_Serif-Web-${face}.woff2`;
   assert.ok(existsSync(join(root, file)), `${file} must exist`);
-  assert.ok(fontsSource.includes(`PT_Serif-Web-${face}.ttf`), `${face} must be registered`);
+  assert.ok(fontsSource.includes(`PT_Serif-Web-${face}.woff2`), `${face} must be registered`);
+  assert.ok(statSync(join(root, file)).size < 130_000, `${face} must stay within the WOFF2 budget`);
+  assert.match(fontsSource, new RegExp(`PT_Serif-Web-${face}\\.woff2"\\s*,\\s*weight: "${weight}"\\s*,\\s*style: "${style}"`));
+  assert.ok(existsSync(join(root, `public/fonts/PT_Serif-Web-${face}.ttf`)), "retain original signed source");
 }
+assert.doesNotMatch(fontsSource, /PT_Serif-Web-.*\.ttf/);
 assert.ok(layoutSource.includes('"--font-sans"'));
 assert.ok(layoutSource.includes('getBrandFontStack("Google Sans")'));
 assert.ok(!layoutSource.includes("--font-ntsomic"));

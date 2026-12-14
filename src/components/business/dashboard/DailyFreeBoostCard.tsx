@@ -72,9 +72,10 @@ export function DailyFreeBoostCard({ data, initialTarget }: Props) {
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-stone-400">
               За время поднятия
             </p>
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <Metric icon={Eye} value={data.boost.metrics.views} label="просмотров" />
+            <div className="grid grid-cols-2 gap-2 text-center">
+              <Metric icon={Eye} value={data.boost.metrics.views} label="показов" />
               <Metric icon={Heart} value={data.boost.metrics.saves} label="сохранений" />
+              <Metric icon={Heart} value={data.boost.metrics.planAdds} label="в план" />
               <Metric icon={MousePointerClick} value={data.boost.metrics.ctaClicks} label="переходов" />
             </div>
           </div>

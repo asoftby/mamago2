@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import type { AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewTypes";
 import {
   internalTrafficExclusionSql,
+  utcEventTimestampSql,
   internalTrafficExclusionWhere,
   resolveInternalTrafficExclusion,
   type InternalTrafficExclusion,
@@ -175,7 +176,7 @@ export function analyticsIdentityWhereSql(
   end: Date,
   exclusion: InternalTrafficExclusion | null = null,
 ): Prisma.Sql {
-  const dates = Prisma.sql`e."createdAt" >= ${start} AND e."createdAt" <= ${end}`;
+  const dates = Prisma.sql`e."createdAt" >= ${utcEventTimestampSql(start)} AND e."createdAt" <= ${utcEventTimestampSql(end)}`;
   return exclusion
     ? Prisma.sql`${dates} AND ${internalTrafficExclusionSql(exclusion, "e")}`
     : dates;
@@ -190,8 +191,8 @@ export function analyticsEventWhereSql(
   exclusion: InternalTrafficExclusion | null = null,
 ): Prisma.Sql {
   const parts: Prisma.Sql[] = [
-    Prisma.sql`e."createdAt" >= ${start}`,
-    Prisma.sql`e."createdAt" <= ${end}`,
+    Prisma.sql`e."createdAt" >= ${utcEventTimestampSql(start)}`,
+    Prisma.sql`e."createdAt" <= ${utcEventTimestampSql(end)}`,
   ];
   if (exclusion) parts.push(internalTrafficExclusionSql(exclusion, "e"));
   if (cityId) parts.push(Prisma.sql`e."cityId" = ${cityId}`);
@@ -262,6 +263,13 @@ export async function loadAllEntityTitles(
       : [],
   ]);
   for (const a of acts) map.set(`EVENT:${a.id}`, a.title);
+  const missingEventIds = eventIds.filter((id) => !map.has(`EVENT:${id}`));
+  if (missingEventIds.length) {
+    const deletedEvents = await prisma.deletedEventPublication.findMany({
+      where: { id: { in: missingEventIds } }, select: { id: true, title: true },
+    });
+    for (const a of deletedEvents) map.set(`EVENT:${a.id}`, a.title);
+  }
   for (const p of places) map.set(`PLACE:${p.id}`, p.title);
   for (const o of offers) map.set(`OFFER:${o.id}`, o.title);
   for (const r of routes) map.set(`ROUTE:${r.id}`, r.title);

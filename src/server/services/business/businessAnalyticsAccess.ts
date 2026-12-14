@@ -1,5 +1,15 @@
-import type { AnalyticsEntityType } from "@prisma/client";
+import type { AnalyticsEntityType, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+
+/** Explicit tenant assignment wins over legacy creator ownership. These are
+ * read-only analytics predicates; they do not grant edit or publish rights. */
+export function analyticsActivityOwnerWhere(userId: string, businessId: string): Prisma.ActivityWhereInput {
+  return { OR: [{ businessId }, { businessId: null, ownerUserId: userId }] };
+}
+
+export function analyticsPlaceOwnerWhere(userId: string, businessId: string): Prisma.PlaceWhereInput {
+  return { OR: [{ ownerBusinessId: businessId }, { ownerBusinessId: null, createdByUserId: userId }] };
+}
 
 /**
  * P0 server-side ownership check for the Business Analytics drill-down
@@ -13,7 +23,8 @@ import prisma from "@/lib/prisma";
  * `src/app/api/business/offers/[id]/route.ts`): Event via Activity.businessId
  * / ownerUserId; Offer via the real Offer model's place.ownerBusinessId /
  * place.createdByUserId; Place via its own ownerBusinessId /
- * createdByUserId. Article/Route are never business-owned — always rejected.
+ * createdByUserId. Explicit assignment wins over creator fallback. Archived
+ * rows remain readable for historical analytics. Article/Route are rejected.
  */
 export async function businessOwnsPublication(params: {
   userId: string;
@@ -28,19 +39,21 @@ export async function businessOwnsPublication(params: {
       where: {
         id: entityId,
         type: "EVENT",
-        OR: [{ businessId }, { ownerUserId: userId }],
+        ...analyticsActivityOwnerWhere(userId, businessId),
       },
       select: { id: true },
     });
-    return !!row;
+    if (row) return true;
+    return Boolean(await prisma.deletedEventPublication.findFirst({
+      where: { id: entityId, businessId }, select: { id: true },
+    }));
   }
 
   if (entityType === "OFFER") {
     const row = await prisma.offer.findFirst({
       where: {
         id: entityId,
-        archivedAt: null,
-        place: { OR: [{ ownerBusinessId: businessId }, { createdByUserId: userId }] },
+        place: analyticsPlaceOwnerWhere(userId, businessId),
       },
       select: { id: true },
     });
@@ -51,8 +64,7 @@ export async function businessOwnsPublication(params: {
     const row = await prisma.place.findFirst({
       where: {
         id: entityId,
-        archivedAt: null,
-        OR: [{ ownerBusinessId: businessId }, { createdByUserId: userId }],
+        ...analyticsPlaceOwnerWhere(userId, businessId),
       },
       select: { id: true },
     });

@@ -144,9 +144,14 @@ import { ABWS_DISTRIBUTOR_COMPANY_ID } from "@/lib/abws/saleframeUrl";
     businessId: "business-1",
     bookingMode: "REQUEST_ONLY",
     scheduleJson: {},
-    sessions: [],
+    sessions: [{ id: "upcoming", startsAt: new Date(Date.now() + 7 * 86_400_000) }],
   } as unknown as ActivityForEventPageInput;
   assert.equal(resolveSimpleBooking(request.id, request)?.label, "Оставить заявку");
+  assert.deepEqual(resolveSimpleBooking(request.id, request)?.slots?.map(({ id }) => id), ["upcoming"]);
+  // A request always names a date: no upcoming session and a one-time schedule mean no booking.
+  assert.equal(resolveSimpleBooking(request.id, { ...request, sessions: [], scheduleMode: "ONE_TIME" }), undefined);
+  assert.equal(resolveSimpleBooking(request.id, { ...request, sessions: [], scheduleMode: "ALWAYS" })?.slots?.length, 30);
+  assert.equal(resolveSimpleBooking(request.id, { ...request, scheduleMode: "ALWAYS", sessions: [{ ...request.sessions[0]!, isSaleOpen: false }] })?.slots?.length, 30);
 }
 
 console.log("buildEventPageDataFromPrisma abws-ticketLink tests: OK");

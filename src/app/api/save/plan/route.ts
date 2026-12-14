@@ -16,6 +16,7 @@ import {
 } from "@/server/services/plan.service";
 import { prisma } from "@/lib/prisma";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { resolvePlanActivityOccurrence } from "@/server/services/planOccurrence.service";
 import { validateFamilyCalendarRange } from "@/server/services/manualPlanEntry.service";
 import {
   buildSubjectsSnapshot,
@@ -70,6 +71,7 @@ export async function POST(request: NextRequest) {
       anonymousId,
       recommendationExposureId,
       visibility: visibilityRaw,
+      keepExisting,
     } = body as {
       activityId?: string;
       offerId?: string;
@@ -94,6 +96,11 @@ export async function POST(request: NextRequest) {
       recommendationExposureId?: unknown;
       /** Family Core M4c: audience of a NEW item. Honored only with FAMILY_CORE_READS. */
       visibility?: unknown;
+      /**
+       * Automatic add (a tap on an outside ticket / registration link): add the
+       * event only when it is not in the plan yet; never move an existing item.
+       */
+      keepExisting?: unknown;
     };
 
     // Family Core M4c: "PRIVATE" | "FAMILY"; anything else (or flag off) = default.
@@ -236,6 +243,17 @@ export async function POST(request: NextRequest) {
         },
       });
     } else if (activityId) {
+      if (keepExisting === true) {
+        try {
+          validateFamilyCalendarRange(date, date);
+        } catch {
+          return NextResponse.json({ error: "invalid_date" }, { status: 400 });
+        }
+        const occurrence = await resolvePlanActivityOccurrence({ userId: user.id, activityId, date });
+        if (occurrence.kind !== "create") {
+          return NextResponse.json({ success: true, kept: true, planItem: { id: occurrence.planItemId, created: false } });
+        }
+      }
       let resolvedStartsAt: Date | undefined = startsAt ? new Date(startsAt) : undefined;
 
       if (

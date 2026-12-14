@@ -93,7 +93,13 @@ interface CanonicalAudienceRow {
   devices: bigint;
 }
 
-const EXCLUDED_ROLES_SQL_LIST = Prisma.raw(
+/** UserEvent.createdAt is a timestamp without time zone containing UTC.
+ * Bind an ISO string explicitly so PostgreSQL session TimeZone cannot shift it. */
+export function utcEventTimestampSql(date: Date): Prisma.Sql {
+  return Prisma.sql`(${date.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
+}
+
+export const EXCLUDED_ROLES_SQL_LIST = Prisma.raw(
   AUDIENCE_EXCLUDED_ROLES.map((role) => `'${role}'`).join(", "),
 );
 
@@ -113,7 +119,7 @@ export async function computeCanonicalAudience(
     WITH pv AS (
       SELECT id, "userId", "sessionId"
       FROM "UserEvent"
-      WHERE "eventType" = 'PAGE_VIEW' AND "createdAt" >= ${start} AND "createdAt" < ${end}
+      WHERE "eventType" = 'PAGE_VIEW' AND "createdAt" >= ${utcEventTimestampSql(start)} AND "createdAt" < ${utcEventTimestampSql(end)}
         ${cityFilter}
         ${userFilter}
     ),
@@ -126,7 +132,7 @@ export async function computeCanonicalAudience(
       FROM "UserEvent" e
       JOIN "User" u ON u.id = e."userId"
       WHERE e."sessionId" IS NOT NULL AND e."userId" IS NOT NULL
-        AND e."createdAt" >= ${start} AND e."createdAt" < ${end}
+        AND e."createdAt" >= ${utcEventTimestampSql(start)} AND e."createdAt" < ${utcEventTimestampSql(end)}
         AND e."sessionId" IN (SELECT "sessionId" FROM pv WHERE "sessionId" IS NOT NULL)
     ),
     linked_sessions AS (
@@ -214,7 +220,7 @@ export async function resolveInternalTrafficExclusion(
       JOIN "User" u ON u.id = e."userId"
       WHERE e."sessionId" IS NOT NULL
         AND u.role IN (${EXCLUDED_ROLES_SQL_LIST})
-        AND e."createdAt" >= ${start} AND e."createdAt" < ${end}
+        AND e."createdAt" >= ${utcEventTimestampSql(start)} AND e."createdAt" < ${utcEventTimestampSql(end)}
     `),
   ]);
   return {

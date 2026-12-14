@@ -8,7 +8,7 @@ import {
 import { getEventTemporalState, type EventTemporalState } from "@/lib/events/eventTemporalState";
 import { businessPublicationDayRange } from "@/lib/business/publicationAnalyticsRange";
 import { getPerformanceMetricsByEntity } from "@/server/services/business/businessWorkspace.service";
-import { getPromotionPerformanceByActivityIds } from "@/server/services/promotion/boostPerformance.service";
+import { getActiveBoostEndByActivityIds } from "@/server/services/promotion/boostPerformance.service";
 import {
   getFreeBoostDialogState,
   type FreeBoostCandidate,
@@ -78,7 +78,7 @@ export async function getBusinessEventsList(params: {
     where: {
       OR: [{ ownerUserId: userId }, { businessId }],
       type: ActivityType.EVENT,
-      ...businessEventListViewWhere(view),
+      ...businessEventListViewWhere(view, now),
       ...excludeGhostEventDrafts(),
     },
     include: {
@@ -105,7 +105,7 @@ export async function getBusinessEventsList(params: {
   const [
     metricsByEntity,
     activePromotions,
-    promotionPerformanceByActivity,
+    activeBoostEndByActivity,
     lastSessions,
     upcomingSessions,
     freeBoost,
@@ -132,7 +132,7 @@ export async function getBusinessEventsList(params: {
           },
           select: { publicationId: true },
         }),
-    getPromotionPerformanceByActivityIds(activityIds, now),
+    getActiveBoostEndByActivityIds(activityIds, now),
     // Одна агрегация на все события, строк не больше числа событий.
     activityIds.length === 0
       ? Promise.resolve([])
@@ -187,7 +187,7 @@ export async function getBusinessEventsList(params: {
 
   return activities
     .map((activity) => {
-      const promotionPerformance = promotionPerformanceByActivity.get(activity.id) ?? null;
+      const boostEndsAt = activeBoostEndByActivity.get(activity.id) ?? null;
       const sessions: EventSessionInfo = {
         lastSessionStart: lastSessionStartByActivity.get(activity.id) ?? null,
         nextSessionStart: nextSessionStartByActivity.get(activity.id) ?? null,
@@ -202,12 +202,12 @@ export async function getBusinessEventsList(params: {
           now,
         }),
         isPromoted:
-          activePromotionIds.has(activity.id) || promotionPerformance?.isPromoted === true,
+          activePromotionIds.has(activity.id) || boostEndsAt !== null,
         ...resolveBoostState({
           availableToday: freeBoost.availableToday,
           candidate: boostCandidates.get(activity.id),
         }),
-        promotionPerformance,
+        boostEndsAt,
         hasBookingHistory: activityIdsWithBookingHistory.has(activity.id),
         metrics: {
           ...(metricsByEntity.get(`EVENT:${activity.id}`) ?? {

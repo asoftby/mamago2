@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { getConfiguredFutureSlotStarts, resolveEventCardCta } from "./eventCardCta";
+
+const own = { bookingEnabled: true, businessId: "b1" };
+
+// Own booking form for request and simple booking.
+for (const participationMode of ["request", "simple-booking"] as const) {
+  assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", hasBookableSlot: true, scheduleJson: { participationMode } }),
+    { kind: "booking", label: "Записаться" }, participationMode);
+}
+// Time slots / dates: only while a configured slot is ahead (same rule as the event page form).
+const now = new Date("2026-12-08T10:00:00Z");
+const timeSlots = (isoDate: string, startTime: string, capacity?: number) =>
+  ({ participationMode: "time-slots", timeSlots: { dates: [{ isoDate, slots: [{ startTime, endTime: startTime ? "12:00" : "", capacity }] }] } });
+assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", hasBookableSlot: true, scheduleJson: timeSlots("2026-12-19", "10:00") }, now),
+  { kind: "booking", label: "Записаться" });
+assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-19", "10:00") }, now), null, "configuration alone cannot prove live availability");
+assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", hasBookableSlot: true, scheduleJson: timeSlots("2026-12-08", "10:00") }, now), null, "past time today is not bookable");
+assert.deepEqual(getConfiguredFutureSlotStarts({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-19", "10:00") }, now).map(d => d.toISOString()), ["2026-12-19T07:00:00.000Z"]);
+assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_DATES", scheduleJson: timeSlots("2026-12-19", "") }, now),
+  { kind: "booking", label: "Записаться" });
+assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-01", "10:00") }, now), null, "only past slots");
+assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: timeSlots("2026-12-19", "10:00", 0) }, now), null, "no seats");
+assert.equal(resolveEventCardCta({ ...own, bookingMode: "USE_PUBLICATION_SLOTS", scheduleJson: { participationMode: "time-slots" } }, now), null, "nothing configured");
+assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", hasBookableSlot: true, scheduleJson: { participationMode: "prebook", prebookMethod: "internal" } }),
+  { kind: "booking", label: "Записаться" });
+// Legacy request without participationMode keeps its button.
+assert.deepEqual(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", hasBookableSlot: true, scheduleJson: {} }),
+  { kind: "booking", label: "Записаться" });
+
+// An internal request without a server-verified date must not expose a dead CTA.
+for (const scheduleJson of [{ participationMode: "request" }, { participationMode: "prebook", prebookMethod: "internal" }, {}]) {
+  assert.equal(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", scheduleJson }, now), null);
+}
+
+// Tickets and outside registration open the outside page.
+assert.deepEqual(resolveEventCardCta({ scheduleJson: { participationMode: "external-link", ticketLink: "https://tickets.example/e/1" } }),
+  { kind: "link", label: "Купить билет", url: "https://tickets.example/e/1" });
+assert.deepEqual(resolveEventCardCta({ scheduleJson: { participationMode: "prebook", prebookMethod: "link", prebookUrl: "https://forms.example/x" } }),
+  { kind: "link", label: "Записаться", url: "https://forms.example/x" });
+assert.equal(resolveEventCardCta({ scheduleJson: { participationMode: "external-link", ticketLink: "javascript:alert(1)" } }), null);
+
+// No button: walk-in, info, phone pre-registration, booking switched off, no business.
+assert.equal(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", scheduleJson: { participationMode: "walk-in" } }), null);
+assert.equal(resolveEventCardCta({ scheduleJson: { participationMode: "prebook", prebookMethod: "phone", prebookPhone: "+375" } }), null);
+assert.equal(resolveEventCardCta({ bookingEnabled: false, businessId: "b1", bookingMode: "REQUEST_ONLY", scheduleJson: { participationMode: "request" } }), null);
+assert.equal(resolveEventCardCta({ bookingEnabled: true, businessId: null, bookingMode: "REQUEST_ONLY", scheduleJson: { participationMode: "request" } }), null);
+assert.equal(resolveEventCardCta({ scheduleJson: null }), null);
+
+// Lists stay light: the card never imports the booking form statically and
+// fetches booking data only after a tap.
+const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+const button = read("../../components/events/EventCardCtaButton.tsx");
+assert.match(button, /dynamic\(\s*\(\) => import\("\.\/EventCardBookingLauncher"\)/);
+assert.doesNotMatch(button, /EventSimpleBookingModal|fetch\(/);
+assert.doesNotMatch(read("../../components/events/EventCard.tsx"), /EventSimpleBookingModal|fetch\(/);
+assert.match(read("../../components/events/EventCardBookingLauncher.tsx"), /\/api\/public\/events\/\$\{encodeURIComponent\(eventId\)\}\/booking/);
+
+// The card CTA sits on the cover (bottom-right), outside the card link, once.
+const card = read("../../components/events/EventCard.tsx");
+assert.equal(card.match(/<EventCardCtaButton/g)?.length, 1);
+assert.match(card, /<\/Link>[\s\S]*?style=\{\{ aspectRatio \}\}[\s\S]*?<EventCardCtaButton[^>]*variant="cover"/);
+assert.match(button, /backdrop-blur-\[6px\]/);
+
+console.log("event card CTA tests: OK");

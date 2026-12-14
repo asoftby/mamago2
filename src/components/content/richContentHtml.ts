@@ -36,9 +36,12 @@ export function looksLikeHtml(text: string): boolean {
  * Sanitize HTML from our Tiptap editor using the shared parser-based allowlist.
  * Safe to call on both server and client.
  */
-export function sanitizeRichContent(html: string): string {
+export function sanitizeRichContent(
+  html: string,
+  textFilter?: (text: string, tagName: string) => string,
+): string {
   if (!html) return "";
-  return sanitizeHtmlAllowlist(html, ALLOWED_TAGS, ALLOWED_ATTRS);
+  return sanitizeHtmlAllowlist(html, ALLOWED_TAGS, ALLOWED_ATTRS, textFilter);
 }
 
 /**
@@ -47,10 +50,13 @@ export function sanitizeRichContent(html: string): string {
  * Legacy events may still contain plain text instead of TipTap HTML. Converting
  * that text before sanitization preserves line breaks while escaping markup.
  */
-export function prepareRichContentHtml(content: string): string {
+export function prepareRichContentHtml(
+  content: string,
+  textFilter?: (text: string, tagName: string) => string,
+): string {
   if (!content) return "";
   const prepared = looksLikeHtml(content)
     ? content
     : legacyPlainTextToEditorHtml(content);
-  return sanitizeRichContent(prepared);
+  return sanitizeRichContent(prepared, textFilter);
 }

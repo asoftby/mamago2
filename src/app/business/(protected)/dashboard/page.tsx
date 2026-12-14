@@ -15,9 +15,17 @@ import {
   getBusinessWorkspaceData,
   type DashboardPeriod,
 } from "@/server/services/business/businessWorkspace.service";
+import { Suspense } from "react";
+import { RecommendationsPanel } from "@/components/business/dashboard/RecommendationsPanel";
+import { getBusinessContentAssistant } from "@/server/services/business/businessContentAssistant.service";
 import { DashboardClient } from "@/components/business/dashboard/DashboardClient";
 import type { DashboardData } from "@/components/business/dashboard/DashboardClient";
 import { getDailyFreeBoostDashboardData } from "@/server/services/promotion/dailyFreeBoost.service";
+
+async function BusinessAssistant({ businessId }: { businessId: string }) {
+  const snapshot = await getBusinessContentAssistant(businessId);
+  return <RecommendationsPanel snapshot={snapshot} />;
+}
 
 type BusinessVerificationStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED";
 
@@ -223,6 +231,9 @@ export default async function BusinessDashboardPage({
     <DashboardClient
       data={dashboardData}
       defaultPeriod={selectedPeriod}
+      assistant={business.verificationStatus === "APPROVED" && business.operationalStatus === "ACTIVE" ? (
+        <Suspense fallback={null}><BusinessAssistant businessId={business.id} /></Suspense>
+      ) : null}
       verificationBanner={
         <VerificationBanner
           status={verificationStatus}

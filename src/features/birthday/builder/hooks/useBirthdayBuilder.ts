@@ -361,6 +361,15 @@ export function useBirthdayBuilder(init?: { ageGroup?: BirthdayAgeGroup | null }
     });
   }, []);
 
+  /** Deep link from an offer page: set the base and its format without toggling either off. */
+  const preselectBase = useCallback((offerId: string, placeType: PlaceType) => {
+    setState((s) => ({
+      ...s,
+      quiz: { ...s.quiz, placeType },
+      selection: { ...s.selection, selectedBaseId: offerId },
+    }));
+  }, []);
+
   const replaceBase = useCallback((newOfferId: string) => {
     // Same as selectBase — replaces current base and revalidates
     selectBase(newOfferId);
@@ -576,6 +585,7 @@ export function useBirthdayBuilder(init?: { ageGroup?: BirthdayAgeGroup | null }
     // Selection actions
     pruneCatalogSelection,
     selectBase,
+    preselectBase,
     replaceBase,
     toggleAddon,
     pruneAddons,

@@ -44,6 +44,7 @@ function OptionRow({
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={selected}
       style={{
         width: "100%",
         display: "flex",

@@ -74,6 +74,8 @@ export function TelegramStatusRow({
       const res = await fetch("/api/notifications/telegram/test", {
         method: "POST",
         credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
       });
       const json = (await res.json()) as { ok: boolean; code?: string };
 

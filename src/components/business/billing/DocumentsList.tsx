@@ -27,7 +27,7 @@ export function DocumentsList({ groupedDocuments }: DocumentsListProps) {
           Документы пока отсутствуют
         </h3>
         <p className="text-sm text-stone-600 max-w-md mx-auto">
-          После пополнения баланса здесь появятся счета и закрывающие документы
+          Здесь будут оформленные для вашей компании счета и акты.
         </p>
       </div>
     );

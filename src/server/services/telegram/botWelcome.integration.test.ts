@@ -40,9 +40,9 @@ function makeChannel(opts: { failFirst?: boolean } = {}) {
   };
 }
 
-function deps(allowlist: string[]) {
+function deps(allowlist: string[], mode: "PILOT" | "ALL" | "OFF" = "PILOT") {
   return {
-    getAllowlist: () => new Set(allowlist),
+    getCaptureAccess: () => ({ mode, allowlist: new Set(allowlist) }),
     findActiveConnection: async () => null,
     touchConnection: async () => undefined,
     getEnvironment: () => "DEV" as const,
@@ -55,9 +55,9 @@ function deps(allowlist: string[]) {
   };
 }
 
-async function service(allowlist: string[], channel: unknown) {
+async function service(allowlist: string[], channel: unknown, mode: "PILOT" | "ALL" | "OFF" = "PILOT") {
   const { TelegramWebhookService } = await import("./TelegramWebhookService");
-  return new TelegramWebhookService(channel as never, deps(allowlist) as never);
+  return new TelegramWebhookService(channel as never, deps(allowlist, mode) as never);
 }
 
 let chatSeq = 870_000_000 + Math.floor(Math.random() * 1_000_000);
@@ -260,4 +260,49 @@ test("the welcome flow logs no message text or chat id", async () => {
   const joined = lines.join("\n");
   assert.ok(!joined.includes(chatId), "chat id must not be logged");
   assert.ok(!/Помогаю семье|Буду присылать/.test(joined), "welcome text must not be logged");
+});
+
+test("ALL gives an already linked non-pilot user the full /help welcome", async () => {
+  const { chatId } = await makeLinkedUser("public-help");
+  const { sent, channel } = makeChannel();
+  await (await service([], channel, "ALL")).handleUpdate(command(chatId, "/help"));
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]!.text, /Помогаю семье/);
+});
+
+
+test("race: one link token cannot be consumed by two chats", async () => {
+  const { consumeTelegramLinkToken } = await import("../telegramLink.service");
+  const userId = await makeUser("single-token-race");
+  const token = await linkToken(userId);
+  const a = String(chatSeq++);
+  const b = String(chatSeq++);
+  const results = await Promise.all([a, b].map((chat) => consumeTelegramLinkToken({
+    token, telegramUserId: chat, telegramChatId: chat,
+  })));
+  assert.equal(results.filter((result) => result.ok).length, 1);
+  const connection = await db.telegramConnection.findUniqueOrThrow({
+    where: { userId_environment: { userId, environment: "DEV" } },
+  });
+  assert.equal(connection.telegramChatId, results[0]!.ok ? a : b);
+});
+
+test("race: a Telegram chat cannot be stolen by a second account", async () => {
+  const { consumeTelegramLinkToken } = await import("../telegramLink.service");
+  const a = await makeUser("chat-race-a");
+  const b = await makeUser("chat-race-b");
+  const chat = String(chatSeq++);
+  const tokens = await Promise.all([linkToken(a), linkToken(b)]);
+  const results = await Promise.all(tokens.map((token) => consumeTelegramLinkToken({
+    token, telegramUserId: chat, telegramChatId: chat,
+  })));
+  assert.equal(results.filter((result) => result.ok).length, 1);
+  const connection = await db.telegramConnection.findUniqueOrThrow({
+    where: { environment_telegramChatId: { environment: "DEV", telegramChatId: chat } },
+  });
+  assert.equal(connection.userId, results[0]!.ok ? a : b);
+  const unused = await db.telegramLinkToken.count({
+    where: { token: { in: tokens }, usedAt: null },
+  });
+  assert.equal(unused, 1);
 });

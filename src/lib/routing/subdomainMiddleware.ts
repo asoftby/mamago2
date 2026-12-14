@@ -128,6 +128,11 @@ function buildSameHostLocation(params: {
   return `${params.protocol}//${params.host}${params.pathname}${params.search}`;
 }
 
+/** The logout flag must survive the `/` hop: the client clears account storage on it. */
+function rootRedirectSearch(search: string): string {
+  return new URLSearchParams(search).get("loggedOut") === "1" ? "?loggedOut=1" : "";
+}
+
 export function resolveSubdomainMiddlewareDecision(params: {
   host: string;
   protocol: string;
@@ -156,7 +161,7 @@ export function resolveSubdomainMiddlewareDecision(params: {
           protocol,
           host,
           pathname: "/minsk",
-          search: "",
+          search: rootRedirectSearch(search),
         }),
       };
     }
@@ -320,7 +325,7 @@ export function resolveSubdomainMiddlewareDecision(params: {
         protocol,
         host,
         pathname: "/minsk",
-        search: "",
+        search: rootRedirectSearch(search),
       }),
     };
   }
