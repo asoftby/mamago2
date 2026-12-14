@@ -200,17 +200,14 @@ function buildDateTimeMeta(
   return time ? `${datePart}, ${time}` : datePart;
 }
 
+/** Slot times are Minsk wall-clock times; the server itself may run in UTC. */
 function fmtEventDateTime(iso: string): string {
-  try {
-    const d = new Date(iso);
-    const day = d.getDate();
-    const month = MONTHS_SHORT_RU[d.getMonth()];
-    const hh = String(d.getHours()).padStart(2, "0");
-    const mm = String(d.getMinutes()).padStart(2, "0");
-    return `${day} ${month}, ${hh}:${mm}`;
-  } catch {
-    return iso;
-  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Minsk", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(date).map((part) => [part.type, part.value]));
+  return `${parts.day} ${MONTHS_SHORT_RU[Number(parts.month) - 1]}, ${parts.hour}:${parts.minute}`;
 }
 
 // ─── Notification body builder ────────────────────────────────────────────────
