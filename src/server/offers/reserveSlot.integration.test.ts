@@ -334,6 +334,8 @@ test("the same child or phone cannot enrol twice into one class session", async 
   assert.ok(isDuplicate((parallel.find((r) => r.status === "rejected") as PromiseRejectedResult).reason));
   await enrol("Петя");
   await enrol("Аня", "+375291110001");
+  // The same number typed differently is still the same parent.
+  await assert.rejects(enrol("Аня", "+375 (29) 111-00-01"), isDuplicate);
   // A cancelled request no longer blocks a new one.
   await db.bookingRequest.updateMany({ where: { offerId, childName: "Петя" }, data: { status: "CANCELLED" } });
   await enrol("Петя");

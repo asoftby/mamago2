@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { standardResponseDeadline } from "@/lib/booking/standardResponseDeadline";
 import { parsePriceData } from "@/lib/priceItems";
+import { normalizePhoneToE164 } from "@/lib/phone/e164";
 import { calculateBookingPrice, BookingPriceError } from "./bookingPrice";
 import { BookingStatus, Prisma, PublicationType, ScheduleKind } from "@prisma/client";
 import { loadSlotSnapshot } from "./getSlots";
@@ -12,6 +13,9 @@ import { assertBookingDuration } from "./bookingDuration";
 
 const MINUTE_MS = 60_000;
 const PHONE_RE = /^\+?[\d\s\-().]{7,20}$/;
+
+/** The same number typed in another format is the same parent. */
+const phoneIdentity = (raw: string) => normalizePhoneToE164(raw) || raw.replace(/\D/g, "");
 
 export type ReserveSlotInput = {
   offerId: string;
@@ -267,24 +271,26 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
         sessionId = session.id;
         // Checked under the session lock, so two parallel submissions cannot both pass.
         // The same family may still add another child by name.
-        if (!manual && await tx.bookingRequest.findFirst({
-          where: {
-            offerSessionId: session.id,
-            childName: input.childName?.trim() || null,
-            AND: [
-              { OR: [
-                { customerPhone: input.customerPhone.trim() },
-                ...(input.userId ? [{ userId: input.userId }] : []),
-              ] },
-              { OR: [
+        if (!manual) {
+          // At most the session's active requests, so comparing phones here is bounded.
+          const active = await tx.bookingRequest.findMany({
+            where: {
+              offerSessionId: session.id,
+              classGroupId: group?.id ?? null,
+              childName: input.childName?.trim() || null,
+              OR: [
                 { status: BookingStatus.CONFIRMED },
                 { status: BookingStatus.NEW, OR: [{ holdUntil: null }, { holdUntil: { gt: now } }] },
-              ] },
-            ],
-          },
-          select: { id: true },
-        })) {
-          throw new SlotReservationError("DUPLICATE_REQUEST", "Заявка на эту запись уже существует");
+              ],
+            },
+            select: { customerPhone: true, userId: true },
+          });
+          const phone = phoneIdentity(input.customerPhone);
+          if (active.some((request) =>
+            (input.userId && request.userId === input.userId) ||
+            phoneIdentity(request.customerPhone ?? "") === phone)) {
+            throw new SlotReservationError("DUPLICATE_REQUEST", "Заявка на эту запись уже существует");
+          }
         }
       }
 

@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { offerIsClass, timeToMinutes, type ClassScheduleInput } from "@/lib/offers/offerClassSchedule";
 import { dateKeyInZone, isoWeekday, localMinuteKey, localMinuteToUtc } from "./slotTime";
 import { mapToCreatePayload, mapToUpdatePayload, validateOpeningHours } from "@/lib/openingHours";
@@ -371,23 +371,39 @@ async function reconcileRecurringSessions(db: Db, params: {
   await db.offerSession.deleteMany({
     where: { offerId, bookingRequests: { none: {} }, allocations: { none: {} } },
   });
-  const kept = await db.offerSession.findMany({ where: { offerId }, select: { id: true, startAt: true } });
+  // Only rows that actually change are written, in one statement per distinct quota,
+  // so a long booking history does not turn every save into a row-by-row rewrite.
+  const kept = await db.offerSession.findMany({
+    where: { offerId },
+    select: { id: true, startAt: true, endAt: true, capacity: true, isCancelled: true },
+  });
+  const cancelled: string[] = [];
+  const changed = new Map<number | null, string[]>();
   for (const session of kept) {
     const date = dateKeyInZone(session.startAt, params.timezone);
     const local = localMinuteKey(session.startAt, params.timezone);
     const minute = Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16));
-    const matching = params.closedDates.has(date) ? [] : params.rules.filter((rule) =>
+    const rule = params.closedDates.has(date) ? undefined : params.rules.find((rule) =>
       rule.weekday === isoWeekday(date) && rule.startMinutes === minute &&
       (!rule.validFrom || rule.validFrom.toISOString().slice(0, 10) <= date) &&
       (!rule.validTo || rule.validTo.toISOString().slice(0, 10) >= date));
-    await db.offerSession.update({
-      where: { id: session.id },
-      data: matching.length === 0 ? { isCancelled: true } : {
-        isCancelled: false,
-        endAt: new Date(session.startAt.getTime() + params.durationMin * 60_000),
-        // Квоты групп берутся из правил; общее значение нужно расписанию без групп.
-        capacity: matching[0].capacity,
-      },
-    });
+    if (!rule) {
+      if (!session.isCancelled) cancelled.push(session.id);
+      continue;
+    }
+    // Group quotas come from the rules; the shared value serves schedules without groups.
+    const endAt = session.startAt.getTime() + params.durationMin * 60_000;
+    if (session.isCancelled || session.endAt.getTime() !== endAt || session.capacity !== rule.capacity) {
+      changed.set(rule.capacity, [...(changed.get(rule.capacity) ?? []), session.id]);
+    }
+  }
+  if (cancelled.length > 0) {
+    await db.offerSession.updateMany({ where: { id: { in: cancelled } }, data: { isCancelled: true } });
+  }
+  for (const [capacity, ids] of changed) {
+    await db.$executeRaw`UPDATE "OfferSession"
+      SET "isCancelled" = false, "capacity" = ${capacity}::int,
+          "endAt" = "startAt" + make_interval(mins => ${params.durationMin}::int)
+      WHERE "id" IN (${Prisma.join(ids)})`;
   }
 }
