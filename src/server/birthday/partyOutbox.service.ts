@@ -92,6 +92,8 @@ async function processOne(row: PartyOutboxRow): Promise<"sent" | "skipped" | "fa
       packageChange: payload.packageChange === true,
       quoteRejected: payload.quoteRejected === true,
       offerTitle: request.offer?.title ?? "Праздничная услуга",
+      reason: row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) && typeof row.payload.reason === "string" ? row.payload.reason : undefined,
+      wasPrepaid: Boolean(row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) && row.payload.wasPrepaid === true),
       dateLabel: partyDateLabel(order.eventDate),
     });
 

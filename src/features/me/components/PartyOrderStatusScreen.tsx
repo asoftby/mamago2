@@ -43,6 +43,8 @@ export type PartyOrderScreenData = {
       id: string;
       partyStage: string | null;
       packageScope?: PackageChangeScope | null;
+      /** D-09: the performer cancelled a confirmed booking and wrote why. */
+      businessCancelReason?: string | null;
       quote: {
         id: string;
         version: number;
@@ -189,6 +191,9 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                   ) : null}
                 </div>
                 {item.request?.packageScope ? <PartyPackageBrief scope={item.request.packageScope} /> : null}
+                {stage === "CANCELLED" && item.request?.businessCancelReason ? <p className="text-sm text-muted-foreground">
+                  Исполнитель отменил бронь. Причина: {item.request.businessCancelReason}
+                </p> : null}
                 {stage === "DECLINED" && quote ? <p className="text-sm text-muted-foreground">
                   Причина отказа: {quote.declineComment || ({ DATE_BUSY: "Дата занята", BUDGET: "Не подходит бюджет", FORMAT: "Не подходит формат", NOT_ENOUGH_TIME: "Недостаточно времени на подготовку", OTHER: "Другие условия" } as Record<string, string>)[quote.declineReason ?? ""] || "Уточните у исполнителя"}
                 </p> : null}
