@@ -1,7 +1,8 @@
 import { SmsByDeliveryError, type SmsByResponse } from "@/lib/sms/smsByResponse";
 import { testError, testSuccess, type TestResult } from "./notificationTestPolicy";
+import { normalizeSmsId } from "@/lib/sms/smsByStatus";
 
-type Audit = (action: string, metadata: { providerStatus?: string; messageId?: string | null; reason?: string; httpStatus?: number | null }) => Promise<unknown>;
+type Audit = (action: string, metadata: { providerStatus?: string; messageId?: string | null; smsId?: string | null; reason?: string; httpStatus?: number | null }) => Promise<unknown>;
 
 export async function runSmsAdminTest(
   phoneDigits: string,
@@ -29,9 +30,10 @@ export async function runSmsAdminTest(
     const providerStatus = response.status?.toUpperCase() ?? "UNKNOWN";
     const rawId = String(response.sms_id ?? response.message_id ?? "");
     const messageId = /^[a-zA-Z0-9_-]{1,128}$/.test(rawId) ? rawId : null;
+    const smsId = normalizeSmsId(response.sms_id);
     const status = providerStatus === "DELIVERED" ? "DELIVERED" : "ACCEPTED";
-    return finish("ADMIN_SMS_TEST_ACCEPTED", { providerStatus, messageId }, testSuccess({
-      status, providerStatus, messageId, checkedAt: new Date().toISOString(),
+    return finish("ADMIN_SMS_TEST_ACCEPTED", { providerStatus, messageId, smsId }, testSuccess({
+      status, providerStatus, messageId, canCheckDelivery: smsId !== null, checkedAt: new Date().toISOString(),
     }));
   } catch (error) {
     const reason = error instanceof SmsByDeliveryError ? error.reason : "INTERNAL_ERROR";

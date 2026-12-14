@@ -5,6 +5,7 @@ import { requireSameOriginJsonMutation } from "@/lib/auth/requireSameOriginJsonM
 import { executeNotificationTest, isEmptyTestBody, testSuccess, type TestActor } from "./notificationTestPolicy";
 import { runSmsAdminTest } from "./smsAdminTest";
 import { parseSmsByResponse, SmsByDeliveryError } from "@/lib/sms/smsByResponse";
+import { normalizeSmsId, readAuditSmsId, parseSmsStatusResponse } from "@/lib/sms/smsByStatus";
 
 const admin: TestActor = { id: "admin", role: "ADMIN", email: "admin@example.test", phoneE164: "+375291234567", phoneVerifiedAt: new Date() };
 const member: TestActor = { ...admin, id: "member", role: "USER", email: "member@example.test" };
@@ -116,4 +117,17 @@ test("cannot send without initial audit; post-send audit failure does not turn a
   assert.equal(result.body.ok, true);
   assert.equal(result.body.auditWarning, true);
   assert.equal(sent, 1);
+});
+
+test("delivery status requires the matching numeric SMS ID and an explicit timestamp", () => {
+  assert.equal(normalizeSmsId(123), "123");
+  assert.equal(readAuditSmsId({ smsId: "123" }), "123");
+  assert.equal(readAuditSmsId({ messageId: "123" }), null);
+  assert.equal(normalizeSmsId("x"), null);
+  assert.equal(parseSmsStatusResponse(200, '{"sms_id":123,"sent":1616407661,"delivered":1616407673}', "123").status, "DELIVERED");
+  assert.equal(parseSmsStatusResponse(200, '{"sms_id":123,"sent":1616407661,"delivered":0}', "123").status, "SENT");
+  assert.equal(parseSmsStatusResponse(200, '{"sms_id":123}', "123").status, "UNKNOWN");
+  assert.throws(() => parseSmsStatusResponse(200, '{"sms_id":456,"delivered":1616407673}', "123"), SmsByDeliveryError);
+  assert.throws(() => parseSmsStatusResponse(404, '{}', "123"), SmsByDeliveryError);
+  assert.throws(() => parseSmsStatusResponse(200, '{"sms_id":123,"error":"bad token"}', "123"), SmsByDeliveryError);
 });

@@ -10,6 +10,7 @@ import {
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/server";
 import { isProductionAppEnv } from "@/lib/config/productionEnvGuard";
+import { readAuditSmsId } from "@/lib/sms/smsByStatus";
 import { emailService } from "@/features/email/server/email-service";
 import { getTelegramConfig } from "@/server/config/telegram.config";
 import { getTelegramDiagnostics } from "@/server/services/telegram/telegramDiagnostics.service";
@@ -134,8 +135,8 @@ export default async function AdminSystemNotificationsPage({
     }),
     prisma.adminAuditLog.findFirst({
       where: { actorId: viewer.id, action: "ADMIN_SMS_TEST_ACCEPTED" },
-      orderBy: { createdAt: "desc" },
-      select: { createdAt: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { createdAt: true, metadata: true },
     }),
   ]);
 
@@ -184,7 +185,7 @@ export default async function AdminSystemNotificationsPage({
             Последние уведомления, delivery-статусы по каналам, ручной resend и health-check без раскрытия секретов.
           </p>
         </div>
-        <AdminNotificationTestButtons />
+        <AdminNotificationTestButtons canCheckSmsDelivery={isProductionAppEnv() && readAuditSmsId(lastSuccessfulSmsTest?.metadata) !== null} />
       </div>
 
       <section className="grid gap-4 md:grid-cols-3">

@@ -12,6 +12,7 @@ import { sendQuickSms } from "@/lib/sms/smsBy";
 import { logAdminAudit } from "@/server/services/adminAuditLog.service";
 import { executeNotificationTest, isEmptyTestBody, isTestChannel, testError, testSuccess, type TestResult } from "./notificationTestPolicy";
 import { runSmsAdminTest } from "./smsAdminTest";
+import { checkLastAdminSmsDelivery } from "./smsAdminDeliveryCheck";
 
 async function emailTest(email: string, adminOnly: boolean): Promise<TestResult> {
   const { actualTo, debugRedirect } = resolveEmailRecipient(email);
@@ -54,11 +55,15 @@ export async function handleNotificationTest(request: NextRequest, channel: stri
     }
     const rejection = requireSameOriginJsonMutation(request);
     if (rejection) return rejection;
-    if (!isTestChannel(channel) || (!adminOnly && channel === "sms")) {
-      return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
-    }
     if (!isEmptyTestBody(await request.json().catch(() => null))) {
       return NextResponse.json({ ok: false, code: "INVALID_REQUEST" }, { status: 400 });
+    }
+    if (channel === "sms-status" && adminOnly) {
+      const result = await checkLastAdminSmsDelivery(user.id);
+      return NextResponse.json(result.body, { status: result.status });
+    }
+    if (!isTestChannel(channel) || (!adminOnly && channel === "sms")) {
+      return NextResponse.json({ ok: false, code: "NOT_FOUND" }, { status: 404 });
     }
     const result = await executeNotificationTest(user, channel, adminOnly, {
       consume: async (key, limit, windowMs) => (await checkRateLimit(key, limit, windowMs, { failClosed: true })).allowed,
@@ -66,7 +71,7 @@ export async function handleNotificationTest(request: NextRequest, channel: stri
       telegram: telegramTest,
       sms: (actorId, phoneDigits) => runSmsAdminTest(phoneDigits, isProductionAppEnv(), (action, metadata) => logAdminAudit({
         actorId, actorRole: "ADMIN", action, entityType: "USER", entityId: actorId, metadata,
-      }), sendQuickSms),
+      }), params => sendQuickSms({ ...params, reportFailure: false })),
     });
     return NextResponse.json(result.body, { status: result.status });
   } catch {

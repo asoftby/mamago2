@@ -5,14 +5,16 @@ import { Loader2, RefreshCcw, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 
-export function AdminNotificationTestButtons() {
-  const [pending, setPending] = useState<"email" | "telegram" | "sms" | null>(null);
+export function AdminNotificationTestButtons({ canCheckSmsDelivery }: { canCheckSmsDelivery: boolean }) {
+  const [pending, setPending] = useState<"email" | "telegram" | "sms" | "sms-status" | null>(null);
+  const [canCheck, setCanCheck] = useState(canCheckSmsDelivery);
   const [smsResult, setSmsResult] = useState<string | null>(null);
 
-  const handleTest = async (kind: "email" | "telegram" | "sms") => {
+  const handleTest = async (kind: "email" | "telegram" | "sms" | "sms-status") => {
     if (pending) return;
     setPending(kind);
-    if (kind === "sms") setSmsResult(null);
+    const smsKind = kind === "sms" || kind === "sms-status";
+    if (smsKind) setSmsResult(null);
     try {
       const res = await fetch(`/api/admin/notifications/test/${kind}`, {
         method: "POST",
@@ -23,22 +25,28 @@ export function AdminNotificationTestButtons() {
       const json = (await res.json().catch(() => null)) as {
         ok?: boolean; code?: string; error?: string; messageId?: string | null;
         actualTo?: string; status?: string; providerStatus?: string; checkedAt?: string;
-        httpStatus?: number | null; auditWarning?: boolean;
+        httpStatus?: number | null; auditWarning?: boolean; canCheckDelivery?: boolean;
+        deliveredAt?: string | null;
       } | null;
       if (!res.ok || !json?.ok) {
         const code = json?.code || json?.error || "TEST_FAILED";
         const detail = code === "VERIFIED_PHONE_REQUIRED" ? "Подтвердите личный номер телефона в профиле."
           : code === "RATE_LIMITED" ? "Лимит тестовых отправок. Повторите позже."
           : code === "EMAIL_DEBUG_REDIRECT_ACTIVE" ? "Email-тест заблокирован: включено перенаправление на другой адрес."
+          : code === "SMS_TEST_NOT_FOUND" ? "Нет принятой тестовой SMS для проверки."
+          : code === "SMS_STATUS_UNAVAILABLE" ? "Статус доставки пока недоступен. Это не означает, что SMS не доставлена."
           : `${code}${json?.httpStatus ? ` (HTTP ${json.httpStatus})` : ""}`;
-        if (kind === "sms") setSmsResult(`${new Date(json?.checkedAt ?? Date.now()).toLocaleString("ru-RU")}: ${detail}`);
+        if (smsKind) setSmsResult(`${new Date(json?.checkedAt ?? Date.now()).toLocaleString("ru-RU")}: ${detail}`);
         throw new Error(detail);
       }
-      if (kind === "sms") {
+      if (smsKind) {
+        if (kind === "sms" && json.status !== "SIMULATED") setCanCheck(json.canCheckDelivery === true);
         const status = json.status === "SIMULATED" ? "Симуляция — SMS не отправлена"
           : json.status === "DELIVERED" ? "Провайдер сообщил о доставке"
+          : json.status === "SENT" ? "Отправлено оператору; доставка на телефон не подтверждена"
+          : json.status === "UNKNOWN" ? "Статус доставки не подтверждён"
           : "Принято sms.by; доставка на телефон не подтверждена";
-        const detail = `${new Date(json.checkedAt ?? Date.now()).toLocaleString("ru-RU")}: ${status}${json.providerStatus ? ` (${json.providerStatus})` : ""}${json.messageId ? `, ID: ${json.messageId}` : ""}${json.auditWarning ? ". Не удалось записать результат в журнал." : ""}`;
+        const detail = `${new Date(json.checkedAt ?? Date.now()).toLocaleString("ru-RU")}: ${status}${json.providerStatus ? ` (${json.providerStatus})` : ""}${json.messageId ? `, ID: ${json.messageId}` : ""}${json.deliveredAt ? `, доставка: ${new Date(json.deliveredAt).toLocaleString("ru-RU")}` : ""}${json.auditWarning ? ". Не удалось записать результат в журнал." : ""}`;
         setSmsResult(detail);
         toast.success(status);
       } else {
@@ -46,7 +54,7 @@ export function AdminNotificationTestButtons() {
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "TEST_FAILED";
-      if (kind === "sms") setSmsResult(previous => previous ?? `${new Date().toLocaleString("ru-RU")}: ${message}`);
+      if (smsKind) setSmsResult(previous => previous ?? `${new Date().toLocaleString("ru-RU")}: ${message}`);
       toast.error(`${kind.toUpperCase()}: ${message}`);
     } finally {
       setPending(null);
@@ -69,8 +77,18 @@ export function AdminNotificationTestButtons() {
             {kind === "email" ? "Test Email" : kind === "telegram" ? "Test Telegram" : "Test SMS"}
           </Button>
         ))}
+        <Button
+          type="button"
+          variant="outline"
+          className="rounded-xl"
+          onClick={() => void handleTest("sms-status")}
+          disabled={!canCheck || pending !== null}
+        >
+          {pending === "sms-status" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCcw className="h-4 w-4" />}
+          Проверить доставку SMS
+        </Button>
       </div>
-      <p className="text-xs text-stone-600">Только на контакты текущего администратора.</p>
+      <p className="text-xs text-stone-600">Только на контакты текущего администратора. Проверка доставки — для последней принятой тестовой SMS.</p>
       {smsResult && <p role="status" className="max-w-md break-words text-sm text-stone-700">{smsResult}</p>}
     </div>
   );
