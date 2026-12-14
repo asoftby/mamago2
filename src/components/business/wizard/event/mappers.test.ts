@@ -43,6 +43,56 @@ import { getDefaultFormData } from "./defaults";
   assert.equal(form.ageDetectionAutoApplied, false);
 }
 
+// «Подробнее о стоимости»: старые priceItems переезжают в одно HTML-поле без
+// потерь, «Цена от» не пропадает, а при сохранении строки очищаются.
+{
+  const form = mapEventToFormData({
+    id: "event-price",
+    title: "Legacy price rows",
+    description: null,
+    ageLabel: null,
+    ageMinMonths: null,
+    ageMaxMonths: null,
+    ageTags: [],
+    agePolicy: "UNRESTRICTED",
+    scheduleJson: { pricingMode: "from", priceDetails: "<p>Будний день<br>в том числе 25.12</p>" },
+    priceItems: {
+      items: [
+        { id: "a", label: "Взрослый", price: "40", unit: "", description: "С 12 лет" },
+        { id: "c", label: "Детский", price: "30", unit: "" },
+      ],
+      note: "- Студентам -10%",
+    },
+    coverImageId: null,
+    placeId: null,
+    eventCategoryId: null,
+    priceFrom: null,
+    priceTo: null,
+    priceText: null,
+    format: "OFFLINE",
+    scheduleMode: "MULTI_DATE",
+    shortDesc: "",
+    status: "DRAFT",
+    ownerUserId: "user-1",
+    type: "EVENT",
+  } as unknown as ActivityWithRelations);
+
+  assert.equal(
+    form.priceDetails,
+    "<p>Будний день<br>в том числе 25.12</p>" +
+      '<table><tbody><tr><td><p>Взрослый</p><p class="mg-fine-print">С 12 лет</p></td><td><p>40 BYN</p></td></tr>' +
+      "<tr><td><p>Детский</p></td><td><p>30 BYN</p></td></tr></tbody></table>" +
+      "<ul><li><p>Студентам -10%</p></li></ul>",
+  );
+  assert.deepEqual(form.priceItems, { items: [], note: "" });
+  assert.equal(form.price, "30");
+
+  const payload = buildEventPayload(form);
+  assert.deepEqual(payload.priceItems, { items: [], note: "" });
+  assert.equal(payload.priceFrom, 30);
+  assert.equal((payload.scheduleJson as Record<string, unknown>).priceDetails, form.priceDetails);
+}
+
 {
   const form = getDefaultFormData();
   form.title = "Event";

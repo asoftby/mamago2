@@ -1,14 +1,20 @@
 "use client";
 
-import { useRef } from "react";
+import { lazy, Suspense, useRef } from "react";
+import { PlanPanelErrorBoundary, PlanPanelLoading } from "./PlanPanelRecovery";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
-import { MyPlanPanelContent } from "./MyPlanPanelContent";
 
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { MY_PLAN_V3_TOKENS } from "./v3/myPlanV3Tokens";
 import { MY_PLAN_V3_SHEET_TOKENS } from "./v3/myPlanV3Tokens";
 
 
+
+// Radix mounts the portal content on open; keep the immediate dialog/sheet shell
+// and load the heavier plan/scenario UI only when that content is rendered.
+const MyPlanPanelContent = lazy(() =>
+  import("./MyPlanPanelContent").then((module) => ({ default: module.MyPlanPanelContent })),
+);
 
 export interface MyPlanOverlayProps {
   open: boolean;
@@ -79,11 +85,15 @@ export function MyPlanOverlay({ open, onOpenChange }: MyPlanOverlayProps) {
         style={{ ...MY_PLAN_V3_TOKENS, ...MY_PLAN_V3_SHEET_TOKENS }}
         className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--mp-bg)] text-[var(--mp-tx)]"
       >
-        <MyPlanPanelContent
-          open={open}
-          layout={isDesktop ? "desktop" : "default"}
-          onRequestClose={() => onOpenChange(false)}
-        />
+        <PlanPanelErrorBoundary onClose={() => onOpenChange(false)}>
+          <Suspense fallback={<PlanPanelLoading onClose={() => onOpenChange(false)} />}>
+            <MyPlanPanelContent
+              open={open}
+              layout={isDesktop ? "desktop" : "default"}
+              onRequestClose={() => onOpenChange(false)}
+            />
+          </Suspense>
+        </PlanPanelErrorBoundary>
       </div>
     </ResponsiveOverlay>
   );

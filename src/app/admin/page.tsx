@@ -29,7 +29,7 @@ function toDashboardSignal(signal: OperationalSignal, view: OperationsView): Das
 
 function staleSyntheticTitle(synthetic: OperationsSyntheticSignal[]): string | null {
   const stale = synthetic.find((s) => s.type === "OPERATIONS_DATA_STALE");
-  return stale ? "Данные Operations Center устарели" : null;
+  return stale ? "Данные мониторинга устарели" : null;
 }
 
 export default async function AdminDashboardPage() {

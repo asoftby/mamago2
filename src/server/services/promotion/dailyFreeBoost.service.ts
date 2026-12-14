@@ -369,7 +369,6 @@ export async function getDailyFreeBoostDashboardData(params: {
       },
       eventType: {
         in: [
-          UserEventType.PAGE_VIEW,
           UserEventType.CARD_VIEW,
           UserEventType.SAVE,
           UserEventType.PLAN_ADD,
@@ -396,8 +395,9 @@ export async function getDailyFreeBoostDashboardData(params: {
       startAt: boost.startAt,
       endAt: boost.endAt,
       metrics: {
-        views: count([UserEventType.PAGE_VIEW, UserEventType.CARD_VIEW]),
-        saves: count([UserEventType.SAVE, UserEventType.PLAN_ADD]),
+        views: count([UserEventType.CARD_VIEW]),
+        saves: count([UserEventType.SAVE]),
+        planAdds: count([UserEventType.PLAN_ADD]),
         ctaClicks: count([UserEventType.CTA_CLICK]),
       },
     },

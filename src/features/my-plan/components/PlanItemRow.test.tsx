@@ -56,7 +56,7 @@ const timedHtml = renderToStaticMarkup(
     item={{
       ...item("two", "Врач"),
       source: "MANUAL",
-      startsAt: new Date("2026-09-01T07:30:00"),
+      startsAt: new Date("2026-09-01T07:30:00+03:00"),
       reminderEnabled: true,
     }}
     participantLabel="Тая"
@@ -82,3 +82,52 @@ assert.match(rowSource, /WebkitLineClamp: 2/, "titles must render up to two line
 assert.match(rowSource, /items-start/, "columns are top-aligned so cards of different height do not jump");
 
 console.log("PlanItemRow redesigned record-card tests: OK");
+
+// An event is not a generic all-day note: show the actual occurrence, venue,
+// external-purchase uncertainty and action without opening the detail screen.
+const eventItem: PlanItemWithActivity = {
+  ...item("event"),
+  activityId: "a1",
+  date: "2099-12-09",
+  eventPublic: true,
+  eventSessionCount: 1,
+  effectiveStartsAt: new Date("2099-12-09T15:00:00Z"),
+  eventCta: { kind: "link", label: "Купить билет", url: "https://example.com/tickets" },
+  booking: null,
+  activity: {
+    id: "a1", slug: "secret", title: "Секретный сеанс", type: "EVENT", coverImageUrl: null,
+    ageLabel: null, eventCategory: null, priceFrom: null, priceText: null, currency: null,
+    status: "PUBLISHED", owner: null, venue: null,
+    place: { title: "Кинотеатр", shortAddress: "ул. Ленина, 10", formattedAddr: null, customAddress: null, city: { name: "Минск" } },
+    scheduleJson: { participationMode: "external-link" },
+  },
+};
+const eventHtml = renderToStaticMarkup(<PlanItemRow item={eventItem} onRemove={() => undefined} onMove={() => undefined} />);
+assert.match(eventHtml, /18:00/);
+assert.match(eventHtml, /Кинотеатр/);
+assert.match(eventHtml, /Минск, ул\. Ленина, 10/);
+assert.match(eventHtml, /Нужно купить билет/);
+assert.match(eventHtml, /Купить билет/);
+assert.doesNotMatch(eventHtml, /Весь день/);
+const ambiguousHtml = renderToStaticMarkup(<PlanItemRow item={{ ...eventItem, effectiveStartsAt: null, eventSessionCount: 2 }} onRemove={() => undefined} onMove={() => undefined} />);
+assert.match(ambiguousHtml, /Сеанс не выбран/);
+assert.match(ambiguousHtml, /Выбрать сеанс/);
+assert.doesNotMatch(ambiguousHtml, /Купить билет/);
+const confirmedHtml = renderToStaticMarkup(<PlanItemRow item={{ ...eventItem, externalParticipation: { kind: "ticket", activityId: "a1", confirmed: true, startsAt: eventItem.effectiveStartsAt!.toISOString() } }} onRemove={() => undefined} />);
+assert.match(confirmedHtml, /Билеты куплены/);
+assert.match(confirmedHtml, /Купить ещё/);
+assert.doesNotMatch(confirmedHtml, /Покупка билетов не подтверждена/);
+
+const withdrawnHtml = renderToStaticMarkup(<PlanItemRow item={{ ...eventItem, effectiveStartsAt: null, eventSessionCount: 0, externalParticipation: null }} onRemove={() => undefined} />);
+assert.match(withdrawnHtml, /Сеанс недоступен/);
+assert.doesNotMatch(withdrawnHtml, /Купить билет/);
+assert.doesNotMatch(withdrawnHtml, /Изменить статус/);
+
+for (const confirmed of [true, false]) {
+  const started = { ...eventItem, date: "2020-12-09", startsAt: new Date("2020-12-09T15:00:00Z"),
+    effectiveStartsAt: new Date("2020-12-09T15:00:00Z"),
+    externalParticipation: { kind: "ticket" as const, activityId: "a1", confirmed, startsAt: "2020-12-09T15:00:00Z" } };
+  const markup = renderToStaticMarkup(<PlanItemRow item={started} onRemove={() => undefined} />);
+  assert.match(markup, confirmed ? /Билеты куплены/ : /Билеты не отмечены/);
+  assert.doesNotMatch(markup, /Изменить статус|Купить билет|Купить ещё|Отменить отметку/);
+}

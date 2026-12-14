@@ -86,6 +86,9 @@ assert.match(feedbackRoute, /user\.phoneVerifiedAt/);
 assert.match(service, /feedbackComment:\s*nextComment/);
 assert.match(service, /const nextComment = input\.allowEditing && !comment \? existing\.feedbackComment : comment/);
 assert.match(service, /allowEditing\?: boolean/);
+assert.match(service, /allowCommentCompletion\?: boolean/);
+assert.match(service, /canCompleteLegacyPlanComment\(/);
+assert.match(service, /const canEdit = input\.allowEditing \|\| canCompleteComment/);
 assert.match(schema, /feedbackComment\s+String\?/);
 assert.doesNotMatch(engagementWeights, /ATTENDED|EXPERIENCE_FEEDBACK/);
 

@@ -7,13 +7,14 @@
  * values degrade to a readable fallback rather than disappearing.
  */
 const CTA_TARGET_ACTION_LABELS: Record<string, string> = {
-  call: "Позвонили",
+  call: "Нажали на телефон",
   website: "Перешли на сайт",
   instagram: "Открыли Instagram",
-  buy: "Купили билет",
+  buy: "Перешли к покупке билета",
   plan: "Открыли добавление в план",
-  primary: "Основное действие",
-  book: "Записались",
+  primary: "Нажали основную кнопку",
+  external: "Перешли по внешней ссылке",
+  book: "Нажали на запись",
   collection_lead_open: "Открыли заявку из подборки",
   collection_lead_resume: "Вернулись к заявке после входа",
   collection_lead_submit: "Нажали «Отправить» в заявке из подборки",

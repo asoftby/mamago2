@@ -1,17 +1,7 @@
 import type { ReactNode } from "react";
-import { notFound } from "next/navigation";
-import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 
-export const dynamic = "force-dynamic";
-
-export default function ReleaseScopeLayout({
-  children,
-}: {
-  children: ReactNode;
-}) {
-  if (!isDeferredPublicFeatureEnabled("birthday")) {
-    notFound();
-  }
-
+// Release visibility is a discovery policy, not a direct-link access policy.
+// Actual pages and APIs retain publication/owner/authorization checks.
+export default function DirectLinkLayout({ children }: { children: ReactNode }) {
   return children;
 }

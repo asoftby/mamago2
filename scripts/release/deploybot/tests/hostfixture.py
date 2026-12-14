@@ -18,6 +18,7 @@ MIGRATIONS = (ROOT / "releases" / "rc3-uat.migrations").read_text().split()
 PENDING = RELEASE["expected_pending"][0]
 SECRET = "postgresql://dev:super-secret-value@db:5432/dev"
 OLD_ID = "sha256:" + "c" * 64
+OLD_DIGEST = "sha256:" + "5" * 64  # repository digest the old image was pulled under
 OLD_SHA = "4" * 40
 
 
@@ -59,13 +60,15 @@ class Host:
                                                       "Health": "healthy", "Image": OLD_ID, "ImageRef": f"ghcr.io/asoftby/mamago2:{name}-1"}
         self.state = {
             "rollback_id": OLD_ID, "containers": containers,
-            "images": {"ghcr.io/asoftby/mamago2:dev-1": OLD_ID, "ghcr.io/asoftby/mamago2:prod-1": OLD_ID},
+            "images": {"ghcr.io/asoftby/mamago2:dev-1": OLD_ID, "ghcr.io/asoftby/mamago2:prod-1": OLD_ID,
+                       f"ghcr.io/asoftby/mamago2@{OLD_DIGEST}": OLD_ID},
             "compose": {"db": {"image": "postgres:16-alpine"}, "migrate": {"image": "old"},
                         "app": {"image": "old", "environment": env}, "worker": {"image": "old", "environment": env}},
             "registry_digest": released, "registry_config": RELEASE["config_digest"], "registry_revision": RELEASE["source_sha"],
             "registry_build_id": RELEASE["build_id"], "pulled_id": released, "pulled_revision": RELEASE["source_sha"],
             "pulled_build_id": RELEASE["build_id"], "applied": sorted(m for m in MIGRATIONS if m != PENDING),
             "release_migrations": MIGRATIONS,
+            "image_migrations": MIGRATIONS,
             "health": {released: {"status": "ok", "db": "ok", "gitSha": RELEASE["source_sha"], "buildId": RELEASE["build_id"]},
                        OLD_ID: {"status": "ok", "db": "ok", "gitSha": OLD_SHA, "buildId": "dev-1"}},
         }
@@ -157,7 +160,9 @@ class Host:
         return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
     def mutations(self):
-        return [c for c in self.calls() if c[0] == "pull" or (c[0] == "compose" and ("up" in c or "run" in c))]
+        # Pulling the immutable image into Docker's cache and running a sandboxed
+        # read-only inventory inspection do not mutate a running environment.
+        return [c for c in self.calls() if c[0] == "compose" and ("up" in c or "run" in c)]
 
     def image(self, name):
         return self.state["containers"][name]["Image"]

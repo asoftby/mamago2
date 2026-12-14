@@ -54,7 +54,11 @@ async function ensureBusiness() {
   return businessId;
 }
 
-async function mkBooking(userId: string, planItemId: string | null, status: "NEW" | "CONFIRMED" = "NEW") {
+async function mkBooking(
+  userId: string,
+  planItemId: string | null,
+  status: "NEW" | "CONFIRMED" | "REJECTED" | "CANCELLED" | "EXPIRED" = "NEW",
+) {
   return db.bookingRequest.create({
     data: {
       businessId: await ensureBusiness(),
@@ -116,5 +120,94 @@ test("explicit link must be visible to the booker; auto-link only when unambiguo
     assert.equal(res.planItemId, one.id);
     await mkBooking(a, one.id);
     assert.equal((await resolveBookingPlanItem({ ...base, publicationId: act.id, userId: b })).planItemId, null, "already booked");
+  }
+});
+
+test("a declined request removes only the plan item it created, and only when no other request is active", async () => {
+  const { lockPlanItemForBooking, releaseDeclinedBookingPlanItem } = await import("./planBooking.service");
+  const { a, familyId } = await mkFamily();
+  const release = (bookingId: string) => db.$transaction(async (tx) => {
+    const booking = await tx.bookingRequest.findUniqueOrThrow({ where: { id: bookingId }, select: { planItemId: true } });
+    if (booking.planItemId) await lockPlanItemForBooking(tx, booking.planItemId);
+    return releaseDeclinedBookingPlanItem(tx, bookingId);
+  });
+
+  for (const status of ["REJECTED", "CANCELLED", "EXPIRED"] as const) {
+    const created = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-05", title: status, addedByBooking: true } });
+    const booking = await mkBooking(a, created.id, status);
+    assert.equal(await release(booking.id), "removed", status);
+    assert.equal(await db.planItem.findUnique({ where: { id: created.id } }), null, `${status}: created item leaves the plan`);
+    assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: booking.id } })).planItemId, null, "request survives");
+  }
+
+  const saved = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-05", title: "saved" } });
+  const savedBooking = await mkBooking(a, saved.id, "REJECTED");
+  assert.equal(await release(savedBooking.id), "unlinked");
+  assert.ok(await db.planItem.findUnique({ where: { id: saved.id } }), "a user-saved item stays");
+  assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: savedBooking.id } })).planItemId, null);
+
+  const shared = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-05", title: "shared", addedByBooking: true } });
+  const declined = await mkBooking(a, shared.id, "REJECTED");
+  await mkBooking(a, shared.id, "CONFIRMED");
+  assert.equal(await release(declined.id), "kept", "another active request keeps the occurrence");
+  assert.ok(await db.planItem.findUnique({ where: { id: shared.id } }));
+
+  const replacement = await db.activity.create({ data: { ownerUserId: a, title: "Replacement", shortDesc: "Test", type: "EVENT", scheduleMode: "ALWAYS", status: "PUBLISHED" } });
+  try {
+    const replaced = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-05", title: "replacement", activityId: replacement.id, addedByBooking: true } });
+    const oldBooking = await mkBooking(a, replaced.id, "REJECTED");
+    assert.equal(await release(oldBooking.id), "unlinked");
+    const preserved = await db.planItem.findUniqueOrThrow({ where: { id: replaced.id } });
+    assert.equal(preserved.activityId, replacement.id);
+    assert.equal(preserved.addedByBooking, false);
+    assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: oldBooking.id } })).planItemId, null);
+    await db.planItem.delete({ where: { id: replaced.id } });
+  } finally {
+    await db.activity.delete({ where: { id: replacement.id } });
+  }
+
+  const pending = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-05", title: "pending", addedByBooking: true } });
+  const active = await mkBooking(a, pending.id, "NEW");
+  assert.equal(await release(active.id), "none", "an active request never touches the plan");
+  assert.ok(await db.planItem.findUnique({ where: { id: pending.id } }));
+
+  // Two requests on one item declined at the same moment: the item must still leave the plan.
+  const both = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-05", title: "both", addedByBooking: true } });
+  const first = await mkBooking(a, both.id, "NEW");
+  const second = await mkBooking(a, both.id, "NEW");
+  // Start both transactions together, then follow the production lock order.
+  // The first one keeps the item; the second sees the committed decline and removes it.
+  let arrivals = 0;
+  let open!: () => void;
+  const ready = new Promise<void>(resolve => { open = resolve; });
+  const decline = (bookingId: string) => db.$transaction(async (tx) => {
+    if (++arrivals === 2) open();
+    await ready;
+    assert.equal(await lockPlanItemForBooking(tx, both.id), true);
+    await tx.bookingRequest.update({ where: { id: bookingId }, data: { status: "REJECTED" } });
+    return releaseDeclinedBookingPlanItem(tx, bookingId);
+  }, { timeout: 15_000 });
+  const results = await Promise.all([decline(first.id), decline(second.id)]);
+  assert.deepEqual([...results].sort(), ["kept", "removed"], "exactly one cleanup sees the other decline");
+  assert.equal(await db.planItem.findUnique({ where: { id: both.id } }), null, "no empty item is left behind");
+});
+
+
+test("explicit event plan link must match occurrence and fills an unset start time", async () => {
+  const { ensureEventBookingPlanItem } = await import("./planBooking.service");
+  const { a, familyId } = await mkFamily();
+  const event = await db.activity.create({ data: { ownerUserId: a, title: "Linked occurrence", shortDesc: "Test", type: "EVENT", scheduleMode: "ALWAYS", status: "PUBLISHED" } });
+  const item = await db.planItem.create({ data: { userId: a, familyId, date: "2026-12-13", title: event.title, activityId: event.id } });
+  const start = new Date("2026-12-13T12:00:00Z");
+  const base = { userId: a, activityId: event.id, date: new Date("2026-12-13"), startsAt: start, title: event.title, coverImageUrl: null, linkedPlanItemId: item.id };
+  try {
+    assert.equal(await db.$transaction(tx => ensureEventBookingPlanItem(tx, { ...base, date: new Date("2026-12-10") })), null);
+    assert.equal(await db.$transaction(tx => ensureEventBookingPlanItem(tx, { ...base, activityId: "another-event" })), null);
+    assert.equal(await db.$transaction(tx => ensureEventBookingPlanItem(tx, base)), item.id);
+    assert.equal((await db.planItem.findUniqueOrThrow({ where: { id: item.id } })).startsAt?.toISOString(), start.toISOString());
+    assert.equal(await db.$transaction(tx => ensureEventBookingPlanItem(tx, { ...base, startsAt: new Date("2026-12-13T13:00:00Z") })), null);
+  } finally {
+    await db.planItem.delete({ where: { id: item.id } });
+    await db.activity.delete({ where: { id: event.id } });
   }
 });

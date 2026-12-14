@@ -68,6 +68,12 @@ export interface ParentBookingItem {
   // Date/time
   requestedDate: string | null;
   requestedTime: string | null;
+  /**
+   * Event date for requests that carry no date of their own (request-only events): the selected
+   * session, else the event's first session after the request, else its last one. Null when the
+   * event has no sessions at all.
+   */
+  eventDate: string | null;
 
   // Feedback
   hasFeedback: boolean;
@@ -498,12 +504,37 @@ export function mapParentBookingRow(raw: {
     childAge: raw.childAge,
     requestedDate,
     requestedTime: raw.requestedTime,
+    eventDate: session?.startsAt ?? null,
     hasFeedback: raw.feedback !== null,
     feedbackRating: raw.feedback?.rating ?? null,
     directThreadId: null,
     directAvailable: false,
     directPublicationType: raw.offerId ? "OFFER" : raw.activityId ? "EVENT" : raw.placeId ? "PLACE" : null,
   };
+}
+
+/** Resolve at most one date per undated booking in a single user-scoped query.
+ * The page is bounded to 100 bookings. Each booking chooses the first active
+ * occurrence at/after its creation, otherwise its last active occurrence.
+ * No global session limit may let a different event consume its results.
+ */
+async function withEventDates(items: ParentBookingItem[], userId: string): Promise<ParentBookingItem[]> {
+  const undated = items.filter(
+    (b) => b.activity && !b.requestedDate && !b.campShiftDateFrom && !b.eventDate,
+  );
+  if (undated.length === 0) return items;
+  const dates = await prisma.$queryRaw<Array<{ id: string; eventDate: Date | null }>>(Prisma.sql`
+    SELECT b."id", COALESCE(
+      MIN(s."startsAt") FILTER (WHERE s."startsAt" >= b."createdAt"),
+      MAX(s."startsAt")
+    ) AS "eventDate"
+    FROM "BookingRequest" b
+    LEFT JOIN "ActivitySession" s ON s."activityId" = b."activityId" AND s."withdrawnAt" IS NULL
+    WHERE b."userId" = ${userId} AND b."id" IN (${Prisma.join(undated.map((b) => b.id))})
+    GROUP BY b."id"
+  `);
+  const byBooking = new Map(dates.map((row) => [row.id, row.eventDate?.toISOString() ?? null]));
+  return items.map((b) => byBooking.has(b.id) ? { ...b, eventDate: byBooking.get(b.id) ?? null } : b);
 }
 
 export async function getParentBookings(userId: string): Promise<ParentBookingsResult> {
@@ -514,7 +545,7 @@ export async function getParentBookings(userId: string): Promise<ParentBookingsR
     take: 100,
   });
 
-  const items = rows.map(mapParentBookingRow);
+  const items = await withEventDates(rows.map(mapParentBookingRow), userId);
 
   const active = items
     .filter((b) => b.status === BookingStatus.NEW || b.status === BookingStatus.CONFIRMED)

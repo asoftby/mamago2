@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ChipsRow, type ChipItem } from "@/components/ui/chips-row";
 import type { EventFormData } from "../types";
+import { EventDuplicateSuggestions } from "../EventDuplicateSuggestions";
 import { EVENT_FORMAT_OPTIONS, type EventFormatPreset } from "@/lib/business/eventFormatSignals";
 import { isCinemaEventCategorySlug } from "@/lib/business/eventCategoryCinema";
 import { supportsDurationForCategorySlug } from "@/lib/business/eventCategoryDuration";
@@ -76,6 +77,8 @@ interface Step1BasicsProps {
   data: EventFormData;
   onChange: (updates: Partial<EventFormData>) => void;
   isEditable: boolean;
+  checkDuplicates?: boolean;
+  eventId?: string;
   allowAgeAutoApplyFromDetection?: boolean;
   initialTaxonomies?: EventStep1Taxonomies;
   aiEnrichment?: EnrichmentResult | null;
@@ -92,6 +95,8 @@ export function Step1Basics({
   data,
   onChange,
   isEditable,
+  checkDuplicates = false,
+  eventId,
   allowAgeAutoApplyFromDetection = true,
   initialTaxonomies,
   aiEnrichment,
@@ -805,6 +810,8 @@ export function Step1Basics({
           disabled={!isEditable}
         />
       </div>
+
+      {checkDuplicates && isEditable ? <EventDuplicateSuggestions title={data.title} eventId={eventId} /> : null}
 
       {/* Основная категория — одиночный выбор */}
       <div className="space-y-2 w-full">

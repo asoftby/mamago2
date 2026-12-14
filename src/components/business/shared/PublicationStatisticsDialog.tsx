@@ -1,336 +1,143 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { minskDateKey, type BusinessStatsPeriod } from "@/lib/business/publicationAnalyticsRange";
-
-import {
-  BarChart3,
-  CalendarDays,
-  Lightbulb,
-  MousePointerClick,
-  Save,
-  Target,
-  Users,
-} from "lucide-react";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
-import { cn } from "@/lib/utils";
-import type { PromotionPeriod } from "@/server/services/promotion/boostPerformance.service";
-import { StatisticsRangeCalendar } from "./StatisticsRangeCalendar";
+import { businessStatsSearchParams, DEFAULT_BUSINESS_STATS_SELECTION, minskDateKey, type BusinessStatsSelection } from "@/lib/business/publicationAnalyticsRange";
+import type { PublicationAnalyticsDetail } from "@/lib/analytics/analyticsContentPerformanceTypes";
+import type { PublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
+import type { PromotionHistoryPage } from "@/server/services/promotion/boostPerformance.service";
+import { BusinessAnalyticsBookings } from "../analytics/BusinessAnalyticsBookings";
+import type { PublicationBookingCounts } from "@/lib/business/publicationBookingCounts";
+import { BusinessAnalyticsPeriod } from "../analytics/BusinessAnalyticsPeriod";
+import { BUSINESS_METRIC_LABELS, BUSINESS_METRIC_KEYS, BusinessAnalyticsMetrics, type BusinessMetricKey } from "../analytics/BusinessAnalyticsMetrics";
 import { PromotionResultsSection } from "./PromotionResultsSection";
 
-export type PublicationMetrics = {
-  views: number;
-  saves: number;
-  planAdds: number;
-  ctaClicks: number;
+type Detail = PublicationAnalyticsDetail & {
+  bookings: PublicationBookingCounts;
+  daily: Array<PublicationMetricCounts & { day: string }>;
 };
-
-interface PublicationStatisticsDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  entityLabel: string;
-  /** When entity identity is present, load real period-filtered analytics from owned-publication API. */
-  entityType?: "EVENT" | "OFFER" | "PLACE";
-  entityId?: string;
-  publicationCreatedAt?: Date | string;
-  metrics?: PublicationMetrics | null;
-  promotionPeriods?: PromotionPeriod[];
-  repeatPromotionHref?: string;
-}
-
-const ZERO_METRICS: PublicationMetrics = {
-  views: 0,
-  saves: 0,
-  planAdds: 0,
-  ctaClicks: 0,
+type Props = {
+  open: boolean; onOpenChange: (open: boolean) => void;
+  title: string; entityType: "EVENT" | "OFFER" | "PLACE"; entityId: string;
+  initialSelection?: BusinessStatsSelection;
+  viewer?: "business" | "admin";
+  fullPublicationNotice?: boolean;
 };
+const TYPE_LABELS = { EVENT: "Событие", OFFER: "Предложение", PLACE: "Место" };
+const percent = (value: number | null) => value === null ? "—" : (value * 100).toLocaleString("ru-RU", {maximumFractionDigits: 1}) + "%";
 
-function formatNumber(value: number) {
-  return new Intl.NumberFormat("ru-RU").format(value);
-}
-
-function percent(value: number) {
-  return `${value.toLocaleString("ru-RU", { maximumFractionDigits: 1 })}%`;
-}
-
-function MetricCard({
-  label,
-  value,
-  icon: Icon,
-  hint,
-}: {
-  label: string;
-  value: string;
-  icon: typeof BarChart3;
-  hint: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <span className="text-sm font-medium text-stone-500">{label}</span>
-        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-100 text-stone-500">
-          <Icon className="h-4 w-4" />
-        </span>
-      </div>
-      <div className="text-2xl font-semibold text-stone-950">{value}</div>
-      <p className="mt-1 text-xs text-stone-500">{hint}</p>
-    </div>
-  );
-}
-
-export function PublicationStatisticsDialog({
-  open,
-  onOpenChange,
-  title,
-  entityLabel,
-  entityType,
-  entityId,
-  publicationCreatedAt,
-  metrics,
-  promotionPeriods = [],
-  repeatPromotionHref,
-}: PublicationStatisticsDialogProps) {
-  const periodized = Boolean(entityType && entityId);
-  const [period, setPeriod] = useState<BusinessStatsPeriod>("today");
-  const minDate = publicationCreatedAt ? minskDateKey(new Date(publicationCreatedAt)) : "2000-01-01";
-  const todayDate = minskDateKey(new Date());
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const [fromDate, setFromDate] = useState(minDate);
-  const [toDate, setToDate] = useState(todayDate);
-  const customValid = period !== "custom"
-    || (fromDate >= minDate && fromDate <= toDate && toDate <= todayDate);
-  const periodKey = [entityType, entityId, period, fromDate, toDate].join("|");
-  const [result, setResult] = useState<{ key: string; metrics: PublicationMetrics } | null>(null);
-  const [loading, setLoading] = useState(false);
+/** Mounted for the lifetime of this dialog, independent of date filters. */
+function PromotionHistory({ entityType, entityId, viewer }: { entityType: "EVENT" | "OFFER"; entityId: string; viewer: "business" | "admin" }) {
+  const [started, setStarted] = useState(false);
+  const [cursors, setCursors] = useState<Array<string | null>>([null]);
+  const [retry, setRetry] = useState(0);
+  const cursor = cursors.at(-1) ?? null;
+  const key = `${cursor ?? "first"}:${retry}`;
+  const [result, setResult] = useState<{ key: string; data: PromotionHistoryPage } | null>(null);
   const [error, setError] = useState<string | null>(null);
-
   useEffect(() => {
-    if (!open || !periodized || !entityType || !entityId || !customValid) return;
+    if (!started) return;
     const controller = new AbortController();
+    const params = new URLSearchParams({ section: "boost" });
+    if (cursor) params.set("cursor", cursor);
     async function load() {
-      setLoading(true);
-      setError(null);
       try {
-        const qs = new URLSearchParams({ period });
-        if (period === "custom") {
-          qs.set("from", fromDate);
-          qs.set("to", toDate);
-        }
-        const response = await fetch(
-          "/api/business/analytics/publications/" + encodeURIComponent(entityType!) +
-          "/" + encodeURIComponent(entityId!) + "?" + qs.toString(),
-          { credentials: "include", signal: controller.signal },
-        );
-        if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          throw new Error(typeof body.error === "string" ? body.error : "Не удалось загрузить статистику");
-        }
-        const body = await response.json() as {
-          metrics: { impressions: number; saves: number; planAdds: number; ctaClicks: number };
-        };
-        if (!controller.signal.aborted) {
-          setResult({
-            key: periodKey,
-            metrics: {
-              views: body.metrics.impressions,
-              saves: body.metrics.saves,
-              planAdds: body.metrics.planAdds,
-              ctaClicks: body.metrics.ctaClicks,
-            },
-          });
-        }
-      } catch (reason) {
-        if (!controller.signal.aborted) {
-          setError(reason instanceof Error ? reason.message : "Не удалось загрузить статистику");
-        }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        const response = await fetch(`/api/${viewer}/analytics/publications/${entityType}/${encodeURIComponent(entityId)}?${params}`, { credentials: "include", signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Не удалось загрузить результаты продвижения");
+        const data = await response.json() as PromotionHistoryPage;
+        if (!controller.signal.aborted) setResult({ key, data });
+      } catch {
+        if (!controller.signal.aborted) setError(key);
       }
     }
     void load();
     return () => controller.abort();
-  }, [open, periodized, entityType, entityId, period, fromDate, toDate, customValid, periodKey]);
+  }, [started, cursor, entityType, entityId, key, viewer]);
+  const page = result?.key === key ? result.data : null;
+  return <details className="rounded-2xl border border-stone-200 bg-white p-4" onToggle={event => { if (event.currentTarget.open) setStarted(true); }}>
+    <summary className="cursor-pointer font-semibold">Результаты продвижения</summary>
+    <div className="mt-4 space-y-3">
+      <p className="text-xs text-stone-500">Полные периоды Boost отдельно от выбранных дат. Сравнение не доказывает причинный эффект.</p>
+      {started && (error === key ? <div role="alert" className="text-sm text-red-700">Не удалось загрузить результаты продвижения. <button type="button" className="underline" onClick={() => setRetry(v => v + 1)}>Повторить</button></div>
+        : !page ? <p aria-busy="true" className="text-sm text-stone-500">Загрузка…</p>
+        : <>
+          <PromotionResultsSection periods={page.periods.map(p => ({ ...p, startAt: new Date(p.startAt), endAt: new Date(p.endAt), measuredUntil: new Date(p.measuredUntil) }))} repeatPromotionHref={viewer === "business" ? "/dashboard" : undefined} startIndex={(cursors.length - 1) * page.pageSize}/>
+          {(cursors.length > 1 || page.nextCursor) && <div className="flex justify-between gap-3 text-sm">
+            <button type="button" className="underline disabled:opacity-40" disabled={cursors.length === 1} onClick={() => setCursors(prev => prev.slice(0, -1))}>Новее</button>
+            <button type="button" className="underline disabled:opacity-40" disabled={!page.nextCursor} onClick={() => { if (page.nextCursor) setCursors(prev => [...prev, page.nextCursor]); }}>Старше</button>
+          </div>}
+        </>)}
+    </div>
+  </details>;
+}
 
-  // Do not display old all-time metrics while a new period is loading.
-  const data = periodized
-    ? (result?.key === periodKey ? result.metrics : null)
-    : (metrics ?? ZERO_METRICS);
-  const ctr = data && data.views > 0 ? (data.ctaClicks / data.views) * 100 : 0;
-  const periods: Array<{ id: BusinessStatsPeriod; label: string }> = [
-    { id: "today", label: "Сегодня" },
-    { id: "yesterday", label: "Вчера" },
-    { id: "week", label: "Неделя" },
-    { id: "month", label: "Месяц" },
-    { id: "custom", label: "Свой период" },
-  ];
-  return (
-    <ResponsiveOverlay
-      open={open}
-      onOpenChange={onOpenChange}
-      a11yTitle={`Статистика: ${title}`}
-      title={title}
-      subtitle={`Обзор эффективности и точек роста для ${entityLabel}`}
-      heightMode="tall"
-      dialogContentClassName="!max-w-4xl bg-stone-50"
-      bodyClassName="min-h-0 overflow-y-auto overscroll-contain bg-stone-50"
-      mobileTopSlot={
-        <div className="flex justify-center pb-1 pt-3" aria-hidden>
-          <span className="block h-1 w-10 rounded-full bg-stone-300" />
-        </div>
+function Details({ entityType, entityId, initialSelection, viewer = "business", fullPublicationNotice }: Omit<Props, "open" | "onOpenChange">) {
+  const [selection, setSelection] = useState(initialSelection ?? DEFAULT_BUSINESS_STATS_SELECTION);
+  const [metric, setMetric] = useState<BusinessMetricKey>("opens");
+  const [result, setResult] = useState<{key: string; data: Detail} | null>(null);
+  const [failure, setFailure] = useState<{key: string; message: string} | null>(null);
+  const [retry, setRetry] = useState(0);
+  const query = businessStatsSearchParams(selection).toString();
+  const key = entityType + ":" + entityId + "?" + query + ":" + retry;
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch("/api/" + viewer + "/analytics/publications/" + entityType + "/" + encodeURIComponent(entityId) + "?" + query, {credentials:"include", signal:controller.signal});
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(response.status === 404 ? "Публикация не найдена" : response.status === 400 ? (body.error ?? "Проверьте даты") : "Не удалось загрузить статистику");
+        }
+        const data = await response.json() as Detail;
+        if (!controller.signal.aborted) setResult({key,data});
+      } catch (reason) {
+        if (!controller.signal.aborted) setFailure({key,message: reason instanceof Error ? reason.message : "Не удалось загрузить статистику"});
       }
-    >
-      <div className="border-b border-stone-200 bg-white px-4 py-3 sm:px-6">
-        <div className="inline-flex w-fit items-center gap-2 rounded-full bg-lime-100 px-3 py-1 text-xs font-semibold text-stone-900">
-          <BarChart3 className="h-3.5 w-3.5" />
-          Статистика публикации
-        </div>
-      </div>
-
-      {periodized ? (
-        <div className="border-b border-stone-200 bg-white px-4 py-4 sm:px-6">
-          <p className="mb-2 text-sm font-semibold text-stone-700">Период статистики</p>
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Период статистики">
-            {periods.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  if (item.id === "custom") setCalendarOpen(true);
-                  else {
-                    setCalendarOpen(false);
-                    setPeriod(item.id);
-                  }
-                }}
-                aria-pressed={period === item.id}
-                className={cn(
-                  "rounded-full border px-3 py-2 text-xs font-medium transition-colors",
-                  period === item.id
-                    ? "border-stone-900 bg-stone-900 text-white"
-                    : "border-stone-200 bg-white text-stone-600 hover:border-stone-400",
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
+    }
+    void load();
+    return () => controller.abort();
+  }, [entityType, entityId, query, key, viewer]);
+  const data = result?.key === key ? result.data : null;
+  const error = failure?.key === key ? failure.message : null;
+  return <div className="space-y-5 p-4 sm:p-6">
+    {fullPublicationNotice && <p className="text-xs text-stone-500">Полная статистика публикации: фильтры по городу, сегменту, возрасту и направлению из списка не применяются.</p>}
+    <BusinessAnalyticsPeriod value={selection} onChange={next=>{setResult(null);setFailure(null);setSelection(next);setRetry(v=>v+1)}}/>
+    {error ? <div role="alert" className="rounded-xl border border-red-200 p-4 text-sm text-red-700">{error} <button type="button" onClick={() => setRetry(v=>v+1)} className="underline">Повторить</button></div>
+      : !data ? <div aria-busy="true" className="animate-pulse rounded-2xl bg-stone-100 p-8 text-sm text-stone-500">Загрузка статистики…</div>
+      : <>
+        <p className="text-xs text-stone-500">{minskDateKey(new Date(data.range.start))} — {minskDateKey(new Date(data.range.end))}</p>
+        <BusinessAnalyticsMetrics metrics={data.metrics}/>
+        <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">Динамика</h3>
+            <select aria-label="Показатель динамики" className="max-w-full rounded-lg border border-stone-200 px-2 py-1 text-sm" value={metric} onChange={e => setMetric(e.target.value as BusinessMetricKey)}>
+              {BUSINESS_METRIC_KEYS.map(k => <option key={k} value={k}>{BUSINESS_METRIC_LABELS[k]}</option>)}
+            </select>
           </div>
-          {calendarOpen ? (
-            <StatisticsRangeCalendar
-              key={`${entityId}-${minDate}`}
-              min={minDate}
-              max={todayDate}
-              from={fromDate < minDate ? minDate : fromDate}
-              to={toDate}
-              onCancel={() => setCalendarOpen(false)}
-              onApply={(from, to) => {
-                setFromDate(from);
-                setToDate(to);
-                setPeriod("custom");
-                setCalendarOpen(false);
-              }}
-            />
-          ) : period === "custom" ? (
-            <p className="mt-3 text-sm text-stone-600">
-              {fromDate} — {toDate}
-            </p>
-          ) : null}
-          <p className="mt-2 text-xs text-stone-500">
-            Время Минска. Неделя — последние 7 дней, месяц — последние 30 дней.
-          </p>
-          {error ? (
-            <p role="alert" className="mt-2 text-xs text-red-600">
-              {error}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-
-      <div className={cn("space-y-6 p-4 sm:p-6", loading && "opacity-60")} aria-busy={loading}>
-        <section className="space-y-3">
-          <h3 className="text-sm font-semibold text-stone-500">Обзор</h3>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <MetricCard
-              label="Просмотры"
-              value={data ? formatNumber(data.views) : "—"}
-              icon={BarChart3}
-              hint={periodized ? "Просмотры за выбранный период" : "Открытия публикации"}
-            />
-            <MetricCard
-              label="Сохранения"
-              value={data ? formatNumber(data.saves) : "—"}
-              icon={Save}
-              hint="Интерес без даты"
-            />
-            <MetricCard
-              label="Добавили в план"
-              value={data ? formatNumber(data.planAdds) : "—"}
-              icon={CalendarDays}
-              hint={periodized ? "Добавления за выбранный период" : "Сейчас в планах пользователей"}
-            />
-            <MetricCard
-              label="Действия"
-              value={data ? formatNumber(data.ctaClicks) : "—"}
-              icon={MousePointerClick}
-              hint="CTA interactions"
-            />
-            <MetricCard
-              label="CTR"
-              value={data ? percent(ctr) : "—"}
-              icon={Target}
-              hint="Действия / просмотры"
-            />
+          <div className="flex h-24 items-end gap-px" role="img" aria-label={BUSINESS_METRIC_LABELS[metric] + " по дням"}>
+            {data.daily.map(day => <div key={day.day} className="min-w-0 flex-1 rounded-t bg-stone-700" style={{height: (day[metric] / Math.max(1,...data.daily.map(d=>d[metric])) * 100) + "%"}} title={day.day + ": " + day[metric]}/>)}
           </div>
+          <div className="flex justify-between text-xs text-stone-500"><span>{data.daily[0]?.day}</span><span>{data.daily.at(-1)?.day}</span></div>
         </section>
+        <section className="space-y-2 rounded-2xl border border-stone-200 bg-white p-4">
+          <h3 className="font-semibold">Эффективность</h3>
+          {([["Открытия / показы",data.rates.openRate],["Сохранения / открытия",data.rates.saveRate],["В план / сохранения",data.rates.planRate],["Целевые действия / открытия",data.rates.ctaRateVsOpens]] as const).map(([label,value]) => <div key={label} className="flex justify-between gap-3 text-sm"><span className="text-stone-600">{label}</span><span className="font-medium tabular-nums">{percent(value)}</span></div>)}
+          <p className="text-xs text-stone-500">Отношения количества действий, не уникальных людей. Возможны значения выше 100%.</p>
+        </section>
+        <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
+          <h3 className="font-semibold">Целевые действия · {data.metrics.ctaClicks.toLocaleString("ru-RU")}</h3>
+          {data.ctaBreakdown.length ? data.ctaBreakdown.map(row => <div key={row.action ?? ""} className="flex justify-between gap-3 text-sm"><span>{row.label}</span><span className="tabular-nums">{row.count.toLocaleString("ru-RU")}</span></div>) : <p className="text-sm text-stone-500">За выбранный период действий не было.</p>}
+          <p className="text-xs text-stone-500">Нажатия на кнопки не подтверждают факт покупки, звонка или записи.</p>
+        </section>
+        <BusinessAnalyticsBookings bookings={data.bookings}/>
+      </>}
+    {entityType !== "PLACE" && <PromotionHistory entityType={entityType} entityId={entityId} viewer={viewer}/>}
+  </div>;
+}
 
-        {periodized && promotionPeriods.length > 0 ? (
-          <p className="text-xs text-stone-500">
-            Отчёты Boost ниже показывают каждый полный период продвижения отдельно от выбранного фильтра.
-          </p>
-        ) : null}
-        <PromotionResultsSection
-          periods={promotionPeriods}
-          repeatPromotionHref={repeatPromotionHref}
-        />
-
-        <div className="grid gap-4 lg:grid-cols-2">
-          <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-            <div className="mb-4 flex items-center gap-2">
-              <Users className="h-4 w-4 text-stone-500" />
-              <h3 className="text-sm font-semibold text-stone-500">Аудитория</h3>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {["Возраст детей", "Семейные сегменты", "Интересы"].map((label, index) => (
-                <div
-                  key={label}
-                  className={cn(
-                    "rounded-2xl border p-4",
-                    index === 0 && "border-lime-200 bg-lime-50",
-                    index === 1 && "border-sky-200 bg-sky-50",
-                    index === 2 && "border-violet-200 bg-violet-50",
-                  )}
-                >
-                  <div className="text-sm font-medium text-stone-950">{label}</div>
-                  <p className="mt-1 text-xs leading-5 text-stone-600">
-                    Данные появятся после накопления достаточной аудитории.
-                  </p>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-lime-200 bg-lime-50 p-5">
-            <div className="mb-3 flex items-center gap-2">
-              <Lightbulb className="h-4 w-4 text-stone-900" />
-              <h3 className="text-sm font-semibold text-stone-700">Рекомендации</h3>
-            </div>
-            <ul className="space-y-3 text-sm leading-6 text-stone-700">
-              <li>Публикации с галереей получают больше сохранений.</li>
-              <li>Добавьте понятный CTA: сайт, запись, телефон или мессенджер.</li>
-              <li>Продвижение лучше запускать, когда карточка уже набрала первые действия.</li>
-            </ul>
-          </section>
-        </div>
-      </div>
-    </ResponsiveOverlay>
-  );
+export function PublicationStatisticsDialog({ open,onOpenChange,title,entityType,entityId,initialSelection,viewer = "business",fullPublicationNotice }: Props) {
+  return <ResponsiveOverlay open={open} onOpenChange={onOpenChange} a11yTitle={"Статистика: " + title} title={title}
+    subtitle={"Статистика публикации · " + TYPE_LABELS[entityType]} heightMode="tall" dialogContentClassName="!max-w-4xl bg-stone-50" bodyClassName="min-h-0 overflow-y-auto overscroll-contain bg-stone-50">
+    {open && <Details key={entityType+":"+entityId} title={title} entityType={entityType} entityId={entityId} initialSelection={initialSelection} viewer={viewer} fullPublicationNotice={fullPublicationNotice}/>}
+  </ResponsiveOverlay>;
 }

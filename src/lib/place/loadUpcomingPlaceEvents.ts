@@ -1,3 +1,4 @@
+import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAvailability";
 import { ActivityType, type Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { activityInCityWhere } from "@/server/discovery/activityInCityWhere";
@@ -42,7 +43,7 @@ export async function loadUpcomingPlaceEvents(input: {
 }) {
   const now = input.now ?? new Date();
 
-  return prisma.activity.findMany({
+  const rows = await prisma.activity.findMany({
     where: buildUpcomingPlaceEventsWhere({
       placeId: input.placeId,
       cityId: input.cityId,
@@ -67,6 +68,8 @@ export async function loadUpcomingPlaceEvents(input: {
     orderBy: [{ nextOccurrenceAt: "asc" }, { createdAt: "asc" }],
     take: input.take ?? 10,
   });
+  const bookable = await loadBookableEventCardIds(rows, now);
+  return rows.map(row => ({ ...row, hasBookableSlot: bookable.has(row.id) }));
 }
 
 export function mapUpcomingPlaceEventsToActivityMocks(

@@ -79,11 +79,14 @@ export function BookingParticipantsField({ value, onChange, isAuthenticated, age
 
   return (
     <RsSection
-      label="Кто придёт на мероприятие"
-      hint="Контактное лицо не добавляется в участники автоматически. Укажите всех, кто действительно придёт. Из детского профиля передаём только имя и возраст."
+      label={seatMode === "CHILDREN" ? "Кого записываем" : "Кто придёт на мероприятие"}
+      hint={seatMode === "CHILDREN"
+        ? "Выберите детей. Из детского профиля передаём только имя и возраст."
+        : "Контактное лицо не добавляется в участники автоматически. Укажите всех, кто действительно придёт. Из детского профиля передаём только имя и возраст."}
     >
+      {seatMode !== "CHILDREN" ? (
       <div className="flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5" style={{ borderColor: RS.line2, background: "#fff" }}>
-        <span className="text-[15px]" style={{ color: RS.ink }}>{seatMode === "CHILDREN" ? "Взрослые сопровождающие" : "Взрослые участники"}</span>
+        <span className="text-[15px]" style={{ color: RS.ink }}>Взрослые участники</span>
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -108,6 +111,7 @@ export function BookingParticipantsField({ value, onChange, isAuthenticated, age
           </button>
         </div>
       </div>
+      ) : null}
 
       {profile.length > 0 ? (
         <div className="mt-3">

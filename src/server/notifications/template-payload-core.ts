@@ -11,7 +11,7 @@ import type {
   SendNotificationContext,
 } from "@/lib/notifications/domainContracts";
 import {
-  buildDigestItemsText,
+  buildDigestBody,
   formatDateKey,
   formatTime,
 } from "./notification-renderer-core";
@@ -25,8 +25,8 @@ export function buildScenarioTemplatePayloadCore(
       const planContext = context as PlanEventReminderContext;
       return {
         eventTitle: planContext.eventTitle,
-        startsAtTime: formatTime(planContext.startsAt),
-        startsAtDate: formatDateKey(planContext.startsAt),
+        startsAtTime: formatTime(planContext.startsAt, planContext.timeZone),
+        startsAtDate: formatDateKey(planContext.startsAt, planContext.timeZone),
         ...(planContext.placeName ? { placeName: planContext.placeName } : {}),
         ...(planContext.cityName ? { cityName: planContext.cityName } : {}),
       };
@@ -35,7 +35,7 @@ export function buildScenarioTemplatePayloadCore(
       const digestContext = context as PlanTomorrowDigestContext;
       return {
         digestDate: digestContext.digestDate,
-        itemsText: buildDigestItemsText(digestContext.items),
+        itemsText: buildDigestBody(digestContext),
       };
     }
     default: {

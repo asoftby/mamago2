@@ -74,19 +74,22 @@ export function getPublicRouteIndexWhere(): Prisma.RouteWhereInput {
  * публичного live-состояния. Она будет убрана только при миграции Event на
  * revision-based publication lifecycle, а не в visibility-foundation.
  */
+const HIDDEN_ACTIVITY_STATUSES = [
+  ContentStatus.DRAFT, ContentStatus.PENDING, ContentStatus.NEEDS_REVISION,
+  ContentStatus.REJECTED, ContentStatus.ARCHIVED, ContentStatus.DELETED,
+];
+
 function publicListingActivityStatusWhere(): Prisma.ActivityWhereInput {
-  return {
-    status: {
-      notIn: [
-        ContentStatus.DRAFT,
-        ContentStatus.PENDING,
-        ContentStatus.NEEDS_REVISION,
-        ContentStatus.REJECTED,
-        ContentStatus.ARCHIVED,
-        ContentStatus.DELETED,
-      ],
-    },
-  };
+  return { status: { notIn: HIDDEN_ACTIVITY_STATUSES } };
+}
+
+/** Scalar counterpart of the public detail predicate, for already loaded rows. */
+export function isPublicActivityDetailVisible(activity: {
+  status: string;
+  owner: { business: { operationalStatus: string } | null } | null;
+}): boolean {
+  return !HIDDEN_ACTIVITY_STATUSES.some(status => status === activity.status) &&
+    activity.owner != null && (activity.owner.business == null || activity.owner.business.operationalStatus === "ACTIVE");
 }
 
 /**

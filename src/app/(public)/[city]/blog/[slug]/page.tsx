@@ -15,6 +15,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { loadArticleMvpBySlugPublic } from "@/lib/article/articleMvpRenderData";
+import { articleMetaDescription } from "@/lib/article/articleMetaDescription";
 import { resolveCityArticlePublicRoute } from "@/lib/article/resolveCityArticlePublicRoute";
 import { resolveCityBlogCategory } from "@/server/article/cityBlogCategories";
 import { buildOgMeta } from "@/lib/seo/buildOgMeta";
@@ -95,7 +96,7 @@ export async function generateMetadata({ params }: PageProps) {
   if (!article) notFound();
 
   const title = article.seoTitle?.trim() || `${mvp.title} — mamaGo`;
-  const description = article.seoDescription?.trim() || mvp.excerpt?.trim() || undefined;
+  const description = article.seoDescription?.trim() || articleMetaDescription(mvp);
   const canonical = resolveArticleCanonicalUrl({
     seoCanonicalUrl: article.seoCanonicalUrl,
     slug: route.canonicalSlug,

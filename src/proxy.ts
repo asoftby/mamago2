@@ -22,6 +22,8 @@ import {
   removeTrailingSlash,
 } from "@/lib/routing/trailingSlashPolicy";
 import { prismaBase } from "@/lib/prisma";
+import { resolveDeletedEventUrl } from "@/server/services/events/eventDeletedUrlResolution";
+import { prestreamEventGone, eventGoneHttpResponse } from "@/lib/routing/prestreamEventGone";
 import { resolveReadyLegacyEditorialRouteArticlePath } from "@/server/routes/legacyEditorialRouteCutover";
 
 let didLogDevLocalHostDetection = false;
@@ -74,7 +76,8 @@ function applyRobotsHeader(
   if (
     isGlobalNoindexEnabled() ||
     isPermanentlyNoindexSurface(params.surface) ||
-    isPermanentlyNoindexPath(params.pathname)
+    isPermanentlyNoindexPath(params.pathname) ||
+    Boolean(disabledFeatureForPagePath(params.pathname))
   ) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
@@ -99,19 +102,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // ── Public release scope (AUDIT-XR-19) ──────────────────────────────────
-  // Features outside the first public release answer a real 404 before any
-  // page renders, so streaming boundaries cannot turn it into a soft 200.
-  if (disabledFeatureForPagePath(pathname)) {
-    return new NextResponse(request.method === "HEAD" ? null : "Not Found", {
-      status: 404,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "private, no-store",
-        "X-Robots-Tag": "noindex, nofollow",
-      },
-    });
-  }
+  // Deferred sections remain accessible via direct links. Their discoverability
+  // is controlled separately by navigation/search/sitemap release flags.
+  // Never grant authorization here: detail pages and APIs enforce their own ACLs.
 
   const host = request.headers.get("host") || "";
   const url = request.nextUrl;
@@ -195,6 +188,15 @@ export async function proxy(request: NextRequest) {
 
   if (decision.kind === "redirect") {
     return NextResponse.redirect(decision.location);
+  }
+
+  if (surface === "public" && decision.kind === "next") {
+    const gone = await prestreamEventGone({ pathname, method: request.method }, resolveDeletedEventUrl);
+    if (gone) {
+      const response = eventGoneHttpResponse(gone,url.origin,request.method);
+      if (isGlobalNoindexEnabled()) response.headers.set("X-Robots-Tag","noindex, nofollow");
+      return response;
+    }
   }
 
   if (decision.kind === "rewrite") {

@@ -16,6 +16,9 @@ pending=20261126144500_booking_request_reference_number
 
 step() { echo; echo "=== $*"; }
 
+step "assistant rollback SQL against isolated PostgreSQL"
+TEST_ASSISTANT_POSTGRES=1 python3 -B "$src/tests/test_assistant_rollback_sql.py"
+
 step "registry and stand-in images"
 docker run -d --name registry -p 5000:5000 registry:2 >/dev/null
 cat > "$img/server.js" <<'JS'
@@ -25,7 +28,15 @@ require("http").createServer((q, r) => {
 }).listen(3000);
 JS
 printf 'console.log("[worker] started"); setInterval(() => {}, 1000);\n' > "$img/worker.js"
-cat > "$img/prisma" <<'SH'
+# Runtime stand-in must expose the same migration inventory layout as Dockerfile.
+mkdir -p "$img/prisma/migrations"
+while IFS= read -r name; do
+  [[ -n "$name" ]] || continue
+  mkdir -p "$img/prisma/migrations/$name"
+  : > "$img/prisma/migrations/$name/migration.sql"
+done < "$src/releases/rc3-uat.migrations"
+
+cat > "$img/prisma-cli" <<'SH'
 #!/bin/sh
 sleep "${MIGRATE_SECONDS:-0}"
 [ "$FAIL_MIGRATE" = 1 ] && { echo "migration failed"; exit 1; }
@@ -44,7 +55,8 @@ ENV GIT_COMMIT_SHA=$SHA BUILD_ID=$BUILD FAIL_MIGRATE=$FAIL_MIGRATE UNHEALTHY=$UN
 WORKDIR /app
 COPY server.js server.js
 COPY worker.js dist/worker/index.js
-COPY --chmod=755 prisma node_modules/.bin/prisma
+COPY prisma/migrations /app/prisma/migrations
+COPY --chmod=755 prisma-cli node_modules/.bin/prisma
 ENTRYPOINT []
 CMD ["node", "server.js"]
 DOCKER

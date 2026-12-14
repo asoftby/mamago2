@@ -210,6 +210,8 @@ export interface EventFormData {
   
   // Step 7: Contacts
   contactMode: "inherit" | "override";
+  /** Откуда событие берёт контакты; null — ещё не выбрано (см. effectiveContactSource). */
+  contactSource: EventContactSource | null;
   phone: string;
   phoneLabel: string | null;
   phone2: string | null;
@@ -232,6 +234,8 @@ export interface EventFormData {
   /** Поводы, выбранные редактором (many-to-many, опционально). */
   occasionIds: string[];
 }
+
+export type EventContactSource = "organizer" | "place" | "custom";
 
 export interface SocialLink {
   id: string; // client-side ID

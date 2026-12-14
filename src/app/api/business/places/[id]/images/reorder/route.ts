@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -48,5 +49,6 @@ export async function POST(
   await prisma.$transaction(updates.map((item) =>
     prisma.placeImage.update({ where: { id: item.id }, data: { sortOrder: item.sortOrder } }),
   ));
+  if (updates.length) await recordBusinessContentActivity(user, "place", placeId);
   return NextResponse.json({ success: true });
 }

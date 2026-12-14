@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import prisma from "@/lib/prisma";
+import { approveBusinessAccessRequest, rejectBusinessAccessRequest } from "./businessAccessRequest.service";
 import { getBusinessPayer, saveBusinessPayer } from "./payerProfile";
 import { recordNpdCheck } from "./npdCheck";
 import { registrationSchema, NPD_SOURCE, normalizeOtherPayerType } from "@/lib/business/registrationIdentity";
 import { approve } from "@/server/services/businessVerification.service";
+import { approvePlaceClaim, rejectPlaceClaim } from "@/server/services/placeClaim.service";
 import { createBusinessAction } from "@/app/business/onboarding/actions";
+import { createAdminBusinessDraft } from "./adminBusinessDraft.service";
+import { getBusinessMembership, getPartnerCabinetBusiness } from "@/server/permissions/business-permissions";
 import { createSession } from "@/lib/auth/session";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/cookie";
 import { workAsyncStorage } from "next/dist/server/app-render/work-async-storage.external";
@@ -84,6 +88,30 @@ test("canonical payer ignores forged Business fields; explicit other payer stays
   });
   await assert.rejects(getBusinessPayer(owner.id), /OWNER_REQUIRED/);
   await assert.rejects(saveBusinessPayer(owner.id, { identityMode: "BUSINESS" }), /OWNER_REQUIRED/);
+});
+
+test("payer PUT clears removed optional identity fields without changing the registered business", async () => {
+  const owner = await user();
+  const business = await prisma.business.create({ data: {
+    ownerUserId: owner.id, name: "Synthetic", subjectType: "COMPANY", legalName: "Registered", unp: "123456781",
+    members: { create: { userId: owner.id, role: "OWNER" } },
+  } });
+  const payer = { identityMode: "OTHER", payerType: "SELF_EMPLOYED", legalName: "Synthetic person", bankName: "Example bank" };
+  await saveBusinessPayer(owner.id, { ...payer, unp: "987654321", legalAddress: "Example street" });
+  // CompanyRequisitesForm omits empty optional fields in the PUT body.
+  await saveBusinessPayer(owner.id, payer);
+  const { profile } = await getBusinessPayer(owner.id);
+  assert.equal(profile?.unp, null);
+  assert.equal(profile?.legalAddress, null);
+  assert.equal(profile?.bankName, payer.bankName);
+  await assert.rejects(saveBusinessPayer(owner.id, { ...payer, payerType: "LEGAL_ENTITY" }));
+  await saveBusinessPayer(owner.id, { identityMode: "BUSINESS", legalAddress: "Example address" });
+  await saveBusinessPayer(owner.id, { identityMode: "BUSINESS" });
+  const canonical = await getBusinessPayer(owner.id);
+  assert.equal(canonical.profile?.legalAddress, null);
+  assert.equal(canonical.profile?.unp, "123456781");
+  assert.equal(canonical.profile?.legalName, "Registered");
+  assert.equal((await prisma.business.findUniqueOrThrow({ where: { id: business.id } })).unp, "123456781");
 });
 
 test("legacy discrepancy is never inferred or rewritten on read", async () => {
@@ -215,10 +243,177 @@ test("real registration Server Action rejects revoked OWNER and preserves approv
   await waitFor("notification deliveries to settle", () => notificationsSettled(ids));
 });
 
+test("admin-created draft follows normal owner onboarding and approval without granting finance or premature access", async () => {
+  const admin = await user("ADMIN");
+  const owner = await user();
+  const phone = "+375291234567";
+  const input = { ownerEmail: owner.email, name: "Synthetic draft lifecycle", unp: "971452806" };
+  const draft = await createAdminBusinessDraft(admin.id, input);
+  assert.ok(draft.ok);
+  const businessId = draft.businessId;
+  assert.equal(await getBusinessMembership(owner.id, businessId), null);
+  assert.equal(await getPartnerCabinetBusiness(owner.id), null);
+  await assert.rejects(getBusinessPayer(owner.id), /OWNER_REQUIRED/);
+  await assert.rejects(approve(businessId, admin.id), /Cannot approve from status: DRAFT/);
+
+  const form = new FormData();
+  form.set("subjectType", "SELF_EMPLOYED_NPD");
+  form.set("unp", input.unp);
+  form.set("registrationFullName", "Иванов Иван Иванович");
+  form.set("publicName", input.name);
+  form.set("phone", phone);
+
+  // The actual onboarding action must require verified phone evidence; a
+  // pre-created draft is not a shortcut around the ordinary registration.
+  const unverified = await submitIdentityChangeAs(owner.id, form);
+  assert.equal(unverified?.ok, false);
+  assert.match(unverified?.ok === false ? unverified.message : "", /Подтвердите номер телефона/);
+  assert.equal((await prisma.business.findUniqueOrThrow({ where: { id: businessId } })).verificationStatus, "DRAFT");
+
+  // Synthetic evidence of an already verified phone, not an OTP provider call.
+  await prisma.user.update({ where: { id: owner.id }, data: { phoneE164: phone, phoneVerifiedAt: new Date() } });
+  await assert.rejects(submitIdentityChangeAs(owner.id, form), /NEXT_REDIRECT/);
+  const pending = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, include: { billingAccount: true } });
+  assert.equal(pending.verificationStatus, "PENDING");
+  assert.equal(pending.unp, input.unp);
+  assert.equal(pending.isVerified, false);
+  assert.equal(pending.billingAccount, null);
+  assert.ok(pending.contactPhoneVerifiedAt);
+  assert.equal(await prisma.business.count({ where: { ownerUserId: owner.id } }), 1);
+  assert.equal(await getBusinessMembership(owner.id, businessId), null);
+  assert.equal(await getPartnerCabinetBusiness(owner.id), null);
+
+  // Wait for fire-and-forget notification creation before cleanup.
+  const admins = await prisma.user.findMany({ where: { id: { in: ids }, role: "ADMIN" }, select: { id: true } });
+  await waitFor("draft submission notifications", async () => {
+    const [submitted, adminNotices] = await Promise.all([
+      prisma.notification.count({ where: { userId: owner.id, type: "BUSINESS_VERIFICATION_SUBMITTED", entityId: businessId } }),
+      prisma.notification.count({ where: { userId: { in: admins.map(a => a.id) }, type: "BUSINESS_APPLICATION_CREATED", entityId: businessId } }),
+    ]);
+    return submitted === 1 && adminNotices === admins.length;
+  });
+  await waitFor("draft submission deliveries", () => notificationsSettled(ids));
+
+  await assert.rejects(approve(businessId, admin.id), /НПД/);
+  await recordNpdCheck(admin, businessId, "CONFIRMED");
+  await approve(businessId, admin.id);
+  const approved = await prisma.business.findUniqueOrThrow({ where: { id: businessId }, include: { members: true, billingAccount: true } });
+  assert.equal(approved.verificationStatus, "APPROVED");
+  assert.equal(approved.isVerified, true);
+  assert.equal(approved.billingAccount, null);
+  assert.deepEqual(approved.members.map(({ userId, role, isActive }) => ({ userId, role, isActive })),
+    [{ userId: owner.id, role: "OWNER", isActive: true }]);
+  assert.equal((await getPartnerCabinetBusiness(owner.id))?.id, businessId);
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: owner.id } })).role, owner.role);
+  assert.equal(await prisma.adminAuditLog.count({ where: { actorId: admin.id, entityId: businessId, action: "BUSINESS_DRAFT_CREATED" } }), 1);
+  await waitFor("draft approval notification", async () =>
+    (await prisma.notification.count({ where: { userId: owner.id, type: "BUSINESS_VERIFIED", entityId: businessId } })) === 1);
+  await waitFor("draft approval deliveries", () => notificationsSettled(ids));
+  await prisma.adminAuditLog.deleteMany({ where: { actorId: admin.id, entityId: businessId, action: "BUSINESS_DRAFT_CREATED" } });
+});
+
 test("additive migration is idempotent on existing data", async () => {
   const sql = readFileSync("prisma/migrations/20261117120000_business_identity_rc1/migration.sql", "utf8");
   // Execute the exact statements a second time after migrate deploy applied them.
   const boundary = sql.indexOf('ALTER TABLE');
   await prisma.$executeRawUnsafe(sql.slice(0, boundary));
   for (const statement of sql.slice(boundary).split(';').filter(s => s.trim())) await prisma.$executeRawUnsafe(statement);
+});
+
+test("competing place claims cannot both transfer ownership or change the winning decision", async () => {
+  const admin = await user("ADMIN");
+  const owners = [await user(), await user()];
+  const businesses = await Promise.all(owners.map(owner =>
+    prisma.business.create({ data: { ownerUserId: owner.id, name: "Claim fixture" } }),
+  ));
+  const place = await prisma.place.create({
+    data: { title: "Claim fixture", shortDesc: "Fixture", createdByUserId: admin.id, status: "PUBLISHED" },
+  });
+  try {
+    const claims = await Promise.all(businesses.map((business, i) =>
+      prisma.placeClaimRequest.create({ data: { placeId: place.id, businessId: business.id, userId: owners[i].id } }),
+    ));
+    const reviewer = { id: admin.id, role: "ADMIN" as const };
+    const results = await Promise.allSettled(claims.map(claim => approvePlaceClaim(claim.id, reviewer)));
+    assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+
+    const winner = claims[results.findIndex(result => result.status === "fulfilled")];
+    const loser = claims.find(claim => claim.id !== winner.id)!;
+    assert.equal((await prisma.place.findUniqueOrThrow({ where: { id: place.id } })).ownerBusinessId, winner.businessId);
+    assert.equal((await prisma.placeClaimRequest.findUniqueOrThrow({ where: { id: loser.id } })).status, "PENDING");
+    await assert.rejects(approvePlaceClaim(winner.id, reviewer), /no longer pending/);
+    await assert.rejects(approvePlaceClaim(loser.id, reviewer), /already has a business owner/);
+    await assert.rejects(rejectPlaceClaim(winner.id, admin.id, "Duplicate review"), /no longer pending/);
+
+    const logs = await prisma.adminAuditLog.findMany({ where: { entityType: "PLACE", entityId: place.id } });
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].action, "PLACE_CLAIM_APPROVED");
+    assert.equal(logs[0].actorId, admin.id);
+    assert.deepEqual(logs[0].after, { ownerBusinessId: winner.businessId });
+  } finally {
+    await prisma.adminAuditLog.deleteMany({ where: { entityType: "PLACE", entityId: place.id } });
+    await prisma.place.delete({ where: { id: place.id } });
+    await prisma.business.deleteMany({ where: { id: { in: businesses.map(business => business.id) } } });
+  }
+});
+
+test("business access review grants MANAGER once and preserves existing and revoked memberships", async () => {
+  const admin = await user("ADMIN");
+  const owner = await user();
+  const applicant = await user();
+  const revoked = await user();
+  const business = await prisma.business.create({ data: { ownerUserId: owner.id, name: "Business access fixture" } });
+  const createRequest = (requesterUserId: string) => prisma.businessAccessRequest.create({
+    data: { businessId: business.id, requesterUserId, unp: "123456789", name: "Fixture", requesterRole: "OWNER" },
+  });
+  const memberKey = (userId: string) => ({ businessId_userId: { businessId: business.id, userId } });
+  const request = await createRequest(applicant.id);
+  const existing = await createRequest(owner.id);
+  const inactive = await createRequest(revoked.id);
+  try {
+    await assert.rejects(approveBusinessAccessRequest(request.id, applicant.id), { code: "FORBIDDEN" });
+    assert.equal((await prisma.businessAccessRequest.findUniqueOrThrow({ where: { id: request.id } })).status, "PENDING");
+    const concurrent = await Promise.allSettled([
+      approveBusinessAccessRequest(request.id, admin.id),
+      approveBusinessAccessRequest(request.id, admin.id),
+    ]);
+    assert.equal(concurrent.filter(result => result.status === "fulfilled").length, 1);
+    const rejected = concurrent.find(result => result.status === "rejected");
+    assert.equal(rejected?.reason.code, "REQUEST_NOT_PENDING");
+    await assert.rejects(rejectBusinessAccessRequest(request.id, admin.id), { code: "REQUEST_NOT_PENDING" });
+
+    const approved = await prisma.businessAccessRequest.findUniqueOrThrow({ where: { id: request.id } });
+    assert.equal(approved.status, "APPROVED");
+    assert.equal(approved.reviewedByAdminId, admin.id);
+    assert.ok(approved.reviewedAt);
+    const manager = await prisma.businessMember.findUniqueOrThrow({ where: memberKey(applicant.id) });
+    assert.equal(manager.role, "MANAGER");
+    assert.equal(manager.isActive, true);
+
+    await prisma.businessMember.createMany({ data: [
+      { businessId: business.id, userId: owner.id, role: "OWNER", isActive: true },
+      { businessId: business.id, userId: revoked.id, role: "OWNER", isActive: false },
+    ], skipDuplicates: true });
+    await approveBusinessAccessRequest(existing.id, admin.id);
+    assert.equal((await prisma.businessMember.findUniqueOrThrow({ where: memberKey(owner.id) })).role, "OWNER");
+    assert.equal((await prisma.business.findUniqueOrThrow({ where: { id: business.id } })).ownerUserId, owner.id);
+    await assert.rejects(approveBusinessAccessRequest(inactive.id, admin.id), { code: "MEMBERSHIP_REVOKED" });
+    assert.equal((await prisma.businessAccessRequest.findUniqueOrThrow({ where: { id: inactive.id } })).status, "PENDING");
+    assert.equal((await prisma.businessMember.findUniqueOrThrow({ where: memberKey(revoked.id) })).isActive, false);
+    await rejectBusinessAccessRequest(inactive.id, admin.id);
+    assert.equal((await prisma.businessAccessRequest.findUniqueOrThrow({ where: { id: inactive.id } })).status, "REJECTED");
+
+    const logs = await prisma.adminAuditLog.findMany({
+      where: { entityType: "BUSINESS_ACCESS_REQUEST", entityId: { in: [request.id, existing.id, inactive.id] } },
+    });
+    assert.equal(logs.length, 3);
+    assert.deepEqual(logs.find(log => log.entityId === request.id)?.after, { status: "APPROVED", grantedRole: "MANAGER" });
+    assert.deepEqual(logs.find(log => log.entityId === existing.id)?.after, { status: "APPROVED", grantedRole: null });
+    assert.equal(logs.find(log => log.entityId === inactive.id)?.action, "BUSINESS_ACCESS_REQUEST_REJECTED");
+  } finally {
+    await prisma.adminAuditLog.deleteMany({
+      where: { entityType: "BUSINESS_ACCESS_REQUEST", entityId: { in: [request.id, existing.id, inactive.id] } },
+    });
+    await prisma.business.delete({ where: { id: business.id } });
+  }
 });

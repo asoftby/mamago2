@@ -57,13 +57,14 @@ export function AdminAnalyticsAudienceSegments({
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     async function load() {
       setLoading(true);
       setError(null);
       try {
         const res = await fetch(
           `/api/admin/analytics/segments?${queryKey}`,
-          { credentials: "include" },
+          { credentials: "include", signal: controller.signal },
         );
         const json = (await res.json()) as
           | { totalProfiles: number; segments: AnalyticsSegmentRow[] }
@@ -80,7 +81,7 @@ export function AdminAnalyticsAudienceSegments({
       } catch (e) {
         if (!cancelled) {
           setRows([]);
-          setError(e instanceof Error ? e.message : "Failed to load");
+          setError(e instanceof Error ? e.message : "Не удалось загрузить данные");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -89,6 +90,7 @@ export function AdminAnalyticsAudienceSegments({
     void load();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [queryKey]);
 
@@ -99,7 +101,7 @@ export function AdminAnalyticsAudienceSegments({
       if (sort.key === "name") {
         return (
           mult *
-          segmentTitle(a.key).localeCompare(segmentTitle(b.key), "en")
+          segmentTitle(a.key).localeCompare(segmentTitle(b.key), "ru")
         );
       }
       const va =
@@ -148,7 +150,7 @@ export function AdminAnalyticsAudienceSegments({
   if (loading) {
     return (
       <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">
-        Loading segments…
+        Загрузка сегментов…
       </div>
     );
   }
@@ -165,7 +167,7 @@ export function AdminAnalyticsAudienceSegments({
   return (
     <div className="space-y-3">
       <p className="text-xs text-gray-500">
-        Profiles in range:{" "}
+        Профили за период:{" "}
         <span className="font-medium text-gray-800">
           {totalProfiles.toLocaleString("ru-RU")}
         </span>
@@ -176,48 +178,48 @@ export function AdminAnalyticsAudienceSegments({
           <thead>
             <tr className="border-b border-gray-200 bg-gray-50/90">
               <Th
-                label="Segment"
+                label="Сегмент"
                 active={sort.key === "name"}
                 onClick={() => toggleSort("name")}
               />
               <Th
-                label="Users"
+                label="Пользователи"
                 align="right"
                 active={sort.key === "usersCount"}
                 onClick={() => toggleSort("usersCount")}
               />
               <Th
-                label="Share"
+                label="Доля"
                 align="right"
                 active={sort.key === "share"}
                 onClick={() => toggleSort("share")}
               />
               <Th
-                label="Avg saves"
+                label="Среднее сохранений"
                 align="right"
                 active={sort.key === "avgSaves"}
                 onClick={() => toggleSort("avgSaves")}
               />
               <Th
-                label="Avg plan"
+                label="Среднее добавлений в план"
                 align="right"
                 active={sort.key === "avgPlanAdds"}
                 onClick={() => toggleSort("avgPlanAdds")}
               />
               <Th
-                label="Avg CTA"
+                label="Среднее переходов"
                 align="right"
                 active={sort.key === "avgCtaClicks"}
                 onClick={() => toggleSort("avgCtaClicks")}
               />
               <Th
-                label="7d trend"
+                label="Динамика 7 дней"
                 align="right"
                 active={sort.key === "trend7d"}
                 onClick={() => toggleSort("trend7d")}
               />
               <Th
-                label="30d trend"
+                label="Динамика 30 дней"
                 align="right"
                 active={sort.key === "trend30d"}
                 onClick={() => toggleSort("trend30d")}

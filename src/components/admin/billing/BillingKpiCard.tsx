@@ -5,7 +5,7 @@ interface BillingKpiCardProps {
   icon: LucideIcon;
   label: string;
   value: ReactNode;
-  subtitle?: string;
+  subtitle?: ReactNode;
   trend?: {
     value: string;
     positive: boolean;

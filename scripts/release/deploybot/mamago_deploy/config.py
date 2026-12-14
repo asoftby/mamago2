@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .common import BUILD_TAG, COMMIT, DIGEST, ENV_ID, RELEASE_ID, SERVICE, Refused
+from .rollback_data import valid_steps
 
 OPERATIONS = ("status", "logs", "deploy", "rollback")
 
@@ -147,7 +148,10 @@ def load_release(releases_dir: Path, release_id: str) -> dict:
         "require_attestation": (bool, None, False),
         "forbidden_true_env": (list, ENV_NAMES, False),
         "required_nonempty_env": (list, ENV_NAMES, False),
+        "rollback_data_steps": (list, valid_steps, False),
     }, f"release {release_id}")
+    if release.get("rollback_data_steps") and release["rollback_compatible"] is not True:
+        raise Refused("release: rollback data steps require rollback_compatible true")
     if release["image_tag"] in ("latest", "dev", "prod"):
         raise Refused("release: a floating tag cannot identify a release")
     migrations = releases_dir / release["migrations_file"]

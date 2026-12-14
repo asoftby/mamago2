@@ -303,7 +303,7 @@ export function BusinessPublicationCard({
             <div className="flex w-full gap-3">
               <MetricCell
                 icon={<TrendingUp className="h-3.5 w-3.5" />}
-                label="Просмотры"
+                label="Показы"
                 value={fmtNum(metrics!.views)}
                 delta={metrics!.viewsDelta}
               />
@@ -315,7 +315,7 @@ export function BusinessPublicationCard({
                     <Users className="h-3.5 w-3.5" />
                   )
                 }
-                label={type === "event" ? "В план" : "Заявки"}
+                label={type === "event" ? "В план" : "Действия"}
                 value={fmtNum(
                   type === "event" ? metrics!.planAdds : metrics!.ctaClicks,
                 )}

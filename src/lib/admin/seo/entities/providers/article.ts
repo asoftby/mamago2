@@ -1,21 +1,18 @@
-import { ContentStatus, GeoScope } from "@prisma/client";
+import { ContentStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import type { SeoEntityProvider } from "../types";
 import {
   indexationStatusForPublishedEntity,
   isIndexableForPublishedEntity,
 } from "../utils";
-import { buildSegmentEntityDiagnostics } from "../buildEntityDiagnostics";
+import { buildEntityDiagnostics } from "../buildEntityDiagnostics";
 import { applyArticleSeoUpdate } from "@/lib/admin/seo/entities/applyEntitySeoUpdate";
 import { buildArticleJsonLd } from "@/lib/seo/schema/buildArticleJsonLd";
 import {
   SEO_ROBOTS_INDEX_FOLLOW,
   SEO_ROBOTS_NOINDEX_FOLLOW,
 } from "@/lib/admin/seo/entities/robotsConstants";
-import {
-  buildCityPublicPath,
-  buildNationalArticlePath,
-} from "@/lib/routing/cityPaths";
+import { buildNationalArticlePath } from "@/lib/routing/cityPaths";
 
 
 import {
@@ -57,27 +54,21 @@ async function listArticleRows(
 
     return articles.map((a) => {
       const published = a.status === ContentStatus.PUBLISHED;
-      const seg = a.slug?.trim() || a.id;
-      const path =
-        a.geoScope === GeoScope.CITY && a.city?.slug
-          ? buildCityPublicPath({ citySlug: a.city.slug, type: "article" as const, slug: seg })
-          : buildNationalArticlePath(seg);
-      const canonical = a.seoCanonicalUrl?.trim() || path;
-      const entityDiagnostics = {
-        ...buildSegmentEntityDiagnostics("article", {
-          entityId: a.id,
-          title: a.title,
-          slug: a.slug,
-          seoCanonicalUrl: a.seoCanonicalUrl,
-          seoCanonicalSource: a.seoCanonicalSource,
-          seoRobots: a.seoRobots,
-          contentStatus: a.status,
-        }),
-        citySlug: a.city?.slug ?? null,
-      };
+      const entityDiagnostics = buildEntityDiagnostics({
+        entityKind: "article",
+        citySlug: a.city?.slug,
+        geoScope: a.geoScope,
+        entityId: a.id,
+        title: a.title,
+        slug: a.slug,
+        seoCanonicalUrl: a.seoCanonicalUrl,
+        seoCanonicalSource: a.seoCanonicalSource,
+        seoRobots: a.seoRobots,
+        contentStatus: a.status,
+      });
       return {
         id: `entity:article:${a.id}`,
-        path,
+        path: entityDiagnostics.publicPath,
         section: "journal" as const,
         type: "article" as const,
         filtersSnapshot: {
@@ -93,7 +84,7 @@ async function listArticleRows(
         title: a.seoTitle?.trim() || a.title,
         h1: a.seoH1?.trim() || a.title,
         description: a.seoDescription?.trim() || a.excerpt || "",
-        canonical,
+        canonical: a.seoCanonicalUrl,
         updatedAt: a.updatedAt.toISOString(),
         indexationStatus: indexationStatusForPublishedEntity(
           published,
@@ -146,7 +137,10 @@ export const articleProvider: SeoEntityProvider = {
       },
     });
     if (!a) return null;
-    const urlDiagnostics = buildSegmentEntityDiagnostics("article", {
+    const urlDiagnostics = buildEntityDiagnostics({
+      entityKind: "article",
+      citySlug: a.city?.slug,
+      geoScope: a.geoScope,
       entityId: a.id,
       title: a.title,
       slug: a.slug,

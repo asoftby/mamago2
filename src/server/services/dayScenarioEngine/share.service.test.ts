@@ -147,7 +147,7 @@ async function run() {
   const migration = readFileSync("prisma/migrations/20261109130000_day_scenario_share/migration.sql", "utf8");
   assert.ok(/CREATE TABLE "DayScenarioShare"/.test(migration) && !/\bDROP\b|DELETE FROM|^UPDATE |ALTER TABLE "(?!DayScenarioShare)/m.test(migration), "additive: one new table");
   const menu = readFileSync("src/features/my-plan/components/dayScenario/SavedDayMenu.tsx", "utf8");
-  for (const text of ["Поделиться выходными", "Закрыть ссылку", "/api/plan/day-scenario/share?date="]) assert.ok(menu.includes(text), text);
+  for (const text of ["Поделиться периодом", "Закрыть ссылку", "/api/plan/day-scenario/share?date="]) assert.ok(menu.includes(text), text);
 
   console.log("day-scenario share tests passed");
 }

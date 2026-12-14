@@ -263,6 +263,8 @@ const UNKNOWN = { kind: "unknown" } as const;
   assert.deepEqual(r.items.map((i) => i.activityId).sort(), ["any", "kids"], "adults-only and non-matching age places never reach a child scenario");
   const adultsOk = buildDayScenario(places, baseInput({ audience: { ageRanges: ["18+"], profileInterestSlugs: [], hasToddler: false } }), deps());
   assert.ok(adultsOk.items.some((i) => i.activityId === "adults"), "an adult audience may get the adults-only place");
+  const mixed = buildDayScenario(places, baseInput({ audience: { ...child, ageRanges: ["3-5", "18+"] } }), deps());
+  assert.deepEqual(mixed.items.map(i => i.activityId).sort(), ["any", "kids"], "mixed audience retains the adult-only safety restriction");
 }
 
 // F8. virtual-session events (time from the schedule rules) rank below confirmed ones and are flagged

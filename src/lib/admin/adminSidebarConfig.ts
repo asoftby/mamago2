@@ -85,7 +85,7 @@ export const NAV_COMMUNICATIONS: AdminSidebarNavItem = {
       matchers: [{ type: "prefix", value: adminPath("/content/editorial-requests") }],
     },
     {
-      id: "communications-support", label: "Поддержка бизнеса", href: adminPath("/support"), matchers: [{ type: "prefix", value: adminPath("/support") }],
+      id: "communications-support", label: "Поддержка бизнеса", href: adminPath("/support"), matchers: [{ type: "prefix", value: adminPath("/support") }], badgeCountKey: "supportUnreadCount",
     },
     {
       id: "communications-direct",
@@ -293,6 +293,13 @@ export const GROUP_COMMERCIAL: AdminSidebarGroup = {
       label: "Размещения",
       href: adminPath("/commercial/placements"),
       matchers: [{ type: "prefix", value: adminPath("/commercial/placements") }],
+    },
+    {
+      id: "commercial-boosts",
+      label: "Продвижение",
+      href: adminPath("/commercial/boosts"),
+      matchers: [{ type: "prefix", value: adminPath("/commercial/boosts") }],
+      adminOnly: true,
     },
     {
       id: "commercial-service-placements",

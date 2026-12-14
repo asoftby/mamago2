@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { logAdminAudit } from "@/server/services/adminAuditLog.service";
 import {
   BillingAccountStatus,
   BillingReferenceType,
@@ -256,6 +257,7 @@ export async function recalculateDepositBalance(accountId: string) {
       where: {
         billingAccountId: accountId,
         status: "SUCCEEDED",
+        affectsAdvertisingDeposit: true,
       },
       select: {
         amount: true,
@@ -299,7 +301,7 @@ async function findExistingTransactionByIdempotencyKey(
   });
 }
 
-async function creditBusinessDepositInTx(
+export async function creditBusinessDepositResultInTx(
   tx: BillingTxClient,
   params: CreditBusinessDepositParams,
 ) {
@@ -324,6 +326,7 @@ async function creditBusinessDepositInTx(
   });
   if (existingTransaction) {
     if (
+      !existingTransaction.affectsAdvertisingDeposit ||
       existingTransaction.type !== BillingTransactionType.DEPOSIT_TOPUP ||
       !existingTransaction.amount.equals(normalizedAmount) ||
       existingTransaction.referenceType !== referenceType ||
@@ -331,7 +334,8 @@ async function creditBusinessDepositInTx(
     ) {
       throw new BillingIdempotencyConflictError();
     }
-    return existingTransaction;
+    const account = await tx.billingAccount.findUniqueOrThrow({ where: { id: accountId }, select: { depositBalance: true } });
+    return { transaction: existingTransaction, idempotentReplay: true, balance: account.depositBalance };
   }
 
   const transaction = await tx.billingTransaction.create({
@@ -349,7 +353,8 @@ async function creditBusinessDepositInTx(
     },
   });
 
-  await tx.billingAccount.update({
+  const account = await tx.billingAccount.update({
+    select: { depositBalance: true },
     where: { id: accountId },
     data: {
       depositBalance: {
@@ -358,7 +363,11 @@ async function creditBusinessDepositInTx(
     },
   });
 
-  return transaction;
+  return { transaction, idempotentReplay: false, balance: account.depositBalance };
+}
+
+async function creditBusinessDepositInTx(tx: BillingTxClient, params: CreditBusinessDepositParams) {
+  return (await creditBusinessDepositResultInTx(tx, params)).transaction;
 }
 
 /**
@@ -371,15 +380,8 @@ export async function creditBusinessDeposit(params: CreditBusinessDepositParams)
 
 export async function creditBusinessDepositWithResult(params: CreditBusinessDepositParams) {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "BillingAccount" WHERE id = ${params.accountId} FOR UPDATE`;
-    const preExisting = await findExistingTransactionByIdempotencyKey(tx, params);
-    const transaction = await creditBusinessDepositInTx(tx, params);
-    const account = await tx.billingAccount.findUniqueOrThrow({ where: { id: params.accountId } });
-    return {
-      transaction,
-      idempotentReplay: Boolean(preExisting),
-      balance: account.depositBalance.toNumber(),
-    };
+    const result = await creditBusinessDepositResultInTx(tx, params);
+    return { ...result, balance: result.balance.toNumber() };
   });
 }
 
@@ -410,6 +412,7 @@ async function debitBusinessDepositInTx(
   });
   if (existingTransaction) {
     if (
+      !existingTransaction.affectsAdvertisingDeposit ||
       existingTransaction.type !== type ||
       !existingTransaction.amount.equals(normalizedAmount.negated()) ||
       existingTransaction.referenceType !== referenceType ||
@@ -483,12 +486,27 @@ export async function debitBusinessDeposit(params: DebitBusinessDepositParams) {
   return prisma.$transaction(async (tx) => debitBusinessDepositInTx(tx, params));
 }
 
-export async function debitBusinessDepositWithResult(params: DebitBusinessDepositParams) {
+export async function debitBusinessDepositWithResult(
+  params: DebitBusinessDepositParams,
+  audit: { actorId: string; businessId: string; reason: string; note?: string },
+) {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "BillingAccount" WHERE id = ${params.accountId} FOR UPDATE`;
     const preExisting = await findExistingTransactionByIdempotencyKey(tx, params);
     const transaction = await debitBusinessDepositInTx(tx, params);
     const account = await tx.billingAccount.findUniqueOrThrow({ where: { id: params.accountId } });
+    if (account.businessId !== audit.businessId) throw new Error("Billing account mismatch");
+    if (!preExisting) await logAdminAudit({
+      actorId: audit.actorId, actorRole: "ADMIN", action: "BILLING_MANUAL_DEBIT",
+      entityType: "BILLING_TRANSACTION", entityId: transaction.id,
+      before: { balance: account.depositBalance.minus(transaction.amount).toNumber() },
+      after: {
+        balance: account.depositBalance.toNumber(), transactionAmount: transaction.amount.toNumber(),
+        allowNegative: params.allowNegative ?? false,
+      },
+      reason: audit.reason,
+      metadata: { note: audit.note || null, businessId: account.businessId, billingAccountId: account.id },
+    }, tx);
     return {
       transaction,
       idempotentReplay: Boolean(preExisting),

@@ -47,6 +47,8 @@ type AssertContentLifecycleOperationParams = {
   status?: string | null;
   archivedAt?: Date | null;
   actorRole?: string | null;
+  /** Internal capability: verified canonical active business membership for this EVENT. */
+  businessEventDeleteAuthorized?: boolean;
   prisma: DbClient;
 };
 
@@ -203,7 +205,10 @@ async function canDeleteArchived(
     });
   }
 
-  if (params.actorRole !== "ADMIN") {
+  if (params.actorRole !== "ADMIN" && !(
+    params.contentType === "EVENT" && params.businessEventDeleteAuthorized === true &&
+    params.actorRole != null && params.actorRole !== "MODERATOR"
+  )) {
     return blockedResult(params.operation, "hard", {
       code: "CONTENT_DELETE_ARCHIVED_ADMIN_ONLY",
       message: "Удаление из архива доступно только администратору",

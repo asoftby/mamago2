@@ -99,7 +99,9 @@ type MediaStatus = "loading" | "loaded" | "empty";
  * bypass of the common pipeline.
  */
 async function uploadEventMediaFile(file: File) {
-  const uploaded = await uploadMediaFile(file);
+  // Event images are mostly posters; story-format files (poster on a 9:16
+  // white canvas) otherwise show an empty band in listing cards.
+  const uploaded = await uploadMediaFile(file, { trimFlatBorders: true });
   return {
     ...uploaded,
     url: `/api/media/${encodeURIComponent(uploaded.id)}?variant=sm`,

@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { buildSearchQuickLinks, orderSearchResultsForDisplay } from "@/lib/search/groupSearchResults";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -20,11 +21,7 @@ import { SearchResults } from "@/components/search/SearchResults";
 import type { SearchResultItem as SearchResultItemType } from "@/lib/search/types";
 import { PUBLIC_SEARCH_DEBOUNCE_MS } from "@/lib/search/constants";
 import { buildPublicSearchApiUrl } from "@/lib/search/buildPublicSearchApiUrl";
-import { resolveVisiblePopularTags } from "@/lib/search/popularSearchTags";
 import { rememberLastOpenedPublicSearchResult } from "@/lib/search/recentPublicSearch";
-import { useLastPublicSearchResult } from "@/hooks/useLastPublicSearchResult";
-import { LastSearchEntry } from "@/components/search/LastSearchEntry";
-import { useLastPublicSearchQuery } from "@/hooks/useLastPublicSearchQuery";
 
 export type MobileSearchState = "idle" | "focused" | "typing";
 
@@ -37,6 +34,7 @@ export type MobileSearchProps = {
   filtersSection: ReactNode;
   onResultNavigate: (item: SearchResultItemType) => void;
   onRecentNavigate: (url: string) => void;
+  onNavigateAway: () => void;
   /** Pending/active city slug for SearchQueryLog geo telemetry. */
   citySlug?: string | null;
 };
@@ -49,10 +47,9 @@ export function MobileSearch({
   filtersSection,
   onResultNavigate,
   onRecentNavigate,
+  onNavigateAway,
   citySlug,
 }: MobileSearchProps) {
-  const lastSearch = useLastPublicSearchQuery();
-  const lastResult = useLastPublicSearchResult();
   const inputRef = useRef<HTMLInputElement>(null);
   const tabsRef = useRef<(HTMLElement | null)[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -133,7 +130,7 @@ export function MobileSearch({
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as { results?: SearchResultItemType[] };
         if (!cancelled) {
-          setResults(Array.isArray(data.results) ? data.results : []);
+          setResults(Array.isArray(data.results) ? orderSearchResultsForDisplay(data.results) : []);
         }
       } catch {
         if (!cancelled) setResults([]);
@@ -187,15 +184,8 @@ export function MobileSearch({
   /** Табы разделов и фильтры остаются видимыми до нажатия на строку поиска. */
   const showIntentRow = searchState === "idle";
 
-  const showPopularBlock =
-    searchState === "focused" && queryTrim.length < 2;
-  // Counts are not wired from SearchQueryLog yet → empty until threshold (≥20) can be met.
-  const popularTags = resolveVisiblePopularTags();
-  const showPopularHints =
-    showPopularBlock && (Boolean(lastResult || lastSearch) || popularTags.length > 0);
-
-  const showAutocomplete =
-    searchState === "typing" && queryTrim.length >= 2;
+  /** Как только поле в фокусе, показываем панель поиска: быстрые ссылки, недавнее, популярное, затем результаты. */
+  const showAutocomplete = searchState !== "idle";
 
   useEffect(() => {
     if (!showAutocomplete) return;
@@ -262,7 +252,7 @@ export function MobileSearch({
             <Link
               href={`/${citySlug}/search?${new URLSearchParams({ q: queryTrim })}`}
               className="mb-2 rounded-xl bg-white px-4 py-3 text-center text-sm font-medium text-primary"
-              onClick={handleDismissSearch}
+              onClick={onNavigateAway}
             >
               Показать все результаты
             </Link>
@@ -277,6 +267,8 @@ export function MobileSearch({
             onPopularPick={handlePopularPick}
             onSelectResult={handleSelectResult}
             onLastResultNavigate={onRecentNavigate}
+            quickLinks={buildSearchQuickLinks(citySlug)}
+            onQuickLinkNavigate={onNavigateAway}
           />
         </div>
       ) : (
@@ -369,54 +361,6 @@ export function MobileSearch({
                   }}
                 />
               </div>
-            </div>
-          ) : null}
-
-          {showPopularHints ? (
-            <div
-              className={cn(
-                "relative z-10 mx-4 animate-in fade-in slide-in-from-top-1 rounded-2xl border border-neutral-100 bg-white p-4 shadow-xl duration-200",
-              )}
-            >
-              {(lastResult || lastSearch) ? (
-                <div className={popularTags.length > 0 ? "mb-5" : undefined}>
-                  <LastSearchEntry
-                    result={lastResult}
-                    fallbackQuery={lastSearch}
-                    onNavigate={onRecentNavigate}
-                    onQueryPick={handlePopularPick}
-                  />
-                </div>
-              ) : null}
-              {popularTags.length > 0 ? (
-                <>
-                  <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-500">
-                    Популярное
-                  </p>
-                  <ul className="flex flex-wrap gap-2">
-                    {popularTags.map((term) => (
-                      <li key={term}>
-                        <button
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handlePopularPick(term)}
-                          className="rounded-full border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-sm font-medium text-neutral-800 transition-colors hover:border-border-brand-soft hover:bg-brand-soft active:scale-[0.98]"
-                        >
-                          {term}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
-            </div>
-          ) : null}
-
-          {showPopularBlock && !showPopularHints ? (
-            <div className="relative z-10 mx-4 rounded-2xl border border-neutral-100 bg-white p-4 shadow-xl">
-              <p className="text-sm text-neutral-500">
-                Начните вводить запрос, чтобы найти события, места и маршруты.
-              </p>
             </div>
           ) : null}
 

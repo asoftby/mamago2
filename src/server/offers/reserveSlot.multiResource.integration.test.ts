@@ -401,6 +401,9 @@ test("same idempotency key serializes parallel retries and creates one allocatio
   assert.equal(first.holdUntil.toISOString(), retry.holdUntil.toISOString());
   assert.equal(Number(first.replayed) + Number(retry.replayed), 1);
   const saved = await db.bookingRequest.findUniqueOrThrow({ where: { id: first.bookingId } });
+  // Both the creating call and the idempotent replay expose the short user-facing number.
+  assert.equal(first.requestNumber, saved.requestNumber);
+  assert.equal(retry.requestNumber, saved.requestNumber);
   assert.equal(saved.slotIdempotencyKey, idempotencyKey);
   assert.match(saved.slotRequestHash ?? "", /^[a-f0-9]{64}$/);
   assert.equal(await db.bookingRequest.count({ where: { offerId } }), 1);

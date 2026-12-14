@@ -94,7 +94,10 @@ test("class reservation holds the seat for two hours, never past class start", a
   const expected = Math.min(before + 120 * 60_000, startAt.getTime());
   assert.ok(result.holdUntil.getTime() >= expected - 2_000);
   assert.ok(result.holdUntil.getTime() <= expected + 2_000);
-  assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: result.bookingId } })).holdUntil?.getTime(), result.holdUntil.getTime());
+  const saved = await db.bookingRequest.findUniqueOrThrow({ where: { id: result.bookingId } });
+  assert.equal(saved.holdUntil?.getTime(), result.holdUntil.getTime());
+  assert.equal(result.requestNumber, saved.requestNumber);
+  assert.ok(result.requestNumber >= 100001);
 });
 
 test("expired resource hold is released before a new reservation", async () => {

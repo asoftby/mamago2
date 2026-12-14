@@ -89,7 +89,7 @@ export function TopPublicationList({
                 {item.title}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <BusinessChip>Просмотры: {item.metrics.views}</BusinessChip>
+                <BusinessChip>Показы: {item.metrics.views}</BusinessChip>
                 <BusinessChip>Сохранения: {item.metrics.saves}</BusinessChip>
                 <BusinessChip>В план: {item.metrics.planAdds}</BusinessChip>
                 <BusinessChip>Переходы: {item.metrics.ctaClicks}</BusinessChip>

@@ -1,4 +1,3 @@
-import { releaseScopeApiGuard } from "@/server/release/releaseScopeApi";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/server";
@@ -10,6 +9,7 @@ import {
   createPublicClassSlotBooking,
 } from "@/server/services/booking/booking.service";
 import { SlotReservationError } from "@/server/offers/reserveSlot";
+import { GuestClassHoldLimitError } from "@/server/services/booking/guestClassHoldPolicy";
 
 const reservationSchema = z.object({
   startsAt: z.string().datetime({ offset: true }),
@@ -31,9 +31,8 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const outOfScope = releaseScopeApiGuard("classes");
-  if (outOfScope) return outOfScope;
-  const ip = getTrustedClientIp(request) ?? "unknown";
+  const trustedIp = getTrustedClientIp(request);
+  const ip = trustedIp ?? "unknown";
   const limit = await checkRateLimit(`class_reserve:${ip}`, 10, 10 * 60_000);
   if (!limit.allowed) return NextResponse.json({ error: "Слишком много попыток" }, { status: 429 });
 
@@ -61,13 +60,20 @@ export async function POST(
       planItemId: payload.data.planItemId,
       childId: payload.data.childId,
       userId: user?.id ?? null,
+      trustedIp,
     });
     return NextResponse.json({
       bookingId: result.bookingId,
+      requestNumber: result.requestNumber,
       status: result.status,
       holdUntil: result.holdUntil.toISOString(),
     }, { status: 201 });
   } catch (error) {
+    if (error instanceof GuestClassHoldLimitError) {
+      return NextResponse.json({ error: error.message, code: error.code }, {
+        status: error.code === "GUEST_HOLDS_LIMIT" ? 429 : 400,
+      });
+    }
     if (error instanceof BookingNotFoundError) {
       return NextResponse.json({ error: error.message }, { status: 404 });
     }

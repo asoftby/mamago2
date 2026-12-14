@@ -7,9 +7,10 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 test("local font configuration uses real PT Serif and no legacy NT Somic", () => {
   const fonts = read("src/lib/fonts.ts");
   const layout = read("src/app/layout.tsx");
-  assert.match(fonts, /PT_Serif-Web-Regular\.ttf/);
-  assert.match(fonts, /PT_Serif-Web-Bold\.ttf/);
-  assert.match(fonts, /PT_Serif-Web-Italic\.ttf/);
+  assert.match(fonts, /PT_Serif-Web-Regular\.woff2/);
+  assert.match(fonts, /PT_Serif-Web-Bold\.woff2/);
+  assert.match(fonts, /PT_Serif-Web-Italic\.woff2/);
+  assert.match(fonts, /PT_Serif-Web-BoldItalic\.woff2/);
   assert.doesNotMatch(fonts, /SourceSerifPro|export const ntSomic/);
   assert.doesNotMatch(layout, /ntSomic|--font-ntsomic/);
 });

@@ -201,7 +201,7 @@ async function testCtaTargetActionGroupingAndUnknownFallback() {
     const call = byAction.get("call");
     assert.ok(call, "call bucket must be present");
     assert.equal(call!.count, 3);
-    assert.equal(call!.label, "Позвонили", "known action must use the centralized Russian label");
+    assert.equal(call!.label, "Нажали на телефон", "known action must use the centralized Russian label");
 
     const website = byAction.get("website");
     assert.ok(website, "website bucket must be present");

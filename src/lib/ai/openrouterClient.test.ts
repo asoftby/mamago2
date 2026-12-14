@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createOpenRouterClient,
   readCaptureModelConfig,
+  readCaptureProviderPolicy,
   readOpenRouterConfig,
   type OpenRouterCallInput,
 } from "./openrouterClient";
@@ -182,4 +183,35 @@ test("rejects truncated model output even when nonempty, without logging payload
   assert.deepEqual(result, { ok: false, code: "OPENROUTER_BAD_RESPONSE", retryable: true });
   assert.match(logs, /OUTPUT_TRUNCATED/);
   assert.doesNotMatch(logs, /SENSITIVE|SECRET|USER_MESSAGE_TEXT/);
+});
+
+test("capture provider policy fails closed without an explicit allowlist", async () => {
+  assert.equal(readCaptureProviderPolicy({}), null);
+  let called = false;
+  const api = createOpenRouterClient({
+    getConfig: () => config,
+    getProviderPolicy: () => null,
+    fetchImpl: (async () => { called = true; return ok("{}"); }) as typeof fetch,
+  });
+  const { result } = await withLogs(() => api.chat(input));
+  assert.deepEqual(result, { ok: false, code: "OPENROUTER_NOT_CONFIGURED", retryable: false });
+  assert.equal(called, false);
+});
+
+test("capture applies the same strict provider policy to initial and JSON fallback calls", async () => {
+  const policy = readCaptureProviderPolicy({ OPENROUTER_CAPTURE_PROVIDERS: " provider-a, provider-b, provider-a " });
+  assert.deepEqual(policy, { only: ["provider-a", "provider-b"], data_collection: "deny", zdr: true, require_parameters: true });
+  const bodies: Record<string, unknown>[] = [];
+  const api = createOpenRouterClient({
+    getConfig: () => config,
+    getProviderPolicy: () => policy,
+    fetchImpl: (async (_url: string, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return bodies.length === 1 ? new Response("", { status: 400 }) : ok("{}");
+    }) as typeof fetch,
+  });
+  const result = await api.chat({ ...input, responseFormat: { type: "json_schema", name: "test", schema: { type: "object" } } });
+  assert.equal(result.ok, true);
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(bodies.map((body) => body.provider), [policy, policy]);
 });

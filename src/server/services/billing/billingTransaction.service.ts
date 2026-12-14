@@ -1,3 +1,4 @@
+import { logAdminAudit } from "@/server/services/adminAuditLog.service";
 import prisma from "@/lib/prisma";
 import { BillingTransactionType, BillingTransactionStatus, Prisma } from "@prisma/client";
 import { BILLING_CURRENCY, normalizeFinancialAmount } from "@/lib/billing/money";
@@ -313,7 +314,7 @@ export async function getRefundPreview(parentTransactionId: string) {
     throw new RefundNotAllowedError("Cannot refund a refund transaction");
   }
 
-  if (!INTERNAL_BALANCE_REFUNDABLE_TYPES.has(transaction.type)) {
+  if (!transaction.affectsAdvertisingDeposit || !INTERNAL_BALANCE_REFUNDABLE_TYPES.has(transaction.type)) {
     throw new RefundNotAllowedError("This transaction type cannot be refunded to internal balance");
   }
   if (transaction.amount.gte(0)) {
@@ -340,6 +341,7 @@ async function createRefundOnce(params: {
   idempotencyKey: string;
   reason: string;
   metadata?: Prisma.InputJsonValue;
+  audit?: { actorId: string; reason: string; note?: string };
 }) {
   const { parentTransactionId, currency, idempotencyKey, reason, metadata } = params;
   const normalizedAmount = normalizeFinancialAmount(params.amount);
@@ -391,7 +393,7 @@ async function createRefundOnce(params: {
     if (parentTx.type === BillingTransactionType.REFUND) {
       throw new RefundNotAllowedError("Cannot refund a refund transaction");
     }
-    if (!INTERNAL_BALANCE_REFUNDABLE_TYPES.has(parentTx.type)) {
+    if (!parentTx.affectsAdvertisingDeposit || !INTERNAL_BALANCE_REFUNDABLE_TYPES.has(parentTx.type)) {
       throw new RefundNotAllowedError("This transaction type cannot be refunded to internal balance");
     }
     if (parentTx.amount.gte(0)) {
@@ -468,7 +470,7 @@ async function createRefundOnce(params: {
       },
     });
 
-    return {
+    const completed = {
       refund,
       refundSummaryBefore: refundSummary,
       refundSummaryAfter: {
@@ -481,6 +483,26 @@ async function createRefundOnce(params: {
       business: parentTx.billingAccount.business,
       idempotentReplay: false,
     };
+    if (params.audit) {
+      const { actorId, reason: auditReason, note } = params.audit;
+      const { business, refundSummaryAfter } = completed;
+      await logAdminAudit({
+        actorId, actorRole: "ADMIN", action: "BILLING_REFUND_CREATED",
+        entityType: "BILLING_TRANSACTION", entityId: parentTransactionId,
+        before: { refundedAmount: refundSummary.refundedAmount, availableAmount: refundSummary.availableAmount },
+        after: {
+          refundedAmount: refundSummaryAfter.refundedAmount,
+          availableAmount: refundSummaryAfter.availableAmount, refundId: refund.id,
+        },
+        reason: auditReason,
+        metadata: {
+          businessId: business.id, businessName: business.name, refundId: refund.id,
+          parentTransactionId, amount: refundAmount, reason: auditReason, note: note || null,
+          originalAmount: refundSummary.originalAmount, refundTransactionId: refund.id,
+        },
+      }, tx);
+    }
+    return completed;
   }, {
     isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
   });
@@ -494,7 +516,8 @@ export async function createRefund(params: Parameters<typeof createRefundOnce>[0
       return await createRefundOnce(params);
     } catch (error) {
       const retryable =
-        error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034";
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        (error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001"));
       if (!retryable || attempt === 3) throw error;
     }
   }

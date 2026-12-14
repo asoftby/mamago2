@@ -19,6 +19,7 @@ export function PlanScreenHeader({
   onBack,
   onClose,
   backLabel = "Назад в план",
+  kickerTone = "dark",
 }: {
   kicker?: string;
   title: ReactNode;
@@ -26,6 +27,8 @@ export function PlanScreenHeader({
   onBack: () => void;
   onClose?: () => void;
   backLabel?: string;
+  /** «primary» for the day builder; other plan screens keep the dark accent. */
+  kickerTone?: "dark" | "primary";
 }) {
   return (
     <div className="shrink-0 px-5 md:px-8">
@@ -35,7 +38,7 @@ export function PlanScreenHeader({
         </button>
         <p
           style={{ fontFamily: "Menlo, ui-monospace, SFMono-Regular, Monaco, Consolas, monospace" }}
-          className="m-0 min-w-0 flex-1 truncate text-[10px] font-medium uppercase leading-none tracking-[.14em] text-[var(--mp-ac-dark)]"
+          className={`m-0 min-w-0 flex-1 truncate text-[10px] font-medium uppercase leading-none tracking-[.14em] ${kickerTone === "primary" ? "text-primary" : "text-[var(--mp-ac-dark)]"}`}
         >
           {kicker}
         </p>

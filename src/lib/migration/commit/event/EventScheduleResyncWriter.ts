@@ -5,17 +5,14 @@ import { replaceActivitySessionsFromScheduleJson } from "@/lib/business/syncEven
 import type { NormalizedEventScheduleDraft } from "../../adapters/wordpress-db/normalizeEvent";
 
 /**
- * Deliberately the narrowest possible write surface — by construction, not
- * convention: this type has no `activity.update` with a general `data` bag,
- * no `eventVenue`, no `migrationLineage`/`migrationRecord`. It is
- * structurally impossible to touch `status`/`cityId`/`slug`/`title`/
- * `ownerUserId`/media/lineage through this client, because those delegates
- * and fields simply aren't present on the type. This is the resync tool's
- * entire write scope: `ActivitySession` rows and `Activity.nextOccurrenceAt`
- * (via the same two existing functions the Event commit writer already
- * uses for CREATE/UPDATE — no reimplementation).
+ * Narrow model delegates for the existing session and nextOccurrenceAt
+ * writers. The shared session updater additionally needs parameterized SQL
+ * for batched updates; it scopes writes to the target activity's manual
+ * sessions. No general migration or media delegates are exposed.
  */
 export interface EventScheduleResyncTransactionClient {
+  /** Used only by the shared, activity-scoped session bulk updater. */
+  $executeRaw: PrismaClient["$executeRaw"];
   activity: Pick<PrismaClient["activity"], "update">;
   activitySession: Pick<
     PrismaClient["activitySession"],
@@ -50,9 +47,8 @@ export interface EventScheduleResyncResult {
  * already used by `EventCommitWriter` for CREATE/UPDATE — this function
  * reuses them verbatim, it does not reimplement session materialization.
  *
- * No `status`, `cityId`, `slug`, `title`, `ownerUserId`, venue, media, or
- * `MigrationLineage` write is reachable from here — see
- * `EventScheduleResyncTransactionClient`.
+ * Neither shared writer changes Activity status, city, slug, title, owner,
+ * venue, media or migration lineage.
  */
 export async function resyncEventScheduleSessions(
   prisma: EventScheduleResyncWriterPrismaClient,

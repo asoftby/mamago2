@@ -1,3 +1,4 @@
+import { MAX_SCENARIO_DAYS } from "./scenarioLimits";
 import { buildSaveBody, SAVE_FAILURE_TEXT, saveFailureOf, type DraftItem, type SaveFailure } from "@/features/my-plan/lib/dayScenarioUi/model";
 
 /**
@@ -26,7 +27,7 @@ export function parseGuestDayScenarioDraft(raw: string | null, now: number): Gue
     if (!value || value.v !== 1 || typeof value.savedAt !== "number" || typeof value.idempotencyKey !== "string" || !KEY.test(value.idempotencyKey)) return null;
     if (now - value.savedAt > GUEST_DAY_SCENARIO_DRAFT_TTL_MS || value.savedAt > now + 60_000) return null;
     const days = value.body?.days;
-    if (!Array.isArray(days) || days.length < 1 || days.length > 2) return null;
+    if (!Array.isArray(days) || days.length < 1 || days.length > MAX_SCENARIO_DAYS) return null;
     for (const day of days) {
       if (!day || typeof day.date !== "string" || !DATE.test(day.date) || !Array.isArray(day.items) || day.items.length < 1 || day.items.length > 4) return null;
       for (const item of day.items) {
@@ -43,7 +44,7 @@ export function parseGuestDayScenarioDraft(raw: string | null, now: number): Gue
 export function writeGuestDayScenarioDraft(days: readonly { date: string; items: readonly DraftItem[] }[], storage: StorageLike | null, now: number, idempotencyKey: string): boolean {
   if (!storage) return false;
   const body = buildSaveBody(days.filter((day) => day.items.length > 0));
-  if (body.days.length === 0) return false;
+  if (body.days.length === 0 || body.days.length > MAX_SCENARIO_DAYS) return false;
   try {
     storage.setItem(GUEST_DAY_SCENARIO_DRAFT_KEY, JSON.stringify({ v: 1, savedAt: now, idempotencyKey, body } satisfies GuestDayScenarioDraft));
     return true;

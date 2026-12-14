@@ -58,8 +58,8 @@ function StopCard({
   const meta = metaLine(item.card);
   return (
     <li className="relative list-none">
-      <span aria-hidden className="absolute -left-7 top-[22px] flex h-5 w-5 items-center justify-center rounded-full border-2 border-[var(--mp-ac)] bg-[var(--surface)]">
-        <span className="h-2 w-2 rounded-full bg-[var(--mp-ac)]" />
+      <span aria-hidden className="absolute -left-7 top-[22px] flex h-5 w-5 items-center justify-center rounded-full border-2 border-primary bg-[var(--surface)]">
+        <span className="h-2 w-2 rounded-full bg-primary" />
       </span>
       <div className="relative flex flex-wrap items-start gap-3 rounded-[24px] border border-[var(--mp-line)] bg-[var(--surface)] p-3 shadow-[0_8px_18px_-14px_rgba(20,18,16,.3)]">
         <span className="mp-font-ui w-[52px] shrink-0 pt-0.5 text-[19px] font-bold tabular-nums text-[var(--mp-tx)]">{formatTime(item.startsAt)}</span>
@@ -70,14 +70,14 @@ function StopCard({
           <p className="mp-font-ui m-0 pr-9 text-[17px] font-semibold leading-[1.25] text-[var(--mp-tx)] [overflow-wrap:anywhere]">{item.card.title}</p>
           {meta ? <p className="mp-font-ui m-0 mt-[3px] text-[14.5px] text-[var(--mp-tx2)]">{meta}</p> : null}
           {notes.length > 0 ? (
-            <p className="mp-font-ui m-0 mt-1 text-[13px] font-medium text-[var(--mp-ac-dark)]">{notes.join(" · ")}</p>
+            <p className="mp-font-ui m-0 mt-1 text-[13px] font-medium text-primary">{notes.join(" · ")}</p>
           ) : null}
           <button
             type="button"
             onClick={onOpen}
             disabled={busy}
             aria-label={`Подробнее о «${item.card.title}»`}
-            className={`mp-font-ui mt-1.5 inline-flex min-h-8 items-center gap-0.5 rounded-full text-[14px] font-semibold text-[var(--mp-ac-dark)] underline-offset-2 hover:underline disabled:opacity-40 ${PLAN_FOCUS}`}
+            className={`mp-font-ui mt-1.5 inline-flex min-h-8 items-center gap-0.5 rounded-full text-[14px] font-semibold text-primary underline-offset-2 hover:underline disabled:opacity-40 ${PLAN_FOCUS}`}
           >
             Подробнее
             <ChevronRight className="h-4 w-4" strokeWidth={2} aria-hidden />
@@ -159,7 +159,7 @@ export function ScenarioTimeline({
   return (
     <ol
       aria-label="План дня"
-      className="relative m-0 mt-4 flex list-none flex-col p-0 pl-7 before:absolute before:bottom-[30px] before:left-[9px] before:top-[30px] before:w-0.5 before:rounded-sm before:bg-[linear-gradient(var(--mp-ac),#f7c3ad)] before:content-['']"
+      className="relative m-0 mt-4 flex list-none flex-col p-0 pl-7 before:absolute before:bottom-[30px] before:left-[9px] before:top-[30px] before:w-0.5 before:rounded-sm before:bg-primary before:content-['']"
     >
       {rows.map((row, i) =>
         row.kind === "own" ? (

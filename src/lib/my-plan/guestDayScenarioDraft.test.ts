@@ -27,6 +27,22 @@ async function run() {
   assert.equal(writeGuestDayScenarioDraft([{ date: "2026-11-14", items: [item("a")] }], null, NOW, "gd-key-0003"), false, "no storage: the caller says so");
   assert.equal(writeGuestDayScenarioDraft([{ date: "2026-11-14", items: [item("a")] }], { ...mem.api, setItem: () => { throw new Error("quota"); } }, NOW, "gd-key-0004"), false, "a full or blocked storage is not a crash");
 
+  {
+    const week = memory();
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const date = `2026-11-${14 + i}`;
+      return { date, items: [item(`point-${i}`, { startsAt: date + "T08:00:00Z", endsAt: date + "T09:30:00Z" })] };
+    });
+    assert.equal(writeGuestDayScenarioDraft(days, week.api, NOW, "gd-week-0001"), true);
+    assert.equal(parseGuestDayScenarioDraft(week.data.get(GUEST_DAY_SCENARIO_DRAFT_KEY)!, NOW)?.body.days.length, 7);
+    assert.equal(writeGuestDayScenarioDraft([...days, { date: "2026-11-21", items: [item("eighth")] }], week.api, NOW, "gd-week-0002"), false);
+    const outcome = await applyGuestDayScenarioAfterAuth(week.api, async (_url, init) => {
+      assert.equal(JSON.parse(String(init?.body)).days.length, 7);
+      return res(200);
+    }, NOW);
+    assert.deepEqual(outcome, { kind: "saved", dates: days.map(day => day.date) });
+  }
+
   // ---- reading: only what this version wrote, and not too old
   const raw = mem.data.get(GUEST_DAY_SCENARIO_DRAFT_KEY)!;
   assert.ok(parseGuestDayScenarioDraft(raw, NOW + GUEST_DAY_SCENARIO_DRAFT_TTL_MS - 1000));

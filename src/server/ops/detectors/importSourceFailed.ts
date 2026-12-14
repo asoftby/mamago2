@@ -15,6 +15,7 @@
  */
 import { getLatestImportSourceOutcomes, type LatestImportSourceOutcome } from "../importSourceOutcomes";
 import type { Detector, DetectorContext, DetectorResult, SignalDraft } from "../types";
+import { formatAdminDateTime } from "@/lib/admin/formatRu";
 
 export function importSourceFailedFingerprint(sourceId: string): string {
   return `import.source_failed:${sourceId}`;
@@ -39,10 +40,9 @@ export function evaluateImportSourceFailed(probe: ImportSourceFailedProbe): Dete
       fingerprint: importSourceFailedFingerprint(outcome.sourceId),
       type: "IMPORT_SOURCE_FAILED",
       severity: "WARNING",
-      title: `Import source "${outcome.sourceName}" is failing`,
-      summary: outcome.errorMessage
-        ? `Latest run (${outcome.finishedAt.toISOString()}) failed: ${outcome.errorMessage}`
-        : `Latest run (${outcome.finishedAt.toISOString()}) failed`,
+      title: `Ошибка импорта из источника «${outcome.sourceName}»`,
+      summary: `Последний запуск (${formatAdminDateTime(outcome.finishedAt)}) завершился ошибкой. Подробности — в разделе импорта.`,
+      payload: outcome.errorMessage ? { errorMessage: outcome.errorMessage } : undefined,
       entityType: "import_source",
       entityId: outcome.sourceId,
       detailsUrl: `/admin/import/sources#source-${outcome.sourceId}`,

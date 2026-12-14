@@ -140,6 +140,7 @@ export function getDefaultFormData(): EventFormData {
     
     // Step 7: Contacts
     contactMode: "inherit",
+    contactSource: null,
     phone: "",
     phoneLabel: null,
     phone2: null,

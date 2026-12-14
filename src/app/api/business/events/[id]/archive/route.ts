@@ -1,5 +1,7 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
+import { revalidateEventMutationPaths } from "@/lib/business/eventMutationSideEffects";
 import { getCurrentUser } from "@/lib/auth/server";
 import { canManageActivityById } from "@/lib/auth/activityAccess";
 import { fetchActivityEventRowSummary } from "@/lib/activity/fetchActivityEventRowSummary";
@@ -51,7 +53,10 @@ export async function POST(
     });
 
     await archiveActivityById(id);
+    await recordBusinessContentActivity(access.user, "event", id);
     revalidateBusinessEventLists();
+    await revalidateEventMutationPaths(id, "visibility-change");
+    revalidatePath("/sitemap.xml");
     return NextResponse.json({ success: true, event: { id, status: "ARCHIVED" } });
   } catch (error: unknown) {
     if (isContentLifecycleOperationError(error)) {
@@ -85,7 +90,10 @@ export async function DELETE(
     });
 
     await restoreActivityToDraftById(id);
+    await recordBusinessContentActivity(access.user, "event", id);
     revalidateBusinessEventLists();
+    await revalidateEventMutationPaths(id, "visibility-change");
+    revalidatePath("/sitemap.xml");
     return NextResponse.json({ success: true, event: { id, status: "DRAFT" } });
   } catch (error: unknown) {
     if (isContentLifecycleOperationError(error)) {

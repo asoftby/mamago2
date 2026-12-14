@@ -60,7 +60,7 @@ export function ScenarioItemPreview({
             target="_blank"
             rel="noopener"
             aria-label={`${isEvent ? "Открыть в афише" : "Открыть страницу места"} «${card.title}» (откроется в новой вкладке)`}
-            className={`mx-auto mt-3.5 flex min-h-11 w-fit items-center gap-2 rounded-xl px-2.5 text-[15.5px] font-bold text-[var(--mp-ac-dark)] no-underline transition-colors hover:text-[var(--mp-ac)] ${PLAN_FOCUS}`}
+            className={`mx-auto mt-3.5 flex min-h-11 w-fit items-center gap-2 rounded-xl px-2.5 text-[15.5px] font-bold text-primary no-underline transition-colors hover:text-[var(--mp-ac)] ${PLAN_FOCUS}`}
           >
             <ExternalLink className="h-[17px] w-[17px]" aria-hidden />
             {isEvent ? "Открыть в афише" : "Страница места"}

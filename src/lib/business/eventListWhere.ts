@@ -1,7 +1,8 @@
 import { ActivityType, ContentStatus } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
+import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 
-export type BusinessEventListView = "active" | "archived";
+export type BusinessEventListView = "active" | "completed" | "archived";
 
 const ACTIVE_EVENT_STATUSES: ContentStatus[] = [
   ContentStatus.DRAFT,
@@ -17,7 +18,7 @@ export function normalizeBusinessEventListView(
   value: string | string[] | null | undefined,
 ): BusinessEventListView {
   const raw = Array.isArray(value) ? value[0] : value;
-  return raw === "archived" || raw === "archive" ? "archived" : "active";
+  return raw === "completed" ? "completed" : raw === "archived" || raw === "archive" ? "archived" : "active";
 }
 
 /**
@@ -36,14 +37,30 @@ export function excludeDeletedEvents(): Prisma.ActivityWhereInput {
   };
 }
 
+/** Only finite, published schedules with an elapsed calendar day are classified as completed.
+ * Open-ended schedules, same-day sessions, and content awaiting review stay in the working list. */
+export function completedEventListWhere(now = new Date()): Prisma.ActivityWhereInput {
+  const cutoff = localWallClockToUtc(getLocalDateKey(now), "00:00");
+  return {
+    status: ContentStatus.PUBLISHED,
+    scheduleMode: { in: ["ONE_TIME", "MULTI_DATE"] },
+    sessions: {
+      some: { withdrawnAt: null, startsAt: { lt: cutoff } },
+      none: { withdrawnAt: null, startsAt: { gte: cutoff } },
+    },
+  };
+}
+
 export function businessEventListViewWhere(
   view: BusinessEventListView,
+  now = new Date(),
 ): Prisma.ActivityWhereInput {
   if (view === "archived") {
     return { status: ContentStatus.ARCHIVED };
   }
 
-  return { status: { in: ACTIVE_EVENT_STATUSES } };
+  if (view === "completed") return completedEventListWhere(now);
+  return { status: { in: ACTIVE_EVENT_STATUSES }, AND: [{ NOT: completedEventListWhere(now) }] };
 }
 
 /**

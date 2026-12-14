@@ -52,8 +52,10 @@ export type EventRuntimeFilters = {
   genreSlugs?: string[];
   occasionSlug?: string | null;
   dateRange: DateRange | null;
-  /** Home preview only: keep events with a next occurrence but no materialized sessions. */
+  /** Keep legacy events with a next occurrence but no materialized sessions. */
   includeNextOccurrenceWithoutSessions?: boolean;
+  /** Landing cards show only sessions from the selected period. */
+  dateRangeForCards?: boolean;
   free: boolean;
   priceMin?: number | null;
   priceMax?: number | null;

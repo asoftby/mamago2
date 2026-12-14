@@ -120,7 +120,7 @@ async function decidePartyQuote(input: QuoteDecisionInput, rejecting: boolean) {
     await tx.partyOutbox.create({
       data: { eventType: rejecting ? "PARTY_REQUEST_CANCELLED" : "PARTY_QUOTE_ACCEPTED", aggregateId: requestId,
         dedupeKey: "party:" + requestId + (rejecting ? ":rejected:" : ":accepted:") + quoteId,
-        payload: { requestId, partyOrderId: orderId, quoteId } },
+        payload: { requestId, partyOrderId: orderId, quoteId, ...(rejecting ? { quoteRejected: true } : {}) } },
     });
     return { requestId, quoteId, awaitingBusinessConfirmation: !rejecting, alreadyDecided: false };
   });

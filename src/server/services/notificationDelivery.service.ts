@@ -363,10 +363,20 @@ async function handleTelegram(notificationId: string, enabled: boolean): Promise
       });
       return;
     }
+    const assistantBusinessId = notification.type === "BUSINESS_CONTENT_ASSISTANT"
+      && notification.audience === "BUSINESS" && notification.entityType === "BUSINESS"
+      ? notification.entityId : null;
+    if (notification.type === "BUSINESS_CONTENT_ASSISTANT" && !assistantBusinessId) {
+      await prisma.notificationDelivery.update({
+        where: { id: deliveryId },
+        data: { status: "SKIPPED", errorMessage: "ASSISTANT_BUSINESS_NOT_FOUND" },
+      });
+      return;
+    }
     const businessRecipient = notification.audience === "BUSINESS"
       ? await getActiveBusinessTelegramRecipient(
           notification.userId,
-          bookingBusiness?.businessId ?? undefined,
+          bookingBusiness?.businessId ?? assistantBusinessId ?? undefined,
         )
       : null;
     // BUSINESS is isolated even when its dedicated bot is unconfigured,
@@ -503,6 +513,9 @@ export async function retryFailedDelivery(
     console.warn("[delivery:retry] Delivery or notification not found:", deliveryId);
     return false;
   }
+
+  // Optional reminders must be recomputed by the scheduler, never retried stale.
+  if (delivery.notification.type === "BUSINESS_CONTENT_ASSISTANT") return false;
 
   // Only retry FAILED deliveries
   if (delivery.status !== "FAILED") {

@@ -7,8 +7,11 @@ import { isRichTextMeaningful, getRichTextLength } from "@/lib/richtext/utils";
 import { DRAFT_REQUIRED, SUBMIT_REQUIRED } from "./types";
 import { isCinemaEventCategorySlug } from "@/lib/business/eventCategoryCinema";
 import { supportsDurationForCategorySlug } from "@/lib/business/eventCategoryDuration";
+import { collectSessionTicketLinkErrors, hasCompleteSessionTicketLinks } from "@/lib/event/sessionTicketLinks";
+import { normalizeSessionTicketUrl } from "@/lib/event/sessionTicketUrl";
 import { resolveScheduleItemTimeOrder } from "@/lib/event/scheduleItemTimeOrder";
 import { parseVideoUrl } from "@/lib/media/parseVideoUrl";
+import { effectiveContactSource } from "./contactsSource";
 
 export interface ValidationResult {
   isValid: boolean;
@@ -72,9 +75,9 @@ export function validateStep(
     case 6:
       return validateStep6(data);
     case 7:
-      return validateStep7(data);
+      return validateOrganizerStep(data);
     case 8:
-      return validateStep8(data);
+      return validateContactsStep(data);
     case 9:
       return validateStep9(data);
     case 10:
@@ -312,6 +315,9 @@ function validateStep5(
     }
   }
 
+  const ticketErrors = collectSessionTicketLinkErrors(data);
+  errors.push(...ticketErrors);
+
   // Recurring validation
   if (data.repeatEnabled) {
     if (!data.repeatUnit) {
@@ -324,7 +330,7 @@ function validateStep5(
 
   const isComplete = 
     data.dates.length > 0 &&
-    Boolean(data.allDay || (data.startTime && data.endTime));
+    Boolean(data.allDay || (data.startTime && data.endTime)) && ticketErrors.length === 0;
 
   return {
     isValid: errors.length === 0,
@@ -359,9 +365,9 @@ function validateStep6(data: EventFormData): ValidationResult {
   } else {
     // Validate based on participation mode
     if (data.participationMode === "external-link") {
-      if (!data.ticketLink || data.ticketLink.trim().length === 0) {
-        errors.push("Укажите ссылку на покупку билетов");
-      } else if (!isValidUrl(data.ticketLink)) {
+      if (!data.ticketLink?.trim()) {
+        if (!hasCompleteSessionTicketLinks(data)) errors.push("Укажите общую ссылку на покупку билетов или ссылки для всех сеансов");
+      } else if (!normalizeSessionTicketUrl(data.ticketLink)) {
         errors.push("Некорректная ссылка на покупку билетов");
       }
     }
@@ -409,11 +415,16 @@ function validateStep6(data: EventFormData): ValidationResult {
 }
 
 /**
- * Step 7: Contacts (optional step)
+ * Step 8: Contacts (optional step)
  */
-function validateStep7(data: EventFormData): ValidationResult {
+function validateContactsStep(data: EventFormData): ValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
+
+  // Контакты организатора и площадки проверяются в их собственных формах.
+  if (effectiveContactSource(data) !== "custom") {
+    return { isValid: true, isComplete: true, errors, warnings };
+  }
 
   if (data.phone && !isValidPhone(data.phone)) {
     errors.push("Введите корректный номер телефона");
@@ -432,7 +443,7 @@ function validateStep7(data: EventFormData): ValidationResult {
     }
   });
 
-  // Step 7 is optional, so always complete
+  // Contacts step is optional, so always complete
   const isComplete = true;
 
   return {
@@ -444,14 +455,14 @@ function validateStep7(data: EventFormData): ValidationResult {
 }
 
 /**
- * Step 8: Organizer (optional step)
+ * Step 7: Organizer (optional step)
  *
  * Организатор необязателен: полностью пустой шаг 8 валиден и завершён.
  * Проверки формата (УНП/телефон/сайт/Instagram) выдаются только как warnings
  * и только когда соответствующее поле непустое — они никогда не блокируют
  * переход дальше или публикацию.
  */
-function validateStep8(data: EventFormData): ValidationResult {
+function validateOrganizerStep(data: EventFormData): ValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
 

@@ -1,4 +1,5 @@
 """Execution plane scenarios with a fake docker, real flock and real ssh-keygen. Linux only."""
+import datetime as dt
 import fcntl
 import json
 import os
@@ -10,7 +11,7 @@ import unittest
 import uuid
 from pathlib import Path
 
-from hostfixture import MIGRATIONS, OLD_ID, PENDING, RELEASE, SECRET, Host
+from hostfixture import MIGRATIONS, OLD_DIGEST, OLD_ID, OLD_SHA, PENDING, RELEASE, SECRET, Host
 
 
 class Base(unittest.TestCase):
@@ -22,7 +23,9 @@ class Base(unittest.TestCase):
         # Invariants for every scenario: nothing destructive, DB never a target.
         for call in self.host.calls():
             if call[0] == "compose":
-                self.assertFalse({"down", "rm", "stop", "restart", "kill"} & set(call), call)
+                self.assertFalse({"down", "rm", "restart", "kill"} & set(call), call)
+                if "stop" in call or "start" in call:  # only the rollback data step, never the DB
+                    self.assertEqual(call[-2:], ["app", "worker"], call)
                 if "up" in call:
                     self.assertEqual(call[-2:], ["app", "worker"], call)
                     self.assertIn("--no-deps", call)
@@ -49,6 +52,48 @@ class PreflightTests(Base):
         self.assertEqual(self.host.mutations(), [])
         self.assertNotIn("super-secret-value", json.dumps(answer))
 
+
+    def test_tag_preflight_shows_migrations_by_default(self):
+        digest = "sha256:" + "7" * 64
+        self.host.state.update(tags={"dev-9": digest}, registry_build_id="dev-9",
+                               pulled_build_id="dev-9", pulled_id=digest)
+        code, answer = self.host.run("preflight", "dev", "tag:dev-9")
+        self.assertEqual(code, 0, answer["report"])
+        self.assertIn("в образе:", answer["facts"]["migrations"])
+        self.assertIn("ожидают: 1", answer["facts"]["migrations"])
+        self.assertIn(PENDING, answer["facts"]["migration_pending"])
+        self.assertEqual(answer["facts"]["backup"], "локальный дамп перед миграциями (будет создан)")
+        self.assertEqual(self.host.mutations(), [])
+        self.assertTrue(any(c[0] == "run" and "--network" in c for c in self.host.calls()))
+        self.assertTrue(any("RISK pending migrations: rollback compatibility is unverified" in line
+                            for line in answer["report"]))
+
+    def test_image_pull_failure_blocks_confirmation(self):
+        self.host.state["image_pull_fails"] = True
+        self.not_ready("cannot pull pinned image for migration preflight")
+
+    def test_migration_inspection_fail_closed(self):
+        self.host.state["inventory_read_fails"] = True
+        self.not_ready("cannot verify migration inventory")
+
+    def test_manifest_mismatch_fail_closed(self):
+        self.host.state["image_migrations"] = MIGRATIONS[:-1]
+        self.not_ready("release migration manifest differs")
+
+    def test_tag_migration_history_unknown_fails(self):
+        digest = "sha256:" + "7" * 64
+        self.host.state.update(tags={"dev-9": digest}, registry_build_id="dev-9", pulled_build_id="dev-9",
+                               image_migrations=[], pulled_id=digest)
+        self.not_ready("cannot verify migration inventory", ref="tag:dev-9")
+
+    def test_approval_invalid_after_migration_history_changed(self):
+        confirmed = self.host.fingerprint("preflight", "dev", "rel:rc3-uat")
+        self.host.state["applied"].append(PENDING)
+        result = self.host.deploy(confirm=confirmed)
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("state changed since confirmation", "\\n".join(result["report"]))
+        self.assertEqual(self.host.mutations(), [])
+
     def test_wrong_tag_digest(self):
         self.host.state["registry_digest"] = "sha256:" + "0" * 64
         self.not_ready("registry tag does not resolve")
@@ -68,6 +113,37 @@ class PreflightTests(Base):
     def test_registry_or_credentials_failure(self):
         self.host.state["registry_down"] = True
         self.not_ready("registry tag does not resolve")
+
+    def test_verified_backup_summary_contains_exact_deadline_and_planned_dump(self):
+        created = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        self.host.attest("dev", created_utc=created.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+        self.assertEqual(code, 0, answer["report"])
+        expires = (created + dt.timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S UTC")
+        self.assertIn(f"аттестация проверена; до {expires}", answer["facts"]["backup"])
+        self.assertIn("локальный дамп перед миграциями (будет создан)", answer["facts"]["backup"])
+        self.assertEqual(self.host.mutations(), [])
+
+    def test_invalid_backup_summary_never_claims_verified(self):
+        for case in ("missing", "stale", "tampered", "other_release"):
+            with self.subTest(case=case):
+                self.host.attest("dev")
+                directory = self.host.root / "dev-attestation"
+                if case == "missing":
+                    (directory / "backup.manifest.sig").unlink()
+                elif case == "stale":
+                    self.host.attest("dev", created_utc="2020-01-01T00:00:00Z")
+                elif case == "tampered":
+                    manifest = directory / "backup.manifest"
+                    manifest.write_text(manifest.read_text() + "note=changed\n")
+                else:
+                    self.host.attest("dev", release_digest="sha256:" + "0" * 64)
+                code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+                self.assertNotEqual(code, 0, answer)
+                self.assertIsNone(answer.get("fingerprint"))
+                self.assertIn("аттестация НЕ ПРОВЕРЕНА", answer["facts"]["backup"])
+                self.assertNotIn("аттестация проверена", answer["facts"]["backup"])
+        self.assertEqual(self.host.mutations(), [])
 
     def test_missing_backup(self):
         (self.host.root / "dev-attestation" / "backup.manifest.sig").unlink()
@@ -152,6 +228,15 @@ class PreflightTests(Base):
             self.assertEqual(code, 2)
             self.assertIn("only approved release manifests", answer["error"])
 
+    def test_prod_blocks_incompatible_rollback_even_with_valid_attestation(self):
+        release = {**RELEASE, "id": "prod-8", "environments": ["prod"], "mode": "standard",
+                   "image_tag": "prod-8", "rollback_compatible": False,
+                   "forbidden_true_env": [], "required_nonempty_env": []}
+        self.host.write_release(release)
+        self.host.attest("prod", release=release)
+        self.not_ready("PROD blocked: rollback compatibility is unknown or incompatible",
+                       environment="prod", ref="rel:prod-8")
+
     def test_unknown_environment_release_and_path_traversal(self):
         for command in (("preflight", "staging", "rel:rc3-uat"), ("preflight", "dev", "rel:../host"),
                         ("preflight", "dev", "rel:/etc/passwd"), ("preflight", "dev", "tag:prod-1"),
@@ -189,7 +274,7 @@ class DeployTests(Base):
         self.assertEqual(self.host.image("prod-app-1"), OLD_ID)
         self.assertEqual(self.projects_acted_on(), {"dev"})
         kinds = [("pull" if c[0] == "pull" else "run" if "run" in c else "up") for c in self.host.mutations()]
-        self.assertEqual(kinds, ["pull", "run", "up"])
+        self.assertEqual(kinds, ["run", "up"])
         self.assertFalse(any("db:seed:system" in c for c in self.host.calls()))
         self.assertIn("APP_VERSION=dev-1\n", (self.host.root / "dev" / ".env").read_text())
         dumps = list((self.host.state_dir / "dev" / "backups").glob("*.sql.gz"))
@@ -206,11 +291,13 @@ class DeployTests(Base):
         result = self.host.deploy("tag:dev-9")
         self.assertEqual(result["state"], "succeeded", result["report"])
         self.assertIn(["pull", f"ghcr.io/asoftby/mamago2@{digest}"], self.host.calls())
-        self.assertIn("APP_VERSION=dev-9\n", (self.host.root / "dev" / ".env").read_text())
+        self.assertIn(f"APP_VERSION=dev-9@{digest}\n", (self.host.root / "dev" / ".env").read_text())
+        previous = json.loads((self.host.state_dir / "dev" / "previous.json").read_text())
+        self.assertEqual(previous["app_version"], "dev-1")
 
     def test_tag_moved_after_confirmation(self):
         digest = "sha256:" + "7" * 64
-        self.host.state.update(tags={"dev-9": digest}, registry_build_id="dev-9", pulled_build_id="dev-9")
+        self.host.state.update(tags={"dev-9": digest}, registry_build_id="dev-9", pulled_build_id="dev-9", pulled_id=digest)
         confirmed = self.host.fingerprint("preflight", "dev", "tag:dev-9")
         self.host.state["tags"]["dev-9"] = "sha256:" + "8" * 64
         result = self.host.deploy("tag:dev-9", confirm=confirmed)
@@ -285,13 +372,13 @@ class DeployTests(Base):
         self.host.state["pulled_build_id"] = "dev-9"
         result = self.host.deploy()
         self.assertIn("identity mismatch", "\n".join(result["report"]))
-        self.assertEqual([c[0] for c in self.host.mutations()], ["pull"])
+        self.assertEqual([c[0] for c in self.host.mutations()], [])
 
     def test_failed_local_dump_stops_before_migration(self):
         self.host.state["dump_fails"] = True
         result = self.host.deploy()
         self.assertIn("database dump failed", "\n".join(result["report"]))
-        self.assertEqual([c[0] for c in self.host.mutations()], ["pull"])
+        self.assertEqual([c[0] for c in self.host.mutations()], [])
 
     def test_migration_error_leaves_application_untouched(self):
         self.host.state["migration_fails"] = True
@@ -335,6 +422,86 @@ class DeployTests(Base):
         self.assertTrue(any("db:seed:system" in c for c in self.host.calls()))
 
 
+class AppVersionTests(Base):
+    """APP_VERSION must always name the running image by digest: a manual
+    `docker compose up` then starts exactly that image and never pulls a tag."""
+    REPO = "ghcr.io/asoftby/mamago2"
+
+    def tag_release(self, number, digit):
+        digest = "sha256:" + str(digit) * 64
+        tag = f"dev-{number}"
+        self.host.state.setdefault("tags", {})[tag] = digest
+        self.host.state.update(registry_build_id=tag, pulled_build_id=tag, pulled_id=digest)
+        self.host.state["health"][digest] = {"status": "ok", "db": "ok", "gitSha": RELEASE["source_sha"], "buildId": tag}
+        return tag, digest
+
+    def env_text(self):
+        return (self.host.root / "dev" / ".env").read_text()
+
+    def test_rollback_after_two_digest_deploys_restores_pinned_version(self):
+        first, first_digest = self.tag_release(9, 7)
+        self.assertEqual(self.host.deploy(f"tag:{first}")["state"], "succeeded")
+        second, second_digest = self.tag_release(10, 8)
+        self.assertEqual(self.host.deploy(f"tag:{second}")["state"], "succeeded")
+        self.assertIn(f"APP_VERSION={second}@{second_digest}\n", self.env_text())
+        result = self.host.rollback()
+        self.assertEqual(result["state"], "succeeded", result["report"])
+        self.assertEqual(self.host.image("dev-app-1"), first_digest)
+        self.assertIn(f"APP_VERSION={first}@{first_digest}\n", self.env_text())
+        self.assertIn("DATABASE_URL=", self.env_text())
+
+    def test_rollback_to_tag_started_release_pins_its_local_digest(self):
+        old_digest = OLD_DIGEST
+        tag, _ = self.tag_release(9, 7)
+        self.assertEqual(self.host.deploy(f"tag:{tag}")["state"], "succeeded")
+        result = self.host.rollback()
+        self.assertEqual(result["state"], "succeeded", result["report"])
+        self.assertIn(f"APP_VERSION=dev-1@{old_digest}\n", self.env_text())
+
+    def test_rollback_of_older_record_uses_saved_env(self):
+        tag, digest = self.tag_release(9, 7)
+        self.assertEqual(self.host.deploy(f"tag:{tag}")["state"], "succeeded")
+        second, _ = self.tag_release(10, 8)
+        self.assertEqual(self.host.deploy(f"tag:{second}")["state"], "succeeded")
+        recorded = self.host.state_dir / "dev" / "previous.json"
+        data = json.loads(recorded.read_text())
+        del data["app_version"]  # written by an executor before this field existed
+        recorded.write_text(json.dumps(data))
+        result = self.host.rollback()
+        self.assertEqual(result["state"], "succeeded", result["report"])
+        self.assertIn(f"APP_VERSION={tag}@{digest}\n", self.env_text())
+
+    def test_rollback_without_known_digest_is_reported(self):
+        tag, digest = self.tag_release(9, 7)
+        self.assertEqual(self.host.deploy(f"tag:{tag}")["state"], "succeeded")
+        del self.host.state["images"][f"{self.REPO}@{OLD_DIGEST}"]  # no repository digest for the old image
+        result = self.host.rollback()
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(self.host.image("dev-app-1"), OLD_ID)
+        self.assertIn("APP_VERSION still names the newer release", "\n".join(result["report"]))
+        self.assertIn(f"APP_VERSION={tag}@{digest}\n", self.env_text())
+
+    def test_failed_deploy_leaves_app_version_untouched(self):
+        tag, _ = self.tag_release(9, 7)
+        self.host.state["health"][self.host.state["pulled_id"]]["status"] = "error"
+        self.assertEqual(self.host.deploy(f"tag:{tag}")["state"], "failed")
+        self.assertIn("APP_VERSION=dev-1\n", self.env_text())
+
+    def test_preflight_refuses_env_without_app_version(self):
+        path = self.host.root / "dev" / ".env"
+        path.write_text(path.read_text().replace("APP_VERSION=dev-1\n", ""))
+        code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+        self.assertNotEqual(code, 0)
+        self.assertIn(".env is not writable by the executor or has no single APP_VERSION line", "\n".join(answer["report"]))
+
+    @unittest.skipIf(os.geteuid() == 0, "root can write any file")
+    def test_preflight_refuses_env_the_executor_cannot_write(self):
+        (self.host.root / "dev" / ".env").chmod(0o444)
+        code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+        self.assertNotEqual(code, 0)
+        self.assertIn(".env is not writable by the executor", "\n".join(answer["report"]))
+
+
 class RollbackTests(Base):
     def test_rollback_restores_previous_image_without_touching_database(self):
         self.assertEqual(self.host.deploy()["state"], "succeeded")
@@ -346,6 +513,7 @@ class RollbackTests(Base):
         self.assertIn("up", new[0])
         self.assertEqual((self.host.image("dev-app-1"), self.host.image("dev-worker-1")), (OLD_ID, OLD_ID))
         self.assertIn(PENDING, self.host.state["applied"])
+        self.assertIn(f"APP_VERSION=dev-1@{OLD_DIGEST}\n", (self.host.root / "dev" / ".env").read_text())
 
     def test_rollback_after_failed_deploy_needs_no_backup(self):
         self.host.state["health"][RELEASE["image_digest"]]["status"] = "error"
@@ -372,6 +540,170 @@ class RollbackTests(Base):
         result = self.host.rollback(confirm=confirmed)
         self.assertEqual(result["state"], "failed")
         self.assertIn("container switch failed", "\n".join(result["report"]))
+
+
+STEP = "notification-types-to-system-info-v1"
+
+
+class RollbackDataStepTests(Base):
+    def release(self, sha=OLD_SHA, **extra):
+        self.host.write_release({**RELEASE, "rollback_data_steps": [{"id": STEP, "to_source_sha": sha}], **extra})
+
+    def compose_verbs(self, calls):
+        return [next(v for v in ("stop", "start", "up", "run", "config") if v in c) for c in calls if c[0] == "compose"
+                and {"stop", "start", "up", "run"} & set(c)]
+
+    def test_preflight_shows_the_step_for_the_running_application(self):
+        self.release()
+        code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+        self.assertEqual(code, 0, answer["report"])
+        self.assertIn("SYSTEM_INFO", answer["facts"]["rollback_data"])
+        self.assertIn("с шагом данных", answer["facts"]["rollback_compatible"])
+
+    def test_preflight_blocks_release_verified_for_another_application(self):
+        self.release(sha="5" * 40)
+        code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+        self.assertNotEqual(code, 0)
+        self.assertIn("release rollback was verified for 555555555555", "\n".join(answer["report"]))
+
+    def test_manifest_with_unknown_step_or_incompatible_flag_is_refused(self):
+        for bad in ({"rollback_data_steps": [{"id": "drop-everything", "to_source_sha": OLD_SHA}]},
+                    {"rollback_data_steps": [{"id": STEP, "to_source_sha": OLD_SHA, "sql": "DELETE"}]},
+                    {"rollback_data_steps": [{"id": STEP, "to_source_sha": OLD_SHA}], "rollback_compatible": False}):
+            self.host.write_release({**RELEASE, **bad})
+            code, answer = self.host.run("preflight", "dev", "rel:rc3-uat")
+            self.assertNotEqual(code, 0, bad)
+            self.assertIsNone(answer.get("fingerprint"))
+
+    def test_rollback_stops_new_release_remaps_then_starts_old(self):
+        self.release()
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        self.host.state["new_type_notifications"] = 3
+        code, answer = self.host.run("rollback-preflight", "dev")
+        self.assertEqual(code, 0, answer["report"])
+        self.assertIn("сейчас 3", answer["facts"]["rollback_data"])
+        before = len(self.host.calls())
+        result = self.host.rollback(confirm=answer["fingerprint"])
+        self.assertEqual(result["state"], "succeeded", result["report"])
+        self.assertEqual(self.compose_verbs(self.host.calls()[before:]), ["stop", "up"])
+        step = self.host.state["data_steps"][-1]
+        self.assertEqual((step["moved"], step["from"], step["to"]), (3, RELEASE["build_id"], "dev-1"))
+        self.assertRegex(step["op"], r"^[0-9a-f]{32}$")
+        self.assertIn("REMAPPED_TOTAL=3", "\n".join(result["report"]))
+        self.assertEqual((self.host.image("dev-app-1"), self.host.image("dev-worker-1")), (OLD_ID, OLD_ID))
+
+    def test_failed_step_blocks_rollback_and_restarts_new_release(self):
+        self.release()
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        confirmed = self.host.fingerprint("rollback-preflight", "dev")
+        self.host.state["data_step_fails"] = True
+        before = len(self.host.calls())
+        result = self.host.rollback(confirm=confirmed)
+        text = "\n".join(result["report"])
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("transaction was rolled back. Rollback BLOCKED", text)
+        self.assertIn("lock timeout", text)
+        self.assertEqual(self.compose_verbs(self.host.calls()[before:]), ["stop", "start"])
+        for service in ("dev-app-1", "dev-worker-1"):
+            self.assertEqual(self.host.image(service), RELEASE["image_digest"])
+            self.assertEqual(self.host.state["containers"][service]["Status"], "running")
+        self.assertTrue((self.host.state_dir / "dev" / "previous.json").exists())
+
+    def test_stop_failure_runs_no_sql(self):
+        self.release()
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        confirmed = self.host.fingerprint("rollback-preflight", "dev")
+        self.host.state["stop_fails"] = True
+        result = self.host.rollback(confirm=confirmed)
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("could not stop app and worker", "\n".join(result["report"]))
+        self.assertNotIn("data_steps", self.host.state)
+
+    def switch_fails_after_remap(self, old_unhealthy=False, **fake):
+        self.release()
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        confirmed = self.host.fingerprint("rollback-preflight", "dev")
+        self.host.state.update(new_type_notifications=2, **fake)
+        if old_unhealthy:
+            self.host.state["health"][OLD_ID]["status"] = "error"
+        before = len(self.host.calls())
+        result = self.host.rollback(confirm=confirmed)
+        return result, "\n".join(result["report"]), self.host.calls()[before:]
+
+    def assert_current_release_restored(self, result, text):
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("REMAPPED_TOTAL=2", text)
+        self.assertIn("restoring the current release", text)
+        self.assertIn(f"internal health: ok, db ok, SHA {RELEASE['source_sha'][:12]}, Build ID {RELEASE['build_id']}", text)
+        self.assertIn("Rollback NOT completed", text)
+        for service in ("dev-app-1", "dev-worker-1"):
+            self.assertEqual(self.host.image(service), RELEASE["image_digest"])
+            self.assertEqual(self.host.state["containers"][service]["Status"], "running")
+        self.assertTrue((self.host.state_dir / "dev" / "previous.json").exists())
+
+    def test_failed_switch_after_remap_restores_current_release(self):
+        result, text, calls = self.switch_fails_after_remap(up_fail_count=1)
+        self.assertIn("container switch failed", text)
+        self.assertEqual(self.compose_verbs(calls), ["stop", "up", "up"])
+        self.assert_current_release_restored(result, text)
+
+    def test_partially_replaced_containers_are_restored(self):
+        result, text, calls = self.switch_fails_after_remap(up_fail_count=1, up_partial=True)
+        self.assertIn("container switch failed", text)
+        self.assert_current_release_restored(result, text)
+
+    def test_unhealthy_older_release_after_remap_restores_current_release(self):
+        result, text, calls = self.switch_fails_after_remap(old_unhealthy=True)
+        self.assertIn("older release did not come up healthy", text)
+        self.assertEqual(self.compose_verbs(calls), ["stop", "up", "up"])
+        self.assert_current_release_restored(result, text)
+
+    def test_restore_failure_is_critical(self):
+        result, text, _ = self.switch_fails_after_remap(up_fail_count=2)
+        self.assertEqual(result["state"], "failed")
+        self.assertIn("CRITICAL could not restore the current release", text)
+
+    def test_restore_with_failed_health_is_not_reported_as_success(self):
+        result, text, calls = self.switch_fails_after_remap(up_fail_count=1, public_health_fails=True)
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(self.compose_verbs(calls), ["stop", "up", "up"])
+        self.assertIn("CRITICAL current release did not pass health verification", text)
+        self.assertNotIn("Rollback NOT completed; running", text)
+        self.assertTrue((self.host.state_dir / "dev" / "previous.json").exists())
+
+    def test_rollback_to_another_application_is_blocked(self):
+        self.release()
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        path = self.host.state_dir / "dev" / "previous.json"
+        previous = json.loads(path.read_text())
+        previous["rollback_data_steps"][0]["to_source_sha"] = "6" * 40
+        path.write_text(json.dumps(previous))
+        code, answer = self.host.run("rollback-preflight", "dev")
+        self.assertNotEqual(code, 0)
+        self.assertIn("verified only for rollback to 666666666666", "\n".join(answer["report"]))
+
+    def test_prod_1354_manifest_declares_the_step_for_prod_1124(self):
+        import shutil
+        from hostfixture import ROOT
+        from mamago_deploy.config import load_release
+        target = Path(self.tmp.name) / "manifests"
+        target.mkdir()
+        for name in ("prod-1354.json", "prod-1354.migrations"):
+            shutil.copy(ROOT / "releases" / name, target / name)
+            (target / name).chmod(0o600)
+        release = load_release(target, "prod-1354")
+        self.assertIs(release["rollback_compatible"], True)
+        self.assertEqual(release["rollback_data_steps"],
+                         [{"id": STEP, "to_source_sha": "0a8828f82be5f03d1463414a72be5b62ea30238d"}])
+        self.assertEqual(len(release["expected_pending"]), 32)
+        self.assertTrue(set(release["expected_pending"]) <= set(release["migrations"]))
+
+    def test_release_without_steps_keeps_plain_rollback(self):
+        self.assertEqual(self.host.deploy()["state"], "succeeded")
+        before = len(self.host.calls())
+        self.assertEqual(self.host.rollback()["state"], "succeeded")
+        self.assertEqual(self.compose_verbs(self.host.calls()[before:]), ["up"])
+        self.assertNotIn("data_steps", self.host.state)
 
 
 class ViewTests(Base):

@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
+import prisma from "@/lib/prisma";
 import { EventWizard } from "@/components/business/wizard/event/EventWizard";
+import { getEventBookingQuotaInfo } from "@/server/services/booking/eventBookingQuota.service";
 import { isEventCtaStepFeatureEnabled } from "@/components/business/wizard/event/ctaStepFeatureFlag";
 import { ContentEditorChrome } from "@/components/content-editor/ContentEditorChrome";
 import {
@@ -75,6 +77,10 @@ export default async function EditorNewEventPage({
       }
     : undefined;
 
+  const eventBookingQuota = await getEventBookingQuotaInfo(
+    prisma, business?.id,
+  );
+
   return (
     <ContentEditorChrome
       title="Новое событие"
@@ -91,6 +97,7 @@ export default async function EditorNewEventPage({
         returnTo={returnTo}
         initialStep1Taxonomies={initialStep1Taxonomies}
         ctaStepEnabled={ctaStepEnabled}
+        eventBookingQuota={eventBookingQuota}
       />
     </ContentEditorChrome>
   );

@@ -7,7 +7,7 @@ import { getPartnerCabinetBusiness } from "@/server/permissions/business-permiss
 import { getBusinessEventsList } from "@/server/services/business/businessEventsList.service";
 
 interface SearchParams {
-  view?: "active" | "archived";
+  view?: "active" | "completed" | "archived";
 }
 
 export default async function MeEventsPage({

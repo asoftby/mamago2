@@ -48,7 +48,22 @@ export type OpenRouterCallResult =
   | { ok: true; content: string; model: string; tokensIn: number | null; tokensOut: number | null }
   | { ok: false; code: OpenRouterErrorCode; retryable: boolean };
 
+export type CaptureProviderPolicy = {
+  only: string[];
+  data_collection: "deny";
+  zdr: true;
+  require_parameters: true;
+};
+
+export function readCaptureProviderPolicy(env: Record<string, string | undefined> = process.env): CaptureProviderPolicy | null {
+  const only = [...new Set((env.OPENROUTER_CAPTURE_PROVIDERS ?? "").split(",").map((v) => v.trim()).filter(Boolean))];
+  if (only.length === 0) return null;
+  return { only, data_collection: "deny", zdr: true, require_parameters: true };
+}
+
 export type OpenRouterClientDeps = {
+  // Capture opts in; the public channel import client keeps its existing routing.
+  getProviderPolicy?: () => CaptureProviderPolicy | null;
   getConfig?: () => OpenRouterConfig | null;
   fetchImpl?: typeof fetch;
 };
@@ -93,6 +108,7 @@ export function createOpenRouterClient(deps: OpenRouterClientDeps = {}) {
     config: OpenRouterConfig,
     input: OpenRouterCallInput,
     responseFormat: OpenRouterResponseFormat,
+    providerPolicy?: CaptureProviderPolicy,
   ): Promise<OpenRouterCallResult & { status?: number }> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), input.timeoutMs ?? VISION_TIMEOUT_MS);
@@ -107,6 +123,7 @@ export function createOpenRouterClient(deps: OpenRouterClientDeps = {}) {
         },
         body: JSON.stringify({
           model: input.model,
+          ...(providerPolicy ? { provider: providerPolicy } : {}),
           temperature: 0,
           max_tokens: input.maxTokens ?? DEFAULT_MAX_TOKENS,
           response_format:
@@ -172,13 +189,19 @@ export function createOpenRouterClient(deps: OpenRouterClientDeps = {}) {
       const config = getConfig();
       if (!config) return { ok: false, code: "OPENROUTER_NOT_CONFIGURED", retryable: false };
 
-      let result = await send(config, input, input.responseFormat);
+      const policy = deps.getProviderPolicy?.();
+      if (deps.getProviderPolicy && !policy) {
+        console.error("[openrouter] code=CAPTURE_PROVIDER_POLICY_MISSING");
+        return { ok: false, code: "OPENROUTER_NOT_CONFIGURED", retryable: false };
+      }
+
+      let result = await send(config, input, input.responseFormat, policy ?? undefined);
       if (
         !result.ok &&
         input.responseFormat.type === "json_schema" &&
         (result.status === 400 || result.status === 422)
       ) {
-        result = await send(config, input, { type: "json_object" });
+        result = await send(config, input, { type: "json_object" }, policy ?? undefined);
       }
 
       if (result.ok) return result;

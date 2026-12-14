@@ -1,10 +1,15 @@
-import { getReleaseScopedPublicOfferWhere } from "@/server/public/publicContentVisibility";
+import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
 import { Prisma, PlanItemSource, type PlanVisibility } from "@prisma/client";
 import { planActivityCountsQuery } from "@/server/services/planActivityCountsQuery";
 import { prisma } from "@/lib/prisma";
 import { trackUserEvent } from "@/server/services/analytics/AnalyticsEventService";
 import { resolveRouteForUserSave } from "@/server/services/route.service";
+import type { ExternalParticipationState } from "@/features/my-plan/lib/externalParticipation";
+import type { EventCardCta } from "@/lib/event/eventCardCta";
+import type { PlanBookingState } from "@/server/family/planBookingPure";
 import type { PublicationPriceMode } from "@/domain/pricing/normalizedPrice";
+import { resolveMyPlanItemEffectiveTime } from "@/features/my-plan/lib/scenarioProjection";
+import { listActivitySessionsForPlanItems } from "./dayScenario.service";
 import { resolvePlanActivityOccurrence } from "@/server/services/planOccurrence.service";
 import {
   NOT_CANCELLED,
@@ -50,7 +55,7 @@ const planActivitySelect = {
       shortAddress: true,
       formattedAddr: true,
       customAddress: true,
-      city: { select: { name: true } },
+      city: { select: { name: true, slug: true } },
     },
   },
   venue: {
@@ -64,12 +69,16 @@ const planActivitySelect = {
           shortAddress: true,
           formattedAddr: true,
           customAddress: true,
-          city: { select: { name: true } },
+          city: { select: { name: true, slug: true } },
         },
       },
     },
   },
   scheduleJson: true,
+  scheduleMode: true,
+  bookingEnabled: true,
+  bookingMode: true,
+  businessId: true,
 };
 
 /**
@@ -94,6 +103,14 @@ export type PlanItemWithActivity = {
   articleId?: string | null;
   date: string;
   startsAt: Date | null;
+  /** Read-side projection, not a persisted session selection. */
+  effectiveStartsAt?: Date | null;
+  eventSessionCount?: number;
+  externalParticipation?: ExternalParticipationState | null;
+  booking?: PlanBookingState | null;
+  eventCta?: EventCardCta | null;
+  eventPublic?: boolean;
+  status?: "PROPOSED" | "CONFIRMED" | "CANCELLED";
   title: string | null;
   coverImageUrl: string | null;
   createdAt: Date;
@@ -153,7 +170,7 @@ export type PlanItemWithActivity = {
       shortAddress: string | null;
       formattedAddr: string | null;
       customAddress: string | null;
-      city: { name: string } | null;
+      city: { name: string; slug?: string | null } | null;
     } | null;
     venue: {
       title?: string | null;
@@ -164,11 +181,15 @@ export type PlanItemWithActivity = {
         shortAddress: string | null;
         formattedAddr: string | null;
         customAddress: string | null;
-        city: { name: string } | null;
+        city: { name: string; slug?: string | null } | null;
       } | null;
     } | null;
     /** Режим участия / ссылка на билеты — см. resolveActivityParticipationCta */
     scheduleJson?: unknown;
+    scheduleMode?: string | null;
+    bookingEnabled?: boolean | null;
+    bookingMode?: string | null;
+    businessId?: string | null;
   } | null;
 };
 export type PlanReminderCandidate = PlanItemWithActivity;
@@ -198,7 +219,55 @@ export async function countPlanUsersByActivity(
  * Reuses PlanItemWithActivity shape which covers all fields needed
  * for building digest context (activity title, place, venue, city, startsAt).
  */
-export type PlanTomorrowDigestCandidate = PlanItemWithActivity;
+export type PlanTomorrowDigestCandidate = PlanItemWithActivity & {
+  child?: { name: string | null } | null;
+  assignee?: { displayName: string | null } | null;
+  place?: NonNullable<PlanItemWithActivity["activity"]>["place"];
+  venuePlace?: NonNullable<PlanItemWithActivity["activity"]>["place"];
+  activityCity?: { name: string; slug: string } | null;
+  venueCity?: { name: string; slug: string } | null;
+  activity: (NonNullable<PlanItemWithActivity["activity"]> & {
+    cityId?: string | null;
+    venue: (NonNullable<NonNullable<PlanItemWithActivity["activity"]>["venue"]> & {
+      cityId?: string | null;
+    }) | null;
+  }) | null;
+};
+
+const digestRelations = {
+  activity: { select: {
+    ...planActivitySelect,
+    cityId: true,
+    venue: { select: { ...planActivitySelect.venue.select, cityId: true } },
+  } },
+  article: { select: planArticleSelect },
+  offer: { select: planOfferSelect },
+  place: { select: planActivitySelect.place.select },
+  venuePlace: { select: planActivitySelect.place.select },
+  child: { select: { name: true } },
+  assignee: { select: { displayName: true } },
+} satisfies Prisma.PlanItemInclude;
+
+/** One batched lookup per relation type, never per plan item/recipient. */
+async function enrichDigestRows<T extends PlanTomorrowDigestCandidate>(rows: T[]): Promise<T[]> {
+  const cityIds = [...new Set(rows.flatMap((row) =>
+    [row.activity?.cityId, row.activity?.venue?.cityId].filter((id): id is string => !!id),
+  ))];
+  const [cities, sessions] = await Promise.all([
+    cityIds.length ? prisma.city.findMany({ where: { id: { in: cityIds } }, select: { id: true, name: true, slug: true } }) : [],
+    listActivitySessionsForPlanItems(rows.filter((row) => row.startsAt == null && row.activityId != null)),
+  ]);
+  const cityById = new Map(cities.map((city) => [city.id, city]));
+  return rows.map((row) => ({
+    ...row,
+    activityCity: cityById.get(row.activity?.cityId ?? "") ?? null,
+    venueCity: cityById.get(row.activity?.venue?.cityId ?? "") ?? null,
+    startsAt: resolveMyPlanItemEffectiveTime({
+      startsAt: row.startsAt,
+      sessions: (sessions.get(`${row.activityId}|${row.date}`) ?? []).map((startsAt) => ({ startsAt })),
+    }, null),
+  }));
+}
 
 
 /**
@@ -369,7 +438,7 @@ export async function addOfferPlanItem(
   options?: { visibility?: PlanVisibility },
 ): Promise<{ id: string }> {
   const offer = await prisma.offer.findFirst({
-    where: { id: offerId, ...getReleaseScopedPublicOfferWhere() },
+    where: { id: offerId, ...getPublicPublishedOfferWhere() },
     select: { id: true, title: true, coverImage: true },
   });
   if (!offer) throw new Error("Offer not found");
@@ -791,14 +860,14 @@ export async function listPlanItemsForUserDates(
   if (targets.length === 0) return [];
 
   if (!familyReadsEnabled()) {
-    return (await prisma.planItem.findMany({
+    return enrichDigestRows((await prisma.planItem.findMany({
       where: {
         ...NOT_CANCELLED,
         OR: targets.map((target) => ({ userId: target.userId, date: target.date })),
       },
-      include: { activity: { select: planActivitySelect }, article: { select: planArticleSelect } },
+      include: digestRelations,
       orderBy: [{ userId: "asc" }, { startsAt: "asc" }, { createdAt: "asc" }],
-    })) as PlanTomorrowDigestCandidate[];
+    })) as PlanTomorrowDigestCandidate[]);
   }
 
   const memberships = await prisma.familyMembership.findMany({
@@ -817,8 +886,8 @@ export async function listPlanItemsForUserDates(
           : { userId: t.userId, date: t.date },
       ),
     },
-    include: { activity: { select: planActivitySelect }, article: { select: planArticleSelect } },
+    include: digestRelations,
     orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
   })) as Array<PlanTomorrowDigestCandidate & { familyId?: string | null; visibility?: "PRIVATE" | "FAMILY" }>;
-  return fanOutItemsToDigestTargets(rows, familyTargets);
+  return fanOutItemsToDigestTargets(await enrichDigestRows(rows), familyTargets);
 }

@@ -36,17 +36,17 @@ if [ "$private" != 'true' ]; then
     case "$path" in
   src/features/city-home/lib/personaRanking.ts) expected="b131f190c774c28527387c70049f16257448c92d" ;;
   src/features/city-home/lib/rankHomeByAudience.ts) expected="90bcd12e8a0a0a6735d79ab669d879ccb8458685" ;;
-  src/server/services/recommendations/familyPicks/config.ts) expected="dba613e293949ec6d1504af6837ad9e3ead92cce" ;;
-  src/server/services/recommendations/familyPicks/delivery.ts) expected="951917ac088f9165dc899dd60c00ba5335939c31" ;;
+  src/server/services/recommendations/familyPicks/config.ts) expected="2ae258bcc662f1857937c0d2ee8e6b7a2c86d06a" ;;
+  src/server/services/recommendations/familyPicks/delivery.ts) expected="5a662df958e4432fcefebdc61b55f05d33772328" ;;
   src/server/services/recommendations/familyPicks/homeContext.ts) expected="4051e896e90034e3d541d3278dc285e418c400ce" ;;
   src/server/services/recommendations/familyPicks/home.test.ts) expected="d2d710fdaad2994ef9ca359295d08b91915f9b4d" ;;
   src/server/services/recommendations/familyPicks/home.ts) expected="9c96b5395d8218e2c7dd28ac8b6d424daf873122" ;;
-  src/server/services/recommendations/familyPicks/homeDelivery.integration.test.ts) expected="2127b7e9821ad663422afdf325bdddd63c836a3a" ;;
+  src/server/services/recommendations/familyPicks/homeDelivery.integration.test.ts) expected="b48e9d511e7e745409bfa56c85f2a61eb53d4c68" ;;
   src/server/services/recommendations/familyPicks/homeRequest.ts) expected="7b671c00249db5f178ad545c1b62c5e60726e84d" ;;
-  src/server/services/recommendations/familyPicks/load.ts) expected="6ee59e3dec1e7253ce2612614bbde9c8ae177713" ;;
+  src/server/services/recommendations/familyPicks/load.ts) expected="33f93e5459115b67acb8c5ae0e054d40e221cf74" ;;
   src/server/services/recommendations/familyPicks/personalPolicy.integration.test.ts) expected="507e89632a484d80f07e0c948ab85c5196aadfe4" ;;
-  src/server/services/recommendations/familyPicks/personalPolicy.test.ts) expected="4d76858cf11cdc8674f106f0fc78dc18dc8e97f0" ;;
-  src/server/services/recommendations/familyPicks/select.ts) expected="4a5a653948542230c3608533453fca9d49522632" ;;
+  src/server/services/recommendations/familyPicks/personalPolicy.test.ts) expected="5651f58f38a6cfc5a046f593a2092c1c63d1a3ff" ;;
+  src/server/services/recommendations/familyPicks/select.ts) expected="78df09517d425eeeeca55d982109c8189a8d920b" ;;
       *) echo "[security] Push blocked: unreviewed recommendation path: $path" >&2; exit 1 ;;
     esac
     actual="$(git rev-parse "HEAD:$path" 2>/dev/null)" || exit 1

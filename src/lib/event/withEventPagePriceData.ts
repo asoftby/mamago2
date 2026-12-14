@@ -1,26 +1,25 @@
 import type { EventPageData } from "@/lib/event/eventPageTypes";
-import { parsePriceData } from "@/lib/priceItems";
 import { isRichTextMeaningful } from "@/lib/richtext/utils";
+import { buildPublicPriceNotesHtml } from "@/lib/richtext/priceNotesHtml";
 
 /**
- * Adds the structured Event wizard price list to the public event view model.
- * Keeps raw Prisma JSON parsing at the server/view-model boundary so client UI
- * receives only validated JSON-safe price rows.
+ * Собирает публичный блок «Сколько это стоит» на границе сервер/view-model:
+ * одно поле «Подробнее о стоимости» + ещё не пересохранённые строки priceItems
+ * (совместимость без миграции БД). Клиент получает только санитайзенный HTML.
  */
 export function withEventPagePriceData<T extends EventPageData>(
   data: T,
   rawPriceItems: unknown,
 ): T {
-  const parsed = parsePriceData(rawPriceItems);
   const priceDetails =
     data.priceDetails && isRichTextMeaningful(data.priceDetails)
       ? data.priceDetails
       : undefined;
+  const priceNotesHtml = buildPublicPriceNotesHtml(priceDetails, rawPriceItems);
 
   return {
     ...data,
     priceDetails,
-    priceItems: parsed.items,
-    priceNote: parsed.note,
+    priceNotesHtml: priceNotesHtml || undefined,
   };
 }

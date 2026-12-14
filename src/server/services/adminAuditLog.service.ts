@@ -13,8 +13,11 @@ export interface CreateAdminAuditLogParams {
   metadata?: Prisma.InputJsonValue | null;
 }
 
-export async function logAdminAudit(params: CreateAdminAuditLogParams) {
-  return prisma.adminAuditLog.create({
+export async function logAdminAudit(
+  params: CreateAdminAuditLogParams,
+  db: Pick<Prisma.TransactionClient, "adminAuditLog"> = prisma,
+) {
+  return db.adminAuditLog.create({
     data: {
       actorId: params.actorId ?? null,
       actorRole: params.actorRole,

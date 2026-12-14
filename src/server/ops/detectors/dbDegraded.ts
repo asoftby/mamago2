@@ -63,8 +63,8 @@ export function evaluateDbDegraded(probe: DbDegradedProbe): DetectorResult {
       fingerprint: DB_LATENCY_FINGERPRINT,
       type: "DB_DEGRADED_LATENCY",
       severity: "WARNING",
-      title: "Database latency elevated",
-      summary: `SELECT 1 took ${probe.latencyMs.toFixed(1)}ms (threshold ${DB_LATENCY_THRESHOLD_MS}ms)`,
+      title: "Увеличилось время ответа базы данных",
+      summary: `Проверочный запрос занял ${probe.latencyMs.toFixed(1).replace(".", ",")} мс (порог — ${DB_LATENCY_THRESHOLD_MS} мс)`,
     });
   }
 
@@ -73,8 +73,8 @@ export function evaluateDbDegraded(probe: DbDegradedProbe): DetectorResult {
       fingerprint: DB_CAPACITY_FINGERPRINT,
       type: "DB_DEGRADED_CAPACITY",
       severity: "WARNING",
-      title: "Database connection capacity elevated",
-      summary: `${probe.connectionCount}/${probe.maxConnections} connections (${probe.connectionCapacityPct.toFixed(1)}%, threshold ${DB_CAPACITY_THRESHOLD_PCT}%)`,
+      title: "База данных близка к лимиту подключений",
+      summary: `Используется ${probe.connectionCount} из ${probe.maxConnections} подключений (${probe.connectionCapacityPct.toFixed(1).replace(".", ",")}%, порог — ${DB_CAPACITY_THRESHOLD_PCT}%)`,
     });
   }
 

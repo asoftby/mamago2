@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import type { SendNotificationResult } from "@/lib/notifications/domainContracts";
 import type { PlanReminderCandidate } from "@/server/services/plan.service";
 import { runPlanEventRemindersCore } from "./run-plan-event-reminders-core";
+import { filterWithdrawnPlanOccurrences } from "./withdrawn-plan-occurrences";
 
 function candidate(userId: string, startsAt: Date): PlanReminderCandidate {
   return {
@@ -167,6 +168,40 @@ void (async () => {
       },
     );
     assert.deepEqual(sends, ["adultA", "adultC"]);
+  }
+
+
+  {
+    const startsAt = new Date("2026-08-27T14:00:00.000Z");
+    const withdrawnAt = new Date("2026-08-26T14:00:00.000Z");
+    const later = new Date("2026-08-27T15:00:00.000Z");
+    const event = { type: "EVENT" };
+    const rows = [
+      { id: "withdrawn", activityId: "a", activity: event, startsAt },
+      { id: "family-copy", activityId: "a", activity: event, startsAt },
+      { id: "other-session", activityId: "a", activity: event, startsAt: later },
+      { id: "active-alias", activityId: "b", activity: event, startsAt },
+      { id: "missing", activityId: "c", activity: event, startsAt },
+      { id: "suggested", activityId: "a", activity: event, startsAt, timeType: "SUGGESTED" },
+      { id: "date-only", activityId: "a", activity: event, startsAt: null },
+      { id: "manual", activityId: null, activity: null, startsAt },
+    ];
+    let calls = 0;
+    const filtered = await filterWithdrawnPlanOccurrences(rows, async pairs => {
+      calls++;
+      assert.equal(pairs.length, 4, "dedupe family copies and skip non-session rows");
+      return [
+        { activityId: "a", startsAt, withdrawnAt },
+        { activityId: "a", startsAt: later, withdrawnAt: null },
+        { activityId: "b", startsAt, withdrawnAt },
+        { activityId: "b", startsAt, withdrawnAt: null },
+      ];
+    });
+    assert.equal(calls, 1);
+    assert.deepEqual(filtered.map(row => row.id), [
+      "other-session", "active-alias", "missing", "suggested", "date-only", "manual",
+    ]);
+    await filterWithdrawnPlanOccurrences([rows[7]!], async () => { throw new Error("no lookup for manual items"); });
   }
 
   console.log("run-plan-event-reminders tests: OK");

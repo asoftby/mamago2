@@ -36,7 +36,7 @@ export default async function BusinessAnalyticsPage() {
       <BusinessSectionHeader
         eyebrow="Analytics"
         title="Аналитика"
-        description="Сколько людей увидело, открыло, сохранило и совершило целевое действие по вашим публикациям — события, предложения и места."
+        description="Показы, открытия, сохранения и целевые действия по вашим публикациям."
       />
       <BusinessAnalyticsClient />
     </div>

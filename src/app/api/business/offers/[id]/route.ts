@@ -29,6 +29,7 @@ import {
 import { checkInterestSlugs } from "@/lib/offers/offerInterests";
 import { OfferCategoriesError, syncOfferCategories } from "@/server/offers/offerCategories";
 import { syncOfferPersistenceLayer } from "@/server/offers/offerPersistence";
+import { approveRequestedBirthdayPlacementInTx } from "@/server/offers/birthdayPlacementModeration";
 import { projectCampSessions } from "@/server/offers/campSessionProjection";
 import { offerScheduleInputSchema } from "@/lib/offers/offerSchedule";
 import {
@@ -928,6 +929,10 @@ export async function PATCH(
         requestedPlacements: gate.skipRequestedPlacements ? undefined : data.requestedPlacements,
         requestedPlacementsProvided: !gate.skipRequestedPlacements && data.requestedPlacements !== undefined,
       });
+      if (!gateApplies) {
+        // Staff publication is the moderation decision (LX-01).
+        await approveRequestedBirthdayPlacementInTx(tx, id, { id: user.id, role: user.role }, "offer.direct_publish");
+      }
 
       if (data.categoryIds !== undefined) {
         if (!gate.skipCategories) {

@@ -7,6 +7,7 @@
  */
 
 import sharp, { type Sharp } from "sharp";
+import { trimFlatBorders } from "@/lib/media/trimFlatBorders";
 import { validateImageContent } from "@/lib/uploads/imageContentValidation";
 import {
   ALLOWED_UPLOAD_MIME_TYPES,
@@ -134,10 +135,19 @@ async function processImageToSize(
  * 5. Convert to WebP
  * 6. Generate responsive sizes
  */
+export type ProcessImageOptions = {
+  /**
+   * Remove flat single-colour padding (e.g. a poster saved on a 9:16 white
+   * canvas) before resizing. Enable only for poster/cover uploads.
+   */
+  trimFlatBorders?: boolean;
+};
+
 export async function processImage(
   buffer: Buffer,
   originalMimeType: string,
-  config: ImageProcessingConfig = DEFAULT_IMAGE_CONFIG
+  config: ImageProcessingConfig = DEFAULT_IMAGE_CONFIG,
+  options: ProcessImageOptions = {}
 ): Promise<ProcessedImageSet> {
   console.log("🔍 [PROCESSOR] Starting processImage:", {
     mimeType: originalMimeType,
@@ -164,7 +174,15 @@ export async function processImage(
     
     try {
       console.log("📸 [PROCESSOR] Loading image with sharp...");
-      sharpInstance = sharp(buffer);
+      let source = buffer;
+      if (options.trimFlatBorders) {
+        const trim = await trimFlatBorders(buffer);
+        if (trim.trimmed) {
+          console.log("✂️ [PROCESSOR] Trimmed flat borders:", trim.box);
+          source = trim.buffer;
+        }
+      }
+      sharpInstance = sharp(source);
       
       // Auto-orient based on EXIF
       sharpInstance = sharpInstance.rotate();

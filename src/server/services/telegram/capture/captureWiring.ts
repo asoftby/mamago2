@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { TelegramEnvironment } from "@prisma/client";
-import { createOpenRouterClient, readCaptureModelConfig } from "@/lib/ai/openrouterClient";
+import { createOpenRouterClient, readCaptureModelConfig, readCaptureProviderPolicy } from "@/lib/ai/openrouterClient";
 import { prismaBase } from "@/lib/prisma";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { getPublicPublishedPlaceWhere } from "@/server/public/publicContentVisibility";
@@ -17,7 +17,7 @@ import {
   touchTelegramConnectionByChatIdForCurrentEnvironment,
 } from "@/server/services/telegram/telegramConnection.service";
 import { TelegramChannel } from "../TelegramChannel";
-import { CAPTURE_ALLOWLIST_ENV, parseCaptureAllowlist } from "./captureAllowlist";
+import { CAPTURE_ALLOWLIST_ENV, parseCaptureAccess, type CaptureAccess } from "./captureAllowlist";
 import { createCaptureInboxProcessor } from "./captureProcessor";
 import type { InboxProcessor } from "./inboxProcessor";
 import { createInboxIntake, type IntakeNotifier, type IntakeResult } from "./inboxIntake.service";
@@ -27,7 +27,7 @@ import { CAPTURE_PROCESSING_REPLIES } from "./captureReplies";
 
 /** Everything the webhook needs for the capture path; injectable in tests. */
 export type CaptureRoutingDeps = {
-  getAllowlist: () => ReadonlySet<string>;
+  getCaptureAccess: () => CaptureAccess;
   findActiveConnection: (chatId: string) => Promise<{ userId: string } | null>;
   touchConnection: (chatId: string) => Promise<void>;
   getEnvironment: () => TelegramEnvironment;
@@ -89,7 +89,7 @@ export function createDefaultCaptureProcessor(): InboxProcessor {
   const presenter = createCaptureCardPresenter({ db: prismaBase, channel });
   return createCaptureInboxProcessor({
     db: prismaBase,
-    openrouter: createOpenRouterClient(),
+    openrouter: createOpenRouterClient({ getProviderPolicy: readCaptureProviderPolicy }),
     telegram: getTelegramCaptureClient(),
     models: () => readCaptureModelConfig(),
     presenter,
@@ -111,7 +111,7 @@ export function createDefaultCaptureRoutingDeps(): CaptureRoutingDeps {
   const notifier = createNotifier();
   const edits = createCaptureEditService({
     db: prismaBase,
-    openrouter: createOpenRouterClient(),
+    openrouter: createOpenRouterClient({ getProviderPolicy: readCaptureProviderPolicy }),
     models: () => readCaptureModelConfig(),
     presenter,
     notifier,
@@ -135,7 +135,7 @@ export function createDefaultCaptureRoutingDeps(): CaptureRoutingDeps {
   };
 
   return {
-    getAllowlist: () => parseCaptureAllowlist(process.env[CAPTURE_ALLOWLIST_ENV]),
+    getCaptureAccess: () => parseCaptureAccess(process.env.TELEGRAM_CAPTURE_MODE, process.env[CAPTURE_ALLOWLIST_ENV]),
     findActiveConnection: async (chatId) => {
       const connection = await findTelegramConnectionByChatIdForCurrentEnvironment(chatId);
       return connection?.isActive ? { userId: connection.userId } : null;

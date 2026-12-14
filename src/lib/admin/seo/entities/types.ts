@@ -63,18 +63,9 @@ export type SeoEntityRedirects = {
   history: SeoEntityRedirectRow[];
 };
 
-export type SeoEntityUpdateInput = {
-  slug: string | null;
-  seoTitle: string | null;
-  seoDescription: string | null;
-  seoH1: string | null;
-  seoCanonicalUrl: string | null;
-  seoOgTitle: string | null;
-  seoOgDescription: string | null;
-  seoOgImage: string | null;
-  seoRobots: string | null;
-  seoJsonLdOverride: unknown | null;
-};
+export type SeoEntityUpdateInput = import("zod").infer<
+  typeof import("./patchInput").seoEntityPatchSchema
+>;
 
 export type SeoEntityProvider = {
   entityType: SeoEntityType;

@@ -61,6 +61,7 @@ function FeedbackCard({
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [commentSubmitted, setCommentSubmitted] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
@@ -92,7 +93,12 @@ function FeedbackCard({
       return;
     }
     setSaved(true);
-    scheduleHide();
+    // A reaction must not dismiss the card before the user can add a comment.
+    // Once text was actually submitted, normal auto-dismiss is fine.
+    if (text.trim()) {
+      setCommentSubmitted(true);
+      scheduleHide();
+    }
   }
 
   if (!current || hidden) return null;
@@ -166,7 +172,6 @@ function FeedbackCard({
       onChanged();
       return;
     }
-    if (saved && !feedbackV1) return;
     await persistRating(current.experienceId, picked, comment.trim());
   }
 
@@ -217,13 +222,13 @@ function FeedbackCard({
               Визит засчитан
             </span>
             {saved ? (
-              <p role="status" className="mt-2 text-[13px] font-semibold text-white">Оценка сохранена. Карточка закроется автоматически.</p>
+              <p role="status" className="mt-2 text-[13px] font-semibold text-white">{commentSubmitted ? "Комментарий сохранён. Карточка закроется автоматически." : "Оценка сохранена. Можно добавить комментарий или закрыть карточку."}</p>
             ) : (
               <p role="status" className="mt-2 text-[13px] text-white/80">
                 {busy ? "Сохраняем оценку…" : "Выберите оценку или отправьте выбранную. Комментарий необязателен."}
               </p>
             )}
-            {!saved || feedbackV1 ? (
+            {!saved || feedbackV1 || !commentSubmitted ? (
               <div className="relative mt-3 w-full">
               <input
                 value={comment}

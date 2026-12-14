@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { checkBusinessToolPermission } from "@/server/permissions/business-permissions";
 /**
  * POST /api/business/places - Create new Place (DRAFT or PENDING)
@@ -539,6 +540,7 @@ export async function POST(request: NextRequest) {
     timer.mark("response");
     timer.log({ status: place.status, created: 1 });
 
+    await recordBusinessContentActivity(user, "place", place.id);
     return NextResponse.json({ place });
   } catch (error) {
     timer.log({ error: 1 });

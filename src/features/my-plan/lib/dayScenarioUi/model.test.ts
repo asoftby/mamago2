@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { draftRequestSchema } from "@/server/services/dayScenarioEngine/draft.service";
 import {
-  AGE_ANSWERS,
+  parseGuestAgeOptions,
+  toggleGuestAge,
+  guestAgeLabel,
   HISTORY_LIMIT,
   applyAlternative,
   buildDraftBody,
@@ -95,11 +97,32 @@ assert.equal(entryLabel(false), "Собрать день");
 assert.equal(entryLabel(true), "Дополнить день");
 
 // ---- age answers
-assert.deepEqual(rangesForAnswers(["u3"]), ["0-1", "1-3"]);
-assert.deepEqual(rangesForAnswers(["3-6", "7-10"]), ["3-5", "5-7", "7-9", "9-12"]);
-assert.deepEqual(rangesForAnswers([]), []);
-assert.deepEqual(rangesForAnswers(["u3", "u3"]), ["0-1", "1-3"], "no duplicates");
-assert.equal(AGE_ANSWERS.length, 4);
+const ages = parseGuestAgeOptions([
+  { value: "7-9", label: "7–9 лет", order: 5, active: true },
+  { value: "3-5", label: "Из базы: 3–5 лет", order: 3, active: true },
+  { value: "3-5", label: "duplicate", order: 4, active: true },
+  { value: "18+", label: "18+", order: 10, active: true },
+  { value: "0-1", label: "inactive", order: 1, active: false },
+  { value: "3-6", label: "legacy", order: 2, active: true },
+]);
+assert.deepEqual(ages.map(a => a.value), ["3-5", "7-9", "18+"]);
+assert.equal(ages[0]!.label, "Из базы: 3–5 лет");
+assert.deepEqual(rangesForAnswers(["7-9", "3-5", "3-5", "3-6"], ages), ["3-5", "7-9"]);
+assert.deepEqual(rangesForAnswers([], ages), []);
+assert.equal(guestAgeLabel(ages[2]!), "#nokids 18+");
+assert.deepEqual(rangesForAnswers(["18+"], ages), ["18+"]);
+assert.deepEqual(toggleGuestAge(["3-5", "7-9"], "18+"), ["3-5", "7-9", "18+"]);
+assert.deepEqual(toggleGuestAge(["18+"], "3-5"), ["18+", "3-5"]);
+assert.deepEqual(toggleGuestAge(["18+"], "18+"), []);
+assert.deepEqual(toggleGuestAge(["3-5", "18+"], "18+"), ["3-5"]);
+assert.deepEqual(rangesForAnswers(["18+", "3-5"], ages), ["3-5", "18+"]);
+assert.deepEqual(parseGuestAgeOptions(null), []);
+assert.deepEqual(datesForChoice("other", "2026-12-27", "2026-12-29", "2027-01-04"), ["2026-12-29","2026-12-30","2026-12-31","2027-01-01","2027-01-02","2027-01-03","2027-01-04"]);
+assert.deepEqual(datesForChoice("other", "2026-12-27", "2026-12-29", "2027-01-05"), [], "8 days rejected");
+assert.deepEqual(datesForChoice("other", "2026-12-27", "2026-12-26", "2026-12-27"), [], "past rejected");
+assert.deepEqual(datesForChoice("other", "2026-12-27", "2026-12-31", "2026-12-30"), [], "reverse rejected");
+assert.deepEqual(datesForChoice("other", "2026-12-27", "2027-02-01", "2027-02-01"), [], "horizon rejected");
+assert.deepEqual(datesForChoice("other", "2026-12-27", "2026-12-32", "2027-01-01"), [], "invalid date rejected");
 
 // ---- history: another variant keeps the previous one, "Вернуть прошлый" restores it
 {
@@ -275,6 +298,8 @@ assert.equal(AGE_ANSWERS.length, 4);
   assert.ok(Object.values(SAVE_FAILURE_TEXT).every((text) => text.length > 10));
   assert.equal(saveLabel(1), "Сохранить в план");
   assert.equal(saveLabel(2), "Сохранить выходные");
+  assert.equal(saveLabel(7), "Сохранить план на 7 дн.");
+  assert.equal(saveLabel(2, false), "Сохранить план на 2 дн.");
 }
 
 // ---- the saved day in the plan widget
