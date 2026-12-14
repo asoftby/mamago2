@@ -8,6 +8,7 @@ import { AccountPage } from "@/components/account/AccountPage";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CheckCircle2, Clock3 } from "lucide-react";
+import { PartyCancelRequest } from "./PartyCancelRequest";
 import { PartyAlternativePicker } from "./PartyAlternativePicker";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +22,8 @@ export type PartyOrderScreenData = {
   version: number;
   /** Why the parent cannot cancel at once (confirmed services); null when cancellation is allowed. */
   cancelBlocker: string | null;
+  /** Confirmed performers to contact about changes or cancellation. */
+  contacts?: Array<{ title: string; phone: string | null }>;
   date: string | null;
   time: string | null;
   /** Set only when the wishlist feature is on (resolved on the server). */
@@ -267,7 +270,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
         {!cancelled ? (
           <section className="space-y-2 border-t border-border pt-5">
             {party.cancelBlocker ? (
-              <p className="text-sm text-muted-foreground">{party.cancelBlocker}</p>
+              <PartyCancelRequest partyId={party.id} blocker={party.cancelBlocker} contacts={party.contacts ?? []} />
             ) : (
               <button
                 type="button"

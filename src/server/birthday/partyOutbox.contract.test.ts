@@ -93,6 +93,16 @@ assert.equal(partyOutboxActionUrl("PARTY_QUOTE_ACCEPTED", "r1", "o1"), "/busines
 assert.match(worker, /const actionUrl = partyOutboxActionUrl\(row\.eventType, request\.id, order\.id\);/);
 console.log("partyOutbox.contract.test.ts: OK");
 
+// A cancellation request after confirmation informs the business; it does not cancel the booking.
+{
+  assert.equal(isPartyOutboxEventType("PARTY_CANCEL_REQUESTED"), true);
+  assert.equal(isBusinessPartyEvent("PARTY_CANCEL_REQUESTED"), true);
+  const copy = partyOutboxCopy({ type: "PARTY_CANCEL_REQUESTED", offerTitle: "Квест", dateLabel: "x" });
+  assert.equal(copy.audience, "BUSINESS");
+  assert.match(copy.body, /Бронь пока действует/);
+  assert.equal(partyOutboxActionUrl("PARTY_CANCEL_REQUESTED", "r1", "o1"), "/business/bookings?tab=upcoming&kind=party&request=r1");
+}
+
 // A declined quote is not a cancelled party: the business must not read it as one.
 {
   const rejected = partyOutboxCopy({ type: "PARTY_REQUEST_CANCELLED", offerTitle: "Квест", dateLabel: "5 декабря 2026", quoteRejected: true });

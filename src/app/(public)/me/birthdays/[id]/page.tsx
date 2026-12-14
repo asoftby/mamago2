@@ -1,5 +1,6 @@
 import { readPackageChangeScope } from "@/lib/birthday/packageChangeScope";
 import { redirect, notFound } from "next/navigation";
+import prisma from "@/lib/prisma";
 import { canContinueDraft, partyDraftContinueHref } from "@/features/birthday/builder/lib/partyDraftRestore";
 import { getCurrentUser } from "@/lib/auth/server";
 import { readPartyOrder } from "@/server/birthday/partyDraft.service";
@@ -26,6 +27,14 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     if (error instanceof PartyApiError && error.status === 404) notFound();
     throw error;
   }
+  // Confirmed performers' public booking phones: after confirmation the parent agrees changes with them.
+  const confirmedOfferIds = party.items.flatMap((item) =>
+    item.confirmedBookingRequestId && item.offerId && item.role !== "INCLUDED" ? [item.offerId] : []);
+  const contactOffers = confirmedOfferIds.length ? await prisma.offer.findMany({
+    where: { id: { in: confirmedOfferIds } },
+    select: { id: true, title: true, bookingPhone: true, contactPhone: true,
+      place: { select: { title: true, phone: true } } },
+  }) : [];
   const normalized: PartyOrderScreenData = {
     id: party.id,
     childName: party.childName || "ребёнка",
@@ -35,6 +44,10 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     continueHref: canContinueDraft(party) ? partyDraftContinueHref(party.citySlug, party.id) : null,
     version: party.version,
     cancelBlocker: partyCancelBlocker(party),
+    contacts: contactOffers.map((offer) => ({
+      title: offer.place?.title ?? offer.title,
+      phone: offer.bookingPhone?.trim() || offer.contactPhone?.trim() || offer.place?.phone?.trim() || null,
+    })),
     date: party.eventDate?.toISOString().slice(0, 10) ?? null,
     time: party.timeFrom && party.timeTo ? `${party.timeFrom}–${party.timeTo}` : party.timeFrom,
     giftsHref: wishlistEnabled()
