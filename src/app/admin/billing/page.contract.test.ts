@@ -7,6 +7,10 @@ const source = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
 
 for (const text of [
   'title="Финансовый обзор"',
+  'renderCurrencyText(formatPrice(overview?.subscriptionChargesToday ?? 0, { hideZero: true }), { iconSize: "xs" })',
+  'renderCurrencyText(formatPrice(overview?.promotionChargesToday ?? 0, { hideZero: true }), { iconSize: "xs" })',
+  'renderCurrencyText(formatPrice(overview?.subscriptionChargesThisMonth ?? 0, { hideZero: true }), { iconSize: "xs" })',
+  'renderCurrencyText(formatPrice(overview?.promotionChargesThisMonth ?? 0, { hideZero: true }), { iconSize: "xs" })',
   'label="Начислено за услуги сегодня"',
   'label="Начислено за услуги за месяц"',
   'label="Рекламные авансы сегодня"',

@@ -6,6 +6,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -103,7 +104,10 @@ export function ResponsiveOverlay({
             <h2 className="text-lg font-semibold leading-snug text-neutral-900">{title}</h2>
           ) : null}
           {subtitle != null ? (
-            <p className="text-sm leading-snug text-neutral-500">{subtitle}</p>
+            // Announced by screen readers when the panel opens (Sheet uses the same Radix root).
+            <DialogDescription asChild className="text-sm leading-snug text-neutral-500">
+              <div>{subtitle}</div>
+            </DialogDescription>
           ) : null}
         </div>
         {showCloseButton ? (

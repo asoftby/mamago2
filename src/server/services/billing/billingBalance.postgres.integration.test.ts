@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { getBusinessBillingSummary } from "./billingBusiness.service";
 import { getAdvertisingBalancePageData } from "./billingBalance.service";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import prisma from "@/lib/prisma";
@@ -18,7 +19,7 @@ test("advertising balance distinguishes an unopened account and excludes PRO fro
     const empty = await getAdvertisingBalancePageData(business.id);
     assert.equal(empty?.account.depositBalance.toNumber(), 0);
 
-    const now = new Date();
+    const now = new Date("2026-11-30T21:15:00.000Z"); // December in Minsk, November in UTC
     const monthStart = localWallClockToUtc(`${getLocalDateKey(now).slice(0, 7)}-01`, "00:00");
     const previous = new Date(monthStart.getTime() - 1);
     const future = new Date(now.getTime() + 60_000);
@@ -47,6 +48,13 @@ test("advertising balance distinguishes an unopened account and excludes PRO fro
     assert.ok(descriptions.includes("Synthetic paid promotion"));
     assert.ok(!descriptions.includes("Synthetic PRO"));
     assert.ok(!descriptions.includes("Synthetic future entry"));
+    await prisma.billingTransaction.createMany({ data: [
+      { ...common, type: "LEAD_CHARGE", amount: "-0.10", occurredAt: monthStart, description: "At Minsk midnight" },
+      { ...common, type: "LEAD_CHARGE", amount: "-0.20", description: "At cutoff" },
+    ] });
+    const summary = await getBusinessBillingSummary(business.id, now);
+    assert.equal(summary?.monthSpent, 5.30);
+    assert.equal(summary?.monthSpent, (await getAdvertisingBalancePageData(business.id, now))?.stats.monthSpent);
   } finally {
     await prisma.business.delete({ where: { id: business.id } });
     await prisma.user.delete({ where: { id: owner.id } });

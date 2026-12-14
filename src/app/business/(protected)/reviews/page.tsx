@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Star, MessageSquare, Edit, Trash, ExternalLink } from "lucide-react";
+import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { Button } from "@/components/ui/button";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { Badge } from "@/components/ui/badge";
@@ -147,6 +148,12 @@ export default function BusinessReviewsPage() {
     } finally {
       setActionLoading(null);
     }
+  }
+
+  function closeReply() {
+    setReplyModalOpen(false);
+    setReplyReview(null);
+    setReplyText("");
   }
 
   return (
@@ -411,10 +418,32 @@ export default function BusinessReviewsPage() {
 
       {/* Reply Modal */}
       {replyModalOpen && replyReview && (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center sm:p-4">
-          <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white sm:rounded-2xl">
-            <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
-              <h2 className="text-xl font-bold sm:text-2xl">Ответить на отзыв</h2>
+        <ResponsiveOverlay
+          open
+          onOpenChange={(next) => { if (!next && !replyLoading) closeReply(); }}
+          placement="right"
+          a11yTitle="Ответить на отзыв"
+          title="Ответить на отзыв"
+          onInteractOutside={(event) => event.preventDefault()}
+          footer={
+            <div className="flex flex-col-reverse gap-2 px-5 pt-3 sm:flex-row sm:justify-end [&_button]:min-h-11">
+              <Button
+                onClick={closeReply}
+                variant="outline"
+                disabled={replyLoading}
+              >
+                Отмена
+              </Button>
+              <Button variant="business"
+                onClick={handleSaveReply}
+                disabled={replyLoading || !replyText.trim()}
+              >
+                {replyLoading ? "Сохранение..." : "Сохранить ответ"}
+              </Button>
+            </div>
+          }
+        >
+            <div className="space-y-4 p-4 sm:p-5">
 
               {/* Review Info */}
               <div className="bg-gray-50 rounded-lg p-4 space-y-2">
@@ -452,30 +481,8 @@ export default function BusinessReviewsPage() {
                   placeholder="Введите ответ от имени вашего бизнеса..."
                 />
               </div>
-
-              {/* Actions */}
-              <div className="sticky bottom-0 -mx-4 flex flex-col-reverse gap-2 border-t bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4 sm:static sm:mx-0 sm:flex-row sm:justify-end sm:border-0 sm:p-0 [&_button]:min-h-11">
-                <Button
-                  onClick={() => {
-                    setReplyModalOpen(false);
-                    setReplyReview(null);
-                    setReplyText("");
-                  }}
-                  variant="outline"
-                  disabled={replyLoading}
-                >
-                  Отмена
-                </Button>
-                <Button variant="business"
-                  onClick={handleSaveReply}
-                  disabled={replyLoading || !replyText.trim()}
-                >
-                  {replyLoading ? "Сохранение..." : "Сохранить ответ"}
-                </Button>
-              </div>
             </div>
-          </div>
-        </div>
+        </ResponsiveOverlay>
       )}
     </div>
   );
