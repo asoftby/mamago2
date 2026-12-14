@@ -98,6 +98,11 @@ test("class reservation holds the seat for two hours, never past class start", a
   assert.equal(saved.holdUntil?.getTime(), result.holdUntil.getTime());
   assert.equal(result.requestNumber, saved.requestNumber);
   assert.ok(result.requestNumber >= 100001);
+  // The cabinet counts class seats as children and shows the chosen class time.
+  assert.deepEqual([saved.adultsCount, saved.childrenCount], [0, 1]);
+  const { getBusinessBookingById } = await import("@/server/services/booking/bookingQuery.service");
+  const item = await getBusinessBookingById(result.bookingId, saved.businessId);
+  assert.equal(item?.session?.startsAt, startAt.toISOString());
 });
 
 test("expired resource hold is released before a new reservation", async () => {

@@ -116,7 +116,7 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
     async function reserve(tx: Prisma.TransactionClient) {
       const offer = await tx.offer.findUnique({
         where: { id: input.offerId },
-        select: { status: true, bookingEnabled: true, bookingMode: true, currency: true, priceItems: true, classGroups: { include: { tariffs: true, rules: true } }, place: { select: { ownerBusinessId: true } }, offerBooking: { select: { leadTimeHours: true, timezone: true, scheduleKind: true,
+        select: { status: true, productType: true, bookingEnabled: true, bookingMode: true, currency: true, priceItems: true, classGroups: { include: { tariffs: true, rules: true } }, place: { select: { ownerBusinessId: true } }, offerBooking: { select: { leadTimeHours: true, timezone: true, scheduleKind: true,
           durationMin: true, maxExtensionHours: true, extensionHourPriceByn: true,
           extensionDiscountPercent: true, basePriceByn: true, options: true } } },
       });
@@ -306,6 +306,9 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
           // deadline already in the past (last-minute request) is not set.
           ...(!manual && responseDueAt.getTime() > now.getTime() ? { responseDueAt } : {}),
           status,
+          // Seats of a class are children; without this the cabinet shows one adult.
+          ...(!manual && (offer.productType === "ONE_TIME_ACTIVITY" || offer.productType === "REGULAR_ACTIVITY")
+            ? { adultsCount: 0, childrenCount: seats } : {}),
           ...(manual ? {
             source: "MANUAL", manualRequestKey: manual.requestKey, manualRequestHash: manual.hash,
             adultsCount: manual.adultsCount, childrenCount: manual.childrenCount,
