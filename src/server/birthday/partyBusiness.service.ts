@@ -15,6 +15,7 @@ import { isPartyConfirmationEnabled } from "./partyConfirmationFlag";
 import {
   allocatePartyUnit, assertSomePartyUnitFree, lockAvailablePartyUnit, type PartyUnitWindow,
 } from "./partyUnitAllocation";
+import { partyRespondStatuses } from "./partyParallelAddons";
 
 
 export async function listBusinessPartyRequests(businessId: string, onlyAttention = false) {
@@ -120,8 +121,8 @@ export async function replyToPartyRequest(params: {
   }
   const item = existing.partyOrderItem;
   const order = item?.partyOrder;
-  if (!item || !order || order.status === PartyOrderStatus.CANCELLED ||
-      (order.status !== PartyOrderStatus.ANCHOR_PENDING && order.status !== PartyOrderStatus.ANCHOR_CONFIRMED)) {
+  const respondStatuses = item ? partyRespondStatuses(item.role === "ANCHOR") : [];
+  if (!item || !order || order.status === PartyOrderStatus.CANCELLED || !respondStatuses.includes(order.status)) {
     throw new PartyApiError(409, "Праздник больше не принимает отклики");
   }
   const now = new Date();
@@ -244,7 +245,7 @@ export async function replyToPartyRequest(params: {
       const orderClaim = await tx.partyOrder.updateMany({
         where: {
           id: order.id,
-          status: { in: [PartyOrderStatus.ANCHOR_PENDING, PartyOrderStatus.ANCHOR_CONFIRMED] },
+          status: { in: respondStatuses },
         },
         data: {
           version: { increment: 1 },

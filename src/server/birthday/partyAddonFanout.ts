@@ -47,12 +47,23 @@ export async function requestPartyAddonsAfterAnchor(
     select: { id: true, offerId: true, businessId: true },
   });
   if (!addons.length) return 0;
-  // The party wishes live on the anchor item; every add-on performer sees them too.
-  const anchorItem = await tx.partyOrderItem.findFirst({
-    where: { partyOrderId: order.id, role: PartyItemRole.ANCHOR }, select: { note: true },
-  });
-  const wishes = redactPartyContacts(anchorItem?.note ?? null);
+  return dispatchPlannedAddons(tx, { order, addons, now, trigger: { afterAnchorConfirmation: anchorRequestId } });
+}
 
+/**
+ * Requests every given PLANNED add-on. Each is claimed PLANNED → REQUESTED
+ * before its request is created, so repeated calls never duplicate requests.
+ */
+export async function dispatchPlannedAddons(
+  tx: Prisma.TransactionClient,
+  params: {
+    order: AnchorConfirmedOrder;
+    addons: Array<{ id: string; offerId: string | null; businessId: string | null }>;
+    now: Date;
+    trigger: Record<string, string>;
+  },
+): Promise<number> {
+  const { order, addons, now, trigger } = params;
   const live = new Map<string, CatalogOffer>();
   // One discontinued add-on must not roll back a confirmed anchor. It
   // becomes NEEDS_DECISION so the parent can select a replacement.
@@ -66,6 +77,12 @@ export async function requestPartyAddonsAfterAnchor(
       if (!(error instanceof PartyApiError) || error.status !== 422) throw error;
     }
   }
+  // The party wishes live on the anchor item; every add-on performer sees them too.
+  const anchorItem = await tx.partyOrderItem.findFirst({
+    where: { partyOrderId: order.id, role: PartyItemRole.ANCHOR }, select: { note: true },
+  });
+  const wishes = redactPartyContacts(anchorItem?.note ?? null);
+
   const due = partyResponseDeadline(now, partyStartAt(order.eventDate, order.timeFrom));
   let requested = 0;
   for (const addon of addons) {
@@ -99,7 +116,7 @@ export async function requestPartyAddonsAfterAnchor(
     });
     await tx.bookingActivity.create({
       data: { bookingId: child.id, type: "CREATED", actorType: "SYSTEM",
-        payload: { partyOrderId: order.id, afterAnchorConfirmation: anchorRequestId } },
+        payload: { partyOrderId: order.id, ...trigger } },
     });
     await tx.partyOutbox.create({
       data: { eventType: "PARTY_REQUEST_SENT", aggregateId: child.id,
