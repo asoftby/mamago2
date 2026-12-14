@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createImportSourceAction } from "../../actions";
 import { getProductionParsers } from "@/server/modules/import/parsers/parser-definitions";
+import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { useAutoSlug } from "@/hooks/useAutoSlug";
 import { normalizeTaxonomySlug, transliterateToSlug } from "@/lib/taxonomy/transliterateToSlug";
 
@@ -109,20 +110,14 @@ export function CreateSourceModal() {
         + Добавить источник
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 overflow-hidden">
-            <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
-              <h2 className="text-base font-semibold text-gray-900">Новый источник импорта</h2>
-              <button
-                onClick={() => setModalOpen(false)}
-                disabled={loading}
-                className="text-gray-400 hover:text-gray-600 text-xl leading-none disabled:opacity-40"
-              >
-                ×
-              </button>
-            </div>
-
+      <ResponsiveOverlay
+        open={open}
+        onOpenChange={(next) => { if (!loading) setModalOpen(next); }}
+        placement="right"
+        a11yTitle="Новый источник импорта"
+        title="Новый источник импорта"
+        onInteractOutside={(event) => event.preventDefault()}
+      >
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
               {/* Name */}
               <div>
@@ -241,9 +236,7 @@ export function CreateSourceModal() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </ResponsiveOverlay>
     </>
   );
 }

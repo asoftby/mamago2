@@ -301,7 +301,7 @@ async function findExistingTransactionByIdempotencyKey(
   });
 }
 
-async function creditBusinessDepositInTx(
+export async function creditBusinessDepositResultInTx(
   tx: BillingTxClient,
   params: CreditBusinessDepositParams,
 ) {
@@ -334,7 +334,8 @@ async function creditBusinessDepositInTx(
     ) {
       throw new BillingIdempotencyConflictError();
     }
-    return existingTransaction;
+    const account = await tx.billingAccount.findUniqueOrThrow({ where: { id: accountId }, select: { depositBalance: true } });
+    return { transaction: existingTransaction, idempotentReplay: true, balance: account.depositBalance };
   }
 
   const transaction = await tx.billingTransaction.create({
@@ -352,7 +353,8 @@ async function creditBusinessDepositInTx(
     },
   });
 
-  await tx.billingAccount.update({
+  const account = await tx.billingAccount.update({
+    select: { depositBalance: true },
     where: { id: accountId },
     data: {
       depositBalance: {
@@ -361,7 +363,11 @@ async function creditBusinessDepositInTx(
     },
   });
 
-  return transaction;
+  return { transaction, idempotentReplay: false, balance: account.depositBalance };
+}
+
+async function creditBusinessDepositInTx(tx: BillingTxClient, params: CreditBusinessDepositParams) {
+  return (await creditBusinessDepositResultInTx(tx, params)).transaction;
 }
 
 /**
@@ -374,15 +380,8 @@ export async function creditBusinessDeposit(params: CreditBusinessDepositParams)
 
 export async function creditBusinessDepositWithResult(params: CreditBusinessDepositParams) {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "BillingAccount" WHERE id = ${params.accountId} FOR UPDATE`;
-    const preExisting = await findExistingTransactionByIdempotencyKey(tx, params);
-    const transaction = await creditBusinessDepositInTx(tx, params);
-    const account = await tx.billingAccount.findUniqueOrThrow({ where: { id: params.accountId } });
-    return {
-      transaction,
-      idempotentReplay: Boolean(preExisting),
-      balance: account.depositBalance.toNumber(),
-    };
+    const result = await creditBusinessDepositResultInTx(tx, params);
+    return { ...result, balance: result.balance.toNumber() };
   });
 }
 

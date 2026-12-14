@@ -1,150 +1,83 @@
 import type { SeoPageEntityDiagnostics } from "@/lib/admin/seo/domain/types";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
+import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
+import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
+import { buildArticlePublicPath, buildCityPublicPath } from "@/lib/routing/cityPaths";
+import { validateStoredCanonical } from "@/lib/seo/validateStoredCanonical";
 
-function absoluteUrlForPath(publicPath: string): string | null {
-  const base = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") ?? "";
-  return base ? `${base}${publicPath}` : null;
-}
-
-function lastPathSegment(pathOrUrl: string): string {
-  const s = pathOrUrl.trim();
-  let pathOnly = s;
-  try {
-    if (s.startsWith("http://") || s.startsWith("https://")) {
-      pathOnly = new URL(s).pathname;
-    }
-  } catch {
-    /* keep pathOnly */
-  }
-  const parts = pathOnly.split("/").filter(Boolean);
-  return parts[parts.length - 1] ?? "";
-}
-
-/**
- * Диагностика для страницы события: `/{city}/events/{slug|id}`.
- */
-export function buildEventEntityDiagnostics(input: {
-  activityId: string;
+export function buildEntityDiagnostics(input: {
+  entityKind: SeoPageEntityDiagnostics["entityKind"];
+  entityId: string;
   title: string;
   slug: string | null;
-  citySlug: string;
+  citySlug?: string | null;
+  geoScope?: "CITY" | "REGION" | "COUNTRY" | null;
   seoCanonicalUrl: string | null;
   seoCanonicalSource?: SeoPageEntityDiagnostics["seoCanonicalSource"];
   seoRobots: string | null;
   contentStatus: string;
 }): SeoPageEntityDiagnostics {
-  const slugTrim = input.slug?.trim() || null;
-  const publicPath = publicActivityPath(
-    input.activityId,
-    input.citySlug,
-    slugTrim,
+  const { entityKind, entityId, citySlug = null } = input;
+  const slug = input.slug?.trim() || null;
+  const urlSegment = slug ?? entityId;
+  let publicPath: string;
+  switch (entityKind) {
+    case "event":
+      publicPath = publicActivityPath(entityId, citySlug, slug);
+      break;
+    case "place":
+      publicPath = citySlug
+        ? buildCityPublicPath({ citySlug, type: "place", slug: urlSegment })
+        : `/places/${urlSegment}`;
+      break;
+    case "offer":
+      publicPath = citySlug
+        ? getOfferPublicPath({ slug: urlSegment }, citySlug)
+        : `/offers/${urlSegment}`;
+      break;
+    case "article":
+      publicPath = buildArticlePublicPath({ slug: urlSegment, citySlug, geoScope: input.geoScope });
+      break;
+    case "route":
+      publicPath = `/routes/${urlSegment}`;
+      break;
+  }
+
+  const publicBase = getCanonicalPublicAppUrl();
+  const missingCity = !citySlug && (
+    entityKind === "place" || entityKind === "offer" ||
+    (entityKind === "article" && input.geoScope === "CITY")
   );
-  const urlSegment = lastPathSegment(publicPath);
-  const usesIdInUrl = urlSegment === input.activityId;
-
-  const fallbackCanonical = publicPath;
-  const effectiveCanonical = (input.seoCanonicalUrl?.trim() || fallbackCanonical).trim();
-  const canonicalSeg = lastPathSegment(effectiveCanonical);
-
-  const canonicalIsSlugBased =
-    !!slugTrim && canonicalSeg === slugTrim && canonicalSeg !== input.activityId;
-
-  const issues: string[] = [];
-  if (!slugTrim) issues.push("Slug отсутствует");
-  if (input.contentStatus === "PUBLISHED" && !slugTrim) {
-    issues.push("Критично: опубликовано без slug — нарушение политики public URL");
-  }
-  if (usesIdInUrl) issues.push("Public URL использует id вместо slug");
-  if (slugTrim && canonicalSeg === input.activityId) {
-    issues.push("Canonical указывает на id в пути, а не на slug");
-  }
-  if (
-    slugTrim &&
-    canonicalSeg !== slugTrim &&
-    canonicalSeg !== input.activityId
-  ) {
-    issues.push("Canonical не совпадает с ожидаемым путём по slug");
-  }
-
-  return {
-    entityKind: "event",
-    entityId: input.activityId,
-    entityTitle: input.title,
-    citySlug: input.citySlug,
-    slug: slugTrim,
-    urlSegment,
-    publicPath,
-    absolutePublicUrl: absoluteUrlForPath(publicPath),
-    usesIdInUrl,
-    canonicalIsSlugBased,
-    seoCanonicalSource: input.seoCanonicalSource,
-    contentStatus: input.contentStatus,
-    seoRobots: input.seoRobots,
-    issues,
-  };
-}
-
-type SegmentKind = "place" | "offer" | "route" | "article";
-
-const BASE: Record<
-  SegmentKind,
-  { entityKind: SeoPageEntityDiagnostics["entityKind"]; basePath: string }
-> = {
-  place: { entityKind: "place", basePath: "/places" },
-  offer: { entityKind: "offer", basePath: "/offers" },
-  route: { entityKind: "route", basePath: "/routes" },
-  article: { entityKind: "article", basePath: "/blog" },
-};
-
-/**
- * Диагностика для сущностей с путём `/{prefix}/{slug|id}`.
- */
-export function buildSegmentEntityDiagnostics(
-  kind: SegmentKind,
-  input: {
-    entityId: string;
-    title: string;
-    slug: string | null;
-    seoCanonicalUrl: string | null;
-    seoCanonicalSource?: SeoPageEntityDiagnostics["seoCanonicalSource"];
-    seoRobots: string | null;
-    contentStatus: string;
-  },
-): SeoPageEntityDiagnostics {
-  const { entityKind, basePath } = BASE[kind];
-  const slugTrim = input.slug?.trim() || null;
-  const segment = slugTrim && slugTrim.length > 0 ? slugTrim : input.entityId;
-  const publicPath = `${basePath}/${segment}`;
-  const usesIdInUrl = segment === input.entityId;
-
-  const fallbackCanonical = publicPath;
-  const effectiveCanonical = (input.seoCanonicalUrl?.trim() || fallbackCanonical).trim();
-  const canonicalSeg = lastPathSegment(effectiveCanonical);
-
-  const canonicalIsSlugBased =
-    !!slugTrim && canonicalSeg === slugTrim && canonicalSeg !== input.entityId;
+  const absolutePublicUrl = missingCity ? null : `${publicBase}${publicPath}`;
+  const usesIdInUrl = urlSegment === entityId;
+  const storedCanonical = input.seoCanonicalUrl?.trim();
+  const validCanonical = !storedCanonical || !!validateStoredCanonical({
+    stored: storedCanonical,
+    publicBase,
+    expectedPath: publicPath,
+  });
 
   const issues: string[] = [];
-  if (!slugTrim) issues.push("Slug отсутствует");
-  if (input.contentStatus === "PUBLISHED" && !slugTrim) {
-    issues.push("Критично: опубликовано без slug — нарушение политики public URL");
+  if (missingCity) issues.push("Не указан город для публичного URL");
+  if (!slug) {
+    issues.push(input.contentStatus.startsWith("PUBLISHED")
+      ? "Критично: опубликовано без slug"
+      : "Slug отсутствует");
   }
   if (usesIdInUrl) issues.push("Public URL использует id вместо slug");
-  if (slugTrim && canonicalSeg === input.entityId) {
-    issues.push("Canonical указывает на id в пути, а не на slug");
-  }
+  if (!validCanonical) issues.push("Сохранённый canonical не совпадает с публичным URL");
 
   return {
     entityKind,
-    entityId: input.entityId,
+    entityId,
     entityTitle: input.title,
-    citySlug: null,
-    slug: slugTrim,
-    urlSegment: segment,
+    citySlug,
+    slug,
+    urlSegment,
     publicPath,
-    absolutePublicUrl: absoluteUrlForPath(publicPath),
+    absolutePublicUrl,
     usesIdInUrl,
-    canonicalIsSlugBased,
+    canonicalIsSlugBased: !!slug && !usesIdInUrl && validCanonical && !missingCity,
     seoCanonicalSource: input.seoCanonicalSource,
     contentStatus: input.contentStatus,
     seoRobots: input.seoRobots,
