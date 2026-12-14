@@ -35,4 +35,8 @@ assert.ok(
   "Home events must load independently of external weather",
 );
 
+// Section headings stream in later, so the page itself must own exactly one H1.
+assert.equal(source.match(/<h1[ >]/g)?.length, 1, "Home page must render one H1 outside the streamed sections");
+assert.ok(source.indexOf("<h1") < source.indexOf("<StoriesSection cityId="), "H1 must precede the home sections");
+
 console.log("CityHomePage weather-non-blocking test: OK");
