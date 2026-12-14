@@ -66,6 +66,8 @@ async function main() {
     assert.equal(await prisma.notification.count({ where: { id: notificationId } }), 1);
     // A later business event of type SYSTEM on the same request still reaches the business bot
     // of a member who has no family Telegram at all.
+    // The event is only delivered while the request still awaits the business.
+    await prisma.bookingRequest.update({ where: { id: sent.request.id }, data: { partyStage: "AWAITING_RECONFIRM" } });
     const accepted = await prisma.partyOutbox.create({ data: { eventType: "PARTY_QUOTE_ACCEPTED",
       aggregateId: sent.request.id, dedupeKey: "it:" + sent.request.id + ":accepted", payload: {}, createdAt: new Date(0) } });
     await dispatchPartyOutbox(1);
