@@ -359,6 +359,18 @@ test("only one offer of a service can be accepted at a time", async () => {
   assert.ok(isPartyError(409)((outcomes.find((o) => o.status === "rejected") as PromiseRejectedResult).reason));
 });
 
+test("a venue without a resource cannot send an offer it could never confirm", async () => {
+  const ctx = await fixture();
+  const { request } = await ctx.requestWithQuote();
+  await db.partyQuote.deleteMany({ where: { bookingRequestId: request.id } });
+  await db.bookingRequest.update({ where: { id: request.id }, data: { partyStage: "SENT" } });
+  await db.bookingUnitOffer.deleteMany({ where: { bookingUnitId: ctx.unit.id } });
+  await assert.rejects(replyToPartyRequest({
+    businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: request.id, idempotencyKey: randomUUID(),
+    input: { type: "AS_REQUESTED", expectedStage: "SENT", expectedQuoteVersion: 0, priceByn: 200, includes: "Room" },
+  }), isPartyError(422));
+});
+
 test("marking the prepayment notifies the parent exactly once", async () => {
   const ctx = await fixture();
   const setup = await homeSetup(ctx);

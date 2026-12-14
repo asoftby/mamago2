@@ -139,6 +139,14 @@ export async function replyToPartyRequest(params: {
   }
   const version = (existing.partyQuotes[0]?.version ?? 0) + 1;
   const declined = input.type === "DECLINED";
+  // A venue or package can only be confirmed against a resource (D-17). Say so now,
+  // not after the parent has accepted an offer that cannot be confirmed.
+  if (!declined && item.role === "ANCHOR" && (order.venueMode === "VENUE" || order.venueMode === "PACKAGE") &&
+      (!existing.offerId || await prisma.bookingUnitOffer.count({
+        where: { offerId: existing.offerId, bookingUnit: { businessId, status: "ACTIVE" } },
+      }) === 0)) {
+    throw new PartyApiError(422, "Добавьте ресурс для этой услуги в разделе «Ресурсы и расписание», иначе праздник нельзя подтвердить");
+  }
   const packageScope = readPackageChangeScope(existing.bookingPriceSnapshot);
   if (packageScope && input.type === "AS_REQUESTED" &&
       (packageScope.requestedPrice.mode !== "EXACT" || packageScope.requestedPrice.amountByn === null ||
