@@ -1,5 +1,6 @@
 import type { CaptureDraft, CaptureEntry } from "./captureDraft.schema";
 import { normalizeText } from "./captureText";
+import { CAPTURE_TARGET_CHILD_RULE } from "./captureReplies";
 
 /**
  * Deterministic post-LLM rules (forward-to-plan spec v1.3, section 8).
@@ -168,4 +169,46 @@ export function detectEscalationReason(
     return "ESCALATE_MATCH";
   }
   return null;
+}
+
+
+/** Machine code only: no user text in ruleCodes. */
+export const SCHEDULE_INCOMPLETE_RULE = "CAPTURE_SCHEDULE_INCOMPLETE";
+
+/** Pilot-only after normal ACL/field validation; explicit preview confirmation remains mandatory. */
+export function prepareSchedulePilotPreview(
+  result: RuleResult,
+  input: { text: string; sourceKind: "TEXT" | "FORWARD" | "PHOTO" },
+): RuleResult {
+  if (result.draft.intent !== "CREATE" || input.sourceKind === "FORWARD") return result;
+  const command = /(?:^|[^\p{L}])(?:запиши|записать|добавь|добавить|внеси|внести|составь|составить)(?![\p{L}])/iu.test(input.text);
+  if (!command) return result;
+  const draft = cloneDraft(result.draft);
+  const ruleCodes = [...result.ruleCodes];
+
+  // Never save an incomplete activity with a fabricated time. If none are
+  // actionable, retain the existing correction path, not an empty package.
+  const complete = draft.entries.filter((entry) =>
+    entry.entryType === "TASK" ? entry.dueAt.value !== null || entry.startsAt.value !== null : entry.startsAt.value !== null,
+  );
+  if (complete.length > 0 && complete.length < draft.entries.length) {
+    draft.entries = complete;
+    addCode(ruleCodes, SCHEDULE_INCOMPLETE_RULE);
+  }
+
+  const first = draft.entries[0]?.child;
+  const normalizedSource = ` ${normalizeText(input.text)} `;
+  if (
+    first?.childId &&
+    draft.entries.every(({ child }) => {
+      const raw = normalizeText(child.raw ?? "");
+      return child.childId === first.childId && child.state !== "missing" &&
+        raw.length > 0 && normalizedSource.includes(` ${raw} `);
+    }) &&
+    !ruleCodes.includes(RULE_CODES.childIdRejected) &&
+    !ruleCodes.includes(RULE_CODES.childAsked)
+  ) {
+    addCode(ruleCodes, CAPTURE_TARGET_CHILD_RULE);
+  }
+  return { ...result, draft, ruleCodes };
 }

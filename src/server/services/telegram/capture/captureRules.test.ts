@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyPostLlmRules, detectEscalationReason, hasExplicitDateSignal, type RuleContext } from "./captureRules";
+import { applyPostLlmRules, detectEscalationReason, hasExplicitDateSignal, prepareSchedulePilotPreview, SCHEDULE_INCOMPLETE_RULE, type RuleContext } from "./captureRules";
+import { CAPTURE_TARGET_CHILD_RULE } from "./captureReplies";
 import { draft, entry } from "./captureDraft.testkit";
 
 const none: RuleContext = { children: [], planCandidates: [], placeShortlist: [] };
@@ -224,4 +225,37 @@ test("escalation: UPDATE/CANCEL without a match while candidates exist", () => {
   assert.equal(detectEscalationReason(noCandidates, none, "перенесли"), null);
   const matched = applyPostLlmRules(draft({ intent: "UPDATE", match: { candidatePlanItemId: "item-1", changes: [] } }), ctx);
   assert.equal(detectEscalationReason(matched, ctx, "перенесли"), null);
+});
+
+
+test("pilot weekly package preselects only the explicitly named resolved child and omits incomplete activities", () => {
+  const child = { childId: "child-styopa", raw: "Ребёнку", state: "stated" };
+  const input = draft({ entries: [
+    entry({ entryType: "ACTIVITY", child }),
+    entry({ entryType: "ACTIVITY", child, startsAt: { value: null, state: "missing", basis: null } }),
+  ] });
+  const validated = applyPostLlmRules(input, { ...none, children: [taya, styopa] });
+  const prepared = prepareSchedulePilotPreview(validated, { sourceKind: "PHOTO", text: "Запиши ребёнку расписание на неделю, белая группа" });
+  assert.equal(prepared.draft.entries.length, 1);
+  assert.deepEqual(prepared.ruleCodes, [SCHEDULE_INCOMPLETE_RULE, CAPTURE_TARGET_CHILD_RULE]);
+  assert.equal(validated.draft.entries.length, 2, "do not mutate validated source");
+});
+
+test("pilot never preselects from a forward, absent name, foreign ID or mixed child assignments", () => {
+  const child = { childId: "child-styopa", raw: "Ребёнку", state: "stated" };
+  const validated = applyPostLlmRules(draft({ entries: [entry({ child })] }), { ...none, children: [taya, styopa] });
+  assert.equal(prepareSchedulePilotPreview(validated, { sourceKind: "FORWARD", text: "Запиши ребёнку" }), validated);
+  assert.ok(!prepareSchedulePilotPreview(validated, { sourceKind: "TEXT", text: "Запиши расписание" }).ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE));
+  for (const otherId of ["child-taya", "foreign"]) {
+    const mixed = applyPostLlmRules(draft({ entries: [entry({ child }), entry({ child: { ...child, childId: otherId } })] }), { ...none, children: [taya, styopa] });
+    assert.ok(!prepareSchedulePilotPreview(mixed, { sourceKind: "TEXT", text: "Запиши ребёнку расписание" }).ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE));
+  }
+});
+
+test("pilot keeps an entirely incomplete draft available for correction", () => {
+  const input = draft({ entries: [entry({ entryType: "ACTIVITY", startsAt: { value: null, state: "missing", basis: null } })] });
+  const validated = applyPostLlmRules(input, none);
+  const prepared = prepareSchedulePilotPreview(validated, { sourceKind: "TEXT", text: "Запиши расписание" });
+  assert.equal(prepared.draft.entries.length, 1);
+  assert.ok(!prepared.ruleCodes.includes(SCHEDULE_INCOMPLETE_RULE));
 });

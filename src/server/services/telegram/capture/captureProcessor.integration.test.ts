@@ -15,6 +15,8 @@ import { entry } from "./captureDraft.testkit";
 import { FIXTURES, type Fixture, type FixtureIds } from "./captureFixtures";
 import { createCaptureInboxProcessor } from "./captureProcessor";
 import { CAPTURE_LIMITS } from "./captureLimits";
+import { CAPTURE_TARGET_CHILD_RULE } from "./captureReplies";
+import { SCHEDULE_INCOMPLETE_RULE } from "./captureRules";
 
 const db = new PrismaClient();
 const run = randomUUID().slice(0, 8);
@@ -54,7 +56,7 @@ const badResponse = (): OpenRouterCallResult => ({
   retryable: true,
 });
 
-function harness(script: Scripted[] | Scripted, over: { models?: CaptureModelConfig; telegram?: { fileOk?: boolean } } = {}) {
+function harness(script: Scripted[] | Scripted, over: { models?: CaptureModelConfig; telegram?: { fileOk?: boolean }; schedulePilotForUser?: (userId: string) => boolean } = {}) {
   const calls: OpenRouterCallInput[] = [];
   const telegramCalls: Array<{ method: string; arg: unknown }> = [];
   const queue = Array.isArray(script) ? [...script] : null;
@@ -85,6 +87,7 @@ function harness(script: Scripted[] | Scripted, over: { models?: CaptureModelCon
       },
     },
     models: () => models,
+    schedulePilotForUser: over.schedulePilotForUser,
     context: {
       db,
       city: { findCityIdBySlug: async () => cityId },
@@ -550,4 +553,47 @@ test("runtime wiring no longer uses the not-implemented processor", () => {
   const wiring = readFileSync(new URL("./captureWiring.ts", import.meta.url), "utf8");
   assert.ok(!wiring.includes("createNotImplementedInboxProcessor"));
   assert.ok(wiring.includes("createCaptureInboxProcessor"));
+});
+
+
+test("pilot weekly photo caption produces an actionable package without writing to the plan", async () => {
+  const child = { childId: `p3-${run}-onekid`, raw: "Маше", state: "stated" };
+  const days = [
+    ["2026-12-14T17:45:00+03:00", "Лёд", "Площадка А"],
+    ["2026-12-15T16:45:00+03:00", "Лёд", "Площадка А"],
+    ["2026-12-17T16:45:00+03:00", "Гимнастика", "Зал Б"],
+    ["2026-12-18T17:00:00+03:00", "Лёд", "Площадка А"],
+  ] as const;
+  const response = {
+    intent: "CREATE",
+    entries: [...days.map(([value, title, venue]) => entry({
+      entryType: "ACTIVITY", child, title: { value: title, state: "stated" },
+      startsAt: { value, state: "inferred", basis: "неделя 14–20 декабря" },
+      location: { value: venue, placeId: null, state: "stated" },
+    })), entry({ entryType: "ACTIVITY", child, title: { value: "Игра", state: "stated" }, startsAt: { value: null, state: "missing", basis: null } })],
+    match: { candidatePlanItemId: null, changes: [] },
+  };
+  const h = harness(okReply(response), { schedulePilotForUser: (userId) => userId === users.one });
+  const item = await makeItem({ owner: "one", photo: true, anchorIsForward: false, anchorAt: "2026-12-13T10:00:00Z", text: "Запиши Маше расписание на неделю 14–20 декабря, белая группа" });
+  const plansBefore = await db.planItem.count({ where: { userId: users.one } });
+  await h.processor.process(item.id);
+  const saved = await reload(item.id);
+  assert.equal(saved.status, "DRAFT_READY");
+  assert.ok(saved.ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE));
+  assert.ok(saved.ruleCodes.includes(SCHEDULE_INCOMPLETE_RULE));
+  const parsed = CaptureDraftSchema.parse(saved.draft);
+  assert.deepEqual(parsed.entries.map((e) => e.startsAt.value), days.map(([value]) => value));
+  assert.ok(parsed.entries.every((e) => e.child.childId === child.childId));
+  assert.equal(await db.planItem.count({ where: { userId: users.one } }), plansBefore);
+  assert.equal(h.calls.length, 1);
+  assert.match(h.calls[0]!.systemPrompt, /FAMILY SCHEDULE PILOT/);
+  assert.match(h.calls[0]!.systemPrompt, /Source kind from trusted Telegram metadata: PHOTO/);
+
+  const legacy = harness(okReply(response));
+  const legacyItem = await makeItem({ owner: "one", photo: true, anchorIsForward: false, text: "Запиши Маше расписание" });
+  await legacy.processor.process(legacyItem.id);
+  const legacySaved = await reload(legacyItem.id);
+  assert.ok(!legacySaved.ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE));
+  assert.equal(CaptureDraftSchema.parse(legacySaved.draft).entries.length, 5);
+  assert.doesNotMatch(legacy.calls[0]!.systemPrompt, /FAMILY SCHEDULE PILOT/);
 });

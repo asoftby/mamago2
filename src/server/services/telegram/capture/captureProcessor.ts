@@ -17,8 +17,8 @@ import {
 } from "@/server/ai/extraction";
 import { CAPTURE_LIMITS } from "./captureLimits";
 import { loadCaptureContext, type CaptureContextDeps } from "./captureContext";
-import { buildCaptureUserParts, CAPTURE_SYSTEM_PROMPT } from "./capturePrompt";
-import { applyPostLlmRules, detectEscalationReason, RULE_CODES, type RuleResult } from "./captureRules";
+import { buildCaptureUserParts, buildSchedulePilotPrompt, CAPTURE_SYSTEM_PROMPT } from "./capturePrompt";
+import { applyPostLlmRules, detectEscalationReason, prepareSchedulePilotPreview, RULE_CODES, type RuleResult } from "./captureRules";
 import type { InboxProcessor } from "./inboxProcessor";
 import { findPlanDuplicates, type DuplicateMatch } from "./planDuplicates";
 import type { TelegramCaptureClient } from "./telegramCaptureClient.core";
@@ -52,6 +52,7 @@ export type CaptureProcessorDeps = {
     failed?(chatId: number, messageId: number | null, text: string): Promise<void>;
   };
   now?: () => Date;
+  schedulePilotForUser?: (userId: string) => boolean;
 };
 
 export type CaptureRunResult =
@@ -110,6 +111,7 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
     if (!models.fast) return fail("CAPTURE_MODEL_NOT_CONFIGURED");
 
     const text = sourceText(item.parts);
+    const schedulePilot = deps.schedulePilotForUser?.(item.userId) === true;
     const imageDataUrls = await loadImages(item.parts);
     if (imageDataUrls === null) return fail("TELEGRAM_FILE_FAILED");
     if (!text && imageDataUrls.length === 0) return fail("PROCESSOR_ERROR");
@@ -128,7 +130,7 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
 
     const call = createExtractionCall<CaptureDraft>({
       openrouter: deps.openrouter,
-      systemPrompt: CAPTURE_SYSTEM_PROMPT,
+      systemPrompt: schedulePilot ? buildSchedulePilotPrompt(item.sourceKind) : CAPTURE_SYSTEM_PROMPT,
       userParts,
       responseFormat,
       parse: (content) => {
@@ -164,6 +166,7 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
       }
     }
 
+    if (schedulePilot) rules = prepareSchedulePilotPreview(rules, { text, sourceKind: item.sourceKind });
     const ruleCodes = [...escalationCodes, ...rules.ruleCodes];
 
     let duplicates: DuplicateMatch[] = [];

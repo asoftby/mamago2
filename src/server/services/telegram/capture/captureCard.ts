@@ -1,4 +1,5 @@
 import { encodeCallback } from "./callbackCodec";
+import { SCHEDULE_INCOMPLETE_RULE } from "./captureRules";
 import type { CaptureDraft, CaptureEntry } from "./captureDraft.schema";
 import { CAPTURE_TARGET_ALL_RULE, CAPTURE_TARGET_CHILD_RULE, CAPTURE_TARGET_ME_RULE } from "./captureReplies";
 
@@ -152,7 +153,7 @@ export function renderCaptureCard(
   ]);
 
   return {
-    text: [header, "", ...body, "", `Для кого: ${target ?? "выберите перед добавлением"}`].join("\n"),
+    text: [header, "", ...body, "", ...(ruleCodes.includes(SCHEDULE_INCOMPLETE_RULE) ? ["Не добавлю записи, для которых пока нет необходимых даты или времени.", ""] : []), `Для кого: ${target ?? "выберите перед добавлением"}`].join("\n"),
     replyMarkup: duplicate
       ? {
           inline_keyboard: [

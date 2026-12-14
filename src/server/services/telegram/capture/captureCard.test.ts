@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { draft, entry } from "./captureDraft.testkit";
+import { CAPTURE_TARGET_CHILD_RULE } from "./captureReplies";
+import { SCHEDULE_INCOMPLETE_RULE } from "./captureRules";
 import {
   renderCaptureCard,
   renderChildChoiceCard,
@@ -119,4 +121,14 @@ test("single task, event and multiple entries use the same calm preview heading"
     assert.match(card.text, /^Вот что получилось:/);
     assert.doesNotMatch(card.text, /Нашёл (событие|задачу)/);
   }
+});
+
+
+test("pilot preview explains incomplete entries and shows selected child before confirmation", () => {
+  const value = draft({ entries: [entry({ child: { childId: "c1", raw: "Маше", state: "stated" } })] });
+  const card = renderCaptureCard("pilot-1", value, [CAPTURE_TARGET_CHILD_RULE, SCHEDULE_INCOMPLETE_RULE], new Map([["c1", "Маша"]]));
+  assert.match(card.text, /Не добавлю записи/);
+  assert.match(card.text, /Для кого: Маша/);
+  assert.ok(card.replyMarkup?.inline_keyboard.flat().some((button) => button.text === "✓ Маша"));
+  assert.ok(card.replyMarkup?.inline_keyboard.flat().some((button) => button.text === "Добавить в план"));
 });

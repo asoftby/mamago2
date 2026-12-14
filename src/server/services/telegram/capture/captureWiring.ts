@@ -92,6 +92,10 @@ export function createDefaultCaptureProcessor(): InboxProcessor {
     openrouter: createOpenRouterClient({ getProviderPolicy: readCaptureProviderPolicy }),
     telegram: getTelegramCaptureClient(),
     models: () => readCaptureModelConfig(),
+    schedulePilotForUser: (userId) => {
+      const access = parseCaptureAccess(process.env.TELEGRAM_CAPTURE_MODE, process.env[CAPTURE_ALLOWLIST_ENV]);
+      return access.mode === "PILOT" && access.allowlist.has(userId);
+    },
     presenter,
     notifier: createNotifier(),
     context: {
