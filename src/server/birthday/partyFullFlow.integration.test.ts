@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import prisma from "@/lib/prisma";
 import { createPartyDraft, readPartyOrder, updatePartyDraft } from "./partyDraft.service";
 import { submitPartyAnchor } from "./partySubmit.service";
+import { revealPartyContacts } from "./partyContacts.service";
 import { replyToPartyRequest } from "./partyBusiness.service";
 import { acceptPartyQuote } from "./partyQuoteAcceptance.service";
 import { confirmPartyRequest } from "./partyConfirm.service";
@@ -284,8 +285,17 @@ async function main() {
     childrenCount: 8, adultsCount: 4, childName: "IT Manual",
     contactName: "IT Parent", contactPhone: "+375291112233",
   });
+  await expectPartyError(422, () => submitPartyAnchor(parent.id, manualDraft.id,
+    manualReady.version, "no_address_" + key), "a party at home cannot be sent without an address");
+  const manualAddressed = await updatePartyDraft(parent.id, manualDraft.id, {
+    version: manualReady.version, venueAddress: "  ул. Тестовая, 1, кв. 2  ",
+  });
   const manualRequest = await submitPartyAnchor(parent.id, manualDraft.id,
-    manualReady.version, "manual_" + key);
+    manualAddressed.version, "manual_" + key);
+  const reveal = (businessId: string) => revealPartyContacts({
+    businessId, actorUserId: ownerB.id, requestId: manualRequest.request.id,
+  });
+  await expectPartyError(409, () => reveal(bizB.id), "contacts are closed until confirmation");
   const manualQuote = await replyToPartyRequest({
     businessId: bizB.id, actorUserId: ownerB.id, requestId: manualRequest.request.id,
     idempotencyKey: "manual_quote_" + key,
@@ -305,6 +315,17 @@ async function main() {
     where: { bookingRequestId: manualRequest.request.id },
   }), 0);
   console.log("PASS HOME/manual confirmation without fake resource allocation");
+
+  await expectPartyError(404, () => reveal(bizA.id), "another business never sees the contacts");
+  assert.deepEqual(await reveal(bizB.id), {
+    name: "IT Parent", phone: "+375291112233", address: "ул. Тестовая, 1, кв. 2",
+  });
+  const views = await prisma.adminAuditLog.findMany({
+    where: { action: "PARTY_CONTACTS_VIEWED", entityId: manualRequest.request.id },
+  });
+  assert.equal(views.length, 1, "one disclosure, one log entry");
+  assert.doesNotMatch(JSON.stringify(views[0]), /375291112233|Тестовая/);
+  console.log("PASS contacts disclosed after confirmation only, and logged");
 
   const closedUnit = await createUnit("closed");
   await prisma.availabilityException.create({

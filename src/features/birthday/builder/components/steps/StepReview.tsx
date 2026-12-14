@@ -120,6 +120,8 @@ export function StepReview({
   const [adults, setAdults] = useState(guestForm?.adults ?? "");
   const [name, setName] = useState(guestForm?.name ?? "");
   const [phone, setPhone] = useState(guestForm?.phone ?? "");
+  const [address, setAddress] = useState(guestForm?.address ?? "");
+  const needsAddress = venueMode === "HOME" || venueMode === "OUTDOOR";
   // Once the signed-in form holds the values, they no longer need to stay on the device.
   useEffect(() => {
     if (authenticated && ownerId) forgetGuestReviewForm(citySlug);
@@ -185,6 +187,7 @@ export function StepReview({
           setReview(hasAnchor ? draft : null);
           onCompositionSaved(hasAnchor);
           if (hasAnchor && draft.eventDate) setDate(draft.eventDate.slice(0, 10));
+          if (draft.venueAddress) setAddress(current => current || draft.venueAddress!);
           setRestoreState("ready");
         }
       } catch (cause) {
@@ -339,7 +342,7 @@ export function StepReview({
     event.preventDefault();
     if (busy || unsupportedPackageChanges || !offers.length || hasUnavailableSelection || (scope && restoreState !== "ready")) return;
     if (!authenticated) {
-      saveGuestReviewForm(citySlug, { date, timeFrom, timeTo, children, adults, name, phone });
+      saveGuestReviewForm(citySlug, { date, timeFrom, timeTo, children, adults, name, phone, address });
       requestLogin();
       return;
     }
@@ -360,6 +363,7 @@ export function StepReview({
         childrenCount: Number(children), adultsCount: Number(adults),
         childName: recipientName, childAge: recipientAge,
         contactName: name, contactPhone: phone,
+        venueAddress: needsAddress ? address.trim() : null,
         anchorOfferId: offers[0].id, addonOfferIds: offers.slice(1).map((offer) => offer.id),
         addonCategories, preservePackageComposition: hasPackageChanges,
       });
@@ -527,6 +531,13 @@ export function StepReview({
           <label className="text-sm">Количество взрослых<input required type="number" min="0" max="500" value={adults} onChange={e => setAdults(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
           <label className="text-sm">Ваше имя<input required maxLength={120} value={name} onChange={e => setName(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
           <label className="text-sm sm:col-span-2">Телефон<input required type="tel" maxLength={40} value={phone} onChange={e => setPhone(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
+          {needsAddress && <label className="text-sm sm:col-span-2">Адрес праздника
+            <input required maxLength={300} autoComplete="street-address" value={address} onChange={e => setAddress(e.target.value)}
+              placeholder="Улица, дом, квартира или место в парке" className="block w-full rounded-lg border p-3 text-base" />
+          </label>}
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            Исполнитель увидит ваше имя, телефон{needsAddress ? " и адрес" : ""} только после того, как подтвердит заказ.
+          </p>
         </fieldset>
         {checkVenue && slotsKey === [citySlug, anchorOfferId, date, slotDurationMinutes, slotGuests].join("|") &&
           suggestedSlots.length > 0 && (

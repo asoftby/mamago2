@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { requestBookingsBadgeRefresh } from "../bookingsBadgeEvents";
 import { StandardBookingDetails } from "./StandardBookingDetails";
 import { PartyConfirmOverlay } from "./PartyConfirmOverlay";
+import { PartyClientContacts } from "./PartyClientContacts";
 import {
   PartyReplyOverlay, PartyResolveOverlay, VisitOutcomeOverlay,
 } from "./InboxActionOverlays";
@@ -284,6 +285,9 @@ function InboxCard({
         {primary ? <div className="shrink-0">{primary}</div> : null}
       </div>
       {item.packageScope ? <div className="mt-3"><PartyPackageBrief scope={item.packageScope} /></div> : null}
+      {isParty && item.status === "CONFIRMED" && item.partyStage === "CONFIRMED" ? (
+        <div className="mt-3"><PartyClientContacts requestId={item.id} /></div>
+      ) : null}
     </article>
   );
 }

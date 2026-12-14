@@ -6177,6 +6177,8 @@ model PartyOrder {
   budgetByn Decimal? @db.Decimal(10, 2)
   contactName String?
   contactPhone String?
+  /// Where the performer must come (HOME/OUTDOOR); disclosed only after confirmation.
+  venueAddress String?
   status PartyOrderStatus @default(DRAFT)
   entry PartyOrderEntry @default(FULL)
   version Int @default(0)

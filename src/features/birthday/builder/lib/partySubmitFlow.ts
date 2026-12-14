@@ -1,6 +1,7 @@
 export type PartyDraft = { id: string; version: number };
 export type PartyReviewDraft = PartyDraft & {
   status: string;
+  venueAddress?: string | null;
   eventDate: string | null;
   childAge: number | null;
   childName: string | null;
@@ -41,6 +42,8 @@ export type PartySubmissionInput = {
   childAge: number | null;
   contactName: string;
   contactPhone: string;
+  /** Required for HOME/OUTDOOR; performers see it only after they confirm. */
+  venueAddress?: string | null;
   anchorOfferId: string;
   addonOfferIds: string[];
   addonCategories?: string[];
