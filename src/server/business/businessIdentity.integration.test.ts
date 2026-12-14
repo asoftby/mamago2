@@ -88,6 +88,30 @@ test("canonical payer ignores forged Business fields; explicit other payer stays
   await assert.rejects(saveBusinessPayer(owner.id, { identityMode: "BUSINESS" }), /OWNER_REQUIRED/);
 });
 
+test("payer PUT clears removed optional identity fields without changing the registered business", async () => {
+  const owner = await user();
+  const business = await prisma.business.create({ data: {
+    ownerUserId: owner.id, name: "Synthetic", subjectType: "COMPANY", legalName: "Registered", unp: "123456781",
+    members: { create: { userId: owner.id, role: "OWNER" } },
+  } });
+  const payer = { identityMode: "OTHER", payerType: "SELF_EMPLOYED", legalName: "Synthetic person", bankName: "Example bank" };
+  await saveBusinessPayer(owner.id, { ...payer, unp: "987654321", legalAddress: "Example street" });
+  // CompanyRequisitesForm omits empty optional fields in the PUT body.
+  await saveBusinessPayer(owner.id, payer);
+  const { profile } = await getBusinessPayer(owner.id);
+  assert.equal(profile?.unp, null);
+  assert.equal(profile?.legalAddress, null);
+  assert.equal(profile?.bankName, payer.bankName);
+  await assert.rejects(saveBusinessPayer(owner.id, { ...payer, payerType: "LEGAL_ENTITY" }));
+  await saveBusinessPayer(owner.id, { identityMode: "BUSINESS", legalAddress: "Example address" });
+  await saveBusinessPayer(owner.id, { identityMode: "BUSINESS" });
+  const canonical = await getBusinessPayer(owner.id);
+  assert.equal(canonical.profile?.legalAddress, null);
+  assert.equal(canonical.profile?.unp, "123456781");
+  assert.equal(canonical.profile?.legalName, "Registered");
+  assert.equal((await prisma.business.findUniqueOrThrow({ where: { id: business.id } })).unp, "123456781");
+});
+
 test("legacy discrepancy is never inferred or rewritten on read", async () => {
   const owner = await user();
   const business = await prisma.business.create({ data: { ownerUserId: owner.id, name: "Existing", legalName: "Existing official", verificationStatus: "APPROVED" } });
