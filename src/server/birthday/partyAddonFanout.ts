@@ -6,6 +6,7 @@ import { PartyApiError, partyStartAt } from "./partyDraft.validation";
 import { verifyPartyOffers } from "./partyDraft.service";
 import type { CatalogOffer } from "./partySelection";
 import { partyResponseDeadline } from "./partyResponseDeadline";
+import { redactPartyContacts } from "./partyPrivacy";
 
 export type AnchorConfirmedOrder = {
   id: string;
@@ -46,6 +47,11 @@ export async function requestPartyAddonsAfterAnchor(
     select: { id: true, offerId: true, businessId: true },
   });
   if (!addons.length) return 0;
+  // The party wishes live on the anchor item; every add-on performer sees them too.
+  const anchorItem = await tx.partyOrderItem.findFirst({
+    where: { partyOrderId: order.id, role: PartyItemRole.ANCHOR }, select: { note: true },
+  });
+  const wishes = redactPartyContacts(anchorItem?.note ?? null);
 
   const live = new Map<string, CatalogOffer>();
   // One discontinued add-on must not roll back a confirmed anchor. It
@@ -86,7 +92,7 @@ export async function requestPartyAddonsAfterAnchor(
         requestedDate: order.eventDate, requestedTime: order.timeFrom,
         adultsCount: order.adultsCount ?? 0, childrenCount: order.childrenCount ?? 0,
         childAge: order.childAge,
-        customerName: null, customerPhone: null, customerComment: null,
+        customerName: null, customerPhone: null, customerComment: wishes,
         responseDueAt: due,
       },
       select: { id: true },
