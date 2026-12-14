@@ -27,7 +27,7 @@ run_job() {
     curl -fsS --max-time 240 -o /dev/null \
       -H "Authorization: Bearer $CRON_SECRET" \
       "http://127.0.0.1:3000'"$endpoint"'"
-  '
+  ' || return $?
 
   echo "[mamago-notifications] $(date -u +'%Y-%m-%dT%H:%M:%SZ') finish $label"
 }
@@ -42,6 +42,12 @@ fi
 
 if ! run_job "/api/cron/plan-tomorrow-digests" "plan-tomorrow-digests"; then
   echo "[mamago-notifications] plan-tomorrow-digests failed" >&2
+  overall_status=1
+fi
+
+# Paid Boost monitoring: keep before non-time-critical maintenance.
+if ! run_job "/api/cron/boost-fulfillment" "boost-fulfillment"; then
+  echo "[mamago-notifications] boost-fulfillment failed" >&2
   overall_status=1
 fi
 

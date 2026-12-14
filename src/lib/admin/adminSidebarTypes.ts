@@ -18,6 +18,7 @@ export interface AdminSidebarNavItem {
   children?: AdminSidebarNavItem[];
   matchers?: AdminNavMatchRule[];
   badgeCountKey?: string;
+  adminOnly?: boolean;
 }
 
 /**

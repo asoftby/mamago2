@@ -82,15 +82,15 @@ export async function confirmTestProPayment(input: TestProConfirmation, actorId:
       if (account.currency !== BILLING_CURRENCY || account.status === "CLOSED") throw new TestProConfirmationError("CONFLICT");
       const active = await tx.subscription.findFirst({
         where: {
-          billingAccountId: account.id, status: "ACTIVE",
+          billingAccountId: account.id, status: { in: ["ACTIVE", "TRIALING"] },
           currentPeriodStart: { lte: now }, currentPeriodEnd: { gt: now },
           plan: { code: { in: PRO_PLAN_CODES } },
         },
         orderBy: [{ currentPeriodEnd: "desc" }, { id: "asc" }],
-        select: { id: true, planId: true, currentPeriodEnd: true },
+        select: { id: true, planId: true, currentPeriodEnd: true, status: true },
       });
       // Keep the paid entitlement intact; replacing active plan terms is a separate operation.
-      if (active && active.planId !== plan.id) throw new TestProConfirmationError("CONFLICT");
+      if (active && (active.status === "TRIALING" || active.planId !== plan.id)) throw new TestProConfirmationError("CONFLICT");
       const paidFrom = active?.currentPeriodEnd ?? now;
       const paidUntil = endOfPaidPeriod(paidFrom, plan.interval);
       const subscription = active
