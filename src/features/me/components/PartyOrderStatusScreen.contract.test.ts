@@ -40,6 +40,9 @@ assert.match(blocker({ status: "ANCHOR_PENDING", items: [{ status: "CONFIRMED", 
 // D-09: a cancellation by the performer is explained on the party page, not only in the notification.
 assert.match(read, /partyCloseReason: true/);
 assert.match(page, /partyCloseReason === "BUSINESS_CANCELLED"/);
-assert.match(page, /businessCancelReason: cancelReasons\.get\(request\.id\) \?\? null/);
+assert.match(page, /businessCancelReason: cancelReasons\.get\(source\.id\) \?\? null/);
 assert.match(me, /Исполнитель отменил бронь\. Причина:/);
+// Every live offer of a service stays visible until the parent or a company settles it.
+assert.match(page, /otherOffers: settled \? \[\] : item\.requests/);
+assert.match(me, /item\.otherOffers\?\.map/);
 console.log("Parent PartyOrder UI and acceptance contract: OK");

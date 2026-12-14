@@ -28,8 +28,13 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     throw error;
   }
   // Confirmed performers' public booking phones: after confirmation the parent agrees changes with them.
-  const confirmedOfferIds = party.items.flatMap((item) =>
-    item.confirmedBookingRequestId && item.offerId && item.role !== "INCLUDED" ? [item.offerId] : []);
+  // The winner of a candidate wave can be another offer than the one first chosen for the service.
+  const confirmedOfferIds = party.items.flatMap((item) => {
+    if (!item.confirmedBookingRequestId || item.role === "INCLUDED") return [];
+    const won = item.requests.find((request) => request.id === item.confirmedBookingRequestId);
+    const offerId = won?.offerId ?? item.offerId;
+    return offerId ? [offerId] : [];
+  });
   const contactOffers = confirmedOfferIds.length ? await prisma.offer.findMany({
     where: { id: { in: confirmedOfferIds } },
     select: { id: true, title: true, bookingPhone: true, contactPhone: true,
@@ -73,8 +78,34 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
         saved.offer.city?.slug ?? saved.offer.place?.city?.slug ?? party.citySlug),
     })),
     items: party.items.map((item) => {
-      const request = item.requests[0];
-      const quote = request?.partyQuotes[0];
+      // Several companies may be answering one service: show the one that moved furthest,
+      // and keep every other live offer visible so none expires unseen.
+      const canAccept = (candidate: (typeof item.requests)[number]) => {
+        const quote = candidate.partyQuotes[0];
+        return candidate.partyStage === "QUOTED" && quote?.status === "ACTIVE" &&
+          Boolean(quote.validUntil && quote.validUntil > new Date());
+      };
+      const request = item.requests.find((r) => r.id === item.confirmedBookingRequestId)
+        ?? item.requests.find((r) => r.partyStage === "AWAITING_RECONFIRM")
+        ?? item.requests.find(canAccept)
+        ?? item.requests[0];
+      const settled = item.confirmedBookingRequestId !== null || request?.partyStage === "AWAITING_RECONFIRM";
+      const toRequest = (source: (typeof item.requests)[number]) => {
+        const quote = source.partyQuotes[0];
+        return {
+          id: source.id, partyStage: source.partyStage,
+          packageScope: readPackageChangeScope(source.bookingPriceSnapshot),
+          businessCancelReason: cancelReasons.get(source.id) ?? null,
+          quote: quote ? {
+            id: quote.id, version: quote.version, status: quote.status,
+            priceByn: quote.priceByn?.toString() ?? null,
+            declineReason: quote.declineReason, declineComment: quote.declineComment, changeReason: quote.changeReason, includes: quote.includes, prepaymentTerms: quote.prepaymentTerms,
+            cancellationTerms: quote.cancellationTerms,
+            validUntil: quote.validUntil?.toISOString() ?? null,
+            canAccept: canAccept(source),
+          } : null,
+        };
+      };
       const alternativeBlocker = partyAlternativeBlocker({
         orderStatus: party.status, role: item.role, itemStatus: item.status,
         confirmed: item.confirmedBookingRequestId !== null,
@@ -88,19 +119,10 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
         prepaidAt: item.prepaidAt?.toISOString() ?? null,
         alternative: alternativeBlocker === null ? "CHOOSE" as const
           : item.role === "ANCHOR" && party.status === "NEEDS_ALTERNATIVE" ? "REBUILD" as const : null,
-        request: request ? {
-          id: request.id, partyStage: request.partyStage, packageScope: readPackageChangeScope(request.bookingPriceSnapshot),
-          businessCancelReason: cancelReasons.get(request.id) ?? null,
-          quote: quote ? {
-            id: quote.id, version: quote.version, status: quote.status,
-            priceByn: quote.priceByn?.toString() ?? null,
-            declineReason: quote.declineReason, declineComment: quote.declineComment, changeReason: quote.changeReason, includes: quote.includes, prepaymentTerms: quote.prepaymentTerms,
-            cancellationTerms: quote.cancellationTerms,
-            validUntil: quote.validUntil?.toISOString() ?? null,
-            canAccept: request.partyStage === "QUOTED" && quote.status === "ACTIVE" &&
-              Boolean(quote.validUntil && quote.validUntil > new Date()),
-          } : null,
-        } : null,
+        request: request ? toRequest(request) : null,
+        otherOffers: settled ? [] : item.requests
+          .filter((other) => other.id !== request?.id && canAccept(other))
+          .map((other) => ({ ...toRequest(other), title: other.offer?.title ?? item.category })),
       };
     }),
   };
