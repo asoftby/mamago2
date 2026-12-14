@@ -10,10 +10,12 @@ import { recordBusinessContentActivity } from "@/server/services/business/busine
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
+import { PlaceMediaSelectionError } from "@/server/services/placeMediaSelection";
 import {
   getOrCreatePlaceRevision,
   savePlaceRevisionDraft,
   PlaceRevisionData,
+  PlaceRevisionValidationError,
 } from "@/server/services/placeRevision.service";
 
 export async function GET(
@@ -34,22 +36,27 @@ export async function GET(
     } catch (serviceError) {
       const message = serviceError instanceof Error ? serviceError.message : "Failed to get revision";
 
-      if (message.includes("not found")) {
+      if (message === "Place not found" || message === "Revision not found") {
         return NextResponse.json({ error: message }, { status: 404 });
       }
-      if (message.includes("Unauthorized") || message.includes("not place owner")) {
+      if (message === "Unauthorized: not place owner") {
         return NextResponse.json({ error: message }, { status: 403 });
       }
-      if (message.includes("only create revisions for published")) {
+      if (message === "Can only create revisions for published Places") {
         return NextResponse.json({ error: message }, { status: 400 });
       }
 
-      return NextResponse.json({ error: message }, { status: 400 });
+      if (serviceError instanceof PlaceRevisionValidationError || serviceError instanceof PlaceMediaSelectionError) {
+        return NextResponse.json({ error: serviceError.message }, { status: 400 });
+      }
+      // Do not return or log Prisma payloads containing business data.
+      console.error("Place revision operation failed", serviceError instanceof Error ? serviceError.name : "UnknownError");
+      return NextResponse.json({ error: "Не удалось сохранить изменения. Попробуйте ещё раз." }, { status: 500 });
     }
   } catch (error) {
-    console.error("Get revision error:", error);
+    console.error("Get revision error:", error instanceof Error ? error.name : "UnknownError");
     return NextResponse.json(
-      { error: "Internal server error" },
+      { error: "Не удалось сохранить изменения. Попробуйте ещё раз." },
       { status: 500 }
     );
   }
@@ -76,7 +83,7 @@ export async function PATCH(
       );
     }
 
-    if (!data) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
       return NextResponse.json(
         { error: "data is required" },
         { status: 400 }
@@ -98,22 +105,27 @@ export async function PATCH(
     } catch (serviceError) {
       const message = serviceError instanceof Error ? serviceError.message : "Failed to save revision";
 
-      if (message.includes("not found")) {
+      if (message === "Place not found" || message === "Revision not found") {
         return NextResponse.json({ error: message }, { status: 404 });
       }
-      if (message.includes("Unauthorized") || message.includes("not place owner")) {
+      if (message === "Unauthorized: not place owner") {
         return NextResponse.json({ error: message }, { status: 403 });
       }
-      if (message.includes("Cannot edit revision")) {
+      if (message.startsWith("Cannot edit revision with status:")) {
         return NextResponse.json({ error: message }, { status: 400 });
       }
 
-      return NextResponse.json({ error: message }, { status: 400 });
+      if (serviceError instanceof PlaceRevisionValidationError || serviceError instanceof PlaceMediaSelectionError) {
+        return NextResponse.json({ error: serviceError.message }, { status: 400 });
+      }
+      // Do not return or log Prisma payloads containing business data.
+      console.error("Place revision operation failed", serviceError instanceof Error ? serviceError.name : "UnknownError");
+      return NextResponse.json({ error: "Не удалось сохранить изменения. Попробуйте ещё раз." }, { status: 500 });
     }
   } catch (error) {
-    console.error("Save revision error:", error);
+    console.error("Save revision error:", error instanceof Error ? error.name : "UnknownError");
     return NextResponse.json(
-      { error: "Internal server error" },
+      { error: "Не удалось сохранить изменения. Попробуйте ещё раз." },
       { status: 500 }
     );
   }

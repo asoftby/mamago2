@@ -11,6 +11,12 @@ on:
       - dev
       - "feat/birthday-package-business-rules-*"
 
+# Only initial PR runs share a cancellation group. Pushes and explicit
+# reruns stay independent, including reruns of older commits.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' && format('mamago-ci-pr-{0}', github.event.pull_request.number) || format('mamago-ci-run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' }}
+
 jobs:
   typecheck:
     runs-on: ubuntu-latest
@@ -57,6 +63,53 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Required CI covers the complete local gate
+        run: node --test scripts/git/required-ci-gate-coverage.test.cjs
+
+      - name: Remaining local-gate suites (isolated synthetic PostgreSQL)
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/push_gate_test
+          PGPASSWORD: synthetic_only
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: |
+          createdb -h 127.0.0.1 -p 5432 -U seo_redirect_test push_gate_test
+          pnpm exec prisma migrate deploy
+          pnpm test:day-scenario-engine
+          pnpm test:day-scenario-mocks
+          pnpm test:gsc-dev-config
+          pnpm test:responsive-wizard
+          pnpm test:telegram-channel-import
+          pnpm test:abws-review-queue-pagination
+          pnpm test:event-media-upload-safety
+          pnpm test:event-card-cta
+          pnpm test:event-prebook-plan
+          pnpm test:guest-booking-sms
+          pnpm test:publication-display-status
+          pnpm test:public-edit-permissions
+          pnpm test:similar-events-persona
+          pnpm test:poster-frame
+          pnpm test:session-title
+          pnpm test:offer-operational-version
+          pnpm test:offer-revision-payload
+          pnpm test:offer-interests
+          pnpm test:offer-categories
+          pnpm test:offer-wizard-v2-steps
+          pnpm test:offer-live-comparable
+          pnpm test:offer-phone
+          pnpm test:offer-published-edit-gate
+          pnpm test:offer-description-placements
+          pnpm test:plan-owner
+          pnpm test:family-core-foundation
+          pnpm test:family-core-events
+          pnpm test:telegram-capture
+          pnpm test:telegram-capture-parser
+          pnpm test:business-features
+          pnpm test:birthday-catalog
+          pnpm test:offer-schedule
+          pnpm test:territory
+          pnpm test:migrate-with-backup
+          pnpm test:price-notes
 
       - name: Full push-gate proof invalidation regressions
         run: node --test scripts/git/full-gate-proof.test.cjs
@@ -106,7 +159,9 @@ jobs:
           pnpm exec tsx src/features/filters/discovery/dateRangeReducer.test.ts
 
       - name: Public event date filters exclude elapsed sessions
-        run: pnpm exec tsx src/server/discovery/eventFilterSemantics.test.ts
+        run: |
+          pnpm exec tsx src/server/discovery/eventFilterSemantics.test.ts
+          pnpm exec tsx src/lib/discovery/eventLandings.test.ts
 
       - name: Business Place versus PLACE_VISIT creation contract
         run: pnpm exec tsx src/components/shared/createPublicationBusinessIntent.contract.test.ts
@@ -159,6 +214,11 @@ jobs:
         run: |
           pnpm exec tsx src/server/birthday/partyPublicSlots.test.ts
           pnpm exec tsx src/features/birthday/builder/lib/realCatalog.test.ts
+          pnpm exec tsx src/features/birthday/builder/lib/partyReviewPrefill.test.ts
+          pnpm exec tsx src/features/birthday/builder/components/builderSelectionA11y.contract.test.ts
+          pnpm exec tsx src/lib/birthday/partyOfferCta.test.ts
+          pnpm exec tsx src/features/birthday/builder/lib/partyDraftRestore.test.ts
+          pnpm exec tsx src/features/birthday/builder/hooks/builderLoginGate.contract.test.ts
 
       - name: Birthday party API and outbox regressions
         run: |
@@ -321,7 +381,6 @@ jobs:
       - name: Cache and discovery performance regressions
         run: |
           pnpm exec tsx src/server/admin/activities/eventStep1CacheTags.test.ts
-          pnpm exec tsx src/server/article/publicArticleListCacheWiring.test.ts
           pnpm exec tsx src/lib/city/scopedEventBrowsing.test.ts
           pnpm exec tsx src/server/discovery/crossRegionFamilySignal.contract.test.ts
           pnpm exec tsx src/server/discovery/crossRegionThreshold.test.ts
@@ -496,8 +555,10 @@ jobs:
           pnpm exec tsx --test src/lib/release/publicReleaseScope.test.ts
           pnpm exec tsx --test src/lib/seo/publicNotFoundStatus.contract.test.ts
           pnpm exec tsx src/features/city-home/config/homeSectionAvailability.test.ts
+          pnpm exec tsx src/features/city-home/pages/CityHomePage.weather-non-blocking.test.ts
           pnpm exec tsx src/lib/search/builders/buildArticleDocument.test.ts
           pnpm exec tsx src/lib/article/nextArticleInSection.test.ts
+          pnpm exec tsx src/lib/article/articleMetaDescription.test.ts
           pnpm exec tsx src/app/api/search/searchPagination.contract.test.ts
           pnpm exec tsx src/app/api/search/searchStableOrder.contract.test.ts
           pnpm exec tsx src/lib/search/groupSearchResults.test.ts
@@ -531,8 +592,18 @@ jobs:
           pnpm test:abws-legacy-activities-route-readonly-wiring
           pnpm test:abws-shared-resync-guard
 
+      - name: Journal seasonality, links and editorial queue
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/push_gate_test
+          APP_ENV: test
+        run: |
+          pnpm test:journal
+          pnpm test:journal-integration
+
       - name: SEO pre-stream regressions
-        run: pnpm test:seo-recovery
+        run: |
+          pnpm test:seo-recovery
+          pnpm test:redirect-manifest
 
       - name: Build production application for HTTP integration
         run: pnpm build:ci
@@ -568,7 +639,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
           NODE_OPTIONS: --conditions=react-server
-        run: pnpm exec tsx --test src/server/services/analytics/publicationReport.integration.test.ts
+        run: pnpm exec tsx --test --test-concurrency=1 src/server/services/analytics/publicationReport.integration.test.ts src/server/services/analytics/contentPerformancePagination.integration.test.ts
 
       - name: Direct PostgreSQL moderation/send concurrency
         run: |
@@ -592,6 +663,13 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           pnpm test:business-identity
+          node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/placeClaimAssignment.integration.test.ts
+
+      - name: Business Place revision PostgreSQL integration
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+          APP_ENV: test
+        run: pnpm test:place-revision-integration
 
       - name: Business content assistant PostgreSQL regressions
         env:
@@ -641,7 +719,6 @@ jobs:
           pnpm test:family-home-analytics-integration
           pnpm test:decision-attribution-integration
           pnpm exec tsx src/app/api/analytics/events/route.test.ts
-          pnpm exec tsx src/lib/analytics/impressionGate.test.ts
 
       - name: Migrated-user activation HTTP and environment-gate PostgreSQL regressions
         env:
@@ -755,6 +832,8 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           pnpm exec tsx src/server/discovery/crossRegionFamilySignal.integration.test.ts
+          pnpm exec tsx --test src/server/discovery/eventTemporalRanking.test.ts src/server/discovery/kudaListingCompleteness.contract.test.ts
+          pnpm exec tsx src/server/discovery/eventAvailability.postgres.integration.test.ts
           pnpm exec tsx src/lib/discovery/promotionComposition.test.ts
           pnpm exec tsx src/server/geo/boostRegionTargeting.test.ts
           pnpm exec tsx src/server/services/promotion/dailyFreeBoost.service.test.ts

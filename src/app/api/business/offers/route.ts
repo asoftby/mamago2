@@ -26,6 +26,7 @@ import {
   mapProductTypeToLegacyKind,
 } from "@/lib/offers/offerPersistenceCompatibility";
 import { syncOfferPersistenceLayer } from "@/server/offers/offerPersistence";
+import { approveRequestedBirthdayPlacementInTx } from "@/server/offers/birthdayPlacementModeration";
 import { checkInterestSlugs } from "@/lib/offers/offerInterests";
 import { OfferCategoriesError, syncOfferCategories } from "@/server/offers/offerCategories";
 import { projectCampSessions } from "@/server/offers/campSessionProjection";
@@ -470,6 +471,10 @@ export async function POST(request: NextRequest) {
           productType,
           requestedPlacements: data.requestedPlacements,
         });
+        if (canPublishContentDirectly(user.role)) {
+          // Staff publication is the moderation decision (LX-01).
+          await approveRequestedBirthdayPlacementInTx(tx, createdOffer.id, { id: user.id, role: user.role }, "offer.direct_publish");
+        }
 
         if (data.packageComponents !== undefined) {
           await savePackageComponents(tx, createdOffer.id, data.packageComponents, [], true);

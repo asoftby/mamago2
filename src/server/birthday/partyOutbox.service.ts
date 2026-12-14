@@ -6,7 +6,7 @@ import prisma from "@/lib/prisma";
 import { dispatchDelivery } from "@/server/services/notificationDelivery.service";
 import {
   heldPartyOutboxEventTypes, isBusinessPartyEvent, isPartyOutboxEventType, partyNotificationId,
-  partyOutboxBackoff, partyOutboxCopy,
+  partyDateLabel, partyOutboxBackoff, partyOutboxCopy,
 } from "./partyOutbox.logic";
 
 const MAX_ATTEMPTS = 5;
@@ -78,8 +78,9 @@ async function processOne(row: PartyOutboxRow): Promise<"sent" | "skipped" | "fa
     const copy = partyOutboxCopy({
       type: row.eventType,
       packageChange: Boolean(row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) && row.payload.packageChange === true),
+      quoteRejected: Boolean(row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) && row.payload.quoteRejected === true),
       offerTitle: request.offer?.title ?? "Праздничная услуга",
-      dateLabel: order.eventDate?.toISOString().slice(0, 10) ?? "указанную дату",
+      dateLabel: partyDateLabel(order.eventDate),
     });
 
     const actionUrl = partyOutboxActionUrl(row.eventType, request.id, order.id);

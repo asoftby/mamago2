@@ -79,6 +79,7 @@ import {
   toLocalDatetimeValue,
 } from "@/lib/article/articleEditorComparable";
 import { detachLegacyArticleMainGallery } from "@/lib/article/articleMainGallery";
+import { ARTICLE_SEASON_KIND_LABELS, articlePlainText, type ArticleSeasonSuggestion } from "@/lib/article/articleSeasonSuggestion";
 
 function applySnapshot(setters: {
   setTitle: (v: string) => void;
@@ -91,6 +92,7 @@ function applySnapshot(setters: {
   setOccasionId: (v: string | null) => void;
   setReviewedSeasonStart: (v: string | null) => void;
   setSeasonReviewRequested: (v: boolean) => void;
+  setEvergreenConfirmed: (v: boolean) => void;
   setAdditionalCategoryIds: (v: string[]) => void;
   setAdditionalGeographyTargets: (v: ArticleGeographyTargetInput[]) => void;
   setTagIds: (v: string[]) => void;
@@ -122,6 +124,7 @@ function applySnapshot(setters: {
   setters.setOccasionId(snap.occasionId ?? null);
   setters.setReviewedSeasonStart(snap.seasonReviewedForStart ?? null);
   setters.setSeasonReviewRequested(false);
+  setters.setEvergreenConfirmed(snap.evergreenConfirmed ?? false);
   setters.setAdditionalCategoryIds(snap.additionalCategoryIds ?? []);
   setters.setAdditionalGeographyTargets(snap.additionalGeographyTargets ?? []);
   setters.setTagIds(snap.tagIds);
@@ -191,6 +194,9 @@ export function ArticleEditorClient({
   const [occasionId, setOccasionId] = useState<string | null>(initial.occasionId ?? null);
   const [reviewedSeasonStart, setReviewedSeasonStart] = useState<string | null>(initial.seasonReviewedForStart ?? null);
   const [seasonReviewRequested, setSeasonReviewRequested] = useState(false);
+  const [evergreenConfirmed, setEvergreenConfirmed] = useState(initial.evergreenConfirmed ?? false);
+  const [seasonSuggestion, setSeasonSuggestion] = useState<ArticleSeasonSuggestion | null>(null);
+  const [seasonSuggesting, setSeasonSuggesting] = useState(false);
   const [additionalCategoryIds, setAdditionalCategoryIds] = useState<string[]>(initial.additionalCategoryIds ?? []);
   const [additionalGeographyTargets, setAdditionalGeographyTargets] = useState<ArticleGeographyTargetInput[]>(initial.additionalGeographyTargets ?? []);
   const [tagIds, setTagIds] = useState<string[]>(initial.tagIds);
@@ -259,6 +265,7 @@ export function ArticleEditorClient({
         categoryId,
         occasionId,
         seasonReviewRequested,
+        evergreenConfirmed,
         additionalCategoryIds,
         additionalGeographyTargets,
         tagIds,
@@ -289,6 +296,7 @@ export function ArticleEditorClient({
       categoryId,
       occasionId,
       seasonReviewRequested,
+      evergreenConfirmed,
       additionalCategoryIds,
       additionalGeographyTargets,
       tagIds,
@@ -455,6 +463,7 @@ export function ArticleEditorClient({
       setOccasionId,
       setReviewedSeasonStart,
       setSeasonReviewRequested,
+      setEvergreenConfirmed,
       setAdditionalCategoryIds,
       setAdditionalGeographyTargets,
       setTagIds,
@@ -531,6 +540,27 @@ export function ArticleEditorClient({
     return true;
   }, [geoScope, cityId, regionId]);
 
+  const suggestedOccasion = occasions.find((occasion) => occasion.id === seasonSuggestion?.occasionId) ?? null;
+
+  async function requestSeasonSuggestion() {
+    setSeasonSuggesting(true);
+    setSeasonSuggestion(null);
+    try {
+      const response = await fetch("/api/admin/articles/suggest-season", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: title.trim(), text: articlePlainText(content) }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.suggestion) throw new Error(data?.error ?? "Не удалось получить подсказку");
+      setSeasonSuggestion(data.suggestion);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Не удалось получить подсказку");
+    } finally {
+      setSeasonSuggesting(false);
+    }
+  }
+
   const payload = useMemo(
     () => ({
       title,
@@ -545,6 +575,7 @@ export function ArticleEditorClient({
       categoryId,
       occasionId,
       seasonReviewRequested,
+      evergreenConfirmed: occasionId === null && evergreenConfirmed,
       seasonReviewStartsAt: occasions.find((occasion) => occasion.id === occasionId)?.startsAt ?? null,
       additionalCategoryIds,
       additionalGeographyTargets,
@@ -580,6 +611,7 @@ export function ArticleEditorClient({
       categoryId,
       occasionId,
       seasonReviewRequested,
+      evergreenConfirmed,
       occasions,
       additionalCategoryIds,
       additionalGeographyTargets,
@@ -1100,6 +1132,7 @@ export function ArticleEditorClient({
             <p className="text-xs text-muted-foreground">
               Сезонные статьи используют даты повода из админки. После окончания сезона
               они остаются доступны по URL, но опускаются ниже актуальных материалов.
+              Если статья не зависит от сезона, оставьте «Без повода» и включите «Постоянный материал».
             </p>
             {hydrated ? (
               <Select
@@ -1107,13 +1140,14 @@ export function ArticleEditorClient({
                 onValueChange={(value) => {
                   setOccasionId(value === "__none__" ? null : value);
                   setSeasonReviewRequested(false);
+                  setEvergreenConfirmed(false);
                 }}
               >
                 <SelectTrigger id="article-occasion" className="w-full">
-                  <SelectValue placeholder="Постоянная статья (без повода)" />
+                  <SelectValue placeholder="Без повода" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__none__">Без повода — постоянная статья</SelectItem>
+                  <SelectItem value="__none__">Без повода</SelectItem>
                   {occasions.map((occasion) => (
                     <SelectItem key={occasion.id} value={occasion.id}>
                       {occasion.label}{!occasion.isActive ? " (неактивен)" : ""}
@@ -1147,6 +1181,45 @@ export function ArticleEditorClient({
                 </div>
               );
             })()}
+            {occasionId === null && publicationType !== "BREAKING_NEWS" ? (
+              <label className="flex min-h-11 items-start gap-3 rounded-lg border border-gray-200 px-3 py-2.5">
+                <Switch checked={evergreenConfirmed} onCheckedChange={setEvergreenConfirmed} aria-label="Постоянный материал" className="mt-0.5" />
+                <span>
+                  <span className="block text-sm font-semibold text-gray-900">Постоянный материал</span>
+                  <span className="block text-xs text-muted-foreground">Проверено: статья не зависит от сезона. Уходит из списка «Требуют внимания».</span>
+                </span>
+              </label>
+            ) : null}
+            {publicationType !== "BREAKING_NEWS" ? (
+              <Button type="button" size="sm" variant="outline" disabled={seasonSuggesting || title.trim().length < 3} onClick={() => void requestSeasonSuggestion()}>
+                {seasonSuggesting ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
+                Подсказать повод
+              </Button>
+            ) : null}
+            {seasonSuggestion ? (
+              <div className="space-y-2 text-xs text-muted-foreground" role="status">
+                <p>
+                  {ARTICLE_SEASON_KIND_LABELS[seasonSuggestion.kind]}
+                  {suggestedOccasion ? `: ${suggestedOccasion.label}` : ""}
+                  {`, уверенность ${Math.round(seasonSuggestion.confidence * 100)}%. ${seasonSuggestion.reason}`}
+                </p>
+                {suggestedOccasion || seasonSuggestion.kind === "EVERGREEN" ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setOccasionId(suggestedOccasion?.id ?? null);
+                      setEvergreenConfirmed(!suggestedOccasion);
+                      setSeasonReviewRequested(false);
+                      setSeasonSuggestion(null);
+                    }}
+                  >
+                    Применить
+                  </Button>
+                ) : <p>Подходящего повода в календаре нет. Решение за редактором.</p>}
+              </div>
+            ) : null}
           </div>
           <div className="space-y-2">
             <Label htmlFor="article-discovery-tags">Теги</Label>

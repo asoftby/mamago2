@@ -1,3 +1,5 @@
+import { parseEventLandingPath } from "./eventLandings";
+
 /** Client-safe pagination contract for the afisha («Куда пойти») ordered listing. */
 
 import {
@@ -64,10 +66,13 @@ export function listingPageHref(pathname: string, query: string, page: number): 
  */
 export function buildNextPageParams(
   search: string,
-  input: { page: number; citySlug: string; implicitFilters?: ImplicitListingFilters | null },
+  input: { page: number; citySlug: string; pathname?: string; implicitFilters?: ImplicitListingFilters | null },
 ): URLSearchParams {
   const params = applyImplicitListingParams(new URLSearchParams(search), input.implicitFilters);
   params.set("page", String(input.page));
   params.set("listingCity", input.citySlug);
+  params.delete("landing");
+  const route = parseEventLandingPath(input.pathname ?? null);
+  if (route) params.set("landing", route.landing);
   return params;
 }

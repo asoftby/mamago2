@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import prisma from "@/lib/prisma";
 import {
@@ -29,10 +30,8 @@ export type ResolvedSeoMarketSession = {
   presentation: SeoMarketPresentation;
 };
 
-/**
- * Resolve Geo SEO Context + Market view scope for product SEO screens.
- */
-export async function resolveSeoMarketSession(
+/** Share the cookie-derived market between the SEO layout and page within one render. */
+export const resolveSeoMarketSession = cache(async function resolveSeoMarketSession(
   searchParams?: Record<string, string | string[] | undefined> | null,
 ): Promise<ResolvedSeoMarketSession> {
   const catalog = await loadSeoGeoCatalog();
@@ -107,7 +106,7 @@ export async function resolveSeoMarketSession(
     filter,
     presentation,
   };
-}
+});
 
 /** Back-compat alias used by existing SEO layout. */
 export async function resolveSeoGeoSession(

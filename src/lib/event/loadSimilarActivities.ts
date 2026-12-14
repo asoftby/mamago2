@@ -26,6 +26,8 @@ import {
 import { resolveActivityCoverUrl } from "@/lib/event/resolveActivityCoverUrl";
 import type { EventPageSimilar } from "@/lib/event/eventPageTypes";
 import { ageBoundsFromActivityFields } from "@/lib/event/activityAgeBounds";
+import { resolveEventCardCta, withEventCardPlanDate } from "@/lib/event/eventCardCta";
+import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAvailability";
 import {
   rankPlanSuggestionsForCity,
   type RankedPlanSuggestion,
@@ -53,6 +55,10 @@ type SimilarRow = {
   ageMaxMonths: number | null;
   ageTags: string[];
   agePolicy: import("@prisma/client").AgePolicy;
+  bookingEnabled: boolean | null;
+  bookingMode: string | null;
+  businessId: string | null;
+  scheduleJson: unknown;
   images: Array<{ id: string; url: string; mediaAssetId: string | null }>;
   sessions: Array<{ id: string; startsAt: Date }>;
   place: { city: { slug: string } | null } | null;
@@ -91,7 +97,11 @@ function priceLabelForRow(row: SimilarRow): string | undefined {
   }
 }
 
-function rowToSimilar(row: SimilarRow, citySlug: string): EventPageSimilar {
+function rowToSimilar(
+  row: SimilarRow,
+  citySlug: string,
+  opts: { hasBookableSlot: boolean; now: Date },
+): EventPageSimilar {
   const imageUrl =
     resolveActivityCoverUrl({
       coverImageId: row.coverImageId,
@@ -100,19 +110,25 @@ function rowToSimilar(row: SimilarRow, citySlug: string): EventPageSimilar {
     }) ?? FALLBACK_IMAGE;
 
   const firstSession = row.sessions[0];
-  const dateLabel = firstSession
-    ? formatRuShortDayMonth(firstSession.startsAt.toISOString())
-    : undefined;
+  const dateISO = firstSession?.startsAt.toISOString() ?? null;
+  const dateLabel = dateISO ? formatRuShortDayMonth(dateISO) : undefined;
 
   const activityCitySlug = row.place?.city?.slug ?? citySlug;
   const { ageFrom, ageTo } = ageBoundsFromActivityFields(row);
   const ageLabel = ageTo >= 99 ? `${ageFrom}+` : `${ageFrom}–${ageTo}`;
+  const cta = withEventCardPlanDate(
+    resolveEventCardCta({ ...row, hasBookableSlot: opts.hasBookableSlot }, opts.now),
+    firstSession?.startsAt ?? null,
+    opts.now,
+  );
 
   return {
     id: row.id,
     title: row.title,
     imageUrl,
     dateLabel,
+    dateISO,
+    dateEndISO: null,
     priceLabel: priceLabelForRow(row),
     categoryLabel: row.eventCategory?.nameRu,
     ageLabel,
@@ -120,6 +136,7 @@ function rowToSimilar(row: SimilarRow, citySlug: string): EventPageSimilar {
     ageFrom,
     ageTo,
     agePolicy: row.agePolicy,
+    cta,
   };
 }
 
@@ -247,6 +264,10 @@ export async function loadSimilarActivitiesWithTrace(opts: {
       ageMaxMonths: true,
       ageTags: true,
       agePolicy: true,
+      bookingEnabled: true,
+      bookingMode: true,
+      businessId: true,
+      scheduleJson: true,
       images: {
         select: { id: true, url: true, mediaAssetId: true },
         orderBy: { sortOrder: "asc" },
@@ -264,11 +285,23 @@ export async function loadSimilarActivitiesWithTrace(opts: {
   })) as SimilarRow[];
 
   const rowById = new Map(rows.map((row) => [row.id, row]));
+  const orderedRows = selectedRanked
+    .map((item) => rowById.get(item.activity.id))
+    .filter((row): row is SimilarRow => Boolean(row));
+  // At most two batched availability queries for the visible similar cards — no per-card N+1.
+  const needsLiveAvailability = orderedRows.filter(
+    (row) =>
+      !resolveEventCardCta(row, now) &&
+      (row.bookingMode === "USE_PUBLICATION_SLOTS" || row.bookingMode === "REQUEST_ONLY"),
+  );
+  const bookable = await loadBookableEventCardIds(needsLiveAvailability, now);
   const results = await withImageDimensions(
-    selectedRanked
-      .map((item) => rowById.get(item.activity.id))
-      .filter((row): row is SimilarRow => Boolean(row))
-      .map((row) => rowToSimilar(row, citySlug)),
+    orderedRows.map((row) =>
+      rowToSimilar(row, citySlug, {
+        hasBookableSlot: bookable.has(row.id),
+        now,
+      }),
+    ),
     (item) => item.imageUrl,
   );
 

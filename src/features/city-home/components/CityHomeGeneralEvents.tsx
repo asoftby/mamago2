@@ -1,5 +1,7 @@
 "use client";
 
+import type { EventLanding } from "@/lib/discovery/eventLandings";
+
 import { useMemo } from "react";
 import { AnalyticsCardViewTracker } from "@/components/analytics/AnalyticsCardViewTracker";
 import { EventCard, activityMockToEventCard, EVENT_CARD_SHELL } from "@/components/events";
@@ -17,9 +19,10 @@ const MAX_PREVIEW_EVENTS = 10;
 
 /** Guests see the public afisha without age chips, registration prompts or additional filter requests. */
 export function CityHomeGeneralEvents({
-  activities, citySlug, authenticated = false,
+  activities, citySlug, authenticated = false, blockedLandings,
 }: {
   activities: ActivityMock[]; citySlug: string; authenticated?: boolean;
+  blockedLandings?: readonly EventLanding[];
   periodLabel?: "На ближайшие 30 дней" | "Ближайшие события";
 }) {
   const family = useFamilyPersona();
@@ -36,7 +39,7 @@ export function CityHomeGeneralEvents({
       headerTitle={<HomeCarouselHeading title={authenticated ? "События, которые подходят вашей семье" : "Куда пойти с ребёнком " + getCityLocativePhrase(citySlug)}  />}
       navLeading={<CityHomeAllLink href={catalogHref} label="[все события]" />}
       underHeader={<>
-        <HomeEventsQuickChips citySlug={citySlug} />
+        <HomeEventsQuickChips citySlug={citySlug} blockedLandings={blockedLandings} />
     {!preview.length && <p role="status" className="py-6 text-sm text-muted-foreground">Событий пока нет.</p>}
       </>}
     >

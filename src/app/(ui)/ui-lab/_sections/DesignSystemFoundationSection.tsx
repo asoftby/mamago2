@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import * as React from "react";
 import { DemoSection } from "../_components/DemoSection";
 import { InventoryGrid } from "../_components/InventoryGrid";
@@ -129,6 +130,17 @@ export function DesignSystemFoundationSection() {
               </Chip>
             ))}
           </div>
+        </RenderSafe>
+
+        <RenderSafe title="Chip — ссылки афиши" file="src/components/discovery/EventQuickFilters.tsx">
+          <div className="flex flex-wrap gap-2">
+            <Chip className="h-11 px-5" asChild><Link prefetch={false} href="/minsk/events/new-year">Новый год</Link></Chip>
+            <Chip className="h-11 px-5" active asChild><Link prefetch={false} href="/minsk/events/today" aria-current="page">Сегодня</Link></Chip>
+          </div>
+          <ChipsRow aria-label="Даты афиши" items={[
+            { id: "today", label: "Сегодня", active: true, href: "/minsk/events/today" },
+            { id: "weekend", label: "Выходные", href: "/minsk/events/weekend" },
+          ]} />
         </RenderSafe>
 
         <RenderSafe title="ChipsRow — horizontal selection" file="src/components/ui/chips-row.tsx">

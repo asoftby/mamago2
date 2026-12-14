@@ -1,5 +1,6 @@
 import { isAllocationOverlapError } from "@/server/services/booking/resourceAllocation";
 import { lockPartyRequestGroup } from "./partyRequestLock";
+import { requirePartyBusinessActor } from "./partyBusinessActor";
 import "server-only";
 import {
   BookingKind, BookingStatus, PartyItemRole, PartyItemStatus,
@@ -36,6 +37,13 @@ export async function confirmPartyRequest(input: ConfirmPartyRequestInput) {
   const dedupeKey = `party:${requestId}:confirmed:${idempotencyKey}`;
   try {
     return await prisma.$transaction(async (tx) => {
+      // Actor and tenant are checked before any lock (AUDIT LX-14), and the
+      // actor's role is kept for the audit record below.
+      const actorRole = await requirePartyBusinessActor(tx, businessId, actorUserId);
+      const visible = await tx.bookingRequest.findFirst({
+        where: { id: requestId, businessId, kind: BookingKind.PARTY }, select: { id: true },
+      });
+      if (!visible) throw new PartyApiError(404, "Праздничная заявка не найдена");
       await lockPartyRequestGroup(tx, requestId);
       const now = new Date();
       const req = await tx.bookingRequest.findFirst({
@@ -222,7 +230,7 @@ export async function confirmPartyRequest(input: ConfirmPartyRequestInput) {
         data: { bookingId: requestId, type: "STATUS_CHANGED", actorType: "BUSINESS",
           actorId: actorUserId,
           payload: { quoteId: quote.id, quoteVersion: quote.version,
-            toStage: "CONFIRMED", unitId: unit?.id ?? null } },
+            toStage: "CONFIRMED", unitId: unit?.id ?? null, actorRole } },
       });
       await tx.partyOutbox.create({
         data: { eventType: "PARTY_BOOKING_CONFIRMED", aggregateId: requestId,

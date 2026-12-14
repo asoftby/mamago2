@@ -5,7 +5,7 @@ import prisma from "@/lib/prisma";
 import { Metadata } from "next";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { getPlaceDisplayTitle } from "@/lib/placeDisplayTitle";
-import { findPlaceBySlug, findPlaceBySlugInCity } from "@/lib/slug/placeSlugService";
+import { findPlaceBySlug, findPlaceBySlugInCity, getPublicPlaceRedirectPath } from "@/lib/slug/placeSlugService";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { formatMarketplaceHeroAddress } from "@/lib/placeLocationString";
 import { formatAgeTagsCompact } from "@/lib/config/ages";
@@ -28,8 +28,6 @@ import { resolvePlaceLogoImage } from "@/lib/place/resolvePlaceLogoImage";
 import { resolvePlaceLogoUrlFromDb } from "@/lib/place/resolvePlaceLogoUrlFromDb";
 import { mapPlacePageMedia } from "@/lib/media/mapPlacePageMedia";
 import { fetchReelsThumbnail } from "@/lib/instagram/fetchReelsThumbnail";
-import { tryResolvePublicationForCta } from "@/server/services/direct/directThread.service";
-import { PublicationType } from "@prisma/client";
 import { parsePriceData } from "@/lib/priceItems";
 import { getNormalizedPlacePhones } from "@/lib/place/placePhones";
 import {
@@ -130,6 +128,11 @@ export async function generateMetadata({ params }: PlacePageProps): Promise<Meta
     const slugResult = await findPlaceBySlugInCity(city.id, slug);
     if (!slugResult) {
       notFound();
+    }
+    // Same redirect as the page body: metadata must not name the old city.
+    if (slugResult.isRedirect) {
+      const target = await getPublicPlaceRedirectPath(slugResult.placeId);
+      if (target) permanentRedirect(target);
     }
     place = await prisma.place.findUnique({
       where: { id: slugResult.placeId },
@@ -247,9 +250,9 @@ export default async function PlacePage({ params }: PlacePageProps) {
     if (slugResult) {
       placeId = slugResult.placeId;
       if (slugResult.isRedirect) {
-        const currentPlace = await prisma.place.findFirst({ where: { id: placeId, ...getPublicPublishedPlaceWhere() }, select: { slug: true } });
-        if (!currentPlace?.slug) notFound();
-        permanentRedirect(buildCityPublicPath({ citySlug: city.slug, type: "place", slug: currentPlace.slug }));
+        const target = await getPublicPlaceRedirectPath(placeId);
+        if (!target) notFound();
+        permanentRedirect(target);
       }
     } else {
       // Not found under this city — check whether the slug belongs to a
@@ -258,12 +261,9 @@ export default async function PlacePage({ params }: PlacePageProps) {
       // only ever a redirect or a genuine not-found.
       const globalResult = await findPlaceBySlug(slug);
       if (!globalResult) notFound();
-      const otherPlace = await prisma.place.findFirst({
-        where: { id: globalResult.placeId, ...getPublicPublishedPlaceWhere() },
-        select: { slug: true, city: { select: { slug: true } } },
-      });
-      if (!otherPlace?.slug || !otherPlace.city?.slug) notFound();
-      permanentRedirect(buildCityPublicPath({ citySlug: otherPlace.city.slug, type: "place", slug: otherPlace.slug }));
+      const target = await getPublicPlaceRedirectPath(globalResult.placeId);
+      if (!target) notFound();
+      permanentRedirect(target);
     }
   }
   perf.mark("resolve");
@@ -811,19 +811,6 @@ export default async function PlacePage({ params }: PlacePageProps) {
     }),
   };
 
-  // Direct CTA — omitted when the place has no owning Business (rule 5).
-  const directPublication = await tryResolvePublicationForCta({
-    publicationType: PublicationType.PLACE,
-    placeId: place.id,
-  });
-  const directCta = directPublication
-    ? {
-        placeId: place.id,
-        publicationTitle: place.title,
-        brandName: place.title,
-      }
-    : undefined;
-  perf.mark("directCta");
   perf.log({
     citySlug: placeCitySlug,
     legacy: isLegacyId,
@@ -857,7 +844,6 @@ export default async function PlacePage({ params }: PlacePageProps) {
         showCrossSourceTotal={process.env.FEEDBACK_COMBINED_GOOGLE_TOTAL_ENABLED === "1"}
         ownerEditPlaceId={canShowPlaceEditor ? place.id : undefined}
         relatedPlaces={relatedPlaces}
-        direct={directCta}
       />
     </>
   );

@@ -85,13 +85,14 @@ export function AdminAnalyticsBehavior({
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     async function load() {
       setLoading(true);
       setError(null);
       try {
         const res = await fetch(
           `/api/admin/analytics/behavior?${queryKey}`,
-          { credentials: "include" },
+          { credentials: "include", signal: controller.signal },
         );
         const json = (await res.json()) as AnalyticsBehaviorResult | {
           error?: string;
@@ -107,7 +108,7 @@ export function AdminAnalyticsBehavior({
       } catch (e) {
         if (!cancelled) {
           setData(null);
-          setError(e instanceof Error ? e.message : "Failed to load");
+          setError(e instanceof Error ? e.message : "Не удалось загрузить данные");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -116,18 +117,19 @@ export function AdminAnalyticsBehavior({
     void load();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [queryKey]);
 
   if (loading) {
     return (
-      <p className="text-sm text-gray-500">Loading behavior insights…</p>
+      <p className="text-sm text-gray-500">Загрузка поведения…</p>
     );
   }
   if (error || !data) {
     return (
       <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-        {error ?? "No data"}
+        {error ?? "Нет данных"}
       </div>
     );
   }
@@ -152,15 +154,15 @@ export function AdminAnalyticsBehavior({
   return (
     <div className="space-y-4">
       <p className="text-xs text-gray-500">
-        {data.timezoneNote}. Range:{" "}
+        {data.timezoneNote}. Период:{" "}
         {formatAdminDate(data.range.start)} —{" "}
         {formatAdminDate(data.range.end)}
       </p>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Section
-          title="Activity by time of day"
-          subtitle="Event counts (UTC buckets)."
+          title="Активность по времени суток"
+          subtitle="Число действий по времени UTC."
         >
           <div className="space-y-2">
             {data.activityByTime.map((row) => (
@@ -172,20 +174,20 @@ export function AdminAnalyticsBehavior({
               />
             ))}
             <p className="pt-2 text-[11px] text-gray-400">
-              Sessions (distinct) are lower than events; same pattern applies.
+              Число уникальных идентификаторов сессий меньше числа действий.
             </p>
           </div>
         </Section>
 
         <Section
-          title="Activity by weekday"
-          subtitle="Events per ISO weekday (Mon–Sun)."
+          title="Активность по дням недели"
+          subtitle="Число действий по дням недели (пн–вс)."
         >
           <div className="space-y-2">
             {data.activityByDay.map((row) => (
               <HBar
                 key={row.isoDow}
-                label={`${row.label} · users ${row.activeUsers.toLocaleString("ru-RU")}`}
+                label={`${row.label} · пользователи ${row.activeUsers.toLocaleString("ru-RU")}`}
                 value={row.events}
                 max={maxDow}
                 className="bg-violet-500/70"
@@ -196,18 +198,18 @@ export function AdminAnalyticsBehavior({
       </div>
 
       <Section
-        title="Planning behavior"
-        subtitle="Profile-weighted averages (users with events in range). Next-day uses PLAN_ADD meta when present."
+        title="Как планируют"
+        subtitle="Средние показатели профилей пользователей за период. Планирование на завтра определяется по данным добавления в план, если они доступны."
       >
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-xl border border-gray-100 bg-gray-50/90 px-3 py-2">
-            <p className="text-[11px] font-medium text-gray-500">Same-day</p>
+            <p className="text-[11px] font-medium text-gray-500">На сегодня</p>
             <p className="text-lg font-semibold tabular-nums text-gray-900">
               {pct(data.planning.sameDayShare)}
             </p>
           </div>
           <div className="rounded-xl border border-gray-100 bg-gray-50/90 px-3 py-2">
-            <p className="text-[11px] font-medium text-gray-500">Next-day</p>
+            <p className="text-[11px] font-medium text-gray-500">На завтра</p>
             <p className="text-lg font-semibold tabular-nums text-gray-900">
               {data.planning.nextDayShare == null
                 ? "—"
@@ -215,13 +217,13 @@ export function AdminAnalyticsBehavior({
             </p>
           </div>
           <div className="rounded-xl border border-gray-100 bg-gray-50/90 px-3 py-2">
-            <p className="text-[11px] font-medium text-gray-500">Advance</p>
+            <p className="text-[11px] font-medium text-gray-500">Заранее</p>
             <p className="text-lg font-semibold tabular-nums text-gray-900">
               {pct(data.planning.advanceShare)}
             </p>
           </div>
           <div className="rounded-xl border border-gray-100 bg-gray-50/90 px-3 py-2">
-            <p className="text-[11px] font-medium text-gray-500">Weekend</p>
+            <p className="text-[11px] font-medium text-gray-500">На выходные</p>
             <p className="text-lg font-semibold tabular-nums text-gray-900">
               {pct(data.planning.weekendShare)}
             </p>
@@ -230,58 +232,58 @@ export function AdminAnalyticsBehavior({
       </Section>
 
       <Section
-        title="Interaction gaps"
-        subtitle="Entities with strong upstream volume but weak downstream conversion (heuristic thresholds)."
+        title="Слабые места взаимодействия"
+        subtitle="Публикации с большим числом одних действий и низкой долей следующих (по заданным порогам)."
       >
         <div className="grid gap-4 lg:grid-cols-3">
           <GapList
-            title="Open → no save"
-            hint="High opens, low save rate"
+            title="Открытия без сохранений"
+            hint="Много открытий, мало сохранений"
             rows={data.interactionGaps.openNoSave}
-            aLabel="Opens"
-            bLabel="Saves"
+            aLabel="Открытия"
+            bLabel="Сохранения"
           />
           <GapList
-            title="Save → no plan"
-            hint="High saves, low plan rate"
+            title="Сохранения без плана"
+            hint="Много сохранений, мало добавлений в план"
             rows={data.interactionGaps.saveNoPlan}
-            aLabel="Saves"
-            bLabel="Plans"
+            aLabel="Сохранения"
+            bLabel="В план"
           />
           <GapList
-            title="Plan → no CTA"
-            hint="Plans with weak CTA rate"
+            title="План без переходов"
+            hint="Мало переходов относительно добавлений в план"
             rows={data.interactionGaps.planNoClick}
-            aLabel="Plans"
-            bLabel="CTA"
+            aLabel="В план"
+            bLabel="Переходы"
           />
         </div>
       </Section>
 
       <Section
-        title="By child age (youngest child)"
-        subtitle="Events attributed to the youngest child’s age band; unknown = no birth date."
+        title="Возраст младшего ребёнка"
+        subtitle="Действия по возрасту младшего ребёнка; неизвестно — дата рождения не указана."
       >
         <div className="space-y-2">
           {data.ageBreakdown.map((row) => (
             <div key={row.band} className="space-y-1">
               <p className="text-xs font-medium text-gray-700">
-                {row.band === "unknown" ? "Unknown" : `${row.band} yrs`}
+                {row.band === "unknown" ? "Неизвестно" : `${row.band} лет`}
               </p>
               <HBar
-                label="Views"
+                label="Показы"
                 value={row.views}
                 max={maxAge}
                 className="bg-sky-500/70"
               />
               <HBar
-                label="Saves"
+                label="Сохранения"
                 value={row.saves}
                 max={maxAge}
                 className="bg-amber-500/70"
               />
               <HBar
-                label="Plan adds"
+                label="В план"
                 value={row.planAdds}
                 max={maxAge}
                 className="bg-emerald-600/70"
@@ -293,12 +295,12 @@ export function AdminAnalyticsBehavior({
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Section
-          title="Signals (profile)"
-          subtitle="How often users in range selected each preference (counts, not event views)."
+          title="Предпочтения в профиле"
+          subtitle="Число пользователей с выбранным предпочтением, не просмотры."
         >
           <div className="space-y-2">
             {data.signalsBreakdown.length === 0 ? (
-              <p className="text-xs text-gray-500">No data</p>
+              <p className="text-xs text-gray-500">Нет данных</p>
             ) : (
               data.signalsBreakdown.map((row) => (
                 <HBar
@@ -332,10 +334,10 @@ export function AdminAnalyticsBehavior({
             )}
           </div>
         </Section>
-        <Section title="Formats (grouped)" subtitle="Mapped from signal slugs.">
+        <Section title="Форматы" subtitle="Группы предпочтений.">
           <div className="space-y-2">
             {data.formatBreakdown.length === 0 ? (
-              <p className="text-xs text-gray-500">No data</p>
+              <p className="text-xs text-gray-500">Нет данных</p>
             ) : (
               data.formatBreakdown.map((row) => (
                 <HBar
@@ -352,31 +354,31 @@ export function AdminAnalyticsBehavior({
       </div>
 
       <Section
-        title="By vertical"
-        subtitle="From events in range (views, saves, plans, CTA)."
+        title="По разделам"
+        subtitle="Показы, сохранения, добавления в план и переходы за период."
       >
         <div className="space-y-3">
           {data.verticalBreakdown.length === 0 ? (
-            <p className="text-xs text-gray-500">No data</p>
+            <p className="text-xs text-gray-500">Нет данных</p>
           ) : (
             data.verticalBreakdown.map((row) => (
               <div key={row.key} className="space-y-1 border-b border-gray-50 pb-3 last:border-0 last:pb-0">
                 <p className="text-xs font-medium text-gray-800">{row.label}</p>
-                <HBar label="Views" value={row.views} max={maxVert} />
+                <HBar label="Показы" value={row.views} max={maxVert} />
                 <HBar
-                  label="Saves"
+                  label="Сохранения"
                   value={row.saves}
                   max={maxVert}
                   className="bg-amber-500/70"
                 />
                 <HBar
-                  label="Plans"
+                  label="В план"
                   value={row.planAdds}
                   max={maxVert}
                   className="bg-emerald-600/70"
                 />
                 <HBar
-                  label="CTA"
+                  label="Переходы"
                   value={row.ctaClicks ?? 0}
                   max={maxVert}
                   className="bg-rose-500/70"
@@ -409,7 +411,7 @@ function GapList({
       <p className="mt-0.5 text-[11px] text-gray-500">{hint}</p>
       <ul className="mt-2 space-y-2">
         {rows.length === 0 ? (
-          <li className="text-xs text-gray-500">No entities matched</li>
+          <li className="text-xs text-gray-500">Нет подходящих публикаций</li>
         ) : (
           rows.map((r) => (
             <li
@@ -418,7 +420,7 @@ function GapList({
             >
               <p className="font-medium leading-snug text-gray-900">{r.title}</p>
               <p className="text-[10px] text-gray-500">
-                {r.entityType} · rate {(r.rate * 100).toFixed(1)}%
+                {r.entityType} · доля {(r.rate * 100).toFixed(1)}%
               </p>
               <p className="text-[11px] text-gray-600">
                 {aLabel}: {r.metricA.toLocaleString("ru-RU")} · {bLabel}:{" "}

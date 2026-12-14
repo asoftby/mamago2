@@ -1,4 +1,4 @@
-import { AnalyticsEntityType, BillingTransactionType, type UserEventType } from "@prisma/client";
+import { AnalyticsEntityType, BillingTransactionType, Prisma, type UserEventType } from "@prisma/client";
 import { PUBLICATION_METRIC_EVENT_TYPES, addPublicationMetricCount, emptyPublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
 import { businessPublicationDayRange } from "@/lib/business/publicationAnalyticsRange";
 import prisma from "@/lib/prisma";
@@ -233,26 +233,28 @@ export async function getBusinessWorkspaceData(params: {
       })
     : [];
 
-  // Period-aware spend
-  const periodTransactions = billingSummary?.account.id
-    ? await prisma.billingTransaction.findMany({
+  const periodAdvertisingCharges = billingSummary?.account.id
+    ? await prisma.billingTransaction.groupBy({
+        by: ["type"],
         where: {
           billingAccountId: billingSummary.account.id,
           occurredAt: { gte: periodFrom, lte: periodTo },
           status: "SUCCEEDED",
+          affectsAdvertisingDeposit: true,
           amount: { lt: 0 },
         },
-        select: { amount: true, type: true },
+        _sum: { amount: true },
+        _count: { _all: true },
       })
     : [];
 
-  const periodSpend = periodTransactions.reduce(
-    (sum, tx) => sum + Math.abs(tx.amount.toNumber()),
-    0,
-  );
-  const periodLeadCount = periodTransactions.filter(
-    (tx) => tx.type === BillingTransactionType.LEAD_CHARGE,
-  ).length;
+  const periodSpend = periodAdvertisingCharges.reduce(
+    (sum, charge) => sum.minus(charge._sum.amount ?? 0),
+    new Prisma.Decimal(0),
+  ).toNumber();
+  const periodLeadCount = periodAdvertisingCharges.find(
+    (charge) => charge.type === BillingTransactionType.LEAD_CHARGE,
+  )?._count._all ?? 0;
 
   // Never derive pending bookings from notification delivery: an in-app/Telegram
   // outage must not hide actual customer requests on the business dashboard.
