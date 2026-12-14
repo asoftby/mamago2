@@ -76,6 +76,8 @@ test("SEO PATCH authorizes before parsing and writes only the supplied fields", 
   let role: string | null = null;
   const writes: unknown[] = [];
   let prismaError: Prisma.PrismaClientKnownRequestError | undefined;
+  let reindexCalls = 0;
+  let renameCalls = 0;
   const patchableModule = NodeModule as typeof NodeModule & {
     _load: (id: string, ...args: unknown[]) => unknown;
   };
@@ -88,16 +90,19 @@ test("SEO PATCH authorizes before parsing and writes only the supplied fields", 
       return { providerForApiRoute: () => ({ updateSeo: updateActivity }) };
     }
     if (id === "@/lib/prisma") {
+      const db = { activity: { update: async (query: unknown) => {
+        if (prismaError) throw prismaError;
+        writes.push(query);
+      } } };
       return {
         __esModule: true,
-        default: { activity: { update: async (query: unknown) => {
-          if (prismaError) throw prismaError;
-          writes.push(query);
-        } } },
+        prismaBase: { ...db, $transaction: (run: (tx: typeof db) => unknown) => run(db) },
+        searchIndexer: { upsertActivity: async () => { reindexCalls++; throw new Error("synthetic index failure"); } },
       };
     }
+    if (id === "@/lib/slug/activitySlugService") return { updateActivitySlugInTransaction: async () => { renameCalls++; } };
     if (id.startsWith("@/lib/slug/") && id.endsWith("SlugService")) return {};
-    if (id === "@/lib/seo/syncEntityCanonical") return {};
+    if (id === "@/lib/seo/syncEntityCanonical") return { syncActivityCanonical: async () => {} };
     return load.call(this, id, ...args);
   };
   let updateActivity: (id: string, input: SeoEntityUpdateInput) => Promise<void>;
@@ -142,6 +147,18 @@ test("SEO PATCH authorizes before parsing and writes only the supplied fields", 
         select: { id: true },
       },
     ]);
+    assert.equal(reindexCalls, 0, "metadata-only activity saves must not rebuild search documents");
+    const originalError = console.error;
+    const logged: unknown[][] = [];
+    console.error = (...args: unknown[]) => { logged.push(args); };
+    try {
+      assert.equal((await patch('{"slug":"renamed-event"}')).status, 200);
+      assert.equal(renameCalls, 1);
+      assert.equal(reindexCalls, 1);
+      assert.equal(logged.length, 1);
+    } finally {
+      console.error = originalError;
+    }
     prismaError = new Prisma.PrismaClientKnownRequestError("missing", {
       code: "P2025", clientVersion: "test",
     });
