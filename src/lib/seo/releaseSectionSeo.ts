@@ -10,9 +10,9 @@ type Env = Record<string, string | undefined>;
  *   records that have no `/classes` equivalent, so they are left as they are.
  * - «Праздники»: `/{city}/birthday` is indexable and listed in the sitemap
  *   once ENABLE_PUBLIC_BIRTHDAY is on. The builder stays noindex.
- * - Disabled sections answer a real 404 from the proxy and are absent from
- *   the sitemap. robots.txt does not Disallow them on purpose: crawlers must
- *   be able to see the 404 to drop URLs indexed before a kill switch.
+ * - Disabled sections stay reachable by direct link with X-Robots-Tag noindex
+ *   and are absent from the sitemap. robots.txt does not Disallow them on
+ *   purpose: crawlers must be able to read the noindex.
  */
 const LEGACY_PROGRAMS_LISTING = /^\/([a-z0-9][a-z0-9-]*)\/programs\/?$/u;
 

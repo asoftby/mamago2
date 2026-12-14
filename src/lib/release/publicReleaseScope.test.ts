@@ -168,22 +168,13 @@ test("LX-08: APP_ENV=production flag matrix keeps every surface consistent", () 
   }
 });
 
-test("LX-07: switch-off closes new party requests but keeps in-flight orders working", () => {
+test("LX-07: a hidden section never gates the lifecycle of existing orders", () => {
   const src = (p: string) => readFileSync(p, "utf8");
-  // New requests: create, edit draft, submit, candidates, saved offers, builder page.
+  // New requests are refused in the services (newRequestPause.test.ts); routes
+  // that serve existing orders carry no release gate.
   for (const path of [
-    "src/app/api/parent/parties/route.ts",
-    "src/app/api/parent/parties/[id]/submit/route.ts",
-    "src/app/api/parent/parties/[id]/candidates/route.ts",
-    "src/app/api/parent/parties/saved-offers/route.ts",
-    "src/app/(birthday-make)/[city]/birthday/make/layout.tsx",
-  ]) {
-    assert.match(src(path), /isDeferredPublicFeatureEnabled\("birthdayBuilder"\)/, path);
-  }
-  assert.match(src("src/app/api/parent/parties/[id]/route.ts"),
-    /export async function PATCH[\s\S]*isDeferredPublicFeatureEnabled\("birthdayBuilder"\)/);
-  // In-flight orders: reading, cancel, quote decisions, business processing, cron.
-  const inFlight = [
+    "src/app/(public)/me/birthdays/page.tsx",
+    "src/app/api/parent/parties/[id]/route.ts",
     "src/app/api/parent/parties/[id]/cancel/route.ts",
     "src/app/api/parent/parties/[id]/quotes/[quoteId]/accept/route.ts",
     "src/app/api/parent/parties/[id]/quotes/[quoteId]/reject/route.ts",
@@ -194,11 +185,7 @@ test("LX-07: switch-off closes new party requests but keeps in-flight orders wor
     "src/app/api/business/party-requests/[id]/resolve/route.ts",
     "src/app/api/business/party-requests/[id]/units/route.ts",
     "src/app/api/cron/party-outbox/route.ts",
-  ];
-  for (const path of inFlight) {
-    assert.doesNotMatch(src(path), /isDeferredPublicFeatureEnabled|releaseScopeApiGuard|isPublicReleaseFeatureEnabled/, path);
+  ]) {
+    assert.doesNotMatch(src(path), /isDeferredPublicFeatureEnabled|releaseScopeApiGuard|isPublicReleaseFeatureEnabled|isNewRequestSectionPaused/, path);
   }
-  const read = src("src/app/api/parent/parties/[id]/route.ts");
-  assert.doesNotMatch(read.slice(read.indexOf("export async function GET"), read.indexOf("export async function PATCH")),
-    /isDeferredPublicFeatureEnabled/, "GET of an existing order must not be gated");
 });

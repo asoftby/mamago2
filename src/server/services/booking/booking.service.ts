@@ -1296,8 +1296,8 @@ async function createPublicationBooking(
 export async function createCampShiftBooking(
   input: CreateCampShiftBookingInput,
 ): Promise<CreateBookingResult> {
-  // Camps follow the «Занятия» switch (owner decision: enabled together).
-  if (isNewRequestSectionPaused("classes")) throw new NewRequestsPausedError();
+  // Camps: own release flag, the «Занятия» kill switch (owner decision: enabled together).
+  if (isNewRequestSectionPaused("camps")) throw new NewRequestsPausedError();
   const { customerName, customerPhone } = validateBookingCustomer(input);
 
   if (!input.campShift.id) {

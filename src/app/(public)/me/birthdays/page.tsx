@@ -1,5 +1,4 @@
-import { notFound, redirect } from "next/navigation";
-import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/server";
 import { listUserBirthdayParties } from "@/server/services/userBirthdays.service";
@@ -27,10 +26,6 @@ export default async function MeBirthdaysPage() {
   if (!user) redirect("/login");
 
   const parties = await listUserBirthdayParties(user.id);
-  // Existing orders stay reachable after a switch-off (AUDIT LX-07); without
-  // orders and without the builder the section does not exist publicly.
-  const builderEnabled = isDeferredPublicFeatureEnabled("birthdayBuilder");
-  if (!builderEnabled && parties.length === 0) notFound();
   const sorted = sortPartiesForProfile(parties);
   const active = sorted.filter(isActive);
   const archive = sorted.filter(isArchived);
@@ -45,13 +40,13 @@ export default async function MeBirthdaysPage() {
             <BodyMuted className="mb-4">
               Пока нет праздников — создайте сценарий в конструкторе.
             </BodyMuted>
-            {builderEnabled ? <Link
+            <Link
               href={getBirthdayBuilderHref()}
               className={cn(peachPrimaryCtaLinkClassName(), "mt-3")}
             >
               <PartyPopper className="h-4 w-4 transition-transform duration-200 group-hover:scale-110 sm:h-[18px] sm:w-[18px]" aria-hidden />
               Создать праздник
-            </Link> : null}
+            </Link>
           </Surface>
         ) : (
           <div className="space-y-8">

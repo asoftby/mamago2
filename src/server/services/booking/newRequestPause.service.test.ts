@@ -20,7 +20,7 @@ async function main() {
   // A section that is hidden on PROD refuses too, without the pause switch.
   delete process.env.PAUSE_NEW_CLASS_REQUESTS;
   Object.assign(process.env, { APP_ENV: "production" });
-  delete process.env.ENABLE_PUBLIC_CLASSES;
+  delete process.env.ENABLE_PUBLIC_CAMPS;
   await assert.rejects(createCampShiftBooking({
     offerId: "offer_x", campShift: { id: "shift_x" }, ...customer,
   } as Parameters<typeof createCampShiftBooking>[0]), NewRequestsPausedError);

@@ -28,23 +28,22 @@ assert.deepEqual(paths({ ...prod, ENABLE_PUBLIC_CLASSES: "true", ENABLE_PUBLIC_B
 assert.deepEqual(paths({ ...prod, ENABLE_PUBLIC_BIRTHDAY_BUILDER: "true" }), []);
 
 // Every path listed in the sitemap is actually served under the same flags
-// (no sitemap URL can hit the release-scope 404).
+// (no sitemap URL is ever a noindex deferred page).
 for (const env of [prod, { ...prod, ENABLE_PUBLIC_CLASSES: "true" }, { ...prod, ENABLE_PUBLIC_BIRTHDAY: "true" }]) {
   for (const path of paths(env)) assert.equal(disabledFeatureForPagePath(path, env), null, path);
 }
-// While disabled, the proxy 404s /programs before the redirect can run.
-assert.equal(disabledFeatureForPagePath("/minsk/programs", prod), "classes");
+// While disabled, the target of the redirect stays noindex.
+assert.equal(disabledFeatureForPagePath("/minsk/classes", prod), "classes");
 
 // Birthday listing is indexable; the builder stays noindex.
 assert.equal(isPermanentlyNoindexPath("/minsk/birthday"), false);
 assert.equal(isPermanentlyNoindexPath("/minsk/birthday/make"), true);
 
-// Source contracts: the proxy runs the 404 gate before the classes redirect,
-// the birthday page no longer forces noindex, sitemap uses the shared policy.
+// Source contracts: the proxy redirects permanently, the birthday page no
+// longer forces noindex, the sitemap uses the shared policy.
 const proxy = readFileSync("src/proxy.ts", "utf8");
-const gate = proxy.indexOf("disabledFeatureForPagePath(pathname)");
 const redirect = proxy.indexOf("resolveLegacyProgramsListingRedirect(pathname)");
-assert.ok(gate > 0 && redirect > gate, "release-scope 404 must precede the /programs redirect");
+assert.ok(redirect > 0);
 assert.match(proxy.slice(redirect, redirect + 400), /status: 301/);
 assert.doesNotMatch(readFileSync("src/app/(public)/[city]/birthday/page.tsx", "utf8"), /PERMANENT_NOINDEX_ROBOTS/);
 const sitemap = readFileSync("src/app/sitemap.ts", "utf8");

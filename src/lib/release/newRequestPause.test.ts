@@ -21,13 +21,20 @@ for (const env of [{ APP_ENV: "production" }, {}]) {
   assert.equal(isNewRequestSectionPaused("birthday", env), true);
 }
 const classesLive = { APP_ENV: "production", ENABLE_PUBLIC_CLASSES: "true" };
+assert.equal(isNewRequestSectionPaused("camps", classesLive), true, "camps have their own release flag");
+const campsLive = { APP_ENV: "production", ENABLE_PUBLIC_CAMPS: "true" };
+assert.equal(isNewRequestSectionPaused("camps", campsLive), false);
+assert.equal(isNewRequestSectionPaused("camps", { ...campsLive, PAUSE_NEW_CLASS_REQUESTS: "true" }), true, "one kill switch");
 assert.equal(isNewRequestSectionPaused("classes", classesLive), false);
 assert.equal(isNewRequestSectionPaused("birthday", classesLive), true, "sections are released independently");
-assert.equal(isNewRequestSectionPaused("birthday", { APP_ENV: "production", ENABLE_PUBLIC_BIRTHDAY: "true" }), false);
+const catalogueOnly = { APP_ENV: "production", ENABLE_PUBLIC_BIRTHDAY: "true" };
+assert.equal(isNewRequestSectionPaused("birthday", catalogueOnly), true, "the catalogue may launch before the builder");
+assert.equal(isNewRequestSectionPaused("birthday", { ...catalogueOnly, ENABLE_PUBLIC_BIRTHDAY_BUILDER: "true" }), false);
 assert.equal(isNewRequestSectionPaused("classes", { ...classesLive, PAUSE_NEW_CLASS_REQUESTS: "true" }), true);
 
 // Product types: classes include camps; place visits and anything else are never paused.
-for (const type of ["ONE_TIME_ACTIVITY", "REGULAR_ACTIVITY", "CAMP"]) assert.equal(newRequestSectionForProductType(type), "classes");
+for (const type of ["ONE_TIME_ACTIVITY", "REGULAR_ACTIVITY"]) assert.equal(newRequestSectionForProductType(type), "classes");
+assert.equal(newRequestSectionForProductType("CAMP"), "camps");
 for (const type of ["PARTY_SERVICE", "PARTY_PACKAGE"]) assert.equal(newRequestSectionForProductType(type), "birthday");
 assert.equal(newRequestSectionForProductType("PLACE_VISIT"), null);
 assert.equal(newRequestSectionForProductType(null), null);
@@ -49,8 +56,8 @@ const classSlot = body(booking, "export async function createPublicClassSlotBook
 assert.ok(classSlot.indexOf('isNewRequestSectionPaused("classes")') >= 0 &&
   classSlot.indexOf('isNewRequestSectionPaused("classes")') < classSlot.indexOf("reserveSlot("));
 const campShift = body(booking, "export async function createCampShiftBooking(");
-assert.ok(campShift.indexOf('isNewRequestSectionPaused("classes")') >= 0 &&
-  campShift.indexOf('isNewRequestSectionPaused("classes")') < campShift.indexOf("createBookingWithInitialActivity("));
+assert.ok(campShift.indexOf('isNewRequestSectionPaused("camps")') >= 0 &&
+  campShift.indexOf('isNewRequestSectionPaused("camps")') < campShift.indexOf("createBookingWithInitialActivity("));
 const publication = body(booking, "async function createPublicationBooking(");
 const offerBranch = publication.slice(publication.indexOf("input.publicationType === PublicationType.OFFER"));
 assert.match(offerBranch, /productType: true/);

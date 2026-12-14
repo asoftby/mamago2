@@ -25,7 +25,7 @@ type Env = Record<string, string | undefined>;
  *   ENABLE_PUBLIC_CLASSES            «Занятия» catalogue, class booking, Offer Boost surface
  *   ENABLE_PUBLIC_CAMPS              camps (independent of classes)
  *   ENABLE_PUBLIC_BIRTHDAY           «Праздники» catalogue and party offers
- *   ENABLE_PUBLIC_BIRTHDAY_BUILDER   new party requests (requires ENABLE_PUBLIC_BIRTHDAY)
+ *   ENABLE_PUBLIC_BIRTHDAY_BUILDER   new party requests (requires ENABLE_PUBLIC_BIRTHDAY), see newRequestPause
  *   ENABLE_PUBLIC_PLACES_CATALOG     standalone place catalogue in sitemap
  */
 export function isPublicReleaseFeatureEnabled(feature: PublicReleaseFeature, env: Env = process.env): boolean {
@@ -61,12 +61,13 @@ const CITY_SECTION_FEATURE: Record<string, PublicReleaseFeature> = {
   birthday: "birthday",
 };
 
-/** Page paths (proxy-level) that belong to a disabled public feature. */
+/**
+ * Page paths that belong to a disabled public feature. The proxy marks them
+ * noindex; direct links stay reachable (#1370).
+ */
 export function disabledFeatureForPagePath(pathname: string, env: Env = process.env): PublicReleaseFeature | null {
   const segments = pathname.split("/").filter(Boolean);
-  // /me/birthdays is the parent's view of existing orders: it stays reachable
-  // when the sections are switched off (AUDIT LX-07). The page itself 404s for
-  // users without orders while the builder is off.
+  // /me/birthdays is the parent's view of existing orders and is never deferred (LX-07).
   if (segments.length >= 2 && !NON_CITY_SEGMENTS.has(segments[0])) {
     const feature = CITY_SECTION_FEATURE[segments[1]];
     if (feature && !isPublicReleaseFeatureEnabled(feature, env)) return feature;
