@@ -1,3 +1,5 @@
+import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
+import { utcEventTimestampSql } from "@/server/services/analytics/canonicalAudience";
 import { BillingReferenceType, BillingTransactionType, Prisma } from "@prisma/client";
 import { assertPaidBoostPurchaserInTx } from "@/server/services/billing/paidBoostAuthorization";
 import prisma from "@/lib/prisma";
@@ -79,6 +81,9 @@ export async function purchaseOfferBoost(params: {
       return { boost: { ...replay, billingTransaction: transaction }, transaction, idempotentReplay: true };
     }
 
+    if (!isDeferredPublicFeatureEnabled("classes")) {
+      throw new BoostPurchaseNotAllowedError("Каталог занятий временно недоступен.");
+    }
     // A legitimate replay is independent of later price edits or option disablement.
     // A new purchase must still use an enabled, server-configured price.
     const option = getConfiguredBoostOptions().find((item) => item.id === params.optionId);
@@ -159,6 +164,11 @@ export async function purchaseOfferBoost(params: {
       data: { billingTransactionId: transaction.id },
       include: { billingTransaction: true },
     });
+    // Only the cash deposit purchase path schedules fulfillment.
+    await tx.$executeRaw`
+      INSERT INTO "BoostFulfillment" ("chargeId", "boostId", "startAt", "endAt", "checkedAt")
+      VALUES (${transaction.id}, ${boost.id}, ${utcEventTimestampSql(boost.startAt)}, ${utcEventTimestampSql(boost.endAt)}, ${utcEventTimestampSql(boost.startAt)})
+    `;
 
     return { boost: linkedBoost, transaction, idempotentReplay: false };
   });

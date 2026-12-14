@@ -212,6 +212,23 @@ test("Boost uses server price and atomically links one debit", async () => {
     purchaseOfferBoost({ businessId: foreignBusinessId, actorUserId: foreignOwnerId, offerId, optionId: "BOOST_3_DAYS", requestKey: key }),
     BoostPurchaseNotAllowedError,
   );
+  const [{ count }] = await prisma.$queryRaw<{ count: number }[]>`
+    SELECT COUNT(*)::int AS count FROM "BoostFulfillment" WHERE "chargeId" = ${purchase.transaction?.id}
+      AND "boostId" = ${purchase.boost.id} AND "confirmedAt" IS NULL AND "activatedAt" IS NULL
+  `;
+  assert.equal(count, 1);
+  const oldEnv = process.env.APP_ENV;
+  const oldClasses = process.env.ENABLE_PUBLIC_CLASSES;
+  try {
+    process.env.APP_ENV = "production";
+    process.env.ENABLE_PUBLIC_CLASSES = "false";
+    const params = { businessId, actorUserId: userId, offerId, optionId: "BOOST_3_DAYS" as const };
+    assert.equal((await purchaseOfferBoost({ ...params, requestKey: key })).idempotentReplay, true);
+    await assert.rejects(purchaseOfferBoost({ ...params, requestKey: key + "-disabled" }), /Каталог занятий/);
+  } finally {
+    if (oldEnv === undefined) delete process.env.APP_ENV; else process.env.APP_ENV = oldEnv;
+    if (oldClasses === undefined) delete process.env.ENABLE_PUBLIC_CLASSES; else process.env.ENABLE_PUBLIC_CLASSES = oldClasses;
+  }
   assert.equal(purchase.boost.id, replay.boost.id);
   assert.equal(purchase.boost.price?.toFixed(2), "12.00");
   assert.equal(purchase.boost.durationDays, 3);

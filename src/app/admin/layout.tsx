@@ -99,6 +99,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         {/* Global Header */}
         <AdminHeader
           userEmail={user.email || undefined}
+          role={user.role}
           userDisplayName={user.displayName}
           hasApprovedBusinessProfile={hasApprovedBusinessProfile}
           moderationCounts={moderationCounts}
