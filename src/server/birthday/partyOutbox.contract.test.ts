@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  heldPartyOutboxEventTypes, isBusinessPartyEvent, isPartyOutboxEventType, partyNotificationId,
+  isBusinessPartyEvent, isPartyOutboxEventCurrent, isPartyOutboxEventType, partyNotificationId,
   partyDateLabel, partyOutboxBackoff, partyOutboxCopy, partyOutboxActionUrl
 } from "./partyOutbox.logic";
 import { authorizeCronRequest } from "@/server/cron/authorizeCron";
@@ -19,15 +19,14 @@ for (const type of ["PARTY_REQUEST_SENT", "PARTY_QUOTE_SENT", "PARTY_REQUEST_DEC
   assert.doesNotMatch(copy.body, /телефон|\+375/i);
 }
 assert.equal(isPartyOutboxEventType("UNKNOWN"), false);
-// An expired quote notifies both sides; the business copy links to the gated inbox.
+// An expired quote notifies both sides; the business copy links to the inbox.
 assert.equal(partyOutboxCopy({ type: "PARTY_QUOTE_EXPIRED", offerTitle: "Квест", dateLabel: "x" }).audience, "USER");
 assert.equal(partyOutboxCopy({ type: "PARTY_QUOTE_EXPIRED_BUSINESS", offerTitle: "Квест", dateLabel: "x" }).audience, "BUSINESS");
 assert.equal(isBusinessPartyEvent("PARTY_QUOTE_EXPIRED_BUSINESS"), true);
 assert.equal(isBusinessPartyEvent("PARTY_QUOTE_EXPIRED"), false);
-// The prepayment mark goes to the parent and is never held behind the business inbox flag.
+// The prepayment mark goes to the parent.
 assert.equal(isBusinessPartyEvent("PARTY_PREPAID_MARKED"), false);
 assert.equal(partyOutboxCopy({ type: "PARTY_PREPAID_MARKED", offerTitle: "Квест", dateLabel: "x" }).audience, "USER");
-assert.ok(heldPartyOutboxEventTypes({}).includes("PARTY_QUOTE_EXPIRED_BUSINESS"));
 // #818 D1: a parent cancellation notifies the business about each closed request.
 assert.equal(isBusinessPartyEvent("PARTY_REQUEST_CANCELLED"), true);
 assert.equal(partyOutboxCopy({ type: "PARTY_REQUEST_CANCELLED", offerTitle: "Квест", dateLabel: "x" }).audience, "BUSINESS");
@@ -64,14 +63,28 @@ assert.match(worker, /alreadyAttempted\.has\(notification\.id\)/);
 assert.ok(!worker.includes("notificationDelivery.count("), "Delivery presence must be batched per event");
 assert.ok(!worker.includes("contactPhone: true"));
 assert.ok(!worker.includes("customerPhone: true"));
-// Business notifications deep-link into the unified inbox: held until the UI is released.
-assert.deepEqual(heldPartyOutboxEventTypes({}), ["PARTY_REQUEST_SENT", "PARTY_QUOTE_ACCEPTED", "PARTY_QUOTE_EXPIRED_BUSINESS", "PARTY_REQUEST_CANCELLED"]);
-assert.deepEqual(heldPartyOutboxEventTypes({ BUSINESS_BOOKINGS_INBOX_UI: "false" }), ["PARTY_REQUEST_SENT", "PARTY_QUOTE_ACCEPTED", "PARTY_QUOTE_EXPIRED_BUSINESS", "PARTY_REQUEST_CANCELLED"]);
-assert.deepEqual(heldPartyOutboxEventTypes({ BUSINESS_BOOKINGS_INBOX_UI: "true" }), []);
-assert.ok(worker.includes("notIn: heldPartyOutboxEventTypes(process.env)"), "Inbox-linked events must be gated");
-for (const type of heldPartyOutboxEventTypes({})) {
-  assert.ok(partyOutboxCopy({ type, offerTitle: "x", dateLabel: "y" }).actionUrl.startsWith("/business/bookings"));
+// U-05: business events are never withheld behind an env flag...
+assert.ok(!/BUSINESS_BOOKINGS_INBOX_UI|notIn:/.test(worker), "Business events must not be gated");
+// ...and an event that no longer matches the request is closed without a notification.
+{
+  const at = (stage: "SENT" | "QUOTED" | "AWAITING_RECONFIRM" | "CONFIRMED" | "EXPIRED" | "CANCELLED" | "DECLINED" | "NOT_ACCEPTED",
+    eventQuoteId: string | null = null) => ({ stage, latestQuoteId: "q2", eventQuoteId });
+  assert.equal(isPartyOutboxEventCurrent("PARTY_REQUEST_SENT", at("SENT")), true);
+  for (const stage of ["QUOTED", "EXPIRED", "CANCELLED", "DECLINED", "NOT_ACCEPTED", "CONFIRMED"] as const) {
+    assert.equal(isPartyOutboxEventCurrent("PARTY_REQUEST_SENT", at(stage)), false, stage);
+  }
+  assert.equal(isPartyOutboxEventCurrent("PARTY_QUOTE_SENT", at("QUOTED", "q2")), true);
+  assert.equal(isPartyOutboxEventCurrent("PARTY_QUOTE_SENT", at("QUOTED", "q1")), false, "superseded quote");
+  assert.equal(isPartyOutboxEventCurrent("PARTY_QUOTE_ACCEPTED", at("AWAITING_RECONFIRM", "q2")), true);
+  assert.equal(isPartyOutboxEventCurrent("PARTY_QUOTE_ACCEPTED", at("EXPIRED", "q2")), false);
+  assert.equal(isPartyOutboxEventCurrent("PARTY_BOOKING_CONFIRMED", at("CONFIRMED", "q2")), true);
+  assert.equal(isPartyOutboxEventCurrent("PARTY_BOOKING_CONFIRMED", at("CANCELLED", "q2")), false);
+  for (const type of ["PARTY_REQUEST_DECLINED", "PARTY_REQUEST_EXPIRED", "PARTY_REQUEST_CANCELLED", "PARTY_QUOTE_CLOSED",
+    "PARTY_QUOTE_EXPIRED", "PARTY_QUOTE_EXPIRED_BUSINESS"] as const) {
+    assert.equal(isPartyOutboxEventCurrent(type, at("CANCELLED", "q1")), true, type);
+  }
 }
+assert.ok(worker.indexOf("isPartyOutboxEventCurrent(row.eventType") < worker.indexOf("notification.createMany("));
 // The worker publishes partyOutboxActionUrl, not the copy's actionUrl.
 for (const type of ["PARTY_REQUEST_CANCELLED", "PARTY_QUOTE_EXPIRED_BUSINESS"] as const) {
   assert.equal(partyOutboxActionUrl(type, "r 1", "o1"), "/business/bookings?tab=archive&kind=party&request=r%201");

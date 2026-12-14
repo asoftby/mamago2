@@ -2,50 +2,44 @@ import "server-only";
 
 import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
-import { heldPartyOutboxEventTypes } from "./partyOutbox.logic";
+
+/** Failures older than this are history for the admin page, not a live alarm (U-55). */
+const FAILURE_WINDOW_MS = 24 * 60 * 60_000;
 
 /**
  * Privacy-safe monitoring only. Outbox SENT does not imply Telegram SENT.
  * Ambiguous PENDING deliveries must be reconciled, not automatically resent.
  */
-export async function getPartyDeliveryHealth(
-  now = new Date(),
-  env: Readonly<Record<string, string | undefined>> = process.env,
-) {
+export async function getPartyDeliveryHealth(now = new Date()) {
   const staleBefore = new Date(now.getTime() - 10 * 60_000);
+  const outboxStaleBefore = new Date(now.getTime() - 15 * 60_000);
+  const failedSince = new Date(now.getTime() - FAILURE_WINDOW_MS);
   const partyNotifications: Prisma.NotificationDeliveryWhereInput = {
     notification: { is: { metadata: { path: ["source"], equals: "PARTY_OUTBOX" } } },
     channel: { in: ["EMAIL", "TELEGRAM"] },
   };
-  const outboxStaleBefore = new Date(now.getTime() - 15 * 60_000);
-  const held = heldPartyOutboxEventTypes(env);
-  const [exhaustedOutbox, failedChannels, stalePendingChannels, heldOutbox, stalePendingOutbox] = await Promise.all([
-    prisma.partyOutbox.count({ where: { status: "FAILED", attempts: { gte: 5 } } }),
+  const [exhaustedOutbox, failedChannels, stalePendingChannels, stalePendingOutbox] = await Promise.all([
+    prisma.partyOutbox.count({
+      where: { status: "FAILED", attempts: { gte: 5 }, updatedAt: { gte: failedSince } },
+    }),
     prisma.notificationDelivery.count({
-      where: { AND: [partyNotifications, { status: "FAILED" }] },
+      where: { AND: [partyNotifications, { status: "FAILED", updatedAt: { gte: failedSince } }] },
     }),
     prisma.notificationDelivery.count({
       where: { AND: [partyNotifications, { status: "PENDING", createdAt: { lt: staleBefore } }] },
     }),
-    // Business events withheld because BUSINESS_BOOKINGS_INBOX_UI is off (LX-02):
-    // a performer never learns about the request, so this must alert.
-    held.length
-      ? prisma.partyOutbox.count({ where: { status: "PENDING", eventType: { in: held }, createdAt: { lt: outboxStaleBefore } } })
-      : Promise.resolve(0),
-    // Dispatch not running (scheduler missing or failing).
+    // Dispatch not running: the scheduler is missing or failing (LX-02).
     prisma.partyOutbox.count({
-      where: { status: "PENDING", attempts: 0, createdAt: { lt: outboxStaleBefore },
-        ...(held.length ? { eventType: { notIn: held } } : {}) },
+      where: { status: "PENDING", attempts: 0, createdAt: { lt: outboxStaleBefore } },
     }),
   ]);
   return {
     exhaustedOutbox,
     failedChannels,
     stalePendingChannels,
-    heldOutbox,
     stalePendingOutbox,
     requiresAttention: exhaustedOutbox > 0 || failedChannels > 0 || stalePendingChannels > 0 ||
-      heldOutbox > 0 || stalePendingOutbox > 0,
+      stalePendingOutbox > 0,
   };
 }
 

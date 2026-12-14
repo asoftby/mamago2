@@ -11,14 +11,16 @@ delivery reconciliation → delivery health. It is now part of
 - Each outbox row is claimed atomically with a lease (`processOne`), retried
   with backoff up to `MAX_ATTEMPTS`, deduplicated by `dedupeKey`; parallel or
   repeated runs cannot send twice. Expiry locks each item `FOR UPDATE`.
+- An event that no longer matches the request (for example «Новая заявка» after the
+  request expired or was cancelled) is closed without a notification. Business events
+  are no longer withheld behind an environment flag.
 - Lifecycle rules are unchanged; the runner only schedules the existing route.
 
 ## Monitoring
 The route returns counts only. The runner fails the run (exit 1) and logs
 `ALERT party-outbox: …` when `deliveryHealth.requiresAttention` is true:
-- `exhaustedOutbox` — outbox rows that used all attempts;
-- `failedChannels`, `stalePendingChannels` — Telegram/e-mail deliveries to reconcile manually (never auto-resent);
-- `heldOutbox` — business events withheld because `BUSINESS_BOOKINGS_INBOX_UI` is not `true` (performers would never learn about requests);
+- `exhaustedOutbox` — outbox rows that used all attempts in the last 24 h;
+- `failedChannels` (last 24 h), `stalePendingChannels` — Telegram/e-mail deliveries to reconcile manually (never auto-resent);
 - `stalePendingOutbox` — events not dispatched for 15 min (scheduler missing or failing).
 
 Before this change any job failure inside the runner was swallowed
@@ -30,6 +32,6 @@ ssh mamago-prod 'cat /etc/cron.d/mamago-notifications; grep -c party-outbox /usr
 ssh mamago-prod 'tail -50 /var/log/mamago-notification-jobs.log'
 ```
 Reinstall the runner after merge: `sudo bash scripts/deploy/install-prod-notification-cron.sh`
-(separate owner approval). Required env: `CRON_SECRET`, `BUSINESS_BOOKINGS_INBOX_UI=true`,
+(separate owner approval). Required env: `CRON_SECRET`,
 `PARTY_CONFIRMATION_ENABLED=true`, `TELEGRAM_BUSINESS_DELIVERY_ENABLED` as decided.
 DEV frequency is not visible from the repository; compare with the DEV host crontab.

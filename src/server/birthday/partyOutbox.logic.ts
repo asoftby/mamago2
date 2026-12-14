@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { PartyRequestStage } from "@prisma/client";
 
 export type PartyOutboxEventType = "PARTY_REQUEST_SENT" | "PARTY_QUOTE_SENT" | "PARTY_REQUEST_DECLINED" | "PARTY_REQUEST_EXPIRED" | "PARTY_QUOTE_CLOSED" | "PARTY_QUOTE_ACCEPTED" | "PARTY_BOOKING_CONFIRMED" | "PARTY_QUOTE_EXPIRED" | "PARTY_QUOTE_EXPIRED_BUSINESS" | "PARTY_REQUEST_CANCELLED" | "PARTY_PREPAID_MARKED";
 
@@ -148,15 +149,25 @@ export function partyOutboxCopy(params: {
 }
 
 /**
- * Events whose notification links into the unified business inbox stay PENDING (never dropped)
- * until the inbox UI is released and BUSINESS_BOOKINGS_INBOX_UI=true is set.
+ * Whether the event still describes the request it belongs to. Events that ask for an
+ * action (or announce a state) are dropped once the request has moved on, so a late or
+ * recovered worker never sends «Новая заявка» about a closed request (U-05). Facts about
+ * a closed request (declined, expired, cancelled) stay true and are always delivered.
  */
-export function inboxLinkedEventTypes(): PartyOutboxEventType[] {
-  return ["PARTY_REQUEST_SENT", "PARTY_QUOTE_ACCEPTED", "PARTY_QUOTE_EXPIRED_BUSINESS", "PARTY_REQUEST_CANCELLED"];
-}
-
-export function heldPartyOutboxEventTypes(env: Readonly<Record<string, string | undefined>>): PartyOutboxEventType[] {
-  return env.BUSINESS_BOOKINGS_INBOX_UI === "true" ? [] : inboxLinkedEventTypes();
+export function isPartyOutboxEventCurrent(type: PartyOutboxEventType, state: {
+  stage: PartyRequestStage | null;
+  latestQuoteId: string | null;
+  eventQuoteId: string | null;
+}): boolean {
+  const sameQuote = state.eventQuoteId === null || state.eventQuoteId === state.latestQuoteId;
+  switch (type) {
+    case "PARTY_REQUEST_SENT": return state.stage === "SENT";
+    case "PARTY_QUOTE_SENT": return state.stage === "QUOTED" && sameQuote;
+    case "PARTY_QUOTE_ACCEPTED": return state.stage === "AWAITING_RECONFIRM" && sameQuote;
+    case "PARTY_BOOKING_CONFIRMED":
+    case "PARTY_PREPAID_MARKED": return state.stage === "CONFIRMED";
+    default: return true;
+  }
 }
 
 /** IDs are contextual links only; each destination rechecks the current account's ACL. */

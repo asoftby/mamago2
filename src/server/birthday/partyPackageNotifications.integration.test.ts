@@ -9,7 +9,7 @@ import { partyNotificationId } from "./partyOutbox.logic";
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
 if (url.hostname !== "127.0.0.1" || url.port !== "55443" || url.pathname !== "/mamago_birthday_it") throw Error("Not isolated IT database");
 async function main() {
-  Object.assign(process.env, { APP_ENV: "local", APP_PUBLIC_URL: "https://mamago.test", BUSINESS_BOOKINGS_INBOX_UI: "true",
+  Object.assign(process.env, { APP_ENV: "local", APP_PUBLIC_URL: "https://mamago.test",
     TELEGRAM_BUSINESS_DELIVERY_ENABLED: "true", TELEGRAM_BUSINESS_BOT_TOKEN_DEV: "LOCAL_FAKE_TOKEN",
     TELEGRAM_BUSINESS_BOT_USERNAME_DEV: "local_fake_business_bot", TELEGRAM_BUSINESS_WEBHOOK_SECRET_DEV: "local-fake-secret" });
   const parent = await prisma.user.findUniqueOrThrow({ where: { email: "parent@it.test" } });

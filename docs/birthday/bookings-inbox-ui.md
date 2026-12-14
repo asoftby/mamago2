@@ -28,19 +28,11 @@ UI поверх серверной части из `bookings-inbox-server-pr.md`
 - Бейдж пункта меню «Записи и заказы» = `menuBadge` (только «Клиент ждёт»), обновляется при заходе,
   раз в минуту и после действий.
 
-## Включение outbox-флага
+## Уведомления бизнесу
 
-Пока флаг не включён, воркер держит `PARTY_REQUEST_SENT` в PENDING
-(`heldPartyOutboxEventTypes`, `src/server/birthday/partyOutbox.logic.ts`), потому что уведомление ведёт
-на этот инбокс.
-
-1. Убедиться, что релиз с этим UI задеплоен на окружение (проверить `gitSha`).
-2. Выставить `BUSINESS_BOOKINGS_INBOX_UI=true` в env воркера **и** приложения этого окружения
-   (DEV → затем PROD отдельным решением владельца).
-3. Перезапустить воркер. Удержанные события доставятся при следующих проходах.
-4. Проверка: под бизнесом с PARTY-заявкой ссылка из уведомления открывает «Требуют действий» → «Праздники».
-
-Откат: убрать переменную и перезапустить воркер — новые события снова удерживаются.
+Раньше события бизнеса удерживались до переменной `BUSINESS_BOOKINGS_INBOX_UI=true`. Инбокс выпущен,
+поэтому переменная больше не используется: события уходят сразу, а устаревшие (заявка уже закрыта или
+отвечена) закрываются без уведомления. См. `docs/birthday/party-outbox-scheduler.md`.
 
 ## Проверки и ограничения
 
@@ -51,15 +43,13 @@ UI поверх серверной части из `bookings-inbox-server-pr.md`
   не попадают в эту ветку.
 - Названия вкладок соответствуют серверным buckets, но перед активацией релиза
   требуют сверки с утверждённым UX.
-- Активация `BUSINESS_BOOKINGS_INBOX_UI` в worker/app только после DEV smoke.
 
 
 ## Release prerequisites
 
 - PR #660 is required before this client can call /units and /confirm.
-- Business UI notifications remain gated by BUSINESS_BOOKINGS_INBOX_UI=true.
 - Parent acceptance, business confirmation (site and Telegram) and the fixed-price auto-confirmation
   additionally require PARTY_CONFIRMATION_ENABLED=true, enforced server-side in
   `src/server/birthday/partyConfirmationFlag.ts` (503 when off; a fixed-price reply then stays QUOTED).
-- Both flags default to false and must be enabled separately only after DEV smoke.
+- The flag defaults to false and must be enabled only after DEV smoke.
 - Do not deploy the client with active confirmation buttons before its server endpoints.
