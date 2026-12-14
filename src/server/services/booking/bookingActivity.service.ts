@@ -40,6 +40,11 @@ export async function createBookingActivity(
 ): Promise<BookingActivityRecord> {
   const now = new Date();
 
+  // A phone click is a log entry, not a change to the request. Party services use
+  // lastActivityAt as their compare-and-set version, so bumping it here would
+  // fail a concurrent confirmation or prepayment with a false 409.
+  const touchesRequest = input.type !== "PHONE_CLICKED";
+
   const [record] = await prisma.$transaction([
     prisma.bookingActivity.create({
       data: {
@@ -61,10 +66,12 @@ export async function createBookingActivity(
       },
     }),
     // Обновляем lastActivityAt на BookingRequest
-    prisma.bookingRequest.update({
-      where: { id: input.bookingId },
-      data: { lastActivityAt: now },
-    }),
+    ...(touchesRequest
+      ? [prisma.bookingRequest.update({
+          where: { id: input.bookingId },
+          data: { lastActivityAt: now },
+        })]
+      : []),
   ]);
 
   return {
