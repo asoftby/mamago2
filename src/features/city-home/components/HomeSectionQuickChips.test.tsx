@@ -13,9 +13,9 @@ test("home event chips link to date-filtered catalog, not to local carousel togg
   assert.match(html, /Сегодня/);
   assert.match(html, /Завтра/);
   assert.match(html, /На выходных/);
-  assert.match(html, /preset=today/);
-  assert.match(html, /preset=tomorrow/);
-  assert.match(html, /preset=weekend/);
+  assert.match(html, /events\/today/);
+  assert.match(html, /events\/tomorrow/);
+  assert.match(html, /events\/weekend/);
   assert.match(html, /\/minsk\/events/);
 });
 
@@ -24,11 +24,12 @@ test("home event chips lead with the active holiday chip linking to the occasion
   const router = { back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {} };
   const html = renderToStaticMarkup(<AppRouterContext.Provider value={router as never}>
     <ActiveOccasionsProvider occasions={[{ slug: "new-year", name: "Новый год" }]}>
-      <HomeEventsQuickChips citySlug="minsk" />
+      <HomeEventsQuickChips citySlug="minsk" blockedLandings={["today"]} />
     </ActiveOccasionsProvider>
   </AppRouterContext.Provider>);
   assert.match(html, /mg-festive-chip/);
-  assert.match(html, /\/minsk\/events\?occasion=new-year/);
+  assert.match(html, /href="\/minsk\/events\?preset=today"/);
+  assert.match(html, /\/minsk\/events\/new-year/);
   assert.ok(html.indexOf("Новый год") < html.indexOf("Сегодня"));
   assert.match(html, /whitespace-nowrap/);
 });

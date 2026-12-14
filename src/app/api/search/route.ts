@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { swapKeyboardLayout } from "@/lib/search/keyboardLayout";
 import { getPublicActivityDetailWhere, getPublicPublishedPlaceWhere, getReleaseScopedPublicOfferWhere, getPublicPublishedArticleWhere, getPublicRouteIndexWhere } from "@/server/public/publicContentVisibility";
 import prisma from "@/lib/prisma";
+import { notMockActivityWhere, notMockPlaceWhere } from "@/lib/devMock/devMockContent";
 import type { SearchResultItem, SearchResultType } from "@/lib/search/types";
 import { logSearchQuery } from "@/lib/search/logSearchQuery";
 import { resolveSearchLogCityId } from "@/lib/search/resolveSearchLogCityId";
@@ -110,8 +111,8 @@ export async function GET(request: Request) {
 
         const [activities, places, offers, articles, routes] =
           await Promise.all([
-            tx.activity.findMany({ where: { id: { in: ids("activity") }, ...getPublicActivityDetailWhere() }, select: selectId }),
-            tx.place.findMany({ where: { id: { in: ids("place") }, ...getPublicPublishedPlaceWhere() }, select: selectId }),
+            tx.activity.findMany({ where: { id: { in: ids("activity") }, AND: [getPublicActivityDetailWhere(), notMockActivityWhere()] }, select: selectId }),
+            tx.place.findMany({ where: { id: { in: ids("place") }, AND: [getPublicPublishedPlaceWhere(), notMockPlaceWhere()] }, select: selectId }),
             tx.offer.findMany({ where: { id: { in: ids("offer") }, ...getReleaseScopedPublicOfferWhere() }, select: { id: true, kind: true, campProgramType: true } }),
             tx.article.findMany({ where: { id: { in: ids("article") }, slug: { not: null }, ...getPublicPublishedArticleWhere() }, select: selectId }),
             tx.route.findMany({ where: { id: { in: ids("route") }, ...getPublicRouteIndexWhere() }, select: selectId }),

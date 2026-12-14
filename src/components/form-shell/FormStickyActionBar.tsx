@@ -1,5 +1,6 @@
 "use client";
 
+import type { PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, Loader2, Save, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,8 @@ export interface FormStickyActionBarProps {
   isReviewStep: boolean;
   onContinue?: () => void;
   continueDisabled?: boolean;
+  /** Keep a focused editor field stable until a mobile Continue click is delivered. */
+  preserveContinueFocus?: boolean;
   /** Explanation displayed after attempting to advance an incomplete step. */
   continueHint?: string;
   /** Review step: primary = submit for moderation (or other final action) */
@@ -60,6 +63,7 @@ export function FormStickyActionBar({
   isReviewStep,
   onContinue,
   continueDisabled,
+  preserveContinueFocus = false,
   continueHint,
   onSubmit,
   submitDisabled,
@@ -69,6 +73,26 @@ export function FormStickyActionBar({
   const busy = phaseBlocksActions(phase);
   const saving = phase === "savingDraft";
   const submitting = phase === "submitting";
+
+  // On touch keyboards, moving focus on pointerdown can dismiss the keyboard
+  // and reposition the fixed bar before pointerup/click reaches the button.
+  const focusedEditor = () => {
+    const active = document.activeElement;
+    return active instanceof HTMLElement &&
+      (active.matches("input, textarea") || active.isContentEditable)
+      ? active
+      : null;
+  };
+  const handleMobileContinuePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    if (preserveContinueFocus && event.isPrimary && event.pointerType === "touch" && focusedEditor()) {
+      event.preventDefault();
+    }
+  };
+  const handleMobileContinueClick = () => {
+    const active = preserveContinueFocus ? focusedEditor() : null;
+    onContinue?.();
+    active?.blur();
+  };
 
   return (
     <div
@@ -131,7 +155,8 @@ export function FormStickyActionBar({
             {!isReviewStep && onContinue ? (
               <Button
                 type="button"
-                onClick={onContinue}
+                onPointerDown={handleMobileContinuePointerDown}
+                onClick={handleMobileContinueClick}
                 disabled={busy || continueDisabled}
                 className="h-11 min-w-0 flex-1 touch-manipulation gap-1.5 px-4"
               >

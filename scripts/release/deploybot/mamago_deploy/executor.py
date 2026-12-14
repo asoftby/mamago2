@@ -28,6 +28,7 @@ from pathlib import Path
 
 from .common import ACTOR, BUILD_TAG, COMMIT, DIGEST, FINGERPRINT, OPID, RELEASE_ID, SERVICE, Refused, redact
 from .config import HostConfig, load_release
+from .rollback_data import STEPS as ROLLBACK_DATA_STEPS
 
 DEFAULT_CONFIG = "/etc/mamago-deploy/host.json"
 LOG_TAIL = 200
@@ -247,6 +248,15 @@ def compose_config(env: Environment, override: Path | None = None) -> dict | Non
         return None
 
 
+def check_env_writable(env: Environment, report: Report):
+    """APP_VERSION is written after the switch; finding out only then leaves .env
+    naming the old release. A copied or recreated .env loses the ACL."""
+    path = env.dir / ".env"
+    report.check(os.access(path, os.W_OK) and read_app_version(path) is not None,
+                 "executor can record APP_VERSION in .env",
+                 ".env is not writable by the executor or has no single APP_VERSION line (ACL lost?)")
+
+
 def check_trusted_paths(env: Environment, report: Report):
     """Whoever can write these files decides what the Docker daemon runs."""
     open_paths = []
@@ -391,6 +401,59 @@ def db_query(env: Environment, sql: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
+DATA_STEP_SCRIPT = ('printf "%s" "$1" | psql -X -q -At -v ON_ERROR_STOP=1 --single-transaction '
+                    '-U "$POSTGRES_USER" -d "$POSTGRES_DB" -v op_id="$2" -v from_build="$3" -v to_build="$4" -f -')
+
+
+def run_data_step(env: Environment, step_id: str, opid: str, from_build: str, to_build: str,
+                  *, restore: bool = False) -> subprocess.CompletedProcess:
+    """One allowlisted step, one transaction; restore uses the same strict psql flags."""
+    return sh(["docker", "exec", env.cfg["db_container"], "sh", "-c", DATA_STEP_SCRIPT, "sh",
+               ROLLBACK_DATA_STEPS[step_id]["restore_sql" if restore else "apply_sql"], opid, from_build, to_build], timeout=300)
+
+
+def compensate_data_steps(env: Environment, report: Report, steps: list, opid: str,
+                          current: dict, previous: dict) -> None:
+    """Writers must be stopped. Restore only archives from this exact operation."""
+    for step in reversed(steps):
+        if "restore_sql" not in ROLLBACK_DATA_STEPS[step["id"]]:
+            continue
+        done = run_data_step(env, step["id"], opid, current["build"], previous["build_id"], restore=True)
+        if done.returncode or "UNRESTORED_TOTAL=0" not in done.stdout.splitlines():
+            report.fail(f"CRITICAL data compensation incomplete for {step['id']}; recover archive op {opid}")
+            for line in diagnostics(done) if done.returncode else done.stdout.splitlines():
+                report.note(f"  {line}")
+        else:
+            report.ok(f"data compensation complete for {step['id']}, archive op {opid}")
+
+
+def diagnostics(done: subprocess.CompletedProcess, limit: int = 8) -> list[str]:
+    """psql's own error lines (no row data is selected on failure), redacted and bounded."""
+    lines = [line.strip() for line in (done.stderr or "").splitlines() if line.strip()]
+    return [redact(line, personal=True)[:300] for line in lines[-limit:]] or [f"exit code {done.returncode}"]
+
+
+def check_data_steps(env: Environment, report: Report, steps: list, rollback_sha: str, facts: dict):
+    """Steps must target exactly the application we roll back to; show what will change."""
+    shown = []
+    for step in steps:
+        known = ROLLBACK_DATA_STEPS.get(step.get("id"))
+        if not known:
+            report.fail(f"unknown rollback data step {step.get('id')}")
+            continue
+        if step.get("to_source_sha") != rollback_sha:
+            report.fail(f"data step {step['id']} is verified only for rollback to {str(step.get('to_source_sha'))[:12]}, "
+                        f"not {str(rollback_sha)[:12]}")
+            continue
+        count = db_query(env, known["count_sql"])
+        if count is None or not count.strip().isdigit():
+            report.fail(f"cannot read rows affected by data step {step['id']}")
+            continue
+        report.ok(f"data step {step['id']} targets {rollback_sha[:12]}; rows now: {count.strip()}")
+        shown.append(f"{known['label']}: сейчас {count.strip()} строк")
+    facts["rollback_data"] = "; ".join(shown) if shown else ("ошибка проверки" if steps else "нет")
+
+
 # BusyBox /bin/sh in the runtime image. No application entrypoint, DB credentials,
 # network, mounts or writable filesystem are supplied to this inspection.
 MIGRATION_LIST_SCRIPT = (
@@ -472,7 +535,7 @@ def check_migrations(env: Environment, report: Report, target: dict, complete: b
                          f"unexpected pending migrations: {', '.join(pending)}")
 
 
-def check_attestation(env: Environment, report: Report, target: dict):
+def check_attestation(env: Environment, report: Report, target: dict) -> str | None:
     if not (env.cfg["require_attestation"] or target.get("require_attestation")):
         return
     directory, signers = Path(env.cfg.get("attestation_dir", "/nonexistent")), env.cfg.get("allowed_signers", "/nonexistent")
@@ -513,6 +576,11 @@ def check_attestation(env: Environment, report: Report, target: dict):
     for line in problems:
         report.note("  " + line)
     report.check(not problems, "off-host backups attested by signature", "backup attestation rejected")
+    if problems:
+        return None
+    expires = created + dt.timedelta(hours=env.cfg["backup_max_age_hours"])
+    return expires.strftime("%Y-%m-%d %H:%M:%S UTC")
+
 
 
 def fingerprint(env: Environment, action: str, target: dict | None) -> str:
@@ -544,6 +612,7 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
     report.check(app not in accepted_ids(target), "target differs from the running image", "this release is already running")
     config = check_layout_and_compose(env, report, f"{env.repo}@{target['image_digest']}")
     check_env_values(env, report, config, target)
+    check_env_writable(env, report)
     rollback = sh(["docker", "image", "inspect", "--format", "{{.Id}}", app], timeout=60)
     report.check(bool(app) and rollback.returncode == 0, f"current image kept locally for rollback ({app[:19]})",
                  "current image is not available locally for rollback")
@@ -560,9 +629,25 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
                      "PROD blocked: rollback compatibility is unknown or incompatible")
     elif target.get("migration_stats", {}).get("pending") and target["rollback_compatible"] is not True:
         report.note("RISK pending migrations: rollback compatibility is unverified; database recovery may be required")
-    check_attestation(env, report, target)
+    expires = check_attestation(env, report, target)
+    # This is presentation only: the existing attestation checks still decide
+    # readiness. Never describe a planned dump as a completed backup.
+    backup = []
+    if env.cfg["require_attestation"] or target.get("require_attestation"):
+        backup.append(f"аттестация проверена; до {expires}" if expires else "аттестация НЕ ПРОВЕРЕНА (деплой заблокирован)")
+    if env.cfg["local_dump"]:
+        backup.append("локальный дамп перед миграциями (будет создан)")
     health = env.parse_health(env.internal_health())
     report.check(health.get("status") == "ok", f"current application healthy ({health.get('buildId')})", "current application is not healthy")
+    step_facts: dict = {}
+    if target.get("rollback_data_steps"):
+        # Rollback compatibility was verified for one older application only.
+        for step in target["rollback_data_steps"]:
+            report.check(step["to_source_sha"] == health.get("gitSha"),
+                         f"rollback data step {step['id']} matches the running application {str(health.get('gitSha'))[:12]}",
+                         f"release rollback was verified for {step['to_source_sha'][:12]}, "
+                         f"but {str(health.get('gitSha'))[:12]} is running")
+        step_facts["rollback_data"] = "; ".join(ROLLBACK_DATA_STEPS[s["id"]]["label"] for s in target["rollback_data_steps"])
     facts = {"host": env.host.host_id, "environment": env.name, "mode": target["mode"],
              "current": f"{health.get('buildId')} {str(health.get('gitSha'))[:12]}",
              "target": target["build_id"], "sha": target["source_sha"], "digest": target["image_digest"],
@@ -580,8 +665,10 @@ def preflight(env: Environment, ref: str) -> tuple[Report, dict, dict]:
                     if len(target["migration_stats"]["pending"]) > 12 else "")
                  if target.get("migration_stats") and target["migration_stats"]["pending"] else "нет"
              ),
-             "rollback_compatible": {True: "yes", False: "NO", None: "unknown"}[target["rollback_compatible"]],
-             "backup": "local dump before migrations" if env.cfg["local_dump"] else "attestation only"}
+             "rollback_compatible": {True: "yes", False: "NO", None: "unknown"}[target["rollback_compatible"]]
+                                    + (" (с шагом данных при откате)" if target.get("rollback_data_steps") else ""),
+             "rollback_data": step_facts.get("rollback_data", "нет"),
+             "backup": "; ".join(backup) if backup else "бэкап не требуется конфигурацией"}
     return report, target, facts
 
 
@@ -603,11 +690,13 @@ def rollback_preflight(env: Environment) -> tuple[Report, dict, dict]:
                  "release declares the schema compatible with the previous application",
                  "release is not rollback compatible; database recovery needs a separate decision")
     check_layout_and_compose(env, report, previous["image_ref"])
+    check_env_writable(env, report)
     health = env.parse_health(env.internal_health())
     facts = {"host": env.host.host_id, "environment": env.name, "current": f"{health.get('buildId')}",
              "target": previous["build_id"], "sha": previous["source_sha"], "digest": previous["image_id"],
              "rollback": previous["build_id"], "migrations": "none; the database is not restored",
              "rollback_compatible": {True: "yes", None: "unknown"}.get(previous.get("rollback_compatible"), "NO")}
+    check_data_steps(env, report, previous.get("rollback_data_steps") or [], previous.get("source_sha"), facts)
     return report, previous, facts
 
 
@@ -665,8 +754,45 @@ def local_dump(env: Environment, report: Report, opid: str) -> bool:
     return report.check(ok, f"database dump written and verified ({target.name}, same host)", f"{reason}; nothing switched")
 
 
-def set_app_version(env: Environment, tag: str) -> bool:
-    """Rewritten in place so owner and mode stay as they are for deploy.sh."""
+APP_VERSION_LINE = re.compile(r"^APP_VERSION=(.*)$", re.M)
+PINNED_VERSION = re.compile(r"^(dev|prod)-[0-9]{1,9}@sha256:[0-9a-f]{64}$")
+
+
+def read_app_version(path: Path) -> str | None:
+    try:
+        found = APP_VERSION_LINE.findall(path.read_text())
+    except OSError:
+        return None
+    return found[0].strip() if len(found) == 1 else None
+
+
+def pinned_version(env: Environment, tag: str, digest: str) -> str | None:
+    """`prod-N@sha256:...`: the base Compose file reads `image: repo:${APP_VERSION}`.
+    With the digest in the reference Docker ignores the tag, so a manual
+    `docker compose up` starts exactly the verified image from the local cache
+    and never resolves a mutable tag in the registry."""
+    value = f"{tag}@{digest}"
+    if not BUILD_TAG.fullmatch(tag) or not tag.startswith(env.name + "-") or not PINNED_VERSION.fullmatch(value):
+        return None
+    return value
+
+
+def local_repo_digest(env: Environment, image: str) -> str:
+    """Manifest digest under which this local image was pulled from the environment's repository."""
+    done = sh(["docker", "image", "inspect", "--format", "{{json .RepoDigests}}", image], timeout=60)
+    try:
+        digests = json.loads(done.stdout) if done.returncode == 0 else []
+    except ValueError:
+        return ""
+    found = {d.split("@", 1)[1] for d in digests or [] if isinstance(d, str) and d.startswith(env.repo + "@")}
+    found = {d for d in found if DIGEST.fullmatch(d)}
+    return found.pop() if len(found) == 1 else ""
+
+
+def set_app_version(env: Environment, value: str) -> bool:
+    """Rewritten in place (same inode, owner, mode and ACL) so deploy.sh keeps working."""
+    if not PINNED_VERSION.fullmatch(value) or not value.startswith(env.name + "-"):
+        return False
     path = env.dir / ".env"
     try:
         original = path.read_text()
@@ -676,11 +802,22 @@ def set_app_version(env: Environment, tag: str) -> bool:
         env.state.mkdir(parents=True, exist_ok=True)
         (env.state / "env.before").write_text(original)
         with path.open("r+") as stream:
-            stream.write("".join(f"APP_VERSION={tag}\n" if line.startswith("APP_VERSION=") else line for line in lines))
+            stream.write("".join(f"APP_VERSION={value}\n" if line.startswith("APP_VERSION=") else line for line in lines))
             stream.truncate()
     except OSError:
         return False
     return True
+
+
+def rollback_app_version(env: Environment, previous: dict) -> str | None:
+    """APP_VERSION that names the rolled-back image. Older previous.json files
+    carry no `app_version`; then the value saved before the last deploy is used."""
+    value = previous.get("app_version") or read_app_version(env.state / "env.before") or ""
+    tag = value.split("@", 1)[0]
+    if not BUILD_TAG.fullmatch(tag) or not tag.startswith(env.name + "-"):
+        return None
+    digest = local_repo_digest(env, previous["image_id"])
+    return pinned_version(env, tag, digest) if digest else None
 
 
 def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Report) -> None:
@@ -697,6 +834,7 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
     app_before = env.current()[0]
     health_before = env.parse_health(env.internal_health())
     ref_before = env.inspect(env.container("app"), "{{.Config.Image}}")
+    version_before = read_app_version(env.dir / ".env")
 
     if sh(["docker", "pull", pinned], timeout=1500).returncode:
         report.fail("image pull failed; nothing switched")
@@ -749,7 +887,8 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
     write_atomic(recorded, json.dumps({
         "image_ref": ref_before, "image_id": app_before, "build_id": health_before.get("buildId"),
         "source_sha": health_before.get("gitSha"), "rollback_compatible": target["rollback_compatible"],
-        "replaced_by": target["build_id"], "recorded": now()}))
+        "rollback_data_steps": target.get("rollback_data_steps") or [],
+        "app_version": version_before, "replaced_by": target["build_id"], "recorded": now()}))
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("container switch failed")
         if env.current() == (app_before, app_before):  # nothing was replaced
@@ -758,10 +897,12 @@ def run_deploy(env: Environment, ref: str, confirmed: str, opid: str, report: Re
         env.verify_fleet(report, allowed, target["source_sha"], target["build_id"])
     verify_neighbours(env, report, db_before, others_before)
     if not report.failures and target["mode"] == "standard":
-        report.check(set_app_version(env, target["ref_tag"]), "APP_VERSION recorded", "could not record APP_VERSION")
+        version = pinned_version(env, target["ref_tag"], target["image_digest"])
+        report.check(bool(version) and set_app_version(env, version), f"APP_VERSION recorded ({version})",
+                     "could not record APP_VERSION: a manual `docker compose up` would not start this release")
 
 
-def run_rollback(env: Environment, confirmed: str, report: Report) -> None:
+def run_rollback(env: Environment, confirmed: str, report: Report, opid: str = "") -> None:
     checks, previous, _ = rollback_preflight(env)
     report.lines += checks.lines
     if checks.failures:
@@ -771,19 +912,106 @@ def run_rollback(env: Environment, confirmed: str, report: Report) -> None:
         report.fail("state changed since confirmation; nothing changed")
         return
     db_before, others_before = env.db_identity(), env.neighbours()
+    steps = previous.get("rollback_data_steps") or []
+    current = current_release(env) if steps else None
+    if steps and not apply_data_steps(env, report, steps, previous, opid, current):
+        verify_neighbours(env, report, db_before, others_before)
+        return
     override = env.state / "override.yml"
     env.write_override(override, previous["image_ref"])
     if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
         report.fail("container switch failed")
+        if steps:
+            restore_current_release(env, report, current, override, steps, previous, opid)
     else:
-        env.verify_fleet(report, {previous["image_id"]}, previous["source_sha"], previous["build_id"])
+        switched = Report()
+        env.verify_fleet(switched, {previous["image_id"]}, previous["source_sha"], previous["build_id"])
+        report.lines += switched.lines
+        report.failures += switched.failures
+        if switched.failures and steps:
+            report.fail("older release did not come up healthy")
+            restore_current_release(env, report, current, override, steps, previous, opid)
     verify_neighbours(env, report, db_before, others_before)
     if not report.failures:
-        tag = str(previous["build_id"])
-        if previous["image_ref"].endswith(":" + tag) and BUILD_TAG.fullmatch(tag):
-            set_app_version(env, tag)
         os.replace(env.state / "previous.json", env.state / "previous.rolled-back.json")
         report.note("The schema keeps the newer migrations; no data was restored.")
+        version = rollback_app_version(env, previous)
+        report.check(bool(version) and set_app_version(env, version), f"APP_VERSION recorded ({version})",
+                     "rolled back, but APP_VERSION still names the newer release: do not run `docker compose up` "
+                     "by hand until it is corrected")
+
+
+def current_release(env: Environment) -> dict:
+    """Identity of the running (newer) release, captured before anything is stopped."""
+    app, _ = env.current()
+    ref = env.inspect(env.container("app"), "{{.Config.Image}}")
+    if not ref or env.image_id(ref) != app:
+        ref = app  # the local image ID still names exactly this image
+    health = env.parse_health(env.internal_health())
+    return {"image_id": app, "image_ref": ref, "sha": str(health.get("gitSha")), "build": str(health.get("buildId"))}
+
+
+def restore_current_release(env: Environment, report: Report, current: dict, override: Path,
+                            steps: list, previous: dict, opid: str):
+    """Compensate this operation while writers are stopped, then recreate the newer fleet."""
+    report.note("Data steps were already committed; restoring the current release on app and worker...")
+    if any("restore_sql" in ROLLBACK_DATA_STEPS[s["id"]] for s in steps):
+        stopped = env.compose("stop", "app", "worker", timeout=300).returncode == 0 and all(
+            env.inspect(env.container(s), "{{.State.Status}}") in ("exited", "created", "dead")
+            for s in ("app", "worker"))
+        if stopped:
+            compensate_data_steps(env, report, steps, opid, current, previous)
+        else:
+            report.fail(f"CRITICAL cannot stop writers for data compensation; recover archive op {opid}")
+    env.write_override(override, current["image_ref"])
+    if env.compose("up", "-d", "--pull", "never", "--no-deps", "--force-recreate", "app", "worker", override=override).returncode:
+        report.fail("CRITICAL could not restore the current release; app and worker need manual recovery")
+        return
+    restored = Report()
+    env.verify_fleet(restored, {current["image_id"]}, current["sha"], current["build"])
+    report.lines += restored.lines
+    report.failures += restored.failures
+    if restored.failures:
+        report.fail("CRITICAL current release did not pass health verification; manual recovery required")
+        return
+    report.note(f"Rollback NOT completed; running {current['build']} again. previous.json is kept for a retry.")
+
+
+def apply_data_steps(env: Environment, report: Report, steps: list, previous: dict, opid: str, current: dict) -> bool:
+    """Stop the newer app and worker, run every step in its own transaction, keep them
+    stopped only on success. On any failure restart the newer release and block the rollback."""
+    app_before = current["image_id"]
+    health_before = {"gitSha": current["sha"], "buildId": current["build"]}
+    report.note("Stopping app and worker of the current release before data steps...")
+    stopped = env.compose("stop", "app", "worker", timeout=300).returncode == 0 and all(
+        env.inspect(env.container(s), "{{.State.Status}}") in ("exited", "created", "dead") for s in ("app", "worker"))
+    failure = None if stopped else "could not stop app and worker; no data step was run"
+    attempted = []
+    if not failure:
+        for step in steps:
+            attempted.append(step)
+            done = run_data_step(env, step["id"], opid, str(health_before.get("buildId") or ""), str(previous["build_id"]))
+            if done.returncode:
+                failure = (f"data step {step['id']} failed; transaction outcome not confirmed"
+                           if done.returncode in (124, 125, 126, 127, 137, 255)
+                           else f"data step {step['id']} failed; its transaction was rolled back")
+                report.note("Diagnostics (psql):")
+                for line in diagnostics(done):
+                    report.note(f"  {line}")
+                break
+            summary = [line for line in done.stdout.splitlines() if line.startswith("REMAPPED")]
+            report.ok(f"data step {step['id']} committed: {', '.join(summary) or 'no output'}")
+    if not failure:
+        return True
+    report.fail(f"{failure}. Rollback BLOCKED: the older application was not started")
+    if stopped:
+        compensate_data_steps(env, report, attempted, opid, current, previous)
+    report.note("Restarting app and worker of the current release...")
+    if env.compose("start", "app", "worker", timeout=300).returncode:
+        report.fail("CRITICAL could not restart the current release; app and worker are stopped")
+    else:
+        env.verify_fleet(report, {app_before}, str(health_before.get("gitSha")), str(health_before.get("buildId")))
+    return False
 
 
 def verify_neighbours(env: Environment, report: Report, db_before: str, others_before: str):
@@ -992,7 +1220,7 @@ def perform(env: Environment, record: dict, opid: str, report: Report):
                     if record["action"] == "deploy":
                         run_deploy(env, record["ref"], record["fingerprint"], opid, report)
                     else:
-                        run_rollback(env, record["fingerprint"], report)
+                        run_rollback(env, record["fingerprint"], report, opid)
                 return
             except Refused as refusal:
                 # submit() may still hold the lock for an instant; real contention persists.

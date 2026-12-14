@@ -12,6 +12,14 @@ import { markWelcomeNotificationsRead, completeOnboardingNotification } from "@/
 
 const TELEGRAM_LINK_TTL_MS = 15 * 60 * 1000;
 
+// Separate advisory lock namespaces prevent concurrent user/chat bindings from
+// racing on either of TelegramConnection's unique constraints. All link/unlink
+// operations acquire the user lock first.
+async function lockTelegramLinkUser(tx: Prisma.TransactionClient, environment: string, userId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(1906401, hashtext(${environment + ":" + userId}))`;
+}
+
+
 function getTelegramConnectionDelegate() {
   const delegate = (prismaBase as typeof prismaBase & {
     telegramConnection?: {
@@ -187,6 +195,7 @@ export async function unlinkTelegramAccount(params: { userId: string }) {
   }
 
   await prismaBase.$transaction(async (tx) => {
+    await lockTelegramLinkUser(tx, config.environment, params.userId);
     try {
       await tx.telegramConnection.updateMany({
         where: {
@@ -329,7 +338,27 @@ export async function consumeTelegramLinkToken(params: {
     return { ok: false as const, reason: "invalid_or_expired" };
   }
 
-  await prismaBase.$transaction(async (tx) => {
+  const consumed = await prismaBase.$transaction(async (tx) => {
+    await lockTelegramLinkUser(tx, config.environment, linkToken.userId);
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(1906402, hashtext(${config.environment + ":" + params.telegramChatId}))`;
+
+    const existing = await tx.telegramConnection.findUnique({
+      where: { environment_telegramChatId: {
+        environment: config.environment,
+        telegramChatId: params.telegramChatId,
+      } },
+      select: { userId: true },
+    });
+    // Do not steal a chat from another account, even if its link is inactive.
+    if (existing && existing.userId !== linkToken.userId) return false;
+
+    const claimedAt = new Date();
+    const claim = await tx.telegramLinkToken.updateMany({
+      where: { id: linkToken.id, usedAt: null, expiresAt: { gt: claimedAt } },
+      data: { usedAt: claimedAt },
+    });
+    if (claim.count !== 1) return false;
+
     await tx.telegramConnection.upsert({
       where: {
         userId_environment: {
@@ -346,8 +375,8 @@ export async function consumeTelegramLinkToken(params: {
         telegramUsername: params.telegramUsername ?? null,
         telegramFirstName: params.telegramFirstName ?? null,
         isActive: true,
-        linkedAt: now,
-        lastInteractionAt: now,
+        linkedAt: claimedAt,
+        lastInteractionAt: claimedAt,
       },
       update: {
         botUsername: config.botUsername,
@@ -356,15 +385,8 @@ export async function consumeTelegramLinkToken(params: {
         telegramUsername: params.telegramUsername ?? null,
         telegramFirstName: params.telegramFirstName ?? null,
         isActive: true,
-        linkedAt: now,
-        lastInteractionAt: now,
-      },
-    });
-
-    await tx.telegramLinkToken.update({
-      where: { id: linkToken.id },
-      data: {
-        usedAt: now,
+        linkedAt: claimedAt,
+        lastInteractionAt: claimedAt,
       },
     });
 
@@ -374,7 +396,9 @@ export async function consumeTelegramLinkToken(params: {
         telegramPromptDismissedAt: null,
       },
     });
+    return true;
   });
+  if (!consumed) return { ok: false as const, reason: "invalid_or_expired" };
 
   await markWelcomeNotificationsRead(linkToken.userId);
   await completeOnboardingNotification(linkToken.userId, "CONNECT_TELEGRAM");

@@ -8,6 +8,7 @@
  */
 import type { PrismaClient } from "@prisma/client";
 
+import { formatAdminDateTime } from "@/lib/admin/formatRu";
 import { getDbNow } from "../dbTime";
 import { computeDetectorFreshness } from "../detectorFreshness";
 import { listDetectors } from "../detectorRegistry";
@@ -55,6 +56,15 @@ export async function probeDetectorStale(ctx: DetectorContext): Promise<Detector
   return { now, workerStartedAt: ctx.workerStartedAt, targets };
 }
 
+const DETECTOR_LABEL_RU: Record<string, string> = {
+  db_degraded: "состояние базы данных",
+  health_endpoint: "доступность приложения",
+  global_noindex: "поисковая индексация",
+  sitemap_unavailable: "карта сайта",
+  import_source_failed: "импорт данных",
+  moderation_queue_stale: "очередь модерации",
+};
+
 export function evaluateDetectorStale(probe: DetectorStaleProbe): DetectorResult {
   const signals: SignalDraft[] = [];
 
@@ -71,10 +81,10 @@ export function evaluateDetectorStale(probe: DetectorStaleProbe): DetectorResult
         fingerprint: detectorStaleFingerprint(target.name),
         type: "DETECTOR_STALE",
         severity: "CRITICAL",
-        title: `Detector "${target.name}" has not completed successfully recently`,
+        title: `Проверка «${DETECTOR_LABEL_RU[target.name] ?? "мониторинг"}» давно не завершалась успешно`,
         summary: target.lastOkAt
-          ? `Last successful run at ${target.lastOkAt.toISOString()}, exceeds 3x interval (${target.intervalSec}s)`
-          : "Never completed a successful run",
+          ? `Последняя успешная проверка: ${formatAdminDateTime(target.lastOkAt)}. Превышен тройной интервал (${target.intervalSec} с).`
+          : "Проверка ещё ни разу не завершилась успешно",
         entityType: "detector",
         entityId: target.name,
       });

@@ -166,6 +166,24 @@ class BotTests(unittest.IsolatedAsyncioTestCase):
         await self.tap("v1:env:prod")
         self.assertNotIn("v1:latest:prod", self.buttons())
 
+    async def test_uat_preflight_displays_verified_backup_expiry(self):
+        created = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+        self.host.attest("dev", created_utc=created.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        await self.send("/uat_preflight")
+        expires = (created + dt.timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S UTC")
+        self.assertIn(f"Бэкап: аттестация проверена; до {expires}", self.texts())
+        self.assertIn("локальный дамп перед миграциями (будет создан)", self.texts())
+        self.assertIn("PASS off-host backups attested by signature", self.texts())
+        self.assertEqual(self.submits(), 0)
+
+    async def test_uat_preflight_displays_rejected_backup(self):
+        self.host.attest("dev", created_utc="2020-01-01T00:00:00Z")
+        await self.send("/uat_preflight")
+        self.assertIn("Бэкап: аттестация НЕ ПРОВЕРЕНА (деплой заблокирован)", self.texts())
+        self.assertIn("backup attestation rejected", self.texts())
+        self.assertNotIn("аттестация проверена; до", self.texts())
+        self.assertEqual(self.submits(), 0)
+
     async def test_uat_commands(self):
         for text in ("/uat_deploy prod", "/uat_rollback prod-1", "/uat_status ; id"):
             await self.send(text)

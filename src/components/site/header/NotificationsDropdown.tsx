@@ -45,7 +45,7 @@ export function NotificationsDropdown({
 
   const refreshUnread = useCallback(async () => {
     // Force-refresh so the explicit user action bypasses throttle.
-    await useNotificationStore.getState().refreshBusinessUnreadOnly({ force: true });
+    await useNotificationStore.getState().refreshBothUnreadCounts({ force: true });
   }, []);
 
   const handleOpenChange = useCallback((next: boolean) => {

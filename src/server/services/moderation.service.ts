@@ -1,6 +1,8 @@
 import prisma, { prismaBase, searchIndexer } from "@/lib/prisma";
 import { ContentStatus, ModerationEntityType, ModerationAction, Prisma } from "@prisma/client";
 import { createPublishTimer } from "@/server/utils/publishPipeline";
+import { resolveCanonicalActivityBusinessId } from "@/lib/auth/activityAccess";
+import { assertNoDuplicateEventOccurrence } from "@/server/services/business/businessEventDuplicates";
 
 /**
  * Log a moderation action
@@ -322,7 +324,7 @@ export async function approveActivity(
   const timer = createPublishTimer("publish:event");
   const activity = await prisma.activity.findUnique({
     where: { id: activityId },
-    select: { status: true, title: true, businessId: true, scheduleJson: true, ownerUserId: true, slug: true },
+    select: { status: true, title: true, businessId: true, scheduleJson: true, ownerUserId: true, slug: true, type: true, placeId: true, place: { select: { ownerBusinessId: true } } },
   });
 
   if (!activity) throw new Error("Activity not found");
@@ -347,6 +349,9 @@ export async function approveActivity(
   // upsert calls below ever index these rows for this operation.
   const { placeId: resolvedPlaceId, placeCreated, updatedScheduleJson } =
     await prismaBase.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${activityId} FOR UPDATE`;
+      const current = await tx.activity.findUnique({where:{id:activityId},select:{status:true}});
+      if (!current || current.status !== activity.status) throw new Error("Статус события изменился. Обновите страницу.");
       const result = await resolvePendingLocationOnPublish(
         tx,
         activityId,
@@ -355,6 +360,9 @@ export async function approveActivity(
         activity.businessId ?? null,
       );
 
+      const effectivePlace = result.placeId !== null ? await tx.place.findUnique({ where: { id: result.placeId }, select: { ownerBusinessId: true } }) : activity.place;
+      const duplicateBusinessId = activity.type === "EVENT" ? resolveCanonicalActivityBusinessId({ placeId: result.placeId ?? activity.placeId, businessId: activity.businessId }, effectivePlace) : null;
+      if (duplicateBusinessId) await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${duplicateBusinessId} FOR NO KEY UPDATE`;
       await tx.activity.update({
         where: { id: activityId },
         data: {
@@ -364,6 +372,7 @@ export async function approveActivity(
         },
       });
 
+      if (duplicateBusinessId) await assertNoDuplicateEventOccurrence(tx, { id: activityId, businessId: duplicateBusinessId });
       await tx.moderationLog.create({
         data: {
           entityType: "ACTIVITY",
@@ -549,6 +558,7 @@ export async function submitOfferForModeration(
 export async function approveOffer(
   offerId: string,
   reviewedByUserId: string,
+  reviewerRole = "MODERATOR",
 ): Promise<void> {
   const timer = createPublishTimer("publish:offer");
   const offer = await prisma.offer.findUnique({
@@ -587,9 +597,17 @@ export async function approveOffer(
   // could get a "success" result before canonical sync even ran), and the
   // explicit final upsertOffer() call below is the single, deterministic,
   // awaited index of the final published state.
-  await prismaBase.offer.update({
-    where: { id: offerId },
-    data: { status: "PUBLISHED", publishedAt: new Date() },
+  //
+  // Publication and the requested «Праздники» placement (LX-01, with its audit
+  // entry) commit together: if the placement fails, the Offer stays PENDING and
+  // the moderator can simply retry.
+  const { approveRequestedBirthdayPlacementInTx } = await import("@/server/offers/birthdayPlacementModeration");
+  await prismaBase.$transaction(async (tx) => {
+    await tx.offer.update({
+      where: { id: offerId },
+      data: { status: "PUBLISHED", publishedAt: new Date() },
+    });
+    await approveRequestedBirthdayPlacementInTx(tx, offerId, { id: reviewedByUserId, role: reviewerRole }, "offer.approve");
   });
   timer.mark("status");
 

@@ -8,7 +8,6 @@ import type { MediaGalleryItem } from "@/lib/media/galleryTypes";
 import type { NormalizedPhone } from "@/lib/phones/normalizePhones";
 import type { FaqItem } from "@/lib/faq/faqItems";
 import type { CanonicalCtaObject } from "@/lib/cta-platform";
-import type { PriceItem } from "@/lib/priceItems";
 
 export type EventPageBreadcrumb = {
   label: string;
@@ -21,6 +20,10 @@ export type EventPageSession = {
   startsAt: string;
   /** Название сеанса (что показывают), если задано */
   title?: string;
+  /** Optional per-session ticket destination; otherwise inherit the event CTA. */
+  purchaseUrl?: string;
+  /** Explicitly closed sale must not fall through to the event ticket URL. */
+  purchaseClosed?: boolean;
 };
 
 export type EventPageMedia = {
@@ -106,6 +109,9 @@ export type EventPageSimilar = {
   imageWidth?: number | null;
   imageHeight?: number | null;
   dateLabel?: string;
+  /** Nearest upcoming session start (ISO) for SaveHeart / plan date. */
+  dateISO?: string | null;
+  dateEndISO?: string | null;
   priceLabel?: string;
   categoryLabel?: string;
   ageLabel?: string;
@@ -113,6 +119,8 @@ export type EventPageSimilar = {
   ageFrom: number;
   ageTo: number;
   agePolicy?: import("@prisma/client").AgePolicy;
+  /** Server-resolved cover CTA; null/undefined = no button (do not invent). */
+  cta?: import("@/lib/event/eventCardCta").EventCardCta | null;
 };
 
 export type EventPageData = {
@@ -166,10 +174,11 @@ export type EventPageData = {
   breadcrumbs: EventPageBreadcrumb[];
   priceLabel: string;
   priceDetails?: string;
-  /** Structured price rows filled in the Event wizard. */
-  priceItems?: PriceItem[];
-  /** Optional note attached to the structured price list. */
-  priceNote?: string;
+  /**
+   * Готовый к выводу HTML блока «Сколько это стоит»: поле «Подробнее о стоимости»
+   * + старые строки priceItems, санитайзинг и символ BYN (см. priceNotesHtml.ts).
+   */
+  priceNotesHtml?: string;
   /** Registration / tickets utility copy. */
   bookingNotes?: string;
   faqItems?: FaqItem[];

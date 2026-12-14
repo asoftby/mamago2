@@ -1,18 +1,20 @@
 "use client";
 
+import { hasCompleteSessionTicketLinks } from "@/lib/event/sessionTicketLinks";
 import { useMemo } from "react";
 import { CtaStep } from "@/components/business/wizard/shared/CtaStep";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { WizardRichTextField } from "@/components/business/wizard/shared/WizardRichTextField";
 import {
   PublicationAccessEditor,
   type PublicationAccess,
   type PublicationAccessTimeSlot,
 } from "@/features/publication-access";
 import type { EventFormData } from "../types";
-import { PriceListEditor } from "@/components/shared/PriceListEditor";
-import { BYN_SYMBOL, normalizeRichTextCurrency } from "@/lib/formatters/format-price";
+import type { EventBookingQuotaInfo } from "@/server/services/booking/eventBookingQuota.service";
+import { BUSINESS_BILLING_PLAN_HREF } from "@/lib/business/navigation";
+import { PriceNotesEditor } from "@/components/editor/PriceNotesEditor";
+import { BYN_SYMBOL } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import {
   mapCtaStepValueToEventFormPatch,
@@ -31,6 +33,7 @@ interface Step5PricingParticipationProps {
   ctaStepEnabled?: boolean;
   /** Whether this event has a compatible booking inbox recipient. */
   hasBookingRecipient?: boolean;
+  eventBookingQuota?: EventBookingQuotaInfo | null;
 }
 
 function needsBookingRecipient(data: EventFormData): boolean {
@@ -184,6 +187,7 @@ export function Step5PricingParticipation({
   eventId,
   ctaStepEnabled,
   hasBookingRecipient,
+  eventBookingQuota,
 }: Step5PricingParticipationProps) {
   const publicationAccess = useMemo(
     () => getPublicationAccessFromEvent(data),
@@ -211,11 +215,10 @@ export function Step5PricingParticipation({
       }),
     [data.scheduleItems],
   );
+  const sessionTicketLinksComplete = useMemo(() => hasCompleteSessionTicketLinks({ scheduleItems: data.scheduleItems }), [data.scheduleItems]);
+  const selectsCalendarBooking =
+    ctaStepValue.requestMode === "CALENDAR" || publicationAccess.method === "timeslots";
   const currencyMark = renderCurrencyText(BYN_SYMBOL, { iconSize: "sm" });
-  // Placeholder редактора деталей — рич-текст-канон (текст BYN), без PUA-тофу.
-  const pricingDetailsExample = normalizeRichTextCurrency(
-    "Дети — 30 BYN\nВзрослые — 50 BYN\nСемейный билет — 80 BYN",
-  );
   const handleCtaStepChange = (
     nextValue: ReturnType<typeof mapEventFormDataToCtaStepValue>,
   ) => {
@@ -283,10 +286,11 @@ export function Step5PricingParticipation({
               type="button"
               onClick={() => {
                 const pricingMode = mode.value as EventFormData["pricingMode"];
+                // «Подробнее о стоимости» не сбрасываем при смене режима:
+                // текст автора нужен в любом режиме и не должен теряться.
                 onChange({
                   pricingMode,
-                  ...(pricingMode === "on_request" ? { price: "", priceItems: { items: [], note: "" } } : {}),
-                  ...(pricingMode !== "from" ? { priceDetails: "" } : {}),
+                  ...(pricingMode === "on_request" ? { price: "" } : {}),
                 });
               }}
               disabled={!isEditable}
@@ -318,36 +322,24 @@ export function Step5PricingParticipation({
                 disabled={!isEditable}
               />
             </div>
-
-            {data.pricingMode === "from" && (
-              <div className="space-y-2">
-                <WizardRichTextField
-                  label="Детали стоимости"
-                  helperText="Если есть разные цены или условия, укажите их здесь."
-                  value={data.priceDetails}
-                  onChange={(value) => onChange({ priceDetails: value })}
-                  placeholder={pricingDetailsExample}
-                  disabled={!isEditable}
-                  minHeight={140}
-                />
-              </div>
-            )}
           </div>
         )}
-      </div>
 
-      <div className="space-y-3">
-        <div>
-          <h3 className="text-base font-semibold text-gray-900">Детализация цен</h3>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Добавьте отдельные строки с ценами для разных категорий участников.
-          </p>
+        <div className="space-y-2">
+          <div className="space-y-1">
+            <Label htmlFor="event-price-notes">Подробнее о стоимости</Label>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Необязательно. Цены по дням, что входит в билет, скидки. Для тарифов
+              добавьте таблицу, для условий со звёздочкой — мелкий текст.
+            </p>
+          </div>
+          <PriceNotesEditor
+            id="event-price-notes"
+            value={data.priceDetails}
+            onChange={(value) => onChange({ priceDetails: value })}
+            disabled={!isEditable}
+          />
         </div>
-        <PriceListEditor
-          value={data.priceItems}
-          onChange={(priceItems) => onChange({ priceItems })}
-          disabled={!isEditable}
-        />
       </div>
 
       {showNoRecipientWarning && (
@@ -362,6 +354,22 @@ export function Step5PricingParticipation({
         </div>
       )}
 
+      {eventBookingQuota && eventBookingQuota !== "unlimited" && (
+        <div role="status" className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          {eventBookingQuota === "used" && selectsCalendarBooking ? (
+            <>
+              <p className="font-medium text-foreground">Бесплатная онлайн-запись уже используется</p>
+              <p className="mt-1">Для ещё одного активного события с датами или слотами нужен бизнес-тариф. Можно продолжить с обычной заявкой, телефоном или внешней ссылкой.</p>
+              <a href={BUSINESS_BILLING_PLAN_HREF} className="mt-1 inline-block font-medium text-foreground underline underline-offset-2">Условия бизнес-тарифа</a>
+            </>
+          ) : eventBookingQuota === "existing" ? (
+            <p>Онлайн-запись уже подключена к этому событию. Существующие записи сохраняются.</p>
+          ) : (
+            <p>На бесплатном тарифе онлайн-запись с датами или слотами доступна для одного активного события.</p>
+          )}
+        </div>
+      )}
+
       {ctaRenderMode === "shared" ? (
         <CtaStep
           value={ctaStepValue}
@@ -372,6 +380,7 @@ export function Step5PricingParticipation({
           disabled={!isEditable}
           onChange={handleCtaStepChange}
           calendarSettings={seatModeFields}
+          sessionTicketLinksComplete={sessionTicketLinksComplete}
         />
       ) : (
         <PublicationAccessEditor
@@ -381,6 +390,7 @@ export function Step5PricingParticipation({
           allowedMethods={["details", "ticket", "timeslots", "prebooking", "request"]}
           timeSlotSuggestions={timeSlotSuggestions}
           timeSlotSettings={seatModeFields}
+          sessionTicketLinksComplete={sessionTicketLinksComplete}
           disabled={!isEditable}
         />
       )}

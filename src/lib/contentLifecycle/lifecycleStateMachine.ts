@@ -355,6 +355,7 @@ export const LIFECYCLE_TRANSITIONS: Record<
       ],
       business: [
         { actionId: "restore", toState: "draft", endpointImplemented: true },
+        { actionId: "deleteArchived", toState: "deleted", endpointImplemented: true },
       ],
     },
     deleted: {},

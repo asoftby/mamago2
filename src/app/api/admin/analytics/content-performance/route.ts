@@ -65,7 +65,7 @@ export async function GET(request: NextRequest) {
       sortKey: safeSort,
       sortDir,
     });
-    return NextResponse.json(data);
+    return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : "";
     if (msg.includes("NEXT_REDIRECT")) {
@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
     }
     console.error("GET /api/admin/analytics/content-performance:", error);
     return NextResponse.json(
-      { error: "Failed to load content performance" },
+      { error: "Не удалось загрузить статистику публикаций" },
       { status: 500 },
     );
   }

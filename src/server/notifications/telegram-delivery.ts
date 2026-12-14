@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import type {
   NotificationDeliveryOutcome,
   PreparedNotificationPayload,
+  PlanTomorrowDigestContext,
 } from "@/lib/notifications/domainContracts";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import { createTelegramLinkButton } from "@/lib/telegram/webAppButton";
@@ -18,6 +19,7 @@ import {
   recordSkippedNotificationDelivery,
 } from "./delivery-log";
 import { renderNotification } from "./template-render.service";
+import { buildDigestTelegramRows } from "./plan-digest-telegram-core";
 import { buildScenarioTemplatePayloadCore } from "./template-payload-core";
 
 function toAbsoluteUrl(url: string | null): string | null {
@@ -40,12 +42,20 @@ async function buildTelegramPayload(prepared: PreparedNotificationPayload): Prom
     buildScenarioTemplatePayloadCore(prepared.scenario, prepared.context),
   );
 
-  const text = rendered
+  let text = rendered
     ? rendered.subject
       ? `${rendered.subject}\n\n${rendered.body}`
       : rendered.body
     : `${prepared.content.title}\n\n${prepared.content.body}`;
-  const parseMode: TelegramParseMode | undefined = rendered ? "HTML" : undefined;
+  let parseMode: TelegramParseMode | undefined = rendered ? "HTML" : undefined;
+  // Telegram rejects a long message in its entirety. Keep the primary plan CTA
+  // even when an unusually busy day exceeds the channel's message limit.
+  if (prepared.scenario === "PLAN_TOMORROW_DIGEST" && text.length > 4096) {
+    const plain = `${prepared.content.title}\n\n${prepared.content.body}`;
+    const suffix = "\n\nОстальные события — в вашем плане.";
+    text = plain.length <= 4096 ? plain : plain.slice(0, 4000).replace(/[\uD800-\uDBFF]$/u, "") + suffix;
+    parseMode = undefined;
+  }
 
   const ctaUrl = toAbsoluteUrl(prepared.content.ctaUrl);
   if (!ctaUrl) return { text, parseMode };
@@ -54,15 +64,18 @@ async function buildTelegramPayload(prepared: PreparedNotificationPayload): Prom
     text,
     parseMode,
     replyMarkup: {
-      inline_keyboard: [[createTelegramLinkButton(
-        prepared.content.ctaLabel ?? "Открыть",
-        ctaUrl,
-        getCanonicalPublicAppUrl(),
-        prepared.scenario === "PLAN_EVENT_2H_BEFORE" || prepared.scenario === "PLAN_TOMORROW_DIGEST"
-          ? "mini_app"
-          : "browser",
-        `notification_${prepared.scenario.toLowerCase()}`,
-      )]],
+      inline_keyboard: [
+        ...(prepared.scenario === "PLAN_TOMORROW_DIGEST" ? buildDigestTelegramRows(prepared.context as PlanTomorrowDigestContext, getCanonicalPublicAppUrl()) : []),
+        [createTelegramLinkButton(
+          prepared.content.ctaLabel ?? "Открыть",
+          ctaUrl,
+          getCanonicalPublicAppUrl(),
+          prepared.scenario === "PLAN_EVENT_2H_BEFORE" || prepared.scenario === "PLAN_TOMORROW_DIGEST"
+            ? "mini_app"
+            : "browser",
+          `notification_${prepared.scenario.toLowerCase()}`,
+        )],
+      ],
     },
   };
 }

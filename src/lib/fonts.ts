@@ -34,22 +34,22 @@ export const googleSans = localFont({
 export const ptSerif = localFont({
   src: [
     {
-      path: "../../public/fonts/PT_Serif-Web-Regular.ttf",
+      path: "../../public/fonts/PT_Serif-Web-Regular.woff2",
       weight: "400",
       style: "normal",
     },
     {
-      path: "../../public/fonts/PT_Serif-Web-Bold.ttf",
+      path: "../../public/fonts/PT_Serif-Web-Bold.woff2",
       weight: "700",
       style: "normal",
     },
     {
-      path: "../../public/fonts/PT_Serif-Web-Italic.ttf",
+      path: "../../public/fonts/PT_Serif-Web-Italic.woff2",
       weight: "400",
       style: "italic",
     },
     {
-      path: "../../public/fonts/PT_Serif-Web-BoldItalic.ttf",
+      path: "../../public/fonts/PT_Serif-Web-BoldItalic.woff2",
       weight: "700",
       style: "italic",
     },

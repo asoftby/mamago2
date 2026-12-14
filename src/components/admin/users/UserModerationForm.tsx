@@ -13,14 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 
 interface UserModerationFormProps {
   userId: string;
@@ -185,16 +178,25 @@ export function UserModerationForm({ userId, currentStatus, onSuccess }: UserMod
         </Button>
       </div>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{action && getActionLabel(action)}</DialogTitle>
-            <DialogDescription>
-              {action && getActionDescription(action)}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4">
+      <ResponsiveOverlay
+        open={dialogOpen}
+        onOpenChange={(next) => { if (!loading) setDialogOpen(next); }}
+        placement="right"
+        a11yTitle={action ? getActionLabel(action) : "Действие с пользователем"}
+        title={action && getActionLabel(action)}
+        subtitle={action && getActionDescription(action)}
+        footer={
+          <div className="flex justify-end gap-2 px-5 pt-3">
+            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={loading}>
+              Отмена
+            </Button>
+            <Button onClick={handleSubmit} disabled={loading}>
+              {loading ? "Выполняется..." : "Подтвердить"}
+            </Button>
+          </div>
+        }
+      >
+          <div className="space-y-4 p-5">
             <div>
               <Label htmlFor="reason">Причина (обязательно)</Label>
               <Input
@@ -245,17 +247,7 @@ export function UserModerationForm({ userId, currentStatus, onSuccess }: UserMod
               </div>
             )}
           </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={loading}>
-              Отмена
-            </Button>
-            <Button onClick={handleSubmit} disabled={loading}>
-              {loading ? "Выполняется..." : "Подтвердить"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      </ResponsiveOverlay>
     </>
   );
 }
