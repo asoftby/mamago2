@@ -35,6 +35,19 @@ test("admin creates a single draft profile without granting publishing or financ
     assert.deepEqual(denied, { ok: false, code: "FORBIDDEN" });
     assert.equal(await prisma.business.count({ where: { ownerUserId: { in: ownerIds } } }), 0);
 
+    assert.deepEqual(await createAdminBusinessDraft(admin.id, { ...input, unp: "123" }),
+      { ok: false, code: "INVALID_INPUT" });
+    assert.deepEqual(await createAdminBusinessDraft(admin.id, { ...input, ownerEmail: "missing@example.invalid" }),
+      { ok: false, code: "OWNER_NOT_FOUND" });
+    await prisma.user.update({ where: { id: other.id }, data: { status: "SUSPENDED" } });
+    assert.deepEqual(await createAdminBusinessDraft(admin.id, { ...input, ownerEmail: other.email }),
+      { ok: false, code: "OWNER_NOT_FOUND" });
+    await prisma.user.update({ where: { id: other.id }, data: { status: "ACTIVE" } });
+    await prisma.user.update({ where: { id: admin.id }, data: { role: "MODERATOR" } });
+    assert.deepEqual(await createAdminBusinessDraft(admin.id, input), { ok: false, code: "FORBIDDEN" });
+    await prisma.user.update({ where: { id: admin.id }, data: { role: "ADMIN" } });
+    assert.equal(await prisma.business.count({ where: { ownerUserId: { in: ownerIds } } }), 0);
+
     await assert.rejects(submitAs(admin.id, input), /NEXT_REDIRECT/);
     const business = await prisma.business.findUniqueOrThrow({
       where: { ownerUserId: owner.id },
