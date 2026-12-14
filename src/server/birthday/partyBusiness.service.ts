@@ -1,3 +1,4 @@
+import { closeCompetingPartyRequests } from "./partyCompetingRequests";
 import { isAllocationOverlapError } from "@/server/services/booking/resourceAllocation";
 import { lockPartyRequestGroup } from "./partyRequestLock";
 import { readPackageChangeScope } from "@/lib/birthday/packageChangeScope";
@@ -275,6 +276,9 @@ export async function replyToPartyRequest(params: {
           data: { status: PartyItemStatus.CONFIRMED, confirmedBookingRequestId: requestId },
         });
         if (confirmedItem.count !== 1) throw new PartyApiError(409, "Услуга уже подтверждена другой заявкой");
+        await closeCompetingPartyRequests(tx, {
+          itemId: item.id, winnerRequestId: requestId, partyOrderId: order.id, now,
+        });
         await allocatePartyUnit(tx, {
           unitId: performerUnitId!, requestId, quoteId: quote.id, window: performerWindow!,
         });
@@ -298,8 +302,9 @@ export async function replyToPartyRequest(params: {
             partyStage: { in: ["SENT", "QUOTED", "AWAITING_RECONFIRM"] },
           },
         }) : 0;
-        await tx.partyOrderItem.update({
-          where: { id: item.id },
+        // A late reply must not reopen a service that already has its provider.
+        await tx.partyOrderItem.updateMany({
+          where: { id: item.id, confirmedBookingRequestId: null },
           data: { status: declined
             ? queuedAlternatives > 0 || otherActiveRequests > 0
               ? PartyItemStatus.REQUESTED : PartyItemStatus.DECLINED

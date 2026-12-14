@@ -517,3 +517,31 @@ test("two businesses cannot confirm the same standalone party item concurrently"
       eventType: "PARTY_BOOKING_CONFIRMED" },
   }), 1);
 });
+
+test("an auto-confirmation closes the other invited providers and keeps the item confirmed", async () => {
+  const ctx = await fixture();
+  const setup = await homeSetup(ctx);
+  const { order, anchor, request } = await homeOrder(ctx, setup, "17:00", "18:00");
+  const sibling = () => db.bookingRequest.create({
+    data: {
+      businessId: ctx.business.id, userId: ctx.parent.id, publicationType: "OFFER",
+      offerId: setup.photo.id, kind: "PARTY", partyOrderItemId: anchor.id,
+      status: "NEW", partyStage: "SENT", responseDueAt: oneDayLater(),
+      requestedDate: eventDate, requestedTime: "17:00", customerName: null, customerPhone: null,
+    },
+  });
+  // A second provider of the same item has already proposed and is waiting for the parent.
+  const rival = await sibling();
+  const rivalQuote = await replyToPartyRequest({
+    businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: rival.id, idempotencyKey: randomUUID(),
+    input: { type: "MODIFIED", expectedStage: "SENT", expectedQuoteVersion: 0,
+      priceByn: 200, includes: "Programme", changeReason: "Другая программа", durationMinutes: 60 },
+  });
+  await fixedPriceReply(ctx, request.id, 60);
+  const closed = await db.bookingRequest.findUniqueOrThrow({ where: { id: rival.id } });
+  assert.deepEqual([closed.status, closed.partyStage, closed.partyCloseReason], ["CANCELLED", "NOT_ACCEPTED", "NOT_SELECTED"]);
+  await assert.rejects(acceptPartyQuote({ userId: ctx.parent.id, orderId: order.id, requestId: rival.id,
+    quoteId: rivalQuote.quote.id, expectedVersion: rivalQuote.quote.version }), isPartyError(409));
+  const item = await db.partyOrderItem.findUniqueOrThrow({ where: { id: anchor.id } });
+  assert.deepEqual([item.status, item.confirmedBookingRequestId], ["CONFIRMED", request.id]);
+});
