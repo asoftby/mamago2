@@ -1,5 +1,5 @@
 import { Prisma, SeoCanonicalSource } from "@prisma/client";
-import prisma, { searchIndexer } from "@/lib/prisma";
+import { prismaBase, searchIndexer } from "@/lib/prisma";
 import {
   syncActivityCanonical,
   syncArticleCanonicalInTransaction,
@@ -46,21 +46,30 @@ async function applySeoUpdate(
     syncCanonical: (id: string, tx: Prisma.TransactionClient) => Promise<void>;
     update: (tx: Prisma.TransactionClient, data: ReturnType<typeof seoUpdateData>) => Promise<unknown>;
     reindex: (id: string) => Promise<void>;
+    reindexMetadata?: boolean;
   },
 ): Promise<void> {
   const data = seoUpdateData(input);
   const slug = typeof input.slug === "string" ? input.slug : null;
   if (!slug && Object.keys(data).length === 0) return;
 
-  await prisma.$transaction(async (tx) => {
+  // SEO writes cannot change coordinates. The base client also avoids dispatching
+  // search projections from an uncommitted transaction via the Prisma extension.
+  await prismaBase.$transaction(async (tx) => {
     if (slug) {
       await target.changeSlug(tx, entityId, slug);
       await target.syncCanonical(entityId, tx);
     }
     if (Object.keys(data).length > 0) await target.update(tx, data);
   });
-  // Indexing triggered inside the transaction still saw the previous row.
-  await target.reindex(entityId);
+  // Search documents are rebuildable projections, not part of the committed save.
+  if (slug || target.reindexMetadata) {
+    try {
+      await target.reindex(entityId);
+    } catch (error) {
+      console.error("[seo-save:search-index]", entityId, error);
+    }
+  }
 }
 
 export async function applyActivitySeoUpdate(entityId: string, input: SeoEntityUpdateInput): Promise<void> {
@@ -96,6 +105,8 @@ export async function applyRouteSeoUpdate(entityId: string, input: SeoEntityUpda
     syncCanonical: syncRouteCanonical,
     update: (tx, data) => tx.route.update({ where: { id: entityId }, data, select: { id: true } }),
     reindex: (id) => searchIndexer.upsertRoute(id),
+    // Route search cards include seoDescription; other non-slug SEO fields do not affect them.
+    reindexMetadata: input.seoDescription !== undefined,
   });
 }
 
@@ -104,7 +115,7 @@ export async function applyArticleSeoUpdate(entityId: string, input: SeoEntityUp
   const slug = typeof input.slug === "string" ? input.slug : null;
   if (!slug && Object.keys(data).length === 0) return;
 
-  await runArticleCriticalWrite(prisma, async (tx) => {
+  await runArticleCriticalWrite(prismaBase, async (tx) => {
     if (slug) await updateArticleSlugInTransaction(tx, entityId, slug);
     if (Object.keys(data).length > 0) {
       await tx.article.update({ where: { id: entityId }, data, select: { id: true } });
@@ -113,7 +124,9 @@ export async function applyArticleSeoUpdate(entityId: string, input: SeoEntityUp
       await syncArticleCanonicalInTransaction(tx, entityId);
     }
   });
-  await runBestEffortArticleEffect("search-index", entityId, async () => {
-    await searchIndexer.upsertArticle(entityId);
-  });
+  if (slug || input.seoTitle !== undefined || input.seoDescription !== undefined) {
+    await runBestEffortArticleEffect("search-index", entityId, async () => {
+      await searchIndexer.upsertArticle(entityId);
+    });
+  }
 }

@@ -10,7 +10,7 @@
 
 import type { Prisma } from "@prisma/client";
 import { lockSlugOwner } from "@/lib/slug/lockSlugOwner";
-import { prisma } from "@/lib/prisma";
+import { prisma, prismaBase, searchIndexer } from "@/lib/prisma";
 import { isEventLandingSlug } from "@/lib/discovery/eventLandings";
 import { slugifyRu } from "@/lib/slugify";
 import { ensureUniqueSlug } from "@/lib/slug/ensureUniqueSlug";
@@ -124,11 +124,18 @@ export async function updateActivitySlugInTransaction(
 }
 
 export async function updateActivitySlug(activityId: string, newSlugRaw: string) {
-  return prisma.$transaction(async (tx) => {
-    const finalSlug = await updateActivitySlugInTransaction(tx, activityId, newSlugRaw);
+  const finalSlug = await prismaBase.$transaction(async (tx) => {
+    const slug = await updateActivitySlugInTransaction(tx, activityId, newSlugRaw);
     await syncActivityCanonical(activityId, tx);
-    return finalSlug;
+    return slug;
   });
+  // Refresh only after commit; a projection failure must not invalidate the saved address.
+  try {
+    await searchIndexer.upsertActivity(activityId);
+  } catch (error) {
+    console.error("[activity-slug:search-index]", activityId, error);
+  }
+  return finalSlug;
 }
 
 /**

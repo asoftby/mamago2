@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test, { after } from "node:test";
-import { prismaBase as db } from "@/lib/prisma";
+import { prismaBase as db, searchIndexer } from "@/lib/prisma";
 import { SlugTakenError } from "@/lib/slug/slugTakenError";
 import { findActivityBySlug } from "@/lib/slug/activitySlugService";
 import { findArticleBySlug } from "@/lib/slug/articleSlugService";
@@ -89,6 +89,27 @@ test("route addresses follow the same rules", async () => {
   const row = await db.route.findUniqueOrThrow({ where: { id: route.id } });
   assert.equal(row.slug, `route-b-${marker}`);
   assert.ok(row.seoCanonicalUrl?.endsWith(`/routes/route-b-${marker}`));
+  const history = await db.routeSlugHistory.findMany({ where: { routeId: route.id }, select: { slug: true } });
+  assert.deepEqual(history.map((entry) => entry.slug).sort(), [`route-a-${marker}`, `route-b-${marker}`]);
+  assert.deepEqual(await findRouteBySlug(`route-a-${marker}`), { routeId: route.id, isRedirect: true });
+});
+
+test("a failed post-commit search refresh does not fail or roll back the saved address", async (t) => {
+  const { place } = await setup();
+  const { id } = await place(`index-old-${marker}`);
+  const next = `index-new-${marker}`;
+  const refreshed = t.mock.method(searchIndexer, "upsertPlace", async () => {
+    throw new Error("synthetic index failure");
+  });
+  const errors = t.mock.method(console, "error", () => {});
+  await applyPlaceSeoUpdate(id, { slug: next, seoTitle: "Saved despite index failure" });
+  const state = await read(id);
+  assert.equal(state.slug, next);
+  assert.equal(state.seoTitle, "Saved despite index failure");
+  assert.deepEqual(state.history, [`index-old-${marker}`]);
+  assert.ok(state.seoCanonicalUrl?.endsWith(`/places/${next}`));
+  assert.equal(refreshed.mock.callCount(), 1);
+  assert.equal(errors.mock.callCount(), 1);
 });
 
 type Lookup = { isRedirect: boolean; id: string } | null;
@@ -102,6 +123,7 @@ async function assertStableAddresses(kind: {
   rename: (id: string, slug: string) => Promise<void>;
   find: (slug: string) => Promise<Lookup>;
   slugOf: (id: string) => Promise<string | null>;
+  conflict: "reject" | "suffix";
 }) {
   const tag = randomUUID().slice(0, 6);
   const [a, b] = [`addr-a-${tag}`, `addr-b-${tag}`];
@@ -112,8 +134,17 @@ async function assertStableAddresses(kind: {
 
   const otherId = await kind.create(`other-${tag}`);
   for (const taken of [a, b]) {
-    await kind.rename(otherId, taken).catch((error) => assert.ok(error instanceof SlugTakenError, String(error)));
-    assert.ok(![a, b].includes((await kind.slugOf(otherId))!), "a taken address must never be assigned");
+    if (kind.conflict === "reject") {
+      const previous = await kind.slugOf(otherId);
+      await assert.rejects(kind.rename(otherId, taken), SlugTakenError);
+      assert.equal(await kind.slugOf(otherId), previous);
+    } else {
+      await kind.rename(otherId, taken);
+      assert.equal(await kind.slugOf(otherId), `${taken}-2`);
+      assert.deepEqual(await kind.find(`${taken}-2`), { id: otherId, isRedirect: false });
+    }
+    assert.deepEqual(await kind.find(a), { id, isRedirect: true });
+    assert.deepEqual(await kind.find(b), { id, isRedirect: false });
   }
   assert.deepEqual(await kind.find(a), { id, isRedirect: true });
   assert.deepEqual(await kind.find(b), { id, isRedirect: false });
@@ -127,12 +158,14 @@ test("every entity type keeps one owner per address and its whole history", asyn
   const owner = await db.user.create({ data: { email: `slug-owner-${randomUUID()}@example.invalid` } });
 
   await t.test("place", () => assertStableAddresses({
+    conflict: "reject",
     create: async (slug) => (await place(slug)).id,
     rename: (id, slug) => applyPlaceSeoUpdate(id, { slug }),
     find: async (slug) => found("placeId", await findPlaceBySlugInCity(city.id, slug)),
     slugOf: async (id) => (await db.place.findUniqueOrThrow({ where: { id } })).slug,
   }));
   await t.test("event", () => assertStableAddresses({
+    conflict: "suffix",
     create: async (slug) => (await db.activity.create({ data: {
       slug, title: slug, shortDesc: "Synthetic", type: "EVENT", scheduleMode: "ONE_TIME", ownerUserId: owner.id, cityId: city.id,
     } })).id,
@@ -141,18 +174,21 @@ test("every entity type keeps one owner per address and its whole history", asyn
     slugOf: async (id) => (await db.activity.findUniqueOrThrow({ where: { id } })).slug,
   }));
   await t.test("offer", () => assertStableAddresses({
+    conflict: "suffix",
     create: async (slug) => (await db.offer.create({ data: { slug, title: slug, kind: "SERVICE", cityId: city.id } })).id,
     rename: (id, slug) => applyOfferSeoUpdate(id, { slug }),
     find: async (slug) => found("offerId", await findOfferBySlugInCity(city.id, slug)),
     slugOf: async (id) => (await db.offer.findUniqueOrThrow({ where: { id } })).slug,
   }));
   await t.test("route", () => assertStableAddresses({
+    conflict: "suffix",
     create: async (slug) => (await db.route.create({ data: { slug, title: slug } })).id,
     rename: (id, slug) => applyRouteSeoUpdate(id, { slug }),
     find: async (slug) => found("routeId", await findRouteBySlug(slug)),
     slugOf: async (id) => (await db.route.findUniqueOrThrow({ where: { id } })).slug,
   }));
   await t.test("article", () => assertStableAddresses({
+    conflict: "suffix",
     create: async (slug) => (await db.article.create({ data: {
       slug, title: slug, status: "PUBLISHED", publishedAt: new Date("2026-01-01T00:00:00Z"), cityId: city.id, geoScope: "CITY", publicationType: "BREAKING_NEWS",
     } })).id,

@@ -26,7 +26,8 @@ test("event creation and SEO rename skip reserved slugs while preserving existin
   };
   Module._load = function (request, ...args) {
     if (request === "@/lib/prisma") {
-      return { prisma: { ...db, $transaction: (run: (tx: typeof db) => unknown) => run(db) } };
+      const client = { ...db, $transaction: (run: (tx: typeof db) => unknown) => run(db) };
+      return { prisma: client, prismaBase: client, searchIndexer: { upsertActivity: async () => {} } };
     }
     if (request === "@/lib/seo/syncEntityCanonical") return { syncActivityCanonical: async () => {} };
     return load.call(this, request, ...args);
