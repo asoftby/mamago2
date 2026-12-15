@@ -25,6 +25,9 @@ import { getTelegramCaptureClient } from "./telegramCaptureClient";
 import type { ParsedCapture } from "./telegramUpdateParser";
 import { CAPTURE_PROCESSING_REPLIES } from "./captureReplies";
 import { readPilotSchedule } from "./scheduleRead";
+import { isSavedScheduleCommand } from "./savedScheduleCommand";
+import { finishSavedScheduleMutation } from "./savedScheduleMutation.service";
+import { trackUserEvent } from "@/server/services/analytics/AnalyticsEventService";
 import { pendingClarification } from "./schedulePilot";
 
 /** Everything the webhook needs for the capture path; injectable in tests. */
@@ -150,6 +153,8 @@ export function createDefaultCaptureRoutingDeps(): CaptureRoutingDeps {
       if (isSchedulePilotUser(owner.userId)) {
         if (capture.sourceKind === "FORWARD") return null;
         if (capture.sourceKind === "TEXT" && capture.partKind === "TEXT" && capture.text && !capture.mediaGroupId) {
+          // Explicit commands for existing records bypass an unsaved-draft edit window.
+          if (isSavedScheduleCommand(capture.text)) return null;
           const schedule = await readPilotSchedule(prismaBase, owner.userId, capture.text);
           if (schedule !== null) {
             await channel.sendMessage({ chatId: String(capture.chatId), text: schedule, parseMode: "HTML" });
@@ -171,7 +176,20 @@ export function createDefaultCaptureRoutingDeps(): CaptureRoutingDeps {
       return edits.tryReceive(owner, environment, capture);
     },
     receive: (owner, environment, capture) => getIntake().receive(owner, environment, capture),
-    handleCallback: (owner, callback, decoded) => callbacks.handle(owner, callback, decoded),
+    handleCallback: async (owner, callback, decoded) => {
+      if (decoded.kind !== "inbox" || (decoded.action !== "sm" && decoded.action !== "sx")) return callbacks.handle(owner, callback, decoded);
+      if (!isSchedulePilotUser(owner.userId)) {
+        await channel.answerCallbackQuery({ callbackQueryId: callback.callbackQueryId, text: "Действие недоступно", showAlert: true });
+        return;
+      }
+      const result = await finishSavedScheduleMutation(prismaBase, owner, getTelegramConfig().environment, callback, decoded.inboxItemId, decoded.revision, decoded.action === "sm");
+      const message = result.status === "moved" ? "Запись перенесена" : result.status === "cancelled" ? "Запись отменена" : result.status === "discarded" ? "Без изменений" : "Карточка устарела или запись недоступна. Повторите команду.";
+      if (result.status === "moved") await trackUserEvent({ userId: owner.userId, eventType: "PLAN_ITEM_RESCHEDULED", familyId: result.familyId, planVisibility: result.visibility, meta: { planItemId: result.itemId }, idempotencyKey: "telegram-saved-move:" + decoded.inboxItemId });
+      await channel.answerCallbackQuery({ callbackQueryId: callback.callbackQueryId, text: message, showAlert: result.status === "stale" });
+      if (result.status !== "stale" && callback.chatId != null && callback.messageId != null) {
+        await channel.editMessageText({ chatId: String(callback.chatId), messageId: callback.messageId, text: message, replyMarkup: { inline_keyboard: [] } });
+      }
+    },
     acknowledgeCallback: async (callbackQueryId) => {
       await getTelegramCaptureClient().answerCallbackQuery(callbackQueryId);
     },

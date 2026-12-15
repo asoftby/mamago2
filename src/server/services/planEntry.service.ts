@@ -9,6 +9,7 @@ import {
   CAPTURE_TARGET_ME_RULE,
 } from "@/server/services/telegram/capture/captureReplies";
 import { CaptureDraftSchema, type CaptureDraft, type CaptureEntry } from "@/server/services/telegram/capture/captureDraft.schema";
+import { SAVED_SCHEDULE_RULE } from "@/server/services/telegram/capture/savedScheduleCommand";
 import { acceptsScheduleRevision, blocksScheduleConfirmation, SCHEDULE_REVISION_RULE } from "@/server/services/telegram/capture/schedulePilot";
 import { findExactScheduleDuplicates, usesExactScheduleDedupe } from "@/server/services/telegram/capture/scheduleExactDuplicates";
 
@@ -209,7 +210,8 @@ export async function discardInboxDraft(
     const claimed = await tx.inboxItem.updateMany({
       where: {
         id: inboxItemId, userId: owner.userId, status: "DRAFT_READY",
-        ...(expectedRevision === undefined ? { NOT: { ruleCodes: { has: SCHEDULE_REVISION_RULE } } } : { draftVersion: expectedRevision }),
+        AND: [{ NOT: { ruleCodes: { has: SAVED_SCHEDULE_RULE } } },
+          ...(expectedRevision === undefined ? [{ NOT: { ruleCodes: { has: SCHEDULE_REVISION_RULE } } }] : [{ draftVersion: expectedRevision }])],
       },
       data: { status: "DISCARDED", draft: Prisma.DbNull, awaitingEditUntil: null },
     });

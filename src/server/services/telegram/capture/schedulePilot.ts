@@ -1,4 +1,5 @@
 import type { ParsedCapture } from "./telegramUpdateParser";
+import { isSavedScheduleCommand, SAVED_SCHEDULE_RULE } from "./savedScheduleCommand";
 
 /** Pilot-only machine markers; never store user text inside ruleCodes. */
 export const SCHEDULE_SOURCE_RULE = "CAPTURE_SCHEDULE_SOURCE";
@@ -44,7 +45,7 @@ export function pendingClarification(codes: readonly string[]): ClarificationKin
   return CLARIFICATION_KINDS.find((kind) => codes.includes(clarificationRule(kind)));
 }
 export function blocksScheduleConfirmation(codes: readonly string[]): boolean {
-  return pendingClarification(codes) !== undefined || codes.includes(SCHEDULE_CLARIFICATION_UNRESOLVED) || codes.includes(SCHEDULE_EDIT_BUSY);
+  return pendingClarification(codes) !== undefined || codes.includes(SCHEDULE_CLARIFICATION_UNRESOLVED) || codes.includes(SCHEDULE_EDIT_BUSY) || codes.includes(SAVED_SCHEDULE_RULE);
 }
 export const CLARIFICATION_QUESTIONS: Record<ClarificationKind, string> = {
   GROUP: "В какой группе занимается ребёнок?",
@@ -56,7 +57,7 @@ export const CLARIFICATION_QUESTIONS: Record<ClarificationKind, string> = {
 export function isClarificationAnswer(kind: ClarificationKind, capture: ParsedCapture): boolean {
   if (capture.sourceKind !== "TEXT" || capture.partKind !== "TEXT" || !capture.text || capture.mediaGroupId) return false;
   const text = capture.text.trim();
-  if (!text || text.length > 200 || /[\r\n]/u.test(text) || isPlanCommand(text)) return false;
+  if (!text || text.length > 200 || /[\r\n]/u.test(text) || isPlanCommand(text) || isSavedScheduleCommand(text)) return false;
   if (capture.replyToMessageId !== undefined) return true;
   if (kind === "WEEK") return /недел|(?:^|\s)(?:эт[аоу]|следующ[аую]|текущ[аую])(?:$|\s)|\d{1,2}[.\/-]\d{1,2}|\d{1,2}\s*(?:–|—|-)\s*\d{1,2}/iu.test(text);
   return text.length <= 60 && /^[\p{L}\p{N}\s-]+$/u.test(text) && text.split(/\s+/u).length <= 3 &&

@@ -4,7 +4,7 @@
  */
 export const CALLBACK_DATA_MAX_BYTES = 64;
 
-export type InboxCallbackAction = "add" | "edit" | "replace" | "no" | "dup" | "upd" | "new";
+export type InboxCallbackAction = "add" | "edit" | "replace" | "no" | "dup" | "upd" | "new" | "sm" | "sx";
 
 export type DecodedCallback =
   | { kind: "inbox"; action: InboxCallbackAction; inboxItemId: string; revision?: number }
@@ -12,7 +12,7 @@ export type DecodedCallback =
   | { kind: "inbox_target"; inboxItemId: string; target: "me" | "all"; revision?: number }
   | { kind: "requirement_done"; requirementId: string };
 
-const INBOX_ACTIONS: readonly InboxCallbackAction[] = ["add", "edit", "replace", "no", "dup", "upd", "new"];
+const INBOX_ACTIONS: readonly InboxCallbackAction[] = ["add", "edit", "replace", "no", "dup", "upd", "new", "sm", "sx"];
 
 function assertId(value: string, label: string): void {
   if (!value || value.includes(":")) {

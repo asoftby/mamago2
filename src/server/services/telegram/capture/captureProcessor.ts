@@ -1,4 +1,6 @@
-import type { InboxItem, InboxItemPart, Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, type InboxItem, type InboxItemPart, type PrismaClient } from "@prisma/client";
+import { isSavedScheduleCommand, parseSavedScheduleCommand, SAVED_SCHEDULE_HELP, SAVED_SCHEDULE_RULE } from "./savedScheduleCommand";
+import { prepareSavedScheduleMutation } from "./savedScheduleMutation.service";
 import {
   captureDraftJsonSchema,
   parseCaptureDraft,
@@ -257,6 +259,37 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
         });
         if (!item || item.status !== "PROCESSING") return;
         if (attempt > 0 && (!item.ruleCodes.includes(SCHEDULE_JOINED_RULE) || item.draftVersion === previousVersion)) return;
+
+        // The same rate-limited intake/receipt pipeline serves direct saved-record commands.
+        // Forwarded text, model output and clarification answers must never create a mutation preview.
+        const directText = item.sourceKind === "TEXT" && item.parts.length === 1 && item.parts[0]?.kind === "TEXT" ? item.parts[0].text : null;
+        if (deps.schedulePilotForUser?.(item.userId) === true && directText && isSavedScheduleCommand(directText)) {
+          const command = parseSavedScheduleCommand(directText);
+          const prepared = command ? await prepareSavedScheduleMutation(db, { userId: item.userId }, command, now()) : { ok: false as const, message: SAVED_SCHEDULE_HELP };
+          const where = { id: item.id, status: "PROCESSING" as const, draftVersion: item.draftVersion };
+          if (prepared.ok) {
+            const updated = await db.inboxItem.updateMany({ where, data: {
+              status: "DRAFT_READY", intent: prepared.preview.kind === "move" ? "UPDATE" : "CANCEL",
+              draft: prepared.preview as unknown as Prisma.InputJsonValue, draftVersion: { increment: 1 },
+              matchedPlanItemId: prepared.preview.itemId, processedAt: now(),
+              ruleCodes: { push: [SAVED_SCHEDULE_RULE, SCHEDULE_REVISION_RULE] },
+            } });
+            if (updated.count === 1 && deps.presenter) {
+              try { await deps.presenter.present(item.id); } catch { console.error("[capture-processor] code=SAVED_PREVIEW_SEND_FAILED"); }
+            }
+          } else {
+            const updated = await db.$transaction(async tx => {
+              const result = await tx.inboxItem.updateMany({ where, data: { status: "DISCARDED", intent: "NONE", draft: Prisma.DbNull, processedAt: now() } });
+              if (result.count === 1) await tx.inboxItemPart.updateMany({ where: { inboxItemId: item.id }, data: { text: null } });
+              return result;
+            });
+            if (updated.count === 1 && deps.notifier) {
+              if (deps.notifier.failed) await deps.notifier.failed(Number(item.telegramChatId), item.cardMessageId && item.cardMessageId > 0 ? item.cardMessageId : null, prepared.message);
+              else await deps.notifier.reply(Number(item.telegramChatId), prepared.message);
+            }
+          }
+          return;
+        }
 
         let result: CaptureRunResult;
         try {
