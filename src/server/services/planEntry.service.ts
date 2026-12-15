@@ -1,7 +1,7 @@
 import { PlanEntryType, PlanItemSource, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
-import { childScopeFor, familyIdForWrite } from "@/server/family/familyAccess";
+import { childScopeFor, familyIdForWrite, activePlanScopeFor } from "@/server/family/familyAccess";
 import type { PlanOwner } from "@/server/services/planOwner";
 import {
   CAPTURE_TARGET_ALL_RULE,
@@ -10,9 +10,10 @@ import {
 } from "@/server/services/telegram/capture/captureReplies";
 import { CaptureDraftSchema, type CaptureDraft, type CaptureEntry } from "@/server/services/telegram/capture/captureDraft.schema";
 import { acceptsScheduleRevision, blocksScheduleConfirmation, SCHEDULE_REVISION_RULE } from "@/server/services/telegram/capture/schedulePilot";
+import { findExactScheduleDuplicates, usesExactScheduleDedupe } from "@/server/services/telegram/capture/scheduleExactDuplicates";
 
 export type CreateFromDraftResult =
-  | { status: "created"; planItemIds: string[] }
+  | { status: "created"; planItemIds: string[]; skippedDuplicates?: number }
   | { status: "already_handled"; planItemIds: string[] };
 
 export class PlanEntryError extends Error {
@@ -162,8 +163,15 @@ export async function createFromDraft(
   await assertChildren(owner, draft);
   const places = await canonicalPlaces(draft);
   const familyId = await familyIdForWrite(owner.userId);
+  const dedupeSchedule = usesExactScheduleDedupe(draft, item.ruleCodes);
+  const scope = dedupeSchedule ? await activePlanScopeFor(owner.userId) : null;
 
   return prisma.$transaction(async (tx) => {
+    // All pilot schedule writers for the same family serialize the recheck
+    // and insert. No migration or global unique index for legitimate repeats.
+    if (dedupeSchedule) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"telegram-schedule:" + familyId}))`;
+    }
     const claimed = await tx.inboxItem.updateMany({
       where: { id: inboxItemId, userId: owner.userId, status: "DRAFT_READY", draftVersion: item.draftVersion },
       data: { status: "CONFIRMED", draft: Prisma.DbNull, awaitingEditUntil: null },
@@ -172,8 +180,12 @@ export async function createFromDraft(
       return { status: "already_handled", planItemIds: [] } as const;
     }
 
+    const skipped = scope
+      ? await findExactScheduleDuplicates(tx, scope, draft.entries, target, owner.userId)
+      : new Set<number>();
     const planItemIds: string[] = [];
-    for (const entry of draft.entries) {
+    for (const [index, entry] of draft.entries.entries()) {
+      if (skipped.has(index)) continue;
       const created = await tx.planItem.create({
         data: planData(owner, familyId, inboxItemId, entry, places, target),
         select: { id: true },
@@ -184,7 +196,7 @@ export async function createFromDraft(
       where: { inboxItemId },
       data: { text: null },
     });
-    return { status: "created", planItemIds } as const;
+    return { status: "created", planItemIds, ...(dedupeSchedule ? { skippedDuplicates: skipped.size } : {}) } as const;
   });
 }
 

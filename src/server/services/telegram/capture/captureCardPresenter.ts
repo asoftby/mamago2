@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
-import { childScopeFor } from "@/server/family/familyAccess";
+import { childScopeFor, activePlanScopeFor } from "@/server/family/familyAccess";
+import { findExactScheduleDuplicates, scheduleTarget, usesExactScheduleDedupe } from "./scheduleExactDuplicates";
 import { CaptureDraftSchema } from "./captureDraft.schema";
 import { renderCaptureCard } from "./captureCard";
 import { SCHEDULE_REVISION_RULE } from "./schedulePilot";
@@ -54,12 +55,17 @@ export function createCaptureCardPresenter(deps: {
         orderBy: { createdAt: "asc" },
       });
 
+      const target = scheduleTarget(item.ruleCodes);
+      const duplicates = target && usesExactScheduleDedupe(parsed.data, item.ruleCodes)
+        ? await findExactScheduleDuplicates(deps.db, await activePlanScopeFor(item.userId), parsed.data.entries, target, item.userId)
+        : undefined;
       const card = renderCaptureCard(
         item.id,
         parsed.data,
         item.ruleCodes,
         new Map(children.map((child) => [child.id, child.name?.trim() || "Ребёнок"])),
         item.ruleCodes.includes(SCHEDULE_REVISION_RULE) ? item.draftVersion : undefined,
+        duplicates,
       );
 
       const chatId = item.telegramChatId.toString();

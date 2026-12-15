@@ -160,8 +160,14 @@ export function createCaptureCallbackService(deps: {
             expectedRevision: decoded.revision,
           });
           if (result.status === "created") {
-            await answer(parsed.callbackQueryId, "Добавлено в план");
-            await editTerminal(parsed, "✅ Добавлено в план");
+            const skipped = result.skippedDuplicates ?? 0;
+            const message = skipped > 0
+              ? result.planItemIds.length > 0
+                ? `Добавлено: ${result.planItemIds.length}. Повторов пропущено: ${skipped}.`
+                : `Всё уже в плане. Повторов пропущено: ${skipped}.`
+              : "Добавлено в план";
+            await answer(parsed.callbackQueryId, message);
+            await editTerminal(parsed, "✅ " + message);
           } else {
             await answer(parsed.callbackQueryId, "Уже обработано");
           }

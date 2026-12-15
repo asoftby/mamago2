@@ -3,6 +3,7 @@ import { SCHEDULE_INCOMPLETE_RULE } from "./captureRules";
 import { pendingClarification, CLARIFICATION_QUESTIONS, SCHEDULE_CLARIFICATION_UNRESOLVED } from "./schedulePilot";
 import type { CaptureDraft, CaptureEntry } from "./captureDraft.schema";
 import { canRenderSchedule, renderScheduleHtml } from "./captureScheduleCard";
+import { usesExactScheduleDedupe } from "./scheduleExactDuplicates";
 import { CAPTURE_TARGET_ALL_RULE, CAPTURE_TARGET_CHILD_RULE, CAPTURE_TARGET_ME_RULE } from "./captureReplies";
 
 export type CaptureCard = {
@@ -105,6 +106,7 @@ export function renderCaptureCard(
   ruleCodes: readonly string[],
   childNames: ReadonlyMap<string, string>,
   revision?: number,
+  exactDuplicates?: ReadonlySet<number>,
 ): CaptureCard {
   const encode = (decoded: Exclude<DecodedCallback, { kind: "requirement_done" }>) =>
     encodeCallback({ ...decoded, revision });
@@ -163,9 +165,13 @@ export function renderCaptureCard(
   for (let i = 0; i < choices.length; i += 3) targetRows.push(choices.slice(i, i + 3));
 
   const schedule = revision !== undefined && canRenderSchedule(draft.entries);
+  const exactDedupe = revision !== undefined && usesExactScheduleDedupe(draft, ruleCodes);
+  const skipped = exactDedupe ? exactDuplicates?.size ?? 0 : 0;
+  const newCount = draft.entries.length - skipped;
   const scheduleHtml = schedule ? renderScheduleHtml(draft.entries, target, childNames, {
     incomplete: ruleCodes.includes(SCHEDULE_INCOMPLETE_RULE),
     duplicate,
+    exactDuplicates: exactDedupe ? exactDuplicates : undefined,
   }) : null;
   if (schedule && scheduleHtml === null) {
     return {
@@ -179,7 +185,7 @@ export function renderCaptureCard(
   ]);
 
   return {
-    text: scheduleHtml ?? [header, "", ...body, "", ...(ruleCodes.includes(SCHEDULE_INCOMPLETE_RULE) ? ["Не добавлю записи, для которых пока нет необходимых даты или времени.", ""] : []), `Для кого: ${target ?? "выберите перед добавлением"}`].join("\n"),
+    text: scheduleHtml ?? [header, "", ...body, "", ...(ruleCodes.includes(SCHEDULE_INCOMPLETE_RULE) ? ["Не добавлю записи, для которых пока нет необходимых даты или времени.", ""] : []), ...(skipped ? [`Точных повторов: ${skipped}. Не добавлю их снова.`, ""] : []), `Для кого: ${target ?? "выберите перед добавлением"}`].join("\n"),
     ...(scheduleHtml === null ? {} : { parseMode: "HTML" as const }),
     replyMarkup: duplicate
       ? {
@@ -195,7 +201,7 @@ export function renderCaptureCard(
                 }),
               },
               {
-                text: "Добавить ещё раз",
+                text: exactDedupe ? (newCount === 0 ? "Готово" : "Добавить без точных повторов") : "Добавить ещё раз",
                 callback_data: encode({
                   kind: "inbox",
                   action: "dup",
@@ -214,7 +220,7 @@ export function renderCaptureCard(
             ...targetRows,
             [
               {
-                text: "Добавить в план",
+                text: exactDedupe && skipped ? (newCount === 0 ? "Готово" : "Добавить новые") : "Добавить в план",
                 callback_data: encode({
                   kind: "inbox",
                   action: "add",

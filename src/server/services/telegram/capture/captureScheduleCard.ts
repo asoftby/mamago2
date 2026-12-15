@@ -31,11 +31,12 @@ export function renderScheduleHtml(
   entries: readonly CaptureEntry[],
   target: string | null,
   childNames: ReadonlyMap<string, string>,
-  flags: { incomplete: boolean; duplicate: boolean },
+  flags: { incomplete: boolean; duplicate: boolean; exactDuplicates?: ReadonlySet<number> },
 ): string | null {
-  const ordered = [...entries].sort((a, b) => Date.parse(a.startsAt.value!) - Date.parse(b.startsAt.value!));
-  const first = new Date(ordered[0]!.startsAt.value!);
-  const last = new Date(ordered[ordered.length - 1]!.startsAt.value!);
+  const ordered = entries.map((entry, index) => ({ entry, index }))
+    .sort((a, b) => Date.parse(a.entry.startsAt.value!) - Date.parse(b.entry.startsAt.value!));
+  const first = new Date(ordered[0]!.entry.startsAt.value!);
+  const last = new Date(ordered[ordered.length - 1]!.entry.startsAt.value!);
   const range = dayKey.format(first) === dayKey.format(last) ? fullDate.format(first)
     : monthYear.format(first) === monthYear.format(last) ? dayNumber.format(first) + "–" + fullDate.format(last)
     : fullDate.format(first) + " — " + fullDate.format(last);
@@ -45,7 +46,7 @@ export function renderScheduleHtml(
   ];
   let previousDay = "";
   let inferred = false;
-  for (const entry of ordered) {
+  for (const { entry, index } of ordered) {
     const start = new Date(entry.startsAt.value!);
     const key = dayKey.format(start);
     if (key !== previousDay) {
@@ -67,12 +68,15 @@ export function renderScheduleHtml(
       lines.push("• " + asOneLine(requirement.text) + (requirement.dueAt ? " — до " + escapeHtml(fullDate.format(new Date(requirement.dueAt))) + (requirement.dueHasTime ? ", " + escapeHtml(time.format(new Date(requirement.dueAt))) : "") : ""));
     }
     if (entry.notes?.trim()) lines.push("<i>" + asOneLine(entry.notes) + "</i>");
+    if (flags.exactDuplicates?.has(index)) lines.push("<i>Точный повтор — не добавлю повторно.</i>");
   }
   if (inferred) lines.push("", "* Данные определены из контекста — проверьте.");
   if (flags.incomplete) lines.push("", "<b>Не включено</b>", "События, для которых пока нет необходимых даты или времени.");
-  if (flags.duplicate) lines.push("", "<b>Внимание:</b> некоторые записи уже могут быть в плане.");
+  if (flags.duplicate) lines.push("", "<b>Внимание:</b> проверьте похожие записи. Точные повторы пропускаются, остальные могут отличаться.");
   if (!target) lines.push("", "Для кого: выберите перед добавлением.");
-  lines.push("", "<b>Готово к добавлению: " + ordered.length + "</b>");
+  const skipped = flags.exactDuplicates?.size ?? 0;
+  if (skipped) lines.push("", "Повторов пропущу: " + skipped);
+  lines.push("", "<b>Готово к добавлению: " + (ordered.length - skipped) + "</b>");
   const html = lines.join("\n");
   // A conservative raw UTF-16 bound also keeps the decoded Telegram text
   // below its 4096-character limit. No truncation or hidden records.

@@ -194,3 +194,19 @@ test("oversized pilot schedule is not truncated into a confirmable preview", () 
   assert.equal(card.parseMode, undefined);
   assert.deepEqual(card.replyMarkup?.inline_keyboard.flat().map(b => b.callback_data), ["iv:no:too-large:1"]);
 });
+
+
+test("pilot schedule marks exact repeats, counts new entries, and never offers to add exact repeats again", () => {
+  const value = draft({ entries: [
+    entry({ entryType: "ACTIVITY", startsAt: { value: "2026-12-15T16:45:00+03:00", state: "stated", basis: null } }),
+    entry({ entryType: "ACTIVITY", startsAt: { value: "2026-12-17T16:45:00+03:00", state: "stated", basis: null } }),
+  ] });
+  const codes = ["CAPTURE_SCHEDULE_REVISION", "DUPLICATE_FOUND", "CAPTURE_TARGET_ME"];
+  const card = renderCaptureCard("schedule-repeat", value, codes, new Map(), 4, new Set([0]));
+  assert.match(card.text, /Точный повтор — не добавлю повторно/);
+  assert.match(card.text, /Повторов пропущу: 1/);
+  assert.match(card.text, /Готово к добавлению: 1/);
+  const buttons = card.replyMarkup?.inline_keyboard.flat() ?? [];
+  assert.ok(buttons.some(b => b.text === "Добавить без точных повторов" && b.callback_data === "iv:dup:schedule-repeat:4"));
+  assert.ok(!buttons.some(b => b.text === "Добавить ещё раз"));
+});
