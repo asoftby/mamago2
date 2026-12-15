@@ -1,7 +1,7 @@
 /**
  * Sync ActivityOccasion links for a given activity.
- * Replaces the current set of occasion links with the provided occasionIds.
- * Safe to call with an empty array (removes all links).
+ * Replaces non-editorial occasion links, preserving dormant editorial links with the provided occasionIds.
+ * An empty array removes only non-editorial links.
  *
  * Uses prismaBase (not the extended client) so that activityOccasion
  * is available on the transaction client type.
@@ -13,8 +13,8 @@ export async function syncActivityOccasions(
   occasionIds: string[],
 ): Promise<void> {
   await prismaBase.$transaction(async (tx) => {
-    // Remove all existing links
-    await tx.activityOccasion.deleteMany({ where: { activityId } });
+    // Preserve dormant links so switching back to public restores them.
+    await tx.activityOccasion.deleteMany({ where: { activityId, occasion: { editorialOnly: false } } });
 
     if (occasionIds.length === 0) return;
 

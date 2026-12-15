@@ -134,6 +134,7 @@ export async function GET(
         filterOptions: true,
         venue: true,
         occasionLinks: {
+          where: { occasion: { editorialOnly: false } },
           select: { occasionId: true },
         },
       },
@@ -253,6 +254,7 @@ export async function PATCH(
           },
         },
         occasionLinks: {
+          where: { occasion: { editorialOnly: false } },
           select: { occasionId: true },
         },
         programCategoryLinks: {
