@@ -36,10 +36,11 @@ export async function generateMetadata({ params }: ProgramsPageProps): Promise<M
       title: `Занятия для детей в ${cityName}`,
       description: `Курсы, лагеря, секции и программы для детей в ${cityName}`,
       type: "website",
-      url: `${publicBase}/${city}/programs`,
+      url: `${publicBase}/${city}/classes`,
     },
     alternates: {
-      canonical: `${publicBase}/${city}/programs`,
+      // LX-11: the proxy 301s here; canonical points at the single classes listing.
+      canonical: `${publicBase}/${city}/classes`,
     },
   };
 }

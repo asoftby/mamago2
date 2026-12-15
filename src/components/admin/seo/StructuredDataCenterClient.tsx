@@ -167,8 +167,8 @@ export function StructuredDataCenterClient({
         />
         <SeoEmptyState
           icon={<Braces className="h-6 w-6 text-gray-400" />}
-          title="Центр управления разметкой пуст"
-          description="Агрегированные шаблоны schema.org ещё не подключены к этому экрану. Редактирование JSON-LD отдельных сущностей доступно в разделе «Страницы» → schema.org."
+          title="Сводка и проверки разметки пока не подключены"
+          description="Откройте «Страницы» для предварительного просмотра schema.org. Редактирование JSON-LD доступно в SEO-настройках сущности."
         />
       </div>
     );

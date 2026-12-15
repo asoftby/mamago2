@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { SeoEntityUpdateInput } from "./types";
+import { Prisma } from "@prisma/client";
+import { seoEntityPatchSchema } from "./patchInput";
+import { SlugTakenError } from "@/lib/slug/slugTakenError";
 import { providerForApiRoute } from "./service";
 import {
   SEO_ROBOTS_INDEX_FOLLOW,
@@ -34,21 +36,37 @@ export async function handleEntitySeoPatch(
   if (!requireAdminOrModerator(user)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
   }
-  const provider = providerForApiRoute(routeKey);
-  const body = (await req.json()) as Partial<SeoEntityUpdateInput>;
-  const input: SeoEntityUpdateInput = {
-    slug: body.slug ?? null,
-    seoTitle: body.seoTitle ?? null,
-    seoDescription: body.seoDescription ?? null,
-    seoH1: body.seoH1 ?? null,
-    seoCanonicalUrl: body.seoCanonicalUrl ?? null,
-    seoOgTitle: body.seoOgTitle ?? null,
-    seoOgDescription: body.seoOgDescription ?? null,
-    seoOgImage: body.seoOgImage ?? null,
-    seoRobots: body.seoRobots ?? null,
-    seoJsonLdOverride: body.seoJsonLdOverride ?? null,
-  };
-  await provider.updateSeo(entityId, input);
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Некорректный JSON" }, { status: 400 });
+  }
+  const parsed = seoEntityPatchSchema.safeParse(body);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = issue?.path.join(".");
+    return NextResponse.json(
+      { error: field ? `Некорректное поле SEO «${field}»` : "Некорректные данные SEO" },
+      { status: 400 },
+    );
+  }
+  try {
+    await providerForApiRoute(routeKey).updateSeo(entityId, parsed.data);
+  } catch (error) {
+    if (error instanceof SlugTakenError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === "P2025") {
+        return NextResponse.json({ error: "Страница не найдена" }, { status: 404 });
+      }
+      if (error.code === "P2002") {
+        return NextResponse.json({ error: "Этот адрес уже занят" }, { status: 409 });
+      }
+    }
+    throw error;
+  }
   return NextResponse.json({ ok: true });
 }
 

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { getEffectiveVerificationStatus } from "@/server/services/businessStatusMap";
-import { getBusinessBillingSummary } from "@/server/services/billing/billingBusiness.service";
+import { getBusinessAdvertisingBalance } from "@/server/services/billing/billingBusiness.service";
 import { BusinessShell } from "@/components/business/layout/BusinessShell";
 import { Toaster } from "@/components/ui/toaster";
 import { headers } from "next/headers";
@@ -75,12 +75,10 @@ export default async function ProtectedBusinessLayout({
     );
   }
 
-  const [billingSummary, currentReleaseVersion] = await Promise.all([
-    getBusinessBillingSummary(business.id),
+  const [businessBalanceBYN, currentReleaseVersion] = await Promise.all([
+    getBusinessAdvertisingBalance(business.id),
     getCurrentAppVersion(),
   ]);
-  const businessBalanceBYN =
-    billingSummary?.account.depositBalance?.toNumber() ?? 0;
   const buildInfo = { ...getBuildInfo(), currentReleaseVersion };
 
   return (
@@ -92,7 +90,7 @@ export default async function ProtectedBusinessLayout({
           email: user.email,
           role: user.role,
           hasApprovedBusinessProfile: true,
-          businessBalanceBYN,
+          businessBalanceBYN: businessBalanceBYN ?? 0,
         }}
       >
         {children}
