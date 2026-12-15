@@ -80,6 +80,7 @@ export async function getActiveOccasionsForEditor(
       where: {
         ...activeOccasionWhere(now),
         autoSuggest: true,
+        editorialOnly: false,
       },
       select: {
         id: true,
@@ -98,6 +99,7 @@ export async function getActiveOccasionsForEditor(
     where: {
       ...activeOccasionWhere(now),
       autoSuggest: true,
+      editorialOnly: false,
     },
     select: {
       id: true,
@@ -129,6 +131,7 @@ export async function getOccasionBoostMap(
   const active = await prisma.occasion.findMany({
     where: {
       ...activeOccasionWhere(now),
+      editorialOnly: false,
     },
     select: { id: true, boostScore: true },
   });
@@ -159,6 +162,7 @@ export async function getActivityOccasionBoosts(
   const occasions = await prisma.occasion.findMany({
     where: {
       ...activeOccasionWhere(now),
+      editorialOnly: false,
       activityLinks: {
         some: {
           activityId: { in: activityIds },
