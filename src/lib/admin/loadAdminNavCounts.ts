@@ -1,5 +1,5 @@
 import { cache } from "react";
-import prisma from "@/lib/prisma";
+import { getImportPendingReviewCount } from "./getImportPendingReviewCount";
 import { getModerationNavCounts } from "@/lib/admin/getModerationNavCounts";
 import { getB2bPendingVerificationCount } from "@/lib/admin/getB2bPendingVerificationCount";
 import type { ModerationNavCounts } from "@/lib/admin/moderationSidebarConfig";
@@ -26,7 +26,7 @@ export const loadAdminNavCounts = cache(async (): Promise<AdminNavCounts> => {
       await Promise.all([
         getModerationNavCounts(),
         getB2bPendingVerificationCount(),
-        prisma.importReviewTask.count({ where: { status: "PENDING" } }),
+        getImportPendingReviewCount(),
       ]);
     return { moderationCounts, b2bPendingVerificationCount, importPendingReviewCount };
   } catch (e) {
