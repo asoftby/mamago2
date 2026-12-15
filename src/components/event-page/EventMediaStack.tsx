@@ -68,6 +68,7 @@ export function EventMediaStack({
             className="block h-auto w-full"
             sizes="(min-width: 1024px) 440px, calc(100vw - 32px)"
             priority
+            fetchPriority="high"
             unoptimized={isAppMediaUrl(displayPosterUrl)}
             onError={() => setDisplayPosterUrl("/og-default.jpg")}
           />

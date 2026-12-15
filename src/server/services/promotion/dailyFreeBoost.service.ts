@@ -9,7 +9,11 @@ import { DEFAULT_TZ } from "@/server/geo/geoConstants";
 import {
   getPublicListingActivityWhere,
 } from "@/server/public/publicContentVisibility";
-import { getBoostablePublishedOfferWhere } from "@/server/services/promotion/boostEligibility";
+import {
+  getBoostablePublishedOfferWhere,
+  isOfferBoostSurfacePublic,
+  OFFER_BOOST_SURFACE_UNAVAILABLE_REASON,
+} from "@/server/services/promotion/boostEligibility";
 import { isBoostableOfferProductType } from "@/lib/promotion/boostableOfferTypes";
 
 export type FreeBoostPublicationType = "EVENT" | "OFFER";
@@ -155,6 +159,8 @@ export async function getFreeBoostCandidates(params: {
         eligible,
         reason: eligible
           ? null
+          : !isOfferBoostSurfacePublic()
+            ? OFFER_BOOST_SURFACE_UNAVAILABLE_REASON
           : offer.status !== "PUBLISHED" || offer.archivedAt
             ? "Предложение не опубликовано или находится в архиве"
             : !isBoostableOfferProductType(offer.kind, offer.productType)

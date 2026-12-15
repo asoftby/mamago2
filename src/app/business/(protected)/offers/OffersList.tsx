@@ -47,9 +47,11 @@ interface Offer {
 interface OffersListProps {
   offers: Offer[];
   currentView: "active" | "archived";
+  /** Server-decided: Offer Boost has a public surface in this release scope (LX-03). */
+  offerBoostAvailable?: boolean;
 }
 
-export function OffersList({ offers, currentView }: OffersListProps) {
+export function OffersList({ offers, currentView, offerBoostAvailable = false }: OffersListProps) {
   const handleDelete = async (id: string) => {
     const response = await fetch(`/api/business/offers/${id}`, {
       method: "DELETE",
@@ -97,6 +99,7 @@ export function OffersList({ offers, currentView }: OffersListProps) {
         <OfferCardHorizontal
           key={offer.id}
           offer={offer}
+          offerBoostAvailable={offerBoostAvailable}
           onDelete={handlers.onDelete}
           onArchive={handlers.onArchive}
           onUnarchive={handlers.onUnarchive}
