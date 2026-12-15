@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { standardResponseDeadline } from "@/lib/booking/standardResponseDeadline";
 import { parsePriceData } from "@/lib/priceItems";
+import { normalizePhoneToE164 } from "@/lib/phone/e164";
 import { calculateBookingPrice, BookingPriceError } from "./bookingPrice";
 import { BookingStatus, Prisma, PublicationType, ScheduleKind } from "@prisma/client";
 import { loadSlotSnapshot } from "./getSlots";
@@ -12,6 +13,9 @@ import { assertBookingDuration } from "./bookingDuration";
 
 const MINUTE_MS = 60_000;
 const PHONE_RE = /^\+?[\d\s\-().]{7,20}$/;
+
+/** The same number typed in another format is the same parent. */
+const phoneIdentity = (raw: string) => normalizePhoneToE164(raw) || raw.replace(/\D/g, "");
 
 export type ReserveSlotInput = {
   offerId: string;
@@ -40,7 +44,7 @@ export type ReserveSlotInput = {
 
 export class SlotReservationError extends Error {
   constructor(
-    public readonly code: "INVALID_SLOT" | "SLOT_UNAVAILABLE" | "OFFER_UNAVAILABLE" | "UNIT_REQUIRED",
+    public readonly code: "INVALID_SLOT" | "SLOT_UNAVAILABLE" | "OFFER_UNAVAILABLE" | "UNIT_REQUIRED" | "DUPLICATE_REQUEST",
     message: string,
   ) {
     super(message);
@@ -116,7 +120,7 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
     async function reserve(tx: Prisma.TransactionClient) {
       const offer = await tx.offer.findUnique({
         where: { id: input.offerId },
-        select: { status: true, bookingEnabled: true, bookingMode: true, currency: true, priceItems: true, classGroups: { include: { tariffs: true, rules: true } }, place: { select: { ownerBusinessId: true } }, offerBooking: { select: { leadTimeHours: true, timezone: true, scheduleKind: true,
+        select: { status: true, productType: true, bookingEnabled: true, bookingMode: true, currency: true, priceItems: true, classGroups: { include: { tariffs: true, rules: true } }, place: { select: { ownerBusinessId: true } }, offerBooking: { select: { leadTimeHours: true, timezone: true, scheduleKind: true,
           durationMin: true, maxExtensionHours: true, extensionHourPriceByn: true,
           extensionDiscountPercent: true, basePriceByn: true, options: true } } },
       });
@@ -265,6 +269,29 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
         // materialization through the unique (offerId, startAt) upsert above.
         await tx.$queryRaw`SELECT "id" FROM "OfferSession" WHERE "id" = ${session.id} FOR UPDATE`;
         sessionId = session.id;
+        // Checked under the session lock, so two parallel submissions cannot both pass.
+        // The same family may still add another child by name.
+        if (!manual) {
+          // At most the session's active requests, so comparing phones here is bounded.
+          const active = await tx.bookingRequest.findMany({
+            where: {
+              offerSessionId: session.id,
+              classGroupId: group?.id ?? null,
+              childName: input.childName?.trim() || null,
+              OR: [
+                { status: BookingStatus.CONFIRMED },
+                { status: BookingStatus.NEW, OR: [{ holdUntil: null }, { holdUntil: { gt: now } }] },
+              ],
+            },
+            select: { customerPhone: true, userId: true },
+          });
+          const phone = phoneIdentity(input.customerPhone);
+          if (active.some((request) =>
+            (input.userId && request.userId === input.userId) ||
+            phoneIdentity(request.customerPhone ?? "") === phone)) {
+            throw new SlotReservationError("DUPLICATE_REQUEST", "Заявка на эту запись уже существует");
+          }
+        }
       }
 
       // The row-lock wait may outlast the original preview or hold deadline.
@@ -279,7 +306,9 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
       }
       const status = manual?.status ?? BookingStatus.NEW;
       const confirmed = status === BookingStatus.CONFIRMED;
-      const responseDueAt = standardResponseDeadline(now, input.startsAt) ?? new Date(0);
+      // D-06: the business sees the same deadline as the parent's hold.
+      const deadline = standardResponseDeadline(now, input.startsAt);
+      const responseDueAt = deadline && deadline > now && deadline < holdUntil ? deadline : holdUntil;
       const booking = await tx.bookingRequest.create({
         data: {
           businessId,
@@ -302,10 +331,12 @@ export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReserv
           endsAt: input.endsAt,
           seats,
           holdUntil: confirmed ? null : holdUntil,
-          // Client slot requests auto-expire if the business stays silent; a
-          // deadline already in the past (last-minute request) is not set.
-          ...(!manual && responseDueAt.getTime() > now.getTime() ? { responseDueAt } : {}),
+          // Client slot requests auto-expire if the business stays silent.
+          ...(!manual ? { responseDueAt } : {}),
           status,
+          // Seats of a class are children; without this the cabinet shows one adult.
+          ...(!manual && (offer.productType === "ONE_TIME_ACTIVITY" || offer.productType === "REGULAR_ACTIVITY")
+            ? { adultsCount: 0, childrenCount: seats } : {}),
           ...(manual ? {
             source: "MANUAL", manualRequestKey: manual.requestKey, manualRequestHash: manual.hash,
             adultsCount: manual.adultsCount, childrenCount: manual.childrenCount,

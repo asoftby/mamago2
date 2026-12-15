@@ -1,3 +1,4 @@
+import { parseEventLandingPath } from "@/lib/discovery/eventLandings";
 import {
   DEFAULT_CITY_SLUG,
   isReservedTopLevelSegment,
@@ -45,17 +46,33 @@ export function isJournalPath(pathname: string | null): boolean {
 }
 
 /**
+ * SEO category hub: `/{city}/events/category/{slug}`.
+ * Listing surface with a route-implied category — not an event detail card.
+ */
+export function isEventCategoryHubPath(pathname: string | null): boolean {
+  if (!pathname) return false;
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length < 4) return false;
+  const hub = segments[0];
+  if (!hub || isReservedTopLevelSegment(hub)) return false;
+  return segments[1] === "events" && segments[2] === "category" && Boolean(segments[3]);
+}
+
+/**
  * Карточка публикации в городе: `/{city}/activity/...`, `/{city}/events/{slug|id}`, `/{city}/offers/...`.
  * (Витрина `/city/events` без slug — не деталь.)
+ * Category hubs `/{city}/events/category/{slug}` are listings, not details.
  * Первый сегмент — любой незарезервированный slug (город из витрины), не только KNOWN_CITY_SLUGS.
  */
-export function isPublicationDetailPath(pathname: string | null): boolean {
+export function isPublicationDetailPath(pathname: string | null, resolvedEventDetail = false): boolean {
   if (!pathname) return false;
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length < 3) return false;
   const hub = segments[0];
   if (!hub || isReservedTopLevelSegment(hub)) return false;
+  if (!resolvedEventDetail && parseEventLandingPath(pathname)) return false;
   const section = segments[1];
+  if (section === "events" && segments[2] === "category") return false;
   return section === "activity" || section === "events" || section === "offers";
 }
 
@@ -107,9 +124,9 @@ export function isPlaceDetailPath(pathname: string | null): boolean {
  * Страницы где header не должен быть sticky.
  * Используется в MobileHeader и Header (desktop).
  */
-export function isNonStickyHeaderPath(pathname: string | null): boolean {
+export function isNonStickyHeaderPath(pathname: string | null, resolvedEventDetail = false): boolean {
   return (
-    isPublicationDetailPath(pathname) ||
+    isPublicationDetailPath(pathname, resolvedEventDetail) ||
     isRouteDetailPath(pathname) ||
     isPlaceDetailPath(pathname)
   );
@@ -136,7 +153,7 @@ export function isNonStickyHeaderPath(pathname: string | null): boolean {
  * Чтобы добавить новый маршрут — добавь хелпер `isXxxDetailPath` в этот файл
  * и включи его ниже.
  */
-export function shouldHideMobileBottomNav(pathname: string | null): boolean {
+export function shouldHideMobileBottomNav(pathname: string | null, resolvedEventDetail = false): boolean {
   if (!pathname) return false;
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length < 2) return false;
@@ -155,7 +172,7 @@ export function shouldHideMobileBottomNav(pathname: string | null): boolean {
   ) return true;
 
   // Все детальные/посадочные страницы — скрываем nav, у них своя sticky CTA-полоса
-  if (isPublicationDetailPath(pathname)) return true; // /{city}/events|activity|offers/[slug]
+  if (isPublicationDetailPath(pathname, resolvedEventDetail)) return true; // /{city}/events|activity|offers/[slug]
   if (isPlaceDetailPath(pathname)) return true;        // /places/[s] + /{city}/places/[s]
   if (isRouteDetailPath(pathname)) return true;        // /routes/[slug]
   if (isProgramDetailPath(pathname)) return true;      // /{city}/programs/[slug]
@@ -231,6 +248,7 @@ export function shouldHideMyPlanWidget(pathname: string | null): boolean {
  */
 export function getDiscoveryIntentForPublicationPath(
   pathname: string | null,
+  resolvedEventDetail = false,
 ): Intent | null {
   if (!pathname) return null;
   const s = pathname.split("/").filter(Boolean);
@@ -240,8 +258,14 @@ export function getDiscoveryIntentForPublicationPath(
   if (s[0] === "p") return "kuda";
   if (s[0] === "routes" && s[1] !== "new") return "routes";
   if (s.length >= 3 && s[1] === "activity") return "kuda";
-  /** `/{city}/events/{slug|id}` — тот же discovery-контекст, что и витрина событий */
-  if (s.length >= 3 && s[1] === "events") return "kuda";
+  /** `/{city}/events/{slug|id}` — тот же discovery-контекст, что и витрина событий.
+   * Category hubs are not publication pages: do not hydrate listing session filters.
+   * Unresolved SEO landings (`/{city}/events/today` etc.) are listings, not details. */
+  if (s.length >= 3 && s[1] === "events") {
+    if (s[2] === "category") return null;
+    if (!resolvedEventDetail && parseEventLandingPath(pathname)) return null;
+    return "kuda";
+  }
   return null;
 }
 
@@ -256,6 +280,7 @@ export function getDiscoveryIntentForMePath(pathname: string | null): Intent | n
 
 export function getIntentFromPath(pathname: string | null): Intent | null {
   if (!pathname) return null;
+  if (parseEventLandingPath(pathname) && resolveRouteCitySlug(pathname)) return "kuda";
 
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length < 1) return null;
@@ -268,6 +293,9 @@ export function getIntentFromPath(pathname: string | null): Intent | null {
   if (resolveRouteCitySlug(pathname) === null) {
     return null;
   }
+
+  // Category hubs use the discovery header and filters, not publication chrome.
+  if (isEventCategoryHubPath(pathname)) return "kuda";
 
   /** Детальные страницы /city/events/… и т.д. */
   if (segments.length > 2) return null;
@@ -291,7 +319,7 @@ export function getIntentFromPath(pathname: string | null): Intent | null {
  * but should not auto-sync listing filters into the URL.
  */
 export function isDiscoveryListingPath(pathname: string | null): boolean {
-  return getIntentFromPath(pathname) !== null;
+  return !parseEventLandingPath(pathname) && getIntentFromPath(pathname) !== null;
 }
 
 export function getCityFromPath(pathname: string | null): string | null {

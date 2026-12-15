@@ -14,18 +14,27 @@ export type AddonSelection = { addonId: string; quantity: number };
 
 const DECIMAL = /^\d+(\.\d{1,2})?$/;
 
+function parsePrice(value: unknown): string | null {
+  if (typeof value !== "string" || !DECIMAL.test(value)) return null;
+  const [whole, fraction = ""] = value.split(".");
+  const canonical = whole.replace(/^0+(?=\d)/, "") + "." + fraction.padEnd(2, "0");
+  return Number(value).toFixed(2) === canonical ? value : null;
+}
+
 /** Anything that does not match the contract is not offered to the parent. */
 export function parsePackageAddons(value: unknown): PublicPackageAddon[] {
   if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
   return value.flatMap((row): PublicPackageAddon[] => {
     if (!row || typeof row !== "object") return [];
     const { id, title, category, priceDeltaByn, durationMinutes, maxQuantity } = row as Record<string, unknown>;
-    if (typeof id !== "string" || !id || typeof title !== "string" || !title || typeof category !== "string") return [];
-    if (!Number.isInteger(maxQuantity) || (maxQuantity as number) < 1) return [];
+    if (typeof id !== "string" || !id.trim() || seen.has(id) || typeof title !== "string" || !title.trim() || typeof category !== "string" || !category.trim()) return [];
+    if (!Number.isSafeInteger(maxQuantity) || (maxQuantity as number) < 1) return [];
+    seen.add(id);
     return [{
       id, title, category,
-      priceDeltaByn: typeof priceDeltaByn === "string" && DECIMAL.test(priceDeltaByn) ? priceDeltaByn : null,
-      durationMinutes: Number.isInteger(durationMinutes) ? durationMinutes as number : null,
+      priceDeltaByn: parsePrice(priceDeltaByn),
+      durationMinutes: Number.isSafeInteger(durationMinutes) && (durationMinutes as number) > 0 ? durationMinutes as number : null,
       maxQuantity: maxQuantity as number,
     }];
   });

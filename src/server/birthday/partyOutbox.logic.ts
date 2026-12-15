@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
+import type { PartyRequestStage } from "@prisma/client";
 
-export type PartyOutboxEventType = "PARTY_REQUEST_SENT" | "PARTY_QUOTE_SENT" | "PARTY_REQUEST_DECLINED" | "PARTY_REQUEST_EXPIRED" | "PARTY_QUOTE_CLOSED" | "PARTY_QUOTE_ACCEPTED" | "PARTY_BOOKING_CONFIRMED" | "PARTY_QUOTE_EXPIRED" | "PARTY_QUOTE_EXPIRED_BUSINESS" | "PARTY_REQUEST_CANCELLED";
+export type PartyOutboxEventType = "PARTY_REQUEST_SENT" | "PARTY_QUOTE_SENT" | "PARTY_REQUEST_DECLINED" | "PARTY_REQUEST_EXPIRED" | "PARTY_QUOTE_CLOSED" | "PARTY_QUOTE_ACCEPTED" | "PARTY_BOOKING_CONFIRMED" | "PARTY_QUOTE_EXPIRED" | "PARTY_QUOTE_EXPIRED_BUSINESS" | "PARTY_REQUEST_CANCELLED" | "PARTY_PREPAID_MARKED";
 
 export function partyNotificationId(outboxId: string, recipientId: string): string {
   return "party-" + createHash("sha256").update(outboxId + ":" + recipientId).digest("hex").slice(0, 32);
@@ -17,7 +18,7 @@ export function isPartyOutboxEventType(value: string): value is PartyOutboxEvent
     value === "PARTY_REQUEST_EXPIRED" || value === "PARTY_QUOTE_CLOSED" ||
     value === "PARTY_QUOTE_ACCEPTED" || value === "PARTY_BOOKING_CONFIRMED" ||
     value === "PARTY_QUOTE_EXPIRED" || value === "PARTY_QUOTE_EXPIRED_BUSINESS" ||
-    value === "PARTY_REQUEST_CANCELLED";
+    value === "PARTY_REQUEST_CANCELLED" || value === "PARTY_PREPAID_MARKED";
 }
 
 /** Events addressed to the business members (OWNER/MANAGER); all others go to the parent. */
@@ -31,6 +32,8 @@ export function partyOutboxCopy(params: {
   offerTitle: string;
   dateLabel: string;
   packageChange?: boolean;
+  /** PARTY_REQUEST_CANCELLED raised because the parent declined this quote, not the party. */
+  quoteRejected?: boolean;
 }) {
   switch (params.type) {
     case "PARTY_REQUEST_SENT":
@@ -97,6 +100,16 @@ export function partyOutboxCopy(params: {
         actionUrl: "/me/birthdays",
       };
     case "PARTY_REQUEST_CANCELLED":
+      if (params.quoteRejected) {
+        return {
+          type: "SYSTEM" as const,
+          audience: "BUSINESS" as const,
+          title: "Клиент отклонил предложение",
+          body: "Клиент отклонил ваше предложение по услуге «" + params.offerTitle + "» на " +
+            params.dateLabel + ". Заявка закрыта, время не занято.",
+          actionUrl: "/business/bookings?tab=archive&kind=party",
+        };
+      }
       return {
         type: "SYSTEM" as const,
         audience: "BUSINESS" as const,
@@ -114,6 +127,15 @@ export function partyOutboxCopy(params: {
           params.dateLabel + " до окончания срока. Заявка закрыта, время не занято.",
         actionUrl: "/business/bookings?tab=archive&kind=party",
       };
+    case "PARTY_PREPAID_MARKED":
+      return {
+        type: "SYSTEM" as const,
+        audience: "USER" as const,
+        title: "Исполнитель получил предоплату",
+        body: "Исполнитель отметил предоплату за услугу «" + params.offerTitle + "» на " +
+          params.dateLabel + ". Бронь закреплена.",
+        actionUrl: "/me/birthdays",
+      };
     case "PARTY_REQUEST_DECLINED":
       return {
         type: "SYSTEM" as const,
@@ -127,20 +149,38 @@ export function partyOutboxCopy(params: {
 }
 
 /**
- * Events whose notification links into the unified business inbox stay PENDING (never dropped)
- * until the inbox UI is released and BUSINESS_BOOKINGS_INBOX_UI=true is set.
+ * Whether the event still describes the request it belongs to. Events that ask for an
+ * action (or announce a state) are dropped once the request has moved on, so a late or
+ * recovered worker never sends «Новая заявка» about a closed request (U-05). Facts about
+ * a closed request (declined, expired, cancelled) stay true and are always delivered.
  */
-export function inboxLinkedEventTypes(): PartyOutboxEventType[] {
-  return ["PARTY_REQUEST_SENT", "PARTY_QUOTE_ACCEPTED", "PARTY_QUOTE_EXPIRED_BUSINESS", "PARTY_REQUEST_CANCELLED"];
-}
-
-export function heldPartyOutboxEventTypes(env: Readonly<Record<string, string | undefined>>): PartyOutboxEventType[] {
-  return env.BUSINESS_BOOKINGS_INBOX_UI === "true" ? [] : inboxLinkedEventTypes();
+export function isPartyOutboxEventCurrent(type: PartyOutboxEventType, state: {
+  stage: PartyRequestStage | null;
+  latestQuoteId: string | null;
+  eventQuoteId: string | null;
+}): boolean {
+  const sameQuote = state.eventQuoteId === null || state.eventQuoteId === state.latestQuoteId;
+  switch (type) {
+    case "PARTY_REQUEST_SENT": return state.stage === "SENT";
+    case "PARTY_QUOTE_SENT": return state.stage === "QUOTED" && sameQuote;
+    case "PARTY_QUOTE_ACCEPTED": return state.stage === "AWAITING_RECONFIRM" && sameQuote;
+    case "PARTY_BOOKING_CONFIRMED":
+    case "PARTY_PREPAID_MARKED": return state.stage === "CONFIRMED";
+    default: return true;
+  }
 }
 
 /** IDs are contextual links only; each destination rechecks the current account's ACL. */
 export function partyOutboxActionUrl(type: PartyOutboxEventType, requestId: string, orderId: string): string {
-  return isBusinessPartyEvent(type)
-    ? "/business/bookings?tab=action&kind=party&request=" + encodeURIComponent(requestId)
-    : "/me/birthdays/" + encodeURIComponent(orderId);
+  if (!isBusinessPartyEvent(type)) return "/me/birthdays/" + encodeURIComponent(orderId);
+  // A declined or cancelled request and an expired quote are closed: bookingBucket files them as ARCHIVE.
+  const tab = type === "PARTY_REQUEST_CANCELLED" || type === "PARTY_QUOTE_EXPIRED_BUSINESS" ? "archive" : "action";
+  return "/business/bookings?tab=" + tab + "&kind=party&request=" + encodeURIComponent(requestId);
+}
+
+/** «5 декабря 2026» for notification texts; the party date is stored as a UTC calendar date. */
+export function partyDateLabel(date: Date | null | undefined): string {
+  if (!date || !Number.isFinite(date.getTime())) return "указанную дату";
+  return date.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+    .replace(/\s*г\.$/, "");
 }

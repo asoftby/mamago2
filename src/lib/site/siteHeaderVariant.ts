@@ -16,11 +16,11 @@ export type SiteHeaderVariant = "discovery" | "landing";
  * Не используем landing на витринах `/{city}/kuda`, `/{city}/events`, … на хабе города `/{city}`
  * и на карточках `/{city}/events/{slug}`, `/{city}/activity/...` (тот же хедер, что и в каталоге).
  */
-export function getSiteHeaderVariant(pathname: string | null): SiteHeaderVariant {
+export function getSiteHeaderVariant(pathname: string | null, resolvedEventDetail = false): SiteHeaderVariant {
   if (!pathname) return "discovery";
 
   // Посадочные детальные страницы — всегда landing, даже если intent определился
-  if (isPublicationDetailPath(pathname)) return "landing"; // /{city}/events|activity|offers/[slug]
+  if (isPublicationDetailPath(pathname, resolvedEventDetail)) return "landing"; // /{city}/events|activity|offers/[slug]
   if (isPlaceDetailPath(pathname)) return "landing";        // /places/[s] + /{city}/places/[s]
   if (isRouteDetailPath(pathname)) return "landing";        // /routes/[slug]
   if (isProgramDetailPath(pathname)) return "landing";      // /{city}/programs/[slug]

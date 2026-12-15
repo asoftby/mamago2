@@ -5,6 +5,7 @@ import { parseArticleContentJson } from "@/lib/publications/articleMvp";
 import { PublicationStatus, PublicationType, type PublicationListRow } from "@/lib/publications/domain";
 import { cityNameFromSlug } from "@/lib/article/articleEditorBasics";
 import { getEditorialSeasonStatus } from "@/lib/journal/editorialSeasonStatus";
+import { extractContentReferences, findStaleReferences, loadReferenceLookup, type ContentReference } from "@/lib/journal/staleReferences";
 
 function mapStatus(s: ContentStatus): (typeof PublicationStatus)[keyof typeof PublicationStatus] {
   switch (s) {
@@ -56,6 +57,8 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
       pinned: true,
       occasion: { select: { name: true, type: true, isActive: true, startsAt: true, endsAt: true } },
       seasonReviewedForStart: true,
+      evergreenConfirmedAt: true,
+      linkedItems: { select: { kind: true, activityId: true, offerId: true, linkedArticleId: true } },
     },
   });
 
@@ -136,6 +139,17 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
   }
 
   const now = new Date();
+  // Breaking News expires by its own TTL, and drafts have no readers yet.
+  const referencesById = new Map(rows
+    .filter((r) => r.status === "PUBLISHED" && r.publicationType !== "BREAKING_NEWS")
+    .map((r) => [r.id, [
+      ...extractContentReferences(r.contentJson),
+      ...r.linkedItems.flatMap((item): ContentReference[] => {
+        const value = item.activityId ?? item.offerId ?? item.linkedArticleId;
+        return value ? [{ kind: item.kind, by: "id", value }] : [];
+      }),
+    ]]));
+  const referenceLookup = await loadReferenceLookup([...referencesById.values()].flat(), now);
   return rows.map((r) => {
     const content = parseArticleContentJson(r.contentJson);
     const manual = manualAuthorById.get(r.id)?.trim();
@@ -180,6 +194,7 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
       usesNewsEditor,
       editorialSeasonStatus: getEditorialSeasonStatus(r, now),
       editorialOccasionName: r.occasion?.name ?? null,
+      staleReferences: findStaleReferences(referencesById.get(r.id) ?? [], referenceLookup),
     };
   });
 }

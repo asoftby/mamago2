@@ -1,21 +1,17 @@
 import { Prisma } from "@prisma/client";
 
-function isUniqueViolation(e: unknown): boolean {
-  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
-}
-
-/** Запись «старый сегмент URL → сущность»; при дубликате (повторный прогон) — no-op. */
+/**
+ * Запись «старый сегмент URL → сущность»; при дубликате (повторный прогон) — no-op.
+ * ON CONFLICT DO NOTHING, а не catch P2002: после ошибки PostgreSQL отменяет всю транзакцию,
+ * и возврат к прежнему адресу (A → B → A → B) переставал сохраняться.
+ */
 export async function createActivitySlugHistoryIgnoreDuplicate(
   tx: Prisma.TransactionClient,
   activityId: string,
   slug: string,
   cityId?: string | null,
 ): Promise<void> {
-  try {
-    await tx.activitySlugHistory.create({ data: { activityId, slug, cityId } });
-  } catch (e) {
-    if (!isUniqueViolation(e)) throw e;
-  }
+  await tx.activitySlugHistory.createMany({ data: [{ activityId, slug, cityId }], skipDuplicates: true });
 }
 
 export async function createPlaceSlugHistoryIgnoreDuplicate(
@@ -24,11 +20,7 @@ export async function createPlaceSlugHistoryIgnoreDuplicate(
   slug: string,
   cityId?: string | null,
 ): Promise<void> {
-  try {
-    await tx.placeSlugHistory.create({ data: { placeId, slug, cityId } });
-  } catch (e) {
-    if (!isUniqueViolation(e)) throw e;
-  }
+  await tx.placeSlugHistory.createMany({ data: [{ placeId, slug, cityId }], skipDuplicates: true });
 }
 
 export async function createOfferSlugHistoryIgnoreDuplicate(
@@ -37,11 +29,7 @@ export async function createOfferSlugHistoryIgnoreDuplicate(
   slug: string,
   cityId?: string | null,
 ): Promise<void> {
-  try {
-    await tx.offerSlugHistory.create({ data: { offerId, slug, cityId } });
-  } catch (e) {
-    if (!isUniqueViolation(e)) throw e;
-  }
+  await tx.offerSlugHistory.createMany({ data: [{ offerId, slug, cityId }], skipDuplicates: true });
 }
 
 export async function createArticleSlugHistoryIgnoreDuplicate(
@@ -50,11 +38,7 @@ export async function createArticleSlugHistoryIgnoreDuplicate(
   slug: string,
   cityId?: string | null,
 ): Promise<void> {
-  try {
-    await tx.articleSlugHistory.create({ data: { articleId, slug, cityId } });
-  } catch (e) {
-    if (!isUniqueViolation(e)) throw e;
-  }
+  await tx.articleSlugHistory.createMany({ data: [{ articleId, slug, cityId }], skipDuplicates: true });
 }
 
 export async function createRouteSlugHistoryIgnoreDuplicate(
@@ -62,9 +46,5 @@ export async function createRouteSlugHistoryIgnoreDuplicate(
   routeId: string,
   slug: string,
 ): Promise<void> {
-  try {
-    await tx.routeSlugHistory.create({ data: { routeId, slug } });
-  } catch (e) {
-    if (!isUniqueViolation(e)) throw e;
-  }
+  await tx.routeSlugHistory.createMany({ data: [{ routeId, slug }], skipDuplicates: true });
 }

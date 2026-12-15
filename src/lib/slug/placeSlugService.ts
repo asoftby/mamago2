@@ -10,10 +10,15 @@
  * - Existing slugs are NEVER recalculated
  */
 
+import { lockSlugOwner } from "@/lib/slug/lockSlugOwner";
+import { SlugTakenError } from "@/lib/slug/slugTakenError";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { slugifyRu } from "@/lib/slugify";
 import { createPlaceSlugHistoryIgnoreDuplicate } from "@/lib/slug/slugHistoryDedupe";
 import { syncPlaceCanonical } from "@/lib/seo/syncEntityCanonical";
+import { buildCityPublicPath } from "@/lib/routing/cityPaths";
+import { getPublicPublishedPlaceWhere } from "@/server/public/publicContentVisibility";
 import {
   normalizePlaceName,
   buildBasePlaceSlug,
@@ -34,9 +39,14 @@ export interface PlaceForSlug {
 /**
  * Check if slug is available (not used by any place or in history)
  */
-async function isSlugAvailable(slug: string, excludePlaceId?: string, cityId?: string | null): Promise<boolean> {
+async function isSlugAvailable(
+  slug: string,
+  excludePlaceId?: string,
+  cityId?: string | null,
+  db: Pick<Prisma.TransactionClient, "place" | "placeSlugHistory"> = prisma,
+): Promise<boolean> {
   // Check current places
-  const existingPlace = await prisma.place.findFirst({
+  const existingPlace = await db.place.findFirst({
     where: { slug, ...(cityId ? { cityId } : {}) },
     select: { id: true },
   });
@@ -46,7 +56,7 @@ async function isSlugAvailable(slug: string, excludePlaceId?: string, cityId?: s
   }
 
   // Check slug history
-  const historyEntry = await prisma.placeSlugHistory.findFirst({
+  const historyEntry = await db.placeSlugHistory.findFirst({
     where: { slug, ...(cityId ? { cityId } : {}) },
     select: { placeId: true },
   });
@@ -62,7 +72,7 @@ async function isSlugAvailable(slug: string, excludePlaceId?: string, cityId?: s
  * Ensure slug is unique by adding numeric suffix if needed
  * Only used as last resort fallback
  */
-async function ensureUniquePlaceSlug(
+export async function ensureUniquePlaceSlug(
   candidateSlug: string,
   excludePlaceId?: string,
   cityId?: string | null,
@@ -155,52 +165,30 @@ export async function generatePlaceSlug(place: PlaceForSlug): Promise<string> {
 }
 
 /**
- * Update place slug and save old slug to history
- * Handles the transaction safely
- * 
- * NOTE: This should only be called by admins/moderators, not automatically
+ * Manual slug change from the SEO editor. The caller owns the transaction and syncs
+ * the canonical URL inside it.
  */
-export async function updatePlaceSlug(
+export async function updatePlaceSlugInTransaction(
+  tx: Prisma.TransactionClient,
   placeId: string,
-  newSlug: string
+  newSlugRaw: string,
 ): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    // Get current place
-    const place = await tx.place.findUnique({
-      where: { id: placeId },
-      select: { slug: true, cityId: true },
-    });
-    
-    if (!place) {
-      throw new Error(`Place not found: ${placeId}`);
-    }
-    
-    // If slug hasn't changed, do nothing
-    if (place.slug === newSlug) {
-      console.log(`[Slug] No change needed for place ${placeId}`);
-      return;
-    }
-
-    // Save old slug to history (if it exists)
-    if (place.slug) {
-      await createPlaceSlugHistoryIgnoreDuplicate(tx, placeId, place.slug, place.cityId);
-      console.log(`[Slug] Saved old slug to history: ${place.slug}`);
-    } else {
-      await createPlaceSlugHistoryIgnoreDuplicate(tx, placeId, placeId, place.cityId);
-    }
-    
-    // Update place with new slug
-    await tx.place.update({
-      where: { id: placeId },
-      data: {
-        slug: newSlug,
-        slugUpdatedAt: new Date(),
-      },
-    });
-    
-    console.log(`[Slug] Updated place ${placeId} slug: ${place.slug} → ${newSlug}`);
+  const newSlug = slugifyRu(newSlugRaw);
+  await lockSlugOwner(tx, "Place", placeId);
+  const place = await tx.place.findUnique({
+    where: { id: placeId },
+    select: { slug: true, cityId: true },
   });
-  await syncPlaceCanonical(placeId);
+  if (!place) throw new Error(`Place not found: ${placeId}`);
+  if (place.slug === newSlug) return;
+  // Another place's current or former address must keep leading to that place.
+  if (!(await isSlugAvailable(newSlug, placeId, place.cityId, tx))) throw new SlugTakenError();
+
+  await createPlaceSlugHistoryIgnoreDuplicate(tx, placeId, place.slug || placeId, place.cityId);
+  await tx.place.update({
+    where: { id: placeId },
+    data: { slug: newSlug, slugUpdatedAt: new Date() },
+  });
 }
 
 /**
@@ -355,4 +343,18 @@ export async function findPlaceBySlugInCity(
   }
 
   return null;
+}
+
+/**
+ * Where an old place address must redirect: always the place's own current
+ * city. The city of the requested URL is wrong after a move, and with an
+ * unchanged slug it would redirect the page to itself.
+ */
+export async function getPublicPlaceRedirectPath(placeId: string): Promise<string | null> {
+  const place = await prisma.place.findFirst({
+    where: { id: placeId, ...getPublicPublishedPlaceWhere() },
+    select: { slug: true, city: { select: { slug: true } } },
+  });
+  if (!place?.slug || !place.city?.slug) return null;
+  return buildCityPublicPath({ citySlug: place.city.slug, type: "place", slug: place.slug });
 }

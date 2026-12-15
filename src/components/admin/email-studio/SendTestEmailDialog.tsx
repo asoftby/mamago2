@@ -3,14 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -102,17 +95,27 @@ export function SendTestEmailDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Тестовая отправка</DialogTitle>
-          <DialogDescription>
-            Отправим тестовое письмо по последней сохраненной версии шаблона из базы через текущий
-            Email Studio renderer и выбранный preview preset.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
+    <ResponsiveOverlay
+      open={open}
+      onOpenChange={(next) => { if (!sending) onOpenChange(next); }}
+      placement="right"
+      a11yTitle="Тестовая отправка"
+      title="Тестовая отправка"
+      subtitle="Отправим тестовое письмо по последней сохраненной версии шаблона из базы через текущий Email Studio renderer и выбранный preview preset."
+      footer={
+        <div className="flex justify-end px-5 pt-3">
+          <Button
+            type="button"
+            onClick={() => void handleSubmit()}
+            disabled={sending || !email.trim()}
+          >
+            {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+            Отправить тест
+          </Button>
+        </div>
+      }
+    >
+        <div className="space-y-4 p-5">
           {error ? (
             <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}
@@ -151,18 +154,6 @@ export function SendTestEmailDialog({
             </Select>
           </div>
         </div>
-
-        <DialogFooter>
-          <Button
-            type="button"
-            onClick={() => void handleSubmit()}
-            disabled={sending || !email.trim()}
-          >
-            {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-            Отправить тест
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </ResponsiveOverlay>
   );
 }

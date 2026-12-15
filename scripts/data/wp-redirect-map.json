@@ -691,7 +691,7 @@
   },
   {
     "source": "/basseyny-minska-i-ne-tolko-ili-akvazony-na-vse-sluchai-zhizni",
-    "destination": "/minsk/blog/basseyny-minska-i-ne-tolko-ili-akvazony-na-vse-sluchai-zhizni",
+    "destination": "/minsk/blog/bassejny-minsk-i-ne-tolko-ili-akvazony-na-vse-sluchai-zhizni",
     "permanent": true,
     "type": "article",
     "clicks": 261,
@@ -1518,7 +1518,7 @@
   },
   {
     "source": "/events/vystavka-muzej-elochnyh-igrushek",
-    "destination": "/minsk/events/vystavka-muzej-elochnyh-igrushek",
+    "destination": "/minsk/events/vystavka-muzey-elochnyh-igrushek",
     "permanent": true,
     "type": "event",
     "clicks": 93,
@@ -7153,5 +7153,21 @@
     "type": "event",
     "clicks": 8,
     "confidence": "auto"
+  },
+  {
+    "source": "/minsk/blog/basseyny-minska-i-ne-tolko-ili-akvazony-na-vse-sluchai-zhizni",
+    "destination": "/minsk/blog/bassejny-minsk-i-ne-tolko-ili-akvazony-na-vse-sluchai-zhizni",
+    "permanent": true,
+    "type": "article",
+    "clicks": 0,
+    "confidence": "manual"
+  },
+  {
+    "source": "/minsk/events/vystavka-muzej-elochnyh-igrushek",
+    "destination": "/minsk/events/vystavka-muzey-elochnyh-igrushek",
+    "permanent": true,
+    "type": "event",
+    "clicks": 0,
+    "confidence": "manual"
   }
 ]

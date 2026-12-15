@@ -58,6 +58,7 @@ function scheduleMergedRefreshFromWindowEvents() {
 }
 
 function onVisibilityChange() {
+  ensurePollInterval();
   if (document.visibilityState === "visible") {
     devLog("visibilitychange → refresh current unread stream");
     refreshForCurrentUnreadStream();
@@ -65,7 +66,8 @@ function onVisibilityChange() {
 }
 
 function ensurePollInterval(): void {
-  const shouldPoll = bridgeMountCount > 0 && currentUnreadStream === "business";
+  const shouldPoll = bridgeMountCount > 0 && currentUnreadStream === "business"
+    && document.visibilityState === "visible";
 
   if (shouldPoll) {
     if (pollIntervalId === null) {
