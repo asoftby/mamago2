@@ -238,6 +238,7 @@ export default async function CityArticlePage({ params }: PageProps) {
     : undefined;
   const articleView = (
     <ArticleMvpView
+      optimizeImages
       title={mvp.title}
       subtitle={mvp.subtitle}
         publicationType={mvp.publicationType}
