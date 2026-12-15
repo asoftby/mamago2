@@ -95,6 +95,7 @@ interface PlaceRevisionModerationViewProps {
     priceEdited?: boolean;
     priceItems?: unknown;
     instagramEdited?: boolean;
+    faqEdited?: boolean;
     createdAt: Date;
     submittedAt?: Date | null;
     images?: Array<{ id: string; url: string; kind: string; sortOrder?: number }>;
@@ -184,7 +185,7 @@ export function PlaceRevisionModerationView({
   const [microEdits, setMicroEdits] = useState<Array<{ id: string; fieldName: string; oldValue: string | null; newValue: string | null; editType: string; comment: string | null; createdAt: string; moderator: { email: string } }>>([]);
   const [displayTitle, setDisplayTitle] = useState<string>(place.title);
   const [hasDuplicates, setHasDuplicates] = useState<boolean>(false);
-  const effectiveFaqItems = revision.faqItems !== undefined ? revision.faqItems : place.faqItems;
+  const effectiveFaqItems = revision.faqEdited ? revision.faqItems : place.faqItems;
 
   // Fetch micro-edits for this place
   useEffect(() => {
@@ -324,7 +325,7 @@ export function PlaceRevisionModerationView({
       lat: revision.lat !== null ? revision.lat : place.lat,
       lng: revision.lng !== null ? revision.lng : place.lng,
       phone: revision.phone !== null ? revision.phone : place.phone,
-      website: revision.website !== null ? revision.website : place.website,
+      website: revision.website,
       instagramUrl: revision.instagramEdited ? revision.instagramUrl : revision.instagramUrl !== null ? revision.instagramUrl : place.instagramUrl,
       instagramHandle: revision.instagramEdited ? revision.instagramHandle : revision.instagramHandle !== null ? revision.instagramHandle : place.instagramHandle,
       ageTags: revision.ageTags.length > 0 ? revision.ageTags : place.ageTags ?? [],

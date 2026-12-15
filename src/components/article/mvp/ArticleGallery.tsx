@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isAppMediaUrl } from "@/lib/media/isAppMediaUrl";
+import { isOptimizableLocalImage } from "@/lib/media/responsiveMediaImg";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { ArticleGalleryPresentation } from "@/lib/publications/articleMvp";
 
@@ -144,11 +145,13 @@ function GalleryImg({
   sizes,
   className,
   loading,
+  optimize = false,
 }: {
   image: ArticleGalleryImage;
   sizes: string;
   className?: string;
   loading?: "eager" | "lazy";
+  optimize?: boolean;
 }) {
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const loaded = Boolean(image.url && loadedUrl === image.url);
@@ -173,7 +176,7 @@ function GalleryImg({
         sizes={sizes}
         className={cn("object-cover transition-opacity duration-300", loaded ? "opacity-100" : "opacity-0", className)}
         style={RESET_ARTICLE_BODY_IMG_STYLE}
-        unoptimized={isAppMediaUrl(image.url)}
+        unoptimized={!(optimize && isOptimizableLocalImage(image.url)) && isAppMediaUrl(image.url)}
         loading={loading}
         onLoad={() => setLoadedUrl(image.url)}
       />
@@ -459,11 +462,13 @@ function ArticleGalleryLightbox({
 export function ArticleGallery({
   images,
   caption,
+  optimizeImages = false,
 }: {
   images: ArticleGalleryImage[];
   /** @deprecated Storage-only — kept for prop compatibility, no longer changes rendering. */
   presentation?: ArticleGalleryPresentation;
   caption?: string;
+  optimizeImages?: boolean;
 }) {
   const total = images.length;
   // Gates which breakpoint's <Image> actually mounts (and fetches) — the CSS `hidden md:block` /
@@ -659,6 +664,7 @@ export function ArticleGallery({
     >
       {!isDesktop ? (
         <GalleryImg
+          optimize={optimizeImages}
           image={image}
           sizes="100vw"
           loading={
@@ -694,7 +700,7 @@ export function ArticleGallery({
                 className="relative aspect-[9/12] w-full overflow-hidden rounded-xl border border-border/60 bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {isDesktop ? (
-                  <GalleryImg image={image} sizes={`(max-width: 767px) 100vw, ${desktopImageWidthPx}px`} />
+                  <GalleryImg optimize={optimizeImages} image={image} sizes={`(max-width: 767px) 100vw, ${desktopImageWidthPx}px`} />
                 ) : null}
               </button>
             );
@@ -726,7 +732,7 @@ export function ArticleGallery({
                   )}
                   style={{ aspectRatio: "9 / 12" }}
                 >
-                  {isDesktop ? <GalleryImg image={image} sizes="64px" /> : null}
+                  {isDesktop ? <GalleryImg optimize={optimizeImages} image={image} sizes="64px" /> : null}
                 </button>
               );
             })}

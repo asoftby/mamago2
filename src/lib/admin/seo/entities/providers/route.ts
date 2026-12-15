@@ -5,7 +5,7 @@ import {
   indexationStatusForPublishedEntity,
   isIndexableForPublishedEntity,
 } from "../utils";
-import { buildSegmentEntityDiagnostics } from "../buildEntityDiagnostics";
+import { buildEntityDiagnostics } from "../buildEntityDiagnostics";
 import { applyRouteSeoUpdate } from "@/lib/admin/seo/entities/applyEntitySeoUpdate";
 import { buildRouteJsonLd } from "@/lib/seo/schema/buildRouteJsonLd";
 import {
@@ -50,10 +50,8 @@ async function listRouteRows(
       const published =
         r.status === RouteStatus.PUBLISHED &&
         r.visibility === RouteVisibility.PUBLIC;
-      const seg = r.slug?.trim() || r.id;
-      const path = `/routes/${seg}`;
-      const canonical = r.seoCanonicalUrl?.trim() || path;
-      const entityDiagnostics = buildSegmentEntityDiagnostics("route", {
+      const entityDiagnostics = buildEntityDiagnostics({
+        entityKind: "route",
         entityId: r.id,
         title: r.title,
         slug: r.slug,
@@ -64,14 +62,14 @@ async function listRouteRows(
       });
       return {
         id: `entity:route:${r.id}`,
-        path,
+        path: entityDiagnostics.publicPath,
         section: "routes" as const,
         type: "route" as const,
         filtersSnapshot: { entity: "route" as const, entityId: r.id },
         title: r.seoTitle?.trim() || r.title,
         h1: r.seoH1?.trim() || r.title,
         description: r.seoDescription?.trim() || "",
-        canonical,
+        canonical: r.seoCanonicalUrl,
         updatedAt: r.updatedAt.toISOString(),
         indexationStatus: indexationStatusForPublishedEntity(
           published,
@@ -122,7 +120,8 @@ export const routeProvider: SeoEntityProvider = {
       },
     });
     if (!r) return null;
-    const urlDiagnostics = buildSegmentEntityDiagnostics("route", {
+    const urlDiagnostics = buildEntityDiagnostics({
+      entityKind: "route",
       entityId: r.id,
       title: r.title,
       slug: r.slug,

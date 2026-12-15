@@ -85,8 +85,7 @@ export function PublicationStatsDrawer({
       variant="framed"
       title={overlayTitle}
       subtitle={subtitle}
-      heightMode="full"
-      dialogContentClassName="max-w-2xl"
+      placement="right"
     >
       {open ? (
         <Suspense fallback={<DetailsSkeleton />}>

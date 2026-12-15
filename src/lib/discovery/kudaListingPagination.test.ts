@@ -4,10 +4,12 @@ import {
   defaultFilters,
   discoveryFiltersSignature,
   parseAppliedFromUrl,
+  parseDateParams,
   resetListingPage,
   withImplicitListingFilters,
 } from "@/features/filters/discovery/discoveryFilterParams";
 import { serializeAppliedToSearchParams } from "@/features/filters/discovery/filters.store";
+import { resolveEventDateRange } from "@/server/discovery/eventFilterSemantics";
 import { buildBudgetSearchParams } from "@/features/filters/discovery/useBudgetFilter";
 
 assert.equal(KUDA_LISTING_PAGE_SIZE, 24);
@@ -126,3 +128,50 @@ import("node:fs").then(({ readFileSync }) => {
 });
 
 console.log("Kuda listing pagination (24/page, stable order, buckets, hrefs, hub category, page reset): OK");
+
+// A broken or legacy date in a public URL must not reach the date labels (HTTP 500).
+for (const query of ["from=foo", "dateFrom=x", "to=bar", "from=2026-99-99", "from=2026-02-30", "when=foo"]) {
+  const parsed = parseAppliedFromUrl(new URLSearchParams(query));
+  assert.deepEqual([parsed.dateFrom, parsed.dateTo, parsed.whenPreset], [null, null, null], query);
+}
+assert.equal(parseAppliedFromUrl(new URLSearchParams("from=2026-12-13&to=bar")).dateFrom, "2026-12-13");
+const legacyToday = parseAppliedFromUrl(new URLSearchParams("when=today"));
+assert.deepEqual([legacyToday.dateFrom, legacyToday.whenPreset], [null, "TODAY"]);
+assert.deepEqual(
+  (({ dateFrom, dateTo }) => [dateFrom, dateTo])(parseAppliedFromUrl(new URLSearchParams("when=2026-12-13,2026-12-14"))),
+  ["2026-12-13", "2026-12-14"],
+);
+
+// The listing query reads dates through the same parser as the title and chips.
+const thursday = new Date("2026-08-13T09:00:00.000Z");
+const queriedDays = (query: string) => {
+  const { dateFrom, dateTo, whenPreset } = parseDateParams(new URLSearchParams(query));
+  const range = resolveEventDateRange({ preset: whenPreset, from: dateFrom, to: dateTo }, thursday, "Europe/Minsk");
+  return range && [range.start.toISOString(), range.end.toISOString()];
+};
+for (const preset of ["today", "tomorrow", "weekend"]) {
+  assert.ok(queriedDays(`when=${preset}`), preset);
+  assert.deepEqual(queriedDays(`when=${preset}`), queriedDays(`preset=${preset}`));
+}
+assert.deepEqual(queriedDays("when=2026-12-13,2026-12-14"), queriedDays("from=2026-12-13&to=2026-12-14"));
+// Explicit dates win over the old `when`, broken ones do not.
+assert.deepEqual(queriedDays("from=foo&dateFrom=2026-12-25&when=today"), queriedDays("from=2026-12-25"));
+assert.deepEqual(queriedDays("to=2026-12-20&when=today"), queriedDays("preset=today"));
+assert.deepEqual(queriedDays("from=foo&when=today"), queriedDays("preset=today"));
+assert.deepEqual(queriedDays("from=2026-12-20&when=today"), queriedDays("from=2026-12-20"));
+// A dated `when` stays one day or range even with a stray `to`.
+assert.deepEqual(queriedDays("when=2026-12-13&to=2026-12-20"), queriedDays("from=2026-12-13&to=2026-12-13"));
+assert.deepEqual(queriedDays("when=2026-12-13,2026-12-14&to=2026-12-20"), queriedDays("from=2026-12-13&to=2026-12-14"));
+assert.deepEqual(queriedDays("when=today&to=2026-12-20"), queriedDays("preset=today"));
+import("node:fs").then(({ readFileSync }) => {
+  for (const path of [
+    "src/server/discovery/kudaListingPage.ts",
+    "src/components/discovery/BelarusTripIdeas.tsx",
+    "src/app/api/discovery/events/facets/route.ts",
+    "src/app/api/discovery/events/price-distribution/route.ts",
+  ]) {
+    const source = readFileSync(path, "utf8");
+    assert.match(source, /const dates = parseDateParams\(/, path);
+    assert.doesNotMatch(source, /(?:get|first)\("(?:preset|from|to|dateFrom|dateTo|when)"\)/, path);
+  }
+});
