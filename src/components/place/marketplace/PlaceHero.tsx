@@ -115,6 +115,10 @@ export function PlaceHero({
     });
   };
 
+  const hasRating =
+    (reputationSummary?.googleRating != null && (reputationSummary.googleCount ?? 0) > 0) ||
+    (rating != null && (reviewCount ?? 0) > 0);
+
   return (
     <section
       style={{ paddingTop: 16, paddingBottom: 56, background: "#ffffff" }}
@@ -166,24 +170,28 @@ export function PlaceHero({
             }}
           >
             {categoryLabel && (
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  height: 28,
-                  padding: "0 12px",
-                  borderRadius: 999,
-                  background: "#FFE8DC",
-                  color: "#E86A3A",
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
-                {categoryLabel}
-              </span>
+              // On phones the category has its own line: otherwise a late web font
+              // re-wraps this row and shifts the whole page (#1409).
+              <div className="basis-full sm:basis-auto">
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    height: 28,
+                    padding: "0 12px",
+                    borderRadius: 999,
+                    background: "#FFE8DC",
+                    color: "#E86A3A",
+                    fontSize: 12,
+                    fontWeight: 600,
+                  }}
+                >
+                  {categoryLabel}
+                </span>
+              </div>
             )}
-            {(reputationSummary?.googleRating != null && (reputationSummary.googleCount ?? 0) > 0) || (rating != null && (reviewCount ?? 0) > 0) ? (
+            {hasRating ? (
               <div className="inline-flex items-center gap-2 text-[14px] sm:text-[16px]">
                 <Star className="h-4 w-4 shrink-0 fill-primary text-primary" aria-hidden />
                 <span className="font-semibold text-foreground">
@@ -199,7 +207,12 @@ export function PlaceHero({
             ) : null}
             {ageRange?.trim() && (
               <>
-                <span className="text-muted-foreground/50" aria-hidden>·</span>
+                <span
+                  className={`text-muted-foreground/50 ${hasRating ? "" : "hidden sm:inline"}`}
+                  aria-hidden
+                >
+                  ·
+                </span>
                 <span className="text-[14px] font-semibold text-foreground sm:text-[16px]">{ageRange}</span>
               </>
             )}

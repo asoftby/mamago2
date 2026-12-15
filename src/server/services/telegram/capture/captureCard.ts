@@ -2,10 +2,12 @@ import { encodeCallback, type DecodedCallback } from "./callbackCodec";
 import { SCHEDULE_INCOMPLETE_RULE } from "./captureRules";
 import { pendingClarification, CLARIFICATION_QUESTIONS, SCHEDULE_CLARIFICATION_UNRESOLVED } from "./schedulePilot";
 import type { CaptureDraft, CaptureEntry } from "./captureDraft.schema";
+import { canRenderSchedule, renderScheduleHtml } from "./captureScheduleCard";
 import { CAPTURE_TARGET_ALL_RULE, CAPTURE_TARGET_CHILD_RULE, CAPTURE_TARGET_ME_RULE } from "./captureReplies";
 
 export type CaptureCard = {
   text: string;
+  parseMode?: "HTML";
   replyMarkup?: {
     inline_keyboard: Array<Array<{ text: string; callback_data: string }>>;
   };
@@ -160,13 +162,25 @@ export function renderCaptureCard(
   const targetRows = [];
   for (let i = 0; i < choices.length; i += 3) targetRows.push(choices.slice(i, i + 3));
 
+  const schedule = revision !== undefined && canRenderSchedule(draft.entries);
+  const scheduleHtml = schedule ? renderScheduleHtml(draft.entries, target, childNames, {
+    incomplete: ruleCodes.includes(SCHEDULE_INCOMPLETE_RULE),
+    duplicate,
+  }) : null;
+  if (schedule && scheduleHtml === null) {
+    return {
+      text: "Расписание слишком объёмное для одной карточки. Ничего не добавлено. Пришлите расписание меньшими частями.",
+      replyMarkup: { inline_keyboard: [[{ text: "Отменить", callback_data: encode({ kind: "inbox", action: "no", inboxItemId }) }]] },
+    };
+  }
   const body = draft.entries.flatMap((entry, index) => [
     ...(index ? ["", "—"] : []),
     ...entryLines(entry, childNames),
   ]);
 
   return {
-    text: [header, "", ...body, "", ...(ruleCodes.includes(SCHEDULE_INCOMPLETE_RULE) ? ["Не добавлю записи, для которых пока нет необходимых даты или времени.", ""] : []), `Для кого: ${target ?? "выберите перед добавлением"}`].join("\n"),
+    text: scheduleHtml ?? [header, "", ...body, "", ...(ruleCodes.includes(SCHEDULE_INCOMPLETE_RULE) ? ["Не добавлю записи, для которых пока нет необходимых даты или времени.", ""] : []), `Для кого: ${target ?? "выберите перед добавлением"}`].join("\n"),
+    ...(scheduleHtml === null ? {} : { parseMode: "HTML" as const }),
     replyMarkup: duplicate
       ? {
           inline_keyboard: [
@@ -228,7 +242,7 @@ export function renderCaptureCard(
             ],
             [
               {
-                text: "Не то",
+                text: schedule ? "Отменить" : "Не то",
                 callback_data: encode({
                   kind: "inbox",
                   action: "no",

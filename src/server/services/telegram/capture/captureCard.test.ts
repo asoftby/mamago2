@@ -151,3 +151,46 @@ test("clarification and unresolved pilot cards expose only cancellation, not wri
     assert.deepEqual(card.replyMarkup?.inline_keyboard.flat().map(b => b.callback_data), ["iv:no:question:2"]);
   }
 });
+
+
+test("pilot schedule formats validated entries by date and time, and escapes all user content", () => {
+  const scheduled = (value: string, title: string) => entry({
+    entryType: "ACTIVITY",
+    title: { value: title, state: "stated" },
+    child: { childId: "c1", raw: "Маша", state: "stated" },
+    startsAt: { value, state: "stated", basis: null },
+    location: { value: "<зал> & 5", placeId: null, state: "stated" },
+    notes: "<b>не разметка</b>",
+  });
+  const value = draft({ entries: [
+    scheduled("2026-12-18T17:00:00+03:00", "Лёд"),
+    scheduled("2026-12-15T16:45:00+03:00", "Хоккей & лёд"),
+    scheduled("2026-12-15T18:00:00+03:00", "Гимнастика"),
+  ] });
+  const card = renderCaptureCard("schedule", value, [CAPTURE_TARGET_CHILD_RULE, SCHEDULE_INCOMPLETE_RULE], new Map([["c1", "Маша <3"]]), 3);
+  assert.equal(card.parseMode, "HTML");
+  assert.match(card.text, /<b>Расписание · Маша &lt;3<\/b>/);
+  assert.match(card.text, /15–18 декабря 2026/);
+  assert.match(card.text, /<b>Вторник, 15 декабря<\/b>/);
+  assert.equal(card.text.match(/Вторник, 15 декабря/g)?.length, 1);
+  assert.match(card.text, /<b>16:45<\/b> — Хоккей &amp; лёд/);
+  assert.match(card.text, /&lt;зал&gt; &amp; 5/);
+  assert.match(card.text, /&lt;b&gt;не разметка&lt;\/b&gt;/);
+  assert.ok(card.text.indexOf("16:45") < card.text.indexOf("18:00"));
+  assert.ok(card.text.indexOf("18:00") < card.text.indexOf("17:00"));
+  assert.match(card.text, /<b>Не включено<\/b>/);
+  assert.match(card.text, /<b>Готово к добавлению: 3<\/b>/);
+  assert.equal(value.entries[0]!.startsAt.value, "2026-12-18T17:00:00+03:00");
+  assert.ok(card.replyMarkup?.inline_keyboard.flat().some(b => b.callback_data === "iv:add:schedule:3"));
+  assert.equal(renderCaptureCard("legacy", value, [], new Map()).parseMode, undefined);
+});
+
+test("oversized pilot schedule is not truncated into a confirmable preview", () => {
+  const value = draft({ entries: Array.from({ length: 10 }, () => entry({
+    title: { value: "Название ".repeat(100), state: "stated" },
+  })) });
+  const card = renderCaptureCard("too-large", value, [], new Map(), 1);
+  assert.match(card.text, /слишком объёмное/);
+  assert.equal(card.parseMode, undefined);
+  assert.deepEqual(card.replyMarkup?.inline_keyboard.flat().map(b => b.callback_data), ["iv:no:too-large:1"]);
+});

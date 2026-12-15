@@ -40,7 +40,7 @@ import { CAPTURE_LIMITS } from "./captureLimits";
 import { CAPTURE_REPLIES, CAPTURE_REPLACE_TEXT_RULE, CAPTURE_EDIT_ACCEPTED_REPLY } from "./captureReplies";
 import { applyOwnerCorrection, parseOwnerOnlyCorrection, reconcileEditedTarget } from "./captureEditTarget";
 import { resolveCaptureEditAnchor } from "./captureEditAnchor";
-import { SCHEDULE_REVISION_RULE, SCHEDULE_SOURCE_RULE, SCHEDULE_JOINED_RULE, SCHEDULE_CLARIFICATION_USED, SCHEDULE_CLARIFICATION_RULES, SCHEDULE_CLARIFICATION_UNRESOLVED } from "./schedulePilot";
+import { SCHEDULE_REVISION_RULE, SCHEDULE_SOURCE_RULE, SCHEDULE_JOINED_RULE, SCHEDULE_CLARIFICATION_USED, blocksScheduleConfirmation } from "./schedulePilot";
 
 type Usage = {
   model: string | null;
@@ -123,14 +123,13 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
     environment: TelegramEnvironment,
     capture: ParsedCapture,
   ) {
-    return deps.db.inboxItem.findFirst({
+    const active = await deps.db.inboxItem.findFirst({
       where: {
         userId: owner.userId,
         environment,
         telegramChatId: BigInt(capture.chatId),
         status: "DRAFT_READY",
         awaitingEditUntil: { gt: now() },
-        NOT: { ruleCodes: { hasSome: [...SCHEDULE_CLARIFICATION_RULES, SCHEDULE_CLARIFICATION_UNRESOLVED] } },
       },
       orderBy: { createdAt: "desc" },
       select: {
@@ -148,6 +147,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
         tokensOut: true,
       },
     });
+    return active && !blocksScheduleConfirmation(active.ruleCodes ?? []) ? active : null;
   }
 
   async function claim(

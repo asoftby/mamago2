@@ -8,6 +8,7 @@ export type CaptureCardChannel = {
   sendMessage(input: {
     chatId: string;
     text: string;
+    parseMode?: "HTML";
     replyMarkup?: {
       inline_keyboard: Array<Array<{ text: string; callback_data: string }>>;
     };
@@ -16,6 +17,7 @@ export type CaptureCardChannel = {
     chatId: string;
     messageId: number;
     text: string;
+    parseMode?: "HTML";
     replyMarkup?: {
       inline_keyboard: Array<Array<{ text: string; callback_data: string }>>;
     };
@@ -69,6 +71,7 @@ export function createCaptureCardPresenter(deps: {
             chatId,
             messageId: item.cardMessageId,
             text: card.text,
+        ...(card.parseMode ? { parseMode: card.parseMode } : {}),
             replyMarkup: card.replyMarkup,
           });
           return;
@@ -82,6 +85,7 @@ export function createCaptureCardPresenter(deps: {
       const sent = await deps.channel.sendMessage({
         chatId,
         text: card.text,
+            ...(card.parseMode ? { parseMode: card.parseMode } : {}),
         replyMarkup: card.replyMarkup,
       });
 
