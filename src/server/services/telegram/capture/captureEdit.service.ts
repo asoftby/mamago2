@@ -84,6 +84,8 @@ export type CaptureEditDeps = {
   now?: () => Date;
 };
 
+const EDIT_LEASE_MS = 5 * 60_000;
+
 const PRESERVED_INTAKE_RULES = new Set([
   "ALBUM_TRUNCATED",
   "ALBUM_LATE_PART",
@@ -186,7 +188,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
             draftVersion: active.draftVersion,
             awaitingEditUntil: { gt: now() },
           },
-          data: { awaitingEditUntil: null, ...(pilot ? { draftVersion: { increment: 1 }, ruleCodes: [...active.ruleCodes, SCHEDULE_EDIT_BUSY] } : {}) },
+          data: { awaitingEditUntil: pilot ? new Date(now().getTime() + EDIT_LEASE_MS) : null, ...(pilot ? { draftVersion: { increment: 1 }, ruleCodes: [...active.ruleCodes, SCHEDULE_EDIT_BUSY] } : {}) },
         });
         if (claimed.count !== 1) return null;
 
@@ -435,6 +437,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
                 sourceKind: capture.sourceKind,
               }
             : {}),
+          awaitingEditUntil: null,
           draft: result.draft as unknown as Prisma.InputJsonValue,
           draftVersion: { increment: 1 },
           editCount: { increment: 1 },
@@ -500,6 +503,31 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
         return null;
       }
 
+      // Recover interrupted pilot edits on the next interaction, without replaying
+      // an uncertain model call. Revision CAS also fences off a late worker.
+      const interrupted = await deps.db.inboxItem.findFirst({
+        where: {
+          userId: owner.userId, environment, telegramChatId: BigInt(capture.chatId),
+          status: "DRAFT_READY", ruleCodes: { has: SCHEDULE_EDIT_BUSY },
+          OR: [{ awaitingEditUntil: { lte: now() } }, { awaitingEditUntil: null }],
+        },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, draftVersion: true, ruleCodes: true },
+      });
+      if (interrupted) {
+        const restored = await deps.db.inboxItem.updateMany({
+          where: { id: interrupted.id, status: "DRAFT_READY", draftVersion: interrupted.draftVersion,
+            ruleCodes: { has: SCHEDULE_EDIT_BUSY } },
+          data: { ruleCodes: interrupted.ruleCodes.filter(code => code !== SCHEDULE_EDIT_BUSY),
+            draftVersion: { increment: 1 }, awaitingEditUntil: null },
+        });
+        if (restored.count === 1) {
+          await deps.presenter.present(interrupted.id);
+          await deps.notifier.reply(capture.chatId, "Предыдущая правка прервалась. Исходное расписание восстановлено. Нажмите «Изменить» и повторите поручение.");
+          return { handled: true, afterResponse: null };
+        }
+      }
+
       const alreadyReceived = await deps.db.inboxItemPart.findUnique({
         where: {
           environment_telegramUpdateId: {
@@ -531,7 +559,8 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
       if (!snapshot) return null;
 
       // Inform the user as soon as the edit is claimed, not after model processing.
-      await deps.notifier.reply(capture.chatId, CAPTURE_EDIT_ACCEPTED_REPLY);
+      try { await deps.notifier.reply(capture.chatId, CAPTURE_EDIT_ACCEPTED_REPLY); }
+      catch { safeLog("EDIT_ACK_FAILED", snapshot.id, snapshot.userId); }
       return {
         handled: true,
         afterResponse: () => processEdit(snapshot, capture),
