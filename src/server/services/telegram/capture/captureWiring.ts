@@ -24,6 +24,7 @@ import { createInboxIntake, type IntakeNotifier, type IntakeResult } from "./inb
 import { getTelegramCaptureClient } from "./telegramCaptureClient";
 import type { ParsedCapture } from "./telegramUpdateParser";
 import { CAPTURE_PROCESSING_REPLIES } from "./captureReplies";
+import { readPilotSchedule } from "./scheduleRead";
 import { pendingClarification } from "./schedulePilot";
 
 /** Everything the webhook needs for the capture path; injectable in tests. */
@@ -148,6 +149,13 @@ export function createDefaultCaptureRoutingDeps(): CaptureRoutingDeps {
     tryEdit: async (owner, environment, capture) => {
       if (isSchedulePilotUser(owner.userId)) {
         if (capture.sourceKind === "FORWARD") return null;
+        if (capture.sourceKind === "TEXT" && capture.partKind === "TEXT" && capture.text && !capture.mediaGroupId) {
+          const schedule = await readPilotSchedule(prismaBase, owner.userId, capture.text);
+          if (schedule !== null) {
+            await channel.sendMessage({ chatId: String(capture.chatId), text: schedule, parseMode: "HTML" });
+            return { handled: true, afterResponse: null };
+          }
+        }
         // A pending clarification on the latest item (or the explicitly
         // replied-to card) takes precedence over an older manual edit window.
         if (capture.sourceKind === "TEXT" && capture.text) {
