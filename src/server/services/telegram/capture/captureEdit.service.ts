@@ -39,6 +39,7 @@ import type { ParsedCapture } from "./telegramUpdateParser";
 import { CAPTURE_LIMITS } from "./captureLimits";
 import { CAPTURE_REPLIES, CAPTURE_REPLACE_TEXT_RULE, CAPTURE_EDIT_ACCEPTED_REPLY } from "./captureReplies";
 import { applyOwnerCorrection, parseOwnerOnlyCorrection, reconcileEditedTarget } from "./captureEditTarget";
+import { applyScheduleWeekdayEdit } from "./scheduleWeekdayEdit";
 import { resolveCaptureEditAnchor } from "./captureEditAnchor";
 import { SCHEDULE_REVISION_RULE, SCHEDULE_SOURCE_RULE, SCHEDULE_JOINED_RULE, SCHEDULE_CLARIFICATION_USED, SCHEDULE_EDIT_BUSY, blocksScheduleConfirmation } from "./schedulePilot";
 
@@ -241,6 +242,18 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
           ruleCodes: [changed.ruleCode],
           escalated: false,
           usage: { model: null, tokensIn: null, tokensOut: null },
+        };
+      }
+    }
+
+    if (!replacingText && snapshot.ruleCodes.includes(SCHEDULE_REVISION_RULE)) {
+      const correction = applyScheduleWeekdayEdit(current.data, instruction, now());
+      if (correction.kind === "invalid") return { ok: false, code: "EDIT_AMBIGUOUS_WEEKDAY" };
+      if (correction.kind === "applied") {
+        return {
+          ok: true, draft: correction.draft,
+          ruleCodes: snapshot.ruleCodes.filter((code) => code !== SCHEDULE_EDIT_BUSY),
+          escalated: false, usage: { model: null, tokensIn: null, tokensOut: null },
         };
       }
     }

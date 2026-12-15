@@ -270,3 +270,17 @@ test("an answer that changes the draft intent is rejected", async () => {
   assert.ok(!h.after.ruleCodes.includes("CAPTURE_SCHEDULE_EDIT_BUSY"));
   assert.deepEqual(h.presented, [h.item.id]);
 });
+
+ test("compound weekday correction preserves untouched entries and rejects ambiguity", async () => {
+  const { applyScheduleWeekdayEdit } = await import("./scheduleWeekdayEdit");
+  const slot = (day: string) => entry({ startsAt: { value: `2026-12-${day}T16:45:00+03:00`, state: "stated", basis: null }, notes: "Форма" });
+  const original = draft({ entries: [slot("15"), slot("17"), slot("18")] });
+  const result = applyScheduleWeekdayEdit(original, "Убери пятницу, а четверг перенеси на 18:00", new Date("2026-12-14T00:00:00Z"));
+  assert.equal(result.kind, "applied");
+  if (result.kind !== "applied") return;
+  assert.equal(result.draft.entries.length, 2);
+  assert.deepEqual(result.draft.entries[0], original.entries[0]);
+  assert.equal(result.draft.entries[1]?.startsAt.value, "2026-12-17T15:00:00.000Z");
+  assert.equal(result.draft.entries[1]?.notes, "Форма");
+  assert.equal(applyScheduleWeekdayEdit(draft({ entries: [slot("17"), slot("17"), slot("18")] }), "Убери пятницу, а четверг перенеси на 18:00", new Date("2026-12-14T00:00:00Z")).kind, "invalid");
+});
