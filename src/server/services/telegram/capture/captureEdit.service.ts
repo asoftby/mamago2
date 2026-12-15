@@ -40,7 +40,7 @@ import { CAPTURE_LIMITS } from "./captureLimits";
 import { CAPTURE_REPLIES, CAPTURE_REPLACE_TEXT_RULE, CAPTURE_EDIT_ACCEPTED_REPLY } from "./captureReplies";
 import { applyOwnerCorrection, parseOwnerOnlyCorrection, reconcileEditedTarget } from "./captureEditTarget";
 import { resolveCaptureEditAnchor } from "./captureEditAnchor";
-import { SCHEDULE_REVISION_RULE, SCHEDULE_SOURCE_RULE, SCHEDULE_JOINED_RULE, SCHEDULE_CLARIFICATION_USED, blocksScheduleConfirmation } from "./schedulePilot";
+import { SCHEDULE_REVISION_RULE, SCHEDULE_SOURCE_RULE, SCHEDULE_JOINED_RULE, SCHEDULE_CLARIFICATION_USED, SCHEDULE_EDIT_BUSY, blocksScheduleConfirmation } from "./schedulePilot";
 
 type Usage = {
   model: string | null;
@@ -174,6 +174,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
     const active = await findActive(owner, environment, capture);
     if (!active) return null;
 
+    const pilot = active.ruleCodes.includes(SCHEDULE_REVISION_RULE);
     try {
       return await deps.db.$transaction(async (tx) => {
         const claimed = await tx.inboxItem.updateMany({
@@ -184,7 +185,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
             draftVersion: active.draftVersion,
             awaitingEditUntil: { gt: now() },
           },
-          data: { awaitingEditUntil: null },
+          data: { awaitingEditUntil: null, ...(pilot ? { draftVersion: { increment: 1 }, ruleCodes: [...active.ruleCodes, SCHEDULE_EDIT_BUSY] } : {}) },
         });
         if (claimed.count !== 1) return null;
 
@@ -204,7 +205,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
           },
         });
 
-        return active as EditSnapshot;
+        return { ...active, draftVersion: active.draftVersion + (pilot ? 1 : 0) } as EditSnapshot;
       });
     } catch (error) {
       if (isReceiptConflict(error)) return "duplicate";
@@ -372,10 +373,11 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
 
   async function reopenEdit(snapshot: EditSnapshot): Promise<void> {
     try {
-      await deps.db.inboxItem.updateMany({
+      const restored = await deps.db.inboxItem.updateMany({
         where: { id: snapshot.id, userId: snapshot.userId, status: "DRAFT_READY", draftVersion: snapshot.draftVersion },
-        data: { awaitingEditUntil: new Date(now().getTime() + 10 * 60_000) },
+        data: { awaitingEditUntil: new Date(now().getTime() + 10 * 60_000), ...(snapshot.ruleCodes.includes(SCHEDULE_REVISION_RULE) ? { ruleCodes: snapshot.ruleCodes, draftVersion: { increment: 1 } } : {}) },
       });
+      if (restored.count === 1 && snapshot.ruleCodes.includes(SCHEDULE_REVISION_RULE)) await deps.presenter.present(snapshot.id);
     } catch {
       safeLog("EDIT_REOPEN_FAILED", snapshot.id, snapshot.userId);
     }

@@ -110,6 +110,9 @@ export function renderCaptureCard(
 ): CaptureCard {
   const encode = (decoded: Exclude<DecodedCallback, { kind: "requirement_done" }>) =>
     encodeCallback({ ...decoded, revision });
+  if (ruleCodes.includes("CAPTURE_SCHEDULE_EDIT_BUSY")) {
+    return { text: "Обрабатываю изменения. Дождитесь обновлённой карточки." };
+  }
   const question = pendingClarification(ruleCodes);
   if (question || ruleCodes.includes(SCHEDULE_CLARIFICATION_UNRESOLVED)) {
     return {

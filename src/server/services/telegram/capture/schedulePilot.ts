@@ -4,6 +4,7 @@ import type { ParsedCapture } from "./telegramUpdateParser";
 export const SCHEDULE_SOURCE_RULE = "CAPTURE_SCHEDULE_SOURCE";
 export const SCHEDULE_JOINED_RULE = "CAPTURE_SCHEDULE_JOINED";
 export const SCHEDULE_REVISION_RULE = "CAPTURE_SCHEDULE_REVISION";
+export const SCHEDULE_EDIT_BUSY = "CAPTURE_SCHEDULE_EDIT_BUSY";
 export const SCHEDULE_SOURCE_WAIT_MS = 12_000;
 export const SCHEDULE_SOURCE_TTL_MS = 5 * 60_000;
 
@@ -43,7 +44,7 @@ export function pendingClarification(codes: readonly string[]): ClarificationKin
   return CLARIFICATION_KINDS.find((kind) => codes.includes(clarificationRule(kind)));
 }
 export function blocksScheduleConfirmation(codes: readonly string[]): boolean {
-  return pendingClarification(codes) !== undefined || codes.includes(SCHEDULE_CLARIFICATION_UNRESOLVED);
+  return pendingClarification(codes) !== undefined || codes.includes(SCHEDULE_CLARIFICATION_UNRESOLVED) || codes.includes(SCHEDULE_EDIT_BUSY);
 }
 export const CLARIFICATION_QUESTIONS: Record<ClarificationKind, string> = {
   GROUP: "В какой группе занимается ребёнок?",

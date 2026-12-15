@@ -48,7 +48,7 @@ const intentChanged = () => ({ ...draft(), intent: "CANCEL", entries: [] });
 
 const FAILURE_TEXT = "Не получилось применить правку. Нажмите «Изменить» и попробуйте ещё раз.";
 
-async function makeItem() {
+async function makeItem(pilot = false) {
   return db.inboxItem.create({
     data: {
       userId,
@@ -62,14 +62,15 @@ async function makeItem() {
       intent: "CREATE",
       draft: draft() as object,
       draftVersion: 1,
+      ...(pilot ? { ruleCodes: ["CAPTURE_SCHEDULE_REVISION", "CAPTURE_TARGET_ME"] } : {}),
       awaitingEditUntil: new Date(Date.now() + 10 * 60_000),
       purgeAfter: new Date(Date.now() + 86_400_000),
     },
   });
 }
 
-async function edit(script: Reply[], models: CaptureModelConfig, opts?: { previewFailure?: boolean }) {
-  const item = await makeItem();
+async function edit(script: Reply[], models: CaptureModelConfig, opts?: { previewFailure?: boolean; pilot?: boolean }) {
+  const item = await makeItem(opts?.pilot);
   const calls: OpenRouterCallInput[] = [];
   const queue = [...script];
   const replies: string[] = [];
@@ -99,6 +100,12 @@ async function edit(script: Reply[], models: CaptureModelConfig, opts?: { previe
   };
   const received = await service.tryReceive({ userId }, "DEV", capture);
   assert.ok(received?.handled && received.afterResponse, "the edit is claimed");
+  const claimed = await db.inboxItem.findUniqueOrThrow({ where: { id: item.id } });
+  if (opts?.pilot) {
+    assert.equal(claimed.draftVersion, 2);
+    assert.ok(claimed.ruleCodes.includes("CAPTURE_SCHEDULE_EDIT_BUSY"));
+    assert.deepEqual(claimed.draft, item.draft);
+  }
   await received.afterResponse();
   assert.equal(queue.length, 0, "every scripted reply was used");
   return { item, calls, replies, presented, after: await db.inboxItem.findUniqueOrThrow({ where: { id: item.id } }) };
@@ -248,4 +255,18 @@ test("an answer that changes the draft intent is rejected", async () => {
   const h = await edit([ok(intentChanged(), FAST)], both);
   assert.deepEqual(h.calls.map((c) => c.model), [FAST]);
   await assertFailed(h);
+});
+
+ test("pilot edit invalidates old revision before model call and releases busy marker on success", async () => {
+  const h = await edit([ok(edited(), FAST)], both, { pilot: true });
+  assert.equal(h.after.draftVersion, 3);
+  assert.equal(titleOf(h.after.draft), "Новое название");
+  assert.ok(!h.after.ruleCodes.includes("CAPTURE_SCHEDULE_EDIT_BUSY"));
+});
+ test("pilot failed edit restores original draft with a fresh revision and preview", async () => {
+  const h = await edit([infra(false)], both, { pilot: true });
+  assert.equal(h.after.draftVersion, 3);
+  assert.deepEqual(h.after.draft, h.item.draft);
+  assert.ok(!h.after.ruleCodes.includes("CAPTURE_SCHEDULE_EDIT_BUSY"));
+  assert.deepEqual(h.presented, [h.item.id]);
 });
