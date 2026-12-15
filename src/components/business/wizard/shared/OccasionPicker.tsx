@@ -79,7 +79,8 @@ export function OccasionPicker({
   // Don't render anything while loading or if no active occasions
   if (loading || visibleOccasions.length === 0) return null;
 
-  const limitReached = value.length >= MAX_SELECTED_OCCASIONS;
+  const visibleIds = new Set(visibleOccasions.map((occasion) => occasion.id));
+  const limitReached = value.filter((id) => visibleIds.has(id)).length >= MAX_SELECTED_OCCASIONS;
 
   const toggle = (id: string) => {
     if (disabled) return;
