@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X } from "lucide-react";
+import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -127,35 +127,15 @@ export function QuickTagModal({
   if (!isOpen) return null;
 
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
-        onClick={onClose}
-      />
-
-      {/* Modal */}
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-        <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-2xl shadow-2xl pointer-events-auto">
-          {/* Close Button */}
-          <button
-            onClick={onClose}
-            className="absolute top-4 right-4 p-2 rounded-full hover:bg-gray-100 transition-colors z-10"
-            aria-label="Закрыть"
-          >
-            <X className="w-5 h-5 text-gray-500" />
-          </button>
-
-          {/* Content */}
-          <form onSubmit={handleSubmit} className="p-6 space-y-6">
-            <div>
-              <h2 className="text-2xl font-bold text-gray-900">
-                {tag ? "Изменить быстрый тег" : "Создать быстрый тег"}
-              </h2>
-              <p className="text-gray-600 mt-1">
-                Быстрые теги показываются под строкой поиска
-              </p>
-            </div>
+    <ResponsiveOverlay
+      open
+      onOpenChange={(next) => { if (!next && !isSaving) onClose(); }}
+      placement="right"
+      a11yTitle={tag ? "Изменить быстрый тег" : "Создать быстрый тег"}
+      title={tag ? "Изменить быстрый тег" : "Создать быстрый тег"}
+      subtitle="Быстрые теги показываются под строкой поиска"
+    >
+          <form onSubmit={handleSubmit} className="p-5 space-y-6">
 
             {error && (
               <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -310,8 +290,6 @@ export function QuickTagModal({
               </Button>
             </div>
           </form>
-        </div>
-      </div>
-    </>
+    </ResponsiveOverlay>
   );
 }

@@ -27,6 +27,12 @@ const placeInclude = {
   },
 } as const;
 
+const revisionLocationFields = [
+  "googlePlaceId", "lat", "lng", "formattedAddr", "addressJson", "countryCode", "cityId",
+  "customAddress", "districtAutoId", "districtManualId", "metroAutoId", "metroAutoDistanceM",
+  "metroManualId", "metroManualDistanceM", "parentPlaceId", "unitLabel", "floor", "unit",
+] as const;
+
 export async function loadPlaceForWizard(placeId: string) {
   const place = await prisma.place.findUnique({
     where: { id: placeId },
@@ -82,6 +88,13 @@ export async function loadPlaceForWizard(placeId: string) {
         ageTags: activeRevision.ageTags,
         agePolicy: activeRevision.agePolicy,
         visitFormats: activeRevision.visitFormats,
+        activityTypes: activeRevision.activityTypes,
+        // The wizard resubmits the whole form, so a live address shown here
+        // would overwrite the proposed one on the next save.
+        ...Object.fromEntries(revisionLocationFields.map(field => [field, activeRevision[field]])) as
+          Pick<typeof activeRevision, (typeof revisionLocationFields)[number]>,
+        locationSource: activeRevision.locationSource ?? place.locationSource,
+        placeKind: activeRevision.placeKind ?? place.placeKind,
         ...(activeRevision.categoryEdited ? {
           primaryCategoryId: activeRevision.primaryCategoryId,
           subcategories: activeRevision.subcategoryIds.map((categoryId, position) => ({ placeId: place.id, categoryId, position })),

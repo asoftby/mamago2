@@ -26,6 +26,7 @@ import {
 } from "@/lib/admin/seo/entities/robotsConstants";
 import { geographyLabelForPage } from "@/lib/admin/seo/geo";
 import { SeoPagesEmptyState } from "./SeoPagesEmptyState";
+import { SEO_ROBOTS_STATUS_LABEL } from "@/lib/admin/seo/entities/utils";
 import { SeoEntityDiagnosticsCard } from "./SeoEntityDiagnosticsCard";
 import { Toggle } from "@/components/ui/Toggle";
 import { TableContainer } from "@/components/ui/table";
@@ -55,12 +56,6 @@ const TYPE_LABEL: Record<SeoPageType, string> = {
   article: "Статья",
 };
 
-const STATUS_LABEL: Record<SeoPageIndexationStatus, string> = {
-  indexed: "В индексе",
-  noindex: "noindex",
-  draft: "Черновик",
-};
-
 const STATUS_BADGE: Record<SeoPageIndexationStatus, string> = {
   indexed: "bg-emerald-50 text-emerald-800 border-emerald-200",
   noindex: "bg-amber-50 text-amber-900 border-amber-200",
@@ -73,8 +68,6 @@ function seoStateLabel(row: SeoAdminPage): string {
   const issues = row.entityDiagnostics?.issues.length ?? 0;
   if (issues > 0) return "Есть проблемы";
   if (!row.title?.trim() || !row.description?.trim()) return "Нужно заполнить";
-  if (row.indexationStatus === "draft") return "Черновик";
-  if (row.indexationStatus === "noindex") return "Скрыта";
   return "В порядке";
 }
 
@@ -165,7 +158,7 @@ function applyRobotsPatch(row: SeoAdminPage, index: boolean): SeoAdminPage {
   return {
     ...row,
     indexationStatus: nextStatus,
-    isIndexable: index,
+    isIndexable: nextStatus === "indexed",
     entityDiagnostics: row.entityDiagnostics
       ? { ...row.entityDiagnostics, seoRobots }
       : row.entityDiagnostics,
@@ -259,7 +252,7 @@ export function SeoPagesClient({
         </div>
         <div className="w-full min-w-[140px] sm:w-auto">
           <label className="mb-1.5 block text-xs font-medium text-gray-500">
-            Индексация
+            Правило индексации
           </label>
           <select
             name="indexation"
@@ -267,9 +260,9 @@ export function SeoPagesClient({
             className="flex h-9 w-full rounded-md border border-input bg-white px-3 text-sm"
           >
             <option value="all">Все</option>
-            <option value="indexed">В индексе</option>
-            <option value="noindex">noindex</option>
-            <option value="draft">Черновик</option>
+            <option value="indexed">{SEO_ROBOTS_STATUS_LABEL.indexed}</option>
+            <option value="noindex">{SEO_ROBOTS_STATUS_LABEL.noindex}</option>
+            <option value="draft">{SEO_ROBOTS_STATUS_LABEL.draft}</option>
           </select>
         </div>
         <div className="w-full min-w-[120px] sm:w-auto">
@@ -330,7 +323,7 @@ export function SeoPagesClient({
                     SEO-состояние
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 font-semibold text-gray-700">
-                    Индексация
+                    Правило индексации
                   </th>
                   <th className="whitespace-nowrap px-4 py-3 font-semibold text-gray-700">
                     Проблемы
@@ -404,7 +397,7 @@ export function SeoPagesClient({
                               STATUS_BADGE[row.indexationStatus],
                             )}
                           >
-                            {STATUS_LABEL[row.indexationStatus]}
+                            {SEO_ROBOTS_STATUS_LABEL[row.indexationStatus]}
                           </span>
                         </td>
                         <td className="max-w-[140px] px-4 py-3 text-xs">
@@ -423,17 +416,18 @@ export function SeoPagesClient({
                         </td>
                         <td className="px-2 py-2">
                           <div className="flex items-center justify-end gap-0.5">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-gray-600 hover:text-gray-900"
-                              aria-label="Открыть публичную страницу"
-                              title="Просмотр"
-                              onClick={() => router.push(row.path)}
-                            >
-                              <Eye className="h-4 w-4" />
-                            </Button>
+                            {row.entityDiagnostics?.absolutePublicUrl ? (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-gray-600 hover:text-gray-900"
+                                asChild
+                              >
+                                <a href={row.entityDiagnostics.absolutePublicUrl} target="_blank" rel="noopener noreferrer" aria-label="Открыть публичную страницу">
+                                  <Eye className="h-4 w-4" />
+                                </a>
+                              </Button>
+                            ) : null}
                             <Button
                               type="button"
                               variant="ghost"

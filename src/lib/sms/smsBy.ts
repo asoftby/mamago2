@@ -12,11 +12,14 @@ export type { SmsByResponse } from "./smsByResponse";
 interface SendQuickSmsParams {
   phoneDigits: string;
   message: string;
+  /** Manual diagnostics already write their own audit; never fan out their failures. */
+  reportFailure?: boolean;
 }
 
 export async function sendQuickSms({
   phoneDigits,
   message,
+  reportFailure = true,
 }: SendQuickSmsParams): Promise<SmsByResponse> {
   if (!/^\d{7,15}$/.test(phoneDigits)) {
     throw new Error("Неверный формат телефона");
@@ -52,10 +55,9 @@ export async function sendQuickSms({
     failure = error instanceof SmsByDeliveryError
       ? error
       : new SmsByDeliveryError("NETWORK_ERROR");
-    await reportSmsByFailure({
-      reason: failure.reason,
-      httpStatus: failure.httpStatus,
-    });
+    if (reportFailure) {
+      await reportSmsByFailure({ reason: failure.reason, httpStatus: failure.httpStatus });
+    }
     throw failure;
   }
 }
