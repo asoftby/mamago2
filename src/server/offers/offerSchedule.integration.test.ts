@@ -470,7 +470,11 @@ test("онлайн-запись: только занятия с указанны
   assert.equal(await db.offerBooking.count({ where: { offerId } }), 0, "отказ откатывает всё сохранение");
   await assert.rejects(save(await newOffer({ productType: "PLACE_VISIT" }), 5), OfferScheduleValidationError);
   // A draft keeps unfinished progress.
-  await save(await newOffer({ productType: "REGULAR_ACTIVITY", status: "DRAFT" }), null);
+  const draftId = await newOffer({ productType: "REGULAR_ACTIVITY", status: "DRAFT" });
+  await save(draftId, null);
+  // Submitting without a schedule payload is still refused.
+  await db.offer.update({ where: { id: draftId }, data: { status: "PENDING" } });
+  await assert.rejects(db.$transaction((tx) => applyOfferSchedule({ db: tx, offerId: draftId, input: undefined, externalUrlNeedsModeration: false })), OfferScheduleValidationError);
 
   await save(offerId, 3);
   const monday = new Date(Date.now() + 14 * 86_400_000);

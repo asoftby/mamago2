@@ -75,7 +75,11 @@ export interface ApplyOfferScheduleParams {
  */
 export async function applyOfferSchedule(params: ApplyOfferScheduleParams): Promise<void> {
   const { db, offerId, input } = params;
-  if (!input) return;
+  if (!input) {
+    // A status-only submit of a draft must not skip the seat check.
+    await assertOnlineBookingHasSeats(db, offerId, true);
+    return;
+  }
   if (params.typeChangeRequiresModeration && Object.keys(input).length > 0) {
     throw new OfferScheduleValidationError("Сначала отправьте смену типа предложения на модерацию без изменения расписания. Расписание нового типа можно настроить после одобрения.");
   }
@@ -154,7 +158,7 @@ export async function applyOfferSchedule(params: ApplyOfferScheduleParams): Prom
  * Онлайн-запись держит конкретные места, поэтому без вместимости не работает: слот с пустым
  * числом мест родителю не показывается. Колонки `Offer` к этому моменту уже записаны роутом.
  */
-async function assertOnlineBookingHasSeats(db: Db, offerId: string): Promise<void> {
+async function assertOnlineBookingHasSeats(db: Db, offerId: string, onlyWhenPending = false): Promise<void> {
   const offer = await db.offer.findUniqueOrThrow({
     where: { id: offerId },
     select: {
@@ -167,7 +171,7 @@ async function assertOnlineBookingHasSeats(db: Db, offerId: string): Promise<voi
   });
   // A draft may stay unfinished. Submitting it writes the new status first, so the
   // check still runs on the way to moderation.
-  if (offer.status === "DRAFT") return;
+  if (offer.status === "DRAFT" || (onlyWhenPending && offer.status !== "PENDING")) return;
   if (offer.bookingMode !== "USE_PUBLICATION_SLOTS" || !offerIsClass(offer.productType)) return;
   const booking = offer.offerBooking;
   const seats = !booking ? [] : booking.scheduleKind === "RECURRING_SESSIONS" ? booking.rules : offer.sessions;
