@@ -82,6 +82,8 @@ interface OfferCardHorizontalProps {
   onDelete: (id: string) => Promise<void>;
   onArchive?: (id: string) => Promise<void>;
   onUnarchive?: (id: string) => Promise<void>;
+  /** Server-decided release scope: hide Boost CTAs while Offer Boost has no public surface (LX-03). */
+  offerBoostAvailable?: boolean;
 }
 
 function buildOfferSubtitle(offer: Offer): string {
@@ -112,6 +114,7 @@ function buildOfferSubtitle(offer: Offer): string {
 
 export function OfferCardHorizontal({
   offer,
+  offerBoostAvailable = false,
   onDelete,
   onArchive,
   onUnarchive,
@@ -170,7 +173,7 @@ export function OfferCardHorizontal({
     ctaClicks: offer.metrics.ctaClicks,
   };
 
-  const tip = BUSINESS_DASHBOARD_MVP.businessPaidPromotionUiEnabled && offer.status === "PUBLISHED" && offer.metrics.views < 100
+  const tip = offerBoostAvailable && BUSINESS_DASHBOARD_MVP.businessPaidPromotionUiEnabled && offer.status === "PUBLISHED" && offer.metrics.views < 100
     ? {
         text: "Продвигайте предложение, чтобы получить больше заявок и увеличить охват.",
         ctaLabel: "Узнать больше",
@@ -180,6 +183,7 @@ export function OfferCardHorizontal({
 
   const isBoostActive = Boolean(offer.isPromoted);
   const canShowPromote =
+    offerBoostAvailable &&
     offer.status === "PUBLISHED" &&
     !offer.archivedAt &&
     !offer.place.archivedAt &&

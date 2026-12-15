@@ -3422,6 +3422,7 @@ model BillingTransaction {
   childTransactions   BillingTransaction[]     @relation("TransactionHierarchy")
   paymentMethod       PaymentMethod?           @relation(fields: [paymentMethodId], references: [id])
   subscription        Subscription?            @relation(fields: [subscriptionId], references: [id])
+  boostFulfillment BoostFulfillment?
   boosts              Boost[]
 
   @@unique([billingAccountId, idempotencyKey])
@@ -8075,4 +8076,20 @@ model GovernmentDataRequest {
   @@index([status, createdAt])
   @@index([receivedAt])
   @@index([subjectUserId])
+}
+
+// One monitoring record per cash-funded Boost. Retain the period even if the publication disappears.
+model BoostFulfillment {
+  chargeId    String @id
+  charge      BillingTransaction @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  boostId     String @unique
+  startAt     DateTime
+  endAt       DateTime
+  activatedAt DateTime?
+  checkedAt   DateTime
+  confirmedAt DateTime?
+  blockedAt   DateTime?
+
+  @@index([startAt])
+  @@index([confirmedAt, blockedAt, checkedAt])
 }

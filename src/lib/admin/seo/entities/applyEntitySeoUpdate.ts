@@ -1,6 +1,5 @@
-import { SeoCanonicalSource } from "@prisma/client";
-import type { Prisma } from "@prisma/client";
-import prisma, { searchIndexer } from "@/lib/prisma";
+import { Prisma, SeoCanonicalSource } from "@prisma/client";
+import { prismaBase, searchIndexer } from "@/lib/prisma";
 import {
   syncActivityCanonical,
   syncArticleCanonicalInTransaction,
@@ -8,161 +7,126 @@ import {
   syncPlaceCanonical,
   syncRouteCanonical,
 } from "@/lib/seo/syncEntityCanonical";
-import { updateActivitySlug } from "@/lib/slug/activitySlugService";
+import { updateActivitySlugInTransaction } from "@/lib/slug/activitySlugService";
 import { updateArticleSlugInTransaction } from "@/lib/slug/articleSlugService";
 import {
   runArticleCriticalWrite,
   runBestEffortArticleEffect,
 } from "@/lib/article/articleWriteAtomicity";
-import { updateOfferSlug } from "@/lib/slug/offerSlugService";
-import { updatePlaceSlug } from "@/lib/slug/placeSlugService";
-import { updateRouteSlug } from "@/lib/slug/routeSlugService";
+import { updateOfferSlugInTransaction } from "@/lib/slug/offerSlugService";
+import { updatePlaceSlugInTransaction } from "@/lib/slug/placeSlugService";
+import { updateRouteSlugInTransaction } from "@/lib/slug/routeSlugService";
 import type { SeoEntityUpdateInput } from "./types";
 
-export async function applyActivitySeoUpdate(entityId: string, input: SeoEntityUpdateInput): Promise<void> {
-  if (typeof input.slug === "string") {
-    await updateActivitySlug(entityId, input.slug);
-  }
-  const trimmedCanon = input.seoCanonicalUrl?.trim() || null;
-  const manual = !!trimmedCanon;
+function seoUpdateData(input: SeoEntityUpdateInput) {
+  const { slug: _slug, seoCanonicalUrl, seoJsonLdOverride, ...fields } = input;
+  return {
+    ...fields,
+    ...(seoCanonicalUrl === undefined ? {} : {
+      seoCanonicalUrl,
+      seoCanonicalSource: seoCanonicalUrl === null
+        ? SeoCanonicalSource.FALLBACK
+        : SeoCanonicalSource.MANUAL,
+    }),
+    ...(seoJsonLdOverride === undefined ? {} : {
+      seoJsonLdOverride: seoJsonLdOverride === null ? Prisma.DbNull : seoJsonLdOverride,
+    }),
+  };
+}
 
-  await prisma.activity.update({
-    where: { id: entityId },
-    data: {
-      seoTitle: input.seoTitle,
-      seoDescription: input.seoDescription,
-      seoH1: input.seoH1,
-      ...(manual
-        ? { seoCanonicalUrl: trimmedCanon, seoCanonicalSource: SeoCanonicalSource.MANUAL }
-        : { seoCanonicalSource: SeoCanonicalSource.FALLBACK }),
-      seoOgTitle: input.seoOgTitle,
-      seoOgDescription: input.seoOgDescription,
-      seoOgImage: input.seoOgImage,
-      seoRobots: input.seoRobots,
-      seoJsonLdOverride: input.seoJsonLdOverride as Prisma.InputJsonValue,
-    },
+/**
+ * Slug, redirect history, canonical and metadata are saved together: a failed later
+ * write must not leave a new address with the old canonical.
+ */
+async function applySeoUpdate(
+  entityId: string,
+  input: SeoEntityUpdateInput,
+  target: {
+    changeSlug: (tx: Prisma.TransactionClient, id: string, slug: string) => Promise<unknown>;
+    syncCanonical: (id: string, tx: Prisma.TransactionClient) => Promise<void>;
+    update: (tx: Prisma.TransactionClient, data: ReturnType<typeof seoUpdateData>) => Promise<unknown>;
+    reindex: (id: string) => Promise<void>;
+    reindexMetadata?: boolean;
+  },
+): Promise<void> {
+  const data = seoUpdateData(input);
+  const slug = typeof input.slug === "string" ? input.slug : null;
+  if (!slug && Object.keys(data).length === 0) return;
+
+  // SEO writes cannot change coordinates. The base client also avoids dispatching
+  // search projections from an uncommitted transaction via the Prisma extension.
+  await prismaBase.$transaction(async (tx) => {
+    if (slug) {
+      await target.changeSlug(tx, entityId, slug);
+      await target.syncCanonical(entityId, tx);
+    }
+    if (Object.keys(data).length > 0) await target.update(tx, data);
   });
-
-  if (!manual) {
-    await syncActivityCanonical(entityId);
+  // Search documents are rebuildable projections, not part of the committed save.
+  if (slug || target.reindexMetadata) {
+    try {
+      await target.reindex(entityId);
+    } catch (error) {
+      console.error("[seo-save:search-index]", entityId, error);
+    }
   }
+}
+
+export async function applyActivitySeoUpdate(entityId: string, input: SeoEntityUpdateInput): Promise<void> {
+  await applySeoUpdate(entityId, input, {
+    changeSlug: updateActivitySlugInTransaction,
+    syncCanonical: syncActivityCanonical,
+    update: (tx, data) => tx.activity.update({ where: { id: entityId }, data, select: { id: true } }),
+    reindex: (id) => searchIndexer.upsertActivity(id),
+  });
 }
 
 export async function applyPlaceSeoUpdate(entityId: string, input: SeoEntityUpdateInput): Promise<void> {
-  if (typeof input.slug === "string") {
-    await updatePlaceSlug(entityId, input.slug);
-  }
-  const trimmedCanon = input.seoCanonicalUrl?.trim() || null;
-  const manual = !!trimmedCanon;
-
-  await prisma.place.update({
-    where: { id: entityId },
-    data: {
-      seoTitle: input.seoTitle,
-      seoDescription: input.seoDescription,
-      seoH1: input.seoH1,
-      ...(manual
-        ? { seoCanonicalUrl: trimmedCanon, seoCanonicalSource: SeoCanonicalSource.MANUAL }
-        : { seoCanonicalSource: SeoCanonicalSource.FALLBACK }),
-      seoOgTitle: input.seoOgTitle,
-      seoOgDescription: input.seoOgDescription,
-      seoOgImage: input.seoOgImage,
-      seoRobots: input.seoRobots,
-      seoJsonLdOverride: input.seoJsonLdOverride as Prisma.InputJsonValue,
-    },
+  await applySeoUpdate(entityId, input, {
+    changeSlug: updatePlaceSlugInTransaction,
+    syncCanonical: syncPlaceCanonical,
+    update: (tx, data) => tx.place.update({ where: { id: entityId }, data, select: { id: true } }),
+    reindex: (id) => searchIndexer.upsertPlace(id),
   });
-
-  if (!manual) {
-    await syncPlaceCanonical(entityId);
-  }
 }
 
 export async function applyOfferSeoUpdate(entityId: string, input: SeoEntityUpdateInput): Promise<void> {
-  if (typeof input.slug === "string") {
-    await updateOfferSlug(entityId, input.slug);
-  }
-  const trimmedCanon = input.seoCanonicalUrl?.trim() || null;
-  const manual = !!trimmedCanon;
-
-  await prisma.offer.update({
-    where: { id: entityId },
-    data: {
-      seoTitle: input.seoTitle,
-      seoDescription: input.seoDescription,
-      seoH1: input.seoH1,
-      ...(manual
-        ? { seoCanonicalUrl: trimmedCanon, seoCanonicalSource: SeoCanonicalSource.MANUAL }
-        : { seoCanonicalSource: SeoCanonicalSource.FALLBACK }),
-      seoOgTitle: input.seoOgTitle,
-      seoOgDescription: input.seoOgDescription,
-      seoOgImage: input.seoOgImage,
-      seoRobots: input.seoRobots,
-      seoJsonLdOverride: input.seoJsonLdOverride as Prisma.InputJsonValue,
-    },
+  await applySeoUpdate(entityId, input, {
+    changeSlug: updateOfferSlugInTransaction,
+    syncCanonical: syncOfferCanonical,
+    update: (tx, data) => tx.offer.update({ where: { id: entityId }, data, select: { id: true } }),
+    reindex: (id) => searchIndexer.upsertOffer(id),
   });
-
-  if (!manual) {
-    await syncOfferCanonical(entityId);
-  }
 }
 
 export async function applyRouteSeoUpdate(entityId: string, input: SeoEntityUpdateInput): Promise<void> {
-  if (typeof input.slug === "string") {
-    await updateRouteSlug(entityId, input.slug);
-  }
-  const trimmedCanon = input.seoCanonicalUrl?.trim() || null;
-  const manual = !!trimmedCanon;
-
-  await prisma.route.update({
-    where: { id: entityId },
-    data: {
-      seoTitle: input.seoTitle,
-      seoDescription: input.seoDescription,
-      seoH1: input.seoH1,
-      ...(manual
-        ? { seoCanonicalUrl: trimmedCanon, seoCanonicalSource: SeoCanonicalSource.MANUAL }
-        : { seoCanonicalSource: SeoCanonicalSource.FALLBACK }),
-      seoOgTitle: input.seoOgTitle,
-      seoOgDescription: input.seoOgDescription,
-      seoOgImage: input.seoOgImage,
-      seoRobots: input.seoRobots,
-      seoJsonLdOverride: input.seoJsonLdOverride as Prisma.InputJsonValue,
-    },
+  await applySeoUpdate(entityId, input, {
+    changeSlug: updateRouteSlugInTransaction,
+    syncCanonical: syncRouteCanonical,
+    update: (tx, data) => tx.route.update({ where: { id: entityId }, data, select: { id: true } }),
+    reindex: (id) => searchIndexer.upsertRoute(id),
+    // Route search cards include seoDescription; other non-slug SEO fields do not affect them.
+    reindexMetadata: input.seoDescription !== undefined,
   });
-
-  if (!manual) {
-    await syncRouteCanonical(entityId);
-  }
 }
 
 export async function applyArticleSeoUpdate(entityId: string, input: SeoEntityUpdateInput): Promise<void> {
-  const trimmedCanon = input.seoCanonicalUrl?.trim() || null;
-  const manual = !!trimmedCanon;
+  const data = seoUpdateData(input);
+  const slug = typeof input.slug === "string" ? input.slug : null;
+  if (!slug && Object.keys(data).length === 0) return;
 
-  await runArticleCriticalWrite(prisma, async (tx) => {
-    if (typeof input.slug === "string") {
-      await updateArticleSlugInTransaction(tx, entityId, input.slug);
+  await runArticleCriticalWrite(prismaBase, async (tx) => {
+    if (slug) await updateArticleSlugInTransaction(tx, entityId, slug);
+    if (Object.keys(data).length > 0) {
+      await tx.article.update({ where: { id: entityId }, data, select: { id: true } });
     }
-    await tx.article.update({
-      where: { id: entityId },
-      data: {
-        seoTitle: input.seoTitle,
-        seoDescription: input.seoDescription,
-        seoH1: input.seoH1,
-        ...(manual
-          ? { seoCanonicalUrl: trimmedCanon, seoCanonicalSource: SeoCanonicalSource.MANUAL }
-          : { seoCanonicalSource: SeoCanonicalSource.FALLBACK }),
-        seoOgTitle: input.seoOgTitle,
-        seoOgDescription: input.seoOgDescription,
-        seoOgImage: input.seoOgImage,
-        seoRobots: input.seoRobots,
-        seoJsonLdOverride: input.seoJsonLdOverride as Prisma.InputJsonValue,
-      },
-      select: { id: true },
+    if (slug && input.seoCanonicalUrl === undefined) {
+      await syncArticleCanonicalInTransaction(tx, entityId);
+    }
+  });
+  if (slug || input.seoTitle !== undefined || input.seoDescription !== undefined) {
+    await runBestEffortArticleEffect("search-index", entityId, async () => {
+      await searchIndexer.upsertArticle(entityId);
     });
-    if (!manual) await syncArticleCanonicalInTransaction(tx, entityId);
-  });
-  await runBestEffortArticleEffect("search-index", entityId, async () => {
-    await searchIndexer.upsertArticle(entityId);
-  });
+  }
 }

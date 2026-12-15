@@ -7,6 +7,7 @@ import { buildPublicPath } from "@/lib/routing/surface";
 import { buildCityPublicPath } from "@/lib/routing/cityPaths";
 import type { CityBlogCategory } from "@/server/article/cityBlogCategories";
 import { JOURNAL_CHIP, JOURNAL_CHIP_THUMB } from "@/components/journal/journalCategoryChipStyles";
+import { JournalChipThumbnail } from "@/components/journal/JournalChipThumbnail";
 
 const JOURNAL_SEEN_KEY = "mamago.journal.article-seen.v1";
 
@@ -164,12 +165,12 @@ export function BlogPersistentNav({ citySlug, categories }: {
                       <span className="grid h-full w-full grid-cols-2 grid-rows-2 gap-px bg-background">
                         {Array.from({ length: 4 }, (_, i) => (
                           <span key={i} className="min-h-0 min-w-0 overflow-hidden">
-                            <img src={collageCovers[i % collageCovers.length]} alt="" className="h-full w-full object-cover" />
+                            <JournalChipThumbnail src={collageCovers[i % collageCovers.length]} />
                           </span>
                         ))}
                       </span>
                     ) : pill.thumbnailUrl ? (
-                      <img src={pill.thumbnailUrl} alt="" className="h-full w-full object-cover" />
+                      <JournalChipThumbnail src={pill.thumbnailUrl} />
                     ) : (
                       <span className="flex h-full w-full items-center justify-center text-base">{pill.slug ? pill.name.slice(0, 1) : "Все".slice(0, 1)}</span>
                     )}

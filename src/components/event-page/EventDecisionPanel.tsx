@@ -219,7 +219,7 @@ export function EventDecisionPanel({
           </div>
 
           {/* Shared price presentation: canonical for events, classes and parties. */}
-          <PublicationPriceDisplay label={data.priceLabel} className={pr?.pricing} />
+          <PublicationPriceDisplay label={data.priceLabel} className={cn("ml-auto", pr?.pricing)} />
         </div>
 
         {/* Venue row */}
