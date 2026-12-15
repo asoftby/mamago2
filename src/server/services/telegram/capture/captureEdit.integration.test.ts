@@ -284,3 +284,39 @@ test("an answer that changes the draft intent is rejected", async () => {
   assert.equal(result.draft.entries[1]?.notes, "Форма");
   assert.equal(applyScheduleWeekdayEdit(draft({ entries: [slot("17"), slot("17"), slot("18")] }), "Убери пятницу, а четверг перенеси на 18:00", new Date("2026-12-14T00:00:00Z")).kind, "invalid");
 });
+
+test("expired pilot edit restores the original draft and fences off the interrupted worker", async () => {
+  const item = await makeItem(true);
+  let clock = new Date();
+  let calls = 0;
+  const presented: string[] = [];
+  const service = createCaptureEditService({
+    db, now: () => clock,
+    openrouter: { async chat(input) { calls++; return ok(edited(), input.model); } },
+    models: () => both,
+    context: { db, city: { findCityIdBySlug: async () => cityId }, places: { publicPlaceWhere: getPublicPublishedPlaceWhere() } },
+    presenter: { present: async (id: string) => { presented.push(id); } } as never,
+    notifier: { typing: async () => undefined, reply: async () => undefined },
+  });
+  const capture: ParsedCapture = {
+    kind: "capture", updateId: Date.now() * 1000 + ++seq, chatId: 1, fromUserId: 1, messageId: 100 + seq,
+    partKind: "TEXT", text: "переименуй в новое название", fileId: null, photoTooLarge: false, mediaGroupId: null,
+    sourceKind: "TEXT", anchorAt: clock, anchorIsForward: false,
+  };
+  const claimed = await service.tryReceive({ userId }, "DEV", capture);
+  assert.ok(claimed?.afterResponse);
+  clock = new Date(clock.getTime() + 6 * 60_000);
+  const recovered = await service.tryReceive({ userId }, "DEV", { ...capture, updateId: capture.updateId + 1 });
+  assert.equal(recovered?.handled, true);
+  assert.equal(recovered?.afterResponse, null);
+  assert.equal(calls, 0);
+  const restored = await db.inboxItem.findUniqueOrThrow({ where: { id: item.id } });
+  assert.equal(restored.draftVersion, 3);
+  assert.deepEqual(restored.draft, item.draft);
+  assert.ok(!restored.ruleCodes.includes("CAPTURE_SCHEDULE_EDIT_BUSY"));
+  assert.deepEqual(presented, [item.id]);
+  await claimed.afterResponse();
+  const afterLateWorker = await db.inboxItem.findUniqueOrThrow({ where: { id: item.id } });
+  assert.deepEqual(afterLateWorker.draft, item.draft);
+  assert.equal(afterLateWorker.draftVersion, 3);
+});
