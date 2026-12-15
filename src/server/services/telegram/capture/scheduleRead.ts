@@ -18,6 +18,7 @@ export function scheduleWeek(now: Date, next: boolean) {
 const clean = (s: string) => escapeHtml(s.replace(/\s+/gu, " ").trim());
 const normalize = (s: string) => s.toLowerCase().replace(/ё/gu, "е");
 const stem = (s: string) => normalize(s).replace(/[аяеьиуыю]$/u, "");
+const alias = (s: string) => /^(степан|степа|степу|степы|степе|степана|степану|степане)$/u.test(normalize(s)) ? "степан" : stem(s);
 export async function readPilotSchedule(db: PrismaClient, userId: string, text: string, now = new Date()): Promise<string | null> {
   const request = parseScheduleRead(text);
   if (!request) return null;
@@ -26,7 +27,7 @@ export async function readPilotSchedule(db: PrismaClient, userId: string, text: 
   if (request.child) {
     const children = await db.child.findMany({ where: await childScopeFor(userId), select: { id: true, name: true } });
     const exact = children.filter(c => normalize(c.name ?? "") === normalize(request.child!));
-    const matches = exact.length ? exact : children.filter(c => stem(c.name ?? "").length >= 3 && stem(c.name ?? "") === stem(request.child!));
+    const matches = exact.length ? exact : children.filter(c => alias(c.name ?? "").length >= 3 && alias(c.name ?? "") === alias(request.child!));
     if (matches.length !== 1) return "Не удалось однозначно определить ребёнка. Повторите команду с именем из семейного профиля.";
     childId = matches[0]!.id;
     name = matches[0]!.name ?? "Расписание ребёнка";
@@ -38,11 +39,12 @@ export async function readPilotSchedule(db: PrismaClient, userId: string, text: 
     select: { date: true, startsAt: true, title: true, locationText: true, child: { select: { name: true } } },
   });
   const lines = ["<b>" + clean(name) + "</b>", from + " — " + to];
-  if (!items.length) lines.push("", "На эту неделю записей нет.");
+  if (!items.length) lines.push("", "На выбранную неделю записей нет.");
   let previous = "";
+  const heading = new Intl.DateTimeFormat("ru-BY", { timeZone: tz, weekday: "long", day: "numeric", month: "long" });
   const clock = new Intl.DateTimeFormat("ru-BY", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   for (const item of items) {
-    if (item.date !== previous) { previous = item.date ?? ""; lines.push("", "<b>" + clean(previous) + "</b>"); }
+    if (item.date !== previous) { previous = item.date ?? ""; lines.push("", "<b>" + clean(heading.format(new Date(previous + "T12:00:00Z"))) + "</b>"); }
     lines.push((item.startsAt ? "<b>" + clock.format(item.startsAt) + "</b>" : "Без времени") + " — " + clean(item.title ?? "Запись в плане") + (!childId && item.child?.name ? " · " + clean(item.child.name) : ""));
     if (item.locationText) lines.push(clean(item.locationText));
   }
