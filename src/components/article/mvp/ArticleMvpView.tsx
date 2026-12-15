@@ -1,3 +1,4 @@
+import { responsiveMediaImg } from "@/lib/media/responsiveMediaImg";
 import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -94,6 +95,8 @@ function ArticleInlineToc({ branches }: { branches: ArticleTocBranch[] }) {
   );
 }
 
+const ARTICLE_IMAGE_SIZES = "(max-width: 767px) 100vw, 768px";
+
 export function ArticleMvpView({
   title,
   subtitle,
@@ -116,6 +119,7 @@ export function ArticleMvpView({
   coverImageUrl,
   coverCaption,
   author,
+  optimizeImages = false,
 }: {
   title: string;
   subtitle: string | null;
@@ -138,6 +142,8 @@ export function ArticleMvpView({
   coverImageUrl?: string | null;
   coverCaption?: string | null;
   author?: ArticleAuthor;
+  /** Published pages only: draft media is private and the image optimizer sends no cookies. */
+  optimizeImages?: boolean;
 }) {
   const isBreakingNews = publicationType === "BREAKING_NEWS";
   const duplicateHeadingIds = publicationType === "COLLECTION" ? collectionDuplicateHeadingIds(blocks) : new Set<string>();
@@ -253,7 +259,7 @@ export function ArticleMvpView({
 
         {coverImageUrl && (
           <figure className="mb-6 md:mb-8">
-            <img src={coverImageUrl} alt={title} className="aspect-[4/3] w-full rounded-2xl object-cover sm:aspect-[16/10]" />
+            <img {...responsiveMediaImg(coverImageUrl, ARTICLE_IMAGE_SIZES, optimizeImages)} fetchPriority="high" alt={title} className="aspect-[4/3] w-full rounded-2xl object-cover sm:aspect-[16/10]" />
             {coverCaption?.trim() && (
               <figcaption className="mt-2 text-sm text-muted-foreground">{coverCaption.trim()}</figcaption>
             )}
@@ -371,7 +377,7 @@ export function ArticleMvpView({
                       {block.imageUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
-                          src={block.imageUrl}
+                          {...responsiveMediaImg(block.imageUrl, ARTICLE_IMAGE_SIZES, optimizeImages)}
                           alt={block.imageAlt}
                           width={block.imageWidth ?? undefined}
                           height={block.imageHeight ?? undefined}
@@ -386,7 +392,7 @@ export function ArticleMvpView({
                     </figure>
                   );
                 }
-                if (block.type === "gallery") return <ArticleGallery images={block.images} presentation={block.presentation} caption={block.caption} />;
+                if (block.type === "gallery") return <ArticleGallery optimizeImages={optimizeImages} images={block.images} presentation={block.presentation} caption={block.caption} />;
                 if (block.type === "embed") return <ArticleEmbedBlock value={block.embedHtml} caption={block.caption} />;
                 if (block.type === "dynamicAfisha") return <ArticleDynamicAfishaBlock data={block.afisha} />;
                 if (block.type === "info") {
