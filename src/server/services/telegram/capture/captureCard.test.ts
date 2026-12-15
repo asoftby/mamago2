@@ -137,3 +137,17 @@ test("pilot card binds every action to the shown revision", () => {
   const card = renderCaptureCard("versioned", draft(), [], new Map([["child-1", "Маша"]]), 3);
   assert.ok(card.replyMarkup?.inline_keyboard.flat().every((button) => button.callback_data.startsWith("iv:") && button.callback_data.endsWith(":3")));
 });
+
+
+test("clarification and unresolved pilot cards expose only cancellation, not write or edit actions", () => {
+  for (const [code, expected] of [
+    ["CAPTURE_SCHEDULE_ASK_GROUP", /В какой группе/],
+    ["CAPTURE_SCHEDULE_ASK_WEEK", /На какую неделю/],
+    ["CAPTURE_SCHEDULE_ASK_RECIPIENT", /Для кого/],
+    ["CAPTURE_SCHEDULE_CLARIFICATION_UNRESOLVED", /Ничего не добавлено/],
+  ] as const) {
+    const card = renderCaptureCard("question", draft(), [code], new Map(), 2);
+    assert.match(card.text, expected);
+    assert.deepEqual(card.replyMarkup?.inline_keyboard.flat().map(b => b.callback_data), ["iv:no:question:2"]);
+  }
+});

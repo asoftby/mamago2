@@ -716,3 +716,30 @@ test("legacy intake does not hold a forward or merge the next command", async ()
   await h.intake.receive(owner, "DEV", capture({ text: "Запиши Алисе расписание на неделю" }));
   assert.equal(await countItems(owner.userId), 2);
 });
+
+
+test("pilot clarification answer is isolated, expires, and cannot start a second worker", async () => {
+  const owner = await makeUser("pilot-clarification");
+  const h = makeIntake({ schedulePilotForUser: () => true });
+  const source = capture({ text: "Запиши Алисе расписание на неделю 17:45" });
+  const first = await h.intake.receive(owner, "DEV", source);
+  if (first.outcome.status !== "stored") throw new Error("source not stored");
+  const id = first.outcome.inboxItemId;
+  await db.inboxItem.update({ where: { id }, data: { status: "DRAFT_READY", draftVersion: 1, processedAt: new Date(h.clock.t), cardMessageId: 8765,
+    ruleCodes: ["CAPTURE_SCHEDULE_ASK_GROUP", "CAPTURE_SCHEDULE_REVISION"] } });
+  const other = await makeUser("pilot-clarification-other");
+  const foreign = await h.intake.receive(other, "DEV", capture({ text: "Белая", replyToMessageId: 8765 }));
+  assert.equal(foreign.outcome.status, "stored");
+  if (foreign.outcome.status === "stored") assert.notEqual(foreign.outcome.inboxItemId, id);
+  const wrongEnvironment = await h.intake.receive(owner, "PROD", capture({ text: "Белая", replyToMessageId: 8765 }));
+  assert.equal(wrongEnvironment.outcome.status, "stored");
+  if (wrongEnvironment.outcome.status === "stored") assert.notEqual(wrongEnvironment.outcome.inboxItemId, id);
+  h.clock.t += 301_000;
+  assert.deepEqual((await h.intake.receive(owner, "DEV", capture({ text: "Белая", replyToMessageId: 8765 }))).outcome, { status: "rejected", reason: "CLARIFICATION_EXPIRED" });
+  await db.inboxItem.update({ where: { id }, data: { processedAt: new Date(h.clock.t) } });
+  const results = await Promise.all(["Белая", "Синяя"].map(text => h.intake.receive(owner, "DEV", capture({ text, replyToMessageId: 8765 }))));
+  assert.equal(results.filter(r => r.outcome.status === "stored").length, 1);
+  assert.equal(results.filter(r => r.outcome.status === "rejected").length, 1);
+  assert.equal(await db.inboxItemPart.count({ where: { inboxItemId: id } }), 2);
+  assert.equal((await db.inboxItem.findUniqueOrThrow({ where: { id } })).draftVersion, 2);
+});

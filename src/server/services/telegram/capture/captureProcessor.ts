@@ -2,6 +2,7 @@ import type { InboxItem, InboxItemPart, Prisma, PrismaClient } from "@prisma/cli
 import {
   captureDraftJsonSchema,
   parseCaptureDraft,
+  parseSchedulePilotDraft,
   type CaptureDraft,
 } from "./captureDraft.schema";
 import {
@@ -23,7 +24,11 @@ import type { InboxProcessor } from "./inboxProcessor";
 import { findPlanDuplicates, type DuplicateMatch } from "./planDuplicates";
 import type { TelegramCaptureClient } from "./telegramCaptureClient.core";
 import { CAPTURE_PROCESSING_FAILED_TEXT } from "./captureReplies";
-import { SCHEDULE_JOINED_RULE, SCHEDULE_REVISION_RULE } from "./schedulePilot";
+import {
+  SCHEDULE_JOINED_RULE, SCHEDULE_REVISION_RULE, SCHEDULE_CLARIFICATION_USED,
+  SCHEDULE_CLARIFICATION_UNRESOLVED, clarificationRule, pendingClarification, isPlanCommand,
+  type ClarificationKind,
+} from "./schedulePilot";
 
 /**
  * The capture parsing pipeline (forward-to-plan spec v1.3, PR3):
@@ -114,15 +119,19 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
 
     const schedulePilot = deps.schedulePilotForUser?.(item.userId) === true;
     const joined = item.ruleCodes.includes(SCHEDULE_JOINED_RULE);
-    if (joined && !schedulePilot) return fail("CAPTURE_PILOT_DISABLED");
+    const clarified = item.ruleCodes.includes(SCHEDULE_CLARIFICATION_USED);
+    if ((joined || clarified) && !schedulePilot) return fail("CAPTURE_PILOT_DISABLED");
     // Intake appends exactly one separate TEXT command, with a higher
     // Telegram message ID than the source. Album captions remain PHOTO parts.
-    const instructionPart = joined ? item.parts.filter((part) => part.kind === "TEXT")
-      .sort((a, b) => b.telegramMessageId - a.telegramMessageId)[0] : undefined;
-    if (joined && !instructionPart?.text) return fail("PROCESSOR_ERROR");
+    const textParts = item.parts.filter((part) => part.kind === "TEXT").sort((a, b) => b.telegramMessageId - a.telegramMessageId);
+    const answerPart = clarified ? textParts.shift() : undefined;
+    const instructionPart = joined ? textParts.shift() : undefined;
+    if ((joined && !instructionPart?.text) || (clarified && !answerPart?.text)) return fail("PROCESSOR_ERROR");
     const parentRequest = instructionPart?.text ?? undefined;
-    const text = sourceText(item.parts.filter((part) => part.id !== instructionPart?.id));
-    const contextText = parentRequest ? [text, parentRequest].join("\n\n") : text;
+    const clarificationAnswer = answerPart?.text ?? undefined;
+    const text = sourceText(item.parts.filter((part) => part.id !== instructionPart?.id && part.id !== answerPart?.id));
+    const contextText = [text, parentRequest, clarificationAnswer].filter(Boolean).join("\n\n");
+    const requestText = parentRequest ?? (item.sourceKind === "FORWARD" ? "" : text);
     const imageDataUrls = await loadImages(item.parts);
     if (imageDataUrls === null) return fail("TELEGRAM_FILE_FAILED");
     if (!text && imageDataUrls.length === 0) return fail("PROCESSOR_ERROR");
@@ -133,20 +142,24 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
       anchorIsForward: item.anchorIsForward,
       text: contextText,
     });
-    const userParts = buildCaptureUserParts({ context, text, imageDataUrls, now: now(), includeCurrentTime: schedulePilot, parentRequest });
+    const userParts = buildCaptureUserParts({ context, text, imageDataUrls, now: now(), includeCurrentTime: schedulePilot, parentRequest, clarificationAnswer, clarificationKind: clarified ? pendingClarification(item.ruleCodes) : undefined });
     const responseFormat: OpenRouterResponseFormat =
       models.responseFormat === "json_schema"
-        ? { type: "json_schema", name: "capture_draft", schema: captureDraftJsonSchema() }
+        ? { type: "json_schema", name: "capture_draft", schema: captureDraftJsonSchema(schedulePilot) }
         : { type: "json_object" };
 
-    const call = createExtractionCall<CaptureDraft>({
+    const call = createExtractionCall<{ draft: CaptureDraft; clarification: ClarificationKind | null }>({
       openrouter: deps.openrouter,
       systemPrompt: schedulePilot ? buildSchedulePilotPrompt(item.sourceKind, joined) : CAPTURE_SYSTEM_PROMPT,
       userParts,
       responseFormat,
       parse: (content) => {
+        if (schedulePilot) {
+          const parsed = parseSchedulePilotDraft(content);
+          return parsed.ok ? { ok: true, value: { draft: parsed.draft, clarification: parsed.clarification } } : { ok: false };
+        }
         const parsed = parseCaptureDraft(content);
-        return parsed.ok ? { ok: true, value: parsed.draft } : { ok: false };
+        return parsed.ok ? { ok: true, value: { draft: parsed.draft, clarification: null } } : { ok: false };
       },
       usage,
     });
@@ -162,22 +175,39 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
       return fail(outcome.reason === "INFRA" ? "OPENROUTER_FAILED" : "INVALID_MODEL_OUTPUT");
     }
     escalated = outcome.escalation !== null;
-    const current: CaptureDraft = outcome.value;
-    let rules: RuleResult = applyPostLlmRules(current, context);
+    let clarification = outcome.value.clarification;
+    let rules: RuleResult = applyPostLlmRules(outcome.value.draft, context);
 
     // Escalations 2 and 3, only if the strong model has not been used yet.
-    if (!escalated && models.strong) {
+    if (!clarification && !escalated && models.strong) {
       const reason = detectEscalationReason(rules, context, contextText);
       if (reason) {
         escalated = true;
         escalationCodes.push(reason === "ESCALATE_EVENT_DATE" ? RULE_CODES.escalateEventDate : RULE_CODES.escalateMatch);
         const strong = await call.attempt(models.strong);
         // If the strong call fails, the already valid first result stands.
-        if (strong.kind === "parsed") rules = applyPostLlmRules(strong.value, context);
+        if (strong.kind === "parsed") {
+          rules = applyPostLlmRules(strong.value.draft, context);
+          clarification = strong.value.clarification;
+        }
       }
     }
 
-    if (schedulePilot) rules = prepareSchedulePilotPreview(rules, { text: parentRequest ?? text, sourceKind: joined ? "TEXT" : item.sourceKind, children: context.children });
+    if (schedulePilot && clarification) {
+      // A question is not a proposal. Discard any model-supplied entries even
+      // if the provider contradicted the question contract.
+      const blockedDraft: CaptureDraft = { intent: "NONE", entries: [], match: { candidatePlanItemId: null, changes: [] } };
+      const canAsk = !clarified && isPlanCommand(requestText);
+      return {
+        ok: true, draft: blockedDraft, matchedPlanItemId: null,
+        ruleCodes: [...escalationCodes, SCHEDULE_REVISION_RULE, canAsk ? clarificationRule(clarification) : SCHEDULE_CLARIFICATION_UNRESOLVED],
+        escalated, model: usage.model, tokensIn: usage.tokensIn, tokensOut: usage.tokensOut, duplicates: [],
+      };
+    }
+    if (schedulePilot) rules = prepareSchedulePilotPreview(rules, {
+      text: [requestText, clarificationAnswer].filter(Boolean).join("\n"),
+      sourceKind: joined ? "TEXT" : item.sourceKind, children: context.children,
+    });
     const ruleCodes = [...escalationCodes, ...rules.ruleCodes, ...(schedulePilot ? [SCHEDULE_REVISION_RULE] : [])];
 
     let duplicates: DuplicateMatch[] = [];
@@ -235,11 +265,12 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
           result = { ok: false, code: "PROCESSOR_ERROR", escalated: false, model: null, tokensIn: null, tokensOut: null };
         }
 
+        const accumulate = item.ruleCodes.includes(SCHEDULE_JOINED_RULE) || item.ruleCodes.includes(SCHEDULE_CLARIFICATION_USED);
         const usageData = {
           model: result.model,
-          tokensIn: item.ruleCodes.includes(SCHEDULE_JOINED_RULE) ? sumTokens(result.tokensIn, item.tokensIn, superseded?.tokensIn) : result.tokensIn,
-          tokensOut: item.ruleCodes.includes(SCHEDULE_JOINED_RULE) ? sumTokens(result.tokensOut, item.tokensOut, superseded?.tokensOut) : result.tokensOut,
-          escalated: result.escalated || (item.ruleCodes.includes(SCHEDULE_JOINED_RULE) && (item.escalated || Boolean(superseded?.escalated))),
+          tokensIn: accumulate ? sumTokens(result.tokensIn, item.tokensIn, superseded?.tokensIn) : result.tokensIn,
+          tokensOut: accumulate ? sumTokens(result.tokensOut, item.tokensOut, superseded?.tokensOut) : result.tokensOut,
+          escalated: result.escalated || (accumulate && (item.escalated || Boolean(superseded?.escalated))),
           processedAt: now(),
         };
 
@@ -255,7 +286,11 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
               draft: result.draft as unknown as Prisma.InputJsonValue,
               draftVersion: { increment: 1 },
               matchedPlanItemId: result.matchedPlanItemId,
-              ruleCodes: { push: result.ruleCodes },
+              // Keep original receipt markers, but never leave a consumed
+              // question active after the answer has been interpreted.
+              ruleCodes: item.ruleCodes.includes(SCHEDULE_CLARIFICATION_USED)
+                ? [...new Set([...item.ruleCodes.filter((code) => !code.startsWith("CAPTURE_SCHEDULE_ASK_")), ...result.ruleCodes])]
+                : { push: result.ruleCodes },
               error: null,
             },
           });

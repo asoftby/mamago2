@@ -24,6 +24,7 @@ import { createInboxIntake, type IntakeNotifier, type IntakeResult } from "./inb
 import { getTelegramCaptureClient } from "./telegramCaptureClient";
 import type { ParsedCapture } from "./telegramUpdateParser";
 import { CAPTURE_PROCESSING_REPLIES } from "./captureReplies";
+import { pendingClarification } from "./schedulePilot";
 
 /** Everything the webhook needs for the capture path; injectable in tests. */
 export type CaptureRoutingDeps = {
@@ -144,10 +145,23 @@ export function createDefaultCaptureRoutingDeps(): CaptureRoutingDeps {
     },
     touchConnection: (chatId) => touchTelegramConnectionByChatIdForCurrentEnvironment(chatId).then(() => undefined),
     getEnvironment: () => getTelegramConfig().environment,
-    tryEdit: (owner, environment, capture) =>
-      isSchedulePilotUser(owner.userId) && capture.sourceKind === "FORWARD"
-        ? Promise.resolve(null)
-        : edits.tryReceive(owner, environment, capture),
+    tryEdit: async (owner, environment, capture) => {
+      if (isSchedulePilotUser(owner.userId)) {
+        if (capture.sourceKind === "FORWARD") return null;
+        // A pending clarification on the latest item (or the explicitly
+        // replied-to card) takes precedence over an older manual edit window.
+        if (capture.sourceKind === "TEXT" && capture.text) {
+          const latest = await prismaBase.inboxItem.findFirst({
+            where: { userId: owner.userId, environment, telegramChatId: BigInt(capture.chatId),
+              ...(capture.replyToMessageId === undefined ? {} : { cardMessageId: capture.replyToMessageId }) },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: { ruleCodes: true },
+          });
+          if (latest && pendingClarification(latest.ruleCodes)) return null;
+        }
+      }
+      return edits.tryReceive(owner, environment, capture);
+    },
     receive: (owner, environment, capture) => getIntake().receive(owner, environment, capture),
     handleCallback: (owner, callback, decoded) => callbacks.handle(owner, callback, decoded),
     acknowledgeCallback: async (callbackQueryId) => {

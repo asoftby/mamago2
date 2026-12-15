@@ -1,5 +1,6 @@
 import { encodeCallback, type DecodedCallback } from "./callbackCodec";
 import { SCHEDULE_INCOMPLETE_RULE } from "./captureRules";
+import { pendingClarification, CLARIFICATION_QUESTIONS, SCHEDULE_CLARIFICATION_UNRESOLVED } from "./schedulePilot";
 import type { CaptureDraft, CaptureEntry } from "./captureDraft.schema";
 import { CAPTURE_TARGET_ALL_RULE, CAPTURE_TARGET_CHILD_RULE, CAPTURE_TARGET_ME_RULE } from "./captureReplies";
 
@@ -105,6 +106,15 @@ export function renderCaptureCard(
 ): CaptureCard {
   const encode = (decoded: Exclude<DecodedCallback, { kind: "requirement_done" }>) =>
     encodeCallback({ ...decoded, revision });
+  const question = pendingClarification(ruleCodes);
+  if (question || ruleCodes.includes(SCHEDULE_CLARIFICATION_UNRESOLVED)) {
+    return {
+      text: question
+        ? CLARIFICATION_QUESTIONS[question] + "\n\nОтветьте одним сообщением."
+        : "Не удалось однозначно определить расписание. Ничего не добавлено. Пришлите исходное расписание и точное поручение заново.",
+      replyMarkup: { inline_keyboard: [[{ text: "Отменить", callback_data: encode({ kind: "inbox", action: "no", inboxItemId }) }]] },
+    };
+  }
   if (draft.intent === "NONE" || draft.entries.length === 0) {
     return {
       text: "Не нашёл здесь событие или задачу. Можно отправить исправленное описание целиком.",

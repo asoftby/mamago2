@@ -218,3 +218,13 @@ test("pilot preview rejects old and unversioned confirmation or cancellation; cu
   assert.equal((await createFromDraft({ userId }, id, { expectedRevision: 3 })).status, "created");
   assert.equal((await createFromDraft({ userId }, id, { expectedRevision: 3 })).status, "already_handled");
 });
+
+
+test("server blocks confirmation of a pilot question even with a valid-looking draft and current revision", async () => {
+  const id = `pr4-${run}-question`;
+  await seedInbox({ id });
+  await db.inboxItem.update({ where: { id }, data: { ruleCodes: ["CAPTURE_TARGET_CHILD", "CAPTURE_SCHEDULE_REVISION", "CAPTURE_SCHEDULE_ASK_GROUP"] } });
+  await assert.rejects(createFromDraft({ userId }, id, { expectedRevision: 1 }), (error: unknown) =>
+    error instanceof PlanEntryError && error.code === "INVALID_DRAFT");
+  assert.equal(await db.planItem.count({ where: { inboxItemId: id } }), 0);
+});

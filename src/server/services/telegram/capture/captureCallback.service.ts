@@ -10,7 +10,7 @@ import type { DecodedCallback } from "./callbackCodec";
 import { CaptureDraftSchema } from "./captureDraft.schema";
 import type { ParsedCallback } from "./telegramUpdateParser";
 import type { CaptureCardPresenter } from "./captureCardPresenter";
-import { acceptsScheduleRevision } from "./schedulePilot";
+import { acceptsScheduleRevision, blocksScheduleConfirmation } from "./schedulePilot";
 import {
   CAPTURE_REPLACE_TEXT_RULE,
   CAPTURE_TARGET_ALL_RULE,
@@ -88,7 +88,7 @@ export function createCaptureCallbackService(deps: {
       where: { id: inboxItemId, userId: owner.userId, status: "DRAFT_READY" },
       select: { draft: true, draftVersion: true, ruleCodes: true },
     });
-    if (!item || !acceptsScheduleRevision(item.ruleCodes, item.draftVersion, revision)) return false;
+    if (!item || blocksScheduleConfirmation(item.ruleCodes) || !acceptsScheduleRevision(item.ruleCodes, item.draftVersion, revision)) return false;
 
     const parsed = CaptureDraftSchema.safeParse(item.draft);
     if (!parsed.success || parsed.data.intent !== "CREATE" || parsed.data.entries.length === 0) return false;
@@ -204,7 +204,7 @@ export function createCaptureCallbackService(deps: {
         const until = new Date(now().getTime() + EDIT_WINDOW_MS);
         const nextRuleCodes = item?.ruleCodes.filter((code) => code !== CAPTURE_REPLACE_TEXT_RULE) ?? [];
         if (action === "replace") nextRuleCodes.push(CAPTURE_REPLACE_TEXT_RULE);
-        const updated = item && acceptsScheduleRevision(item.ruleCodes, item.draftVersion, decoded.revision)
+        const updated = item && !blocksScheduleConfirmation(item.ruleCodes) && acceptsScheduleRevision(item.ruleCodes, item.draftVersion, decoded.revision)
           ? await deps.db.inboxItem.updateMany({
               where: {
                 id: inboxItemId,

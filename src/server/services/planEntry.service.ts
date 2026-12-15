@@ -9,7 +9,7 @@ import {
   CAPTURE_TARGET_ME_RULE,
 } from "@/server/services/telegram/capture/captureReplies";
 import { CaptureDraftSchema, type CaptureDraft, type CaptureEntry } from "@/server/services/telegram/capture/captureDraft.schema";
-import { acceptsScheduleRevision, SCHEDULE_REVISION_RULE } from "@/server/services/telegram/capture/schedulePilot";
+import { acceptsScheduleRevision, blocksScheduleConfirmation, SCHEDULE_REVISION_RULE } from "@/server/services/telegram/capture/schedulePilot";
 
 export type CreateFromDraftResult =
   | { status: "created"; planItemIds: string[] }
@@ -143,6 +143,7 @@ export async function createFromDraft(
   if (item.status !== "DRAFT_READY" || !acceptsScheduleRevision(item.ruleCodes, item.draftVersion, options.expectedRevision)) {
     return { status: "already_handled", planItemIds: [] };
   }
+  if (blocksScheduleConfirmation(item.ruleCodes)) throw new PlanEntryError("INVALID_DRAFT");
   if (item.ruleCodes.includes("DUPLICATE_FOUND") && !options.allowDuplicate) {
     throw new PlanEntryError("DUPLICATE_REQUIRES_CONFIRMATION");
   }

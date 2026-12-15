@@ -40,7 +40,7 @@ import { CAPTURE_LIMITS } from "./captureLimits";
 import { CAPTURE_REPLIES, CAPTURE_REPLACE_TEXT_RULE, CAPTURE_EDIT_ACCEPTED_REPLY } from "./captureReplies";
 import { applyOwnerCorrection, parseOwnerOnlyCorrection, reconcileEditedTarget } from "./captureEditTarget";
 import { resolveCaptureEditAnchor } from "./captureEditAnchor";
-import { SCHEDULE_REVISION_RULE, SCHEDULE_SOURCE_RULE, SCHEDULE_JOINED_RULE } from "./schedulePilot";
+import { SCHEDULE_REVISION_RULE, SCHEDULE_SOURCE_RULE, SCHEDULE_JOINED_RULE, SCHEDULE_CLARIFICATION_USED, SCHEDULE_CLARIFICATION_RULES, SCHEDULE_CLARIFICATION_UNRESOLVED } from "./schedulePilot";
 
 type Usage = {
   model: string | null;
@@ -89,6 +89,7 @@ const PRESERVED_INTAKE_RULES = new Set([
   SCHEDULE_REVISION_RULE,
   SCHEDULE_SOURCE_RULE,
   SCHEDULE_JOINED_RULE,
+  SCHEDULE_CLARIFICATION_USED,
 ]);
 
 function sumUsage(previous: number | null, added: number | null): number | null {
@@ -129,6 +130,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
         telegramChatId: BigInt(capture.chatId),
         status: "DRAFT_READY",
         awaitingEditUntil: { gt: now() },
+        NOT: { ruleCodes: { hasSome: [...SCHEDULE_CLARIFICATION_RULES, SCHEDULE_CLARIFICATION_UNRESOLVED] } },
       },
       orderBy: { createdAt: "desc" },
       select: {

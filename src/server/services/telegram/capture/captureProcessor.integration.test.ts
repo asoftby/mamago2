@@ -17,6 +17,8 @@ import { createCaptureInboxProcessor } from "./captureProcessor";
 import { CAPTURE_LIMITS } from "./captureLimits";
 import { CAPTURE_TARGET_CHILD_RULE } from "./captureReplies";
 import { SCHEDULE_INCOMPLETE_RULE } from "./captureRules";
+import { createInboxIntake } from "./inboxIntake.service";
+import { pendingClarification, SCHEDULE_CLARIFICATION_USED, SCHEDULE_CLARIFICATION_UNRESOLVED } from "./schedulePilot";
 
 const db = new PrismaClient();
 const run = randomUUID().slice(0, 8);
@@ -574,7 +576,7 @@ test("pilot weekly photo caption produces an actionable package without writing 
     })), entry({ entryType: "ACTIVITY", child, title: { value: "Игра", state: "stated" }, startsAt: { value: null, state: "missing", basis: null } })],
     match: { candidatePlanItemId: null, changes: [] },
   };
-  const h = harness(okReply(response), { schedulePilotForUser: (userId) => userId === users.one, now: () => new Date("2026-12-13T10:00:00Z") });
+  const h = harness(okReply({ ...response, clarification: null }), { schedulePilotForUser: (userId) => userId === users.one, now: () => new Date("2026-12-13T10:00:00Z") });
   const item = await makeItem({ owner: "one", photo: true, anchorIsForward: false, anchorAt: "2026-12-13T10:00:00Z", text: "Запиши Маше расписание на неделю 14–20 декабря, белая группа" });
   const plansBefore = await db.planItem.count({ where: { userId: users.one } });
   await h.processor.process(item.id);
@@ -616,7 +618,7 @@ test("joined forward and parent command use separate fields and the command alon
     inboxItemId: item.id, environment: "DEV", telegramUpdateId: source.telegramUpdateId + BigInt(10000000),
     telegramMessageId: source.telegramMessageId + 1, kind: "TEXT", text: parentRequest, position: 1,
   } });
-  const h = harness(okReply(response), { schedulePilotForUser: () => true, now: () => new Date("2026-12-14T10:00:00Z") });
+  const h = harness(okReply({ ...response, clarification: null }), { schedulePilotForUser: () => true, now: () => new Date("2026-12-14T10:00:00Z") });
   await h.processor.process(item.id);
   const saved = await reload(item.id);
   assert.equal(saved.status, "DRAFT_READY");
@@ -643,9 +645,9 @@ test("a command arriving during the first model call supersedes it and produces 
         db.inboxItem.update({ where: { id: item.id }, data: { draftVersion: { increment: 1 }, ruleCodes: { push: "CAPTURE_SCHEDULE_JOINED" } } }),
         db.inboxItemPart.create({ data: { inboxItemId: item.id, environment: "DEV", telegramUpdateId: source.telegramUpdateId + BigInt(10000000), telegramMessageId: source.telegramMessageId + 1, kind: "TEXT", text: "Запиши Маше расписание на неделю", position: 1 } }),
       ]);
-      return okReply(valid());
+      return okReply({ ...valid(), clarification: null });
     },
-    okReply(response),
+    okReply({ ...response, clarification: null }),
   ], { schedulePilotForUser: () => true });
   await h.processor.process(item.id);
   const saved = await reload(item.id);
@@ -655,4 +657,71 @@ test("a command arriving during the first model call supersedes it and produces 
   assert.equal(saved.tokensOut, 10);
   assert.ok(saved.ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE));
   assert.equal(h.calls.length, 2);
+});
+
+
+test("pilot asks once, retains the original photo and request, and produces a new preview after an answer", async () => {
+  const child = { childId: `p3-${run}-onekid`, raw: "Маше", state: "stated" };
+  const request = "Запиши Маше расписание на неделю";
+  const item = await makeItem({ owner: "one", photo: true, anchorIsForward: false, text: request });
+  const firstPart = await db.inboxItemPart.findFirstOrThrow({ where: { inboxItemId: item.id } });
+  const response = {
+    ...valid(),
+    entries: [entry({ entryType: "ACTIVITY", child, startsAt: { value: "2026-12-15T16:45:00+03:00", state: "stated", basis: null } })],
+    clarification: null,
+  };
+  const h = harness([okReply({ ...response, clarification: "GROUP" }), okReply(response)], { schedulePilotForUser: () => true });
+  const before = await db.planItem.count({ where: { userId: users.one } });
+  await h.processor.process(item.id);
+  const question = await reload(item.id);
+  assert.equal(question.status, "DRAFT_READY");
+  assert.equal(pendingClarification(question.ruleCodes), "GROUP");
+  assert.deepEqual(CaptureDraftSchema.parse(question.draft).entries, []);
+  assert.equal(h.calls.length, 1, "no extra escalation for a question");
+  const intake = createInboxIntake({ db, processor: h.processor, schedulePilotForUser: () => true,
+    notifier: { async typing() {}, async reply() {} }, jitter: () => 0 });
+  const answer = { kind: "capture" as const, updateId: Number(firstPart.telegramUpdateId + BigInt(10000000)),
+    chatId: 1, fromUserId: 1, messageId: firstPart.telegramMessageId + 1,
+    partKind: "TEXT" as const, sourceKind: "TEXT" as const, text: "Белая", fileId: null,
+    photoTooLarge: false, mediaGroupId: null, anchorAt: new Date(), anchorIsForward: false };
+  // Explicit reply identifies this card even when other fixtures share the user.
+  await db.inboxItem.update({ where: { id: item.id }, data: { cardMessageId: 87123 } });
+  const result = await intake.receive({ userId: users.one }, "DEV", { ...answer, replyToMessageId: 87123 });
+  assert.equal(result.outcome.status, "stored");
+  if (result.outcome.status !== "stored") throw new Error("answer was not stored");
+  assert.equal(result.outcome.inboxItemId, item.id);
+  assert.equal(result.outcome.clarificationAnswered, true);
+  assert.equal((await intake.receive({ userId: users.one }, "DEV", { ...answer, replyToMessageId: 87123 })).outcome.status, "duplicate");
+  await result.afterResponse?.();
+  const saved = await reload(item.id);
+  assert.equal(saved.status, "DRAFT_READY");
+  assert.equal(saved.draftVersion, 3);
+  assert.equal(pendingClarification(saved.ruleCodes), undefined);
+  assert.ok(saved.ruleCodes.includes(SCHEDULE_CLARIFICATION_USED));
+  assert.ok(saved.ruleCodes.includes(CAPTURE_TARGET_CHILD_RULE));
+  assert.equal(saved.tokensIn, 20);
+  assert.equal(saved.tokensOut, 10);
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.telegramCalls.filter(call => call.method === "getFile").length, 2, "original photo is read again");
+  const part = h.calls[1]!.userParts[0]!;
+  assert.equal(part.type, "text");
+  if (part.type === "text") assert.deepEqual(JSON.parse(part.text.split("\n").at(-1)!), {
+    sourceText: request, clarificationKind: "GROUP", clarificationAnswer: "Белая",
+  });
+  assert.equal(await db.planItem.count({ where: { userId: users.one } }), before);
+});
+
+test("pilot never asks twice even when the answer leaves another uncertainty", async () => {
+  const item = await makeItem({ owner: "one", photo: true, text: "Запиши Маше расписание", ruleCodes: ["CAPTURE_SCHEDULE_ASK_GROUP", SCHEDULE_CLARIFICATION_USED] });
+  const part = await db.inboxItemPart.findFirstOrThrow({ where: { inboxItemId: item.id } });
+  await db.inboxItemPart.create({ data: { inboxItemId: item.id, environment: "DEV", telegramUpdateId: part.telegramUpdateId + BigInt(10000000),
+    telegramMessageId: part.telegramMessageId + 1, kind: "TEXT", text: "Белая", position: 1 } });
+  const h = harness(okReply({ ...valid(), clarification: "WEEK" }), { schedulePilotForUser: () => true });
+  await h.processor.process(item.id);
+  const saved = await reload(item.id);
+  assert.equal(saved.status, "DRAFT_READY");
+  assert.equal(pendingClarification(saved.ruleCodes), undefined);
+  assert.ok(saved.ruleCodes.includes(SCHEDULE_CLARIFICATION_UNRESOLVED));
+  assert.deepEqual(CaptureDraftSchema.parse(saved.draft).entries, []);
+  assert.equal(h.calls.length, 1);
 });

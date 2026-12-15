@@ -5,7 +5,10 @@ import { CAPTURE_PROCESSING_FAILED_TEXT, CAPTURE_REPLIES } from "./captureReplie
 import { numberInboxParts } from "./inboxParts";
 import type { InboxProcessor } from "./inboxProcessor";
 import type { ParsedCapture } from "./telegramUpdateParser";
-import { isScheduleFollowup, isScheduleSource, SCHEDULE_SOURCE_RULE, SCHEDULE_JOINED_RULE, SCHEDULE_SOURCE_WAIT_MS, SCHEDULE_SOURCE_TTL_MS } from "./schedulePilot";
+import {
+  isScheduleFollowup, isScheduleSource, SCHEDULE_SOURCE_RULE, SCHEDULE_JOINED_RULE, SCHEDULE_SOURCE_WAIT_MS, SCHEDULE_SOURCE_TTL_MS,
+  pendingClarification, isClarificationAnswer, SCHEDULE_CLARIFICATION_USED, SCHEDULE_CLARIFICATION_TTL_MS, SCHEDULE_REVISION_RULE,
+} from "./schedulePilot";
 
 /**
  * Intake of forwarded messages / screenshots into InboxItem + InboxItemPart
@@ -38,10 +41,10 @@ export type InboxIntakeDeps = {
   schedulePilotForUser?: (userId: string) => boolean;
 };
 
-export type RejectReason = "RATE_LIMITED" | "GLOBAL_RATE_LIMITED" | "PHOTO_RATE_LIMITED" | "TEXT_TOO_LONG" | "PHOTO_TOO_LARGE" | "UNSUPPORTED" | "SCHEDULE_SOURCE_AMBIGUOUS" | "SCHEDULE_SOURCE_MISSING" | "SCHEDULE_SOURCE_JOINED";
+export type RejectReason = "RATE_LIMITED" | "GLOBAL_RATE_LIMITED" | "PHOTO_RATE_LIMITED" | "TEXT_TOO_LONG" | "PHOTO_TOO_LARGE" | "UNSUPPORTED" | "SCHEDULE_SOURCE_AMBIGUOUS" | "SCHEDULE_SOURCE_MISSING" | "SCHEDULE_SOURCE_JOINED" | "CLARIFICATION_EXPIRED" | "CLARIFICATION_ALREADY_RECEIVED";
 
 export type IntakeOutcome =
-  | { status: "stored"; inboxItemId: string; debounceUntil: Date; isAlbumPart: boolean; joinedSource?: boolean; alreadyProcessing?: boolean }
+  | { status: "stored"; inboxItemId: string; debounceUntil: Date; isAlbumPart: boolean; joinedSource?: boolean; alreadyProcessing?: boolean; clarificationAnswered?: boolean }
   | { status: "truncated"; inboxItemId: string }
   | { status: "duplicate" }
   | { status: "rejected"; reason: RejectReason };
@@ -64,6 +67,8 @@ const REJECT_REPLY: Record<RejectReason, string> = {
   SCHEDULE_SOURCE_AMBIGUOUS: "К какому сообщению относится расписание? Ответьте на нужное сообщение этим поручением.",
   SCHEDULE_SOURCE_MISSING: "Пришлите само расписание или ответьте на сообщение с ним, чтобы я мог его разобрать.",
   SCHEDULE_SOURCE_JOINED: "Поручение уже связано с расписанием. Проверьте карточку; для дальнейших правок используйте «Изменить».",
+  CLARIFICATION_EXPIRED: "Срок ответа истёк. Пришлите расписание и поручение заново.",
+  CLARIFICATION_ALREADY_RECEIVED: "Ответ уже принят. Проверьте обновлённое расписание.",
 };
 
 function logCode(code: string, userId: string): void {
@@ -242,6 +247,58 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
     return { status: "rejected", reason: "SCHEDULE_SOURCE_MISSING" };
   }
 
+  /** Reuse the same inbox, source anchor and receipt deduplication for one answer. */
+  async function answerScheduleClarification(
+    tx: Prisma.TransactionClient,
+    owner: PlanOwner,
+    environment: TelegramEnvironment,
+    capture: ParsedCapture,
+  ): Promise<StoreResult | null> {
+    if (deps.schedulePilotForUser?.(owner.userId) !== true || capture.sourceKind !== "TEXT" || !capture.text) return null;
+    const latest = await tx.inboxItem.findFirst({
+      where: {
+        userId: owner.userId, environment, telegramChatId: BigInt(capture.chatId),
+        ...(capture.replyToMessageId === undefined ? {} : { cardMessageId: capture.replyToMessageId }),
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: {
+        id: true, status: true, ruleCodes: true, draftVersion: true, processedAt: true, purgeAfter: true,
+        parts: { orderBy: { telegramMessageId: "desc" }, take: 1, select: { telegramMessageId: true } },
+      },
+    });
+    if (!latest) return null;
+    const kind = pendingClarification(latest.ruleCodes);
+    if (!kind || !isClarificationAnswer(kind, capture)) return null;
+    if (latest.ruleCodes.includes(SCHEDULE_CLARIFICATION_USED)) {
+      return { status: "rejected", reason: "CLARIFICATION_ALREADY_RECEIVED" };
+    }
+    if (latest.status !== "DRAFT_READY" || !latest.processedAt ||
+        now().getTime() - latest.processedAt.getTime() >= SCHEDULE_CLARIFICATION_TTL_MS ||
+        latest.purgeAfter <= now() ||
+        (latest.parts[0]?.telegramMessageId ?? Number.MAX_SAFE_INTEGER) >= capture.messageId) {
+      return { status: "rejected", reason: "CLARIFICATION_EXPIRED" };
+    }
+    const debounceUntil = now();
+    const updated = await tx.inboxItem.updateMany({
+      where: { id: latest.id, userId: owner.userId, environment, telegramChatId: BigInt(capture.chatId),
+        status: "DRAFT_READY", draftVersion: latest.draftVersion },
+      data: {
+        status: "RECEIVED", draftVersion: { increment: 1 }, debounceUntil,
+        draft: Prisma.DbNull, intent: null, matchedPlanItemId: null, awaitingEditUntil: null,
+        // Retain original source/command markers and the question kind for the
+        // next model call; drop obsolete target/duplicate decisions.
+        ruleCodes: [...new Set([...latest.ruleCodes.filter(code =>
+          code === SCHEDULE_SOURCE_RULE || code === SCHEDULE_JOINED_RULE || code === SCHEDULE_REVISION_RULE ||
+          code.startsWith("CAPTURE_SCHEDULE_ASK_") || code.startsWith("ALBUM_") || code === "RECOVER_ATTEMPT"),
+          SCHEDULE_CLARIFICATION_USED])],
+      },
+    });
+    if (updated.count !== 1) return { status: "rejected", reason: "CLARIFICATION_ALREADY_RECEIVED" };
+    const position = await tx.inboxItemPart.count({ where: { inboxItemId: latest.id } });
+    await tx.inboxItemPart.create({ data: { inboxItemId: latest.id, ...partData(capture, environment, position) } });
+    return { status: "stored", inboxItemId: latest.id, debounceUntil, isAlbumPart: false, clarificationAnswered: true };
+  }
+
   async function storeSingle(
     owner: PlanOwner,
     environment: TelegramEnvironment,
@@ -267,6 +324,8 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
         if (await tx.inboxItemPart.findUnique({ where: receiptKey, select: { id: true } })) {
           return { status: "duplicate" } as const;
         }
+        const clarified = await answerScheduleClarification(tx, owner, environment, capture);
+        if (clarified) return clarified;
         const joined = await joinScheduleSource(tx, owner, environment, capture);
         if (joined) return joined;
         if (await isRateLimited(tx, owner.userId)) return { status: "rejected", reason: "RATE_LIMITED" } as const;
@@ -511,7 +570,9 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
 
       // Acknowledge immediately, before the HTTP response and before LLM work.
       // The card later edits this same Telegram message; the CAS prevents album duplicates.
-      if (outcome.joinedSource) {
+      if (outcome.clarificationAnswered) {
+        await notifier.reply(capture.chatId, "Уточнение принято. Обновляю расписание.");
+      } else if (outcome.joinedSource) {
         await notifier.reply(capture.chatId, "Поручение принято. Разбираю расписание с учётом ваших указаний.");
         if (outcome.alreadyProcessing) return { outcome, afterResponse: null };
       } else {
