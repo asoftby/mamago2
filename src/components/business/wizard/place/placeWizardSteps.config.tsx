@@ -4,6 +4,7 @@
 import { AgePolicy } from "@prisma/client";
 import { WizardStepConfig, SummaryItem, buildReviewSections } from "../shared/types";
 import type { PlaceFormData } from "./types";
+import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { sortAgeKeys } from "@/lib/config/ages";
 import {
   getPlaceWizardSteps,
@@ -145,19 +146,19 @@ function createPlaceStepConfig(
       return withRegistryMetadata(step, {
         component: Step2Location,
         isComplete: (data) => !!(
-          data.formattedAddr?.trim() &&
-          data.lat !== null &&
-          data.lng !== null
+          pickReadableAddress(data.formattedAddr, data.customAddress) &&
+          data.lat !== null && Number.isFinite(data.lat) && Math.abs(data.lat) <= 90 &&
+          data.lng !== null && Number.isFinite(data.lng) && Math.abs(data.lng) <= 180
         ),
         getSummary: (data) => [
           {
             label: "Адрес",
-            value: data.formattedAddr || <span className="text-red-500">Не указан</span>,
-            isMissing: !data.formattedAddr,
+            value: pickReadableAddress(data.formattedAddr, data.customAddress) ?? <span className="text-red-500">Не указан</span>,
+            isMissing: !pickReadableAddress(data.formattedAddr, data.customAddress),
           },
           {
             label: "Координаты",
-            value: data.lat && data.lng ? "Указаны" : "Не указаны",
+            value: data.lat !== null && Number.isFinite(data.lat) && Math.abs(data.lat) <= 90 && data.lng !== null && Number.isFinite(data.lng) && Math.abs(data.lng) <= 180 ? "Указаны" : "Не указаны",
           },
           {
             label: "Район",
@@ -170,8 +171,8 @@ function createPlaceStepConfig(
         ],
         getMissingFields: (data) => {
           const missing: string[] = [];
-          if (!data.formattedAddr?.trim()) missing.push("Адрес");
-          if (!data.lat || !data.lng) missing.push("Координаты на карте");
+          if (!pickReadableAddress(data.formattedAddr, data.customAddress)) missing.push("Адрес");
+          if (data.lat === null || !Number.isFinite(data.lat) || Math.abs(data.lat) > 90 || data.lng === null || !Number.isFinite(data.lng) || Math.abs(data.lng) > 180) missing.push("Координаты на карте");
           return missing;
         },
       });

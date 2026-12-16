@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { buildManualPlaceAddressPatch } from "./manualPlaceAddress";
+import { formatMarketplaceHeroAddress } from "@/lib/placeLocationString";
+import { formatActivityAddressLine } from "@/features/my-plan/lib/formatActivityAddress";
+import { formatEventLocationAddress } from "../wizard/event/steps/location/eventLocationUtils";
+
+const manual = buildManualPlaceAddressPatch("  ул. Новая, 15, корпус 2  ");
+assert.equal(manual.formattedAddr, "ул. Новая, 15, корпус 2");
+assert.equal(manual.customAddress, manual.formattedAddr);
+assert.equal(manual.googlePlaceId, null);
+assert.equal(manual.locationSource, "MANUAL");
+assert.deepEqual(manual.addressJson, []);
+assert.equal(manual.googleReviewsJson.meta.enabled, false);
+assert.equal("lat" in manual, false, "editing address never moves pin");
+assert.equal("lng" in manual, false);
+for (const value of ["", "Координаты:", "Координаты: 53.9, 27.5", "53.9, 27.5"]) {
+  assert.equal(buildManualPlaceAddressPatch(value).formattedAddr, null);
+}
+const picker = readFileSync(new URL("./PlaceLocationPicker.tsx", import.meta.url), "utf8");
+assert.match(picker, /const addressPatch = buildManualPlaceAddressPatch\(addressText\)/);
+assert.match(picker, /buildLocationTransitionPatch\(\{ \.\.\.addressPatch, lat: data\.lat, lng: data\.lng \}/);
+assert.match(picker, /onChange=\{\(event\) => handleManualAddressChange\(event\.target\.value\)\}/);
+assert.match(picker, /location\.address \|\| "Адрес не указан"/);
+assert.doesNotMatch(picker, /location\.address \|\| `/);
+const step = readFileSync(new URL("../wizard/place/steps/Step2Location.tsx", import.meta.url), "utf8");
+assert.match(step, /initialAddress=\{initialAddress\}/);
+const legacy = { shortAddress: "Координаты:", formattedAddr: "Координаты: 53.9, 27.5", customAddress: null, city: { name: "Минск" } };
+assert.equal(formatMarketplaceHeroAddress(legacy), "г. Минск");
+assert.equal(formatActivityAddressLine({ place: legacy, venue: null }), "Минск");
+assert.equal(formatActivityAddressLine({ place: null, venue: { addressLine: "53.9, 27.5", place: null } }), null);
+assert.equal(formatEventLocationAddress({ address: "Координаты: 53.9, 27.5", city: "Минск" }), "Минск");
+const corrected = { ...legacy, customAddress: manual.customAddress, formattedAddr: manual.formattedAddr };
+assert.equal(formatActivityAddressLine({ place: corrected, venue: null }), "Минск, ул. Новая, 15, корпус 2");
+assert.match(formatMarketplaceHeroAddress(corrected), /Новая, 15, корпус 2/);
+const quick = readFileSync(new URL("../wizard/event/steps/location/QuickPlaceCreate.tsx", import.meta.url), "utf8");
+const event = readFileSync(new URL("../wizard/event/steps/Step2Location.tsx", import.meta.url), "utf8");
+const route = readFileSync(new URL("../../routes/RouteStopLocationInput.tsx", import.meta.url), "utf8");
+const article = readFileSync(new URL("../../admin/articles/ArticleStructuredInfoBlockEditors.tsx", import.meta.url), "utf8");
+assert.match(quick, /restoreLocation\(initialLocation, initialAddress\)/);
+assert.match(event, /initialLocation=\{quickCreateInitialLocation\}/);
+assert.match(event, /setQuickCreateInitialLocation\(pendingNewPlace\)/);
+assert.match(route, /const address = pickReadableAddress\(query, data.formattedAddr\)/);
+assert.doesNotMatch(route, /data\.lat\.toFixed/);
+assert.match(route, /initialLat=\{value\?\.lat\}/);
+assert.doesNotMatch(article, /coordinates: undefined/);
+assert.match(picker, /EventLocationMapModal as PlaceMapModal/);
+console.log("manualPlaceAddress: OK");
