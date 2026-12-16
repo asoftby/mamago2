@@ -10,6 +10,7 @@ import { listPartyConfirmChoices } from "./partyConfirmChoices.service";
 import { PartyApiError } from "./partyDraft.validation";
 import { createPartyConfirmCallback } from "./partyTelegramActionToken";
 import { canConfirmPartyWithOneTap } from "./partyTelegramButtonPolicy";
+import { isPartyConfirmationEnabled } from "./partyConfirmationFlag";
 
 type Recipient = { chatId: string; businessId: string };
 
@@ -67,7 +68,8 @@ export async function buildPartyConfirmationTelegramKeyboard(
 
   // The availability preview is only advisory: callback confirmation always
   // checks the resource again. Multiple mapped rooms require a manual choice.
-  if (config.configured) {
+  // Without the confirmation release gate the callback can only answer 503.
+  if (config.configured && isPartyConfirmationEnabled()) {
     try {
       const [choices, activeMappedUnitCount] = await Promise.all([
         listPartyConfirmChoices(recipient.businessId, notification.entityId),
