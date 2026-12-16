@@ -1,16 +1,5 @@
-/** Public add-on of a published package revision (contract S-1). The server field comes with D2.1. */
-export type PublicPackageAddon = {
-  id: string;
-  title: string;
-  category: string;
-  /** Decimal string; null means the price is not known yet. */
-  priceDeltaByn: string | null;
-  durationMinutes: number | null;
-  maxQuantity: number;
-};
-
-/** Stored in the party draft (S-6). */
-export type AddonSelection = { addonId: string; quantity: number };
+import type { AddonSelection, PublicPackageAddon } from "@/lib/birthday/packageAddonConfiguration";
+export type { AddonSelection, PublicPackageAddon } from "@/lib/birthday/packageAddonConfiguration";
 
 const DECIMAL = /^\d+(\.\d{1,2})?$/;
 

@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { packageAddonConfigurationSchema } from "@/lib/birthday/packageAddonConfiguration";
-import type { PublicPackageAddon } from "@/features/birthday/builder/lib/packageAddons";
+import { packageAddonConfigurationSchema, type PublicPackageAddon } from "@/lib/birthday/packageAddonConfiguration";
 
 export const packageAddonSelect = {
   id: true, title: true, category: true, isOptional: true, priceDelta: true,
