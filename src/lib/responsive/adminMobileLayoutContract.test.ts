@@ -352,4 +352,21 @@ assert.match(
   "UI Lab's AdminPageContainer example must demonstrate the current mobile-first contract",
 );
 
+// System diagnostics use the same role-aware sidebar on both surfaces.
+const sidebarConfig = read("src/lib/admin/adminSidebarConfig.ts");
+const sidebar = read("src/components/admin/AdminSidebar.tsx");
+const systemNav = sidebarConfig.slice(sidebarConfig.indexOf("export const GROUP_SYSTEM"), sidebarConfig.indexOf("export const GROUP_SECURITY"));
+assert.match(systemNav, /id: "system-notifications",[\s\S]*?href: adminPath\("\/system\/notifications"\),[\s\S]*?adminOnly: true/);
+assert.match(sidebar, /if \(item\.adminOnly && role !== "ADMIN"\) return null/);
+const diagnostics = read("src/app/admin/system/notifications/page.tsx");
+const testButtons = read("src/app/admin/system/notifications/AdminNotificationsDiagnosticsClient.tsx");
+assert.match(diagnostics, /viewer\.role !== "ADMIN"/);
+assert.match(diagnostics, /p-4 sm:p-6/);
+assert.match(diagnostics, /<AdminPageHeader\b/);
+assert.match(diagnostics, /<details>[\s\S]*?Расширенная диагностика/);
+assert.equal((diagnostics.match(/<TableContainer\b/g) ?? []).length, 2);
+assert.match(testButtons, /grid min-w-0 gap-3 xl:grid-cols-3/);
+assert.match(testButtons, /handleTest\("sms-status"\)/);
+assert.match(testButtons, /disabled=\{!canCheck \|\| pending !== null\}/);
+
 console.log("adminMobileLayoutContract.test.ts: OK");
