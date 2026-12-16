@@ -66,6 +66,7 @@ export async function buildKudaDiscoveryWhere(cityId: string, citySlug: string, 
   const seasonalOccasion: Prisma.OccasionWhereInput = {
     isActive: true,
     type: { in: [OccasionType.HOLIDAY, OccasionType.SEASON] },
+    editorialOnly: false,
     OR: [{ endsAt: null }, { endsAt: { gte: now } }],
     AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: seasonalHorizon } }] }],
   };
@@ -173,7 +174,7 @@ export async function getKudaDiscoveryFeed(
       place: { select: { cityId: true, city: { select: { slug: true } } } },
       venue: { select: { cityId: true } },
       occasionLinks: {
-        where: { occasion: { ...activeOccasionWhere(now), type: { in: [OccasionType.HOLIDAY, OccasionType.SEASON] } } },
+        where: { occasion: { ...activeOccasionWhere(now), editorialOnly: false, type: { in: [OccasionType.HOLIDAY, OccasionType.SEASON] } } },
         select: { occasionId: true },
       },
       boosts: {

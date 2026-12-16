@@ -14,13 +14,13 @@ import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
 import type {
   ImportEntityType,
-  ImportNormalizeStatus,
   ImportReviewStatus,
   ImportReviewTaskStatus,
-  ImportSourceType,
   Prisma,
 } from "@prisma/client";
 import { prismaBase } from "@/lib/prisma";
+import { IMPORT_PENDING_REVIEW_WHERE, WAITING_FOR_NORMALIZATION } from "@/lib/admin/queuePredicates";
+export { WAITING_FOR_NORMALIZATION } from "@/lib/admin/queuePredicates";
 import { ReviewQueueTableClient } from "./_components/ReviewQueueTableClient";
 import { ImportReviewFilters } from "./_components/ImportReviewFilters";
 import {
@@ -109,19 +109,9 @@ export function parsePage(raw: string | undefined): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
 }
 
-/**
- * Посты Telegram-каналов, которые сохранены, но ещё не нормализованы (нет
- * настроенной модели или исчерпан лимит вызовов запуска): проверять в них пока
- * нечего, в очередь «Нужно проверить» они не попадают. Остаются в «Все объекты».
- */
-export const WAITING_FOR_NORMALIZATION = {
-  normalizeStatus: "PENDING" as ImportNormalizeStatus,
-  source: { type: "TELEGRAM_CHANNEL" as ImportSourceType },
-};
-
 function buildStageWhere(stage?: QueueStageFilter) {
   if (stage === "PENDING") {
-    return { reviewStatus: "PENDING" as ImportReviewStatus };
+    return IMPORT_PENDING_REVIEW_WHERE;
   }
 
   if (stage === "IN_PROGRESS") {
@@ -183,10 +173,10 @@ export function buildImportedObjectsWhere(filters: {
   sourceId?: string;
   entityType?: ImportEntityType;
 }) {
-  const openStage = filters.stage === "PENDING" || filters.stage === "IN_PROGRESS";
+  const inProgress = filters.stage === "IN_PROGRESS";
   return {
     ...(buildStageWhere(filters.stage) ?? {}),
-    ...(openStage ? { NOT: WAITING_FOR_NORMALIZATION } : {}),
+    ...(inProgress ? { NOT: WAITING_FOR_NORMALIZATION } : {}),
     ...(filters.sourceId ? { sourceId: filters.sourceId } : {}),
     ...(filters.entityType ? { entityTypeHint: filters.entityType } : {}),
   };
@@ -234,7 +224,7 @@ async function getQueueStats() {
 
   const [total, pending, inProgress, completed, linked] = await Promise.all([
     db.importedRecord.count({ where: {} }),
-    db.importedRecord.count({ where: { reviewStatus: "PENDING", NOT: WAITING_FOR_NORMALIZATION } }),
+    db.importedRecord.count({ where: IMPORT_PENDING_REVIEW_WHERE }),
     db.importedRecord.count({
       where: {
         OR: [
@@ -564,7 +554,7 @@ export default async function ImportReviewPage({
                   data-testid="waiting-for-normalization"
                   className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
                 >
-                  <strong>{waitingForNormalization}</strong> постов каналов сохранены, но ещё не обработаны моделью, поэтому в очереди их нет.
+                  <strong>Ожидают AI-обработки: {waitingForNormalization}</strong>. Эти посты сохранены, но ещё не готовы к модерации и не входят в счётчик очереди.
                   Если модель не настроена, задайте <code>OPENROUTER_API_KEY</code> и <code>OPENROUTER_CAPTURE_MODEL</code> на сервере и
                   запустите импорт ещё раз: сохранённые посты обработаются, скачивать заново ничего не нужно. Список виден в «Все объекты».
                 </div>

@@ -18,6 +18,15 @@ export async function choosePartyAlternative(input: {
 }) {
   const now = new Date();
   return prisma.$transaction(async (tx) => {
+    // Ownership first, without locks (AUDIT LX-14): nobody may hold FOR UPDATE on
+    // rows of a party that is not theirs, nor on an item of another party.
+    // Both links never change; the locked reads below re-check them.
+    const owned = await tx.partyOrder.findFirst({
+      where: { id: input.partyId, ownerUserId: input.ownerUserId },
+      select: { items: { where: { id: input.itemId }, select: { id: true } } },
+    });
+    if (!owned) throw new PartyApiError(404, "Праздник не найден");
+    if (owned.items.length === 0) throw new PartyApiError(404, "Услуга праздника не найдена");
     // Same lock order as cancellation, acceptance and expiry: requests, then the order.
     await tx.$queryRaw`
       SELECT br."id" FROM "BookingRequest" br
