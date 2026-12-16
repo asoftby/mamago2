@@ -1,3 +1,4 @@
+import { closeCompetingPartyRequests } from "./partyCompetingRequests";
 import { isAllocationOverlapError } from "@/server/services/booking/resourceAllocation";
 import { lockPartyRequestGroup } from "./partyRequestLock";
 import { readPackageChangeScope } from "@/lib/birthday/packageChangeScope";
@@ -12,7 +13,7 @@ import { clockMinutes, isFixedPriceReply } from "./partyFixedPrice";
 import { requestPartyAddonsAfterAnchor } from "./partyAddonFanout";
 import { isPartyConfirmationEnabled } from "./partyConfirmationFlag";
 import {
-  allocatePartyUnit, lockAvailablePartyUnit, type PartyUnitWindow,
+  allocatePartyUnit, assertSomePartyUnitFree, lockAvailablePartyUnit, type PartyUnitWindow,
 } from "./partyUnitAllocation";
 
 
@@ -138,6 +139,14 @@ export async function replyToPartyRequest(params: {
   }
   const version = (existing.partyQuotes[0]?.version ?? 0) + 1;
   const declined = input.type === "DECLINED";
+  // A venue or package can only be confirmed against a resource (D-17). Say so now,
+  // not after the parent has accepted an offer that cannot be confirmed.
+  if (!declined && item.role === "ANCHOR" && (order.venueMode === "VENUE" || order.venueMode === "PACKAGE") &&
+      (!existing.offerId || await prisma.bookingUnitOffer.count({
+        where: { offerId: existing.offerId, bookingUnit: { businessId, status: "ACTIVE" } },
+      }) === 0)) {
+    throw new PartyApiError(422, "Добавьте ресурс для этой услуги в разделе «Ресурсы и расписание», иначе праздник нельзя подтвердить");
+  }
   const packageScope = readPackageChangeScope(existing.bookingPriceSnapshot);
   if (packageScope && input.type === "AS_REQUESTED" &&
       (packageScope.requestedPrice.mode !== "EXACT" || packageScope.requestedPrice.amountByn === null ||
@@ -188,6 +197,10 @@ export async function replyToPartyRequest(params: {
         performerWindow = await lockAvailablePartyUnit(tx, {
           unitId: performerUnitId!, businessId, offerId,
           order: { ...datedOrder, timeTo: partyTimeTo! }, now,
+        });
+      } else if (input.type === "AS_REQUESTED" && !packageScope && existing.offerId && partyTimeTo) {
+        await assertSomePartyUnitFree(tx, {
+          businessId, offerId: existing.offerId, order: { ...datedOrder, timeTo: partyTimeTo }, now,
         });
       }
       // Compare-and-swap prevents two concurrent replies from both producing quotes.
@@ -275,6 +288,9 @@ export async function replyToPartyRequest(params: {
           data: { status: PartyItemStatus.CONFIRMED, confirmedBookingRequestId: requestId },
         });
         if (confirmedItem.count !== 1) throw new PartyApiError(409, "Услуга уже подтверждена другой заявкой");
+        await closeCompetingPartyRequests(tx, {
+          itemId: item.id, winnerRequestId: requestId, partyOrderId: order.id, now,
+        });
         await allocatePartyUnit(tx, {
           unitId: performerUnitId!, requestId, quoteId: quote.id, window: performerWindow!,
         });
@@ -298,8 +314,9 @@ export async function replyToPartyRequest(params: {
             partyStage: { in: ["SENT", "QUOTED", "AWAITING_RECONFIRM"] },
           },
         }) : 0;
-        await tx.partyOrderItem.update({
-          where: { id: item.id },
+        // A late reply must not reopen a service that already has its provider.
+        await tx.partyOrderItem.updateMany({
+          where: { id: item.id, confirmedBookingRequestId: null },
           data: { status: declined
             ? queuedAlternatives > 0 || otherActiveRequests > 0
               ? PartyItemStatus.REQUESTED : PartyItemStatus.DECLINED
