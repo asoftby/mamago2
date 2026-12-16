@@ -126,7 +126,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
   const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [quickCreateInitialName, setQuickCreateInitialName] = useState("");
   const [quickCreateInitialAddress, setQuickCreateInitialAddress] = useState("");
-  const [quickCreateInitialLocation, setQuickCreateInitialLocation] = useState<PendingLocation | null>(null);
+  const [quickCreateInitialLocation, setQuickCreateInitialLocation] = useState<(PendingLocation & { districtName?: string | null; metroName?: string | null }) | null>(null);
   const didRepairImportedAddressRef = useRef(false);
 
   // Handle place selection from search
@@ -765,7 +765,13 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
                               importHint?.addressText ||
                               "",
                           );
-                          setQuickCreateInitialLocation(pendingNewPlace);
+                          // Labels live in form data, not in pendingLocation: carry them over
+                          // so saving without moving the pin does not blank them.
+                          setQuickCreateInitialLocation({
+                            ...pendingNewPlace,
+                            districtName: data.districtName,
+                            metroName: data.metroName,
+                          });
                           setShowQuickCreate(true);
                         }}
                         disabled={!isEditable}

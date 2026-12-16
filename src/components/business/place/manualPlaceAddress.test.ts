@@ -39,7 +39,7 @@ const route = readFileSync(new URL("../../routes/RouteStopLocationInput.tsx", im
 const article = readFileSync(new URL("../../admin/articles/ArticleStructuredInfoBlockEditors.tsx", import.meta.url), "utf8");
 assert.match(quick, /restoreLocation\(initialLocation, initialAddress\)/);
 assert.match(event, /initialLocation=\{quickCreateInitialLocation\}/);
-assert.match(event, /setQuickCreateInitialLocation\(pendingNewPlace\)/);
+assert.match(event, /setQuickCreateInitialLocation\(\{\s+\.\.\.pendingNewPlace,/);
 assert.match(route, /const address = pickReadableAddress\(query, data.formattedAddr\)/);
 assert.doesNotMatch(route, /data\.lat\.toFixed/);
 assert.match(route, /initialLat=\{value\?\.lat\}/);

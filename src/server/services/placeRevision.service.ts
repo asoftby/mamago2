@@ -864,7 +864,9 @@ export async function approvePlaceRevision(
           shortAddress: deriveShortAddress(readableAddress),
           displayAddress: readableAddress,
         } : {}),
-        addressJson: revision.addressJson ?? revision.place.addressJson ?? Prisma.DbNull,
+        addressJson: (revision.locationSource !== null
+          ? revision.addressJson
+          : revision.addressJson ?? revision.place.addressJson) ?? Prisma.DbNull,
         countryCode: revision.countryCode ?? revision.place.countryCode,
         cityId: revision.cityId ?? revision.place.cityId,
         ...(slugInNewCity && slugInNewCity !== previousSlug ? { slug: slugInNewCity, slugUpdatedAt: new Date() } : {}),

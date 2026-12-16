@@ -173,6 +173,7 @@ test("manual location survives reopening and approval without restoring old Goog
     displayAddress: "ул. Старая, 10",
     lat: 53.9, lng: 27.5,
     locationSource: "GOOGLE", googlePlaceId: "synthetic-old-" + run,
+    addressJson: [{ long_name: "Старая", types: ["route"] }],
     googleRating: 4.5, googleUserRatingsTotal: 7,
   });
   const revision = await getOrCreatePlaceRevision(place.id, owner);
@@ -180,7 +181,7 @@ test("manual location survives reopening and approval without restoring old Goog
     formattedAddr: "ул. Новая, 15, корпус 2",
     customAddress: "ул. Новая, 15, корпус 2",
     lat: 53.95, lng: 27.6,
-    locationSource: "MANUAL", googlePlaceId: null, addressJson: [],
+    locationSource: "MANUAL", googlePlaceId: null, addressJson: null,
   }, owner);
   const reopened = await loadPlaceForWizard(place.id);
   assert.equal(reopened.placeForWizard?.formattedAddr, "ул. Новая, 15, корпус 2");
@@ -195,6 +196,7 @@ test("manual location survives reopening and approval without restoring old Goog
   assert.equal(live.shortAddress, "Новая");
   assert.equal(live.displayAddress, live.formattedAddr);
   assert.equal(live.googlePlaceId, null);
+  assert.equal(live.addressJson, null, "cleared Google components must not come back");
   assert.equal(live.googleRating, null);
   assert.equal(live.locationSource, "MANUAL");
   assert.equal(live.lat, 53.95);

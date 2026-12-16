@@ -56,7 +56,9 @@ type InitialLocation = {
   addressJson?: unknown[] | null;
   city?: string;
   districtAutoId?: string | null;
+  districtName?: string | null;
   metroAutoId?: string | null;
+  metroName?: string | null;
   metroAutoDistanceM?: number | null;
 };
 
@@ -128,8 +130,8 @@ export function QuickPlaceCreate({
     setResolvedLocation(restored);
     setEnrichedGeo(restored && initialLocation ? {
       cityId: initialLocation.city ?? null, cityName: null,
-      districtAutoId: initialLocation.districtAutoId ?? null, districtName: null,
-      metroAutoId: initialLocation.metroAutoId ?? null, metroName: null,
+      districtAutoId: initialLocation.districtAutoId ?? null, districtName: initialLocation.districtName ?? null,
+      metroAutoId: initialLocation.metroAutoId ?? null, metroName: initialLocation.metroName ?? null,
       metroAutoDistanceM: initialLocation.metroAutoDistanceM ?? null,
     } : null);
     setError(null);

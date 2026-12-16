@@ -11,6 +11,7 @@ import {
   type PlaceWizardStepDefinition,
 } from "./config";
 import { isPlaceAgeSelectionComplete } from "./isPlaceAgeChipActive";
+import { validateStep2 } from "./validation";
 
 // Re-export buildReviewSections for convenience
 export { buildReviewSections };
@@ -145,11 +146,7 @@ function createPlaceStepConfig(
     case "location":
       return withRegistryMetadata(step, {
         component: Step2Location,
-        isComplete: (data) => !!(
-          pickReadableAddress(data.formattedAddr, data.customAddress) &&
-          data.lat !== null && Number.isFinite(data.lat) && Math.abs(data.lat) <= 90 &&
-          data.lng !== null && Number.isFinite(data.lng) && Math.abs(data.lng) <= 180
-        ),
+        isComplete: (data) => validateStep2(data).isComplete,
         getSummary: (data) => [
           {
             label: "Адрес",
