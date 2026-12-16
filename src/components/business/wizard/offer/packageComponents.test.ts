@@ -41,3 +41,19 @@ for (const file of ["src/app/api/business/offers/route.ts", "src/app/api/busines
   assert.match(readFileSync(file, "utf8"), /data.pricingMode !== "MULTIPLE" &&/);
 }
 console.log("PASS numeric-free package validation and multi-option price precedence");
+
+
+const addOn = {
+  title: "Шары", category: "DECOR", removalPolicy: null, removalCreditByn: null, isOptional: true,
+  addon: { priceDeltaByn: "0.00", durationMinutes: 15, maxQuantity: 3 },
+};
+assert.deepEqual(packageComponentInputSchema.parse([addOn]), [addOn]);
+assert.throws(() => packageComponentInputSchema.parse([{ ...addOn, isOptional: undefined }]));
+assert.throws(() => packageComponentInputSchema.parse([{ ...addOn, removalPolicy: "REQUIRED" }]));
+for (const maxQuantity of [0, 1.5, 101]) {
+  assert.throws(() => packageComponentInputSchema.parse([{ ...addOn, addon: { ...addOn.addon, maxQuantity } }]));
+}
+assert.throws(() => packageComponentInputSchema.parse([{ ...addOn, addon: { ...addOn.addon, priceDeltaByn: "-1" } }]));
+assert.throws(() => packageComponentInputSchema.parse([{ ...addOn, addon: { ...addOn.addon, durationMinutes: 0 } }]));
+assert.doesNotThrow(() => packageComponentInputSchema.parse([{ ...addOn, addon: { priceDeltaByn: null, durationMinutes: null, maxQuantity: 1 } }]));
+console.log("PASS explicit optional configuration and bounds");
