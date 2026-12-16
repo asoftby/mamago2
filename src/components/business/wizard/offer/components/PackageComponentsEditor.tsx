@@ -55,7 +55,7 @@ export function PackageComponentsEditor({ rows, disabled, onChange }: {
             onChange={event => update(index, { addon: { ...row.addon!, maxQuantity: Number(event.target.value) } })} className="text-base" />
         </label>
         <label className="grid gap-1 text-sm">Дополнительное время за единицу, мин
-          <Input type="number" min="1" max={PACKAGE_ADDON_MAX_DURATION_MINUTES} step="1" inputMode="numeric" value={row.addon.durationMinutes ?? ""}
+          <Input type="number" min="0" max={PACKAGE_ADDON_MAX_DURATION_MINUTES} step="1" inputMode="numeric" value={row.addon.durationMinutes ?? ""}
             placeholder="Не задано" onChange={event => update(index, { addon: { ...row.addon!, durationMinutes: event.target.value ? Number(event.target.value) : null } })} className="text-base" />
         </label>
       </> : <>

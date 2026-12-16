@@ -23,7 +23,7 @@ export function parsePackageAddons(value: unknown): PublicPackageAddon[] {
     return [{
       id, title, category,
       priceDeltaByn: parsePrice(priceDeltaByn),
-      durationMinutes: Number.isSafeInteger(durationMinutes) && (durationMinutes as number) > 0 ? durationMinutes as number : null,
+      durationMinutes: Number.isSafeInteger(durationMinutes) && (durationMinutes as number) >= 0 ? durationMinutes as number : null,
       maxQuantity: maxQuantity as number,
     }];
   });

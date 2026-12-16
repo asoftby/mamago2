@@ -1,7 +1,9 @@
 import { Prisma, type PartyOrderStatus } from "@prisma/client";
+import { requirePackageAddonSnapshot } from "./partyPackageAddons";
 
 export function withDraftEstimate<T extends {
   status: PartyOrderStatus;
+  packageAddonSnapshot?: Prisma.JsonValue;
   items: {
     role: string;
     offerId: string | null;
@@ -36,5 +38,10 @@ export function withDraftEstimate<T extends {
     else unknownCount++;
     return [{ offerId: item.offerId, mode, amount }];
   });
+  const packageAddons = requirePackageAddonSnapshot(party.packageAddonSnapshot);
+  if (packageAddons) {
+    exactByn = exactByn.plus(packageAddons.knownPriceByn);
+    unknownCount += packageAddons.unknownPriceCount;
+  }
   return { ...party, estimate: { minimumByn: exactByn.plus(fromByn).toNumber(), exactByn: exactByn.toNumber(), fromByn: fromByn.toNumber(), unknownCount, lines } };
 }

@@ -1,9 +1,12 @@
+import type { PackageAddonSnapshot, PackageAddonUpdate } from "@/lib/birthday/packageAddonSnapshot";
+
 export type PartyDraft = { id: string; version: number };
 export type PartyReviewDraft = PartyDraft & {
   status: string;
   eventDate: string | null;
   childAge: number | null;
   childName: string | null;
+  packageAddonSnapshot?: PackageAddonSnapshot | null;
   items: Array<{
     id: string; role: string; offerId: string | null; category: string;
     packageComponentSnapshot?: { title?: string; removalPolicy?: string | null; removalCreditByn?: string | null } | null;
@@ -71,7 +74,7 @@ export function submittedPartyId(state: PartyFlowState): string | null {
 
 export async function saveBirthdayComposition(
   state: PartyFlowState,
-  input: Pick<PartySubmissionInput, "citySlug" | "venueMode" | "anchorOfferId" | "addonOfferIds" | "addonCategories">,
+  input: Pick<PartySubmissionInput, "citySlug" | "venueMode" | "anchorOfferId" | "addonOfferIds" | "addonCategories"> & { packageAddons?: PackageAddonUpdate },
   request: PartyRequest = partyRequest,
   recipient?: { eventDate: string; childName: string | null; childAge: number | null },
 ): Promise<PartyReviewDraft> {

@@ -41,7 +41,7 @@ export function packageAddonPriceAndDuration(
     else knownDurationMinutes += duration;
     return {
       addonId, title: addon.title, category: addon.category, quantity,
-      unitPriceByn: addon.priceDeltaByn, unitDurationMinutes: addon.durationMinutes,
+      unitPriceByn: addon.priceDeltaByn === null ? null : money(cents(addon.priceDeltaByn)), unitDurationMinutes: addon.durationMinutes,
       linePriceByn: price === null ? null : money(price), lineDurationMinutes: duration,
     };
   });

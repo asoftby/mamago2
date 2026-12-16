@@ -6185,6 +6185,7 @@ model PartyOrder {
   status PartyOrderStatus @default(DRAFT)
   entry PartyOrderEntry @default(FULL)
   version Int @default(0)
+  packageAddonSnapshot Json?
   submitKey String? @unique
   submittedAt DateTime?
   cancelledAt DateTime?

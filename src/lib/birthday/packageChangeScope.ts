@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { packageAddonSnapshotSchema } from "./packageAddonSnapshot";
 
 const money = z.string().regex(/^\d{1,10}\.\d{2}$/);
 const price = z.object({ mode: z.enum(["EXACT", "FROM", "ON_REQUEST"]), amountByn: money.nullable() });
@@ -16,6 +17,7 @@ export const packageChangeScopeSchema = z.object({
     action: z.enum(["KEPT", "REMOVED", "REPLACED"]), creditByn: money,
     requiresQuote: z.boolean(), replacementItemId: z.string().nullable(),
   })).max(60),
+  packageAddons: packageAddonSnapshotSchema.optional(),
   standalone: z.array(z.object({ itemId: z.string(), offerId: z.string().nullable(),
     businessId: z.string().nullable(), title: z.string(), price,
   })).max(30),

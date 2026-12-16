@@ -27,7 +27,7 @@ export function PackageAddonList({ addons, selections, disabled, onChange }: Pro
             <span className="min-w-0 break-words font-medium">{addon.title}</span>
             <span className="text-sm">{addonPriceLabel(addon.priceDeltaByn)}{addon.maxQuantity > 1 ? " за 1" : ""}</span>
           </div>
-          {addon.durationMinutes != null && <p className="text-sm text-muted-foreground">{addon.durationMinutes} мин</p>}
+          <p className="text-sm text-muted-foreground">{addon.durationMinutes === null ? "Длительность по согласованию" : addon.durationMinutes === 0 ? "Без дополнительного времени" : "+" + addon.durationMinutes + " мин за 1"}</p>
           {quantity === 0
             ? <Button type="button" variant="outline" disabled={disabled} aria-label={"Добавить: " + addon.title}
               onClick={() => change(1)}>Добавить</Button>

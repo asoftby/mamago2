@@ -54,6 +54,7 @@ for (const maxQuantity of [0, 1.5, 101]) {
   assert.throws(() => packageComponentInputSchema.parse([{ ...addOn, addon: { ...addOn.addon, maxQuantity } }]));
 }
 assert.throws(() => packageComponentInputSchema.parse([{ ...addOn, addon: { ...addOn.addon, priceDeltaByn: "-1" } }]));
-assert.throws(() => packageComponentInputSchema.parse([{ ...addOn, addon: { ...addOn.addon, durationMinutes: 0 } }]));
+assert.throws(() => packageComponentInputSchema.parse([{ ...addOn, addon: { ...addOn.addon, durationMinutes: -1 } }]));
+assert.doesNotThrow(() => packageComponentInputSchema.parse([{ ...addOn, addon: { ...addOn.addon, durationMinutes: 0 } }]));
 assert.doesNotThrow(() => packageComponentInputSchema.parse([{ ...addOn, addon: { priceDeltaByn: null, durationMinutes: null, maxQuantity: 1 } }]));
 console.log("PASS explicit optional configuration and bounds");
