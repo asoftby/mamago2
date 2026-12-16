@@ -41,3 +41,9 @@ export function hasCaptureAccess(access: CaptureAccess): boolean {
 export function canCaptureUser(access: CaptureAccess, userId: string): boolean {
   return access.mode === "ALL" || (access.mode === "PILOT" && access.allowlist.has(userId));
 }
+
+/** The upgraded capture flow remains restricted to the existing pilot allowlist. */
+export function isSchedulePilotUser(userId: string): boolean {
+  const access = parseCaptureAccess(process.env.TELEGRAM_CAPTURE_MODE, process.env[CAPTURE_ALLOWLIST_ENV]);
+  return access.mode === "PILOT" && access.allowlist.has(userId);
+}
