@@ -17,7 +17,6 @@ import { getHeroContext } from "@/features/hero-weather/lib/get-hero-context";
 import { getCityCoordsBySlug, getDefaultBelarusFallbackCoords } from "@/features/hero-weather/lib/belarus-city-coordinates";
 import { buildWeatherStoryModel } from "@/features/hero-weather/lib/weather-story-model";
 import { WeatherStoryRing, WeatherStoryRingSkeleton } from "@/features/stories/components/WeatherStoryRing";
-import { DiscoveryIntentTabs } from "@/components/city/DiscoveryIntentTabs";
 import {
   CityHomeClassesSection,
   CityHomeJournalSection,
@@ -196,13 +195,9 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
 
   return (
     <div className="min-h-screen pb-20">
-      {/* Mobile (< lg, where MobileHeader has no section tabs): the header's categories sit right under it. */}
       <Container className="pt-6 lg:pt-[30px]">
         {/* The sections below stream in and change with the visitor, so the page keeps its own stable H1. */}
         <h1 className="sr-only">{`Куда сходить с ребёнком или всей семьёй ${getCityLocativePhrase(city.slug)}`}</h1>
-        <div className="mb-10 lg:hidden">
-          <DiscoveryIntentTabs city={city.slug} currentIntent={null} variant="chips" />
-        </div>
         {/* Mobile: 40px above and below the stories row (≈28px box gap + the heading's own line-height offset). */}
         <div className="space-y-[53px] max-lg:[&>*:first-child]:mb-[28px]">
         <StoriesSection cityId={city.id} citySlug={city.slug}

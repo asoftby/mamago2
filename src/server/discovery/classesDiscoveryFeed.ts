@@ -1,3 +1,4 @@
+import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
 import { resolveTerritoryCityIds } from "@/server/territory/resolveTerritoryCityIds";
 import { composePromotedCards } from "@/lib/discovery/promotionComposition";
 import { recordDiscoveryExposures } from "@/server/services/recommendations/RecommendationTraceService";
@@ -292,8 +293,9 @@ export async function getClassesDiscoveryFeed(
     ? cards
     : composePromotedCards(cards, undefined, card => freeBoostIds.has(card.id))
   ).slice(0, take);
+  const ratings = await loadRatingSummaries("OFFER", selected.map(card => card.id));
   if (!options?.onlyIds) await recordDiscoveryExposures(selected, cityId, citySlug, "classes");
-  return selected;
+  return selected.map(card => ({ ...card, ...ratings.get(card.id) }));
 }
 
 // ─── Internal query helper ────────────────────────────────────────────────────

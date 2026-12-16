@@ -37,6 +37,7 @@ interface PlaceHeroProps {
   logoUrl?: string | null;
   rating?: number;
   reviewCount?: number;
+  ratingSource?: "MAMAGO" | "GOOGLE";
   reputationSummary?: {
     mamaGoSignals: number;
     googleRating?: number;
@@ -76,6 +77,7 @@ export function PlaceHero({
   logoUrl,
   rating,
   reviewCount,
+  ratingSource,
   reputationSummary,
   isOpenNow,
   hoursStatusDetail,
@@ -118,6 +120,10 @@ export function PlaceHero({
   const hasRating =
     (reputationSummary?.googleRating != null && (reputationSummary.googleCount ?? 0) > 0) ||
     (rating != null && (reviewCount ?? 0) > 0);
+
+  const useGoogleReputation = reputationSummary?.googleRating != null && (reputationSummary.googleCount ?? 0) > 0;
+  const heroRating = useGoogleReputation ? reputationSummary?.googleRating : rating;
+  const heroCount = useGoogleReputation ? reputationSummary?.googleCount : reviewCount;
 
   return (
     <section
@@ -195,13 +201,13 @@ export function PlaceHero({
               <div className="inline-flex items-center gap-2 text-[14px] sm:text-[16px]">
                 <Star className="h-4 w-4 shrink-0 fill-primary text-primary" aria-hidden />
                 <span className="font-semibold text-foreground">
-                  {(reputationSummary?.googleRating ?? rating)?.toFixed(1)}
+                  {heroRating?.toFixed(1)}
                 </span>
                 <a
-                  href={reputationSummary ? "#place-reputation" : "#reviews"}
+                  href={useGoogleReputation ? "#place-reputation" : "#reviews"}
                   className="text-muted-foreground underline decoration-dashed underline-offset-4 transition-colors hover:text-foreground"
                 >
-                  {(reputationSummary?.googleCount ?? reviewCount)?.toLocaleString("ru-RU")} {(() => { const count = reputationSummary?.googleCount ?? reviewCount ?? 0; return count % 100 >= 11 && count % 100 <= 14 ? "отзывов" : count % 10 === 1 ? "отзыв" : count % 10 >= 2 && count % 10 <= 4 ? "отзыва" : "отзывов"; })()}
+                  {heroCount?.toLocaleString("ru-RU")} {(() => { const count = heroCount ?? 0; return count % 100 >= 11 && count % 100 <= 14 ? "отзывов" : count % 10 === 1 ? "отзыв" : count % 10 >= 2 && count % 10 <= 4 ? "отзыва" : "отзывов"; })()} · {useGoogleReputation || ratingSource === "GOOGLE" ? "Google Maps" : "mamaGo"}
                 </a>
               </div>
             ) : null}
@@ -371,7 +377,7 @@ export function PlaceHero({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-[13px] text-[rgba(20,18,16,0.55)]">
-                      <span className="text-[16px] text-[#E86A3A]">★</span> {rating.toFixed(1)}
+                      <span className="text-[16px] text-[#E86A3A]">★</span> {rating.toFixed(1)} · {ratingSource === "GOOGLE" ? "Google Maps" : "mamaGo"}
                     </span>
                     <span className="font-mono text-[13px] text-[rgba(20,18,16,0.55)]">· </span>
                     <a

@@ -17,7 +17,6 @@ import {
   undatedLabel,
 } from "./bookingRecord";
 import { FeedbackWidget } from "../FeedbackWidget";
-import { DirectRequestModal } from "@/components/direct/DirectRequestModal";
 import styles from "../bookings.module.css";
 
 type Props = {
@@ -27,7 +26,6 @@ type Props = {
 export function BookingRecordCard({ booking }: Props) {
   const [hasFeedback, setHasFeedback] = useState(booking.hasFeedback);
   const [feedbackRating, setFeedbackRating] = useState(booking.feedbackRating);
-  const [directOpen, setDirectOpen] = useState(false);
 
   const { status, display } = booking;
   const tone = STATUS_TONE[status];
@@ -64,14 +62,6 @@ export function BookingRecordCard({ booking }: Props) {
   const chatHref = booking.directThreadId ? `/me/direct/${booking.directThreadId}` : null;
   // Expired request: let the customer write to the organizer themselves, if platform policy allows.
   const canWriteOrganizer = isExpired && !chatHref && booking.directAvailable && booking.directPublicationType;
-  const directRef = booking.directPublicationType === "OFFER" && booking.offerId
-    ? { publicationType: "OFFER" as const, offerId: booking.offerId }
-    : booking.directPublicationType === "EVENT" && booking.activityId
-      ? { publicationType: "EVENT" as const, activityId: booking.activityId }
-      : booking.directPublicationType === "PLACE" && booking.placeId
-        ? { publicationType: "PLACE" as const, placeId: booking.placeId }
-        : null;
-
   const time = timeLabel(booking);
   const child = childLabel(booking);
   const venue = booking.businessName;
@@ -152,10 +142,10 @@ export function BookingRecordCard({ booking }: Props) {
           <p className={styles.detailsNote}>Организатор не ответил</p>
           {phoneHref || messageHref || canWriteOrganizer ? (
             <div className={styles.contactActions}>
-              {canWriteOrganizer && directRef ? (
-                <button type="button" className={styles.chip} onClick={() => setDirectOpen(true)}>
+              {canWriteOrganizer ? (
+                <Link href={`/me/direct/start/${encodeURIComponent(booking.id)}`} className={styles.chip}>
                   <MessageCircle size={15} /> Написать организатору
-                </button>
+                </Link>
               ) : null}
               {phoneHref ? (
                 <a href={phoneHref} className={styles.chip}>
@@ -180,17 +170,6 @@ export function BookingRecordCard({ booking }: Props) {
             </Link>
           </div>
         </div>
-      ) : null}
-
-      {canWriteOrganizer && directRef ? (
-        <DirectRequestModal
-          open={directOpen}
-          onOpenChange={setDirectOpen}
-          publicationRef={directRef}
-          publicationTitle={display.title}
-          brandName={booking.organizerName ?? booking.businessName ?? "Организатор"}
-          bookingRequestId={booking.id}
-        />
       ) : null}
 
       {(isConfirmed || (isPending && Boolean(booking.campShiftId))) ? (

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { isDayScenarioEngineEnabled } from "./flag";
 import type { PrismaClient } from "@prisma/client";
 import { geoCellsFor } from "@/lib/geo/geoCell";
@@ -18,6 +19,13 @@ import { createTtlCache } from "./ttlCache";
 import { draftRequestSchema } from "./draft.service";
 
 async function main() {
+  // The production candidate pool must not query or map standalone places.
+  // Old place mapping remains available for legacy saved scenarios/tests.
+  const poolSource = readFileSync(new URL("./pool.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(poolSource, /prisma\.place\.findMany|toPoolPlace\(/);
+  assert.match(poolSource, /const events = \[\.\.\.dated, \.\.\.virtual\]/);
+  assert.match(poolSource, /return \{ citySlug, date, events, placeCount: 0,/);
+
   // --- flag: off unless exactly "true" ---
   assert.equal(isDayScenarioEngineEnabled({}), false);
   assert.equal(isDayScenarioEngineEnabled({ DAY_SCENARIO_ENGINE_ENABLED: "1" }), false);

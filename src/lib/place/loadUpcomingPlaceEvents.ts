@@ -1,3 +1,4 @@
+import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
 import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAvailability";
 import { ActivityType, type Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
@@ -68,8 +69,8 @@ export async function loadUpcomingPlaceEvents(input: {
     orderBy: [{ nextOccurrenceAt: "asc" }, { createdAt: "asc" }],
     take: input.take ?? 10,
   });
-  const bookable = await loadBookableEventCardIds(rows, now);
-  return rows.map(row => ({ ...row, hasBookableSlot: bookable.has(row.id) }));
+  const [bookable, ratings] = await Promise.all([loadBookableEventCardIds(rows, now), loadRatingSummaries("EVENT", rows.map(row => row.id))]);
+  return rows.map(row => ({ ...row, ...ratings.get(row.id), hasBookableSlot: bookable.has(row.id) }));
 }
 
 export function mapUpcomingPlaceEventsToActivityMocks(

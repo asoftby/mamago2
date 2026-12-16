@@ -14,6 +14,8 @@ import { EventCardCtaButton } from "./EventCardCtaButton";
 export type EventCardProps = {
   id: string;
   title: string;
+  rating?: number;
+  reviewsCount?: number;
   isPromoted?: boolean;
   href: string;
   imageUrl?: string | null;
@@ -56,6 +58,8 @@ export type EventCardProps = {
 export function EventCard({
   id,
   title,
+  rating,
+  reviewsCount,
   href,
   imageUrl,
   imagePriority = false,
@@ -87,7 +91,7 @@ export function EventCard({
           placeholder={categoryLabel ? <PublicCatalogCardCategory label={categoryLabel} placeholder /> : null}
         />
 
-        <PublicCatalogCardDetails title={title} label={metaLabel} priceLabel={priceLabel}
+        <PublicCatalogCardDetails rating={rating} reviewsCount={reviewsCount} title={title} label={metaLabel} priceLabel={priceLabel}
           category={categoryLabel ? <PublicCatalogCardCategory label={categoryLabel} /> : null} />
       </Link>
 
