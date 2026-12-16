@@ -2,6 +2,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { PackageComponentFormRow, PartyCategory } from "../types";
+import { PACKAGE_ADDON_MAX_QUANTITY, PACKAGE_ADDON_MAX_DURATION_MINUTES } from "@/lib/birthday/packageAddonConfiguration";
 
 const categories: Array<[PartyCategory, string]> = [
   ["VENUE", "Площадка"], ["ANIMATOR", "Аниматор"], ["CAKE", "Торт"], ["DECOR", "Декор"],
@@ -34,6 +35,36 @@ export function PackageComponentsEditor({ rows, disabled, onChange }: {
           {categories.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       </label>
+      <label className="grid min-w-0 gap-1 text-sm">Тип услуги
+        <select value={row.isOptional ? "addon" : "included"} onChange={event => update(index, event.target.value === "addon"
+          ? { isOptional: true, removalPolicy: null, removalCreditByn: null,
+              addon: { priceDeltaByn: null, durationMinutes: null, maxQuantity: 1 } }
+          : { isOptional: undefined, addon: undefined, removalPolicy: "REQUIRED", removalCreditByn: null })}
+          className="w-full min-w-0 rounded-md border bg-background p-2 text-base">
+          <option value="included">Входит в пакет</option>
+          <option value="addon">Дополнение по выбору родителя</option>
+        </select>
+      </label>
+      {row.isOptional ? row.addon ? <>
+        <label className="grid gap-1 text-sm">Цена за единицу, BYN
+          <Input type="number" min="0" max="9999999.99" step="0.01" inputMode="decimal" value={row.addon.priceDeltaByn ?? ""}
+            placeholder="По запросу" onChange={event => update(index, { addon: { ...row.addon!, priceDeltaByn: event.target.value || null } })} className="text-base" />
+        </label>
+        <label className="grid gap-1 text-sm">Максимальное количество
+          <Input type="number" min="1" max={PACKAGE_ADDON_MAX_QUANTITY} step="1" inputMode="numeric" value={row.addon.maxQuantity || ""}
+            onChange={event => update(index, { addon: { ...row.addon!, maxQuantity: Number(event.target.value) } })} className="text-base" />
+        </label>
+        <label className="grid gap-1 text-sm">Дополнительное время за единицу, мин
+          <Input type="number" min="0" max={PACKAGE_ADDON_MAX_DURATION_MINUTES} step="1" inputMode="numeric" value={row.addon.durationMinutes ?? ""}
+            placeholder="Не задано" onChange={event => update(index, { addon: { ...row.addon!, durationMinutes: event.target.value ? Number(event.target.value) : null } })} className="text-base" />
+        </label>
+      </> : <>
+        <p className="text-sm text-muted-foreground">Историческое дополнение: недоступно для выбора, пока не заданы условия.</p>
+        <Button type="button" variant="outline" onClick={() => update(index, {
+          removalPolicy: null, removalCreditByn: null,
+          addon: { priceDeltaByn: null, durationMinutes: null, maxQuantity: 1 },
+        })}>Настроить дополнение</Button>
+      </> : <>
       <label className="grid min-w-0 gap-1 text-sm">Правило изменения
         <select value={row.removalPolicy ?? ""} onChange={event => update(index, {
           removalPolicy: event.target.value as PackageComponentFormRow["removalPolicy"] || null, removalCreditByn: null,
@@ -47,6 +78,7 @@ export function PackageComponentsEditor({ rows, disabled, onChange }: {
         <Input type="number" min="0.01" step="0.01" inputMode="decimal" value={row.removalCreditByn ?? ""}
           onChange={event => update(index, { removalCreditByn: event.target.value || null })} className="text-base" />
       </label>}
+      </>}
       <Button type="button" variant="ghost" onClick={() => onChange(rows.filter((_, i) => i !== index))}>Удалить из пакета</Button>
     </fieldset>)}
     <Button type="button" variant="outline" disabled={disabled || rows.length >= 30} className="h-auto min-h-9 max-w-full whitespace-normal"

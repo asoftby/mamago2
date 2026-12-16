@@ -1,5 +1,6 @@
 import { partyResponseDeadline } from "./partyResponseDeadline";
 import { z } from "zod";
+import { packageAddonUpdateSchema } from "@/lib/birthday/packageAddonSnapshot";
 import { PartyCategory } from "@prisma/client";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Дата в формате ГГГГ-ММ-ДД")
@@ -27,6 +28,8 @@ export const updatePartyDraftSchema = z.object({
   budgetByn: z.number().nonnegative().max(1_000_000).nullable().optional(),
   contactName: z.string().max(120).nullable().optional(),
   contactPhone: z.string().max(40).nullable().optional(),
+  packageAddons: packageAddonUpdateSchema.optional(),
+  clearPackageAddons: z.literal(true).optional(),
   packageChange: z.object({
     itemId: z.string().min(1).max(128),
     replacementOfferId: z.string().min(1).max(128).optional(),
@@ -40,7 +43,8 @@ export const updatePartyDraftSchema = z.object({
     values => new Set(values).size === values.length,
     "Категории услуг не должны повторяться",
   ).optional(),
-}).strict().refine(value => !value.packageChange || value.anchorOfferId === undefined).refine(
+}).strict().refine(value => !value.clearPackageAddons || (!value.packageAddons && !value.packageChange && value.anchorOfferId === undefined),
+  "Очистите дополнения отдельно от изменений состава").refine(value => !value.packageChange || (value.anchorOfferId === undefined && value.packageAddons === undefined)).refine(
   (value) => (value.anchorOfferId === undefined) === (value.addonOfferIds === undefined && value.addonCategories === undefined),
   "Передайте основную и дополнительные услуги вместе",
 );

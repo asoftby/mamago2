@@ -3193,6 +3193,9 @@ model PackageComponent {
   priceSnapshot Decimal?      @db.Decimal(10, 2)
   isOptional    Boolean       @default(false)
   priceDelta    Decimal?      @db.Decimal(10, 2)
+  /// Null keeps legacy optional rows out of the parent add-on catalog until configured.
+  addonMaxQuantity Int?
+  addonDurationMinutes Int?
   position      Int
   archivedAt    DateTime?
   removalPolicy PackageComponentRemovalPolicy?
@@ -6182,6 +6185,7 @@ model PartyOrder {
   status PartyOrderStatus @default(DRAFT)
   entry PartyOrderEntry @default(FULL)
   version Int @default(0)
+  packageAddonSnapshot Json?
   submitKey String? @unique
   submittedAt DateTime?
   cancelledAt DateTime?
