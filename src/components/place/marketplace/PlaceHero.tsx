@@ -121,6 +121,10 @@ export function PlaceHero({
     (reputationSummary?.googleRating != null && (reputationSummary.googleCount ?? 0) > 0) ||
     (rating != null && (reviewCount ?? 0) > 0);
 
+  const useGoogleReputation = reputationSummary?.googleRating != null && (reputationSummary.googleCount ?? 0) > 0;
+  const heroRating = useGoogleReputation ? reputationSummary?.googleRating : rating;
+  const heroCount = useGoogleReputation ? reputationSummary?.googleCount : reviewCount;
+
   return (
     <section
       style={{ paddingTop: 16, paddingBottom: 56, background: "#ffffff" }}
@@ -193,17 +197,17 @@ export function PlaceHero({
                 </span>
               </div>
             )}
-            {rating != null && (reviewCount ?? 0) > 0 ? (
+            {hasRating ? (
               <div className="inline-flex items-center gap-2 text-[14px] sm:text-[16px]">
                 <Star className="h-4 w-4 shrink-0 fill-primary text-primary" aria-hidden />
                 <span className="font-semibold text-foreground">
-                  {rating.toFixed(1)}
+                  {heroRating?.toFixed(1)}
                 </span>
                 <a
-                  href="#reviews"
+                  href={useGoogleReputation ? "#place-reputation" : "#reviews"}
                   className="text-muted-foreground underline decoration-dashed underline-offset-4 transition-colors hover:text-foreground"
                 >
-                  {reviewCount?.toLocaleString("ru-RU")} {(() => { const count = reviewCount ?? 0; return count % 100 >= 11 && count % 100 <= 14 ? "отзывов" : count % 10 === 1 ? "отзыв" : count % 10 >= 2 && count % 10 <= 4 ? "отзыва" : "отзывов"; })()} · {ratingSource === "GOOGLE" ? "Google Maps" : "mamaGo"}
+                  {heroCount?.toLocaleString("ru-RU")} {(() => { const count = heroCount ?? 0; return count % 100 >= 11 && count % 100 <= 14 ? "отзывов" : count % 10 === 1 ? "отзыв" : count % 10 >= 2 && count % 10 <= 4 ? "отзыва" : "отзывов"; })()} · {useGoogleReputation || ratingSource === "GOOGLE" ? "Google Maps" : "mamaGo"}
                 </a>
               </div>
             ) : null}
