@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
+import { buildAuthUrl } from "@/lib/auth/redirectTo";
 import {
   BookingDirectError,
   getCustomerBookingChatDraft,
@@ -13,7 +14,7 @@ export default async function BookingChatStartPage({
 }) {
   const { bookingId } = await params;
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect(buildAuthUrl({ redirectTo: `/me/direct/start/${bookingId}` }));
 
   let draft;
   try {

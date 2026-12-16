@@ -168,13 +168,18 @@ export function shouldClearStoredDiscoveryState(filters: DiscoveryFilters): bool
   return isDiscoveryFiltersEmpty(filters);
 }
 
-/** Чтобы эффект «восстановить из session» не подставлял старый age после «Для всех» / сброса возраста. */
-function stripAgeFromStoredDiscoverySession(
+/**
+ * Чтобы эффект «восстановить из session» не подставлял старый age после «Для всех» / сброса возраста.
+ * Category hub не наследует сессию, поэтому пустой age там — не сброс: стираем,
+ * только если пользователь действительно убрал выбранный на хабе возраст.
+ */
+export function stripAgeFromStoredDiscoverySession(
   cityForSession: string,
   pathname: string,
   next: DiscoveryFilters,
+  previousAge: readonly string[] = [],
 ): void {
-  if (next.age.length > 0 || isEventCategoryHubPath(pathname)) return;
+  if (next.age.length > 0 || (previousAge.length === 0 && isEventCategoryHubPath(pathname))) return;
   const intent =
     getIntentFromPath(pathname) ?? getDiscoveryIntentForPublicationPath(pathname);
   if (!intent) return;
@@ -585,11 +590,11 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
         pendingWriteRef.current = null;
         writeAppliedToUrl(router, pathname, searchParams, next, "replace", blockedEventLandings);
         if (shouldClearStoredDiscoveryState(next)) clearSessionForCurrentRoute();
-        stripAgeFromStoredDiscoverySession(cityForSession, pathname, next);
+        stripAgeFromStoredDiscoverySession(cityForSession, pathname, next, [...appliedFromUrl.age, ...applied.age]);
         scheduleOverlayFailsafe();
       }, WRITE_DEBOUNCE_MS);
     },
-    [router, pathname, searchParams, applied, cityForSession, clearOverlayFailsafe, scheduleOverlayFailsafe, clearSessionForCurrentRoute, blockedEventLandings],
+    [router, pathname, searchParams, applied, appliedFromUrl, cityForSession, clearOverlayFailsafe, scheduleOverlayFailsafe, clearSessionForCurrentRoute, blockedEventLandings],
   );
 
   const actions = useMemo(
@@ -617,6 +622,7 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
         clearOverlayFailsafe();
         setOptimisticFilters(defaultFilters);
         clearSessionForCurrentRoute();
+        stripAgeFromStoredDiscoverySession(cityForSession, pathname, defaultFilters, [...appliedFromUrl.age, ...applied.age]);
         writeAppliedToUrl(
           router,
           pathname,
@@ -644,7 +650,7 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
         setOptimisticFilters(next);
         writeAppliedToUrl(router, pathname, searchParams, next, "replace");
         if (shouldClearStoredDiscoveryState(next)) clearSessionForCurrentRoute();
-        stripAgeFromStoredDiscoverySession(cityForSession, pathname, next);
+        stripAgeFromStoredDiscoverySession(cityForSession, pathname, next, [...appliedFromUrl.age, ...applied.age]);
         scheduleOverlayFailsafe();
       },
       /** Одна замена URL: полное состояние фильтров + при необходимости другой pathname (моб. шит «Готово»). */
@@ -671,7 +677,7 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
           "replace",
         );
         if (shouldClearStoredDiscoveryState(next)) clearSessionForCurrentRoute();
-        stripAgeFromStoredDiscoverySession(cityForSession, path, next);
+        stripAgeFromStoredDiscoverySession(cityForSession, path, next, [...appliedFromUrl.age, ...applied.age]);
         scheduleOverlayFailsafe();
       },
       /** Cancel a debounced URL write before navigation to another territory. */
@@ -692,6 +698,7 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
       searchParams,
       applied,
       patchFilters,
+      appliedFromUrl,
       clearSessionForCurrentRoute,
       cityForSession,
       clearOverlayFailsafe,

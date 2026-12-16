@@ -8,7 +8,7 @@ import {
   resetListingPage,
   withImplicitListingFilters,
 } from "@/features/filters/discovery/discoveryFilterParams";
-import { serializeAppliedToSearchParams } from "@/features/filters/discovery/filters.store";
+import { serializeAppliedToSearchParams, stripAgeFromStoredDiscoverySession } from "@/features/filters/discovery/filters.store";
 import { resolveEventDateRange } from "@/server/discovery/eventFilterSemantics";
 import { buildBudgetSearchParams } from "@/features/filters/discovery/useBudgetFilter";
 import { getDiscoveryIntentForPublicationPath, getIntentFromPath, isDiscoveryListingPath, isDiscoverySessionListingPath, isEventCategoryHubPath, isPublicationDetailPath, shouldHideMobileBottomNav, isNonStickyHeaderPath } from "@/lib/intent";
@@ -121,6 +121,34 @@ assert.equal(isPublicationDetailPath("/minsk/events/category"), true);
 assert.equal(getDiscoveryIntentForPublicationPath("/minsk/events/master-klass"), "kuda");
 assert.equal(resolveMobileBottomSlot("/minsk/events/master-klass"), "purchase");
 assert.equal(isEventCategoryHubPath("/admin/events/category/classes"), false);
+
+// Removing an age on a hub must also forget it in the catalog session, so that
+// returning to the listing does not restore it; unrelated hub writes keep it.
+{
+  const key = "mmg.discovery.filtersByScope.v1:minsk:kuda";
+  const storage = new Map<string, string>();
+  Object.assign(globalThis, {
+    window: globalThis,
+    localStorage: {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => void storage.set(k, v),
+      removeItem: (k: string) => void storage.delete(k),
+    },
+  });
+  const hubPath = "/minsk/events/category/theatre";
+  const storedAge = () => JSON.parse(storage.get(key)!).age;
+  storage.set(key, JSON.stringify({ ...defaultFilters, age: ["5-7"], free: true }));
+
+  stripAgeFromStoredDiscoverySession("minsk", hubPath, { ...defaultFilters, whenPreset: "TODAY" }, []);
+  assert.deepEqual(storedAge(), ["5-7"]);
+
+  stripAgeFromStoredDiscoverySession("minsk", hubPath, defaultFilters, ["5-7"]);
+  assert.deepEqual(storedAge(), []);
+  assert.equal(JSON.parse(storage.get(key)!).free, true);
+
+  Reflect.deleteProperty(globalThis, "window");
+  Reflect.deleteProperty(globalThis, "localStorage");
+}
 
 // ── Every filter write resets `page` (Codex P2) ──────────────────────────────
 const onPage3 = new URLSearchParams("age=3-5&page=3&priceMax=80");
