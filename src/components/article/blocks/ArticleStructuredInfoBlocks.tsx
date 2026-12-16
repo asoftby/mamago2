@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import type { SharedContactsData } from "@/domain/contacts/structuredContacts";
 import { formatSharedPrice, type SharedPriceData } from "@/domain/pricing/structuredPrice";
 import { OPENING_HOURS_DAYS, type SharedOpeningHoursData } from "@/domain/opening-hours/structuredOpeningHours";
-import { calendarDayDisplay, calendarWeekDate, weekdayOf } from "@/domain/opening-hours/calendarWindows";
+import { calendarWeekDate, weekdayOf, weeklyListDayDisplay } from "@/domain/opening-hours/calendarWindows";
 import { getOpeningStatus, getTodayIntervals } from "@/server/services/openingHours/openingHours.service";
 import {
   compareTime,
@@ -279,9 +279,9 @@ type WeeklyDayRow = {
 function weeklyDayRows(data: SharedOpeningHoursData, todayDate: string): WeeklyDayRow[] {
   return OPENING_HOURS_DAYS.flatMap(day => {
     const date = calendarWeekDate(todayDate, day);
-    const display = calendarDayDisplay(data, date);
+    const display = weeklyListDayDisplay(data, todayDate, day);
     if (!display.isOpen && !data.rules.some(rule => rule.dayOfWeek === day) &&
-        !data.exceptions.some(exception => exception.date === date)) return [];
+        !(date === todayDate && data.exceptions.some(exception => exception.date === date))) return [];
     return [{ day, isToday: date === todayDate, ...display }];
   });
 }

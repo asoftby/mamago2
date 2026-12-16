@@ -2,7 +2,7 @@
 export type HoursInterval = { startTime: string; endTime: string };
 export type HoursWindow = { startMin: number; endMin: number };
 type Day = "SUN" | "MON" | "TUE" | "WED" | "THU" | "FRI" | "SAT";
-type CalendarSchedule = {
+export type CalendarSchedule = {
   rules: Array<{ dayOfWeek: Day; isOpen: boolean; allDay: boolean; intervals: HoursInterval[] }>;
   exceptions: Array<{ date: string; isClosed: boolean; allDay: boolean; intervals: HoursInterval[] }>;
 };
@@ -85,6 +85,15 @@ export function calendarWeekDate(today: string, day: Day): string {
   const mondayIndex = (DAYS.indexOf(weekdayOf(today)) + 6) % 7;
   const targetIndex = (DAYS.indexOf(day) + 6) % 7;
   return shiftCalendarDate(today, targetIndex - mondayIndex);
+}
+
+/**
+ * Row of a weekday list (bare labels, no dates): one-off exceptions apply only to
+ * today, otherwise a holiday would read as the regular schedule of that weekday.
+ */
+export function weeklyListDayDisplay(schedule: CalendarSchedule, today: string, day: Day) {
+  const date = calendarWeekDate(today, day);
+  return calendarDayDisplay(date === today ? schedule : { rules: schedule.rules, exceptions: [] }, date);
 }
 
 /** For day-by-day display, show just the hours belonging to that calendar day. */

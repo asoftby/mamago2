@@ -162,4 +162,7 @@ console.log("ArticleStructuredInfoBlocks.test.tsx: OK");
   const closed = renderToStaticMarkup(<ArticleOpeningHoursBlock data={{ ...data, exceptions: [{ date: "2026-08-31", isClosed: true, allDay: false, intervals: [] }] }} now={now} />);
   assert.match(closed, /Закрыто сейчас/);
   assert.match(closed, /Понедельник[\s\S]*?выходной/);
+  // A one-off exception later this week must not rewrite the undated weekday row.
+  const later = renderToStaticMarkup(<ArticleOpeningHoursBlock data={{ ...data, exceptions: [{ date: "2026-09-06", isClosed: true, allDay: false, intervals: [] }] }} now={now} />);
+  assert.match(later, /Воскресенье[\s\S]*?18:00–00:00/);
 }

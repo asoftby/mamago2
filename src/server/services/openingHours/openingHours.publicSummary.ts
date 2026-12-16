@@ -1,5 +1,5 @@
 import { ALL_DAYS, DAY_SHORT_LABELS } from "@/components/openingHours/openingHours.types";
-import { calendarDayDisplay, calendarWeekDate } from "@/domain/opening-hours/calendarWindows";
+import { weeklyListDayDisplay } from "@/domain/opening-hours/calendarWindows";
 import { formatDateInTimezone } from "./openingHours.utils";
 import { getOpeningStatus } from "./openingHours.service";
 import type { OpeningHoursWithRelations } from "./openingHours.types";
@@ -36,7 +36,7 @@ export function buildPublicWorkingHoursText(
 
   const today = formatDateInTimezone(now, openingHours.timezone);
   for (const day of ALL_DAYS) {
-    const display = calendarDayDisplay(openingHours, calendarWeekDate(today, day));
+    const display = weeklyListDayDisplay(openingHours, today, day);
     const label = DAY_SHORT_LABELS[day];
     const text = !display.isOpen ? "выходной" : display.allDay ? "круглосуточно" :
       display.intervals.map(i => `${i.startTime}–${i.endTime}`).join(", ");
