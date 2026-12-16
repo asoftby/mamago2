@@ -50,7 +50,7 @@ test("unrecognized or malformed draft cannot override the server state", () => {
 test("wizard loader provides actual occasionLinks and picker reflects saved selection", () => {
   const loader = readFileSync(new URL("../../../../lib/content-editor/loadEventForWizard.ts", import.meta.url), "utf8");
   const picker = readFileSync(new URL("../shared/OccasionPicker.tsx", import.meta.url), "utf8");
-  assert.match(loader, /occasionLinks:\s*\{\s*select:\s*\{\s*occasionId:\s*true\s*\}/);
+  assert.match(loader, /occasionLinks:\s*\{\s*where:\s*\{ occasion: \{ editorialOnly: false \} \},\s*select:\s*\{\s*occasionId:\s*true\s*\}/);
   assert.match(picker, /aria-pressed=\{selected\}/);
   assert.match(picker, /selected\s*\?\s*<Check/);
 });

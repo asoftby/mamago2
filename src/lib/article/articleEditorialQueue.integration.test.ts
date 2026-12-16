@@ -63,3 +63,39 @@ test("evergreen confirmation and stale references survive a real save and list",
     await prisma.$disconnect();
   }
 });
+
+test("editorial-only occasion is dormant for events and reversible after an event save", async () => {
+  const { getActivityOccasionBoosts, getOccasionBoostMap, getActivePublicOccasions, getActiveOccasionsForEditor } = await import("@/lib/discovery/occasions");
+  const { syncActivityOccasions } = await import("@/lib/business/syncActivityOccasions");
+  const { journalSeasonOccasionWhere } = await import("@/lib/discovery/occasionUtils");
+  const tag = `editorial-${randomUUID()}`;
+  const now = new Date("2026-12-15T12:00:00Z");
+  const owner = await prisma.user.create({ data: { email: `${tag}@example.invalid` } });
+  let occasionId: string | undefined;
+  try {
+    const occasion = await prisma.occasion.create({ data: { name: tag, slug: tag, type: "SEASON", boostScore: 37, startsAt: new Date("2026-12-01"), endsAt: new Date("2027-03-01") } });
+    occasionId = occasion.id;
+    const activity = await prisma.activity.create({ data: { ownerUserId: owner.id, title: tag, shortDesc: tag, type: "EVENT", scheduleMode: "ALWAYS" } });
+    const other = await prisma.activity.create({ data: { ownerUserId: owner.id, title: tag, shortDesc: tag, type: "EVENT", scheduleMode: "ALWAYS" } });
+    await syncActivityOccasions(activity.id, [occasion.id]);
+    assert.equal((await getActivityOccasionBoosts([activity.id], now)).get(activity.id), 37);
+    await prisma.occasion.update({ where: { id: occasion.id }, data: { editorialOnly: true } });
+    assert.equal((await getActivityOccasionBoosts([activity.id], now)).has(activity.id), false);
+    assert.equal((await getOccasionBoostMap(now)).has(occasion.id), false);
+    assert.equal((await getActivePublicOccasions(now)).some(o => o.slug === tag), false);
+    assert.equal((await getActiveOccasionsForEditor(now)).some(o => o.id === occasion.id), false);
+    assert.equal(await prisma.occasion.count({ where: { ...journalSeasonOccasionWhere(now), id: occasion.id } }), 1);
+    await syncActivityOccasions(activity.id, []);
+    await syncActivityOccasions(other.id, [occasion.id]);
+    assert.equal(await prisma.activityOccasion.count({ where: { occasionId: occasion.id, activityId: activity.id } }), 1);
+    assert.equal(await prisma.activityOccasion.count({ where: { occasionId: occasion.id, activityId: other.id } }), 0);
+    await prisma.occasion.update({ where: { id: occasion.id }, data: { editorialOnly: false } });
+    assert.equal((await getActivityOccasionBoosts([activity.id], now)).get(activity.id), 37);
+    assert.equal((await getActivePublicOccasions(now)).some(o => o.slug === tag), true);
+  } finally {
+    await prisma.activity.deleteMany({ where: { ownerUserId: owner.id } });
+    if (occasionId) await prisma.occasion.delete({ where: { id: occasionId } });
+    await prisma.user.delete({ where: { id: owner.id } });
+    await prisma.$disconnect();
+  }
+});

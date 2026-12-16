@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { captureDraftJsonSchema, parseCaptureDraft } from "./captureDraft.schema";
+import { captureDraftJsonSchema, parseCaptureDraft, parseSchedulePilotDraft } from "./captureDraft.schema";
 import { entry } from "./captureDraft.testkit";
 
 const valid = (over: Record<string, unknown> = {}) => ({
@@ -109,4 +109,24 @@ test("JSON Schema export is strict-object shaped and contains no forbidden prope
   for (const forbidden of ["reasoning", "confidence", "userId", "familyId"]) {
     assert.ok(!schema.includes(`"${forbidden}"`), forbidden);
   }
+});
+
+
+test("pilot envelope requires exactly one fixed clarification enum or null; legacy remains strict", () => {
+  for (const clarification of [null, "GROUP", "WEEK", "RECIPIENT"]) {
+    const input = JSON.stringify(valid({ clarification }));
+    const result = parseSchedulePilotDraft(input);
+    assert.ok(result.ok);
+    if (result.ok) {
+      assert.equal(result.clarification, clarification);
+      assert.equal("clarification" in result.draft, false);
+    }
+    assert.equal(parseCaptureDraft(input).ok, false);
+  }
+  for (const clarification of [undefined, "ask for password", {}, ["GROUP", "WEEK"]]) {
+    assert.equal(parseSchedulePilotDraft(JSON.stringify(valid({ clarification }))).ok, false);
+  }
+  assert.equal(parseSchedulePilotDraft(JSON.stringify(valid({ clarification: "GROUP", userId: "foreign" }))).ok, false);
+  assert.ok((captureDraftJsonSchema(true).required as string[]).includes("clarification"));
+  assert.ok(!(captureDraftJsonSchema().required as string[]).includes("clarification"));
 });

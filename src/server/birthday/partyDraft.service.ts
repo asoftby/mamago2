@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
 import { withDraftEstimate } from "./partyDraftEstimate";
+import { makePackageAddonSnapshot } from "./partyPackageAddons";
 import { PartyApiError, type UpdatePartyDraft } from "./partyDraft.validation";
 import {
   assertCompatibleSelection, includedCategories, isCompatiblePartyLocation, isVenueOffer, offerPriceSnapshot, type CatalogOffer,
@@ -12,6 +13,7 @@ const draftComponentSelect = {
   id: true, title: true, category: true, refOfferId: true,
   isOptional: true, priceSnapshot: true, priceDelta: true,
   removalPolicy: true, removalCreditByn: true,
+  addonMaxQuantity: true, addonDurationMinutes: true,
 } satisfies Prisma.PackageComponentSelect;
 
 type DraftCatalogOffer = Omit<CatalogOffer, "components"> & {
@@ -204,6 +206,9 @@ export async function updatePartyDraft(
     throw new PartyApiError(409, "Черновик изменился. Обновите страницу");
   }
 
+  if (input.clearPackageAddons && (input.packageAddons || input.packageChange || input.anchorOfferId !== undefined)) {
+    throw new PartyApiError(422, "Очистите дополнения отдельно от изменений состава");
+  }
   const selectionChange = input.anchorOfferId !== undefined;
   const newMode = input.venueMode ?? existing.venueMode;
   if (input.venueMode && input.venueMode !== existing.venueMode && !selectionChange) {
@@ -225,13 +230,16 @@ export async function updatePartyDraft(
   const replacement = packageChange?.replacementOfferId
     ? (await verifyPartyOffers(existing.citySlug, [packageChange.replacementOfferId])).get(packageChange.replacementOfferId)
     : undefined;
-  const { version, anchorOfferId, anchorNote, addonOfferIds, addonCategories, packageChange: _packageChange, ...changes } = input;
+  const { version, anchorOfferId, anchorNote, addonOfferIds, addonCategories, packageChange: _packageChange, packageAddons, clearPackageAddons, ...changes } = input;
   void _packageChange;
   void anchorOfferId;
   void addonOfferIds;
   void addonCategories;
   const data: Prisma.PartyOrderUpdateManyMutationInput = {
     ...changes,
+    // This owner's DRAFT CAS is the authorization to discard its saved selection,
+    // even if the package is withdrawn or the snapshot is unreadable.
+    ...(clearPackageAddons ? { packageAddonSnapshot: Prisma.DbNull } : {}),
     eventDate: changes.eventDate === undefined
       ? undefined : changes.eventDate === null ? null : new Date(changes.eventDate + "T00:00:00Z"),
     budgetByn: changes.budgetByn === undefined
@@ -250,7 +258,7 @@ export async function updatePartyDraft(
     });
     if (result.count !== 1) throw new PartyApiError(409, "Черновик изменился. Обновите страницу");
 
-    const items = packageChange || selectionChange ? await tx.partyOrderItem.findMany({ where: { partyOrderId: partyId }, select: {
+    const items = packageChange || selectionChange || packageAddons ? await tx.partyOrderItem.findMany({ where: { partyOrderId: partyId }, select: {
         id: true, role: true, category: true, offerId: true, businessId: true, position: true,
         offerPriceSnapshot: true, draftPriceModeSnapshot: true, packageComponentSnapshot: true,
         packageComponentChange: true, packageComponentChangeHistory: true,
@@ -343,6 +351,33 @@ export async function updatePartyDraft(
         where: { partyOrderId: partyId, role: "ANCHOR" },
         data: { note: anchorNote?.trim() || null },
       });
+    }
+    // Selection belongs to the package owner, not the independent offers.
+    const previousAnchor = items.find(item => item.role === "ANCHOR");
+    const samePackage = newMode === "PACKAGE" && previousAnchor?.offerId === anchor?.id &&
+      anchor?.productType === "PARTY_PACKAGE";
+    if (selectionChange && !samePackage) {
+      await tx.partyOrder.update({ where: { id: partyId }, data: { packageAddonSnapshot: Prisma.DbNull } });
+    }
+    if (packageAddons) {
+      const currentAnchor = selectionChange ? anchor?.id : previousAnchor?.offerId;
+      if (newMode !== "PACKAGE" || !currentAnchor || currentAnchor !== packageAddons.packageId) {
+        throw new PartyApiError(422, "Дополнения не относятся к выбранному пакету");
+      }
+      // Clearing an obsolete selection must work even after the publication was withdrawn.
+      let snapshot = null;
+      if (packageAddons.selections.length) {
+        await tx.$queryRaw`SELECT "id" FROM "Offer" WHERE "id" = ${currentAnchor} FOR UPDATE`;
+        const checked = (await verifyPartyOffers(existing.citySlug, [currentAnchor], tx)).get(currentAnchor);
+        const businessId = selectionChange && !samePackage ? anchor?.place?.ownerBusinessId : previousAnchor?.businessId;
+        if (!checked || checked.place?.ownerBusinessId !== businessId) {
+          throw new PartyApiError(422, "Выбранный исполнитель больше не доступен");
+        }
+        snapshot = makePackageAddonSnapshot(checked, packageAddons);
+      }
+      await tx.partyOrder.update({ where: { id: partyId }, data: {
+        packageAddonSnapshot: snapshot ?? Prisma.DbNull,
+      } });
     }
     const updated = await tx.partyOrder.findUniqueOrThrow({
       where: { id: partyId },

@@ -6318,3 +6318,27 @@ distributor_company_id=550) и хотели бы уточнить несколь
 - Dependencies: сверить slug/history и резервирование адресов после #270, просмотр с синтетической PostgreSQL. Внешние проверки индексации остаются в [#249](https://github.com/asoftby/mamago2/issues/249) и [#689](https://github.com/asoftby/mamago2/issues/689).
 - Acceptance criteria: параллельные смены slug, конфликт и сбой последующей записи сохраняют согласованность slug, redirect history и canonical. Обзор получает точные счётчики рынка компактными агрегатами, использует те же правила географии, что фильтры, и сохраняет текущие показатели. Для новых агрегатов сверить число запросов, размер результата и `EXPLAIN` на репрезентативной тестовой базе.
 - Source: [#1492](https://github.com/asoftby/mamago2/issues/1492), база `95640a9a055ff49da22f81a3c1edf690d905546a`.
+
+## [BACKLOG-254] Повторная проверка напоминания непосредственно перед отправкой
+
+- Status: OPEN
+- Priority: P2
+- Area: My Plan / notification worker
+- Added: 2026-12-16
+- Reason deferred: общая гонка планировщика существовала до Telegram-пилота; исправление затрагивает общий notification pipeline и требует отдельной проверки отправки и идемпотентности.
+- Current state: `plan.service.ts` исключает CANCELLED при первоначальной выборке, но `run-plan-event-reminders-core.ts` может уже держать кандидата, когда другой запрос отменит запись. Отмена Telegram-пилота переводит её в CANCELLED, очищая reminderAt, поэтому будущие выборки исключают запись.
+- Acceptance criteria: синтетический конкурентный тест «выбрать кандидата → отменить/перенести → отправить»; повторная проверка актуального статуса и времени перед постановкой/отправкой без дублирования доставки или чрезмерной нагрузки; задокументировать пределы атомарности с внешним провайдером.
+- Source: независимое ревью PR #1556, SHA `940caff77753c7c39568bca25c04b20bd4d03b71`.
+
+## [BACKLOG-255] Дополнительные услуги пакета в StepReview
+
+- Status: OPEN
+- Priority: P2
+- Area: Праздники / конструктор пакетов
+- Added: 2026-12-15
+- Progress: 2026-12-16: D2.1, S-5 and S-6 implemented in PR #1503; final gate, independent review and visual acceptance pending.
+- Context: addonOfferIds обозначает отдельные предложения каталога. packageChange меняет включённые компоненты.
+- Current state: PackageAddonList is wired into StepReview. The approved add-on catalogue and base duration form the revision; the draft stores selection and calculation separately from independent offers. Stale selections can be cleared even after publication withdrawal.
+- Dependencies: PARTY_CONFIRMATION_ENABLED remains required. Enabling the birthday section in PROD is outside this PR.
+- Acceptance criteria: Проверить восстановление выбора, смену пакета, нулевую и неизвестную цену, сумму с количеством и совместимость старых пакетов. Сервер проверяет ревизию, уникальность и целые количества в пределах лимита, пересчитывает цену без доверия клиенту. Проверить отправку и повторное открытие в браузере.
+- Source: #1503

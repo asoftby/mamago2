@@ -154,3 +154,37 @@ test("a declined add-on after confirmation is re-requested; the confirmed anchor
   await assert.rejects(choosePartyAlternative({ ownerUserId: ctx.parent.id, partyId: order.id, itemId: anchor.id,
     offerId: ctx.venue2.id, expectedVersion: fresh.version }), isPartyError(409));
 });
+
+test("nobody waits on or takes locks of a party that is not theirs (LX-14)", async () => {
+  const ctx = await fixture();
+  const { order, target } = await ctx.declined("ANCHOR");
+  const own = await db.partyOrder.create({
+    data: { ownerUserId: ctx.stranger.id, citySlug: "minsk", venueMode: "VENUE", status: "DRAFT", version: 1 },
+  });
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  let locked!: () => void;
+  const isLocked = new Promise<void>((resolve) => { locked = resolve; });
+  const holder = db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "BookingRequest" WHERE "partyOrderItemId" = ${target.id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT "id" FROM "PartyOrder" WHERE "id" = ${order.id} FOR UPDATE`;
+    locked();
+    await released;
+  }, { timeout: 20_000 });
+  await isLocked;
+  try {
+    // A foreign party, and a foreign item addressed through the caller's own party.
+    for (const partyId of [order.id, own.id]) {
+      const attempt = choosePartyAlternative({ ownerUserId: ctx.stranger.id, partyId, itemId: target.id,
+        offerId: ctx.venue2.id, expectedVersion: 1 })
+        .then(() => "accepted", (error) => isPartyError(404)(error) ? "404" : String(error));
+      const outcome = await Promise.race([
+        attempt, new Promise((resolve) => setTimeout(() => resolve("blocked"), 3_000)),
+      ]);
+      assert.equal(outcome, "404", "a stranger must get 404 without waiting on the owner's locks");
+    }
+  } finally {
+    release();
+    await holder;
+  }
+});

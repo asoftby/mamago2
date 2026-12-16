@@ -139,8 +139,8 @@ function testReadinessBreakdown() {
     allBlocked.length,
   );
 
-  // BLOCKED_OWNER_REVIEW must be a subset of the 52, not additional
-  assert.equal(allBlocked.length, 37, `expected 37 fail-closed owner-review rows, got ${allBlocked.length}`);
+  // The reviewed Grodno REGION mapping removed one of the original 37 blocked rows.
+  assert.equal(allBlocked.length, 36, `expected 36 fail-closed owner-review rows, got ${allBlocked.length}`);
 }
 
 function testBlockedRowsHaveOwnerReviewBatch() {
@@ -155,18 +155,34 @@ function testBlockedRowsHaveOwnerReviewBatch() {
 }
 
 function testNonMinskCityScopeArticles() {
-  // Articles about non-Minsk locations should be BLOCKED_OWNER_REVIEW
+  // Grodno has an exact owner-reviewed REGION mapping; other unaudited rows stay blocked.
   const grodnoArticle = PHASE_2A_PRIORITY_RECOVERIES.find(
     (e) => e.legacySourcePath === "/lyubimye-mesta-v-grodno-i-v-okrestnostyah-na-mashine-ili-avtodome",
   );
   assert.ok(grodnoArticle, "Grodno article must be in P2-A");
-  assert.equal(grodnoArticle?.readiness, "BLOCKED_OWNER_REVIEW");
+  assert.equal(grodnoArticle.readiness, "READY_WITH_EXACT_MAPPING");
+  assert.equal(grodnoArticle.targetArticleId, "cmssu87vb00jews3fk0gbskm1");
+  assert.equal(grodnoArticle.resolvedGeoScope, "REGION");
+  assert.equal(grodnoArticle.regionSlug, "grodnenskaya-oblast");
+  assert.equal(grodnoArticle.geoScope, null);
+  assert.equal(grodnoArticle.citySlug, null);
+  assert.equal(grodnoArticle.ownerReviewBatch, undefined);
 
   const molodechnoArticle = PHASE_2A_PRIORITY_RECOVERIES.find(
     (e) => e.legacySourcePath === "/akvapark-v-molodechno-i-vkusnjushhshhshhie-burgery",
   );
   assert.ok(molodechnoArticle, "Molodechno article must be in P2-A");
   assert.equal(molodechnoArticle?.readiness, "BLOCKED_OWNER_REVIEW");
+}
+
+function testKupalaRecoveryStaysFailClosed() {
+  const entry = PHASE_2A_PRIORITY_RECOVERIES.find((row) => row.position === 1);
+  assert.ok(entry);
+  assert.equal(entry.readiness, "BLOCKED_OWNER_REVIEW");
+  assert.equal(entry.ownerReviewBatch, "p2a-missing-target-id");
+  assert.equal(entry.targetArticleId, undefined);
+  assert.equal(wpRedirectMap.find((row) => row.source === entry.legacySourcePath)?.destination,
+    "/blog/ivan-kupala-gde-otmetit-kupale-v-minske-i-za-gorodom");
 }
 
 function testGeoScopeCITYArticlesHaveCitySlug() {
@@ -295,6 +311,7 @@ testActionBreakdown();
 testReadinessBreakdown();
 testBlockedRowsHaveOwnerReviewBatch();
 testNonMinskCityScopeArticles();
+testKupalaRecoveryStaysFailClosed();
 testGeoScopeCITYArticlesHaveCitySlug();
 testExpectedTravelPaths();
 testCountryBirthdayGuide();

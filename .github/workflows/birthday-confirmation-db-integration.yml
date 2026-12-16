@@ -178,6 +178,9 @@ jobs:
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyPackageChange.integration.test.ts
       - name: Verify candidate replenishment does not starve the queue
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyReplenishQueue.postgres.integration.test.ts
+
+      - name: Verify package add-on draft and quote flow
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyPackageAddons.integration.test.ts
       - name: Verify full party flow
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyFullFlow.integration.test.ts
       - name: Verify competing durable queue dispatch and replay
