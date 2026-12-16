@@ -32,6 +32,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { summarizeNotificationDeliveries, formatBoundedFailures, describeSmsTestMode } from "../admin/notificationDiagnosticsSummary";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -369,4 +370,25 @@ assert.match(testButtons, /grid min-w-0 gap-3 xl:grid-cols-3/);
 assert.match(testButtons, /handleTest\("sms-status"\)/);
 assert.match(testButtons, /disabled=\{!canCheck \|\| pending !== null\}/);
 
+// KPI counts describe exactly the rows displayed in delivery history, not
+// a separate capped error query or unfiltered queue.
+assert.deepEqual(summarizeNotificationDeliveries([]), { SENT: 0, PENDING: 0, FAILED: 0, SKIPPED: 0 });
+assert.deepEqual(summarizeNotificationDeliveries([
+  { status: "SENT" }, { status: "FAILED" }, { status: "PENDING" },
+  { status: "SENT" }, { status: "SKIPPED" },
+]), { SENT: 2, PENDING: 1, FAILED: 1, SKIPPED: 1 });
+assert.equal(summarizeNotificationDeliveries(Array.from({ length: 80 }, () => ({ status: "FAILED" as const }))).FAILED, 80);
+assert.equal(formatBoundedFailures(0, 20), "0");
+assert.equal(formatBoundedFailures(19, 20), "19");
+assert.equal(formatBoundedFailures(20, 20), "Не менее 20");
+assert.match(describeSmsTestMode(false, true), /симуляция/);
+assert.match(describeSmsTestMode(false, false), /без отправки/);
+assert.match(describeSmsTestMode(true, true), /реальная отправка/);
+assert.match(describeSmsTestMode(true, false), /требуется настройка/);
+assert.match(diagnostics, /summarizeNotificationDeliveries\(deliveries\)/);
+const visibleHealth = diagnostics.slice(diagnostics.indexOf('aria-labelledby="system-health"'), diagnostics.indexOf('aria-labelledby="delivery-summary"'));
+assert.match(visibleHealth, /Последний зарегистрированный сбой SMS/);
+assert.match(visibleHealth, /party\.telegram_delivery_failed/);
+assert.match(visibleHealth, /Диагностика недоступна/);
+assert.match(visibleHealth, /reconciledCount > 0/);
 console.log("adminMobileLayoutContract.test.ts: OK");

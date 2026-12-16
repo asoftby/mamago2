@@ -29,6 +29,7 @@ import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { NOTIFICATION_AUDIENCE_LABELS_RU, ROLE_LABELS_RU } from "@/lib/admin/labels.ru";
+import { summarizeNotificationDeliveries, formatBoundedFailures, describeSmsTestMode } from "@/lib/admin/notificationDiagnosticsSummary";
 
 const channelLabels: Record<NotificationChannel, string> = {
   IN_APP: "В приложении", EMAIL: "Email", TELEGRAM: "Telegram",
@@ -183,6 +184,12 @@ export default async function AdminSystemNotificationsPage({
     console.error("[admin:notifications] party delivery health unavailable");
   }
   const partyCount = (metric: string) => partyHealth?.find((sample) => sample.metric === metric)?.value;
+  const deliverySummary = summarizeNotificationDeliveries(deliveries);
+  const recentFailureCount = formatBoundedFailures(failedDeliveries.length, 20);
+  const smsTestMode = describeSmsTestMode(isProductionAppEnv(), smsTokenSet);
+  const lastSmsFailureLabel = lastSmsFailure
+    ? lastSmsFailure.createdAt.toLocaleString("ru-RU") + " (" + smsFailureReason + ")"
+    : "не зарегистрирован";
 
   return (
     <div className="min-w-0 space-y-6 p-4 sm:p-6">
@@ -197,17 +204,47 @@ export default async function AdminSystemNotificationsPage({
           channelStatus={{
             email: !emailHealth.enabled ? "Отправка отключена" : !emailHealth.configured ? "Требуется настройка" : emailHealth.debugRedirect ? "Включено перенаправление" : "Настроен",
             telegram: !telegramConfig.botToken ? "Требуется настройка" : !telegramLive?.botUsername ? "Проверка бота недоступна" : telegramLive.urlStatus.kind === "ok" ? "Бот и webhook проверены" : "Проверьте webhook",
-            sms: !isProductionAppEnv() ? "Тесты в режиме симуляции" : smsTokenSet ? "Токен настроен" : "Требуется настройка",
+            sms: smsTestMode,
           }}
         />
       </section>
 
+      <section aria-labelledby="system-health" className="space-y-3">
+        <h2 id="system-health" className="text-lg font-semibold">Состояние системы <span className="text-sm font-normal text-stone-600">· без фильтров</span></h2>
+        <Card className="min-w-0 gap-3 p-4 sm:p-5">
+          <dl className="grid min-w-0 gap-4 text-sm sm:grid-cols-2">
+            <div className="min-w-0">
+              <dt className="text-stone-600">Ошибки доставки (все каналы)</dt>
+              <dd className={"mt-1 font-semibold " + (failedDeliveries.length ? "text-rose-700" : "text-stone-900")}>{recentFailureCount}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-stone-600">В очереди Email и Telegram</dt>
+              <dd className="mt-1 font-semibold tabular-nums">{pendingCount}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-stone-600">Последний зарегистрированный сбой SMS</dt>
+              <dd className="mt-1 font-semibold [overflow-wrap:anywhere]">{lastSmsFailureLabel}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-stone-600">Праздники — доставка</dt>
+              <dd className="mt-1 [overflow-wrap:anywhere]">
+                {partyHealth ? (
+                  <span>Исчерпано попыток: {partyCount("party.outbox_failed_exhausted") ?? "н/д"} · Ошибки Telegram: {partyCount("party.telegram_delivery_failed") ?? "н/д"} · Зависшие Telegram: {partyCount("party.telegram_pending_stale") ?? "н/д"}</span>
+                ) : "Диагностика недоступна"}
+              </dd>
+            </div>
+          </dl>
+          {reconciledCount > 0 && <p className="text-sm text-rose-700">При открытии отмечено ошибок зависших отправок: {reconciledCount}</p>}
+        </Card>
+      </section>
+
       <section aria-labelledby="delivery-summary" className="space-y-3">
-        <h2 id="delivery-summary" className="text-lg font-semibold">Статистика доставки</h2>
-        <div className="grid min-w-0 gap-3 sm:grid-cols-3">
-          <Metric title="Отправлено" value={deliveries.filter((delivery) => delivery.status === "SENT").length} note="Среди показанных доставок" />
-          <Metric title="В очереди" value={pendingCount} note="Email и Telegram, без фильтров" />
-          <Metric title="Ошибки" value={failedDeliveries.length} note="Последние ошибки, до 20 записей" />
+        <h2 id="delivery-summary" className="text-lg font-semibold">Статистика показанных доставок</h2>
+        <p className="text-sm text-stone-600">Последние {deliveries.length} записей (не более 80, с фильтрами типа, канала и статуса). Пропущено: {deliverySummary.SKIPPED}.</p>
+        <div className="grid min-w-0 gap-3 xl:grid-cols-3">
+          <Metric title="Отправлено" value={deliverySummary.SENT} />
+          <Metric title="В очереди" value={deliverySummary.PENDING} />
+          <Metric title="Ошибки" value={deliverySummary.FAILED} />
         </div>
         <p className="text-xs text-stone-600">Статус «Отправлено» не гарантирует доставку на устройство получателя.</p>
       </section>
@@ -362,9 +399,9 @@ export default async function AdminSystemNotificationsPage({
             <HealthCard
               title="SMS — регистрация"
               lines={[
-                `Режим: ${smsProviderMode}`,
+                `Режим регистрационных SMS: ${smsProviderMode}`,
                 `SMS_BY_TOKEN: ${smsTokenSet ? "SET" : "MISSING"}`,
-                `Ручной тест: ${isProductionAppEnv() ? "LIVE" : "SIMULATED"}`,
+                smsTestMode,
                 `Последнее тестовое SMS с сохранённым ID: ${lastSuccessfulSmsTest?.createdAt.toLocaleString("ru-RU") ?? "нет"}`,
                 `Последний сбой: ${lastSmsFailure
                   ? `${lastSmsFailure.createdAt.toLocaleString("ru-RU")} (${smsFailureReason})`
@@ -420,7 +457,7 @@ export default async function AdminSystemNotificationsPage({
               lines={[
                 `Показано уведомлений: ${notifications.length}`,
                 `Показано доставок: ${deliveries.length}`,
-                `Последние ошибки (до 20): ${failedDeliveries.length}`,
+                `Ошибки доставки (без фильтров): ${recentFailureCount}`,
                 `В очереди Email/Telegram (порог ${STALE_PENDING_THRESHOLD_MINUTES} мин): ${pendingCount}`,
                 `Переведено в ошибку при открытии: ${reconciledCount}`,
               ]}
@@ -432,12 +469,11 @@ export default async function AdminSystemNotificationsPage({
   );
 }
 
-function Metric({ title, value, note }: { title: string; value: number; note: string }) {
+function Metric({ title, value }: { title: string; value: number }) {
   return (
     <Card className="min-w-0 gap-2 p-4">
       <h3 className="text-sm font-medium text-stone-700">{title}</h3>
       <div className="text-2xl font-semibold tabular-nums">{value}</div>
-      <p className="text-xs text-stone-600">{note}</p>
     </Card>
   );
 }
