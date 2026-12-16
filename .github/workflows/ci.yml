@@ -279,7 +279,7 @@ jobs:
           pnpm exec tsx src/server/birthday/partyPackageChange.test.ts
           pnpm exec tsx src/server/birthday/partySchema.contract.test.ts
           pnpm exec tsx src/server/discovery/birthdayDiscoveryFeed.contract.test.ts
-          pnpm exec tsx src/server/discovery/classesDiscoveryFeed.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/discovery/classesDiscoveryFeed.test.ts
           pnpm exec tsx src/server/discovery/classesDiscoveryWhere.contract.test.ts
           pnpm exec tsx src/server/discovery/classesListing.contract.test.ts
 
