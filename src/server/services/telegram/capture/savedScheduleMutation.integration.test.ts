@@ -223,3 +223,24 @@ test("versioned pilot card actions require the original chat, sender, environmen
   assert.equal(await matchesPilotCallbackOrigin(db, actor, "DEV", callback, { ...decoded, revision: d.draftVersion + 1 }, now), false);
   assert.equal(await matchesPilotCallbackOrigin(db, actor, "DEV", callback, decoded, new Date(now.getTime() + 86400001)), false);
 });
+
+test("visible catalog fallback titles contribute to ambiguity without becoming mutable", async () => {
+  await resetPlans();
+  const activity = await db.activity.create({ data: {
+    ownerUserId: actor.userId, title: "Хоккей", shortDesc: "synthetic",
+    type: "EVENT", scheduleMode: "ONE_TIME", ageTags: [],
+  } });
+  try {
+    await db.planItem.create({ data: { userId: actor.userId, familyId, source: "CATALOG", activityId: activity.id,
+      title: null, date: "2026-12-18", startsAt: start } });
+    const cmd = parseSavedScheduleCommand(cancelText)!;
+    assert.equal((await prepareSavedScheduleMutation(db, actor, cmd, now)).ok, false);
+    await seed();
+    const ambiguous = await prepareSavedScheduleMutation(db, actor, cmd, now);
+    assert.equal(ambiguous.ok, false);
+    if (!ambiguous.ok) assert.match(ambiguous.message, /несколько записей/);
+  } finally {
+    await resetPlans();
+    await db.activity.delete({ where: { id: activity.id } });
+  }
+});

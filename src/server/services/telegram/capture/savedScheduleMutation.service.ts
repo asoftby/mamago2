@@ -6,6 +6,7 @@ import { type PlanOwner } from "@/server/services/planOwner";
 import { encodeCallback } from "./callbackCodec";
 import { SAVED_SCHEDULE_RULE, SAVED_SCHEDULE_TTL_MS, type SavedScheduleCommand } from "./savedScheduleCommand";
 import type { ParsedCallback } from "./telegramUpdateParser";
+import { scheduleEntryTitle, scheduleTitleKey, scheduleTitleSelect } from "./scheduleEntryTitle";
 
 const TZ = "Europe/Minsk";
 const instant = z.string().datetime();
@@ -66,18 +67,23 @@ export async function prepareSavedScheduleMutation(db: PrismaClient, owner: Plan
   const minute = { gte: command.from, lt: new Date(command.from.getTime() + 60_000) };
   // Match the minute displayed in Telegram, including older entries with seconds.
   // Check ambiguity before eligibility; never silently choose one of two visible entries.
-  const matches = await db.planItem.findMany({
-    where: { AND: [scope, { status: "CONFIRMED", cancelledAt: null, title: { equals: command.title, mode: "insensitive" },
+  const candidates = await db.planItem.findMany({
+    where: { AND: [scope, { status: "CONFIRMED", cancelledAt: null,
       date: getLocalDateKey(command.from, TZ), startsAt: minute }] },
-    take: 2, select: { id: true },
+    take: 101, select: { id: true, updatedAt: true, ...scheduleTitleSelect },
   });
+  // Use exactly the name shown in the weekly plan, including catalog fallbacks.
+  // Never pick a match from an incomplete result set.
+  if (candidates.length > 100) return { ok: false, message: "Слишком много записей на это время. Измените нужную в «Моём плане» на сайте." };
+  const key = scheduleTitleKey(command.title);
+  const matches = candidates.filter(item => scheduleTitleKey(scheduleEntryTitle(item)) === key);
   if (matches.length !== 1) return { ok: false, message: matches.length
     ? "Найдено несколько записей. Измените нужную в «Моём плане» на сайте."
     : "Подходящая запись не найдена. Проверьте точное название, дату и время в «Моём плане»." };
   const row = await db.planItem.findFirst({
-    where: { AND: [scope, standalone, { id: matches[0]!.id, date: getLocalDateKey(command.from, TZ), startsAt: minute, title: { equals: command.title, mode: "insensitive" } }] }, select,
+    where: { AND: [scope, standalone, { id: matches[0]!.id, updatedAt: matches[0]!.updatedAt, date: getLocalDateKey(command.from, TZ), startsAt: minute }] }, select,
   });
-  if (!row?.startsAt || !row.title) return { ok: false, message: "Эту запись пока можно изменить только в «Моём плане» на сайте." };
+  if (!row?.startsAt || !row.title?.trim()) return { ok: false, message: "Эту запись пока можно изменить только в «Моём плане» на сайте." };
   const times = command.kind === "move" ? timesFor(row, command.to) : null;
   if (command.kind === "move" && !times) return { ok: false, message: "Для этой записи используйте редактирование на сайте." };
   return { ok: true, preview: {

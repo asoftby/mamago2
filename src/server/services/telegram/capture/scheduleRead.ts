@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { activePlanScopeFor, childScopeFor } from "@/server/family/familyAccess";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { escapeHtml } from "@/server/notifications/template-render-core";
+import { scheduleEntryTitle, scheduleTitleSelect } from "./scheduleEntryTitle";
 
 const tz = "Europe/Minsk";
 export function parseScheduleRead(text: string): { child: string | null; next: boolean } | null {
@@ -37,9 +38,7 @@ export async function readPilotSchedule(db: PrismaClient, userId: string, text: 
     where: { AND: [await activePlanScopeFor(userId, db), { date: { gte: from, lte: to }, status: "CONFIRMED", cancelledAt: null, ...(childId ? { childId } : {}) }] },
     orderBy: [{ date: "asc" }, { startsAt: "asc" }, { id: "asc" }], take: 101,
     select: {
-      date: true, startsAt: true, title: true, locationText: true, child: { select: { name: true } },
-      activity: { select: { title: true } }, offer: { select: { title: true } },
-      place: { select: { title: true } }, route: { select: { title: true } }, article: { select: { title: true } },
+      date: true, startsAt: true, locationText: true, child: { select: { name: true } }, ...scheduleTitleSelect,
     },
   });
   const lines = ["<b>" + clean(name) + "</b>", from + " — " + to];
@@ -49,7 +48,7 @@ export async function readPilotSchedule(db: PrismaClient, userId: string, text: 
   const clock = new Intl.DateTimeFormat("ru-BY", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   for (const item of items) {
     if (item.date !== previous) { previous = item.date ?? ""; lines.push("", "<b>" + clean(heading.format(new Date(previous + "T12:00:00Z"))) + "</b>"); }
-    lines.push((item.startsAt ? "<b>" + clock.format(item.startsAt) + "</b>" : "Без времени") + " — " + clean(item.title?.trim() || item.activity?.title || item.offer?.title || item.place?.title || item.route?.title || item.article?.title || "Запись в плане") + (!childId && item.child?.name ? " · " + clean(item.child.name) : ""));
+    lines.push((item.startsAt ? "<b>" + clock.format(item.startsAt) + "</b>" : "Без времени") + " — " + clean(scheduleEntryTitle(item)) + (!childId && item.child?.name ? " · " + clean(item.child.name) : ""));
     if (item.locationText) lines.push(clean(item.locationText));
   }
   const result = lines.join("\n");
