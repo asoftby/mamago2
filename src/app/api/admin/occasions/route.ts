@@ -57,6 +57,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
+  if (body.editorialOnly !== undefined && typeof body.editorialOnly !== "boolean") {
+    return NextResponse.json({ error: "Invalid editorialOnly" }, { status: 400 });
+  }
   const name = String(body.name ?? "").trim();
   let slug = String(body.slug ?? "").trim();
 
@@ -91,6 +94,7 @@ export async function POST(req: Request) {
         type,
         sortOrder: 0,
         isActive: true,
+        editorialOnly: body.editorialOnly === true,
       },
     });
     invalidatePublicArticleLists();

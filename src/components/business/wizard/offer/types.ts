@@ -104,6 +104,8 @@ export type PackageComponentFormRow = {
   category: PartyCategory;
   removalPolicy: "REQUIRED" | "REMOVABLE_NO_REFUND" | "REMOVABLE_FIXED_CREDIT" | "REMOVABLE_QUOTE_REQUIRED" | null;
   removalCreditByn: string | null;
+  isOptional?: true;
+  addon?: import("@/lib/birthday/packageAddonConfiguration").PackageAddonConfiguration;
 };
 
 export interface OfferFormData {

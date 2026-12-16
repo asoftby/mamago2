@@ -1,7 +1,8 @@
 import type { PlanItemSource, PrismaClient } from "@prisma/client";
-import { getTimeZoneDateKey } from "@/lib/notifications/userNotificationSchedule";
+import { DEFAULT_NOTIFICATION_TIME_ZONE, getTimeZoneDateKey, isValidTimeZone } from "@/lib/notifications/userNotificationSchedule";
 import type { PlanOwner } from "@/server/services/planOwner";
-import type { CaptureEntry } from "./captureDraft.schema";
+import type { CaptureDraft, CaptureEntry } from "./captureDraft.schema";
+import { RULE_CODES } from "./captureRules";
 import { tokenize } from "./captureText";
 
 /**
@@ -156,4 +157,21 @@ export async function findPlanDuplicates(
     date: row.date ?? null,
   }));
   return scoreDuplicateCandidates(entry, candidates, timeZone);
+}
+
+/** After user-initiated semantic draft edits, recompute the existing fuzzy
+ * warning; do not retain a stale decision from the pre-edit entries. */
+export async function refreshPlanDuplicateRule(db: Pick<PrismaClient, "planItem" | "userNotificationSchedule">,
+  owner: PlanOwner, draft: CaptureDraft, ruleCodes: string[]): Promise<string[]> {
+  const next = ruleCodes.filter(code => code !== RULE_CODES.duplicateFound);
+  if (draft.intent !== "CREATE") return next;
+  const schedule = await db.userNotificationSchedule.findUnique({ where: { userId: owner.userId }, select: { timeZone: true } });
+  const zone = schedule?.timeZone && isValidTimeZone(schedule.timeZone) ? schedule.timeZone : DEFAULT_NOTIFICATION_TIME_ZONE;
+  for (const entry of draft.entries) {
+    if ((await findPlanDuplicates({ db }, owner, entry, zone)).length) {
+      next.push(RULE_CODES.duplicateFound);
+      break;
+    }
+  }
+  return next;
 }
