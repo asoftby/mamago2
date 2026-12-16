@@ -1,7 +1,6 @@
 /**
- * sms.by sendQuickSms client. The working integration uses exactly token,
- * phone and message (form-encoded), with the provider's default sender.
- * Do not reintroduce alphaname_id: it caused sender-name rejection.
+ * sms.by sendQuickSms client. Provider requires registered alphaname_id=4720
+ * for this account; omitting it yields HTTP 400 sender-name rejection.
  */
 import { buildSmsByRequestBody, parseSmsByResponse, SmsByDeliveryError } from "./smsByResponse";
 import type { SmsByResponse } from "./smsByResponse";

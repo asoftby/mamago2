@@ -31,7 +31,7 @@ export interface SmsByResponse {
   message?: unknown;
 }
 
-/** The provider default sender is used; never include alphaname_id. */
+/** Explicit registered SMS.BY alphaname; verified against provider validation on 2026-12-16. */
 export function buildSmsByRequestBody(params: {
   token: string;
   phoneDigits: string;
@@ -41,6 +41,7 @@ export function buildSmsByRequestBody(params: {
     token: params.token,
     phone: params.phoneDigits,
     message: params.message,
+    alphaname_id: "4720",
   });
 }
 
