@@ -1,9 +1,14 @@
-import { encodeCallback } from "./callbackCodec";
+import { encodeCallback, type DecodedCallback } from "./callbackCodec";
+import { SCHEDULE_INCOMPLETE_RULE } from "./captureRules";
+import { pendingClarification, CLARIFICATION_QUESTIONS, SCHEDULE_CLARIFICATION_UNRESOLVED } from "./schedulePilot";
 import type { CaptureDraft, CaptureEntry } from "./captureDraft.schema";
+import { canRenderSchedule, renderScheduleHtml } from "./captureScheduleCard";
+import { usesExactScheduleDedupe } from "./scheduleExactDuplicates";
 import { CAPTURE_TARGET_ALL_RULE, CAPTURE_TARGET_CHILD_RULE, CAPTURE_TARGET_ME_RULE } from "./captureReplies";
 
 export type CaptureCard = {
   text: string;
+  parseMode?: "HTML";
   replyMarkup?: {
     inline_keyboard: Array<Array<{ text: string; callback_data: string }>>;
   };
@@ -100,14 +105,30 @@ export function renderCaptureCard(
   draft: CaptureDraft,
   ruleCodes: readonly string[],
   childNames: ReadonlyMap<string, string>,
+  revision?: number,
+  exactDuplicates?: ReadonlySet<number>,
 ): CaptureCard {
+  const encode = (decoded: Exclude<DecodedCallback, { kind: "requirement_done" }>) =>
+    encodeCallback({ ...decoded, revision });
+  if (ruleCodes.includes("CAPTURE_SCHEDULE_EDIT_BUSY")) {
+    return { text: "Обрабатываю изменения. Дождитесь обновлённой карточки." };
+  }
+  const question = pendingClarification(ruleCodes);
+  if (question || ruleCodes.includes(SCHEDULE_CLARIFICATION_UNRESOLVED)) {
+    return {
+      text: question
+        ? CLARIFICATION_QUESTIONS[question] + "\n\nОтветьте одним сообщением."
+        : "Не удалось однозначно определить расписание. Ничего не добавлено. Пришлите исходное расписание и точное поручение заново.",
+      replyMarkup: { inline_keyboard: [[{ text: "Отменить", callback_data: encode({ kind: "inbox", action: "no", inboxItemId }) }]] },
+    };
+  }
   if (draft.intent === "NONE" || draft.entries.length === 0) {
     return {
       text: "Не нашёл здесь событие или задачу. Можно отправить исправленное описание целиком.",
       replyMarkup: {
         inline_keyboard: [
-          [{ text: "Исправить текст", callback_data: encodeCallback({ kind: "inbox", action: "replace", inboxItemId }) }],
-          [{ text: "Не то", callback_data: encodeCallback({ kind: "inbox", action: "no", inboxItemId }) }],
+          [{ text: "Исправить текст", callback_data: encode({ kind: "inbox", action: "replace", inboxItemId }) }],
+          [{ text: "Не то", callback_data: encode({ kind: "inbox", action: "no", inboxItemId }) }],
         ],
       },
     };
@@ -118,8 +139,8 @@ export function renderCaptureCard(
       text: "Похоже, это изменение уже добавленного события. Подтверждение изменений пока недоступно; можно исправить текст и распознать заново.",
       replyMarkup: {
         inline_keyboard: [
-          [{ text: "Исправить текст", callback_data: encodeCallback({ kind: "inbox", action: "replace", inboxItemId }) }],
-          [{ text: "Не то", callback_data: encodeCallback({ kind: "inbox", action: "no", inboxItemId }) }],
+          [{ text: "Исправить текст", callback_data: encode({ kind: "inbox", action: "replace", inboxItemId }) }],
+          [{ text: "Не то", callback_data: encode({ kind: "inbox", action: "no", inboxItemId }) }],
         ],
       },
     };
@@ -136,23 +157,39 @@ export function renderCaptureCard(
         ? childNames.get(draft.entries[0]?.child.childId ?? "") ?? "Ребёнок"
         : null;
   const choices = [
-    { text: `${target === "Я" ? "✓ " : ""}Я`, callback_data: encodeCallback({ kind: "inbox_target", target: "me", inboxItemId }) },
+    { text: `${target === "Я" ? "✓ " : ""}Я`, callback_data: encode({ kind: "inbox_target", target: "me", inboxItemId }) },
     ...[...childNames.entries()].map(([childId, name]) => ({
       text: `${target === name ? "✓ " : ""}${name}`,
-      callback_data: encodeCallback({ kind: "inbox_child", inboxItemId, childId }),
+      callback_data: encode({ kind: "inbox_child", inboxItemId, childId }),
     })),
-    { text: `${target === "Для всех" ? "✓ " : ""}Для всех`, callback_data: encodeCallback({ kind: "inbox_target", target: "all", inboxItemId }) },
+    { text: `${target === "Для всех" ? "✓ " : ""}Для всех`, callback_data: encode({ kind: "inbox_target", target: "all", inboxItemId }) },
   ];
   const targetRows = [];
   for (let i = 0; i < choices.length; i += 3) targetRows.push(choices.slice(i, i + 3));
 
+  const schedule = revision !== undefined && canRenderSchedule(draft.entries);
+  const exactDedupe = revision !== undefined && usesExactScheduleDedupe(draft, ruleCodes);
+  const skipped = exactDedupe ? exactDuplicates?.size ?? 0 : 0;
+  const newCount = draft.entries.length - skipped;
+  const scheduleHtml = schedule ? renderScheduleHtml(draft.entries, target, childNames, {
+    incomplete: ruleCodes.includes(SCHEDULE_INCOMPLETE_RULE),
+    duplicate,
+    exactDuplicates: exactDedupe ? exactDuplicates : undefined,
+  }) : null;
+  if (schedule && scheduleHtml === null) {
+    return {
+      text: "Расписание слишком объёмное для одной карточки. Ничего не добавлено. Пришлите расписание меньшими частями.",
+      replyMarkup: { inline_keyboard: [[{ text: "Отменить", callback_data: encode({ kind: "inbox", action: "no", inboxItemId }) }]] },
+    };
+  }
   const body = draft.entries.flatMap((entry, index) => [
     ...(index ? ["", "—"] : []),
     ...entryLines(entry, childNames),
   ]);
 
   return {
-    text: [header, "", ...body, "", `Для кого: ${target ?? "выберите перед добавлением"}`].join("\n"),
+    text: scheduleHtml ?? [header, "", ...body, "", ...(ruleCodes.includes(SCHEDULE_INCOMPLETE_RULE) ? ["Не добавлю записи, для которых пока нет необходимых даты или времени.", ""] : []), ...(skipped ? [`Точных повторов: ${skipped}. Не добавлю их снова.`, ""] : []), `Для кого: ${target ?? "выберите перед добавлением"}`].join("\n"),
+    ...(scheduleHtml === null ? {} : { parseMode: "HTML" as const }),
     replyMarkup: duplicate
       ? {
           inline_keyboard: [
@@ -160,15 +197,15 @@ export function renderCaptureCard(
             [
               {
                 text: "Уже добавлено",
-                callback_data: encodeCallback({
+                callback_data: encode({
                   kind: "inbox",
                   action: "no",
                   inboxItemId,
                 }),
               },
               {
-                text: "Добавить ещё раз",
-                callback_data: encodeCallback({
+                text: exactDedupe ? (newCount === 0 ? "Готово" : "Добавить без точных повторов") : "Добавить ещё раз",
+                callback_data: encode({
                   kind: "inbox",
                   action: "dup",
                   inboxItemId,
@@ -176,8 +213,8 @@ export function renderCaptureCard(
               },
             ],
             [
-              { text: "Изменить", callback_data: encodeCallback({ kind: "inbox", action: "edit", inboxItemId }) },
-              { text: "Исправить текст", callback_data: encodeCallback({ kind: "inbox", action: "replace", inboxItemId }) },
+              { text: "Изменить", callback_data: encode({ kind: "inbox", action: "edit", inboxItemId }) },
+              { text: "Исправить текст", callback_data: encode({ kind: "inbox", action: "replace", inboxItemId }) },
             ],
           ],
         }
@@ -186,8 +223,8 @@ export function renderCaptureCard(
             ...targetRows,
             [
               {
-                text: "Добавить в план",
-                callback_data: encodeCallback({
+                text: exactDedupe && skipped ? (newCount === 0 ? "Готово" : "Добавить новые") : "Добавить в план",
+                callback_data: encode({
                   kind: "inbox",
                   action: "add",
                   inboxItemId,
@@ -197,7 +234,7 @@ export function renderCaptureCard(
             [
               {
                 text: "Изменить",
-                callback_data: encodeCallback({
+                callback_data: encode({
                   kind: "inbox",
                   action: "edit",
                   inboxItemId,
@@ -205,7 +242,7 @@ export function renderCaptureCard(
               },
               {
                 text: "Исправить текст",
-                callback_data: encodeCallback({
+                callback_data: encode({
                   kind: "inbox",
                   action: "replace",
                   inboxItemId,
@@ -214,8 +251,8 @@ export function renderCaptureCard(
             ],
             [
               {
-                text: "Не то",
-                callback_data: encodeCallback({
+                text: schedule ? "Отменить" : "Не то",
+                callback_data: encode({
                   kind: "inbox",
                   action: "no",
                   inboxItemId,
