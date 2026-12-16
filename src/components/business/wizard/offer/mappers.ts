@@ -1130,8 +1130,8 @@ function classScheduleFromOffer(offer: {
 
 /** Map Prisma offer row to wizard form (fields stored in DB only). */
 export function mapOfferToFormData(offer: {
-  components?: Array<{ id: string; title: string; category: import("./types").PartyCategory; isOptional?: boolean; removalPolicy: import("./types").PackageComponentFormRow["removalPolicy"]; removalCreditByn: unknown }>;
-  packageComponentsBaseline?: Array<{ id: string; title: string; category: import("./types").PartyCategory; isOptional?: boolean; removalPolicy: import("./types").PackageComponentFormRow["removalPolicy"]; removalCreditByn: unknown }>;
+  components?: Array<{ id: string; title: string; category: import("./types").PartyCategory; isOptional?: boolean; addon?: import("@/lib/birthday/packageAddonConfiguration").PackageAddonConfiguration; removalPolicy: import("./types").PackageComponentFormRow["removalPolicy"]; removalCreditByn: unknown }>;
+  packageComponentsBaseline?: Array<{ id: string; title: string; category: import("./types").PartyCategory; isOptional?: boolean; addon?: import("@/lib/birthday/packageAddonConfiguration").PackageAddonConfiguration; removalPolicy: import("./types").PackageComponentFormRow["removalPolicy"]; removalCreditByn: unknown }>;
   classGroups?: Array<{ id: string; title: string; tariffs: Array<{ id: string; title: string; price: string; unit: string; periodDays: number | null; active: boolean }> }>;
   placeId?: string | null;
   place?: { title?: string | null } | null;
@@ -1272,6 +1272,8 @@ export function mapOfferToFormData(offer: {
   const componentRows = (rows: typeof offer.components) => rows?.map(row => ({
     id: row.id, title: row.title, category: row.category, removalPolicy: row.removalPolicy,
     removalCreditByn: row.removalCreditByn == null ? null : Number(String(row.removalCreditByn)).toFixed(2),
+    ...(row.isOptional ? { isOptional: true as const } : {}),
+    ...(row.isOptional && row.addon ? { addon: row.addon } : {}),
   }));
   return {
     ...defaults,

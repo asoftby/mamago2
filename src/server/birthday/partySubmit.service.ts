@@ -1,5 +1,7 @@
 import { isPartyConfirmationEnabled } from "./partyConfirmationFlag";
 import { packageChangeScope } from "./partyPackageChange";
+import { validatePackageAddonSnapshot } from "./partyPackageAddons";
+import { partyDurationMinutes } from "@/features/birthday/builder/lib/partyDate";
 import { PartyOrderStatus, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { isNewRequestSectionPaused, NEW_REQUESTS_PAUSED_MESSAGE } from "@/lib/release/newRequestPause";
@@ -123,12 +125,17 @@ export async function submitPartyAnchor(
 
     // Re-check publication under the submitting transaction: client snapshots
     // and the preflight query cannot authorize a currently withdrawn offer.
+    if (party.packageAddonSnapshot !== null) {
+      await tx.$queryRaw`SELECT "id" FROM "Offer" WHERE "id" = ${anchorOfferId} FOR UPDATE`;
+    }
     const checked = await verifyPartyOffers(party.citySlug, [anchorOfferId], tx);
     const currentOffer = checked.get(anchorOfferId);
     if (!currentOffer || currentOffer.place?.ownerBusinessId !== anchorBusinessId ||
         partyAnchorProblem(party.venueMode, currentOffer)) {
       throw new PartyApiError(422, "Выбранный исполнитель больше не доступен");
     }
+
+    validatePackageAddonSnapshot(party.packageAddonSnapshot, currentOffer, partyDurationMinutes(partyTimeFrom, partyTimeTo));
 
     const request = await tx.bookingRequest.create({
       data: {

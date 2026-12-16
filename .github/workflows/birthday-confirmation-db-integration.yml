@@ -172,6 +172,8 @@ jobs:
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/offers/packageComponents.integration.test.ts
       - name: Verify changed-package quote and booking flow
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyPackageChange.integration.test.ts
+      - name: Verify package add-on draft and quote flow
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyPackageAddons.integration.test.ts
       - name: Verify full party flow
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyFullFlow.integration.test.ts
       - name: Verify competing durable queue dispatch and replay
