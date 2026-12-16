@@ -118,6 +118,10 @@ jobs:
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyQuoteExpiry.postgres.integration.test.ts
       - name: Verify parent cancellation before confirmation
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyCancel.postgres.integration.test.ts
+      - name: Verify cancellation request after confirmation only notifies performers
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyCancelRequest.postgres.integration.test.ts
+      - name: Verify parallel add-on requests behind the flag
+        run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/birthday/partyParallelAddons.postgres.integration.test.ts
       - name: «Праздники» placement follows moderation, admin withdrawal and backfill (LX-01)
         env:
           APP_ENV: test

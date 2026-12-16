@@ -10,7 +10,7 @@ const stored = new Map<string, string>();
 
 const form = {
   date: "2026-12-12", timeFrom: "15:00", timeTo: "18:00",
-  children: "8", adults: "3", name: "Анна", phone: "+375291234567",
+  children: "8", adults: "3", name: "Анна", phone: "+375291234567", wishes: "Тема: космос",
 };
 saveGuestReviewForm("minsk", form, 1000);
 assert.deepEqual(readGuestReviewForm("minsk", 2000), form);

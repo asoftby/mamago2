@@ -58,7 +58,8 @@ export async function readPartyOrder(ownerUserId: string, partyId: string) {
           requests: {
             orderBy: { createdAt: "desc" },
             select: {
-              id: true, partyStage: true, responseDueAt: true, bookingPriceSnapshot: true,
+              id: true, offerId: true, partyStage: true, partyCloseReason: true, responseDueAt: true, bookingPriceSnapshot: true,
+              offer: { select: { title: true } },
               partyQuotes: {
                 select: {
                   id: true, version: true, status: true, type: true,
@@ -245,6 +246,7 @@ export async function updatePartyDraft(
       ? undefined : changes.budgetByn === null ? null : new Prisma.Decimal(changes.budgetByn),
     contactName: changes.contactName === undefined ? undefined : changes.contactName?.trim() || null,
     contactPhone: changes.contactPhone === undefined ? undefined : changes.contactPhone?.trim() || null,
+    venueAddress: changes.venueAddress === undefined ? undefined : changes.venueAddress?.trim() || null,
     childName: changes.childName === undefined ? undefined : changes.childName?.trim() || null,
     version: { increment: 1 },
   };
@@ -342,6 +344,13 @@ export async function updatePartyDraft(
         ];
         if (remainingItems.length > 0) await tx.partyOrderItem.createMany({ data: remainingItems });
       }
+    }
+    // Wishes can also be saved without re-sending the composition (kept package changes).
+    if (!selectionChange && anchorNote !== undefined) {
+      await tx.partyOrderItem.updateMany({
+        where: { partyOrderId: partyId, role: "ANCHOR" },
+        data: { note: anchorNote?.trim() || null },
+      });
     }
     // Selection belongs to the package owner, not the independent offers.
     const previousAnchor = items.find(item => item.role === "ANCHOR");

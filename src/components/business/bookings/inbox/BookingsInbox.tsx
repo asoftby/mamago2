@@ -14,8 +14,10 @@ import { cn } from "@/lib/utils";
 import { requestBookingsBadgeRefresh } from "../bookingsBadgeEvents";
 import { StandardBookingDetails } from "./StandardBookingDetails";
 import { PartyConfirmOverlay } from "./PartyConfirmOverlay";
+import { PartyClientContacts } from "./PartyClientContacts";
+import { PartyClientChat } from "./PartyClientChat";
 import {
-  PartyReplyOverlay, PartyResolveOverlay, VisitOutcomeOverlay,
+  PartyCancelOverlay, PartyReplyOverlay, PartyResolveOverlay, VisitOutcomeOverlay,
 } from "./InboxActionOverlays";
 import { formatInboxAutoCancel, formatInboxDate, formatInboxDateTime, formatInboxSchedule } from "./inboxFormat";
 
@@ -38,6 +40,7 @@ export function BookingsInbox() {
   const [confirm, setConfirm] = useState<InboxItem | null>(null);
   const [resolve, setResolve] = useState<InboxItem | null>(null);
   const [outcome, setOutcome] = useState<InboxItem | null>(null);
+  const [cancel, setCancel] = useState<InboxItem | null>(null);
   const requestSeq = useRef(0);
 
   const load = useCallback(async () => {
@@ -145,14 +148,14 @@ export function BookingsInbox() {
             {waiting.length > 0 ? (
               <InboxSection title="Клиент ждёт" count={waiting.length}>
                 {waiting.map((item) => (
-                  <InboxCard key={item.id} item={item} onReply={setReply} onResolve={setResolve} onOutcome={setOutcome} onStandard={setStandardId} onConfirm={setConfirm} />
+                  <InboxCard key={item.id} item={item} onReply={setReply} onResolve={setResolve} onOutcome={setOutcome} onStandard={setStandardId} onConfirm={setConfirm} onCancel={setCancel} />
                 ))}
               </InboxSection>
             ) : null}
             {housekeeping.length > 0 ? (
               <InboxSection title="Закройте прошедшие" count={housekeeping.length} muted>
                 {housekeeping.map((item) => (
-                  <InboxCard key={item.id} item={item} onReply={setReply} onResolve={setResolve} onOutcome={setOutcome} onStandard={setStandardId} onConfirm={setConfirm} />
+                  <InboxCard key={item.id} item={item} onReply={setReply} onResolve={setResolve} onOutcome={setOutcome} onStandard={setStandardId} onConfirm={setConfirm} onCancel={setCancel} />
                 ))}
               </InboxSection>
             ) : null}
@@ -161,7 +164,7 @@ export function BookingsInbox() {
           <ul className="space-y-3">
             {items.map((item) => (
               <li key={item.id}>
-                <InboxCard item={item} onReply={setReply} onResolve={setResolve} onOutcome={setOutcome} onStandard={setStandardId} onConfirm={setConfirm} />
+                <InboxCard item={item} onReply={setReply} onResolve={setResolve} onOutcome={setOutcome} onStandard={setStandardId} onConfirm={setConfirm} onCancel={setCancel} />
               </li>
             ))}
           </ul>
@@ -176,6 +179,7 @@ export function BookingsInbox() {
       <PartyConfirmOverlay item={confirm} onClose={() => setConfirm(null)} onDone={afterAction} />
       <PartyReplyOverlay item={reply} onClose={() => setReply(null)} onDone={afterAction} />
       <PartyResolveOverlay item={resolve} onClose={() => setResolve(null)} onDone={afterAction} />
+      <PartyCancelOverlay item={cancel} onClose={() => setCancel(null)} onDone={afterAction} />
       <VisitOutcomeOverlay item={outcome} onClose={() => setOutcome(null)} onDone={afterAction} />
     </div>
   );
@@ -197,8 +201,13 @@ function InboxSection({ title, count, muted, children }: { title: string; count:
   );
 }
 
+function canStartPartyChat(item: InboxItem): boolean {
+  return (item.status === "NEW" || item.status === "CONFIRMED") &&
+    ["SENT", "QUOTED", "AWAITING_RECONFIRM", "CONFIRMED"].includes(item.partyStage ?? "");
+}
+
 function InboxCard({
-  item, onReply, onResolve, onOutcome, onStandard, onConfirm,
+  item, onReply, onResolve, onOutcome, onStandard, onConfirm, onCancel,
 }: {
   item: InboxItem;
   onReply: (item: InboxItem) => void;
@@ -206,6 +215,7 @@ function InboxCard({
   onOutcome: (item: InboxItem) => void;
   onStandard: (id: string) => void;
   onConfirm: (item: InboxItem) => void;
+  onCancel: (item: InboxItem) => void;
 }) {
   const isParty = item.kind === "PARTY";
   const deadline = formatInboxDateTime(item.deadline);
@@ -239,6 +249,8 @@ function InboxCard({
     );
   } else if (isParty && action === "EXTEND_OR_CLOSE") {
     primary = <Button variant="business" className="h-11 w-full sm:w-auto" onClick={() => onResolve(item)}>Продлить или закрыть</Button>;
+  } else if (isParty && action === "VIEW_UPCOMING") {
+    primary = <Button variant="outline" className="h-11 w-full sm:w-auto" onClick={() => onCancel(item)}>Отменить бронь</Button>;
   } else if (!isParty && action === "CLOSE_VISIT") {
     primary = <Button variant="business" className="h-11 w-full sm:w-auto" onClick={() => onOutcome(item)}>Отметить итог</Button>;
   } else if (!isParty && (action === "RESPOND" || action === "VIEW_UPCOMING" || action === "WAIT_CUSTOMER" || action === "VIEW_ARCHIVE")) {
@@ -284,6 +296,15 @@ function InboxCard({
         {primary ? <div className="shrink-0">{primary}</div> : null}
       </div>
       {item.packageScope ? <div className="mt-3"><PartyPackageBrief scope={item.packageScope} /></div> : null}
+      {item.partyWishes && !item.packageScope ? (
+        <p className="mt-3 whitespace-pre-line break-words text-sm text-stone-600">Пожелания: {item.partyWishes}</p>
+      ) : null}
+      {isParty && item.status === "CONFIRMED" && item.partyStage === "CONFIRMED" ? (
+        <div className="mt-3"><PartyClientContacts requestId={item.id} /></div>
+      ) : null}
+      {isParty && (item.directThreadId || canStartPartyChat(item)) ? (
+        <div className="mt-3"><PartyClientChat requestId={item.id} threadId={item.directThreadId ?? null} /></div>
+      ) : null}
     </article>
   );
 }

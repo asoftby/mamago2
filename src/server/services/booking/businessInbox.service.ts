@@ -1,6 +1,7 @@
 import { readPackageChangeScope } from "@/lib/birthday/packageChangeScope";
 import { resolveBookingServiceEnd } from "@/lib/booking/effectiveServiceEnd";
 import "server-only";
+import { redactPartyContacts } from "@/server/birthday/partyPrivacy";
 import { childrenOutsideEventAge, eventAgeRuleFromActivity, formatParticipantsSummary, parseStoredChildren } from "@/lib/booking/bookingParticipants";
 import prisma from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
@@ -86,7 +87,7 @@ export async function getBusinessInbox({
   // Scan every booking for exact deadline-dependent counts. Only one page and
   // bounded top-K rows are retained; a LIMIT on the initial query would change
   // bucket membership and badge counts for businesses with long histories.
-  const focused = requestId ? await prisma.bookingRequest.findFirst({ where: { id: requestId, businessId }, select: { ...INBOX_SELECT, bookingPriceSnapshot: true } }) : null;
+  const focused = requestId ? await prisma.bookingRequest.findFirst({ where: { id: requestId, businessId }, select: { ...INBOX_SELECT, bookingPriceSnapshot: true, customerComment: true } }) : null;
   const result = await scanBusinessInboxPages({
     fetchPage: (cursor?: string) => requestId ? Promise.resolve(!cursor && focused ? [focused] : []) : prisma.bookingRequest.findMany({
       where: { businessId },
@@ -103,19 +104,29 @@ export async function getBusinessInbox({
   // never for the full historical scan used to classify deadline badges.
   const selectedIds = result.items.filter(({ row }) => row.kind === "PARTY").map(({ row }) => row.id);
   const briefs = focused ? [focused] : selectedIds.length ? await prisma.bookingRequest.findMany({
-    where: { businessId, id: { in: selectedIds } }, select: { id: true, bookingPriceSnapshot: true },
+    where: { businessId, id: { in: selectedIds } }, select: { id: true, bookingPriceSnapshot: true, customerComment: true },
   }) : [];
+  // One scoped query: which of the shown party requests already have a chat.
+  const threads = selectedIds.length || focused ? await prisma.directThread.findMany({
+    where: { businessId, bookingRequestId: { in: focused ? [focused.id] : selectedIds } },
+    select: { id: true, bookingRequestId: true },
+  }) : [];
+  const threadIds = new Map(threads.map(thread => [thread.bookingRequestId, thread.id]));
   const scopes = new Map(briefs.map(row => [row.id, readPackageChangeScope(row.bookingPriceSnapshot)]));
+  // Service wishes (allergies etc.) of party requests only, with contacts hidden.
+  const wishes = new Map(briefs.map(row => [row.id, redactPartyContacts(row.customerComment)]));
   return {
     items: result.items.map(({ row, decision, serviceEndsAt }) => ({
       id: row.id,
       packageScope: scopes.get(row.id) ?? null,
+      partyWishes: row.kind === "PARTY" ? wishes.get(row.id) ?? null : null,
       kind: row.kind,
       status: row.status,
       source: row.source,
       partyStage: row.partyStage,
+      directThreadId: threadIds.get(row.id) ?? null,
       createdAt: row.createdAt,
-      // No parent PII, contact, comments or personal info in this endpoint.
+      // No parent PII or contacts in this endpoint; party wishes are redacted above.
       title: row.offer?.title ?? row.activity?.title ?? row.place?.title ?? null,
       offerId: row.offer?.id ?? null,
       ...participantsForInbox(row),

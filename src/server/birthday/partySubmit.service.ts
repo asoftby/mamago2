@@ -8,6 +8,9 @@ import { isNewRequestSectionPaused, NEW_REQUESTS_PAUSED_MESSAGE } from "@/lib/re
 import { PartyApiError, partyStartAt, validateSubmissionWindow } from "./partyDraft.validation";
 import { verifyPartyOffers } from "./partyDraft.service";
 import { partyAnchorProblem, partyRequirementsProblem } from "./partySelection";
+import { redactPartyContacts } from "./partyPrivacy";
+import { isParallelAddonCategory, isPartyParallelAddonsEnabled } from "./partyParallelAddons";
+import { dispatchPlannedAddons } from "./partyAddonFanout";
 
 /**
  * Submit only the anchor. No other service receives a request before
@@ -64,6 +67,9 @@ export async function submitPartyAnchor(
   }
   if (!/^\+?[0-9()\-\s]{7,24}$/.test(party.contactPhone.trim())) {
     throw new PartyApiError(422, "Некорректный контактный телефон");
+  }
+  if ((party.venueMode === "HOME" || party.venueMode === "OUTDOOR") && !party.venueAddress?.trim()) {
+    throw new PartyApiError(422, "Укажите адрес, куда приехать исполнителю");
   }
   const eventStart = partyStartAt(party.eventDate, party.timeFrom);
   const responseDueAt = validateSubmissionWindow(eventStart, now);
@@ -154,7 +160,8 @@ export async function submitPartyAnchor(
         adultsCount: adultsCount,
         childrenCount: childrenCount,
         childAge: party.childAge,
-        customerComment: anchor.note,
+        // Parent contacts stay hidden until confirmation, also inside free-text wishes.
+        customerComment: redactPartyContacts(anchor.note),
         ...(scope ? { bookingPriceSnapshot: scope as unknown as Prisma.InputJsonValue } : {}),
         responseDueAt,
       },
@@ -191,6 +198,19 @@ export async function submitPartyAnchor(
         },
       },
     });
+    // Wave 3.2: independent add-ons go out together with the main service (flag, off by default).
+    if (isPartyParallelAddonsEnabled()) {
+      const parallel = party.items.filter(item => item.role === "STANDALONE" && item.status === "PLANNED" &&
+        isParallelAddonCategory(item.category));
+      if (parallel.length > 0) {
+        await dispatchPlannedAddons(tx, {
+          order: { id: partyId, ownerUserId, citySlug: party.citySlug, eventDate, timeFrom: partyTimeFrom,
+            childrenCount, adultsCount, childAge: party.childAge },
+          addons: parallel.map(item => ({ id: item.id, offerId: item.offerId, businessId: item.businessId })),
+          now, trigger: { parallelWithAnchor: request.id },
+        });
+      }
+    }
     return { partyId, request, alreadySubmitted: false };
   });
 }

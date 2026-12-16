@@ -14,6 +14,7 @@ import { after, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
 import { acceptPartyQuote } from "./partyQuoteAcceptance.service";
 import { confirmPartyRequest } from "./partyConfirm.service";
+import { cancelConfirmedPartyRequest } from "./partyBusinessCancel.service";
 import { listPartyConfirmChoices } from "./partyConfirmChoices.service";
 import { replyToPartyRequest } from "./partyBusiness.service";
 import { requestPartyAddonsAfterAnchor } from "./partyAddonFanout";
@@ -300,7 +301,9 @@ function fixedPriceReply(ctx: Ctx, requestId: string, durationMinutes: number, k
 test("fixed-price auto-confirmation at home requests each add-on exactly once", async () => {
   const ctx = await fixture();
   const setup = await homeSetup(ctx);
-  const { order, addon, request } = await homeOrder(ctx, setup, "10:00", "11:00");
+  const { order, anchor, addon, request } = await homeOrder(ctx, setup, "10:00", "11:00");
+  // Party wishes live on the anchor item and reach add-on performers without parent contacts.
+  await db.partyOrderItem.update({ where: { id: anchor.id }, data: { note: "Тема: пираты. Звоните +375 29 111-22-33" } });
   const key = `auto-${suffix}`;
   const first = await fixedPriceReply(ctx, request.id, 60, key);
   assert.equal(first.alreadyResponded, false);
@@ -310,7 +313,7 @@ test("fixed-price auto-confirmation at home requests each add-on exactly once", 
 
   const addonRequests = () => db.bookingRequest.findMany({
     where: { partyOrderItemId: addon!.id },
-    select: { id: true, partyStage: true, status: true, childrenCount: true, childAge: true },
+    select: { id: true, partyStage: true, status: true, childrenCount: true, childAge: true, customerComment: true },
   });
   const sent = await addonRequests();
   assert.equal(sent.length, 1, "the add-on gets one request after the anchor auto-confirms");
@@ -318,6 +321,7 @@ test("fixed-price auto-confirmation at home requests each add-on exactly once", 
     { stage: sent[0].partyStage, status: sent[0].status, children: sent[0].childrenCount, age: sent[0].childAge },
     { stage: "SENT", status: "NEW", children: 8, age: 6 },
   );
+  assert.equal(sent[0].customerComment, "Тема: пираты. Звоните [контакт скрыт]");
   assert.equal((await db.partyOrderItem.findUniqueOrThrow({ where: { id: addon!.id } })).status, "REQUESTED");
   assert.equal(await db.partyOutbox.count({
     where: { eventType: "PARTY_REQUEST_SENT", aggregateId: sent[0].id },
@@ -369,6 +373,37 @@ test("a venue without a resource cannot send an offer it could never confirm", a
     businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: request.id, idempotencyKey: randomUUID(),
     input: { type: "AS_REQUESTED", expectedStage: "SENT", expectedQuoteVersion: 0, priceByn: 200, includes: "Room" },
   }), isPartyError(422));
+});
+
+test("the business cancels a confirmed booking: the room is freed and the parent told why", async () => {
+  const ctx = await fixture();
+  const setup = await homeSetup(ctx);
+  const { order, request } = await homeOrder(ctx, setup, "18:00", "19:00");
+  const reply = await replyToPartyRequest({
+    businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: request.id, idempotencyKey: randomUUID(),
+    input: { type: "MODIFIED", expectedStage: "SENT", expectedQuoteVersion: 0,
+      priceByn: 200, includes: "Programme", changeReason: "Другая программа", durationMinutes: 60 },
+  });
+  await acceptPartyQuote({ userId: ctx.parent.id, orderId: order.id, requestId: request.id,
+    quoteId: reply.quote.id, expectedVersion: reply.quote.version });
+  await confirmPartyRequest({ businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: request.id,
+    expectedQuoteVersion: reply.quote.version, idempotencyKey: randomUUID() });
+  const cancel = (actorUserId: string) => cancelConfirmedPartyRequest({
+    businessId: ctx.business.id, actorUserId, requestId: request.id, reason: "Заболел ведущий",
+  });
+  await assert.rejects(cancel(ctx.parent.id), isPartyError(404));
+  assert.equal((await cancel(ctx.owner.id)).alreadyCancelled, false);
+  assert.equal((await cancel(ctx.owner.id)).alreadyCancelled, true);
+  const after = await db.bookingRequest.findUniqueOrThrow({ where: { id: request.id },
+    select: { status: true, partyStage: true, partyCloseReason: true,
+      allocations: { select: { status: true } },
+      partyOrderItem: { select: { status: true, confirmedBookingRequestId: true, partyOrder: { select: { status: true } } } } } });
+  assert.deepEqual([after.status, after.partyStage, after.partyCloseReason], ["CANCELLED", "CANCELLED", "BUSINESS_CANCELLED"]);
+  assert.ok(after.allocations.every((a) => a.status === "RELEASED"));
+  assert.equal(after.partyOrderItem!.confirmedBookingRequestId, null);
+  assert.equal(after.partyOrderItem!.status, "NEEDS_DECISION");
+  assert.equal(after.partyOrderItem!.partyOrder.status, "NEEDS_ALTERNATIVE");
+  assert.equal(await db.partyOutbox.count({ where: { aggregateId: request.id, eventType: "PARTY_BUSINESS_CANCELLED" } }), 1);
 });
 
 test("marking the prepayment notifies the parent exactly once", async () => {

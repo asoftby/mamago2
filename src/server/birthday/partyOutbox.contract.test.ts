@@ -93,6 +93,16 @@ assert.equal(partyOutboxActionUrl("PARTY_QUOTE_ACCEPTED", "r1", "o1"), "/busines
 assert.match(worker, /const actionUrl = partyOutboxActionUrl\(row\.eventType, request\.id, order\.id\);/);
 console.log("partyOutbox.contract.test.ts: OK");
 
+// A cancellation request after confirmation informs the business; it does not cancel the booking.
+{
+  assert.equal(isPartyOutboxEventType("PARTY_CANCEL_REQUESTED"), true);
+  assert.equal(isBusinessPartyEvent("PARTY_CANCEL_REQUESTED"), true);
+  const copy = partyOutboxCopy({ type: "PARTY_CANCEL_REQUESTED", offerTitle: "Квест", dateLabel: "x" });
+  assert.equal(copy.audience, "BUSINESS");
+  assert.match(copy.body, /Бронь пока действует/);
+  assert.equal(partyOutboxActionUrl("PARTY_CANCEL_REQUESTED", "r1", "o1"), "/business/bookings?tab=upcoming&kind=party&request=r1");
+}
+
 // A declined quote is not a cancelled party: the business must not read it as one.
 {
   const rejected = partyOutboxCopy({ type: "PARTY_REQUEST_CANCELLED", offerTitle: "Квест", dateLabel: "5 декабря 2026", quoteRejected: true });
@@ -102,4 +112,13 @@ console.log("partyOutbox.contract.test.ts: OK");
   assert.match(partyOutboxCopy({ type: "PARTY_REQUEST_CANCELLED", offerTitle: "Квест", dateLabel: "x" }).title, /отменил праздник/);
   assert.equal(partyDateLabel(new Date("2026-12-05T00:00:00Z")), "5 декабря 2026");
   assert.equal(partyDateLabel(null), "указанную дату");
+}
+
+// The parent learns who cancelled a confirmed service, why, and what to do next.
+{
+  const copy = partyOutboxCopy({ type: "PARTY_BUSINESS_CANCELLED", offerTitle: "Квест", dateLabel: "x", reason: "Заболел ведущий.", wasPrepaid: true });
+  assert.equal(copy.audience, "USER");
+  assert.match(copy.body, /Причина: Заболел ведущий\. Выберите другого исполнителя/);
+  assert.match(copy.body, /возврате предоплаты/);
+  assert.equal(partyOutboxActionUrl("PARTY_BUSINESS_CANCELLED", "r1", "o1"), "/me/birthdays/o1");
 }

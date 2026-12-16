@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { PartyRequestStage } from "@prisma/client";
 
-export type PartyOutboxEventType = "PARTY_REQUEST_SENT" | "PARTY_QUOTE_SENT" | "PARTY_REQUEST_DECLINED" | "PARTY_REQUEST_EXPIRED" | "PARTY_QUOTE_CLOSED" | "PARTY_QUOTE_ACCEPTED" | "PARTY_BOOKING_CONFIRMED" | "PARTY_QUOTE_EXPIRED" | "PARTY_QUOTE_EXPIRED_BUSINESS" | "PARTY_REQUEST_CANCELLED" | "PARTY_PREPAID_MARKED";
+export type PartyOutboxEventType = "PARTY_REQUEST_SENT" | "PARTY_QUOTE_SENT" | "PARTY_REQUEST_DECLINED" | "PARTY_REQUEST_EXPIRED" | "PARTY_QUOTE_CLOSED" | "PARTY_QUOTE_ACCEPTED" | "PARTY_BOOKING_CONFIRMED" | "PARTY_QUOTE_EXPIRED" | "PARTY_QUOTE_EXPIRED_BUSINESS" | "PARTY_REQUEST_CANCELLED" | "PARTY_PREPAID_MARKED" | "PARTY_CANCEL_REQUESTED" | "PARTY_BUSINESS_CANCELLED";
 
 export function partyNotificationId(outboxId: string, recipientId: string): string {
   return "party-" + createHash("sha256").update(outboxId + ":" + recipientId).digest("hex").slice(0, 32);
@@ -18,13 +18,15 @@ export function isPartyOutboxEventType(value: string): value is PartyOutboxEvent
     value === "PARTY_REQUEST_EXPIRED" || value === "PARTY_QUOTE_CLOSED" ||
     value === "PARTY_QUOTE_ACCEPTED" || value === "PARTY_BOOKING_CONFIRMED" ||
     value === "PARTY_QUOTE_EXPIRED" || value === "PARTY_QUOTE_EXPIRED_BUSINESS" ||
-    value === "PARTY_REQUEST_CANCELLED" || value === "PARTY_PREPAID_MARKED";
+    value === "PARTY_REQUEST_CANCELLED" || value === "PARTY_PREPAID_MARKED" || value === "PARTY_CANCEL_REQUESTED" ||
+    value === "PARTY_BUSINESS_CANCELLED";
 }
 
 /** Events addressed to the business members (OWNER/MANAGER); all others go to the parent. */
 export function isBusinessPartyEvent(type: PartyOutboxEventType): boolean {
   return type === "PARTY_REQUEST_SENT" || type === "PARTY_QUOTE_ACCEPTED" ||
-    type === "PARTY_QUOTE_EXPIRED_BUSINESS" || type === "PARTY_REQUEST_CANCELLED";
+    type === "PARTY_QUOTE_EXPIRED_BUSINESS" || type === "PARTY_REQUEST_CANCELLED" ||
+    type === "PARTY_CANCEL_REQUESTED";
 }
 
 export function partyOutboxCopy(params: {
@@ -34,6 +36,9 @@ export function partyOutboxCopy(params: {
   packageChange?: boolean;
   /** PARTY_REQUEST_CANCELLED raised because the parent declined this quote, not the party. */
   quoteRejected?: boolean;
+  /** PARTY_BUSINESS_CANCELLED: the reason typed by the business. */
+  reason?: string;
+  wasPrepaid?: boolean;
 }) {
   switch (params.type) {
     case "PARTY_REQUEST_SENT":
@@ -118,6 +123,15 @@ export function partyOutboxCopy(params: {
           " отменена клиентом до подтверждения. Отвечать на неё не нужно.",
         actionUrl: "/business/bookings?tab=archive&kind=party",
       };
+    case "PARTY_CANCEL_REQUESTED":
+      return {
+        type: "SYSTEM" as const,
+        audience: "BUSINESS" as const,
+        title: "Клиент просит отменить услугу",
+        body: "Клиент просит отменить подтверждённую услугу «" + params.offerTitle + "» на " +
+          params.dateLabel + ". Бронь пока действует. Свяжитесь с клиентом и договоритесь по вашим условиям отмены.",
+        actionUrl: "/business/bookings?tab=upcoming&kind=party",
+      };
     case "PARTY_QUOTE_EXPIRED_BUSINESS":
       return {
         type: "SYSTEM" as const,
@@ -134,6 +148,17 @@ export function partyOutboxCopy(params: {
         title: "Исполнитель получил предоплату",
         body: "Исполнитель отметил предоплату за услугу «" + params.offerTitle + "» на " +
           params.dateLabel + ". Бронь закреплена.",
+        actionUrl: "/me/birthdays",
+      };
+    case "PARTY_BUSINESS_CANCELLED":
+      return {
+        type: "SYSTEM" as const,
+        audience: "USER" as const,
+        title: "Исполнитель отменил бронь",
+        body: "Подтверждённая услуга «" + params.offerTitle + "» на " + params.dateLabel +
+          " отменена исполнителем" + (params.reason ? ". Причина: " + params.reason.replace(/[.\s]+$/, "") : "") +
+          ". Выберите другого исполнителя в празднике." +
+          (params.wasPrepaid ? " О возврате предоплаты договоритесь с исполнителем." : ""),
         actionUrl: "/me/birthdays",
       };
     case "PARTY_REQUEST_DECLINED":
@@ -165,7 +190,8 @@ export function isPartyOutboxEventCurrent(type: PartyOutboxEventType, state: {
     case "PARTY_QUOTE_SENT": return state.stage === "QUOTED" && sameQuote;
     case "PARTY_QUOTE_ACCEPTED": return state.stage === "AWAITING_RECONFIRM" && sameQuote;
     case "PARTY_BOOKING_CONFIRMED":
-    case "PARTY_PREPAID_MARKED": return state.stage === "CONFIRMED";
+    case "PARTY_PREPAID_MARKED":
+    case "PARTY_CANCEL_REQUESTED": return state.stage === "CONFIRMED";
     default: return true;
   }
 }
@@ -174,7 +200,9 @@ export function isPartyOutboxEventCurrent(type: PartyOutboxEventType, state: {
 export function partyOutboxActionUrl(type: PartyOutboxEventType, requestId: string, orderId: string): string {
   if (!isBusinessPartyEvent(type)) return "/me/birthdays/" + encodeURIComponent(orderId);
   // A declined or cancelled request and an expired quote are closed: bookingBucket files them as ARCHIVE.
-  const tab = type === "PARTY_REQUEST_CANCELLED" || type === "PARTY_QUOTE_EXPIRED_BUSINESS" ? "archive" : "action";
+  // A cancellation request concerns a confirmed booking, which lives in «Предстоящие».
+  const tab = type === "PARTY_REQUEST_CANCELLED" || type === "PARTY_QUOTE_EXPIRED_BUSINESS" ? "archive"
+    : type === "PARTY_CANCEL_REQUESTED" ? "upcoming" : "action";
   return "/business/bookings?tab=" + tab + "&kind=party&request=" + encodeURIComponent(requestId);
 }
 

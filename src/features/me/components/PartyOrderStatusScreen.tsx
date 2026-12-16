@@ -1,5 +1,6 @@
 "use client";
 
+import { PartyRequestChat } from "./PartyRequestChat";
 import { PartyPackageBrief } from "@/components/birthday/PartyPackageBrief";
 import type { PackageChangeScope } from "@/lib/birthday/packageChangeScope";
 import { Button } from "@/components/ui/button";
@@ -8,8 +9,33 @@ import { AccountPage } from "@/components/account/AccountPage";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CheckCircle2, Clock3 } from "lucide-react";
+import { PartyCancelRequest } from "./PartyCancelRequest";
 import { PartyAlternativePicker } from "./PartyAlternativePicker";
 import { cn } from "@/lib/utils";
+
+type PartyScreenRequest = {
+  chatThreadId?: string | null;
+  canStartChat?: boolean;
+  id: string;
+  partyStage: string | null;
+  packageScope?: PackageChangeScope | null;
+  /** D-09: the performer cancelled a confirmed booking and wrote why. */
+  businessCancelReason?: string | null;
+  quote: {
+    id: string;
+    version: number;
+    status: string;
+    priceByn: string | null;
+    includes: string | null;
+    changeReason?: string | null;
+    declineReason?: string | null;
+    declineComment?: string | null;
+    prepaymentTerms: string | null;
+    cancellationTerms: string | null;
+    validUntil: string | null;
+    canAccept: boolean;
+  } | null;
+};
 
 export type PartyOrderScreenData = {
   id: string;
@@ -21,6 +47,8 @@ export type PartyOrderScreenData = {
   version: number;
   /** Why the parent cannot cancel at once (confirmed services); null when cancellation is allowed. */
   cancelBlocker: string | null;
+  /** Confirmed performers to contact about changes or cancellation. */
+  contacts?: Array<{ title: string; phone: string | null }>;
   date: string | null;
   time: string | null;
   /** Set only when the wishlist feature is on (resolved on the server). */
@@ -36,25 +64,9 @@ export type PartyOrderScreenData = {
     category?: string;
     /** CHOOSE: pick one other performer here; REBUILD: a package anchor is replaced in the builder. */
     alternative?: "CHOOSE" | "REBUILD" | null;
-    request: {
-      id: string;
-      partyStage: string | null;
-      packageScope?: PackageChangeScope | null;
-      quote: {
-        id: string;
-        version: number;
-        status: string;
-        priceByn: string | null;
-        includes: string | null;
-        changeReason?: string | null;
-        declineReason?: string | null;
-        declineComment?: string | null;
-        prepaymentTerms: string | null;
-        cancellationTerms: string | null;
-        validUntil: string | null;
-        canAccept: boolean;
-      } | null;
-    } | null;
+    request: PartyScreenRequest | null;
+    /** Live offers from other companies for the same service. */
+    otherOffers?: Array<PartyScreenRequest & { title: string }>;
   }>;
 };
 
@@ -186,6 +198,9 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                   ) : null}
                 </div>
                 {item.request?.packageScope ? <PartyPackageBrief scope={item.request.packageScope} /> : null}
+                {stage === "CANCELLED" && item.request?.businessCancelReason ? <p className="text-sm text-muted-foreground">
+                  Исполнитель отменил бронь. Причина: {item.request.businessCancelReason}
+                </p> : null}
                 {stage === "DECLINED" && quote ? <p className="text-sm text-muted-foreground">
                   Причина отказа: {quote.declineComment || ({ DATE_BUSY: "Дата занята", BUDGET: "Не подходит бюджет", FORMAT: "Не подходит формат", NOT_ENOUGH_TIME: "Недостаточно времени на подготовку", OTHER: "Другие условия" } as Record<string, string>)[quote.declineReason ?? ""] || "Уточните у исполнителя"}
                 </p> : null}
@@ -218,6 +233,31 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                   <Button type="button" variant="outline" className="min-h-11" disabled={Boolean(pending)}
                     onClick={() => void accept(item.request!.id, quote.id, quote.version, "reject")}>Отклонить предложение</Button></div>
                 ) : null}
+                {item.request && (item.request.chatThreadId || item.request.canStartChat) ? (
+                  <PartyRequestChat requestId={item.request.id} threadId={item.request.chatThreadId ?? null} />
+                ) : null}
+                {!cancelled ? item.otherOffers?.map((other) => other.quote ? (
+                  <div key={other.id} className="space-y-2 border-t border-border pt-3 text-sm">
+                    <p className="flex flex-wrap justify-between gap-2 font-medium text-foreground">
+                      <span className="min-w-0">Ещё предложение: {other.title}</span>
+                      {other.quote.priceByn ? <span className="shrink-0 tabular-nums">
+                        {Number(other.quote.priceByn).toLocaleString("ru-RU")} BYN</span> : null}
+                    </p>
+                    {other.quote.changeReason ? <p><span className="font-medium">Изменения исполнителя:</span> {other.quote.changeReason}</p> : null}
+                    {other.quote.includes ? <p><span className="font-medium">Включено:</span> {other.quote.includes}</p> : null}
+                    {other.quote.prepaymentTerms ? <p><span className="font-medium">Предоплата:</span> {other.quote.prepaymentTerms}</p> : null}
+                    {other.quote.cancellationTerms ? <p><span className="font-medium">Отмена:</span> {other.quote.cancellationTerms}</p> : null}
+                    {other.quote.validUntil ? <p className="text-muted-foreground">
+                      Предложение действительно до {new Date(other.quote.validUntil).toLocaleString("ru-RU")}</p> : null}
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" className="min-h-11" disabled={Boolean(pending)}
+                        onClick={() => void accept(other.id, other.quote!.id, other.quote!.version)}>
+                        {pending === other.quote.id ? "Принимаем…" : "Принять это предложение"}</Button>
+                      <Button type="button" variant="outline" className="min-h-11" disabled={Boolean(pending)}
+                        onClick={() => void accept(other.id, other.quote!.id, other.quote!.version, "reject")}>Отклонить</Button>
+                    </div>
+                  </div>
+                ) : null) : null}
                 {!cancelled && item.alternative === "CHOOSE" && item.category ? (
                   <PartyAlternativePicker partyId={party.id} itemId={item.id} category={item.category} version={party.version} />
                 ) : null}
@@ -267,7 +307,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
         {!cancelled ? (
           <section className="space-y-2 border-t border-border pt-5">
             {party.cancelBlocker ? (
-              <p className="text-sm text-muted-foreground">{party.cancelBlocker}</p>
+              <PartyCancelRequest partyId={party.id} blocker={party.cancelBlocker} contacts={party.contacts ?? []} />
             ) : (
               <button
                 type="button"
