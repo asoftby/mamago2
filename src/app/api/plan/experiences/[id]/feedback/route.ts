@@ -3,7 +3,6 @@ import { z } from "zod";
 import { MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH } from "@/lib/experience/feedback";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getSessionRowIdFromCookies } from "@/lib/analytics/getSessionRowId";
-import { prisma } from "@/lib/prisma";
 import { syncPlanExperienceReaction } from "@/server/services/feedback/syncPlanFeedback.service";
 import { requiresVerifiedPhoneForPlanFeedback } from "@/lib/feedback/planFeedbackPolicy";
 import {
@@ -35,16 +34,6 @@ export async function POST(
       return NextResponse.json({ error: "PHONE_NOT_VERIFIED", message: "Подтвердите номер телефона, чтобы оставить комментарий" }, { status: 403 });
     }
     const { id } = await context.params;
-    // In v1 each user owns their own reaction. A family member must never
-    // overwrite the Experience record created by another family member.
-    if (v1) {
-      const ownerExperience = await prisma.experience.findUnique({
-        where: { id }, select: { userId: true },
-      });
-      if (!ownerExperience || ownerExperience.userId !== user.id) {
-        return NextResponse.json({ error: "not_found" }, { status: 404 });
-      }
-    }
     const experience = await submitExperienceFeedback({
       userId: user.id,
       experienceId: id,
@@ -60,7 +49,7 @@ export async function POST(
         experience,
       });
     }
-    return NextResponse.json({ experience: serializeExperience(experience) });
+    return NextResponse.json({ experience: serializeExperience(experience, user.id) });
   } catch (error) {
     if (error instanceof ExperienceDomainError) {
       return NextResponse.json(

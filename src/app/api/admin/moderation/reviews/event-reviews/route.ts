@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
       rating: { gte: 1, lte: 5 },
       publicTargetType: targetType,
     };
-    const [reviews, total, pendingCount] = await Promise.all([
+    const [reviews, total, separatePendingCount] = await Promise.all([
       prisma.feedbackReview.findMany({
         where,
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
         },
       }),
       prisma.feedbackReview.count({ where }),
-      prisma.feedbackReview.count({ where: { ...where, status: "PENDING" } }),
+      status === "PENDING" ? Promise.resolve(null) : prisma.feedbackReview.count({ where: { ...where, status: "PENDING" } }),
     ]);
     const ids = [...new Set(reviews.map((review) => review.reaction.targetId))];
     const query = { where: { id: { in: ids } }, select: { id: true, title: true } } as const;
@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
         rejectionReason: review.rejectionReason,
         visitStatus: review.reaction.visitStatus,
       })),
-      page, pageSize: PAGE_SIZE, total, pendingCount,
+      page, pageSize: PAGE_SIZE, total, pendingCount: separatePendingCount ?? total,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("[event-review-moderation] list failed", error);

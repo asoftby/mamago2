@@ -119,6 +119,11 @@ function FeedbackCard({
       toast.error("Не получилось сохранить посещение");
       return;
     }
+    if (!experience.canCorrectAttendance) {
+      setHidden(true);
+      onChanged();
+      return;
+    }
     setOverride({
       kind: "rate",
       experienceId: experience.id,

@@ -404,6 +404,7 @@ export default async function MePlacePreviewPage({ params }: PageProps) {
     where: {
       placeId: place.id,
       status: "PUBLISHED",
+      ...(!googleReviewsEnabled ? { source: "MAMAGO" as const } : {}),
     },
     select: {
       id: true,
@@ -440,7 +441,7 @@ export default async function MePlacePreviewPage({ params }: PageProps) {
   const nativeReviews = publicStars.reviews.map(review => ({
     id: review.id, source: "MAMAGO" as const, isPublicReview: true, authorName: "Пользователь mamaGo", authorAvatarUrl: null,
     rating: review.rating, text: review.text, publishedAt: new Date(review.date), relativeTimeDescription: null,
-    ownerReplyText: null, ownerReplyAuthorName: null, ownerReplyCreatedAt: null,
+    ownerReplyText: review.businessReply, ownerReplyAuthorName: null, ownerReplyCreatedAt: null,
   }));
   const hasPersistedGoogleReviews = placeReviews.some((review) => review.source === "GOOGLE");
   const fallbackGoogleReviews = !hasPersistedGoogleReviews && googleReviewsEnabled

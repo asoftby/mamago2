@@ -43,7 +43,7 @@ export async function submitPublicReview(tx: Prisma.TransactionClient, input: {
     return { ...review, conflict: !matches };
   }
   if (existing?.publicationConsentAt && existing.status !== "REJECTED") return result(existing);
-  const data = { rating, text, status: "PENDING" as const, publicTargetType: target.type, publicTargetId: target.id, publicationConsentAt: new Date(), phoneVerifiedAt: user.phoneVerifiedAt, moderatedAt: null, moderatedById: null, rejectionReason: null };
+  const data = { rating, text, status: "PENDING" as const, publicTargetType: target.type, publicTargetId: target.id, publicationConsentAt: new Date(), phoneVerifiedAt: user.phoneVerifiedAt, moderatedAt: null, moderatedById: null, rejectionReason: null, businessReply: null, businessReplyStatus: null };
   if (existing) {
     await tx.feedbackReview.updateMany({ where: { id: existing.id, updatedAt: existing.updatedAt, OR: [{ publicationConsentAt: null }, { status: "REJECTED" }] }, data });
     return result(await tx.feedbackReview.findUniqueOrThrow({ where: { id: existing.id } }));

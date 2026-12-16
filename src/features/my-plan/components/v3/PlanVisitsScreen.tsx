@@ -248,7 +248,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
                         Добавить комментарий
                       </button>
                     ) : null
-                  ) : (
+                  ) : visit.canSubmitPublicReview ? (
                     <button
                       type="button"
                       onClick={() => setOpenId(visit.id)}
@@ -257,7 +257,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
                       <PlanFace mouth="good" size={17} />
                       Как было? Оценить
                     </button>
-                  )}
+                  ) : null}
                   {visit.canSubmitPublicReview && visit.feedbackSentiment ? <PublicVisitReview experienceId={visit.id} initialStatus={visit.publicReviewStatus} rejectionReason={visit.publicReviewRejectionReason} privateComment={visit.commentSavedHere} /> : null}
                 </div>
               ))}

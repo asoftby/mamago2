@@ -33,3 +33,14 @@ for (const client of ["features/my-plan/components/v3/PublicVisitReview", "compo
 assert.match(reviewConflictMessage("PENDING"), /уже на модерации.*не сохранены/);
 assert.match(reviewConflictMessage("PUBLISHED"), /уже опубликован.*не сохранены/);
 console.log("public review contracts: OK");
+
+// Public and preview Google visibility must be applied before pagination.
+for (const path of ["../../app/(public)/[city]/places/[slug]/page.tsx", "../../app/(public)/me/places/[id]/preview/page.tsx"]) {
+  const page = read(path);
+  const query = page.slice(page.indexOf("const placeReviews ="), page.indexOf("const reviewStats ="));
+  assert.match(query, /!googleReviewsEnabled \? \{ source: "MAMAGO"/);
+  assert.match(query, /take: 20/);
+}
+const moderationList = read("../../app/api/admin/moderation/reviews/event-reviews/route.ts");
+assert.match(moderationList, /status === "PENDING" \? Promise.resolve\(null\) : prisma.feedbackReview.count/);
+assert.match(moderationList, /pendingCount: separatePendingCount \?\? total/);

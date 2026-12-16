@@ -52,16 +52,12 @@ export async function listRecentExperienceSummaries(input: {
   take?: number;
 }): Promise<ExperienceSummary[]> {
   const take = Math.min(3, Math.max(1, input.take ?? 1));
-  const [memberIds, scope] = await Promise.all([
-    activeFamilyUserIds(input.userId),
-    planScopeFor(input.userId),
-  ]);
-  // Family Core M1a: an Experience is keyed by the adult who recorded it but is
-  // visible to every adult who can see its plan item (PRIVATE items stay hidden).
+  const scope = await planScopeFor(input.userId);
+  // Only the author is prompted for personal feedback; attendance history stays shared.
   const candidates = await prisma.experience.findMany({
-    where: { userId: { in: memberIds }, entityType: { in: [...REVIEW_TARGET_TYPES] }, attendance: "ATTENDED", feedbackSentiment: null },
+    where: { userId: input.userId, entityType: { in: [...REVIEW_TARGET_TYPES] }, attendance: "ATTENDED", feedbackSentiment: null },
     orderBy: { attendanceConfirmedAt: "desc" },
-    take: memberIds.length > 1 ? take * 5 : take,
+    take: take * 5,
   });
   if (candidates.length === 0) return [];
   const planItems = await prisma.planItem.findMany({
@@ -77,7 +73,7 @@ export async function listRecentExperienceSummaries(input: {
     planItems.map((item) => [item.id, item.activity?.title || item.offer?.title || item.place?.title || item.title || "Посещение"]),
   );
   return rows.map((row) => ({
-    ...serializeExperience(row),
+    ...serializeExperience(row, input.userId),
     title: titleByPlanItemId.get(row.sourcePlanItemId) ?? "Посещение",
     canCorrectAttendance: row.userId === input.userId,
   }));
@@ -86,6 +82,7 @@ export async function listRecentExperienceSummaries(input: {
 export type ExperienceVisit = ReturnType<typeof serializeExperience> & {
   title: string;
   canSubmitPublicReview: boolean;
+  canCorrectAttendance: boolean;
   publicReviewStatus?: "PENDING" | "PUBLISHED" | "REJECTED";
   publicReviewRejectionReason?: string | null;
 };
@@ -129,9 +126,10 @@ export async function listAttendedExperienceVisits(input: {
     for (const row of rows) {
       if (!titleByPlanItemId.has(row.sourcePlanItemId)) continue;
       visits.push({
-        ...serializeExperience(row),
+        ...serializeExperience(row, input.userId),
         title: titleByPlanItemId.get(row.sourcePlanItemId) ?? "Посещение",
         canSubmitPublicReview: row.userId === input.userId,
+        canCorrectAttendance: row.userId === input.userId,
       });
       if (visits.length >= take) break;
     }
@@ -560,15 +558,7 @@ export async function submitExperienceFeedback(input: {
   allowCommentCompletion?: boolean;
 }): Promise<Experience> {
   const comment = normalizeExperienceFeedbackComment(input.comment);
-  const found = await prisma.experience.findUnique({ where: { id: input.experienceId } });
-  let existing = found && found.userId === input.userId ? found : null;
-  if (found && !existing) {
-    const visible = await prisma.planItem.findFirst({
-      where: { id: found.sourcePlanItemId, ...(await planScopeFor(input.userId)) },
-      select: { id: true },
-    });
-    if (visible) existing = found;
-  }
+  const existing = await prisma.experience.findFirst({ where: { id: input.experienceId, userId: input.userId } });
   if (!existing) throw new ExperienceDomainError("not_found", "Experience not found");
   if (existing.attendance !== "ATTENDED") {
     throw new ExperienceDomainError("feedback_not_allowed", "Feedback requires attended experience");
@@ -614,7 +604,8 @@ export async function submitExperienceFeedback(input: {
   return experience;
 }
 
-export function serializeExperience(experience: Experience) {
+export function serializeExperience(experience: Experience, viewerId: string) {
+  const own = viewerId === experience.userId;
   return {
     id: experience.id,
     planItemId: experience.sourcePlanItemId,
@@ -624,8 +615,8 @@ export function serializeExperience(experience: Experience) {
     plannedStartsAt: experience.plannedStartsAt?.toISOString() ?? null,
     attendance: experience.attendance,
     attendanceConfirmedAt: experience.attendanceConfirmedAt.toISOString(),
-    feedbackSentiment: experience.feedbackSentiment,
-    feedbackComment: experience.feedbackComment,
-    feedbackAt: experience.feedbackAt?.toISOString() ?? null,
+    feedbackSentiment: own ? experience.feedbackSentiment : null,
+    feedbackComment: own ? experience.feedbackComment : null,
+    feedbackAt: own ? experience.feedbackAt?.toISOString() ?? null : null,
   };
 }
