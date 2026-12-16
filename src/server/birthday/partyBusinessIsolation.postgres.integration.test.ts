@@ -77,6 +77,12 @@ async function fixture() {
       placements: { create: { key: "BIRTHDAY", status: "APPROVED" } },
     },
   });
+  // A venue can only answer a request when it has a resource to confirm against (D-17).
+  const unit = await db.bookingUnit.create({
+    data: { businessId: a.id, placeId: place.id, name: `Iso room ${run}`, timezone: "Europe/Minsk",
+      rules: { create: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, startMinutes: 0, endMinutes: 1440 })) } },
+  });
+  await db.bookingUnitOffer.create({ data: { offerId: venue.id, bookingUnitId: unit.id } });
   async function request(stage: "SENT" | "CONFIRMED") {
     const order = await db.partyOrder.create({
       data: {

@@ -462,23 +462,29 @@ test("онлайн-запись: только занятия с указанны
     await applyOfferSchedule({ db: tx, offerId, externalUrlNeedsModeration: false, input: {
       bookingMethod: "USE_PUBLICATION_SLOTS",
       classSchedule: { kind: "recurring", durationMin: 60, dates: [], period: null, closedDates: [],
-        groups: [{ id: groupId, tariffs: [], days: [1], time: "17:00", seats }] },
+        groups: [{ id: `${groupId}-${offerId}`, tariffs: [], days: [1], time: "17:00", seats }] },
     } });
   });
   const offerId = await newOffer({ productType: "REGULAR_ACTIVITY", status: "PUBLISHED", publishedAt: new Date() });
   await assert.rejects(save(offerId, null), OfferScheduleValidationError);
   assert.equal(await db.offerBooking.count({ where: { offerId } }), 0, "отказ откатывает всё сохранение");
   await assert.rejects(save(await newOffer({ productType: "PLACE_VISIT" }), 5), OfferScheduleValidationError);
+  // A draft keeps unfinished progress.
+  const draftId = await newOffer({ productType: "REGULAR_ACTIVITY", status: "DRAFT" });
+  await save(draftId, null);
+  // Submitting without a schedule payload is still refused.
+  await db.offer.update({ where: { id: draftId }, data: { status: "PENDING" } });
+  await assert.rejects(db.$transaction((tx) => applyOfferSchedule({ db: tx, offerId: draftId, input: undefined, externalUrlNeedsModeration: false })), OfferScheduleValidationError);
 
   await save(offerId, 3);
   const monday = new Date(Date.now() + 14 * 86_400_000);
   monday.setUTCDate(monday.getUTCDate() + ((8 - monday.getUTCDay()) % 7));
   const startsAt = new Date(`${monday.toISOString().slice(0, 10)}T14:00:00.000Z`);
   const booked = await reserveSlot({
-    offerId, classGroupId: groupId, startsAt, endsAt: new Date(startsAt.getTime() + 60 * 60_000),
+    offerId, classGroupId: `${groupId}-${offerId}`, startsAt, endsAt: new Date(startsAt.getTime() + 60 * 60_000),
     seats: 2, customerName: "Test Parent", customerPhone: "+375291112233", holdMinutes: 120,
   });
-  assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: booked.bookingId } })).classGroupId, groupId);
+  assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: booked.bookingId } })).classGroupId, `${groupId}-${offerId}`);
 });
 
 test("повторное сохранение регулярного расписания не отменяет занятые и будущие слоты", async () => {

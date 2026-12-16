@@ -37,7 +37,7 @@ async function decidePartyQuote(input: QuoteDecisionInput, rejecting: boolean) {
         partyOrderItem: { partyOrderId: orderId, partyOrder: { ownerUserId: userId } } },
       select: {
         id: true, partyStage: true, status: true, lastActivityAt: true,
-        partyOrderItem: { select: { id: true, role: true,
+        partyOrderItem: { select: { id: true, role: true, confirmedBookingRequestId: true,
           partyOrder: { select: { id: true, ownerUserId: true, status: true, eventDate: true, timeFrom: true } },
         } },
         partyQuotes: { orderBy: { version: "desc" }, take: 1,
@@ -56,6 +56,17 @@ async function decidePartyQuote(input: QuoteDecisionInput, rejecting: boolean) {
     if (!item || !order || !order.eventDate || !order.timeFrom ||
         (order.status !== PartyOrderStatus.ANCHOR_PENDING && order.status !== PartyOrderStatus.ANCHOR_CONFIRMED)) {
       throw new PartyApiError(409, "Праздник больше не принимает предложения");
+    }
+    if (!rejecting && item.confirmedBookingRequestId) {
+      throw new PartyApiError(409, "Для этой услуги уже подтверждён другой исполнитель");
+    }
+    // One acceptance per service: the other offers stay open as a fallback until the
+    // accepted company confirms (which closes them) or lets the deadline pass.
+    if (!rejecting && await tx.bookingRequest.count({
+      where: { partyOrderItemId: item.id, id: { not: requestId }, kind: BookingKind.PARTY,
+        status: BookingStatus.NEW, partyStage: "AWAITING_RECONFIRM" },
+    }) > 0) {
+      throw new PartyApiError(409, "По этой услуге вы уже приняли другое предложение. Дождитесь ответа исполнителя");
     }
     if (request.partyStage !== "QUOTED" || request.status !== BookingStatus.NEW ||
         latest?.id !== quoteId || latest.version !== expectedVersion || latest.status !== "ACTIVE") {
@@ -109,8 +120,9 @@ async function decidePartyQuote(input: QuoteDecisionInput, rejecting: boolean) {
       where: { bookingRequestId: requestId, status: { in: ["QUOTED", "ACCEPTED"] } },
       data: { status: "CANCELLED", resolvedAt: now },
     });
-    await tx.partyOrderItem.update({
-      where: { id: item.id }, data: { status: rejecting && alternativesRemain ? PartyItemStatus.REQUESTED : PartyItemStatus.NEEDS_DECISION },
+    // Never overwrite an item that already has its confirmed provider.
+    await tx.partyOrderItem.updateMany({
+      where: { id: item.id, confirmedBookingRequestId: null }, data: { status: rejecting && alternativesRemain ? PartyItemStatus.REQUESTED : PartyItemStatus.NEEDS_DECISION },
     });
     await tx.bookingActivity.create({
       data: { bookingId: requestId, type: "STATUS_CHANGED", actorType: "CUSTOMER", actorId: userId,
