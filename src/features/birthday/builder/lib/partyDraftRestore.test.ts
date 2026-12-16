@@ -51,6 +51,9 @@ const shell = readFileSync(new URL("../components/BirthdayBuilderShell.tsx", imp
 assert.match(shell, /submissionFlowRef\.current = \{ draft: null/, "a reopened draft never inherits the one in memory");
 assert.match(shell, /currentStep === "done" && !openingDraft && <StepReview/);
 
+const gate = readFileSync(new URL("../hooks/useBirthdayBuilderWithGate.ts", import.meta.url), "utf8");
+assert.match(gate, /if \(!isAuthenticated\) clearRequestedDraft\(\);/, "a dismissed login prompt drops the draft link");
+
 console.log("partyDraftRestore: ok");
 
 // A draft the builder cannot reopen must stay on the party page (no redirect loop).
