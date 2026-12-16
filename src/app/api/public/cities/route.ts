@@ -11,7 +11,7 @@ export async function GET() {
     console.error("[public/cities GET]", error);
     return NextResponse.json(
       { cities: [] },
-      { status: 200, headers: CACHE_HEADERS },
+      { status: 503, headers: CACHE_HEADERS },
     );
   }
 }

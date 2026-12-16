@@ -81,9 +81,8 @@ export function usePublicCityOptions() {
             cachedAt = Date.now();
             return next;
           }
-          cachedCities = [];
-          cachedAt = Date.now();
-          return [];
+          // Empty answer: keep the picker usable and do not cache it.
+          return FALLBACK_CITIES;
         } catch {
           return FALLBACK_CITIES;
         } finally {

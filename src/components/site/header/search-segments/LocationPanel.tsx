@@ -1,13 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { MapPin, ChevronDown, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useOptionalCity } from "@/contexts/CityContext";
 import type { DiscoveryFilters } from "@/features/filters/discovery/filters.store";
 import { usePublicCityOptions } from "@/lib/city/usePublicCityOptions";
-import { DEFAULT_CITY_SLUG } from "@/lib/intent";
 
 type FilterOption = { value: string; label: string };
 type FilterPatch = Partial<DiscoveryFilters>;
@@ -44,10 +43,8 @@ export function LocationPanel({
   const [showCityList, setShowCityList] = useState(false);
 
   const activeCitySlug = selectedCitySlug ?? citySlug;
-  const cityOptions = useMemo(() => cities, [cities]);
-
   const selectedCityName =
-    cityOptions.find((city) => city.slug === activeCitySlug)?.name ?? activeCitySlug;
+    cities.find((city) => city.slug === activeCitySlug)?.name ?? activeCitySlug;
 
   const handleCitySelect = (slug: string) => {
     if (slug === activeCitySlug) {
@@ -106,7 +103,7 @@ export function LocationPanel({
               role="listbox"
               aria-label="Выбор города"
             >
-              {cityOptions.map((city) => {
+              {cities.map((city) => {
                 const selected = city.slug === activeCitySlug;
                 return (
                   <button
