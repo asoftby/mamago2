@@ -6,6 +6,8 @@ import { createCaptureInboxProcessor } from "./captureProcessor";
 import { parseSavedScheduleCommand, SAVED_SCHEDULE_RULE } from "./savedScheduleCommand";
 import { finishSavedScheduleMutation, prepareSavedScheduleMutation, renderSavedSchedulePreview } from "./savedScheduleMutation.service";
 import { decodeCallback } from "./callbackCodec";
+import { readPilotSchedule } from "./scheduleRead";
+import { matchesPilotCallbackOrigin } from "./captureCallbackOrigin";
 import { createFromDraft, discardInboxDraft, PlanEntryError } from "@/server/services/planEntry.service";
 import { getPublicPublishedPlaceWhere } from "@/server/public/publicContentVisibility";
 import type { ParsedCallback } from "./telegramUpdateParser";
@@ -46,7 +48,7 @@ after(async () => {
 async function resetPlans() {
   await db.planItem.deleteMany({ where: { userId: { in: [actor.userId, adult.userId, stranger.userId] } } });
 }
-async function seed(over: Partial<{ userId: string; familyId: string | null; visibility: "PRIVATE" | "FAMILY"; source: "MANUAL" | "TELEGRAM_FORWARD" | "CATALOG"; addedByBooking: boolean }> = {}) {
+async function seed(over: Partial<{ userId: string; familyId: string | null; visibility: "PRIVATE" | "FAMILY"; source: "MANUAL" | "TELEGRAM_FORWARD" | "CATALOG"; addedByBooking: boolean; startsAt: Date; endsAt: Date }> = {}) {
   return db.planItem.create({ data: {
     userId: actor.userId, familyId, source: "TELEGRAM_FORWARD", entryType: "ACTIVITY",
     title: "Хоккей", date: "2026-12-18", startsAt: start, endsAt: end, notes: "synthetic note",
@@ -172,4 +174,52 @@ test("foreign and other adult's PRIVATE rows are invisible; ambiguity and bookin
   assert.equal((await prepareSavedScheduleMutation(db, actor, cmd, now)).ok, false);
   await seed();
   assert.equal((await prepareSavedScheduleMutation(db, actor, cmd, now)).ok, false);
+});
+
+test("a displayed calendar minute matches seconds, but two same-minute records never select one silently", async () => {
+  await resetPlans();
+  const actualStart = new Date("2026-12-18T14:00:30.000Z");
+  const row = await seed({ startsAt: actualStart, endsAt: new Date("2026-12-18T15:00:30.000Z") });
+  const cmd = parseSavedScheduleCommand(cancelText)!;
+  const prepared = await prepareSavedScheduleMutation(db, actor, cmd, now);
+  assert.ok(prepared.ok);
+  assert.equal(prepared.preview.from, actualStart.toISOString());
+  await seed();
+  assert.equal((await prepareSavedScheduleMutation(db, actor, cmd, now)).ok, false);
+  await db.planItem.deleteMany({ where: { userId: actor.userId, id: { not: row.id } } });
+  const d = await preview(cancelText);
+  assert.equal((await finishSavedScheduleMutation(db, actor, "DEV", callback, d.id, d.draftVersion, true, now)).status, "cancelled");
+});
+
+test("saved schedule displays a catalog title when the PlanItem has no title snapshot", async () => {
+  await resetPlans();
+  const activity = await db.activity.create({ data: {
+    ownerUserId: actor.userId, title: "Тестовое событие <в планe>", shortDesc: "synthetic",
+    type: "EVENT", scheduleMode: "ONE_TIME", ageTags: [],
+  } });
+  try {
+    await db.planItem.create({ data: { userId: actor.userId, familyId, source: "CATALOG", activityId: activity.id, title: null,
+      date: "2026-12-18", startsAt: start } });
+    const text = await readPilotSchedule(db, actor.userId, "Покажи мой план на неделю", now);
+    assert.ok(text?.includes("Тестовое событие &lt;в планe&gt;"));
+    assert.ok(!text?.includes("Запись в плане"));
+  } finally {
+    await resetPlans();
+    await db.activity.delete({ where: { id: activity.id } });
+  }
+});
+
+test("versioned pilot card actions require the original chat, sender, environment, message, revision and expiry", async () => {
+  await resetPlans();
+  await seed();
+  const d = await preview(moveText);
+  const decoded = { kind: "inbox", action: "add", inboxItemId: d.id, revision: d.draftVersion } as const;
+  assert.equal(await matchesPilotCallbackOrigin(db, actor, "DEV", callback, decoded, now), true);
+  assert.equal(await matchesPilotCallbackOrigin(db, actor, "PROD", callback, decoded, now), false);
+  assert.equal(await matchesPilotCallbackOrigin(db, adult, "DEV", callback, decoded, now), false);
+  assert.equal(await matchesPilotCallbackOrigin(db, actor, "DEV", { ...callback, chatId: chat + 1, fromUserId: chat + 1 }, decoded, now), false);
+  assert.equal(await matchesPilotCallbackOrigin(db, actor, "DEV", { ...callback, fromUserId: chat + 1 }, decoded, now), false);
+  assert.equal(await matchesPilotCallbackOrigin(db, actor, "DEV", { ...callback, messageId: messageId + 1 }, decoded, now), false);
+  assert.equal(await matchesPilotCallbackOrigin(db, actor, "DEV", callback, { ...decoded, revision: d.draftVersion + 1 }, now), false);
+  assert.equal(await matchesPilotCallbackOrigin(db, actor, "DEV", callback, decoded, new Date(now.getTime() + 86400001)), false);
 });

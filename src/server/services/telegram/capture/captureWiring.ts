@@ -27,6 +27,7 @@ import { CAPTURE_PROCESSING_REPLIES } from "./captureReplies";
 import { readPilotSchedule } from "./scheduleRead";
 import { isSavedScheduleCommand } from "./savedScheduleCommand";
 import { finishSavedScheduleMutation } from "./savedScheduleMutation.service";
+import { matchesPilotCallbackOrigin } from "./captureCallbackOrigin";
 import { trackUserEvent } from "@/server/services/analytics/AnalyticsEventService";
 import { pendingClarification } from "./schedulePilot";
 
@@ -177,7 +178,18 @@ export function createDefaultCaptureRoutingDeps(): CaptureRoutingDeps {
     },
     receive: (owner, environment, capture) => getIntake().receive(owner, environment, capture),
     handleCallback: async (owner, callback, decoded) => {
-      if (decoded.kind !== "inbox" || (decoded.action !== "sm" && decoded.action !== "sx")) return callbacks.handle(owner, callback, decoded);
+      if (decoded.kind !== "inbox" || (decoded.action !== "sm" && decoded.action !== "sx")) {
+        // Legacy non-pilot callback behavior stays unchanged. Versioned cards
+        // are pilot-only; after a mode change they cannot authorize mutations.
+        if (decoded.kind !== "requirement_done" && (isSchedulePilotUser(owner.userId) || decoded.revision !== undefined)) {
+          if (!isSchedulePilotUser(owner.userId) ||
+              !(await matchesPilotCallbackOrigin(prismaBase, owner, getTelegramConfig().environment, callback, decoded))) {
+            await channel.answerCallbackQuery({ callbackQueryId: callback.callbackQueryId, text: "Карточка устарела или недоступна", showAlert: true });
+            return;
+          }
+        }
+        return callbacks.handle(owner, callback, decoded);
+      }
       if (!isSchedulePilotUser(owner.userId)) {
         await channel.answerCallbackQuery({ callbackQueryId: callback.callbackQueryId, text: "Действие недоступно", showAlert: true });
         return;

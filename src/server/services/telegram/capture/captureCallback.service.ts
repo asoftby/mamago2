@@ -10,7 +10,8 @@ import type { DecodedCallback } from "./callbackCodec";
 import { CaptureDraftSchema } from "./captureDraft.schema";
 import type { ParsedCallback } from "./telegramUpdateParser";
 import type { CaptureCardPresenter } from "./captureCardPresenter";
-import { acceptsScheduleRevision, blocksScheduleConfirmation } from "./schedulePilot";
+import { acceptsScheduleRevision, blocksScheduleConfirmation, SCHEDULE_REVISION_RULE } from "./schedulePilot";
+import { refreshPlanDuplicateRule } from "./planDuplicates";
 import {
   CAPTURE_REPLACE_TEXT_RULE,
   CAPTURE_TARGET_ALL_RULE,
@@ -103,6 +104,9 @@ export function createCaptureCallbackService(deps: {
     const targetCode = target.kind === "child"
       ? CAPTURE_TARGET_CHILD_RULE
       : target.kind === "me" ? CAPTURE_TARGET_ME_RULE : CAPTURE_TARGET_ALL_RULE;
+    const nextRules = [...item.ruleCodes.filter((code) => !CAPTURE_TARGET_RULES.includes(code as typeof CAPTURE_TARGET_RULES[number]) && code !== "CHILD_ASKED"), targetCode];
+    const ruleCodes = item.ruleCodes.includes(SCHEDULE_REVISION_RULE)
+      ? await refreshPlanDuplicateRule(deps.db, owner, draft, nextRules) : nextRules;
     const updated = await deps.db.inboxItem.updateMany({
       where: {
         id: inboxItemId,
@@ -113,7 +117,7 @@ export function createCaptureCallbackService(deps: {
       data: {
         draft: draft as unknown as Prisma.InputJsonValue,
         draftVersion: { increment: 1 },
-        ruleCodes: [...item.ruleCodes.filter((code) => !CAPTURE_TARGET_RULES.includes(code as typeof CAPTURE_TARGET_RULES[number]) && code !== "CHILD_ASKED"), targetCode],
+        ruleCodes,
       },
     });
     if (updated.count !== 1) return false;

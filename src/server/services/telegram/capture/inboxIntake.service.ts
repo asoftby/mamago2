@@ -202,7 +202,9 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
           ] }),
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        take: 2,
+        // Inspect every recent receipt within the existing per-user daily bound:
+        // a non-source between two candidates must not hide an ambiguous source.
+        take: replyTo === undefined ? CAPTURE_LIMITS.maxItemsPer24h + 1 : 2,
         select: {
           id: true, status: true, draftVersion: true, ruleCodes: true, mediaGroupId: true,
           awaitingEditUntil: true, editCount: true,
@@ -215,6 +217,7 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
         (item.status === "RECEIVED" || item.status === "PROCESSING" || item.status === "DRAFT_READY") &&
         item.editCount === 0 && item.draftVersion <= 1 && item.awaitingEditUntil === null &&
         (item.parts[0]?.telegramMessageId ?? Number.MAX_SAFE_INTEGER) < capture.messageId;
+      if (replyTo === undefined && candidates.length > CAPTURE_LIMITS.maxItemsPer24h) return { status: "rejected", reason: "SCHEDULE_SOURCE_AMBIGUOUS" };
       const latest = candidates[0];
       if (latest?.ruleCodes.includes(SCHEDULE_JOINED_RULE)) {
         return { status: "rejected", reason: "SCHEDULE_SOURCE_JOINED" };

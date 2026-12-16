@@ -320,3 +320,38 @@ test("expired pilot edit restores the original draft and fences off the interrup
   assert.deepEqual(afterLateWorker.draft, item.draft);
   assert.equal(afterLateWorker.draftVersion, 3);
 });
+
+test("deterministic weekday edits refresh fuzzy duplicate warnings without a model call", async () => {
+  const item = await makeItem(true);
+  const now = new Date("2026-12-14T00:00:00Z");
+  const title = "Тестовый хоккей";
+  const slot = (day: string) => entry({ title: { value: title, state: "stated" }, entryType: "ACTIVITY",
+    startsAt: { value: "2026-12-" + day + "T16:00:00+03:00", state: "stated", basis: null } });
+  await db.inboxItem.update({ where: { id: item.id }, data: { draft: draft({ entries: [slot("17"), slot("18")] }) as object } });
+  const existing = await db.planItem.create({ data: {
+    userId, title, source: "MANUAL", entryType: "ACTIVITY", date: "2026-12-17", startsAt: new Date("2026-12-17T15:15:00Z"),
+  } });
+  const service = createCaptureEditService({
+    db, now: () => now,
+    openrouter: { async chat() { throw new Error("deterministic edit must not call model"); } },
+    models: () => ({ fast: null, strong: null, responseFormat: "json_object" }),
+    context: { db, city: { findCityIdBySlug: async () => cityId }, places: { publicPlaceWhere: getPublicPublishedPlaceWhere() } },
+    presenter: { present: async () => undefined },
+    notifier: { typing: async () => undefined, reply: async () => undefined },
+  });
+  const edit = async (text: string) => {
+    const received = await service.tryReceive({ userId }, "DEV", {
+      kind: "capture", updateId: Date.now() * 1000 + ++seq, chatId: 1, fromUserId: 1, messageId: 100 + seq,
+      partKind: "TEXT", text, fileId: null, photoTooLarge: false, mediaGroupId: null,
+      sourceKind: "TEXT", anchorAt: now, anchorIsForward: false,
+    });
+    assert.ok(received?.afterResponse);
+    await received.afterResponse();
+    return db.inboxItem.findUniqueOrThrow({ where: { id: item.id } });
+  };
+  try {
+    assert.ok((await edit("Перенеси четверг на 18:00")).ruleCodes.includes(RULE_CODES.duplicateFound));
+    await db.inboxItem.update({ where: { id: item.id }, data: { awaitingEditUntil: new Date(now.getTime() + 10 * 60_000) } });
+    assert.ok(!(await edit("Перенеси четверг на 21:00")).ruleCodes.includes(RULE_CODES.duplicateFound));
+  } finally { await db.planItem.delete({ where: { id: existing.id } }); }
+});

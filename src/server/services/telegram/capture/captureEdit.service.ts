@@ -28,6 +28,7 @@ import {
 } from "./capturePrompt";
 import {
   findPlanDuplicates,
+  refreshPlanDuplicateRule,
   type DuplicateMatch,
 } from "./planDuplicates";
 import {
@@ -37,7 +38,7 @@ import {
 import type { CaptureCardPresenter } from "./captureCardPresenter";
 import type { ParsedCapture } from "./telegramUpdateParser";
 import { CAPTURE_LIMITS } from "./captureLimits";
-import { CAPTURE_REPLIES, CAPTURE_REPLACE_TEXT_RULE, CAPTURE_EDIT_ACCEPTED_REPLY } from "./captureReplies";
+import { CAPTURE_REPLIES, CAPTURE_REPLACE_TEXT_RULE, CAPTURE_EDIT_ACCEPTED_REPLY, CAPTURE_TARGET_RULES } from "./captureReplies";
 import { applyOwnerCorrection, parseOwnerOnlyCorrection, reconcileEditedTarget } from "./captureEditTarget";
 import { applyScheduleWeekdayEdit } from "./scheduleWeekdayEdit";
 import { resolveCaptureEditAnchor } from "./captureEditAnchor";
@@ -241,7 +242,10 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
         return {
           ok: true,
           draft: changed.draft,
-          ruleCodes: [changed.ruleCode],
+          ruleCodes: snapshot.ruleCodes.includes(SCHEDULE_REVISION_RULE)
+            ? await refreshPlanDuplicateRule(deps.db, { userId: snapshot.userId }, changed.draft, [...snapshot.ruleCodes.filter(code =>
+                !CAPTURE_TARGET_RULES.includes(code as typeof CAPTURE_TARGET_RULES[number]) && code !== "CHILD_ASKED" && code !== SCHEDULE_EDIT_BUSY), changed.ruleCode])
+            : [changed.ruleCode],
           escalated: false,
           usage: { model: null, tokensIn: null, tokensOut: null },
         };
@@ -254,7 +258,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
       if (correction.kind === "applied") {
         return {
           ok: true, draft: correction.draft,
-          ruleCodes: snapshot.ruleCodes.filter((code) => code !== SCHEDULE_EDIT_BUSY),
+          ruleCodes: await refreshPlanDuplicateRule(deps.db, { userId: snapshot.userId }, correction.draft, snapshot.ruleCodes.filter(code => code !== SCHEDULE_EDIT_BUSY)),
           escalated: false, usage: { model: null, tokensIn: null, tokensOut: null },
         };
       }
@@ -352,9 +356,18 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
 
     const rules = applyPostLlmRules(editedDraft, context);
     const ruleCodes = [...escalationCodes, ...rules.ruleCodes];
+    const target = replacingText
+      ? { draft: rules.draft, targetRules: [] }
+      : reconcileEditedTarget({
+          previous: current.data,
+          updated: rules.draft,
+          previousRules: snapshot.ruleCodes,
+          instruction,
+        });
+    const duplicateDraft = snapshot.ruleCodes.includes(SCHEDULE_REVISION_RULE) ? target.draft : rules.draft;
     let duplicates: DuplicateMatch[] = [];
-    if (rules.draft.intent === "CREATE") {
-      for (const entry of rules.draft.entries) {
+    if (duplicateDraft.intent === "CREATE") {
+      for (const entry of duplicateDraft.entries) {
         duplicates = duplicates.concat(
           await findPlanDuplicates(
             { db: deps.db },
@@ -369,14 +382,6 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
       }
     }
 
-    const target = replacingText
-      ? { draft: rules.draft, targetRules: [] }
-      : reconcileEditedTarget({
-          previous: current.data,
-          updated: rules.draft,
-          previousRules: snapshot.ruleCodes,
-          instruction,
-        });
     return {
       ok: true,
       draft: target.draft,

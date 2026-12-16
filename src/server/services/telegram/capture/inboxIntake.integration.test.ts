@@ -743,3 +743,18 @@ test("pilot clarification answer is isolated, expires, and cannot start a second
   assert.equal(await db.inboxItemPart.count({ where: { inboxItemId: id } }), 2);
   assert.equal((await db.inboxItem.findUniqueOrThrow({ where: { id } })).draftVersion, 2);
 });
+
+test("pilot never binds implicitly when a non-source receipt hides another fresh schedule source", async () => {
+  const owner = await makeUser("pilot-hidden-ambiguity");
+  const h = makeIntake({ schedulePilotForUser: () => true });
+  const a = await h.intake.receive(owner, "DEV", capture({ sourceKind: "FORWARD" }));
+  h.clock.t += 1;
+  await h.intake.receive(owner, "DEV", capture({ text: "Отдельное дело завтра в 19:00" }));
+  h.clock.t += 1;
+  const b = await h.intake.receive(owner, "DEV", capture({ sourceKind: "FORWARD" }));
+  assert.equal(a.outcome.status, "stored");
+  assert.equal(b.outcome.status, "stored");
+  assert.deepEqual((await h.intake.receive(owner, "DEV", capture({ text: "Запиши расписание Алисе на неделю" }))).outcome,
+    { status: "rejected", reason: "SCHEDULE_SOURCE_AMBIGUOUS" });
+  assert.equal(await db.inboxItemPart.count({ where: { inboxItem: { userId: owner.userId } } }), 3);
+});

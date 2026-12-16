@@ -63,17 +63,19 @@ export async function prepareSavedScheduleMutation(db: PrismaClient, owner: Plan
     return { ok: false, message: "Можно изменить только предстоящую запись и перенести её на будущее время." };
   }
   const scope = await activePlanScopeFor(owner.userId, db);
+  const minute = { gte: command.from, lt: new Date(command.from.getTime() + 60_000) };
+  // Match the minute displayed in Telegram, including older entries with seconds.
   // Check ambiguity before eligibility; never silently choose one of two visible entries.
   const matches = await db.planItem.findMany({
     where: { AND: [scope, { status: "CONFIRMED", cancelledAt: null, title: { equals: command.title, mode: "insensitive" },
-      date: getLocalDateKey(command.from, TZ), startsAt: command.from }] },
+      date: getLocalDateKey(command.from, TZ), startsAt: minute }] },
     take: 2, select: { id: true },
   });
   if (matches.length !== 1) return { ok: false, message: matches.length
     ? "Найдено несколько записей. Измените нужную в «Моём плане» на сайте."
     : "Подходящая запись не найдена. Проверьте точное название, дату и время в «Моём плане»." };
   const row = await db.planItem.findFirst({
-    where: { AND: [scope, standalone, { id: matches[0]!.id, date: getLocalDateKey(command.from, TZ), startsAt: command.from, title: { equals: command.title, mode: "insensitive" } }] }, select,
+    where: { AND: [scope, standalone, { id: matches[0]!.id, date: getLocalDateKey(command.from, TZ), startsAt: minute, title: { equals: command.title, mode: "insensitive" } }] }, select,
   });
   if (!row?.startsAt || !row.title) return { ok: false, message: "Эту запись пока можно изменить только в «Моём плане» на сайте." };
   const times = command.kind === "move" ? timesFor(row, command.to) : null;
