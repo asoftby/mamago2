@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { submitPublicReview, loadRatingSummaries } from "./publicReview.service";
+import { submitPublicReview, loadRatingSummaries, visibleReviewPlan } from "./publicReview.service";
 import { moderatePublicReview } from "./moderatePublicReview.service";
 import { loadPublicReviews } from "./publicEventReviews.service";
 import { confirmPlanExperience, listPendingExperienceCandidates, listAttendedExperienceVisits, submitExperienceFeedback } from "../experience/experience.service";
@@ -43,6 +43,14 @@ try {
     const submit = (user: typeof owner, rating: number) => prisma.$transaction(tx => submitPublicReview(tx, { user: { ...user, phoneVerifiedAt }, target, rating, text: "Public fixture", visit: { sentiment: "LIKE", familyId: null } }));
     const first = await submit(owner, 5);
     assert.equal(first.status, "PENDING");
+    assert.equal(first.conflict, false);
+    assert.equal((await submit(owner, 5)).conflict, false);
+    assert.equal((await submit(owner, 1)).conflict, true);
+    const changedText = await prisma.$transaction(tx => submitPublicReview(tx, {
+      user: { ...owner, phoneVerifiedAt }, target, rating: 5, text: "Different text",
+    }));
+    assert.equal(changedText.conflict, true);
+    assert.equal(changedText.text, first.text);
     assert.equal((await submit(owner, 1)).id, first.id);
     assert.equal((await submit(owner, 1)).rating, 5);
     assert.equal((await loadPublicReviews(target.type, target.id)).count, 0);
@@ -63,11 +71,38 @@ try {
     assert.equal((await loadRatingSummaries(target.type, [target.id])).size, 0);
     const resubmitted = await submit(owner, 4);
     assert.equal(resubmitted.status, "PENDING");
+    assert.equal(resubmitted.conflict, false);
     assert.equal(await moderatePublicReview(resubmitted.id, { action: "publish", version: published.updatedAt.toISOString(), moderatorId: moderator.id }), false);
     assert.equal(await moderatePublicReview(resubmitted.id, { action: "publish", version: resubmitted.updatedAt.toISOString(), moderatorId: moderator.id }), true);
     assert.deepEqual((await loadRatingSummaries(target.type, [target.id])).get(target.id), { rating: 2.8, reviewsCount: 5 });
   }
   assert.ok((await listAttendedExperienceVisits({ userId: owner.id })).every(visit => visit.publicReviewStatus === "PUBLISHED"));
+  // An attendee can lose access to the underlying plan even while owning the visit.
+  const family = await prisma.family.create({ data: { memberships: { create: [
+    { userId: owner.id }, { userId: users[1]!.id },
+  ] } } });
+  const shared = await prisma.planItem.create({ data: {
+    userId: users[1]!.id, familyId: family.id, visibility: "FAMILY", activityId: event.id, date: "2026-12-02",
+  } });
+  const previousReads = process.env.FAMILY_CORE_READS;
+  process.env.FAMILY_CORE_READS = "1";
+  try {
+    const confirm = () => confirmPlanExperience({ userId: owner.id, planItemId: shared.id, attendance: "ATTENDED", today: "2026-12-09" });
+    await prisma.planItem.update({ where: { id: shared.id }, data: { status: "CANCELLED" } });
+    await assert.rejects(confirm, { code: "not_found" });
+    await prisma.planItem.update({ where: { id: shared.id }, data: { status: shared.status } });
+    const visit = await confirm();
+    const check = () => prisma.$transaction(tx => visibleReviewPlan(tx, owner.id, visit.sourcePlanItemId));
+    assert.equal((await check())?.activityId, event.id);
+    await prisma.planItem.update({ where: { id: shared.id }, data: { visibility: "PRIVATE" } });
+    assert.equal(await check(), null);
+    await prisma.planItem.update({ where: { id: shared.id }, data: { visibility: "FAMILY" } });
+    await prisma.familyMembership.updateMany({ where: { familyId: family.id, userId: owner.id }, data: { leftAt: new Date() } });
+    assert.equal(await check(), null);
+  } finally {
+    if (previousReads === undefined) delete process.env.FAMILY_CORE_READS;
+    else process.env.FAMILY_CORE_READS = previousReads;
+  }
   // Cascading reaction deletion must decrement each counter, including when the parent row is gone.
   await prisma.feedbackReaction.deleteMany({ where: { userId: users[1]!.id, occurrenceKey: "public-review" } });
   for (const target of targets) assert.equal((await loadPublicReviews(target.type, target.id)).count, 4);

@@ -1,5 +1,11 @@
 export const REVIEW_TARGET_TYPES = ["EVENT", "PLACE", "OFFER"] as const;
 export type ReviewTargetType = (typeof REVIEW_TARGET_TYPES)[number];
+export function reviewConflictMessage(status: string) {
+  if (status === "PENDING") return "Ваш предыдущий отзыв уже на модерации. Изменения не сохранены.";
+  if (status === "PUBLISHED") return "Ваш предыдущий отзыв уже опубликован. Изменения не сохранены.";
+  return "Отзыв изменился. Обновите страницу и попробуйте ещё раз.";
+}
+
 export const PUBLIC_REVIEW_KEY = "public-review";
 export function isReviewTargetType(value: unknown): value is ReviewTargetType {
   return REVIEW_TARGET_TYPES.some(type => type === value);

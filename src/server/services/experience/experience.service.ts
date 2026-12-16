@@ -13,7 +13,7 @@ import { SubjectSchema, type Subject } from "@/lib/decision/decisionContext";
 import { findMostRecentSubjectsSnapshot } from "@/lib/decision/subjects";
 import { trackUserEvent } from "@/server/services/analytics/AnalyticsEventService";
 import { getActivityCityIdForAnalytics } from "@/lib/analytics/activityCity";
-import { activeFamilyUserIds, activePlanScopeFor, planScopeFor } from "@/server/family/familyAccess";
+import { activeFamilyUserIds, activePlanScopeFor, NOT_CANCELLED, planScopeFor } from "@/server/family/familyAccess";
 
 export class ExperienceDomainError extends Error {
   constructor(
@@ -410,7 +410,7 @@ export async function confirmPlanExperience(input: {
   }
 
   const planItem = await prisma.planItem.findFirst({
-    where: { id: input.planItemId, ...(await activePlanScopeFor(input.userId)) },
+    where: { id: input.planItemId, ...scope, ...NOT_CANCELLED },
     select: { id: true, userId: true, activityId: true, placeId: true, offerId: true, date: true, startsAt: true },
   });
   if (!planItem) throw new ExperienceDomainError("not_found", "Plan item not found");

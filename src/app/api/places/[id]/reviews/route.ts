@@ -24,6 +24,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return submitPublicReview(tx, { user: { ...user, phoneVerifiedAt }, target: { type: "PLACE", id }, ...parsed.data });
     });
     if (!review) return NextResponse.json({ error: "PLACE_NOT_FOUND" }, { status: 404 });
+    if (review.conflict) return NextResponse.json({ error: "REVIEW_CONFLICT", status: review.status }, { status: 409 });
     return NextResponse.json({ success: true, data: { reviewId: review.id, status: review.status } });
   } catch (error) {
     if (error instanceof LegacyPlaceReviewExists) return NextResponse.json({ error: "REVIEW_EXISTS" }, { status: 409 });

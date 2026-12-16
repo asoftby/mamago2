@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { reviewConflictMessage } from "@/lib/feedback/reviewTarget";
 import { Star, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -84,6 +85,10 @@ export function ReviewForm({
           return;
         }
         
+        if (data.error === "REVIEW_CONFLICT") {
+          setError(reviewConflictMessage(data.status));
+          return;
+        }
         if (data.error === "REVIEW_EXISTS") {
           setError("Вы уже оставили отзыв об этом месте");
           return;

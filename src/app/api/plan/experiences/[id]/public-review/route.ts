@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { prisma } from "@/lib/prisma";
 import { publicReviewInput } from "@/lib/feedback/publicReview";
 import { planReviewTarget, REVIEW_TARGET_TYPES } from "@/lib/feedback/reviewTarget";
-import { submitPublicReview, LegacyPlaceReviewExists } from "@/server/services/feedback/publicReview.service";
+import { submitPublicReview, LegacyPlaceReviewExists, visibleReviewPlan } from "@/server/services/feedback/publicReview.service";
 import { Prisma } from "@prisma/client";
 
 // A separate write: neither a private emoji nor a legacy comment implies public consent.
@@ -22,12 +22,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     const result = await prisma.$transaction(async tx => {
       const visit = await tx.experience.findFirst({ where: { id, userId: user.id, attendance: "ATTENDED", entityType: { in: [...REVIEW_TARGET_TYPES] } } });
       if (!visit || !visit.feedbackSentiment) return null;
-      const plan = await tx.planItem.findUnique({ where: { id: visit.sourcePlanItemId }, select: { activityId: true, offerId: true, placeId: true, familyId: true } });
+      const plan = await visibleReviewPlan(tx, user.id, visit.sourcePlanItemId);
       const target = plan && planReviewTarget(plan);
       if (!plan || !target || target.type !== visit.entityType || target.id !== visit.entityId) return null;
       return submitPublicReview(tx, { user: { ...user, phoneVerifiedAt }, target, rating: parsed.data.rating, text: parsed.data.text, visit: { sentiment: visit.feedbackSentiment, familyId: plan.familyId } });
     });
     if (!result) return NextResponse.json({ error: "VISIT_NOT_FOUND" }, { status: 404 });
+    if (result.conflict) return NextResponse.json({ error: "REVIEW_CONFLICT", status: result.status }, { status: 409 });
     return NextResponse.json({ status: result.status, rating: result.rating });
   } catch (error) {
     if (error instanceof LegacyPlaceReviewExists) return NextResponse.json({ error: "REVIEW_EXISTS" }, { status: 409 });

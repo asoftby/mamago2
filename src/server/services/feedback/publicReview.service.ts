@@ -3,9 +3,18 @@ import { prisma } from "@/lib/prisma";
 import { PUBLIC_REVIEW_KEY, type ReviewTargetType } from "@/lib/feedback/reviewTarget";
 import { experienceSentimentToValue, legacyStarsToFeedbackValue } from "@/lib/feedback/model";
 import { createHash } from "node:crypto";
-import type { Prisma } from "@prisma/client";
+import { planScopeFor } from "@/server/family/familyAccess";
+import type { FeedbackReview, Prisma } from "@prisma/client";
 
 export class LegacyPlaceReviewExists extends Error {}
+
+export async function visibleReviewPlan(tx: Prisma.TransactionClient, userId: string, planItemId: string) {
+  const scope = await planScopeFor(userId, tx);
+  return tx.planItem.findFirst({
+    where: { id: planItemId, ...scope },
+    select: { activityId: true, offerId: true, placeId: true, familyId: true },
+  });
+}
 
 // One public rating per adult and publication, regardless of repeated visits or entry point.
 // This dedicated reaction is never used for personalization or public emoji aggregates.
@@ -26,13 +35,20 @@ export async function submitPublicReview(tx: Prisma.TransactionClient, input: {
     update: {}, select: { id: true },
   });
   const existing = await tx.feedbackReview.findUnique({ where: { reactionId: reaction.id } });
-  if (existing?.publicationConsentAt && existing.status !== "REJECTED") return existing;
+  // Check the persisted content even after a concurrent resubmission wins the update.
+  function result(review: FeedbackReview) {
+    const matches = review.publicationConsentAt !== null &&
+      (review.status === "PENDING" || review.status === "PUBLISHED") &&
+      review.rating === rating && review.text === text;
+    return { ...review, conflict: !matches };
+  }
+  if (existing?.publicationConsentAt && existing.status !== "REJECTED") return result(existing);
   const data = { rating, text, status: "PENDING" as const, publicTargetType: target.type, publicTargetId: target.id, publicationConsentAt: new Date(), phoneVerifiedAt: user.phoneVerifiedAt, moderatedAt: null, moderatedById: null, rejectionReason: null };
   if (existing) {
     await tx.feedbackReview.updateMany({ where: { id: existing.id, updatedAt: existing.updatedAt, OR: [{ publicationConsentAt: null }, { status: "REJECTED" }] }, data });
-    return tx.feedbackReview.findUniqueOrThrow({ where: { id: existing.id } });
+    return result(await tx.feedbackReview.findUniqueOrThrow({ where: { id: existing.id } }));
   }
-  return tx.feedbackReview.create({ data: { reactionId: reaction.id, ...data } });
+  return result(await tx.feedbackReview.create({ data: { reactionId: reaction.id, ...data } }));
 }
 
 export async function loadRatingSummaries(type: ReviewTargetType, ids: string[]) {

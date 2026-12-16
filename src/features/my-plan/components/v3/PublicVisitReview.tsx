@@ -1,5 +1,6 @@
 "use client";
 import { useState, useRef } from "react";
+import { reviewConflictMessage } from "@/lib/feedback/reviewTarget";
 import { Star } from "lucide-react";
 import { PhoneVerificationModal } from "@/components/place/PhoneVerificationModal";
 import { toast } from "@/lib/toast";
@@ -20,6 +21,10 @@ export function PublicVisitReview({ experienceId, onSubmitted, initialStatus, re
       const res = await fetch(`/api/plan/experiences/${encodeURIComponent(experienceId)}/public-review`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating, text, consent: true }) });
       const body = await res.json();
       if (res.status === 403 && body.error === "PHONE_NOT_VERIFIED") { setPhone(true); return; }
+      if (body.error === "REVIEW_CONFLICT") {
+        toast.error(reviewConflictMessage(body.status));
+        return;
+      }
       if (body.error === "REVIEW_EXISTS") { toast.error("Отзыв об этом месте уже сохранён в прежней системе."); return; }
       if (!res.ok) throw new Error("submit");
       if (body.status !== "PENDING" && body.status !== "PUBLISHED") throw new Error("status");

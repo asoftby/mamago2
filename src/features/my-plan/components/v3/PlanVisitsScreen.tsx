@@ -34,21 +34,19 @@ function dayLabel(dateKey: string): string {
 
 function RateBox({
   initial,
-  initialComment,
   busy,
   onCancel,
   onSave,
   lockSentiment,
 }: {
   initial: PlanSentiment | null;
-  initialComment: string;
   busy: boolean;
   onCancel: () => void;
   onSave: (sentiment: PlanSentiment, comment: string) => void;
   lockSentiment: boolean;
 }) {
   const [picked, setPicked] = useState<PlanSentiment | null>(initial);
-  const [text, setText] = useState(initialComment);
+  const [text, setText] = useState("");
   return (
     <div className="mt-2.5 border-t border-[var(--mp-line)] pt-2.5">
       <div className="grid grid-cols-3 gap-1.5">
@@ -100,9 +98,12 @@ function RateBox({
   );
 }
 
+// Historical feedback has no author field. Only copy text entered and saved in this screen.
+type ScreenVisit = PlanExperienceRow & { commentSavedHere?: string };
+
 /** «Где мы уже были» — подтверждённые визиты по месяцам с оценкой в один тап. */
 export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onClose?: () => void }) {
-  const [visits, setVisits] = useState<PlanExperienceRow[] | null>(null);
+  const [visits, setVisits] = useState<ScreenVisit[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [onlySuper, setOnlySuper] = useState(false);
@@ -143,7 +144,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
         return;
       }
       setVisits((list) =>
-        (list ?? []).map((v) => (v.id === id ? { ...v, feedbackSentiment: sentiment, feedbackComment: comment || null } : v)),
+        (list ?? []).map((v) => (v.id === id ? { ...v, feedbackSentiment: sentiment, feedbackComment: comment || null, commentSavedHere: comment } : v)),
       );
       setOpenId(null);
       toast.success("Спасибо! Оценка сохранена");
@@ -151,7 +152,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
     [],
   );
 
-  const groups: Array<{ month: string; items: PlanExperienceRow[] }> = [];
+  const groups: Array<{ month: string; items: ScreenVisit[] }> = [];
   const shown = (visits ?? []).filter((visit) => !onlySuper || visit.feedbackSentiment === "LIKE");
   for (const visit of shown) {
     const month = monthKey(visit.plannedDate);
@@ -230,7 +231,6 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
                   {openId === visit.id ? (
                     <RateBox
                       initial={visit.feedbackSentiment}
-                      initialComment={visit.feedbackComment ?? ""}
                       busy={busy}
                       onCancel={() => setOpenId(null)}
                       onSave={(sentiment, comment) => void rate(visit.id, sentiment, comment)}
@@ -258,7 +258,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
                       Как было? Оценить
                     </button>
                   )}
-                  {visit.canSubmitPublicReview && visit.feedbackSentiment ? <PublicVisitReview experienceId={visit.id} initialStatus={visit.publicReviewStatus} rejectionReason={visit.publicReviewRejectionReason} privateComment={visit.feedbackComment} /> : null}
+                  {visit.canSubmitPublicReview && visit.feedbackSentiment ? <PublicVisitReview experienceId={visit.id} initialStatus={visit.publicReviewStatus} rejectionReason={visit.publicReviewRejectionReason} privateComment={visit.commentSavedHere} /> : null}
                 </div>
               ))}
               </div>

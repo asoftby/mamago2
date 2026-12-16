@@ -12,10 +12,24 @@ assert.doesNotMatch(read("../../server/services/feedback/syncPlanFeedback.servic
 assert.match(read("../../server/services/feedback/publicEventReviews.service.ts"), /status: "PUBLISHED", publicationConsentAt: \{ not: null \}/);
 assert.match(read("../../server/services/feedback/moderatePublicReview.service.ts"), /publicationConsentAt: \{ not: null \}/);
 assert.match(read("../../app/api/plan/experiences/[id]/public-review/route.ts"), /userId: user.id, attendance: "ATTENDED"/);
-console.log("public review contracts: OK");
 
-import { planReviewTarget } from "./reviewTarget";
+import { planReviewTarget, reviewConflictMessage } from "./reviewTarget";
 assert.deepEqual(planReviewTarget({ activityId: "e", placeId: "p" }), { type: "EVENT", id: "e" });
 assert.deepEqual(planReviewTarget({ offerId: "o", placeId: "p" }), { type: "OFFER", id: "o" });
 assert.deepEqual(planReviewTarget({ placeId: "p" }), { type: "PLACE", id: "p" });
 assert.equal(planReviewTarget({}), null);
+
+const visits = read("../../features/my-plan/components/v3/PlanVisitsScreen.tsx");
+assert.doesNotMatch(visits, /(?:privateComment|initialComment)=\{visit\.feedbackComment/);
+assert.match(visits, /privateComment=\{visit\.commentSavedHere\}/);
+assert.match(visits, /await postExperienceFeedback[\s\S]*?result === "error"[\s\S]*?return;[\s\S]*?commentSavedHere: comment/);
+assert.match(read("../../app/api/plan/experiences/[id]/public-review/route.ts"), /visibleReviewPlan\(tx, user.id, visit.sourcePlanItemId\)/);
+for (const route of ["plan/experiences/[id]/public-review", "places/[id]/reviews"]) {
+  assert.match(read(`../../app/api/${route}/route.ts`), /if \(\w+\.conflict\).*"REVIEW_CONFLICT".*status: 409/);
+}
+for (const client of ["features/my-plan/components/v3/PublicVisitReview", "components/place/ReviewForm"]) {
+  assert.match(read(`../../${client}.tsx`), /"REVIEW_CONFLICT"\) \{\s*(?:setError|toast.error)\(reviewConflictMessage\(\w+\.status\)\);\s*return;/);
+}
+assert.match(reviewConflictMessage("PENDING"), /уже на модерации.*не сохранены/);
+assert.match(reviewConflictMessage("PUBLISHED"), /уже опубликован.*не сохранены/);
+console.log("public review contracts: OK");
