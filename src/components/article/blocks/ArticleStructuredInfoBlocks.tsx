@@ -16,14 +16,13 @@ import { cn } from "@/lib/utils";
 import type { SharedContactsData } from "@/domain/contacts/structuredContacts";
 import { formatSharedPrice, type SharedPriceData } from "@/domain/pricing/structuredPrice";
 import { OPENING_HOURS_DAYS, type SharedOpeningHoursData } from "@/domain/opening-hours/structuredOpeningHours";
+import { calendarWeekDate, weekdayOf, weeklyListDayDisplay } from "@/domain/opening-hours/calendarWindows";
 import { getOpeningStatus, getTodayIntervals } from "@/server/services/openingHours/openingHours.service";
 import {
   compareTime,
   formatDateInTimezone,
-  getDayOfWeekInTimezone,
   getTimeStringInTimezone,
 } from "@/server/services/openingHours/openingHours.utils";
-import { JS_DAY_TO_DAY_OF_WEEK } from "@/server/services/openingHours/openingHours.types";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { CopyCoordinatesButton } from "./CopyCoordinatesButton";
@@ -240,33 +239,18 @@ function intervals(items: Array<{ startTime: string; endTime: string }>) {
   return items.map((item) => `${item.startTime}–${item.endTime}`).join(", ");
 }
 
-function todaysDayKey(timezone: string, now: Date): (typeof OPENING_HOURS_DAYS)[number] {
-  const jsDay = getDayOfWeekInTimezone(now, timezone) as keyof typeof JS_DAY_TO_DAY_OF_WEEK;
-  return JS_DAY_TO_DAY_OF_WEEK[jsDay];
-}
-
 type WeeklyStatusSummary = {
   isOpen: boolean;
   caption: string;
-  todayKey: (typeof OPENING_HOURS_DAYS)[number];
-  todayException: SharedOpeningHoursData["exceptions"][number] | undefined;
+  todayDate: string;
 };
 
 function weeklyStatusSummary(data: SharedOpeningHoursData, now: Date): WeeklyStatusSummary {
-  const todayKey = todaysDayKey(data.timezone, now);
-  const todayLabel = WEEKDAY_FULL[todayKey];
   const todayDate = formatDateInTimezone(now, data.timezone);
-  const todayException = data.exceptions.find((item) => item.date === todayDate);
+  const todayLabel = WEEKDAY_FULL[weekdayOf(todayDate)];
   const todayIntervals = getTodayIntervals(data, now);
   const currentTime = getTimeStringInTimezone(now, data.timezone);
   const status = getOpeningStatus(data, now);
-  const currentInterval = status.isOpen
-    ? todayIntervals.find((interval) => {
-        const afterStart = compareTime(currentTime, interval.startTime);
-        const beforeEnd = compareTime(currentTime, interval.endTime);
-        return afterStart !== null && beforeEnd !== null && afterStart >= 0 && beforeEnd < 0;
-      })
-    : undefined;
   const nextIntervalToday = status.isOpen
     ? undefined
     : todayIntervals.find((interval) => compareTime(currentTime, interval.startTime) === -1);
@@ -279,9 +263,9 @@ function weeklyStatusSummary(data: SharedOpeningHoursData, now: Date): WeeklySta
       ? "выходной"
       : `закрылось в ${todayIntervals[todayIntervals.length - 1].endTime}`;
   const caption = status.isOpen
-    ? [currentInterval ? `до ${currentInterval.endTime}` : null, todayLabel].filter(Boolean).join(", ")
+    ? [status.statusShort ?? null, todayLabel].filter(Boolean).join(", ")
     : [nextIntervalToday ? `откроется в ${nextIntervalToday.startTime}` : null, todayLabel, todayClosedDetail].filter(Boolean).join(", ");
-  return { isOpen: status.isOpen, caption, todayKey, todayException };
+  return { isOpen: status.isOpen, caption, todayDate };
 }
 
 type WeeklyDayRow = {
@@ -292,28 +276,17 @@ type WeeklyDayRow = {
   intervals: Array<{ startTime: string; endTime: string }>;
 };
 
-function weeklyDayRows(
-  data: SharedOpeningHoursData,
-  todayKey: (typeof OPENING_HOURS_DAYS)[number],
-  todayException: SharedOpeningHoursData["exceptions"][number] | undefined,
-): WeeklyDayRow[] {
-  return OPENING_HOURS_DAYS.flatMap((day) => {
-    const rule = data.rules.find((item) => item.dayOfWeek === day);
-    const isToday = day === todayKey;
-    if (!rule && !(isToday && todayException)) return [];
-    return [
-      {
-        day,
-        isToday,
-        isOpen: isToday && todayException ? !todayException.isClosed : Boolean(rule?.isOpen),
-        allDay: isToday && todayException ? todayException.allDay : Boolean(rule?.allDay),
-        intervals: isToday && todayException ? todayException.intervals : (rule?.intervals ?? []),
-      },
-    ];
+function weeklyDayRows(data: SharedOpeningHoursData, todayDate: string): WeeklyDayRow[] {
+  return OPENING_HOURS_DAYS.flatMap(day => {
+    const date = calendarWeekDate(todayDate, day);
+    const display = weeklyListDayDisplay(data, todayDate, day);
+    if (!display.isOpen && !data.rules.some(rule => rule.dayOfWeek === day) &&
+        !(date === todayDate && data.exceptions.some(exception => exception.date === date))) return [];
+    return [{ day, isToday: date === todayDate, ...display }];
   });
 }
 
-export function ArticleOpeningHoursBlock({ data }: { data: SharedOpeningHoursData }) {
+export function ArticleOpeningHoursBlock({ data, now = new Date() }: { data: SharedOpeningHoursData; now?: Date }) {
   const hasWeekly = data.rules.some((rule) => rule.isOpen);
   if (data.mode === "WEEKLY" && !hasWeekly && data.exceptions.length === 0 && !data.note) return null;
 
@@ -334,8 +307,7 @@ export function ArticleOpeningHoursBlock({ data }: { data: SharedOpeningHoursDat
     );
   }
 
-  const now = new Date();
-  const { isOpen, caption: bannerCaption, todayKey, todayException } = weeklyStatusSummary(data, now);
+  const { isOpen, caption: bannerCaption, todayDate } = weeklyStatusSummary(data, now);
 
   return (
     <Shell icon={<Clock className="h-[18px] w-[18px]" />} title="Режим работы">
@@ -349,7 +321,7 @@ export function ArticleOpeningHoursBlock({ data }: { data: SharedOpeningHoursDat
         </div>
 
         <OpeningHoursSchedule>
-          {weeklyDayRows(data, todayKey, todayException).map((row) => (
+          {weeklyDayRows(data, todayDate).map((row) => (
             <div key={row.day} className="flex items-baseline gap-3 border-t border-border py-3 first:border-t-0 first:pt-0">
               <span className={cn("shrink-0 text-[14.5px] sm:w-[7rem]", row.isToday ? "font-bold" : "font-medium")}>
                 {DAY[row.day]}
@@ -466,7 +438,7 @@ export function ArticleInfoCard({
               <div className="mb-3 font-mono text-[9.5px] uppercase tracking-[0.13em] text-muted-foreground">Режим работы</div>
               {openingHours.mode === "WEEKLY" ? (
                 (() => {
-                  const { isOpen, caption, todayKey, todayException } = weeklyStatusSummary(openingHours, new Date());
+                  const { isOpen, caption, todayDate } = weeklyStatusSummary(openingHours, new Date());
                   return (
                     <div>
                       <div className={cn("mb-3 flex items-center gap-2 rounded-lg px-2.5 py-2", isOpen ? "bg-success/10" : "bg-surface-hover")}>
@@ -476,7 +448,7 @@ export function ArticleInfoCard({
                         </b>
                         {caption && <span className="text-[12px] text-muted-foreground">· {caption}</span>}
                       </div>
-                      <OpeningHoursSchedule>{weeklyDayRows(openingHours, todayKey, todayException).map((row) => (
+                      <OpeningHoursSchedule>{weeklyDayRows(openingHours, todayDate).map((row) => (
                         <div key={row.day} className="flex items-baseline gap-3 border-t border-border py-2 first:border-t-0 first:pt-0">
                           <span className={cn("shrink-0 text-[13.5px]", row.isToday ? "font-bold text-foreground" : "font-medium text-foreground/80")}>
                             {DAY[row.day]}

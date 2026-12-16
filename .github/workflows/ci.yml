@@ -398,6 +398,14 @@ jobs:
           pnpm exec tsx src/lib/article/articleInfoBlockGrouping.test.ts
           pnpm exec tsx src/lib/article/articlePerformanceAnalytics.test.ts
 
+      - name: Opening hours across midnight regressions
+        run: |
+          pnpm exec tsx src/domain/opening-hours/structuredOpeningHours.test.ts
+          pnpm exec tsx src/components/article/blocks/ArticleStructuredInfoBlocks.test.tsx
+          pnpm exec tsx src/lib/publications/articleInfoBlock.test.ts
+          pnpm exec tsx src/lib/migration/adapters/wordpress-db/parsePlaceOpeningHours.test.ts
+          pnpm exec tsx src/lib/migration/adapters/wordpress-db/parsePlaceOpeningHours.publicText.test.ts
+
       - name: Legacy route article media backfill regressions
         run: pnpm test:legacy-route-article-media-backfill
 

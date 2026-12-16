@@ -146,3 +146,23 @@ import { ArticleContactsBlock, ArticleInfoCard, ArticleOpeningHoursBlock, Articl
 assert.equal(renderToStaticMarkup(<ArticleInfoCard data={{ locations: [], phones: [], socials: [] }} />), "");
 
 console.log("ArticleStructuredInfoBlocks.test.tsx: OK");
+
+{
+  const data = {
+    mode: "WEEKLY" as const, timezone: "Europe/Minsk",
+    rules: [{ dayOfWeek: "SUN" as const, isOpen: true, allDay: false, intervals: [{ startTime: "18:00", endTime: "02:00" }] }],
+    exceptions: [],
+  };
+  const now = new Date("2026-08-30T22:00:00Z");
+  const html = renderToStaticMarkup(<ArticleOpeningHoursBlock data={data} now={now} />);
+  assert.match(html, /Открыто сейчас/);
+  assert.match(html, /до 02:00/);
+  assert.match(html, /Понедельник[\s\S]*?00:00–02:00/);
+  assert.match(html, /Воскресенье[\s\S]*?18:00–00:00/);
+  const closed = renderToStaticMarkup(<ArticleOpeningHoursBlock data={{ ...data, exceptions: [{ date: "2026-08-31", isClosed: true, allDay: false, intervals: [] }] }} now={now} />);
+  assert.match(closed, /Закрыто сейчас/);
+  assert.match(closed, /Понедельник[\s\S]*?выходной/);
+  // A one-off exception later this week must not rewrite the undated weekday row.
+  const later = renderToStaticMarkup(<ArticleOpeningHoursBlock data={{ ...data, exceptions: [{ date: "2026-09-06", isClosed: true, allDay: false, intervals: [] }] }} now={now} />);
+  assert.match(later, /Воскресенье[\s\S]*?18:00–00:00/);
+}

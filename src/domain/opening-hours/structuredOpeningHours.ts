@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { hasOverlappingIntervals } from "./calendarWindows";
 import { isValidTimeZone } from "@/lib/notifications/userNotificationSchedule";
 
 export const OPENING_HOURS_MODES = [
@@ -35,9 +36,12 @@ const scheduleEntry = z
     if (value.isOpen && !value.allDay && value.intervals.length === 0) {
       ctx.addIssue({ code: "custom", message: "Open entries require an interval" });
     }
+    if (hasOverlappingIntervals(value.intervals)) {
+      ctx.addIssue({ code: "custom", path: ["intervals"], message: "Opening intervals must not overlap" });
+    }
     for (const item of value.intervals) {
-      if (item.startTime >= item.endTime) {
-        ctx.addIssue({ code: "custom", message: "Opening intervals must end after they start" });
+      if (item.startTime === item.endTime) {
+        ctx.addIssue({ code: "custom", message: "Opening intervals must have different start and end times" });
       }
     }
   });
@@ -61,9 +65,12 @@ export const SharedOpeningHoursDataSchema = z.object({
       if (!value.isClosed && !value.allDay && value.intervals.length === 0) {
         ctx.addIssue({ code: "custom", message: "Open exceptions require an interval" });
       }
+      if (hasOverlappingIntervals(value.intervals)) {
+        ctx.addIssue({ code: "custom", path: ["intervals"], message: "Exception intervals must not overlap" });
+      }
       for (const item of value.intervals) {
-        if (item.startTime >= item.endTime) {
-          ctx.addIssue({ code: "custom", message: "Exception intervals must end after they start" });
+        if (item.startTime === item.endTime) {
+          ctx.addIssue({ code: "custom", message: "Exception intervals must have different start and end times" });
         }
       }
     }),

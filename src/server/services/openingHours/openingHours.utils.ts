@@ -3,6 +3,7 @@
  * Pure utility functions for time parsing and comparison
  */
 
+import { clockMinutes, intervalWindow } from "@/domain/opening-hours/calendarWindows";
 import { toZonedTime, format } from "date-fns-tz";
 import type { ParsedTime } from "./openingHours.types";
 
@@ -72,13 +73,11 @@ export function isTimeInInterval(
   startTime: string,
   endTime: string
 ): boolean {
-  const cmpStart = compareTime(time, startTime);
-  const cmpEnd = compareTime(time, endTime);
-
-  if (cmpStart === null || cmpEnd === null) return false;
-
-  // time >= startTime && time < endTime
-  return cmpStart >= 0 && cmpEnd < 0;
+  const minute = clockMinutes(time);
+  const window = intervalWindow({ startTime, endTime });
+  if (minute === null || !window) return false;
+  return (minute >= window.startMin && minute < window.endMin) ||
+    (window.endMin > 1440 && minute + 1440 < window.endMin);
 }
 
 /**
