@@ -16,7 +16,8 @@
  */
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { PlaceMapModal } from "@/components/business/place/PlaceMapModal";
+import { EventLocationMapModal as PlaceMapModal } from "@/components/business/wizard/event/steps/location/EventLocationMapModal";
+import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { GoogleMapsService } from "@/services/googleMaps";
 import { toLegacyAddressComponents } from "@/services/googleMaps/toLegacyAddressComponents";
 import {
@@ -47,7 +48,7 @@ export type RouteStopLocationValue = {
   source: RouteStopSource;
   placeId?: string;
   googlePlaceId?: string;
-  /** Canonical title — Place title for PLACE, Google name for GOOGLE, coords for MANUAL_PIN */
+  /** Canonical title — Place title for PLACE, Google name for GOOGLE, manual address for MANUAL_PIN */
   title: string;
   /**
    * Human-readable step label set by the user.
@@ -337,7 +338,7 @@ export function RouteStopLocationInput({
       source: "PLACE",
       placeId: place.id,
       title: place.title,
-      address: place.address,
+      address: pickReadableAddress(place.address) ?? undefined,
       cityId: place.cityId ?? undefined,
       cityName: place.cityName ?? undefined,
       lat: place.lat ?? undefined,
@@ -346,10 +347,11 @@ export function RouteStopLocationInput({
   };
 
   const handleMapConfirm = (data: { lat: number; lng: number; formattedAddr?: string }) => {
+    const address = pickReadableAddress(query, data.formattedAddr);
     confirmSelection({
       source: "MANUAL_PIN",
-      title: data.formattedAddr || `${data.lat.toFixed(5)}, ${data.lng.toFixed(5)}`,
-      address: data.formattedAddr || `${data.lat.toFixed(5)}, ${data.lng.toFixed(5)}`,
+      title: address ?? "Точка маршрута",
+      address: address ?? undefined,
       lat: data.lat,
       lng: data.lng,
     });
@@ -358,7 +360,7 @@ export function RouteStopLocationInput({
 
   const handleEdit = () => {
     setIsEditing(true);
-    setQuery(value?.title ?? "");
+    setQuery(pickReadableAddress(value?.address, value?.source === "MANUAL_PIN" ? null : value?.title) ?? "");
     setOutsideCityWarning(null);
     setTimeout(() => inputRef.current?.focus(), 50);
   };
@@ -388,18 +390,13 @@ export function RouteStopLocationInput({
   if (value && !isEditing) {
     // For PLACE: title comes from the Place entity
     // For GOOGLE/MANUAL_PIN: show customTitle if set, otherwise fall back to title (address)
-    const displayTitle =
-      value.source === "PLACE"
-        ? value.title
-        : value.customTitle || value.title;
+    const displayTitle = value.source === "PLACE"
+      ? value.title
+      : pickReadableAddress(value.customTitle, value.title) ?? "Точка маршрута";
 
-    // Secondary line: for PLACE show address; for others show the raw address/coords
-    const displayAddress =
-      value.source === "PLACE"
-        ? value.address
-        : value.address !== value.title
-        ? value.address
-        : undefined;
+    const displayAddress = value.source === "PLACE" || value.address !== value.title
+      ? pickReadableAddress(value.address)
+      : null;
 
     // Check if this is a non-Belarus address for soft warning
     const isOutsideMamaGo =
@@ -565,6 +562,14 @@ export function RouteStopLocationInput({
           </div>
         )}
 
+        {value?.source === "MANUAL_PIN" && value.lat != null && value.lng != null && pickReadableAddress(query) && (
+          <button type="button" disabled={disabled}
+            onClick={() => handleMapConfirm({ lat: value.lat!, lng: value.lng! })}
+            className="text-sm font-medium text-neutral-700 underline underline-offset-2">
+            Сохранить адрес, не меняя точку
+          </button>
+        )}
+
         {/* Map pin link */}
         <button
           type="button"
@@ -580,6 +585,8 @@ export function RouteStopLocationInput({
       <PlaceMapModal
         isOpen={mapOpen}
         onClose={() => setMapOpen(false)}
+        initialLat={value?.lat}
+        initialLng={value?.lng}
         onConfirm={(data) =>
           handleMapConfirm({
             lat: data.lat,

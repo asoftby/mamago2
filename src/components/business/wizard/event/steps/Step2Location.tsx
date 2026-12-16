@@ -8,6 +8,7 @@ import { MapPinIcon, TruckIcon, ClockIcon, Loader2, Sparkles, PlusCircle } from 
 import type { EventFormData } from "../types";
 import type { PendingLocation } from "../types";
 import { PlaceSearchAutocomplete } from "./location/PlaceSearchAutocomplete";
+import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { QuickPlaceCreate } from "./location/QuickPlaceCreate";
 import { formatEventLocationAddress } from "./location/eventLocationUtils";
 
@@ -43,9 +44,10 @@ type ImportLocationHint = {
 };
 
 function compactPlaceAddress(address?: string | null) {
-  if (!address) return "";
+  const readableAddress = pickReadableAddress(address);
+  if (!readableAddress) return "";
 
-  return address
+  return readableAddress
     .replace(/,\s*Беларусь\s*$/i, "")
     .replace(/,\s*Республика Беларусь\s*$/i, "")
     .trim();
@@ -124,6 +126,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
   const [showQuickCreate, setShowQuickCreate] = useState(false);
   const [quickCreateInitialName, setQuickCreateInitialName] = useState("");
   const [quickCreateInitialAddress, setQuickCreateInitialAddress] = useState("");
+  const [quickCreateInitialLocation, setQuickCreateInitialLocation] = useState<(PendingLocation & { districtName?: string | null; metroName?: string | null }) | null>(null);
   const didRepairImportedAddressRef = useRef(false);
 
   // Handle place selection from search
@@ -251,6 +254,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
   // Handle opening quick create with initial name from search
   const handleOpenQuickCreate = (initialName: string) => {
     setQuickCreateInitialName(initialName);
+    setQuickCreateInitialLocation(null);
     setQuickCreateInitialAddress(importHint?.addressText ?? data.address ?? "");
     setShowQuickCreate(true);
   };
@@ -299,6 +303,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
     setShowQuickCreate(false);
     setQuickCreateInitialName(""); // Clear initial name
     setQuickCreateInitialAddress("");
+    setQuickCreateInitialLocation(null);
   };
 
   const handleResetPendingPlace = () => {
@@ -327,6 +332,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
     setShowQuickCreate(false);
     setQuickCreateInitialName("");
     setQuickCreateInitialAddress("");
+    setQuickCreateInitialLocation(null);
   };
 
   const fetchUserPlaces = async () => {
@@ -759,6 +765,13 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
                               importHint?.addressText ||
                               "",
                           );
+                          // Labels live in form data, not in pendingLocation: carry them over
+                          // so saving without moving the pin does not blank them.
+                          setQuickCreateInitialLocation({
+                            ...pendingNewPlace,
+                            districtName: data.districtName,
+                            metroName: data.metroName,
+                          });
                           setShowQuickCreate(true);
                         }}
                         disabled={!isEditable}
@@ -840,6 +853,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
             onCancel={handleCloseQuickCreate}
             initialName={quickCreateInitialName}
             initialAddress={quickCreateInitialAddress}
+            initialLocation={quickCreateInitialLocation}
             deferPlaceCreation
           />
         )}

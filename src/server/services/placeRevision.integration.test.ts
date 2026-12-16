@@ -166,6 +166,43 @@ test("reopening the editor shows the proposed address and types, and a cleared s
   assert.equal(live.customAddress, "Новый адрес");
 });
 
+test("manual location survives reopening and approval without restoring old Google binding", async () => {
+  const place = await publishedPlace({
+    formattedAddr: "ул. Старая, 10",
+    shortAddress: "Старая",
+    displayAddress: "ул. Старая, 10",
+    lat: 53.9, lng: 27.5,
+    locationSource: "GOOGLE", googlePlaceId: "synthetic-old-" + run,
+    addressJson: [{ long_name: "Старая", types: ["route"] }],
+    googleRating: 4.5, googleUserRatingsTotal: 7,
+  });
+  const revision = await getOrCreatePlaceRevision(place.id, owner);
+  await savePlaceRevisionDraft(revision.id, {
+    formattedAddr: "ул. Новая, 15, корпус 2",
+    customAddress: "ул. Новая, 15, корпус 2",
+    lat: 53.95, lng: 27.6,
+    locationSource: "MANUAL", googlePlaceId: null, addressJson: null,
+  }, owner);
+  const reopened = await loadPlaceForWizard(place.id);
+  assert.equal(reopened.placeForWizard?.formattedAddr, "ул. Новая, 15, корпус 2");
+  assert.equal(reopened.placeForWizard?.googlePlaceId, null);
+  assert.equal(reopened.placeForWizard?.lat, 53.95);
+  assert.equal(reopened.placeForWizard?.lng, 27.6);
+  assert.equal((await db.place.findUniqueOrThrow({ where: { id: place.id } })).googlePlaceId, "synthetic-old-" + run);
+  await submitPlaceRevisionForModeration(revision.id, owner);
+  await approvePlaceRevision(revision.id, admin.id);
+  const live = await db.place.findUniqueOrThrow({ where: { id: place.id } });
+  assert.equal(live.formattedAddr, "ул. Новая, 15, корпус 2");
+  assert.equal(live.shortAddress, "Новая");
+  assert.equal(live.displayAddress, live.formattedAddr);
+  assert.equal(live.googlePlaceId, null);
+  assert.equal(live.addressJson, null, "cleared Google components must not come back");
+  assert.equal(live.googleRating, null);
+  assert.equal(live.locationSource, "MANUAL");
+  assert.equal(live.lat, 53.95);
+  assert.equal(live.lng, 27.6);
+});
+
 test("a decision needs the right place and happens once", async () => {
   const place = await publishedPlace();
   const other = await publishedPlace();

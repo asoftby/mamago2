@@ -12,7 +12,7 @@
 
 import { Prisma, EventVenueKind, LocationSource, PlaceKind, ContentStatus } from "@prisma/client";
 import { normalizePlaceName } from "@/lib/slug/slugUtils";
-import { deriveShortAddress } from "@/lib/place/placeAddressLabel";
+import { deriveShortAddress, pickReadableAddress } from "@/lib/place/placeAddressLabel";
 
 export type PendingLocationMode =
   | "EXISTING_PLACE"
@@ -198,7 +198,7 @@ export async function resolvePendingLocationOnPublish(
   // ── CASE 2: NEW_PLACE / PARSED_LOCATION ──────────────────────────────────
   if (mode === "NEW_PLACE" || mode === "PARSED_LOCATION") {
     const title = typeof pl.title === "string" ? pl.title.trim() : null;
-    const address = typeof pl.address === "string" ? pl.address.trim() : undefined;
+    const address = pickReadableAddress(typeof pl.address === "string" ? pl.address : null) ?? undefined;
     const cityRaw = typeof pl.city === "string" ? pl.city.trim() : undefined;
     const lat = typeof pl.lat === "number" ? pl.lat : undefined;
     const lng = typeof pl.lng === "number" ? pl.lng : undefined;
@@ -301,7 +301,7 @@ export async function resolvePendingLocationOnPublish(
         googlePlaceId,
         formattedAddr: address ?? null,
         addressJson: addressJson ? (addressJson as Prisma.InputJsonValue) : Prisma.JsonNull,
-        customAddress: null,
+        customAddress: googlePlaceId ? null : address ?? null,
         locationSource: googlePlaceId ? LocationSource.GOOGLE : LocationSource.MANUAL,
         cityId,
         districtAutoId: validDistrictAutoId,

@@ -8,6 +8,7 @@ import {
 } from "@/server/public/publicContentVisibility";
 import { getPlaceRatingSummary } from "@/lib/place/placeRatingSummary";
 import { resolvePlaceLogoUrlFromDb } from "@/lib/place/resolvePlaceLogoUrlFromDb";
+import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { formatMarketplaceHeroAddress } from "@/lib/placeLocationString";
 import { loadUpcomingPlaceEvents } from "@/lib/place/loadUpcomingPlaceEvents";
 import { getOpeningStatus } from "@/server/services/openingHours/openingHours.service";
@@ -265,9 +266,7 @@ export async function getArticlePlaceEmbedData(placeId: string): Promise<Resolve
       unit: place.unit,
       unitLabel: place.unitLabel,
     }) ||
-    place.formattedAddr?.trim() ||
-    place.customAddress?.trim() ||
-    null;
+    pickReadableAddress(place.formattedAddr, place.customAddress);
   const address = rawAddress ? stripTrailingCityDuplicate(rawAddress, place.city?.name ?? null) : null;
 
   const afisha: ArticlePlaceAfishaItem[] = upcomingEvents.map((event) => {

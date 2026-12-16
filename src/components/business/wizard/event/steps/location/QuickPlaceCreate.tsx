@@ -8,6 +8,7 @@ import { Loader2, X, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EventLocationSearchInput } from "./EventLocationSearchInput";
 import { EventLocationMapModal } from "./EventLocationMapModal";
+import { isCoordinatePlaceholderAddress } from "@/lib/place/placeAddressLabel";
 import { createQuickPlaceDraft } from "@/lib/places/quickPlaceCreateClient";
 
 interface LocationData {
@@ -48,11 +49,34 @@ type ResolvedLocation = {
   source: "google" | "map";
 };
 
+type InitialLocation = {
+  lat?: number | null;
+  lng?: number | null;
+  googlePlaceId?: string | null;
+  addressJson?: unknown[] | null;
+  city?: string;
+  districtAutoId?: string | null;
+  districtName?: string | null;
+  metroAutoId?: string | null;
+  metroName?: string | null;
+  metroAutoDistanceM?: number | null;
+};
+
+function restoreLocation(initial: InitialLocation | null | undefined, address: string): ResolvedLocation | null {
+  if (typeof initial?.lat !== "number" || typeof initial.lng !== "number" ||
+      !Number.isFinite(initial.lat) || !Number.isFinite(initial.lng) ||
+      Math.abs(initial.lat) > 90 || Math.abs(initial.lng) > 180) return null;
+  const googlePlaceId = initial.googlePlaceId ?? null;
+  return { lat: initial.lat, lng: initial.lng, formattedAddr: isCoordinatePlaceholderAddress(address) ? "" : address,
+    googlePlaceId, addressJson: googlePlaceId ? initial.addressJson ?? [] : [], source: googlePlaceId ? "google" : "map" };
+}
+
 interface QuickPlaceCreateProps {
   onPlaceCreated: (location: LocationData) => void;
   onCancel: () => void;
   initialName?: string;
   initialAddress?: string;
+  initialLocation?: InitialLocation | null;
   deferPlaceCreation?: boolean;
   /** Встроенный вид (редактор статьи): без «карточки события», без полноэкранной карты по умолчанию */
   embedded?: boolean;
@@ -67,6 +91,7 @@ export function QuickPlaceCreate({
   onCancel,
   initialName = "",
   initialAddress = "",
+  initialLocation,
   deferPlaceCreation = false,
   embedded = false,
   mapLayout = "modal",
@@ -74,8 +99,8 @@ export function QuickPlaceCreate({
   placeCreateSource: _placeCreateSource,
 }: QuickPlaceCreateProps) {
   const [name, setName] = useState(initialName);
-  const [addressInputText, setAddressInputText] = useState(initialAddress);
-  const [resolvedLocation, setResolvedLocation] = useState<ResolvedLocation | null>(null);
+  const [addressInputText, setAddressInputText] = useState(isCoordinatePlaceholderAddress(initialAddress) ? "" : initialAddress);
+  const [resolvedLocation, setResolvedLocation] = useState<ResolvedLocation | null>(() => restoreLocation(initialLocation, initialAddress));
   const [enrichedGeo, setEnrichedGeo] = useState<EnrichedGeo | null>(null);
 
   const [isSaving, setIsSaving] = useState(false);
@@ -84,6 +109,7 @@ export function QuickPlaceCreate({
   
   // Ref for address input to enable autofocus
   const addressInputRef = useRef<HTMLInputElement>(null);
+  const enrichmentSeq = useRef(0);
 
   // Autofocus on address field when initialName is provided
   useEffect(() => {
@@ -98,16 +124,24 @@ export function QuickPlaceCreate({
 
   useEffect(() => {
     setName(initialName);
-    setAddressInputText(initialAddress);
-    setResolvedLocation(null);
-    setEnrichedGeo(null);
+    setAddressInputText(isCoordinatePlaceholderAddress(initialAddress) ? "" : initialAddress);
+    enrichmentSeq.current += 1;
+    const restored = restoreLocation(initialLocation, initialAddress);
+    setResolvedLocation(restored);
+    setEnrichedGeo(restored && initialLocation ? {
+      cityId: initialLocation.city ?? null, cityName: null,
+      districtAutoId: initialLocation.districtAutoId ?? null, districtName: initialLocation.districtName ?? null,
+      metroAutoId: initialLocation.metroAutoId ?? null, metroName: initialLocation.metroName ?? null,
+      metroAutoDistanceM: initialLocation.metroAutoDistanceM ?? null,
+    } : null);
     setError(null);
     setIsMapModalOpen(false);
-  }, [initialAddress, initialName]);
+  }, [initialAddress, initialName, initialLocation]);
 
   /** Резолвит cityId/districtAutoId/metroAutoId по координатам, не создавая Place. */
   const enrichLocation = useCallback(
     async (lat: number, lng: number, addressJson: unknown[] | null) => {
+      const seq = ++enrichmentSeq.current;
       try {
         const response = await fetch("/api/geo/enrich-location", {
           method: "POST",
@@ -115,10 +149,11 @@ export function QuickPlaceCreate({
           body: JSON.stringify({ lat, lng, addressJson }),
         });
         if (!response.ok) {
-          setEnrichedGeo(null);
+          if (seq === enrichmentSeq.current) setEnrichedGeo(null);
           return;
         }
         const result = await response.json();
+        if (seq !== enrichmentSeq.current) return;
         setEnrichedGeo({
           cityId: result.cityId ?? null,
           cityName: result.cityName ?? null,
@@ -130,7 +165,7 @@ export function QuickPlaceCreate({
         });
       } catch (err) {
         console.error("[QuickPlaceCreate] Geo enrichment error:", err);
-        setEnrichedGeo(null);
+        if (seq === enrichmentSeq.current) setEnrichedGeo(null);
       }
     },
     [],
@@ -167,8 +202,13 @@ export function QuickPlaceCreate({
       if (value === current.formattedAddr) {
         return current;
       }
-      setEnrichedGeo(null);
-      return null;
+      return {
+        ...current,
+        formattedAddr: value,
+        googlePlaceId: null,
+        addressJson: [],
+        source: "map",
+      };
     });
   }, []);
 
@@ -178,8 +218,11 @@ export function QuickPlaceCreate({
     formattedAddr?: string;
   }) => {
     const formattedAddr =
-      mapData.formattedAddr?.trim() ||
-      `Координаты: ${mapData.lat.toFixed(6)}, ${mapData.lng.toFixed(6)}`;
+      !isCoordinatePlaceholderAddress(addressInputText)
+        ? addressInputText.trim()
+        : !isCoordinatePlaceholderAddress(mapData.formattedAddr)
+          ? mapData.formattedAddr!.trim()
+          : "";
     setAddressInputText(formattedAddr);
     setResolvedLocation({
       googlePlaceId: null,
@@ -192,7 +235,7 @@ export function QuickPlaceCreate({
     setEnrichedGeo(null);
     setError(null);
     void enrichLocation(mapData.lat, mapData.lng, null);
-  }, [enrichLocation]);
+  }, [addressInputText, enrichLocation]);
 
   const handleCreate = async () => {
     // Validation
@@ -204,9 +247,15 @@ export function QuickPlaceCreate({
     if (
       !resolvedLocation ||
       !Number.isFinite(resolvedLocation.lat) ||
-      !Number.isFinite(resolvedLocation.lng)
+      !Number.isFinite(resolvedLocation.lng) ||
+      Math.abs(resolvedLocation.lat) > 90 || Math.abs(resolvedLocation.lng) > 180
     ) {
       setError("Выберите адрес или точку на карте");
+      return;
+    }
+
+    if (isCoordinatePlaceholderAddress(resolvedLocation.formattedAddr)) {
+      setError("Введите адрес вручную");
       return;
     }
 
@@ -277,9 +326,10 @@ export function QuickPlaceCreate({
   const hasResolvedLocation =
     resolvedLocation !== null &&
     Number.isFinite(resolvedLocation.lat) &&
-    Number.isFinite(resolvedLocation.lng);
+    Number.isFinite(resolvedLocation.lng) &&
+    Math.abs(resolvedLocation.lat) <= 90 && Math.abs(resolvedLocation.lng) <= 180;
   const shouldShowAddressHint = addressInputText.trim().length > 0 && !hasResolvedLocation;
-  const canSave = name.trim().length > 0 && hasResolvedLocation;
+  const canSave = name.trim().length > 0 && hasResolvedLocation && !isCoordinatePlaceholderAddress(resolvedLocation?.formattedAddr);
 
   return (
     <div
@@ -337,7 +387,7 @@ export function QuickPlaceCreate({
             />
             {shouldShowAddressHint ? (
               <p className="text-sm text-amber-700">
-                Выберите адрес из списка подсказок или точку на карте
+                Если адреса нет в подсказках, введите его вручную и выберите точку на карте
               </p>
             ) : null}
             <button
@@ -357,7 +407,7 @@ export function QuickPlaceCreate({
             <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-green-600" />
             <div className="min-w-0 flex-1">
               <div className="font-medium text-green-900">Локация выбрана</div>
-              <div className="mt-0.5 text-green-700">{resolvedLocation.formattedAddr}</div>
+              <div className="mt-0.5 text-green-700">{isCoordinatePlaceholderAddress(resolvedLocation.formattedAddr) ? "Введите адрес вручную" : resolvedLocation.formattedAddr}</div>
             </div>
           </div>
         )}

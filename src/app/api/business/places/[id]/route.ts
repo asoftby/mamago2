@@ -23,6 +23,7 @@ import { syncPlaceMediaUsage } from "@/server/services/media/media-usage.service
 import { attachMediaToEntity } from "@/lib/media/mediaRegistry";
 import { ensureMediaAssetForStoredFileUrl } from "@/lib/media/ensureMediaAssetForStoredFileUrl";
 import { extractMediaRelativePathFromUrl } from "@/server/media/media-storage";
+import { deriveShortAddress, pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { normalizePlacePhoneFields } from "@/lib/place/placePhones";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import {
@@ -183,6 +184,8 @@ export async function PATCH(
         phone3: true,
         phone3Label: true,
         primaryCategoryId: true,
+        formattedAddr: true,
+        customAddress: true,
         ageTags: true,
         agePolicy: true,
         subcategories: {
@@ -379,6 +382,16 @@ export async function PATCH(
     if (body.googlePlaceId !== undefined) updateData.googlePlaceId = body.googlePlaceId;
     if (body.formattedAddr !== undefined) updateData.formattedAddr = body.formattedAddr;
     if (body.customAddress !== undefined) updateData.customAddress = body.customAddress;
+    if (body.locationSource === "MANUAL" || body.locationSource === "GOOGLE") {
+      updateData.locationSource = body.locationSource;
+    }
+    const nextFormattedAddr = body.formattedAddr !== undefined ? body.formattedAddr : existing.formattedAddr;
+    const nextCustomAddress = body.customAddress !== undefined ? body.customAddress : existing.customAddress;
+    if (nextFormattedAddr !== existing.formattedAddr || nextCustomAddress !== existing.customAddress) {
+      const address = pickReadableAddress(nextFormattedAddr, nextCustomAddress);
+      updateData.shortAddress = deriveShortAddress(address);
+      updateData.displayAddress = address;
+    }
     if (body.addressJson !== undefined) updateData.addressJson = body.addressJson;
     if (body.cityId !== undefined) updateData.cityId = body.cityId;
     if (body.districtAutoId !== undefined) updateData.districtAutoId = body.districtAutoId;

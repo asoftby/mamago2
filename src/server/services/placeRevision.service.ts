@@ -11,6 +11,7 @@ import {
   notifyPlaceUpdateRejected,
 } from "./notification.service";
 import { mapToCreatePayload } from "@/lib/openingHours";
+import { deriveShortAddress, pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { normalizePlacePhoneFields } from "@/lib/place/placePhones";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { normalizeAgePolicy } from "@/lib/age/agePolicy";
@@ -681,6 +682,22 @@ export async function approvePlaceRevision(
     ? await ensureUniquePlaceSlug(previousSlug, revision.placeId, revision.cityId)
     : null;
   const normalizedPrice = revision.priceEdited ? normalizePublicationPrice({ priceItems: revision.priceItems }) : null;
+  // The location source is included in full snapshots. Null googlePlaceId/customAddress
+  // then means an explicit removal, not a request to resurrect the previous binding.
+  const nextGooglePlaceId = revision.locationSource !== null
+    ? revision.googlePlaceId
+    : revision.googlePlaceId ?? revision.place.googlePlaceId;
+  const nextFormattedAddr = revision.locationSource !== null
+    ? revision.formattedAddr
+    : revision.formattedAddr ?? revision.place.formattedAddr;
+  const nextCustomAddress = revision.locationSource !== null
+    ? revision.customAddress
+    : revision.customAddress ?? revision.place.customAddress;
+  const addressChanged = nextFormattedAddr !== revision.place.formattedAddr ||
+    nextCustomAddress !== revision.place.customAddress;
+  const readableAddress = pickReadableAddress(nextFormattedAddr, nextCustomAddress);
+  const googleBindingChanged = nextGooglePlaceId !== revision.place.googlePlaceId;
+
 
   // Copy revision data to Place in a transaction.
   // Image handling runs BEFORE place.update so that approvedLogoImageId is resolved
@@ -832,16 +849,29 @@ export async function approvePlaceRevision(
         description: revision.description,
         // approvedLogoImageId is a PlaceImage.id resolved above — never a PlaceRevisionImage.id.
         logoImageId: approvedLogoImageId,
-        googlePlaceId: revision.googlePlaceId ?? revision.place.googlePlaceId,
+        googlePlaceId: nextGooglePlaceId,
+        ...(googleBindingChanged ? {
+          googleRating: null,
+          googleUserRatingsTotal: null,
+          googleReviewsJson: Prisma.DbNull,
+          googleReviewsSyncedAt: null,
+          googleMapsUri: null,
+        } : {}),
         lat: revision.lat ?? revision.place.lat,
         lng: revision.lng ?? revision.place.lng,
-        formattedAddr: revision.formattedAddr ?? revision.place.formattedAddr,
-        addressJson: revision.addressJson ?? revision.place.addressJson ?? Prisma.DbNull,
+        formattedAddr: nextFormattedAddr,
+        ...(addressChanged ? {
+          shortAddress: deriveShortAddress(readableAddress),
+          displayAddress: readableAddress,
+        } : {}),
+        addressJson: (revision.locationSource !== null
+          ? revision.addressJson
+          : revision.addressJson ?? revision.place.addressJson) ?? Prisma.DbNull,
         countryCode: revision.countryCode ?? revision.place.countryCode,
         cityId: revision.cityId ?? revision.place.cityId,
         ...(slugInNewCity && slugInNewCity !== previousSlug ? { slug: slugInNewCity, slugUpdatedAt: new Date() } : {}),
         locationSource: revision.locationSource ?? revision.place.locationSource,
-        customAddress: revision.customAddress ?? revision.place.customAddress,
+        customAddress: nextCustomAddress,
         districtAutoId: revision.districtAutoId ?? revision.place.districtAutoId,
         districtManualId: revision.districtManualId ?? revision.place.districtManualId,
         metroAutoId: revision.metroAutoId ?? revision.place.metroAutoId,

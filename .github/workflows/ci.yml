@@ -446,6 +446,7 @@ jobs:
           pnpm exec tsx src/components/business/wizard/place/config.test.ts
           pnpm exec tsx src/components/business/wizard/place/isPlaceAgeChipActive.test.ts
           pnpm exec tsx src/components/business/wizard/place/completion.test.ts
+          pnpm exec tsx src/components/business/wizard/place/validation.test.ts
           pnpm exec tsx src/components/business/wizard/place/agePolicyValidation.test.ts
           pnpm exec tsx src/components/business/wizard/place/draftState.test.ts
           pnpm exec tsx src/components/business/wizard/place/placeSubcategorySelection.test.ts
@@ -465,6 +466,11 @@ jobs:
           pnpm exec tsx src/components/business/place/PlaceMapModal.lifecycleContract.test.ts
           pnpm exec tsx src/components/business/place/placeLocationPresentation.test.ts
           pnpm exec tsx src/components/business/place/PlaceLocationPicker.presentationWiring.test.ts
+          pnpm exec tsx src/components/business/place/manualPlaceAddress.test.ts
+          pnpm test:event-wizard-pending-location
+          pnpm test:google-maps-config
+          pnpm exec tsx src/lib/place/placeAddressLabel.test.ts
+          pnpm exec tsx src/lib/place/articlePlaceAdminPreview.test.ts
 
       - name: Event timezone contract regressions
         run: pnpm exec tsx src/lib/event/eventTimezoneContract.test.ts

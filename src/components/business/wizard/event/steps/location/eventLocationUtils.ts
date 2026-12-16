@@ -1,3 +1,5 @@
+import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
+
 /**
  * Event Location Utilities
  * Helper functions for processing location data in Event context
@@ -116,8 +118,9 @@ export function formatEventLocationAddress(data: {
     parts.push(data.venueName);
   }
   
-  if (data.address) {
-    parts.push(data.address);
+  const address = pickReadableAddress(data.address);
+  if (address) {
+    parts.push(address);
   }
   
   if (data.city) {

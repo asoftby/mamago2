@@ -1,3 +1,5 @@
+import { pickConfirmedManualAddress, pickReadableAddress } from "@/lib/place/placeAddressLabel";
+
 type MetroRef = { name: string } | null | undefined;
 
 type ActivityPlace = {
@@ -25,10 +27,8 @@ export type ActivityAddressLabel = {
 
 function streetFromPlace(place: ActivityPlace | null | undefined): string | null {
   if (!place) return null;
-  const s = place.shortAddress?.trim() || place.customAddress?.trim() || null;
-  if (s) return s;
-  const f = place.formattedAddr?.trim();
-  return f || null;
+  return pickConfirmedManualAddress(place.customAddress, place.formattedAddr) ??
+    pickReadableAddress(place.shortAddress, place.customAddress, place.formattedAddr);
 }
 
 function metroFromPlace(place: ActivityPlace | null | undefined): string | null {
@@ -80,7 +80,7 @@ export function resolveActivityAddress(activity: ActivityForAddress): ActivityAd
 
   const rawStreet =
     streetFromPlace(place) ??
-    venue?.addressLine?.trim() ??
+    pickReadableAddress(venue?.addressLine) ??
     streetFromPlace(venue?.place ?? null) ??
     null;
 
