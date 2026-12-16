@@ -44,28 +44,7 @@ export function LocationPanel({
   const [showCityList, setShowCityList] = useState(false);
 
   const activeCitySlug = selectedCitySlug ?? citySlug;
-  const cityOptions = useMemo(() => {
-    const map = new Map(cities.map((city) => [city.slug, city]));
-    if (!map.has(DEFAULT_CITY_SLUG)) {
-      map.set(DEFAULT_CITY_SLUG, {
-        id: DEFAULT_CITY_SLUG,
-        slug: DEFAULT_CITY_SLUG,
-        name: "Минск",
-      });
-    }
-    if (!map.has(activeCitySlug)) {
-      map.set(activeCitySlug, {
-        id: activeCitySlug,
-        slug: activeCitySlug,
-        name: activeCitySlug,
-      });
-    }
-    return Array.from(map.values()).sort((a, b) => {
-      if (a.slug === DEFAULT_CITY_SLUG) return -1;
-      if (b.slug === DEFAULT_CITY_SLUG) return 1;
-      return a.name.localeCompare(b.name, "ru");
-    });
-  }, [cities, activeCitySlug]);
+  const cityOptions = useMemo(() => cities, [cities]);
 
   const selectedCityName =
     cityOptions.find((city) => city.slug === activeCitySlug)?.name ?? activeCitySlug;
