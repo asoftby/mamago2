@@ -60,6 +60,7 @@ export async function loadEventForWizard(eventId: string) {
       // Without these links the wizard falsely displays all occasions as
       // unselected and a subsequent edit can unintentionally remove them.
       occasionLinks: {
+        where: { occasion: { editorialOnly: false } },
         select: { occasionId: true },
       },
       eventCategory: {

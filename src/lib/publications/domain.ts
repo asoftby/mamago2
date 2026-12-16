@@ -54,6 +54,8 @@ export type PublicationListRow = {
   missingJournalCategory?: boolean;
   editorialSeasonStatus?: EditorialSeasonStatus | null;
   editorialOccasionName?: string | null;
+  /** Названия прошедших или снятых материалов, на которые ссылается статья. */
+  staleReferences?: string[];
   geoScope?: GeoScope | null;
   citySlug?: string | null;
   /** Отметки журнала. */

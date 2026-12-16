@@ -60,6 +60,7 @@ function toSnapshot(row: {
   categoryId: string | null;
   occasionId: string | null;
   seasonReviewedForStart: Date | null;
+  evergreenConfirmedAt: Date | null;
   additionalCategoryLinks: Array<{ categoryId: string }>;
   additionalGeographyTargets: Array<{ type: "CITY" | "REGION"; cityId: string | null; regionId: string | null }>;
   geoScope: GeoScope | null;
@@ -106,6 +107,7 @@ function toSnapshot(row: {
     categoryId: row.categoryId,
     occasionId: row.occasionId,
     seasonReviewedForStart: row.seasonReviewedForStart?.toISOString() ?? null,
+    evergreenConfirmed: row.evergreenConfirmedAt !== null,
     additionalCategoryIds: row.additionalCategoryLinks.map((link) => link.categoryId),
     additionalGeographyTargets: row.additionalGeographyTargets.map((target) => target.type === "CITY"
       ? { type: "CITY", cityId: target.cityId as string }
@@ -164,6 +166,7 @@ const articleSelect = {
   categoryId: true,
   occasionId: true,
   seasonReviewedForStart: true,
+  evergreenConfirmedAt: true,
   additionalCategoryLinks: {
     orderBy: { position: "asc" as const },
     select: { categoryId: true },
@@ -254,19 +257,28 @@ function resolveCreatePublicationType(input: ArticleSaveInput): ArticleEditorSna
 async function resolveArticleSeasonalFields(
   input: ArticleSaveInput,
   publicationType: ArticleEditorSnapshot["publicationType"],
-  previous?: { occasionId: string | null },
-): Promise<{ occasionId?: string | null; seasonReviewedForStart?: Date | null }> {
+  previous?: { occasionId: string | null; evergreenConfirmedAt: Date | null },
+): Promise<{ occasionId?: string | null; seasonReviewedForStart?: Date | null; evergreenConfirmedAt?: Date | null }> {
   if (publicationType === "BREAKING_NEWS") {
     if (input.occasionId) throw new Error("Повод доступен только для статей и подборок");
-    return { occasionId: null, seasonReviewedForStart: null };
+    return { occasionId: null, seasonReviewedForStart: null, evergreenConfirmedAt: null };
   }
-  if (input.occasionId === undefined) return {};
-  if (input.occasionId === null) return { occasionId: null, seasonReviewedForStart: null };
-  if (previous?.occasionId === input.occasionId && !input.seasonReviewRequested) {
-    return { occasionId: input.occasionId };
+  const occasionId = input.occasionId === undefined ? previous?.occasionId ?? null : input.occasionId;
+  if (input.occasionId === undefined && (occasionId !== null || input.evergreenConfirmed === undefined)) return {};
+  if (occasionId === null) {
+    return {
+      occasionId: null,
+      seasonReviewedForStart: null,
+      ...(input.evergreenConfirmed === undefined ? {} : {
+        evergreenConfirmedAt: input.evergreenConfirmed ? previous?.evergreenConfirmedAt ?? new Date() : null,
+      }),
+    };
+  }
+  if (previous?.occasionId === occasionId && !input.seasonReviewRequested) {
+    return { occasionId, evergreenConfirmedAt: null };
   }
   const occasion = await prisma.occasion.findUnique({
-    where: { id: input.occasionId },
+    where: { id: occasionId },
     select: { id: true, type: true, isActive: true, startsAt: true, endsAt: true },
   });
   if (!occasion || !occasion.isActive || !PUBLIC_DISCOVERY_OCCASION_TYPES.includes(occasion.type)
@@ -277,7 +289,7 @@ async function resolveArticleSeasonalFields(
   if (!input.seasonReviewStartsAt || new Date(input.seasonReviewStartsAt).getTime() !== occasion.startsAt.getTime()) {
     throw new Error("Период повода изменился. Обновите редактор и подтвердите актуальность повторно");
   }
-  return { occasionId: occasion.id, seasonReviewedForStart: occasion.startsAt };
+  return { occasionId: occasion.id, seasonReviewedForStart: occasion.startsAt, evergreenConfirmedAt: null };
 }
 
 function assertRequiredJournalCategory(
@@ -661,7 +673,7 @@ export async function saveArticleDraft(
   const perf = createRequestPerf("save-article:service:update");
   const previous = await prisma.article.findUnique({
     where: { id },
-    select: { status: true, publicationType: true, occasionId: true, expiresAt: true, _count: { select: { linkedItems: true } } },
+    select: { status: true, publicationType: true, occasionId: true, evergreenConfirmedAt: true, expiresAt: true, _count: { select: { linkedItems: true } } },
   });
   if (!previous) throw new Error("Article not found");
   const resolvedGeo = resolvedGeoScope(input);

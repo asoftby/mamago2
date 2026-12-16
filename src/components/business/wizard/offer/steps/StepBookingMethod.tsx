@@ -10,6 +10,7 @@ import {
   type OfferExternalKind,
   type OfferScheduleForm,
 } from "@/lib/offers/offerSchedule";
+import { offerIsClass } from "@/lib/offers/offerClassSchedule";
 import type { OfferFormData } from "../types";
 
 interface StepBookingMethodProps {
@@ -33,6 +34,7 @@ export function StepBookingMethod({ data, onChange, isEditable, externalUrlLocke
   const number = data.productType === "CAMP" ? 1 : 3;
   const urlError = schedule.bookingMethod === "EXTERNAL" ? validateExternalUrl(schedule.externalUrl) : null;
   const isCamp = data.productType === "CAMP" || data.offerWizardType === "CAMP";
+  const isClass = offerIsClass(data.productType);
   const isParty = data.productType === "PARTY_SERVICE" || data.productType === "PARTY_PACKAGE";
 
   const kindChips: ChipItem[] = (
@@ -94,6 +96,11 @@ export function StepBookingMethod({ data, onChange, isEditable, externalUrlLocke
             label: "По заявке",
             description: "Родитель оставляет заявку и желаемую дату, вы отвечаете в кабинете",
           },
+          ...(isClass ? [{
+            value: "USE_PUBLICATION_SLOTS" as const,
+            label: "Онлайн-запись на время",
+            description: "Родитель выбирает группу и время, место удерживается 2 часа до вашего подтверждения",
+          }] : []),
           {
             value: "EXTERNAL" as const,
             label: "Своя ссылка",
@@ -103,6 +110,12 @@ export function StepBookingMethod({ data, onChange, isEditable, externalUrlLocke
         isEditable={isEditable && !isCamp}
         className="grid gap-3"
       />
+
+      {isClass && schedule.bookingMethod === "USE_PUBLICATION_SLOTS" && (
+        <p role="note" className="rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5 text-sm">
+          Укажите количество мест в расписании выше: без него время не появится для записи.
+        </p>
+      )}
 
       {!isCamp && schedule.bookingMethod === "EXTERNAL" && (
         <div className="space-y-3">

@@ -68,11 +68,31 @@ test("synthetic PRO confirmation is admin-only, idempotent and outside the adver
     assert.notEqual(late.subscriptionId, renewal.subscriptionId);
     assert.equal(late.paidUntil, "2027-05-04T10:00:00.000Z");
 
-    const leap = await confirmTestProPayment(annual, actor.id, new Date("2028-02-28T22:30:00Z"));
+    assert.equal(await prisma.billingTransaction.count({
+      where: { billingAccountId: account.id, type: "BONUS_CREDIT" },
+    }), 0);
+    const annualStart = new Date("2028-02-28T22:30:00Z");
+    const [leap, duplicate] = await Promise.all([
+      confirmTestProPayment(annual, actor.id, annualStart), confirmTestProPayment(annual, actor.id, annualStart),
+    ]);
+    assert.notEqual(leap.replay, duplicate.replay);
+    assert.equal(leap.transactionId, duplicate.transactionId);
     assert.equal(leap.paidUntil, "2029-02-27T22:30:00.000Z");
     const routed = await postAs(actor.id, { ...annual, currency: "BYN" });
     assert.equal(routed.status, 200);
     assert.deepEqual(await routed.json(), { ...leap, replay: true });
+    const annualAccount = await prisma.billingAccount.findUniqueOrThrow({ where: { businessId: annual.businessId } });
+    const bonuses = await prisma.billingTransaction.findMany({
+      where: { billingAccountId: annualAccount.id, type: "BONUS_CREDIT" },
+    });
+    assert.equal(bonuses.length, 1);
+    assert.equal(bonuses[0].amount.toFixed(2), "50.00");
+    assert.equal(bonuses[0].currency, "BYN");
+    assert.equal(bonuses[0].status, "SUCCEEDED");
+    assert.equal(bonuses[0].parentTransactionId, leap.transactionId);
+    assert.equal(bonuses[0].affectsAdvertisingDeposit, false);
+    assert.equal(annualAccount.depositBalance.toFixed(2), "0.00");
+    assert.equal(await recalculateDepositBalance(annualAccount.id), 0);
     const originalEnv = process.env.APP_ENV;
     process.env.APP_ENV = "prod";
     try { assert.equal((await postAs(actor.id, { ...annual, currency: "BYN" })).status, 404); }

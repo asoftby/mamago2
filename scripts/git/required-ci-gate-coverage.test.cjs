@@ -46,6 +46,11 @@ test('coverage reader excludes conditional, ignored and commented commands', () 
 test('required CI/typecheck includes every full local gate suite and equivalent production build', () => {
   const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'));
   const commands = unconditionalCommands(readFileSync('.github/workflows/ci.yml', 'utf8'));
+  assert.ok(commands.includes('pnpm test:journal'));
+  assert.ok(commands.includes('pnpm test:journal-integration'));
+  for (const file of ['src/server/article/publicArticleListCacheWiring.test.ts', 'src/lib/analytics/impressionGate.test.ts']) {
+    assert.ok(scripts['test:journal'].split(' && ').includes('tsx ' + file), file);
+  }
   const full = scripts['check:push:steps'].split(' && ');
   assert.equal(full[0], 'tsc --noEmit', 're-audit local typecheck coverage if the gate changes');
   assert.equal(full.at(-1), 'pnpm build', 're-audit production build coverage if the gate changes');

@@ -3,6 +3,7 @@ import test from "node:test";
 import { formatPublicCardPrice } from "@/domain/pricing/publicCardPrice";
 import {
   buildCanonicalOfferPriceWhere,
+  buildClassesMembershipWhere,
   projectCanonicalOfferPrice,
 } from "./classesDiscoveryFeed";
 
@@ -40,4 +41,20 @@ test("classes discovery price filters use the same canonical semantics as events
   });
   assert.equal(buildCanonicalOfferPriceWhere({ priceMax: null }), null);
   assert.equal(buildCanonicalOfferPriceWhere({ priceMax: -1 }), null);
+});
+
+test("«Занятия» lists one-off classes with dates ahead and never party services", () => {
+  const now = new Date("2026-12-14T12:00:00Z");
+  assert.deepEqual(buildClassesMembershipWhere(now), {
+    OR: [
+      {
+        kind: "SERVICE",
+        OR: [{ productType: null }, { productType: { notIn: ["PARTY_SERVICE", "PARTY_PACKAGE"] } }],
+      },
+      {
+        productType: "ONE_TIME_ACTIVITY",
+        OR: [{ sessions: { none: {} } }, { sessions: { some: { startAt: { gt: now }, isCancelled: false } } }],
+      },
+    ],
+  });
 });

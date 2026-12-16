@@ -1,9 +1,8 @@
-import { parseQuickFilterPreset } from "@/features/filters/discovery/quickFilterPresets";
 import { recordDiscoveryExposures } from "@/server/services/recommendations/RecommendationTraceService";
 import { unstable_cache } from "next/cache";
 import { withImageDimensions } from "@/server/media/loadImageDimensionsByUrl";
 import { parseActivityFormatQuery } from "@/domain/activities/activity-format";
-import { parseAppliedFromUrl } from "@/features/filters/discovery/discoveryFilterParams";
+import { parseAppliedFromUrl, parseDateParams } from "@/features/filters/discovery/discoveryFilterParams";
 import { partitionDiscoveryFeed } from "@/lib/discovery/partitionDiscoveryFeed";
 import { getKudaDiscoveryFeed } from "@/server/discovery/kudaDiscoveryFeed";
 import { resolveEventDateRange, type EventRuntimeFilters } from "@/server/discovery/eventFilterSemantics";
@@ -39,7 +38,7 @@ export function buildKudaEventFilters(
   activeOccasionSlugs: ReadonlySet<string>,
   calendar?: { now: Date; timeZone: string },
 ): EventRuntimeFilters {
-  const preset = params.get("preset");
+  const dates = parseDateParams(params);
   const occasion = params.get("occasion");
   const free = params.get("free") === "true";
   const num = (key: string, min: (value: number) => boolean) => {
@@ -54,9 +53,9 @@ export function buildKudaEventFilters(
     occasionSlug: occasion && activeOccasionSlugs.has(occasion) ? occasion : null,
     genreSlugs: params.get("genre")?.split(",").filter(Boolean) ?? [],
     dateRange: resolveEventDateRange({
-      preset: parseQuickFilterPreset(preset),
-      from: params.get("from") ?? params.get("dateFrom") ?? null,
-      to: params.get("to") ?? params.get("dateTo") ?? null,
+      preset: dates.whenPreset,
+      from: dates.dateFrom,
+      to: dates.dateTo,
     }, calendar?.now, calendar?.timeZone),
     free,
     priceMin: num("priceMin", (value) => value > 0),
@@ -107,7 +106,7 @@ export async function loadKudaListingPage(input: {
       eventFilters,
     }),
     [
-      "kuda-ranked-candidates-v1",
+      "kuda-ranked-candidates-v2",
       process.env.CROSS_REGION_FAMILY_THRESHOLDS ?? "",
       input.cityId,
       input.citySlug,

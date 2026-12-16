@@ -8,7 +8,9 @@
  * - Old slugs are stored in history and must 301 to current slug
  */
 
-import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
+import { lockSlugOwner } from "@/lib/slug/lockSlugOwner";
+import { prisma, prismaBase, searchIndexer } from "@/lib/prisma";
 import { isEventLandingSlug } from "@/lib/discovery/eventLandings";
 import { slugifyRu } from "@/lib/slugify";
 import { ensureUniqueSlug } from "@/lib/slug/ensureUniqueSlug";
@@ -86,38 +88,53 @@ export async function assignActivitySlugIfMissing(activityId: string, title: str
 /**
  * Update slug manually and store previous slug in history.
  */
-export async function updateActivitySlug(activityId: string, newSlugRaw: string) {
+export async function updateActivitySlugInTransaction(
+  tx: Prisma.TransactionClient,
+  activityId: string,
+  newSlugRaw: string,
+): Promise<string> {
   const newSlug = slugifyRu(newSlugRaw);
-  let finalSlug = newSlug;
-  await prisma.$transaction(async (tx) => {
-    const activity = await tx.activity.findUnique({
-      where: { id: activityId },
-      select: { slug: true, cityId: true },
-    });
-    if (!activity) throw new Error(`Activity not found: ${activityId}`);
+  await lockSlugOwner(tx, "Activity", activityId);
+  const activity = await tx.activity.findUnique({
+    where: { id: activityId },
+    select: { slug: true, cityId: true },
+  });
+  if (!activity) throw new Error(`Activity not found: ${activityId}`);
 
-    if (activity.slug === newSlug) return;
+  if (activity.slug === newSlug) return newSlug;
 
-    if (!activity.slug) {
-      await createActivitySlugHistoryIgnoreDuplicate(tx, activityId, activityId, activity.cityId);
-    }
+  if (!activity.slug) {
+    await createActivitySlugHistoryIgnoreDuplicate(tx, activityId, activityId, activity.cityId);
+  }
 
-    finalSlug = await ensureUniqueSlug({
-      base: newSlug,
-      isAvailable: (slug) => isSlugAvailable(slug, activity.cityId, activityId, tx),
-    });
-
-    if (activity.slug) {
-      await createActivitySlugHistoryIgnoreDuplicate(tx, activityId, activity.slug, activity.cityId);
-    }
-
-    await tx.activity.update({
-      where: { id: activityId },
-      data: { slug: finalSlug, slugUpdatedAt: new Date() },
-    });
+  const finalSlug = await ensureUniqueSlug({
+    base: newSlug,
+    isAvailable: (slug) => isSlugAvailable(slug, activity.cityId, activityId, tx),
   });
 
-  await syncActivityCanonical(activityId);
+  if (activity.slug) {
+    await createActivitySlugHistoryIgnoreDuplicate(tx, activityId, activity.slug, activity.cityId);
+  }
+
+  await tx.activity.update({
+    where: { id: activityId },
+    data: { slug: finalSlug, slugUpdatedAt: new Date() },
+  });
+  return finalSlug;
+}
+
+export async function updateActivitySlug(activityId: string, newSlugRaw: string) {
+  const finalSlug = await prismaBase.$transaction(async (tx) => {
+    const slug = await updateActivitySlugInTransaction(tx, activityId, newSlugRaw);
+    await syncActivityCanonical(activityId, tx);
+    return slug;
+  });
+  // Refresh only after commit; a projection failure must not invalidate the saved address.
+  try {
+    await searchIndexer.upsertActivity(activityId);
+  } catch (error) {
+    console.error("[activity-slug:search-index]", activityId, error);
+  }
   return finalSlug;
 }
 
