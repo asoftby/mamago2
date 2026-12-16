@@ -46,7 +46,7 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
   } = builder;
 
   const { user, isAuthenticated, isLoading, refetch, isEmailVerified } = useAuthMe();
-  const { openAuthModal } = useBirthdayBuilderAuth();
+  const { openAuthModal, authModalOpen } = useBirthdayBuilderAuth();
 
   const guestHydratedRef = useRef(false);
   const postLoginHandledRef = useRef(false);
@@ -137,6 +137,18 @@ export function useBirthdayBuilderWithGate(citySlug: string) {
   }, [pathname, router, searchParams]);
   const clearRequestedBase = useCallback(() => clearBuilderParam(PARTY_BUILDER_BASE_PARAM), [clearBuilderParam]);
   const clearRequestedDraft = useCallback(() => clearBuilderParam(PARTY_BUILDER_DRAFT_PARAM), [clearBuilderParam]);
+
+  // A guest who closes the login prompt drops the saved-draft link: otherwise a later
+  // login to send a newly built party would replace it with that old draft.
+  const authPromptShownRef = useRef(false);
+  useEffect(() => {
+    if (authModalOpen) {
+      authPromptShownRef.current = true;
+    } else if (authPromptShownRef.current) {
+      authPromptShownRef.current = false;
+      if (!isAuthenticated) clearRequestedDraft();
+    }
+  }, [authModalOpen, isAuthenticated, clearRequestedDraft]);
 
   /** После входа (bbAuth): черновик + отложенное действие + опционально выбор ребёнка из профиля */
   useEffect(() => {
