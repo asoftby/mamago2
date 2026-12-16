@@ -18,6 +18,8 @@ export type InboxPartyStage =
 export interface InboxItem {
   source?: "MANUAL" | null;
   packageScope?: PackageChangeScope | null;
+  /** Пожелания родителя по праздничной заявке, контакты скрыты. */
+  partyWishes?: string | null;
   id: string;
   kind: "STANDARD" | "PARTY";
   status: string;

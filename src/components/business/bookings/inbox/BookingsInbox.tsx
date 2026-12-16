@@ -296,6 +296,9 @@ function InboxCard({
         {primary ? <div className="shrink-0">{primary}</div> : null}
       </div>
       {item.packageScope ? <div className="mt-3"><PartyPackageBrief scope={item.packageScope} /></div> : null}
+      {item.partyWishes && !item.packageScope ? (
+        <p className="mt-3 whitespace-pre-line break-words text-sm text-stone-600">Пожелания: {item.partyWishes}</p>
+      ) : null}
       {isParty && item.status === "CONFIRMED" && item.partyStage === "CONFIRMED" ? (
         <div className="mt-3"><PartyClientContacts requestId={item.id} /></div>
       ) : null}

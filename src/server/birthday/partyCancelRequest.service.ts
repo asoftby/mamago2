@@ -14,6 +14,14 @@ export async function requestPartyCancellation(input: {
   ownerUserId: string; partyId: string; comment: string | null;
 }) {
   return prisma.$transaction(async (tx) => {
+    // Lock order matches the business cancel (request first, party second); the reverse
+    // order deadlocks when both cancel the same booking.
+    await tx.$queryRaw`
+      SELECT r."id" FROM "BookingRequest" r
+      JOIN "PartyOrderItem" i ON i."confirmedBookingRequestId" = r."id"
+      JOIN "PartyOrder" o ON o."id" = i."partyOrderId"
+      WHERE o."id" = ${input.partyId} AND o."ownerUserId" = ${input.ownerUserId}
+      ORDER BY r."id" FOR KEY SHARE OF r`;
     await tx.$queryRaw`SELECT "id" FROM "PartyOrder" WHERE "id" = ${input.partyId} FOR UPDATE`;
     const order = await tx.partyOrder.findFirst({
       where: { id: input.partyId, ownerUserId: input.ownerUserId },

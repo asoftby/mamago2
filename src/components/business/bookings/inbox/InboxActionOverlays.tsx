@@ -125,6 +125,9 @@ function PartyReplyForm({ item, onClose, onDone }: { item: InboxItem; onClose: (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
         {item.packageScope ? <PartyPackageBrief scope={item.packageScope} /> : null}
+        {item.partyWishes && !item.packageScope ? (
+          <p className="whitespace-pre-line break-words text-sm text-muted-foreground">Пожелания: {item.partyWishes}</p>
+        ) : null}
         <div role="radiogroup" aria-label="Тип ответа" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {REPLY_OPTIONS.map((opt) => (
             <button
