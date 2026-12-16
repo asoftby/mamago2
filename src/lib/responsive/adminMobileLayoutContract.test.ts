@@ -32,7 +32,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { summarizeNotificationDeliveries, formatBoundedFailures, describeSmsTestMode } from "../admin/notificationDiagnosticsSummary";
+import { summarizeNotificationDeliveries, formatBoundedFailures, describeSmsTestMode, describeSmsChannelStatus, describeTelegramWebhookOk } from "../admin/notificationDiagnosticsSummary";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -391,4 +391,12 @@ assert.match(visibleHealth, /Последний зарегистрированн
 assert.match(visibleHealth, /party\.telegram_delivery_failed/);
 assert.match(visibleHealth, /Диагностика недоступна/);
 assert.match(visibleHealth, /reconciledCount > 0/);
+// The primary cards must not hide live registration SMS or Telegram backlog/errors.
+assert.match(describeSmsChannelStatus({ registrationLive: true, isProduction: false, tokenConfigured: true }), /^Регистрация: реальная отправка · Ручной тест: симуляция/);
+assert.match(describeSmsChannelStatus({ registrationLive: true, isProduction: true, tokenConfigured: false }), /^Регистрация: требуется настройка токена/);
+assert.match(describeSmsChannelStatus({ registrationLive: false, isProduction: false, tokenConfigured: false }), /^Регистрация: симуляция/);
+assert.equal(describeTelegramWebhookOk(0, null), "Бот и webhook проверены");
+assert.equal(describeTelegramWebhookOk(3, "timeout"), "Бот и webhook проверены · в очереди обновлений: 3 · последняя ошибка: timeout");
+assert.match(diagnostics, /sms: describeSmsChannelStatus\(/);
+assert.match(diagnostics, /describeTelegramWebhookOk\(telegramLive\.webhook\?\.pendingUpdateCount/);
 console.log("adminMobileLayoutContract.test.ts: OK");

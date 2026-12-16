@@ -29,7 +29,7 @@ import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { NOTIFICATION_AUDIENCE_LABELS_RU, ROLE_LABELS_RU } from "@/lib/admin/labels.ru";
-import { summarizeNotificationDeliveries, formatBoundedFailures, describeSmsTestMode } from "@/lib/admin/notificationDiagnosticsSummary";
+import { summarizeNotificationDeliveries, formatBoundedFailures, describeSmsTestMode, describeSmsChannelStatus, describeTelegramWebhookOk } from "@/lib/admin/notificationDiagnosticsSummary";
 
 const channelLabels: Record<NotificationChannel, string> = {
   IN_APP: "В приложении", EMAIL: "Email", TELEGRAM: "Telegram",
@@ -157,10 +157,8 @@ export default async function AdminSystemNotificationsPage({
   const smsFailureReason = typeof smsFailureMetadata?.reason === "string"
     ? smsFailureMetadata.reason
     : "неизвестно";
-  const smsProviderMode =
-    process.env.NODE_ENV === "development" && process.env.FORCE_SMS !== "true"
-      ? "SIMULATED — SMS не отправляются"
-      : "LIVE — отправка включена";
+  const smsRegistrationLive = !(process.env.NODE_ENV === "development" && process.env.FORCE_SMS !== "true");
+  const smsProviderMode = smsRegistrationLive ? "LIVE — отправка включена" : "SIMULATED — SMS не отправляются";
   const smsTokenSet = Boolean(
     process.env.SMS_BY_TOKEN &&
       !["YOUR_TOKEN_HERE", "your_sms_by_token_here"].includes(process.env.SMS_BY_TOKEN),
@@ -203,8 +201,8 @@ export default async function AdminSystemNotificationsPage({
           canCheckSmsDelivery={isProductionAppEnv() && readAuditSmsId(lastSuccessfulSmsTest?.metadata) !== null}
           channelStatus={{
             email: !emailHealth.enabled ? "Отправка отключена" : !emailHealth.configured ? "Требуется настройка" : emailHealth.debugRedirect ? "Включено перенаправление" : "Настроен",
-            telegram: !telegramConfig.botToken ? "Требуется настройка" : !telegramLive?.botUsername ? "Проверка бота недоступна" : telegramLive.urlStatus.kind === "ok" ? "Бот и webhook проверены" : "Проверьте webhook",
-            sms: smsTestMode,
+            telegram: !telegramConfig.botToken ? "Требуется настройка" : !telegramLive?.botUsername ? "Проверка бота недоступна" : telegramLive.urlStatus.kind === "ok" ? describeTelegramWebhookOk(telegramLive.webhook?.pendingUpdateCount ?? 0, telegramLive.webhook?.lastErrorMessage ?? null) : "Проверьте webhook",
+            sms: describeSmsChannelStatus({ registrationLive: smsRegistrationLive, isProduction: isProductionAppEnv(), tokenConfigured: smsTokenSet }),
           }}
         />
       </section>
