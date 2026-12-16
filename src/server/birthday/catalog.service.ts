@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { getPublicBirthdayOfferWhere } from "./birthdayOfferVisibility";
+import { packageAddonSelect, projectPackageAddons } from "./packageAddonCatalog";
 import { extractPartyDetails, publicPriceFrom, type BirthdayCatalogItem } from "@/features/birthday/builder/lib/realCatalog";
 
 // Bounded first page only: UI-specific age, guest, budget and location filters
@@ -18,7 +19,7 @@ export async function getPublicBirthdayCatalog(citySlug: string, limit = BIRTHDA
       placeId: true, coverImage: true, priceFrom: true, priceMode: true, currency: true,
       ageMinMonths: true, ageMaxMonths: true, minChildren: true, maxChildren: true,
       partyLocationType: true, details: true,
-      components: { where: { archivedAt: null }, select: { category: true, isOptional: true } },
+      components: { where: { archivedAt: null }, orderBy: [{ position: "asc" }, { id: "asc" }], select: packageAddonSelect },
       place: { select: { title: true, ownerBusiness: { select: { id: true, name: true } } } },
     },
     orderBy: [{ publishedAt: "desc" }, { id: "asc" }],
@@ -55,6 +56,7 @@ export async function getPublicBirthdayCatalog(citySlug: string, limit = BIRTHDA
       minChildren: offer.minChildren, maxChildren: offer.maxChildren,
       locationType: offer.partyLocationType,
       includedCategories: details.includedCategories,
+      ...(offer.productType === "PARTY_PACKAGE" ? projectPackageAddons(offer.id, offer.currency, offer.components, offer.details) : {}),
       prepaymentTerms: commonDetails.prepaymentTerms,
       cancellationTerms: commonDetails.cancellationTerms,
     }];

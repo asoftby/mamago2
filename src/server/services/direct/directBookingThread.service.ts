@@ -152,8 +152,8 @@ export async function openBusinessDirectThreadForBooking(input: {
   if (!bookingCustomerUserId) {
     throw new BookingDirectError("GUEST_BOOKING", "У гостевой заявки нет чата");
   }
-  if (booking.kind !== "STANDARD") {
-    throw new BookingDirectError("PUBLICATION_MISMATCH", "Чат доступен только для обычных заявок");
+  if (booking.kind !== "STANDARD" && booking.kind !== "PARTY") {
+    throw new BookingDirectError("PUBLICATION_MISMATCH", "Для этой заявки чат недоступен");
   }
   if (booking.status === BookingStatus.CANCELLED) {
     throw new BookingDirectError("PUBLICATION_MISMATCH", "Заявка отменена");
@@ -371,6 +371,10 @@ export async function openCustomerDirectThreadForBooking(input: {
   });
   if (existing) return append(existing);
 
+  // A party chat starts only while the performer's request is still alive.
+  if (booking.kind === "PARTY" && !canBusinessContactForBooking(booking, new Date())) {
+    throw new BookingDirectError("BOOKING_INACTIVE", "По этой заявке уже нельзя начать переписку");
+  }
   await assertPolicyAllows(booking.publicationType);
   const resolved = await resolveBookingPublication(booking);
   if (resolved.owner.userId === input.customerUserId) {

@@ -1,5 +1,4 @@
 rule_type,old_url,new_url,entity_type,entity_id,notes
-wp_map,http://mamago.local:3000/ivan-kupala-2025-ili-gde-otmetit-kupale-v-minske,http://mamago.local:3000/minsk/blog/ivan-kupala-2025-ili-gde-otmetit-kupale-v-minske,article,,wp map; 12535 clicks; auto
 wp_map,http://mamago.local:3000/top-18-kafe-i-restoranov-s-detskoj-ploshhadkoj-ili-komnatoj,http://mamago.local:3000/minsk/blog/top-18-kafe-i-restoranov-s-detskoy-ploshchadkoy-ili-komnatoy,article,,wp map; 8807 clicks; auto
 wp_map,http://mamago.local:3000/gde-otmetit-den-rozhdeniya-rebenka-10-krutyh-mest-v-gorode,http://mamago.local:3000/minsk/blog/gde-otmetit-den-rozhdeniya-rebenka-10-krutyh-mest-v-gorode,article,,wp map; 8355 clicks; auto
 wp_map,http://mamago.local:3000/events,http://mamago.local:3000/minsk/events,event,,wp map; 8105 clicks; auto
@@ -85,7 +84,7 @@ wp_map,http://mamago.local:3000/events/vechernie-kinoprosmotry-na-plyazhe,http:/
 wp_map,http://mamago.local:3000/events/vechernie-kinoprosmotry-na-plyazhe-druzya,http://mamago.local:3000/minsk/events/vechernie-kinoprosmotry-na-plyazhe-druzya,event,,wp map; 271 clicks; auto
 wp_map,http://mamago.local:3000/loshiczkij-park-posle-rekonstrukczii-v-top-lyubimyh-mest-dlya-progulok,http://mamago.local:3000/minsk/blog/loshiczkij-park-posle-rekonstrukczii-v-top-lyubimyh-mest-dlya-progulok,article,,wp map; 270 clicks; auto
 wp_map,http://mamago.local:3000/events/velokarnaval-viva-rovar,http://mamago.local:3000/minsk/events/velokarnaval-viva-rovar,event,,wp map; 262 clicks; auto
-wp_map,http://mamago.local:3000/basseyny-minska-i-ne-tolko-ili-akvazony-na-vse-sluchai-zhizni,http://mamago.local:3000/minsk/blog/basseyny-minska-i-ne-tolko-ili-akvazony-na-vse-sluchai-zhizni,article,,wp map; 261 clicks; auto
+wp_map,http://mamago.local:3000/basseyny-minska-i-ne-tolko-ili-akvazony-na-vse-sluchai-zhizni,http://mamago.local:3000/minsk/blog/bassejny-minsk-i-ne-tolko-ili-akvazony-na-vse-sluchai-zhizni,article,,wp map; 261 clicks; auto
 wp_map,http://mamago.local:3000/events/vystavka-avtorskih-kukol-i-mishek-teddi-alisa-v-strane-chudes,http://mamago.local:3000/minsk/events/vystavka-avtorskih-kukol-i-mishek-teddi-alisa-v-strane-chudes,event,,wp map; 259 clicks; auto
 wp_map,http://mamago.local:3000/tvorcheskie-muzykalnye-i-yazykovye-kruzhki-i-sekcii-dlya-detey-v-minske,http://mamago.local:3000/minsk/blog/tvorcheskie-muzykalnye-i-jazykovye-kruzhki-i-sekcii-dlja-detej-v-minske,article,,wp map; 258 clicks; auto
 wp_map,http://mamago.local:3000/gde-otprazdnovat-vypusknoy-v-detskom-sadu-i-shkole,http://mamago.local:3000/minsk/blog/gde-otprazdnovat-vypusknoy-v-detskom-sadu-i-shkole,article,,wp map; 248 clicks; auto
@@ -188,7 +187,7 @@ wp_map,http://mamago.local:3000/events/lekcziya-nezrimaya-belarus,http://mamago.
 wp_map,http://mamago.local:3000/events/prazdnik-v-parke-pobedy-pod-mirnym-nebom-belarusi,http://mamago.local:3000/minsk/events/prazdnik-v-parke-pobedy-pod-mirnym-nebom-belarusi,event,,wp map; 95 clicks; auto
 wp_map,http://mamago.local:3000/events/vyhodnye-na-lidbeer-dvor,http://mamago.local:3000/minsk/events/vyhodnye-na-lidbeer-dvor,event,,wp map; 94 clicks; auto
 wp_map,http://mamago.local:3000/events/vystavka-retro-motociklov-kola-chasu-2024,http://mamago.local:3000/minsk/events/vystavka-retro-motociklov-kola-chasu-2024,event,,wp map; 94 clicks; auto
-wp_map,http://mamago.local:3000/events/vystavka-muzej-elochnyh-igrushek,http://mamago.local:3000/minsk/events/vystavka-muzej-elochnyh-igrushek,event,,wp map; 93 clicks; auto
+wp_map,http://mamago.local:3000/events/vystavka-muzej-elochnyh-igrushek,http://mamago.local:3000/minsk/events/vystavka-muzey-elochnyh-igrushek,event,,wp map; 93 clicks; auto
 wp_map,http://mamago.local:3000/gde-mame-spokoyno-popit-kofe-novye-igrovye-minska,http://mamago.local:3000/minsk/blog/gde-mame-spokoyno-popit-kofe-novye-igrovye-minska,article,,wp map; 93 clicks; auto
 wp_map,http://mamago.local:3000/events/pervyj-festival-klyovyj-braslav,http://mamago.local:3000/minsk/events/pervyj-festival-klyovyj-braslav,event,,wp map; 93 clicks; auto
 wp_map,http://mamago.local:3000/events/meropriyatie-v-marinoj-gorke-ko-dnyu-zashhity-detej,http://mamago.local:3000/minsk/events/meropriyatie-v-marinoj-gorke-ko-dnyu-zashhity-detej,event,,wp map; 93 clicks; auto
@@ -656,7 +655,6 @@ wp_map,http://mamago.local:3000/events/sport/chempionat-respubliki-belarus-po-fr
 wp_map,http://mamago.local:3000/events/kupalle-ў-festyvalnym,http://mamago.local:3000/minsk/events/kupalle-ў-festyvalnym,event,,wp map; 15 clicks; auto
 wp_map,http://mamago.local:3000/events/konkurs-risunkov-palitra-budushhego,http://mamago.local:3000/minsk/events/konkurs-risunkov-palitra-budushhego,event,,wp map; 15 clicks; auto
 wp_map,http://mamago.local:3000/events/cinema/kinopokazy-v-eho,http://mamago.local:3000/minsk/events/kinopokazy-v-eho,event,,wp map; 15 clicks; auto
-wp_map,http://mamago.local:3000/ivan-kupala-2026-ili-gde-otmetit-kupale-v-minske-i-za-gorodom,http://mamago.local:3000/minsk/blog/ivan-kupala-2026-ili-gde-otmetit-kupale-v-minske-i-za-gorodom,article,,wp map; 15 clicks; auto
 wp_map,http://mamago.local:3000/specialists/gvardian-vlad,http://mamago.local:3000/minsk,specialists,,wp map; 15 clicks; auto
 wp_map,http://mamago.local:3000/events/gorodskoj-piknik-vulitsa-ezha-vulica-ezha,http://mamago.local:3000/minsk/events/gorodskoj-piknik-vulitsa-ezha-vulica-ezha,event,,wp map; 14 clicks; auto
 wp_map,http://mamago.local:3000/events/vystavochnyj-proekt-nasha-igra-mir-tankov,http://mamago.local:3000/minsk/events/vystavochnyj-proekt-nasha-igra-mir-tankov,event,,wp map; 14 clicks; auto
@@ -892,3 +890,10 @@ wp_map,http://mamago.local:3000/events/detskij-master-klass-moti-klubnika-vanil,
 wp_map,http://mamago.local:3000/events/oktyabrskie-kinovechera-na-proektore,http://mamago.local:3000/minsk/events/oktyabrskie-kinovechera-na-proektore,event,,wp map; 8 clicks; auto
 wp_map,http://mamago.local:3000/events/akczyya-vandroўka-ў-minulae-belaruskae-vyaselle,http://mamago.local:3000/minsk/events/akczyya-vandroўka-ў-minulae-belaruskae-vyaselle,event,,wp map; 8 clicks; auto
 wp_map,http://mamago.local:3000/events/festival-nauki-scifest-skifest,http://mamago.local:3000/minsk/events/festival-nauki-scifest-skifest,event,,wp map; 8 clicks; auto
+wp_map,http://mamago.local:3000/minsk/blog/basseyny-minska-i-ne-tolko-ili-akvazony-na-vse-sluchai-zhizni,http://mamago.local:3000/minsk/blog/bassejny-minsk-i-ne-tolko-ili-akvazony-na-vse-sluchai-zhizni,article,,wp map; 0 clicks; manual
+wp_map,http://mamago.local:3000/minsk/events/vystavka-muzej-elochnyh-igrushek,http://mamago.local:3000/minsk/events/vystavka-muzey-elochnyh-igrushek,event,,wp map; 0 clicks; manual
+wp_map,http://mamago.local:3000/ivan-kupala-2025-ili-gde-otmetit-kupale-v-minske,http://mamago.local:3000/blog/ivan-kupala-gde-otmetit-kupale-v-minske-i-za-gorodom,article,,wp map; 12535 clicks; auto
+wp_map,http://mamago.local:3000/ivan-kupala-2026-ili-gde-otmetit-kupale-v-minske-i-za-gorodom,http://mamago.local:3000/blog/ivan-kupala-gde-otmetit-kupale-v-minske-i-za-gorodom,article,,wp map; 15 clicks; auto
+wp_map,http://mamago.local:3000/minsk/blog/ivan-kupala-2025-ili-gde-otmetit-kupale-v-minske,http://mamago.local:3000/blog/ivan-kupala-gde-otmetit-kupale-v-minske-i-za-gorodom,article,,kupala permanent url
+wp_map,http://mamago.local:3000/blog/ivan-kupala-2025-ili-gde-otmetit-kupale-v-minske,http://mamago.local:3000/blog/ivan-kupala-gde-otmetit-kupale-v-minske-i-za-gorodom,article,,kupala permanent url
+wp_map,http://mamago.local:3000/minsk/blog/ivan-kupala-2026-ili-gde-otmetit-kupale-v-minske-i-za-gorodom,http://mamago.local:3000/blog/ivan-kupala-gde-otmetit-kupale-v-minske-i-za-gorodom,article,,kupala permanent url

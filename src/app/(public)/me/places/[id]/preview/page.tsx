@@ -256,7 +256,7 @@ export default async function MePlacePreviewPage({ params }: PageProps) {
   const previewWebsite = activeRevision ? activeRevision.website : place.website;
   const previewInstagramHandle = activeRevision ? activeRevision.instagramHandle : place.instagramHandle;
   const previewInstagramUrl = activeRevision ? activeRevision.instagramUrl : place.instagramUrl;
-  const previewFaqItems = activeRevision ? activeRevision.faqItems : place.faqItems;
+  const previewFaqItems = activeRevision?.faqEdited ? activeRevision.faqItems : place.faqItems;
 
   const relatedPlacesRaw = previewPlaceGroupId
     ? await prisma.place.findMany({

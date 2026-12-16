@@ -6293,3 +6293,52 @@ distributor_company_id=550) и хотели бы уточнить несколь
 - Dependencies: рабочее подключение и продление подписки, актуальная матрица тарифов, проверка маршрутов активации и UAT на DEV.
 - Acceptance criteria: бизнес может подключить тариф и сразу снять лимит; проверены истечение подписки, сохранение существующих записей, отказ при второй бесплатной активации и работа бесплатных способов записи. Только после UAT и согласования владельца включить флаг на PROD.
 - Source: согласованное решение владельца об одном активном событии с онлайн-записью на бесплатном тарифе, 2026-12-08.
+
+## [BACKLOG-252] SEO overrides для системных страниц в существующем редакторе
+
+- Status: BLOCKED
+- Priority: P2
+- Area: Admin SEO / публичные посадочные
+- Added: 2026-12-11
+- Reason deferred: #270 определяет маршруты, индексируемые варианты и defaults сезонных посадочных. Ветка `feat/event-seo-landings-270-20261211` содержит незакоммиченную реализацию, базовый HEAD `b308003dfa7e9cb06f8a0f994c70141d7b1b987e`.
+- Current state: городские главная и афиша используют кодовые metadata builders, журнал определяет данные в своих маршрутах. Корень `/` перенаправляет на `/minsk`. Модель `Page` хранит SEO для `/page` и `/legal` с глобальным slug. `SeoLlmsTxt` хранит содержимое отдельного файла. Системные страницы не читают эти модели.
+- Dependencies: принять контракт #270 по canonical, noindex и ключам today/tomorrow/weekend/new-year. Сверить публичные H1 и metadata главной, афиши и журнала.
+- Acceptance criteria: системные страницы доступны через существующий список, provider registry и EntitySeoEditor. Ключ определяется стабильным маршрутом и географией. H1, title и description поддерживают явный сброс к defaults. Slug и canonical определяет публичный маршрут. Публичная страница и предпросмотр используют одну проекцию SEO. Обосновать хранение overrides и проверить изоляцию по городу, invalidation и число чтений. Приёмка #270 идёт независимо.
+- Source: [#1492](https://github.com/asoftby/mamago2/issues/1492), [#270](https://github.com/asoftby/mamago2/issues/270), база `95640a9a055ff49da22f81a3c1edf690d905546a`.
+
+## [BACKLOG-253] SEO admin — атомарная смена slug и ограничение затрат на обзор
+
+- Status: OPEN
+- Priority: P2
+- Area: Admin SEO / slug services / производительность
+- Added: 2026-12-11
+- Progress: 2026-12-13 — атомарная смена slug сделана (`test:slug-atomicity-integration`). Открыты компактные агрегаты обзора.
+- Reason deferred: общая транзакция для Event, Place, Offer и Route затрагивает доменные slug-сервисы. Запросы агрегации требуют сопоставить правила географии и реальный план SQL.
+- Current state: Article объединяет критические записи в транзакции. У других провайдеров SEO PATCH вызывает slug-сервис перед отдельной записью метаданных. Обзор загружает пять полных списков сущностей и фильтрует рынок в памяти. Event в «Страницах» проходит по любому из трёх городов, а URL использует приоритет Activity → Place → Venue.
+- Dependencies: сверить slug/history и резервирование адресов после #270, просмотр с синтетической PostgreSQL. Внешние проверки индексации остаются в [#249](https://github.com/asoftby/mamago2/issues/249) и [#689](https://github.com/asoftby/mamago2/issues/689).
+- Acceptance criteria: параллельные смены slug, конфликт и сбой последующей записи сохраняют согласованность slug, redirect history и canonical. Обзор получает точные счётчики рынка компактными агрегатами, использует те же правила географии, что фильтры, и сохраняет текущие показатели. Для новых агрегатов сверить число запросов, размер результата и `EXPLAIN` на репрезентативной тестовой базе.
+- Source: [#1492](https://github.com/asoftby/mamago2/issues/1492), база `95640a9a055ff49da22f81a3c1edf690d905546a`.
+
+## [BACKLOG-254] Повторная проверка напоминания непосредственно перед отправкой
+
+- Status: OPEN
+- Priority: P2
+- Area: My Plan / notification worker
+- Added: 2026-12-16
+- Reason deferred: общая гонка планировщика существовала до Telegram-пилота; исправление затрагивает общий notification pipeline и требует отдельной проверки отправки и идемпотентности.
+- Current state: `plan.service.ts` исключает CANCELLED при первоначальной выборке, но `run-plan-event-reminders-core.ts` может уже держать кандидата, когда другой запрос отменит запись. Отмена Telegram-пилота переводит её в CANCELLED, очищая reminderAt, поэтому будущие выборки исключают запись.
+- Acceptance criteria: синтетический конкурентный тест «выбрать кандидата → отменить/перенести → отправить»; повторная проверка актуального статуса и времени перед постановкой/отправкой без дублирования доставки или чрезмерной нагрузки; задокументировать пределы атомарности с внешним провайдером.
+- Source: независимое ревью PR #1556, SHA `940caff77753c7c39568bca25c04b20bd4d03b71`.
+
+## [BACKLOG-255] Дополнительные услуги пакета в StepReview
+
+- Status: OPEN
+- Priority: P2
+- Area: Праздники / конструктор пакетов
+- Added: 2026-12-15
+- Progress: 2026-12-16: D2.1, S-5 and S-6 implemented in PR #1503; final gate, independent review and visual acceptance pending.
+- Context: addonOfferIds обозначает отдельные предложения каталога. packageChange меняет включённые компоненты.
+- Current state: PackageAddonList is wired into StepReview. The approved add-on catalogue and base duration form the revision; the draft stores selection and calculation separately from independent offers. Stale selections can be cleared even after publication withdrawal.
+- Dependencies: PARTY_CONFIRMATION_ENABLED remains required. Enabling the birthday section in PROD is outside this PR.
+- Acceptance criteria: Проверить восстановление выбора, смену пакета, нулевую и неизвестную цену, сумму с количеством и совместимость старых пакетов. Сервер проверяет ревизию, уникальность и целые количества в пределах лимита, пересчитывает цену без доверия клиенту. Проверить отправку и повторное открытие в браузере.
+- Source: #1503

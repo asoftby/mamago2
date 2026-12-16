@@ -154,6 +154,12 @@ export async function PATCH(req: Request, { params }: RouteParams) {
       data.boostScore = Math.floor(n);
     }
     if (body.autoSuggest !== undefined) data.autoSuggest = Boolean(body.autoSuggest);
+    if (body.editorialOnly !== undefined) {
+      if (typeof body.editorialOnly !== "boolean") {
+        return NextResponse.json({ error: "Invalid editorialOnly" }, { status: 400 });
+      }
+      data.editorialOnly = body.editorialOnly;
+    }
 
     if (Object.keys(data).length === 0) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });

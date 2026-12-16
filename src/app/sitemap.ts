@@ -1,3 +1,4 @@
+import { listEventLandingSitemapEntries } from "@/server/discovery/eventLandingSitemap";
 import type { MetadataRoute } from "next";
 import { archivedEventSeoWhere } from "@/server/services/events/eventSeoHistory";
 import prisma from "@/lib/prisma";
@@ -24,6 +25,7 @@ import { listDiscoveryClassChips } from "@/server/discovery/classChips";
 import { countPublicClassesCategory } from "@/server/discovery/classesCategoryCount";
 import { shouldIndexTagPage } from "@/lib/seo/discoveryTagIndexing";
 import { isPublicReleaseFeatureEnabled } from "@/lib/release/publicReleaseScope";
+import { releaseSectionSitemapEntries } from "@/lib/seo/releaseSectionSeo";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +54,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const [cities, tags, categories, articlesForHubs, categoryEvents] = await Promise.all([
       prisma.city.findMany({
         where: { isActive: true, isLegacyNonCity: false },
-        select: { id: true, slug: true, regionId: true, updatedAt: true },
+        select: { id: true, slug: true, regionId: true, updatedAt: true, country: { select: { isoCode: true } } },
         orderBy: { name: "asc" },
         take: 50,
       }),
@@ -103,6 +105,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         },
       }),
     ]);
+
+    try {
+      const landingCities = cities.filter((city) => city.country.isoCode === "BY" && city.slug !== "belarus");
+      entries.push(...await listEventLandingSitemapEntries(landingCities, baseUrl));
+    } catch (error) {
+      console.warn("[sitemap] event landing query failed:", error);
+    }
 
     const eligibleTagArticleCounts = new Map<string, number>();
     const populatedArticleCategoryHubs = new Set<string>();
@@ -156,18 +165,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         changeFrequency: "daily",
         priority: 0.8,
       });
-      if (classesPublic) {
+      for (const section of releaseSectionSitemapEntries(city.slug)) {
         entries.push({
-          url: `${baseUrl}${buildCityPublicPath({ citySlug: city.slug, type: "programs" })}`,
+          url: `${baseUrl}${section.path}`,
           lastModified: city.updatedAt,
           changeFrequency: "weekly",
-          priority: 0.6,
-        });
-        entries.push({
-          url: `${baseUrl}${buildCityPublicPath({ citySlug: city.slug, type: "classes" })}`,
-          lastModified: city.updatedAt,
-          changeFrequency: "weekly",
-          priority: 0.5,
+          priority: section.priority,
         });
       }
       entries.push({

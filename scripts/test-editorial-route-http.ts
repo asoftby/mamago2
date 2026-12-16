@@ -85,7 +85,6 @@ async function assertPublicReleaseScope(mode: string) {
   const deferred = [
     "/minsk/classes",
     "/minsk/classes/sport",
-    "/minsk/programs",
     "/minsk/programs/synthetic-missing",
     "/minsk/birthday",
     "/minsk/birthday/make",
@@ -93,7 +92,6 @@ async function assertPublicReleaseScope(mode: string) {
 
   const hubs = new Set([
     "/minsk/classes",
-    "/minsk/programs",
     "/minsk/birthday",
     "/minsk/birthday/make",
   ]);
@@ -117,6 +115,11 @@ async function assertPublicReleaseScope(mode: string) {
       }
     }
   }
+
+  // The legacy «Занятия» listing permanently redirects to the canonical one (LX-11).
+  const legacy = await request("/minsk/programs");
+  assert.equal(legacy.status, 301, `${mode} /minsk/programs`);
+  assert.equal(new URL(legacy.location ?? "", base).pathname, "/minsk/classes");
 
   for (const path of [
     "/minsk",

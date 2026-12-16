@@ -1,5 +1,7 @@
 "use client";
 
+import { useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
+
 import { useCallback, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
@@ -21,7 +23,8 @@ function MyPlanOverlayHost({ pathname }: { pathname: string }) {
   const hidePlanEntryEffective = hidePlanEntry;
   // Внизу максимум один липкий элемент: на деталях (events/activity/offers) это
   // EventStickyActionBar (`purchase`), «Мой план» рендерим только для слота `plan`.
-  const showMobilePlanBar = resolveMobileBottomSlot(pathname) === "plan";
+  const resolvedEventDetail = useResolvedEventDetail(pathname);
+  const showMobilePlanBar = resolveMobileBottomSlot(pathname, resolvedEventDetail) === "plan";
 
   // Открытие по URL param ?myPlan=open (гость или пользователь)
   useEffect(() => {

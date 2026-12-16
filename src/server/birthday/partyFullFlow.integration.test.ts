@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+process.env.APP_ENV ??= "test"; // party submission needs a released section
 import prisma from "@/lib/prisma";
 import { createPartyDraft, readPartyOrder, updatePartyDraft } from "./partyDraft.service";
 import { submitPartyAnchor } from "./partySubmit.service";
+import { revealPartyContacts } from "./partyContacts.service";
 import { replyToPartyRequest } from "./partyBusiness.service";
 import { acceptPartyQuote } from "./partyQuoteAcceptance.service";
 import { confirmPartyRequest } from "./partyConfirm.service";
@@ -142,7 +144,7 @@ async function main() {
     return unit;
   };
 
-  const createRequest = async (label: string, includeAddon = false) => {
+  const createRequest = async (label: string, includeAddon = false, occupied = false) => {
     const draft = await createPartyDraft(parent.id, { citySlug: "minsk", venueMode: "VENUE" });
     const chosen = await updatePartyDraft(parent.id, draft.id, { version: draft.version,
       anchorOfferId: anchorOffer.id, addonOfferIds: includeAddon ? ["it-offer-photo"] : [] });
@@ -151,12 +153,17 @@ async function main() {
       childrenCount: 8, adultsCount: 4, contactName: "IT Parent",
       contactPhone: "+375291112233" });
     const sent = await submitPartyAnchor(parent.id, draft.id, ready.version, "sub_" + key + "_" + label);
-    const proposal = await replyToPartyRequest({
+    const reply = (input: Parameters<typeof replyToPartyRequest>[0]["input"]) => replyToPartyRequest({
       businessId: bizA.id, actorUserId: ownerA.id, requestId: sent.request.id,
-      idempotencyKey: "reply_" + key + "_" + label,
-      input: { expectedStage: "SENT", expectedQuoteVersion: 0,
-        type: "AS_REQUESTED", priceByn: 350, includes: "Комната на 3 часа" },
+      idempotencyKey: "reply_" + key + "_" + label, input,
     });
+    const terms = { expectedStage: "SENT" as const, expectedQuoteVersion: 0,
+      priceByn: 350, includes: "Комната на 3 часа" };
+    // «Могу» is refused while every room is taken; other conditions can still be offered.
+    if (occupied) await expectPartyError(409, () => reply({ ...terms, type: "AS_REQUESTED" }), "busy resource");
+    const proposal = await reply(occupied
+      ? { ...terms, type: "MODIFIED", changeReason: "Другой зал по договорённости" }
+      : { ...terms, type: "AS_REQUESTED" });
     return { draftId: draft.id, requestId: sent.request.id,
       quoteId: proposal.quote.id, version: proposal.quote.version };
   };
@@ -244,7 +251,7 @@ async function main() {
   }), 0);
   console.log("PASS after anchor, standalone provider can confirm without inventory");
 
-  const b = await createRequest("B");
+  const b = await createRequest("B", false, true);
   await acceptPartyQuote({ userId: parent.id, orderId: b.draftId, requestId: b.requestId,
     quoteId: b.quoteId, expectedVersion: b.version });
   const bChoices = await listPartyConfirmChoices(bizA.id, b.requestId);
@@ -284,8 +291,17 @@ async function main() {
     childrenCount: 8, adultsCount: 4, childName: "IT Manual",
     contactName: "IT Parent", contactPhone: "+375291112233",
   });
+  await expectPartyError(422, () => submitPartyAnchor(parent.id, manualDraft.id,
+    manualReady.version, "no_address_" + key), "a party at home cannot be sent without an address");
+  const manualAddressed = await updatePartyDraft(parent.id, manualDraft.id, {
+    version: manualReady.version, venueAddress: "  ул. Тестовая, 1, кв. 2  ",
+  });
   const manualRequest = await submitPartyAnchor(parent.id, manualDraft.id,
-    manualReady.version, "manual_" + key);
+    manualAddressed.version, "manual_" + key);
+  const reveal = (businessId: string) => revealPartyContacts({
+    businessId, actorUserId: ownerB.id, requestId: manualRequest.request.id,
+  });
+  await expectPartyError(409, () => reveal(bizB.id), "contacts are closed until confirmation");
   const manualQuote = await replyToPartyRequest({
     businessId: bizB.id, actorUserId: ownerB.id, requestId: manualRequest.request.id,
     idempotencyKey: "manual_quote_" + key,
@@ -306,12 +322,23 @@ async function main() {
   }), 0);
   console.log("PASS HOME/manual confirmation without fake resource allocation");
 
+  await expectPartyError(404, () => reveal(bizA.id), "another business never sees the contacts");
+  assert.deepEqual(await reveal(bizB.id), {
+    name: "IT Parent", phone: "+375291112233", address: "ул. Тестовая, 1, кв. 2",
+  });
+  const views = await prisma.adminAuditLog.findMany({
+    where: { action: "PARTY_CONTACTS_VIEWED", entityId: manualRequest.request.id },
+  });
+  assert.equal(views.length, 1, "one disclosure, one log entry");
+  assert.doesNotMatch(JSON.stringify(views[0]), /375291112233|Тестовая/);
+  console.log("PASS contacts disclosed after confirmation only, and logged");
+
   const closedUnit = await createUnit("closed");
   await prisma.availabilityException.create({
     data: { bookingUnitId: closedUnit.id, date: utcDate, kind: "CLOSED",
       startMinutes: 720, endMinutes: 900 },
   });
-  const closedParty = await createRequest("E");
+  const closedParty = await createRequest("E", false, true);
   await acceptPartyQuote({ userId: parent.id, orderId: closedParty.draftId,
     requestId: closedParty.requestId, quoteId: closedParty.quoteId,
     expectedVersion: closedParty.version });

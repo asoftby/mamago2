@@ -58,8 +58,6 @@ interface PlaceHeroProps {
     posterAlt: string;
     galleryItems: MediaGalleryItem[];
   };
-  /** Optional "Отправить заявку" CTA (Direct) — additive, rendered after the existing buttons. */
-  directSlot?: React.ReactNode;
 }
 
 export function PlaceHero({
@@ -85,7 +83,6 @@ export function PlaceHero({
   hoursStatusDetail,
   hoursStatusShort,
   breadcrumbItems,
-  directSlot,
   onShareClick,
   ownerEditPlaceId,
   media,
@@ -119,6 +116,10 @@ export function PlaceHero({
       meta: { source: "detail", targetAction },
     });
   };
+
+  const hasRating =
+    (reputationSummary?.googleRating != null && (reputationSummary.googleCount ?? 0) > 0) ||
+    (rating != null && (reviewCount ?? 0) > 0);
 
   return (
     <section
@@ -171,22 +172,26 @@ export function PlaceHero({
             }}
           >
             {categoryLabel && (
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  height: 28,
-                  padding: "0 12px",
-                  borderRadius: 999,
-                  background: "#FFE8DC",
-                  color: "#E86A3A",
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
-                {categoryLabel}
-              </span>
+              // On phones the category has its own line: otherwise a late web font
+              // re-wraps this row and shifts the whole page (#1409).
+              <div className="basis-full sm:basis-auto">
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    height: 28,
+                    padding: "0 12px",
+                    borderRadius: 999,
+                    background: "#FFE8DC",
+                    color: "#E86A3A",
+                    fontSize: 12,
+                    fontWeight: 600,
+                  }}
+                >
+                  {categoryLabel}
+                </span>
+              </div>
             )}
             {rating != null && (reviewCount ?? 0) > 0 ? (
               <div className="inline-flex items-center gap-2 text-[14px] sm:text-[16px]">
@@ -204,7 +209,12 @@ export function PlaceHero({
             ) : null}
             {ageRange?.trim() && (
               <>
-                <span className="text-muted-foreground/50" aria-hidden>·</span>
+                <span
+                  className={`text-muted-foreground/50 ${hasRating ? "" : "hidden sm:inline"}`}
+                  aria-hidden
+                >
+                  ·
+                </span>
                 <span className="text-[14px] font-semibold text-foreground sm:text-[16px]">{ageRange}</span>
               </>
             )}
@@ -323,7 +333,6 @@ export function PlaceHero({
                   </PlacePhoneActionButton>
                 )}
               </div>
-              {directSlot && <div className="mt-3">{directSlot}</div>}
             </SidebarCardTopSection>
 
             {/* Owner edit */}

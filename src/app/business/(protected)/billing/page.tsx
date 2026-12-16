@@ -1,8 +1,11 @@
 import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
-import { getBillingAccountByBusinessId } from "@/server/services/billing/billingAccount.service";
+import { getAdvertisingBalancePageData } from "@/server/services/billing/billingBalance.service";
 import { BalancePage } from "./BalancePage";
+import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
+import { BusinessEmptyState } from "@/components/business/ui/BusinessEmptyState";
+import { Wallet } from "lucide-react";
 
 // Force dynamic rendering
 export const dynamic = "force-dynamic";
@@ -24,7 +27,6 @@ export default async function BillingBalancePage() {
     where: { ownerUserId: user.id, members: { some: { userId: user.id, isActive: true, role: "OWNER" } } },
     select: {
       id: true,
-      name: true,
     },
   });
 
@@ -32,93 +34,41 @@ export default async function BillingBalancePage() {
     redirect("/business/onboarding");
   }
 
-  // Get billing account
-  const account = await getBillingAccountByBusinessId(business.id);
+  const data = await getAdvertisingBalancePageData(business.id);
+  if (!data) {
+    return (
+      <div className="space-y-6">
+        <BusinessSectionHeader
+          eyebrow="КАБИНЕТ"
+          title="Рекламный баланс"
+          description="Рекламный баланс используется для продвижения публикаций."
+        />
+        <BusinessEmptyState
+          icon={<Wallet className="h-7 w-7" />}
+          title="Рекламный счёт ещё не открыт"
+          description="Если хотите пополнить рекламный баланс, обратитесь в support@mamago.by."
+        />
+      </div>
+    );
+  }
 
-  // Get recent transactions
-  const recentTransactions = account
-    ? await prisma.billingTransaction.findMany({
-        where: {
-          billingAccountId: account.id,
-        },
-        orderBy: {
-          occurredAt: "desc",
-        },
-        take: 5,
-      })
-    : [];
-
-  // Calculate stats for current month
-  const now = new Date();
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const monthTransactions = account
-    ? await prisma.billingTransaction.findMany({
-        where: {
-          billingAccountId: account.id,
-          occurredAt: {
-            gte: startOfMonth,
-          },
-          amount: {
-            lt: 0, // Only charges (negative amounts)
-          },
-          status: "SUCCEEDED",
-        },
-      })
-    : [];
-
-  const monthSpent = monthTransactions.reduce(
-    (sum, tx) => sum + Math.abs(tx.amount.toNumber()),
-    0
-  );
-  const chargesCount = monthTransactions.length;
-  const averageCharge = chargesCount > 0 ? monthSpent / chargesCount : 0;
-  const lastCharge = monthTransactions[0] || null;
-  const leadsCount = monthTransactions.filter((tx) => tx.type === "LEAD_CHARGE").length;
-
-  // Get last top-up
-  const lastTopUp = account
-    ? await prisma.billingTransaction.findFirst({
-        where: {
-          billingAccountId: account.id,
-          type: "DEPOSIT_TOPUP",
-          status: "SUCCEEDED",
-        },
-        orderBy: {
-          occurredAt: "desc",
-        },
-      })
-    : null;
-
-  // Check if billing profile exists (for first top-up flow)
-  // TODO: Replace with real BillingProfile check when backend is ready
-  const hasBillingProfile = false; // Mock: always show requisites modal for now
-
-  // Prepare data for client component
+  const { account, recentTransactions, lastTopUp, stats } = data;
+  const balance = account.depositBalance.toNumber();
+  const lowBalanceThreshold = account.lowBalanceThreshold.toNumber();
   const balanceData = {
-    balance: account?.depositBalance.toNumber() || 0,
-    currency: account?.currency || "BYN",
-    lowBalanceThreshold: account?.lowBalanceThreshold.toNumber() || 20,
+    balance,
     lastTopUpDate: lastTopUp?.occurredAt || null,
     lastTopUpAmount: lastTopUp ? Math.abs(lastTopUp.amount.toNumber()) : null,
-    monthlySpend: monthSpent,
+    monthlySpend: stats.monthSpent,
     status: (
-      account?.status === "SUSPENDED"
+      account.status === "SUSPENDED"
         ? "SUSPENDED"
-        : (account?.depositBalance.toNumber() || 0) <= 0
+        : balance <= 0
           ? "ZERO_BALANCE"
-          : (account?.depositBalance.toNumber() || 0) < (account?.lowBalanceThreshold.toNumber() || 20)
+          : balance < lowBalanceThreshold
             ? "LOW_BALANCE"
             : "ACTIVE"
     ) as "ACTIVE" | "LOW_BALANCE" | "ZERO_BALANCE" | "SUSPENDED",
-  };
-
-  const statsData = {
-    monthSpent,
-    chargesCount,
-    averageCharge,
-    leadsCount,
-    lastChargeDate: lastCharge?.occurredAt || null,
-    lastChargeAmount: lastCharge ? Math.abs(lastCharge.amount.toNumber()) : null,
   };
 
   const transactionsData = recentTransactions.map((tx) => ({
@@ -134,9 +84,8 @@ export default async function BillingBalancePage() {
   return (
     <BalancePage
       balance={balanceData}
-      stats={statsData}
+      stats={stats}
       transactions={transactionsData}
-      hasBillingProfile={hasBillingProfile}
     />
   );
 }
