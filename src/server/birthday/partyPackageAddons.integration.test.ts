@@ -38,6 +38,10 @@ async function main() {
       { title: "Legacy food", category: "FOOD", isOptional: true, priceDelta: 25, position: 4 },
     ] },
   } });
+  // A package can only be answered when it has a resource to confirm against (D-17).
+  const unit = await prisma.bookingUnit.create({ data: { businessId: business.id, placeId: seed.placeId, name: "Add-on unit " + key,
+    timezone: "Europe/Minsk", rules: { create: [1, 2, 3, 4, 5, 6, 7].map(weekday => ({ weekday, startMinutes: 0, endMinutes: 1440 })) } } });
+  await prisma.bookingUnitOffer.create({ data: { offerId: offer.id, bookingUnitId: unit.id } });
   async function catalogue() {
     const row = (await verifyPartyOffers("minsk", [offer.id])).get(offer.id)!;
     return projectPackageAddons(offer.id, row.currency, row.components, row.details);
