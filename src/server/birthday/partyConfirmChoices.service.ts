@@ -92,7 +92,8 @@ export async function listPartyConfirmChoices(businessId: string, requestId: str
     requireUnit,
     // Same rule as confirmPartyRequest(): only this business's active rooms count,
     // so a switched-off room must not block confirming without a resource.
-    manualAllowed: !requireUnit && !mapped.some(({ bookingUnit: unit }) =>
+    // A quote bound to a room is confirmed with that room only.
+    manualAllowed: !requireUnit && !quote.bookingUnitId && !mapped.some(({ bookingUnit: unit }) =>
       unit.businessId === businessId && unit.status === "ACTIVE"),
     units: candidates,
   };

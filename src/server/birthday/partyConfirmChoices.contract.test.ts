@@ -13,7 +13,7 @@ for (const invariant of [
   "isWithinSchedule",
   "calendarBlock.findFirst",
   "bookingAllocation.findFirst",
-  "manualAllowed: !requireUnit && !mapped.some(",
+  "manualAllowed: !requireUnit && !quote.bookingUnitId && !mapped.some(",
 ]) {
   assert.ok(query.includes(invariant), "Missing preview invariant " + invariant);
 }
