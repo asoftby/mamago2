@@ -8,8 +8,15 @@ export const packageAddonSelect = {
 } satisfies Prisma.PackageComponentSelect;
 type Row = Prisma.PackageComponentGetPayload<{ select: typeof packageAddonSelect }>;
 
+/** Canonical published package duration used equally by catalogue and draft validation. */
+export function packageAddonBaseDuration(details: unknown): number | null {
+  const raw = details && typeof details === "object" && !Array.isArray(details)
+    ? (details as Record<string, unknown>).durationMinutes : null;
+  return typeof raw === "number" && Number.isInteger(raw) && raw > 0 && raw <= 1440 ? raw : null;
+}
+
 /** Input is the active, moderated package component set in catalogue order. */
-export function projectPackageAddons(packageId: string, currency: string, rows: readonly Row[]): {
+export function projectPackageAddons(packageId: string, currency: string, rows: readonly Row[], details: unknown): {
   packageAddons: PublicPackageAddon[]; packageAddonRevision: string | null;
 } {
   const packageAddons = currency === "BYN" ? rows.flatMap((row): PublicPackageAddon[] => {
@@ -22,6 +29,6 @@ export function projectPackageAddons(packageId: string, currency: string, rows: 
     return [{ id: row.id, title: row.title, category: row.category, ...config.data }];
   }) : [];
   const packageAddonRevision = packageAddons.length
-    ? createHash("sha256").update(JSON.stringify([packageId, packageAddons])).digest("hex") : null;
+    ? createHash("sha256").update(JSON.stringify([packageId, packageAddonBaseDuration(details), packageAddons])).digest("hex") : null;
   return { packageAddons, packageAddonRevision };
 }

@@ -8,13 +8,13 @@ import { useEffect, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import type { BirthdayCatalogItem, PartyCategoryKey } from "../../lib/realCatalog";
 import { catalogPriceLabel, catalogPriceSummary, partyBudgetWarning } from "../../lib/catalogSelection";
-import { PartyRequestError, partyRequest, saveBirthdayComposition, submitBirthdayParty, submittedPartyId, type PartyFlowState, type PartyReviewDraft } from "../../lib/partySubmitFlow";
+import { PartyRequestError, partyRequest, clearBirthdayPackageAddons, saveBirthdayComposition, submitBirthdayParty, submittedPartyId, type PartyFlowState, type PartyReviewDraft } from "../../lib/partySubmitFlow";
 import { calendarDateKeyToIso, childAgeYearsOnDate, partyDurationMinutes } from "../../lib/partyDate";
 import { partyPriceView } from "../../lib/partyPriceView";
 import { PackageCompositionPanel } from "../PackageCompositionPanel";
 import { PackageAddonList } from "../PackageAddonList";
-import { parsePackageAddons, type AddonSelection } from "../../lib/packageAddons";
-import { minimumPackageMinutes, readPackageAddonSnapshot } from "@/lib/birthday/packageAddonSnapshot";
+import { packageAddonReviewState, type AddonSelection } from "../../lib/packageAddons";
+import { minimumPackageMinutes } from "@/lib/birthday/packageAddonSnapshot";
 import { GUESTS_GROUP_LABELS, childrenCountFromGuestsGroup } from "../../lib/partyReviewPrefill";
 import type { BirthdayGuestsGroup } from "../../../types/birthday";
 
@@ -73,15 +73,12 @@ export function StepReview({
   const packageItems = review?.items.filter(item => item.role === "INCLUDED") ?? [];
   const hasPackageChanges = packageItems.some(item => item.packageComponentChange);
   const unsupportedPackageChanges = hasPackageChanges && venueMode !== "PACKAGE";
-  const packageAddonSnapshot = readPackageAddonSnapshot(review?.packageAddonSnapshot);
-  const showPackageAddons = anchor?.productType === "PARTY_PACKAGE" && venueMode === "PACKAGE";
-  const publishedPackageAddons = showPackageAddons ? parsePackageAddons(anchor?.packageAddons) : [];
+  const { snapshot: packageAddonSnapshot, show: showPackageAddons, addons: publishedPackageAddons,
+    hasSaved: hasSavedPackageAddons, stale: stalePackageAddons } =
+    packageAddonReviewState(review?.packageAddonSnapshot, anchor, venueMode);
   const packageAddonSelections = packageAddonSnapshot?.lines.map(line => ({
     addonId: line.addonId, quantity: line.quantity,
   })) ?? [];
-  const stalePackageAddons = Boolean(packageAddonSnapshot && (!showPackageAddons ||
-    packageAddonSnapshot.packageId !== anchor?.id ||
-    packageAddonSnapshot.revision !== anchor?.packageAddonRevision));
   const hasPackageAddons = packageAddonSelections.length > 0;
   const minPackageMinutes = packageAddonSnapshot ? minimumPackageMinutes(packageAddonSnapshot) : 0;
   const originalPackagePrice = review?.items.find(item => item.role === "ANCHOR")?.offerPriceSnapshot;
@@ -195,8 +192,13 @@ export function StepReview({
         } else if (draft.status === "CANCELLED") {
           clearUnavailableDraft();
         } else {
+          // A newer DRAFT version proves an old attempted submission cannot win its CAS.
+          if (flow.pending && flow.pending.version !== draft.version) {
+            flow.pending = null;
+            flow.key = null;
+          }
           const hasAnchor = draft.items.some(item => item.role === "ANCHOR");
-          setReview(hasAnchor ? draft : null);
+          setReview(hasAnchor || draft.packageAddonSnapshot != null ? draft : null);
           onCompositionSaved(hasAnchor);
           if (hasAnchor && draft.eventDate) setDate(draft.eventDate.slice(0, 10));
           setRestoreState("ready");
@@ -260,25 +262,34 @@ export function StepReview({
 
   async function changePackageAddons(selections: AddonSelection[]) {
     const flow = flowStateRef.current;
-    if (!scope || !anchor || !showPackageAddons || busy || flow.pending || flow.submitted ||
-        restoreState !== "ready" || (selections.length > 0 && stalePackageAddons)) return;
-    if (!review && hasUnavailableSelection) return;
+    if (!scope || busy || flow.submitted || restoreState !== "ready") return;
+    const clearing = selections.length === 0;
+    if (clearing) {
+      if (!hasSavedPackageAddons || !review || !flow.draft) return;
+    } else if (!anchor || !showPackageAddons || flow.pending || stalePackageAddons ||
+      (!review && hasUnavailableSelection)) return;
     onBusyChange(true);
     setError(null);
-    const packageAddons = { packageId: anchor.id, revision: anchor.packageAddonRevision ?? null, selections };
     try {
-      const updated = review && flow.draft
-        ? await partyRequest<PartyReviewDraft>("/api/parent/parties/" + encodeURIComponent(flow.draft.id), "PATCH", {
-          version: flow.draft.version, packageAddons,
-        })
-        : await saveBirthdayComposition(flow, {
-          citySlug, venueMode, anchorOfferId: anchor.id, addonOfferIds: offers.slice(1).map(offer => offer.id),
-          addonCategories, packageAddons,
-        }, partyRequest, date && (!needsAgeInput || enteredAge != null) && (!needsNameInput || recipientName)
-          ? { eventDate: date, childName: recipientName, childAge: recipientAge } : undefined);
+      let updated: PartyReviewDraft;
+      if (clearing) {
+        updated = await clearBirthdayPackageAddons(flow);
+      } else {
+        if (!anchor) return;
+        const packageAddons = { packageId: anchor.id, revision: anchor.packageAddonRevision ?? null, selections };
+        updated = review && flow.draft
+          ? await partyRequest<PartyReviewDraft>("/api/parent/parties/" + encodeURIComponent(flow.draft.id), "PATCH", {
+            version: flow.draft.version, packageAddons,
+          })
+          : await saveBirthdayComposition(flow, {
+            citySlug, venueMode, anchorOfferId: anchor.id, addonOfferIds: offers.slice(1).map(offer => offer.id),
+            addonCategories, packageAddons,
+          }, partyRequest, date && (!needsAgeInput || enteredAge != null) && (!needsNameInput || recipientName)
+            ? { eventDate: date, childName: recipientName, childAge: recipientAge } : undefined);
+      }
       flow.draft = updated;
       setReview(updated);
-      onCompositionSaved(true);
+      onCompositionSaved(updated.items.some(item => item.role === "ANCHOR"));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Не удалось сохранить дополнения");
       setRestoreState("loading");
@@ -485,17 +496,17 @@ export function StepReview({
         selections={packageAddonSelections} disabled={!scope || busy || restoreState !== "ready" ||
           !anchor?.packageAddonRevision || Boolean(flowStateRef.current.pending)}
         onChange={selections => void changePackageAddons(selections)} />}
-      {stalePackageAddons && <div role="alert" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+      {stalePackageAddons && <div role="alert" data-testid="stale-package-addons" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
         <p>Условия выбранных дополнений изменились. Прежний выбор сохранён, но отправить заявку по нему нельзя.</p>
-        <Button type="button" variant="outline" disabled={!scope || !showPackageAddons || busy || restoreState !== "ready"}
+        <Button type="button" variant="outline" disabled={!scope || !review || !flowStateRef.current.draft || busy || restoreState !== "ready"}
           onClick={() => void changePackageAddons([])}>Очистить прежний выбор</Button>
         <Button type="button" variant="ghost" onClick={() => window.location.reload()}>Обновить каталог</Button>
       </div>}
       {packageAddonSnapshot && <div className="space-y-1 rounded-xl border border-stone-200 p-3 text-sm">
         <p className="font-semibold">Дополнения владельца пакета</p>
-        <ul>{packageAddonSnapshot.lines.map(line => <li key={line.addonId}>
+        {stalePackageAddons && <ul>{packageAddonSnapshot.lines.map(line => <li key={line.addonId}>
           {line.title} × {line.quantity} · {line.linePriceByn === null ? "Цена по запросу" : line.linePriceByn + " BYN"}
-        </li>)}</ul>
+        </li>)}</ul>}
         <p>Стоимость дополнений: {packageAddonSnapshot.totalPriceByn === null
           ? Number(packageAddonSnapshot.knownPriceByn) > 0
             ? packageAddonSnapshot.knownPriceByn + " BYN + услуги по запросу" : "По запросу"

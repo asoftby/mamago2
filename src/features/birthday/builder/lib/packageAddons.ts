@@ -1,13 +1,19 @@
-import type { AddonSelection, PublicPackageAddon } from "@/lib/birthday/packageAddonConfiguration";
+import { packageAddonConfigurationSchema, type AddonSelection, type PublicPackageAddon } from "@/lib/birthday/packageAddonConfiguration";
 export type { AddonSelection, PublicPackageAddon } from "@/lib/birthday/packageAddonConfiguration";
+import { readPackageAddonSnapshot } from "@/lib/birthday/packageAddonSnapshot";
 
-const DECIMAL = /^\d+(\.\d{1,2})?$/;
+type CatalogueAnchor = { id: string; productType: string; packageAddonRevision?: string | null; packageAddons?: unknown };
 
-function parsePrice(value: unknown): string | null {
-  if (typeof value !== "string" || !DECIMAL.test(value)) return null;
-  const [whole, fraction = ""] = value.split(".");
-  const canonical = whole.replace(/^0+(?=\d)/, "") + "." + fraction.padEnd(2, "0");
-  return Number(value).toFixed(2) === canonical ? value : null;
+/** A persisted choice remains explicitly clearable even without a live catalogue anchor. */
+export function packageAddonReviewState(value: unknown, anchor: CatalogueAnchor | undefined, venueMode: string) {
+  const snapshot = readPackageAddonSnapshot(value);
+  const show = anchor?.productType === "PARTY_PACKAGE" && venueMode === "PACKAGE";
+  const hasSaved = value != null;
+  const addons = show ? parsePackageAddons(anchor?.packageAddons) : [];
+  const stale = hasSaved && (!snapshot || !show || snapshot.packageId !== anchor?.id ||
+    snapshot.revision !== anchor?.packageAddonRevision || snapshot.lines.some(line =>
+      !addons.some(addon => addon.id === line.addonId && addon.maxQuantity >= line.quantity)));
+  return { snapshot, show, hasSaved, stale, addons };
 }
 
 /** Anything that does not match the contract is not offered to the parent. */
@@ -18,14 +24,10 @@ export function parsePackageAddons(value: unknown): PublicPackageAddon[] {
     if (!row || typeof row !== "object") return [];
     const { id, title, category, priceDeltaByn, durationMinutes, maxQuantity } = row as Record<string, unknown>;
     if (typeof id !== "string" || !id.trim() || seen.has(id) || typeof title !== "string" || !title.trim() || typeof category !== "string" || !category.trim()) return [];
-    if (!Number.isSafeInteger(maxQuantity) || (maxQuantity as number) < 1) return [];
+    const config = packageAddonConfigurationSchema.safeParse({ priceDeltaByn, durationMinutes, maxQuantity });
+    if (!config.success) return [];
     seen.add(id);
-    return [{
-      id, title, category,
-      priceDeltaByn: parsePrice(priceDeltaByn),
-      durationMinutes: Number.isSafeInteger(durationMinutes) && (durationMinutes as number) >= 0 ? durationMinutes as number : null,
-      maxQuantity: maxQuantity as number,
-    }];
+    return [{ id, title, category, ...config.data }];
   });
 }
 

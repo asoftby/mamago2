@@ -56,7 +56,7 @@ export async function getPublicBirthdayCatalog(citySlug: string, limit = BIRTHDA
       minChildren: offer.minChildren, maxChildren: offer.maxChildren,
       locationType: offer.partyLocationType,
       includedCategories: details.includedCategories,
-      ...(offer.productType === "PARTY_PACKAGE" ? projectPackageAddons(offer.id, offer.currency, offer.components) : {}),
+      ...(offer.productType === "PARTY_PACKAGE" ? projectPackageAddons(offer.id, offer.currency, offer.components, offer.details) : {}),
       prepaymentTerms: commonDetails.prepaymentTerms,
       cancellationTerms: commonDetails.cancellationTerms,
     }];

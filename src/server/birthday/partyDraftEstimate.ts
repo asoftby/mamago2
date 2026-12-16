@@ -1,5 +1,5 @@
 import { Prisma, type PartyOrderStatus } from "@prisma/client";
-import { requirePackageAddonSnapshot } from "./partyPackageAddons";
+import { readPackageAddonSnapshot } from "@/lib/birthday/packageAddonSnapshot";
 
 export function withDraftEstimate<T extends {
   status: PartyOrderStatus;
@@ -38,7 +38,9 @@ export function withDraftEstimate<T extends {
     else unknownCount++;
     return [{ offerId: item.offerId, mode, amount }];
   });
-  const packageAddons = requirePackageAddonSnapshot(party.packageAddonSnapshot);
+  const packageAddons = readPackageAddonSnapshot(party.packageAddonSnapshot);
+  // Keep the draft readable for explicit repair; submission still fails closed.
+  if (party.packageAddonSnapshot != null && !packageAddons) unknownCount++;
   if (packageAddons) {
     exactByn = exactByn.plus(packageAddons.knownPriceByn);
     unknownCount += packageAddons.unknownPriceCount;

@@ -32,7 +32,13 @@ async function main() {
   assert.throws(() => packageComponentInputSchema.parse([{ ...rows[2], removalCreditByn: "-1" }]));
   assert.throws(() => packageComponentInputSchema.parse([{ ...rows[0], removalCreditByn: "1" }]));
   await prisma.offer.update({ where: { id: offer.id }, data: { status: "PUBLISHED" } });
-  const readAddons = async () => projectPackageAddons(offer.id, "BYN", await prisma.packageComponent.findMany({ where: { packageId: offer.id, archivedAt: null }, orderBy: [{ position: "asc" }, { id: "asc" }] }));
+  const readAddons = async () => {
+    const live = await prisma.offer.findUniqueOrThrow({ where: { id: offer.id }, select: {
+      currency: true, details: true,
+      components: { where: { archivedAt: null }, orderBy: [{ position: "asc" }, { id: "asc" }] },
+    } });
+    return projectPackageAddons(offer.id, live.currency, live.components, live.details);
+  };
   const before = await readAddons();
   assert.equal(before.packageAddons[0]?.priceDeltaByn, "15.00");
   const changed = saved.map(row => row.category === "DECOR" ? { ...row, removalCreditByn: "75.00" }

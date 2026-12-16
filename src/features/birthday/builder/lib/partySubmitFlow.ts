@@ -1,4 +1,4 @@
-import type { PackageAddonSnapshot, PackageAddonUpdate } from "@/lib/birthday/packageAddonSnapshot";
+import type { PackageAddonUpdate } from "@/lib/birthday/packageAddonSnapshot";
 
 export type PartyDraft = { id: string; version: number };
 export type PartyReviewDraft = PartyDraft & {
@@ -6,7 +6,7 @@ export type PartyReviewDraft = PartyDraft & {
   eventDate: string | null;
   childAge: number | null;
   childName: string | null;
-  packageAddonSnapshot?: PackageAddonSnapshot | null;
+  packageAddonSnapshot?: unknown;
   items: Array<{
     id: string; role: string; offerId: string | null; category: string;
     packageComponentSnapshot?: { title?: string; removalPolicy?: string | null; removalCreditByn?: string | null } | null;
@@ -89,6 +89,24 @@ export async function saveBirthdayComposition(
     version: state.draft.version, venueMode, ...selection, ...recipient,
   });
   state.draft = updated;
+  return updated;
+}
+
+/** Clear the owner’s saved add-ons without a live anchor or a catalogue revision.
+ * A successful CAS fences any ambiguous in-flight submission using the old version.
+ * On failure retain its idempotency key and let the existing restore path reconcile.
+ */
+export async function clearBirthdayPackageAddons(
+  state: PartyFlowState, request: PartyRequest = partyRequest,
+): Promise<PartyReviewDraft> {
+  if (!state.draft || state.submitted) throw new Error("Черновик недоступен");
+  const updated = await request<PartyReviewDraft>(
+    "/api/parent/parties/" + encodeURIComponent(state.draft.id), "PATCH",
+    { version: state.draft.version, clearPackageAddons: true },
+  );
+  state.draft = updated;
+  state.pending = null;
+  state.key = null;
   return updated;
 }
 

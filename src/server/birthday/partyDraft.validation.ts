@@ -29,6 +29,7 @@ export const updatePartyDraftSchema = z.object({
   contactName: z.string().max(120).nullable().optional(),
   contactPhone: z.string().max(40).nullable().optional(),
   packageAddons: packageAddonUpdateSchema.optional(),
+  clearPackageAddons: z.literal(true).optional(),
   packageChange: z.object({
     itemId: z.string().min(1).max(128),
     replacementOfferId: z.string().min(1).max(128).optional(),
@@ -42,7 +43,8 @@ export const updatePartyDraftSchema = z.object({
     values => new Set(values).size === values.length,
     "Категории услуг не должны повторяться",
   ).optional(),
-}).strict().refine(value => !value.packageChange || (value.anchorOfferId === undefined && value.packageAddons === undefined)).refine(
+}).strict().refine(value => !value.clearPackageAddons || (!value.packageAddons && !value.packageChange && value.anchorOfferId === undefined),
+  "Очистите дополнения отдельно от изменений состава").refine(value => !value.packageChange || (value.anchorOfferId === undefined && value.packageAddons === undefined)).refine(
   (value) => (value.anchorOfferId === undefined) === (value.addonOfferIds === undefined && value.addonCategories === undefined),
   "Передайте основную и дополнительные услуги вместе",
 );

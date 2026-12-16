@@ -6332,13 +6332,13 @@ distributor_company_id=550) и хотели бы уточнить несколь
 
 ## [BACKLOG-255] Дополнительные услуги пакета в StepReview
 
-- Status: BLOCKED
+- Status: OPEN
 - Priority: P2
 - Area: Праздники / конструктор пакетов
 - Added: 2026-12-15
-- Reason deferred: В dev 1b23d4571 нет серверного контракта S-1 для выбора количества услуг пакета.
+- Progress: 2026-12-16: D2.1, S-5 and S-6 implemented in PR #1503; final gate, independent review and visual acceptance pending.
 - Context: addonOfferIds обозначает отдельные предложения каталога. packageChange меняет включённые компоненты.
-- Current state: PackageAddonList из PR #1503 (e799901af9ee06326a0ff87f9cb7f632f721a19f) изолирован от StepReview.
-- Dependencies: Публичный список услуг опубликованной ревизии (D2.1), общий расчёт цены и длительности (S-5), запись и чтение выбора в черновике (S-6).
+- Current state: PackageAddonList is wired into StepReview. The approved add-on catalogue and base duration form the revision; the draft stores selection and calculation separately from independent offers. Stale selections can be cleared even after publication withdrawal.
+- Dependencies: PARTY_CONFIRMATION_ENABLED remains required. Enabling the birthday section in PROD is outside this PR.
 - Acceptance criteria: Проверить восстановление выбора, смену пакета, нулевую и неизвестную цену, сумму с количеством и совместимость старых пакетов. Сервер проверяет ревизию, уникальность и целые количества в пределах лимита, пересчитывает цену без доверия клиенту. Проверить отправку и повторное открытие в браузере.
 - Source: #1503

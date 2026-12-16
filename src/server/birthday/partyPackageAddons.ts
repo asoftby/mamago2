@@ -4,7 +4,7 @@ import {
   minimumPackageMinutes, packageAddonSnapshotSchema, readPackageAddonSnapshot,
   type PackageAddonSnapshot, type PackageAddonUpdate,
 } from "@/lib/birthday/packageAddonSnapshot";
-import { projectPackageAddons } from "./packageAddonCatalog";
+import { packageAddonBaseDuration, projectPackageAddons } from "./packageAddonCatalog";
 import { PartyApiError } from "./partyDraft.validation";
 
 type Offer = Parameters<typeof projectPackageAddons>[2] extends readonly (infer R)[]
@@ -15,14 +15,11 @@ export function makePackageAddonSnapshot(offer: Offer, input: PackageAddonUpdate
     throw new PartyApiError(422, "Дополнения не относятся к выбранному пакету");
   }
   if (!input.selections.length) return null;
-  const catalogue = projectPackageAddons(offer.id, offer.currency, offer.components);
+  const catalogue = projectPackageAddons(offer.id, offer.currency, offer.components, offer.details);
   if (!catalogue.packageAddonRevision || input.revision !== catalogue.packageAddonRevision) {
     throw new PartyApiError(409, "Условия дополнений изменились. Обновите страницу и выберите дополнения снова");
   }
-  const details = offer.details;
-  const rawDuration = details && typeof details === "object" && !Array.isArray(details) ? details.durationMinutes : null;
-  const baseDurationMinutes = typeof rawDuration === "number" && Number.isInteger(rawDuration) &&
-    rawDuration > 0 && rawDuration <= 1440 ? rawDuration : null;
+  const baseDurationMinutes = packageAddonBaseDuration(offer.details);
   try {
     const totals = packageAddonPriceAndDuration(catalogue.packageAddons, input.selections);
     const snapshot = packageAddonSnapshotSchema.parse({

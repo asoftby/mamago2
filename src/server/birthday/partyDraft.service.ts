@@ -205,6 +205,9 @@ export async function updatePartyDraft(
     throw new PartyApiError(409, "Черновик изменился. Обновите страницу");
   }
 
+  if (input.clearPackageAddons && (input.packageAddons || input.packageChange || input.anchorOfferId !== undefined)) {
+    throw new PartyApiError(422, "Очистите дополнения отдельно от изменений состава");
+  }
   const selectionChange = input.anchorOfferId !== undefined;
   const newMode = input.venueMode ?? existing.venueMode;
   if (input.venueMode && input.venueMode !== existing.venueMode && !selectionChange) {
@@ -226,13 +229,16 @@ export async function updatePartyDraft(
   const replacement = packageChange?.replacementOfferId
     ? (await verifyPartyOffers(existing.citySlug, [packageChange.replacementOfferId])).get(packageChange.replacementOfferId)
     : undefined;
-  const { version, anchorOfferId, anchorNote, addonOfferIds, addonCategories, packageChange: _packageChange, packageAddons, ...changes } = input;
+  const { version, anchorOfferId, anchorNote, addonOfferIds, addonCategories, packageChange: _packageChange, packageAddons, clearPackageAddons, ...changes } = input;
   void _packageChange;
   void anchorOfferId;
   void addonOfferIds;
   void addonCategories;
   const data: Prisma.PartyOrderUpdateManyMutationInput = {
     ...changes,
+    // This owner's DRAFT CAS is the authorization to discard its saved selection,
+    // even if the package is withdrawn or the snapshot is unreadable.
+    ...(clearPackageAddons ? { packageAddonSnapshot: Prisma.DbNull } : {}),
     eventDate: changes.eventDate === undefined
       ? undefined : changes.eventDate === null ? null : new Date(changes.eventDate + "T00:00:00Z"),
     budgetByn: changes.budgetByn === undefined
