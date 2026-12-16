@@ -23,20 +23,11 @@ function shouldSkipCityOptions(pathname: string): boolean {
 let cachedCities: PublicCityOption[] | null = null;
 let inFlightCitiesPromise: Promise<PublicCityOption[]> | null = null;
 
-function mergeCityOptions(
-  ...lists: Array<PublicCityOption[] | null | undefined>
-): PublicCityOption[] {
-  const map = new Map<string, PublicCityOption>();
+const CACHE_TTL_MS = 30_000;
+let cachedAt = 0;
 
-  for (const list of lists) {
-    if (!Array.isArray(list)) continue;
-    for (const city of list) {
-      if (!city?.slug) continue;
-      map.set(city.slug, city);
-    }
-  }
-
-  return Array.from(map.values()).sort((a, b) => {
+function sortCities(cities: PublicCityOption[]): PublicCityOption[] {
+  return [...cities].sort((a, b) => {
     if (a.slug === DEFAULT_CITY_SLUG) return -1;
     if (b.slug === DEFAULT_CITY_SLUG) return 1;
     return a.name.localeCompare(b.name, "ru");
@@ -59,7 +50,8 @@ export function usePublicCityOptions() {
       return;
     }
 
-    if (cachedCities) {
+    if (cachedCities && Date.now() - cachedAt < CACHE_TTL_MS) {
+      setCities(cachedCities);
       setLoading(false);
       return;
     }
@@ -84,10 +76,12 @@ export function usePublicCityOptions() {
           if (!response.ok) return FALLBACK_CITIES;
           const data = (await response.json()) as { cities?: PublicCityOption[] };
           if (Array.isArray(data.cities) && data.cities.length > 0) {
-            const merged = mergeCityOptions(FALLBACK_CITIES, data.cities);
-            cachedCities = merged;
-            return merged;
+            const next = sortCities(data.cities);
+            cachedCities = next;
+            cachedAt = Date.now();
+            return next;
           }
+          // Empty answer: keep the picker usable and do not cache it.
           return FALLBACK_CITIES;
         } catch {
           return FALLBACK_CITIES;
