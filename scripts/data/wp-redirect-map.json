@@ -1,7 +1,7 @@
 [
   {
     "source": "/ivan-kupala-2025-ili-gde-otmetit-kupale-v-minske",
-    "destination": "/minsk/blog/ivan-kupala-2025-ili-gde-otmetit-kupale-v-minske",
+    "destination": "/blog/ivan-kupala-gde-otmetit-kupale-v-minske-i-za-gorodom",
     "permanent": true,
     "type": "article",
     "clicks": 12535,
@@ -5266,7 +5266,7 @@
   },
   {
     "source": "/ivan-kupala-2026-ili-gde-otmetit-kupale-v-minske-i-za-gorodom",
-    "destination": "/minsk/blog/ivan-kupala-2026-ili-gde-otmetit-kupale-v-minske-i-za-gorodom",
+    "destination": "/blog/ivan-kupala-gde-otmetit-kupale-v-minske-i-za-gorodom",
     "permanent": true,
     "type": "article",
     "clicks": 15,
@@ -7167,6 +7167,30 @@
     "destination": "/minsk/events/vystavka-muzey-elochnyh-igrushek",
     "permanent": true,
     "type": "event",
+    "clicks": 0,
+    "confidence": "manual"
+  },
+  {
+    "source": "/minsk/blog/ivan-kupala-2025-ili-gde-otmetit-kupale-v-minske",
+    "destination": "/blog/ivan-kupala-gde-otmetit-kupale-v-minske-i-za-gorodom",
+    "permanent": true,
+    "type": "article",
+    "clicks": 0,
+    "confidence": "manual"
+  },
+  {
+    "source": "/blog/ivan-kupala-2025-ili-gde-otmetit-kupale-v-minske",
+    "destination": "/blog/ivan-kupala-gde-otmetit-kupale-v-minske-i-za-gorodom",
+    "permanent": true,
+    "type": "article",
+    "clicks": 0,
+    "confidence": "manual"
+  },
+  {
+    "source": "/minsk/blog/ivan-kupala-2026-ili-gde-otmetit-kupale-v-minske-i-za-gorodom",
+    "destination": "/blog/ivan-kupala-gde-otmetit-kupale-v-minske-i-za-gorodom",
+    "permanent": true,
+    "type": "article",
     "clicks": 0,
     "confidence": "manual"
   }
