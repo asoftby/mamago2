@@ -30,7 +30,7 @@ import { LocationBlock } from "@/components/shared/LocationBlock";
 import { EventPriceNotes } from "@/components/event-page/EventPriceNotes";
 import { EventRichDescription } from "./EventRichDescription";
 import { resolveSessionPurchaseUrl } from "@/lib/event/resolveSessionPurchaseUrl";
-import { EventDecisionPanel } from "./EventDecisionPanel";
+import { EventDecisionPanel, EventHeading } from "./EventDecisionPanel";
 import { EventSessionSelector } from "./EventSessionSelector";
 import { EventStickyActionBar } from "./EventStickyActionBar";
 import {
@@ -696,8 +696,10 @@ export function EventPageView({
       )}
 
       <PublicationHeroLayout
+        heading={<EventHeading data={data} />}
         media={
           <PublicationMediaColumn
+            fullPoster
             media={data.media}
             galleryItems={data.galleryItems}
           />

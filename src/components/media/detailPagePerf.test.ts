@@ -26,6 +26,15 @@ assert.match(gallery, /<GalleryImage item=\{item\} priority=\{false\} thumbnail\
 assert.match(gallery, /loading=\{priority \? "eager" : "lazy"\}/);
 assert.match(read("src/components/event-page/EventMediaStack.tsx"), /fetchPriority="high"/);
 
+const eventPage = read("src/components/event-page/EventPageView.tsx");
+assert.match(eventPage, /heading=\{<EventHeading data=\{data\} \/>\}/);
+assert.match(eventPage, /<PublicationMediaColumn\s+fullPoster/);
+assert.match(gallery, /posterSize \? "block h-auto w-full object-contain"/);
+assert.match(gallery, /posterSize && index === 0/);
+assert.doesNotMatch(read("src/components/offers/PublicOfferHero.tsx"), /fullPoster/);
+const layout = read("src/components/publication-page/PublicationHeroLayout.tsx");
+assert.match(layout, /\{heading\}[\s\S]*\{media\}[\s\S]*\{decision\}/);
+
 const location = read("src/components/shared/LocationBlock.tsx");
 assert.match(location, /<iframe\s+srcDoc=\{mapDoc\}\s+loading="lazy"/);
 assert.match(location, /<img\s+src=\{mapImageUrl\}\s+loading="lazy"/);
