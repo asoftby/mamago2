@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import * as React from "react";
 import { MapPin, Building2 } from "lucide-react";
 import { BYN_SYMBOL } from "@/lib/formatters/format-price";
@@ -38,27 +39,7 @@ function clean(value?: string | null): string | null {
  * preserve unknown / free-form addresses instead of losing information.
  */
 export function formatTicketAddress(value?: string | null): string | null {
-  const address = clean(value);
-  if (!address) return null;
-  const parts = address.split(",").map((part) => part.trim()).filter(Boolean);
-  const streetPattern = /^(?:ул\.?|улица|пр-?т\.?|проспект|пер\.?|переулок|пл\.?|площадь|б-р|бульвар|наб\.?|набережная|ш\.?|шоссе|проезд|тракт)\s+/i;
-  const cityPattern = /^(?:(?:г\.?|город)\s*)?([А-ЯЁ][а-яё]+(?:[\s-][А-ЯЁа-яё]+)*)$/;
-  const asCity = (part: string): string | null => {
-    if (/область|район|республика|край|улица|проспект/i.test(part)) return null;
-    return part.match(cityPattern)?.[1] ?? null;
-  };
-
-  const streetFirst = streetPattern.test(parts[0] ?? "");
-  const city = streetFirst
-    ? asCity(parts[1] ?? "") ?? (/^\d/.test(parts[1] ?? "") ? asCity(parts[2] ?? "") : null)
-    : asCity(parts[0] ?? "");
-  const street = streetFirst ? parts[0] : parts[1];
-  if (!city || !street || !streetPattern.test(street)) return address;
-
-  const normalizedStreet = street.replace(/\s+(\d+[а-яёa-z]?(?:[/-]\d+[а-яёa-z]?)?)$/i, ", $1");
-  const housePart = streetFirst ? null : (/^\d/.test(parts[2] ?? "") ? parts[2] : null);
-  const streetAndHouse = housePart ? `${normalizedStreet}, ${housePart}` : normalizedStreet;
-  return `г. ${city}, ${streetAndHouse}`;
+  return publicAddress(value) || null;
 }
 
 function numericPrice(value?: number | string | null): string | null {

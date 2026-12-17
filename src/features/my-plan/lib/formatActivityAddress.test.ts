@@ -13,7 +13,7 @@ assert.equal(
     },
     venue: null,
   }),
-  "Минск, пр-т Машерова, 15/1",
+  "г.Минск, пр-т Машерова, 15/1",
   "city + street from place.shortAddress",
 );
 
@@ -22,7 +22,7 @@ assert.equal(
     place: null,
     venue: { addressLine: "ул. Мстиславца, 22", place: { shortAddress: null, formattedAddr: null, customAddress: null, city: { name: "Минск" } } },
   }),
-  "Минск, ул. Мстиславца, 22",
+  "г.Минск, ул.Мстиславца, 22",
   "falls back to venue.addressLine + venue.place.city when no direct place",
 );
 

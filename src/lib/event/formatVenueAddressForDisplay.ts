@@ -1,100 +1,29 @@
-/** Регион как отдельный фрагмент после запятой (кириллица не попадает под `\b` в JS). */
-function shouldDropRegionPart(p: string): boolean {
-  const t = p.trim();
-  if (!t) return false;
-  if (/^.+\sобласть(\s+\d{5,6})?\s*$/i.test(t)) return true;
-  if (/^.+\sвобласць(\s+\d{5,6})?\s*$/i.test(t)) return true;
-  if (/^.+\sкрай(\s+\d{5,6})?\s*$/i.test(t)) return true;
-  return false;
-}
+import { CITY_NOMINATIVE } from "@/lib/city/cityDisplayNames";
+import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 
-function streetScore(s: string): number {
-  let n = 0;
-  if (/\d/.test(s)) n += 2;
-  if (
-    /(ул\.?|просп|пр-т|пр\.|увул\.|бульв\.|пер\.|наб\.|шоссе|пл\.|линия|тупик|микрорайон|м-н)/i.test(
-      s,
-    )
-  ) {
-    n += 3;
-  }
-  return n;
-}
+const cities = new Map(Object.values(CITY_NOMINATIVE).map(name => [name.toLowerCase(), name]));
+const street = /^(?:ул\.|улица\s|пр\.|просп\.|проспект\s|пр-т\s|пер\.|переулок\s|пл\.|площадь\s|б-р\s|бульвар\s|наб\.|набережная\s|ш\.|шоссе\s|проезд\s|тракт\s)/i;
+const cityMarker = /^(?:[гГ]\.\s*|[Гг]ород\s+)/;
 
-/** Две части: сначала город, затем улица с домом (по streetScore). */
-function reorderCityThenStreet(parts: string[]): string[] {
-  if (parts.length !== 2) return parts;
-  const [a, b] = parts;
-  const sa = streetScore(a);
-  const sb = streetScore(b);
-  if (sa > sb) return [b, a];
-  if (sb > sa) return [a, b];
-  return parts;
-}
-
-function insertSpaceAfterDotAbbrev(s: string): string {
-  return s
-    .replace(/(пр\.)([А-Яа-яЁё])/gi, "$1 $2")
-    .replace(/(ул\.)([А-Яа-яЁё])/gi, "$1 $2")
-    .replace(/(г\.)([А-Яа-яЁё])/gi, "$1 $2");
-}
-
-function normalizePublicAddressPart(part: string): string {
-  return part
-    .trim()
-    .replace(/^г\.\s*/i, "")
-    .replace(/^город\s+/i, "")
-    .replace(/^просп(?:ект)?\.?\s*/i, "пр-т ")
-    .replace(/^пр-т\.?\s*/i, "пр-т ");
-}
-
-const STREET_HINT =
-  /(ул\.?|просп|пр-т|пр\.|увул\.|бульв\.|пер\.|наб\.|шоссе|пл\.|линия|тупик|микрорайон|м-н)/i;
-
-/** «пр. Независимости 50» → «пр. Независимости, 50» (только если похоже на строку улицы). */
-function commaBeforeTrailingHouseNumber(segment: string): string {
-  const t = segment.trim();
-  if (!STREET_HINT.test(t)) return t;
-  if (/,\s*\d/.test(t)) return t;
-  const m = t.match(/^(.+?)\s+(\d{1,4})([а-яА-ЯёЁa-zA-Z]?)$/);
-  if (!m) return t;
-  return `${m[1]!.trim()}, ${m[2]}${m[3] ?? ""}`;
-}
-
-function addCommaBeforeHouseInLastSegment(s: string): string {
-  const segs = s.split(", ").map((x) => x.trim()).filter(Boolean);
-  if (segs.length === 0) return s;
-  segs[segs.length - 1] = commaBeforeTrailingHouseNumber(segs[segs.length - 1]!);
-  return segs.join(", ");
-}
-
-/**
- * Показ: город и улица с домом; без области/края/вобласці и индекса.
- * Порядок: «Минск, пр-т Независимости, 50» (город первым; запятая перед номером дома).
- */
-export function formatVenueAddressForPublicDisplay(
-  raw: string | undefined | null,
-): string {
-  if (raw == null || raw.trim() === "") return "";
-  const parts = raw.split(",").map((p) => p.trim()).filter(Boolean);
-  const kept: string[] = [];
-
-  for (const p of parts) {
-    if (shouldDropRegionPart(p)) continue;
-    if (/^(?:беларусь|республика беларусь|belarus)$/i.test(p)) continue;
-    if (/^\d{5,6}$/.test(p)) continue;
-    const zipTail = /\s\d{5,6}$/;
-    if (zipTail.test(p)) {
-      const z = normalizePublicAddressPart(p.replace(zipTail, "").trim());
-      if (z.length > 0) kept.push(z);
+/** Presentation only. Preserve directions, building identifiers and unstructured landmarks. */
+export function formatVenueAddressForPublicDisplay(raw?: string | null, cityName?: string | null): string {
+  const parts = (pickReadableAddress(raw) ?? "").split(",")
+    .map(p => p.trim().replace(/^[Уу]л\.\s*(?=г\.)/, "").replace(/^\d{6}\s+|\s+\d{6}$/g, "").trim())
+    .filter(p => p && !/^(?:\d{5,6}|(?:республика )?беларусь|белоруссия|(?:republic of )?belarus|.+\s(?:область|вобласць|край))$/i.test(p));
+  const supplied = cityName?.trim().replace(cityMarker, "");
+  const marked = parts.find(p => cityMarker.test(p))?.replace(cityMarker, "");
+  const known = parts.map(p => cities.get(p.toLowerCase())).find(Boolean);
+  const city = supplied || marked || known;
+  const result = city ? ["г." + city] : [];
+  for (const part of parts) {
+    if (city && part.replace(cityMarker, "").toLowerCase() === city.toLowerCase()) continue;
+    if (!street.test(part)) {
+      result.push(part);
       continue;
     }
-    kept.push(normalizePublicAddressPart(p));
+    const label = part.replace(/^(?:ул\.\s*|улица\s+)/i, "ул.")
+      .replace(/^просп\.\s*/i, "пр-т ");
+    result.push(label.replace(/^(.+\S)\s+(\d{1,4}[а-яёa-z]?(?:[/-]\d+[а-яёa-z]?)?)(?=\s*(?:$|\())/i, "$1, $2"));
   }
-
-  const reordered = reorderCityThenStreet(kept);
-  const out = addCommaBeforeHouseInLastSegment(
-    insertSpaceAfterDotAbbrev(reordered.join(", ").trim()),
-  );
-  return out.length > 0 ? out : raw.trim();
+  return result.join(", ");
 }

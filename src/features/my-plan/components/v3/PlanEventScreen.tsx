@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import Link from "next/link";
 import { trackExternalParticipationClick } from "../../lib/externalParticipationClient";
 import { EventCardCtaButton } from "@/components/events/EventCardCtaButton";
@@ -55,7 +56,7 @@ export function PlanEventScreen({
   const event = item.eventCta !== undefined ? planEventRowPresentation(item, now) : null;
   const address = resolveActivityAddress(activity);
   const placeTitle = activity?.place?.title?.trim() || activity?.venue?.title?.trim() || null;
-  const street = [address.cityLabel, address.streetAddressLabel, address.metroLabel].filter(Boolean).join(" · ");
+  const street = [publicAddress(address.streetAddressLabel, address.cityLabel), address.metroLabel].filter(Boolean).join(" · ");
   const detailHref = activity && item.eventPublic !== false ? publicActivityPath(activity.id, city, activity.slug) : null;
   const cta = activity ? resolveActivityParticipationCta(activity, city) : null;
   const ctaHref = event ? null : cta?.href ?? detailHref;

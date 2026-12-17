@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { MapPin, Navigation, Route } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion } from "framer-motion";
@@ -92,7 +93,7 @@ export function PlaceMapSection({
                   Адрес
                 </div>
                 <div className="text-2xl font-black leading-tight text-neutral-900">
-                  {address}
+                  {publicAddress(address)}
                 </div>
                 {city && (
                   <div className="mt-3 text-sm text-neutral-600">{city}</div>
