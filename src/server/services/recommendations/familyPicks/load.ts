@@ -1,3 +1,5 @@
+import { resolveEventCardCta, withEventCardPlanDate } from "@/lib/event/eventCardCta";
+import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAvailability";
 import { canonicalPublicActivityPath } from "@/lib/business/eventPublicLink";
 import { parseSafeOpaqueId } from "@/lib/decision/identifiers";
 import { getPublicListingActivityWhere } from "@/server/public/publicContentVisibility";
@@ -374,12 +376,14 @@ type PersonalExtras = {
   ageMinMonths: number | null;
   ageMaxMonths: number | null;
   businessId: string | null;
+  bookingEnabled?: boolean;
+  bookingMode?: string | null;
   priceMode?: import("@prisma/client").PublicationPriceMode;
   priceFrom?: number | null;
   priceTo?: number | null;
   currency?: string | null;
   nextOccurrenceAt: Date | null;
-  sessions: { startsAt: Date; withdrawnAt: Date | null; soldOut?: boolean }[];
+  sessions: { startsAt: Date; withdrawnAt: Date | null; soldOut?: boolean; isSaleOpen?: boolean | null }[];
   _count: { sessions: number };
   boosts?: { isFreeDaily: boolean; purchaseRequestKey: string | null; targetRegionIds: string[] }[];
 };
@@ -438,6 +442,7 @@ export function excludePlannedFamilyPickDates(
 }
 
 type PersonalLoadDependencies = {
+  loadBookable?: typeof loadBookableEventCardIds;
   loadProfile: typeof loadFamilyPicksProfile;
   rank: typeof rankPlanSuggestionsForCity;
   loadExcluded: (userId: string, now: Date, selection: PersonalFamilySelection) => Promise<PlannedActivityExclusions>;
@@ -492,11 +497,12 @@ const personalDependencies: PersonalLoadDependencies = {
     where: { AND: [{ id: { in: ids }, type: "EVENT", status: { in: ["PUBLISHED", "PENDING_UPDATE"] } }, getPublicListingActivityWhere(now)] },
     select: {
       id: true, businessId: true, agePolicy: true, ageMinMonths: true, ageMaxMonths: true, nextOccurrenceAt: true,
+      bookingEnabled: true, bookingMode: true,
       priceMode: true, priceFrom: true, priceTo: true, currency: true,
       _count: { select: { sessions: true } },
       boosts: { where: { startAt: { lte: now }, endAt: { gt: now } }, select: { isFreeDaily: true, purchaseRequestKey: true, targetRegionIds: true } },
       // Keep withdrawn rows to prevent fallback resurrecting a cancelled session.
-      sessions: { where: { startsAt: { gte: range.start, lt: range.end } }, select: { startsAt: true, withdrawnAt: true } },
+      sessions: { where: { startsAt: { gte: range.start, lt: range.end } }, select: { startsAt: true, withdrawnAt: true, isSaleOpen: true } },
     },
   }),
 };
@@ -529,8 +535,23 @@ export async function loadPersonalFamilyPicks(input: {
   let candidateCount = 0;
   let cardExtras = new Map<string, PersonalExtras>();
   let citySlugById = new Map<string, string>();
-  const response = (window: PersonalShowWindow, items: PersonalFamilyPick[], suggestions: RankedPlanSuggestion[], sharedAlgorithmVersion: string | null) => {
+  const response = async (window: PersonalShowWindow, items: PersonalFamilyPick[], suggestions: RankedPlanSuggestion[], sharedAlgorithmVersion: string | null) => {
     const byId = new Map(suggestions.map(suggestion => [suggestion.activity.id, suggestion]));
+    // Check live availability once, only for the final selection.
+    const sources = items.map(({ candidate: { id }, startsAt }) => {
+      const extra = cardExtras.get(id);
+      const session = extra?.sessions.find(row => !row.withdrawnAt && row.startsAt.getTime() === startsAt.getTime());
+      return {
+        id, businessId: extra?.businessId, bookingEnabled: extra?.bookingEnabled,
+        bookingMode: extra?.bookingMode, scheduleJson: byId.get(id)?.activity.scheduleJson,
+        closed: session?.isSaleOpen === false || session?.soldOut === true,
+      };
+    });
+    const pending = sources.filter(row => !row.closed && !resolveEventCardCta(row, now)
+      && resolveEventCardCta({ ...row, hasBookableSlot: true }, now)?.kind === "booking");
+    const bookable = pending.length
+      ? await (deps.loadBookable ?? loadBookableEventCardIds)(pending, now)
+      : new Set<string>();
     return {
       policyVersion: PERSONAL_FAMILY_PICKS_POLICY.version,
       sharedAlgorithmVersion,
@@ -539,7 +560,11 @@ export async function loadPersonalFamilyPicks(input: {
       selection,
       status: profile.audience !== "personalized" ? "UNAVAILABLE" as const : items.length ? "READY" as const : "EMPTY" as const,
       runId: null,
-      items: items.map(pick => ({
+      items: items.map((pick, index) => ({
+        cta: sources[index]!.closed ? null : withEventCardPlanDate(
+          resolveEventCardCta({ ...sources[index]!, hasBookableSlot: bookable.has(pick.candidate.id) }, now),
+          pick.startsAt, now,
+        ),
         id: pick.candidate.id, title: byId.get(pick.candidate.id)!.activity.title,
         href: canonicalPublicActivityPath({
           activityId: pick.candidate.id,
