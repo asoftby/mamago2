@@ -7,7 +7,8 @@ const base = {
   data: { hasPrimaryAction: true, classSlotBookingEnabled: false, resolvedCta: undefined, cta: { primaryLabel: "Записаться" } },
   partyHref: null, isClassOffer: true, hasDirectRequest: false, hasCustomPrimary: false, shiftCount: 0,
 } as unknown as Parameters<typeof hasReachableOfferPrimaryAction>[0];
-const reach = (patch: Partial<typeof base> & { data?: Partial<typeof base.data> }) =>
+type Patch = Omit<Partial<typeof base>, "data"> & { data?: Record<string, unknown> };
+const reach = (patch: Patch) =>
   hasReachableOfferPrimaryAction({ ...base, ...patch, data: { ...base.data, ...(patch.data ?? {}) } } as typeof base);
 
 // No channel at all: the button would only show an error toast.
@@ -23,7 +24,7 @@ assert.equal(reach({ shiftCount: 2 }), true);
 assert.equal(reach({ data: { cta: { primaryLabel: "x", phone: "+375 (29) 000-00-00" } } }), true);
 assert.equal(reach({ data: { cta: { primaryLabel: "x", phone: " - " } } }), false, "phone without digits");
 assert.equal(reach({ data: { cta: { primaryLabel: "x", phones: ["+375290000000"] } } }), true);
-assert.equal(reach({ data: { resolvedCta: { actionKind: "EXTERNAL" } } } as never), true);
+assert.equal(reach({ data: { resolvedCta: { actionKind: "EXTERNAL" } } }), true);
 
 assert.equal(offerStickyPriceSuffix({ isPartyOffer: false, isClassOffer: false }), undefined, "visit keeps «билет»");
 assert.equal(offerStickyPriceSuffix({ isPartyOffer: false, isClassOffer: true }), null, "class: no «билет»");
