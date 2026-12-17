@@ -4,11 +4,17 @@ import {
   defaultFilters,
   discoveryFiltersSignature,
   parseAppliedFromUrl,
+  parseDateParams,
   resetListingPage,
   withImplicitListingFilters,
 } from "@/features/filters/discovery/discoveryFilterParams";
-import { serializeAppliedToSearchParams } from "@/features/filters/discovery/filters.store";
+import { serializeAppliedToSearchParams, stripAgeFromStoredDiscoverySession } from "@/features/filters/discovery/filters.store";
+import { resolveEventDateRange } from "@/server/discovery/eventFilterSemantics";
 import { buildBudgetSearchParams } from "@/features/filters/discovery/useBudgetFilter";
+import { getDiscoveryIntentForPublicationPath, getIntentFromPath, isDiscoveryListingPath, isDiscoverySessionListingPath, isEventCategoryHubPath, isPublicationDetailPath, shouldHideMobileBottomNav, isNonStickyHeaderPath } from "@/lib/intent";
+import { getSiteHeaderVariant } from "@/lib/site/siteHeaderVariant";
+import { resolveMobileBottomSlot } from "@/lib/mobile/bottomSlot";
+
 
 assert.equal(KUDA_LISTING_PAGE_SIZE, 24);
 
@@ -90,6 +96,60 @@ assert.equal(buildNextPageParams("?category=circus", { page: 3, citySlug: "minsk
   assert.deepEqual(hubWithExplicit.categories, ["theatre"]);
 }
 
+// A category hub must never inherit hidden filters from another catalog session.
+const storedFilters = { ...defaultFilters, age: ["5-7"], whenPreset: "TODAY" as const };
+for (const category of ["classes", "theatre", "workshops"]) {
+  const path = `/minsk/events/category/${category}`;
+  assert.equal(isEventCategoryHubPath(path), true);
+  assert.equal(isPublicationDetailPath(path), false);
+  assert.equal(getDiscoveryIntentForPublicationPath(path), null);
+  assert.equal(getIntentFromPath(path), "kuda");
+  assert.equal(isDiscoveryListingPath(path), true);
+  assert.equal(isDiscoverySessionListingPath(path), false);
+  assert.equal(shouldHideMobileBottomNav(path), false);
+  assert.equal(isNonStickyHeaderPath(path), false);
+  assert.equal(getSiteHeaderVariant(path), "discovery");
+  assert.equal(resolveMobileBottomSlot(path), "plan");
+  const server = discoveryFiltersSignature(parseAppliedFromUrl(new URLSearchParams({ category })));
+  const canInherit = getDiscoveryIntentForPublicationPath(path) !== null && shouldHideMobileBottomNav(path);
+  const client = canInherit ? storedFilters : parseAppliedFromUrl(new URLSearchParams());
+  assert.equal(discoveryFiltersSignature(withImplicitListingFilters(client, { category })), server);
+}
+assert.equal(isDiscoverySessionListingPath("/minsk/events"), true);
+assert.equal(isEventCategoryHubPath("/minsk/events/category"), false);
+assert.equal(isPublicationDetailPath("/minsk/events/category"), true);
+assert.equal(getDiscoveryIntentForPublicationPath("/minsk/events/master-klass"), "kuda");
+assert.equal(resolveMobileBottomSlot("/minsk/events/master-klass"), "purchase");
+assert.equal(isEventCategoryHubPath("/admin/events/category/classes"), false);
+
+// Removing an age on a hub must also forget it in the catalog session, so that
+// returning to the listing does not restore it; unrelated hub writes keep it.
+{
+  const key = "mmg.discovery.filtersByScope.v1:minsk:kuda";
+  const storage = new Map<string, string>();
+  Object.assign(globalThis, {
+    window: globalThis,
+    localStorage: {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => void storage.set(k, v),
+      removeItem: (k: string) => void storage.delete(k),
+    },
+  });
+  const hubPath = "/minsk/events/category/theatre";
+  const storedAge = () => JSON.parse(storage.get(key)!).age;
+  storage.set(key, JSON.stringify({ ...defaultFilters, age: ["5-7"], free: true }));
+
+  stripAgeFromStoredDiscoverySession("minsk", hubPath, { ...defaultFilters, whenPreset: "TODAY" }, []);
+  assert.deepEqual(storedAge(), ["5-7"]);
+
+  stripAgeFromStoredDiscoverySession("minsk", hubPath, defaultFilters, ["5-7"]);
+  assert.deepEqual(storedAge(), []);
+  assert.equal(JSON.parse(storage.get(key)!).free, true);
+
+  Reflect.deleteProperty(globalThis, "window");
+  Reflect.deleteProperty(globalThis, "localStorage");
+}
+
 // ── Every filter write resets `page` (Codex P2) ──────────────────────────────
 const onPage3 = new URLSearchParams("age=3-5&page=3&priceMax=80");
 assert.equal(buildBudgetSearchParams(onPage3, 40).get("page"), null, "budget slider drops page");
@@ -126,3 +186,50 @@ import("node:fs").then(({ readFileSync }) => {
 });
 
 console.log("Kuda listing pagination (24/page, stable order, buckets, hrefs, hub category, page reset): OK");
+
+// A broken or legacy date in a public URL must not reach the date labels (HTTP 500).
+for (const query of ["from=foo", "dateFrom=x", "to=bar", "from=2026-99-99", "from=2026-02-30", "when=foo"]) {
+  const parsed = parseAppliedFromUrl(new URLSearchParams(query));
+  assert.deepEqual([parsed.dateFrom, parsed.dateTo, parsed.whenPreset], [null, null, null], query);
+}
+assert.equal(parseAppliedFromUrl(new URLSearchParams("from=2026-12-13&to=bar")).dateFrom, "2026-12-13");
+const legacyToday = parseAppliedFromUrl(new URLSearchParams("when=today"));
+assert.deepEqual([legacyToday.dateFrom, legacyToday.whenPreset], [null, "TODAY"]);
+assert.deepEqual(
+  (({ dateFrom, dateTo }) => [dateFrom, dateTo])(parseAppliedFromUrl(new URLSearchParams("when=2026-12-13,2026-12-14"))),
+  ["2026-12-13", "2026-12-14"],
+);
+
+// The listing query reads dates through the same parser as the title and chips.
+const thursday = new Date("2026-08-13T09:00:00.000Z");
+const queriedDays = (query: string) => {
+  const { dateFrom, dateTo, whenPreset } = parseDateParams(new URLSearchParams(query));
+  const range = resolveEventDateRange({ preset: whenPreset, from: dateFrom, to: dateTo }, thursday, "Europe/Minsk");
+  return range && [range.start.toISOString(), range.end.toISOString()];
+};
+for (const preset of ["today", "tomorrow", "weekend"]) {
+  assert.ok(queriedDays(`when=${preset}`), preset);
+  assert.deepEqual(queriedDays(`when=${preset}`), queriedDays(`preset=${preset}`));
+}
+assert.deepEqual(queriedDays("when=2026-12-13,2026-12-14"), queriedDays("from=2026-12-13&to=2026-12-14"));
+// Explicit dates win over the old `when`, broken ones do not.
+assert.deepEqual(queriedDays("from=foo&dateFrom=2026-12-25&when=today"), queriedDays("from=2026-12-25"));
+assert.deepEqual(queriedDays("to=2026-12-20&when=today"), queriedDays("preset=today"));
+assert.deepEqual(queriedDays("from=foo&when=today"), queriedDays("preset=today"));
+assert.deepEqual(queriedDays("from=2026-12-20&when=today"), queriedDays("from=2026-12-20"));
+// A dated `when` stays one day or range even with a stray `to`.
+assert.deepEqual(queriedDays("when=2026-12-13&to=2026-12-20"), queriedDays("from=2026-12-13&to=2026-12-13"));
+assert.deepEqual(queriedDays("when=2026-12-13,2026-12-14&to=2026-12-20"), queriedDays("from=2026-12-13&to=2026-12-14"));
+assert.deepEqual(queriedDays("when=today&to=2026-12-20"), queriedDays("preset=today"));
+import("node:fs").then(({ readFileSync }) => {
+  for (const path of [
+    "src/server/discovery/kudaListingPage.ts",
+    "src/components/discovery/BelarusTripIdeas.tsx",
+    "src/app/api/discovery/events/facets/route.ts",
+    "src/app/api/discovery/events/price-distribution/route.ts",
+  ]) {
+    const source = readFileSync(path, "utf8");
+    assert.match(source, /const dates = parseDateParams\(/, path);
+    assert.doesNotMatch(source, /(?:get|first)\("(?:preset|from|to|dateFrom|dateTo|when)"\)/, path);
+  }
+});

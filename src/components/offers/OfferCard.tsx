@@ -8,6 +8,8 @@ import { SaveHeart } from "@/features/save/SaveHeart";
 export type OfferCardProps = {
   id: string;
   title: string;
+  rating?: number;
+  reviewsCount?: number;
   isPromoted?: boolean;
   href: string;
   imageUrl?: string | null;
@@ -34,6 +36,8 @@ export type OfferCardProps = {
 export function OfferCard({
   id,
   title,
+  rating,
+  reviewsCount,
   href,
   imageUrl,
   categoryLabel,
@@ -57,7 +61,7 @@ export function OfferCard({
           {promoBadge && <span className="absolute left-3 top-3 inline-flex h-7 max-w-[calc(100%-4.5rem)] items-center truncate rounded-full bg-[#E86A3A] px-3 text-[12px] font-semibold text-white shadow-[0_2px_8px_rgba(232,106,58,0.35)] sm:max-w-[calc(100%-3.75rem)]">{promoBadge}</span>}
         </PublicCatalogCardCover>
 
-        <PublicCatalogCardDetails title={title} label={dateLabel} priceLabel={priceLabel}
+        <PublicCatalogCardDetails rating={rating} reviewsCount={reviewsCount} title={title} label={dateLabel} priceLabel={priceLabel}
           category={categoryLabel ? <PublicCatalogCardCategory label={categoryLabel} /> : null} />
       </Link>
 

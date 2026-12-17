@@ -10,9 +10,6 @@ import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { BusinessSurfaceCard } from "@/components/business/ui/BusinessSurfaceCard";
-import { formatPrice } from "@/lib/formatters/format-price";
-import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
-import { DepositTopUpTrigger } from "@/components/business/billing/DepositTopUpTrigger";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { DashboardActionStack } from "@/components/business/dashboard/DashboardActionStack";
 import { DashboardPeriodSwitcher } from "@/components/business/dashboard/DashboardPeriodSwitcher";
@@ -40,6 +37,7 @@ export type DashboardData = {
   /** When present and APPROVED, settings link shows «✓ Верифицирован». */
   verificationStatus?: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED";
   // Balance
+  billing?: { name: string; validity: string | null; action: string; planHref: string; historyHref: string } | null;
   depositBalance: number;
   periodSpend: number;
   lowBalanceThreshold: number;
@@ -107,64 +105,27 @@ export type DashboardData = {
 
 // ── Balance Panel (sticky right) ──────────────────────────────────────────────
 
-function BalancePanel({
-  balance,
-  periodSpend,
-  lowBalanceThreshold,
-  depositHref,
-  promotionHref,
-}: {
-  balance: number;
-  periodSpend: number;
-  lowBalanceThreshold: number;
-  depositHref: string;
-  promotionHref: string;
-}) {
-  const isEmpty = balance <= 0;
-  const isLow = !isEmpty && balance < lowBalanceThreshold;
-
+function BillingCards({ data }: { data: DashboardData }) {
+  const plan = data.billing;
+  if (!plan) return null;
   return (
-    <BusinessSurfaceCard
-      tone="default"
-      className="flex flex-col gap-5 p-6"
-    >
-      <p className="text-xs font-semibold uppercase tracking-widest text-stone-400">Баланс</p>
-
-      {/* Balance amount */}
-      <div>
-        <p className="text-4xl font-semibold tracking-tight text-stone-950">
-          {renderCurrencyText(formatPrice(balance, { hideZero: true }), { iconSize: "xs" })}
-        </p>
-
-        {isEmpty ? (
-          <p className="mt-2 text-sm text-stone-950">
-            Недостаточно средств для продвижения
-          </p>
-        ) : (
-          <p className="mt-2 text-sm text-stone-500">
-            Потрачено за период:{" "}
-            <span className="font-medium text-stone-700">{formatPrice(periodSpend)}</span>
-          </p>
-        )}
-      </div>
-
-      {/* Low balance warning */}
-      {isLow && (
-        <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-primary">
-          ⚠️ Баланс заканчивается
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+      <BusinessSurfaceCard tone="default" className="space-y-3 p-5">
+        <p className="text-sm text-stone-600">Ваш тариф</p>
+        <p className="text-xl font-semibold">{plan.name}</p>
+        <p className="text-sm text-stone-600">{plan.validity ?? "Выберите PRO на месяц или год"}</p>
+        <Link className="block rounded-xl bg-stone-950 px-3 py-3 text-center text-sm font-semibold text-white" href={plan.planHref}>{plan.action}</Link>
+      </BusinessSurfaceCard>
+      <BusinessSurfaceCard tone="default" className="space-y-3 p-5">
+        <p className="text-sm text-stone-600">Рекламный баланс</p>
+        <p className="text-xl font-semibold tabular-nums">{data.depositBalance.toFixed(2).replace(".", ",")} BYN</p>
+        <p className="text-sm text-stone-600">Только для продвижения публикаций</p>
+        <div className="flex flex-wrap gap-4 text-sm font-semibold">
+          <Link className="underline" href={data.hrefs.deposit}>Пополнить</Link>
+          <Link className="underline" href={plan.historyHref}>Операции</Link>
         </div>
-      )}
-
-      {/* CTA */}
-      <DepositTopUpTrigger
-        balance={balance}
-        lowBalanceThreshold={lowBalanceThreshold}
-        promotionHref={promotionHref}
-        variant={isEmpty || isLow ? "warning" : "primary"}
-        label="Пополнить баланс"
-        className="w-full justify-center"
-      />
-    </BusinessSurfaceCard>
+      </BusinessSurfaceCard>
+    </div>
   );
 }
 
@@ -580,7 +541,7 @@ export function DashboardClient({ data, defaultPeriod = "week", verificationBann
       )}
 
       {isOnboarding ? (
-        <NewBusinessDashboard data={data} />
+        <><BillingCards data={data} /><NewBusinessDashboard data={data} /></>
       ) : (
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
 
@@ -589,13 +550,7 @@ export function DashboardClient({ data, defaultPeriod = "week", verificationBann
 
           {/* Mobile-only: Balance + actions first */}
           <div className="lg:hidden space-y-3">
-            {BUSINESS_DASHBOARD_MVP.businessBalanceUiEnabled && <BalancePanel
-              balance={data.depositBalance}
-              periodSpend={data.periodSpend}
-              lowBalanceThreshold={data.lowBalanceThreshold}
-              depositHref={data.hrefs.deposit}
-              promotionHref={data.hrefs.promotion}
-            />}
+            <BillingCards data={data} />
             {BUSINESS_DASHBOARD_MVP.businessDailyFreeBoostUiEnabled && (
               <DailyFreeBoostCard data={data.dailyFreeBoost} />
             )}
@@ -647,13 +602,7 @@ export function DashboardClient({ data, defaultPeriod = "week", verificationBann
                 hasPublications={data.totalPublications > 0}
               />
             </div>
-            {BUSINESS_DASHBOARD_MVP.businessBalanceUiEnabled && <BalancePanel
-              balance={data.depositBalance}
-              periodSpend={data.periodSpend}
-              lowBalanceThreshold={data.lowBalanceThreshold}
-              depositHref={data.hrefs.deposit}
-              promotionHref={data.hrefs.promotion}
-            />}
+            <BillingCards data={data} />
             {BUSINESS_DASHBOARD_MVP.businessDailyFreeBoostUiEnabled && (
               <DailyFreeBoostCard data={data.dailyFreeBoost} />
             )}

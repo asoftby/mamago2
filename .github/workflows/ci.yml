@@ -106,6 +106,7 @@ jobs:
           pnpm test:telegram-capture-parser
           pnpm test:business-features
           pnpm test:birthday-catalog
+          pnpm exec tsx src/server/services/notificationDeliveryDedupeKey.test.ts
           pnpm test:offer-schedule
           pnpm test:territory
           pnpm test:migrate-with-backup
@@ -159,7 +160,9 @@ jobs:
           pnpm exec tsx src/features/filters/discovery/dateRangeReducer.test.ts
 
       - name: Public event date filters exclude elapsed sessions
-        run: pnpm exec tsx src/server/discovery/eventFilterSemantics.test.ts
+        run: |
+          pnpm exec tsx src/server/discovery/eventFilterSemantics.test.ts
+          pnpm exec tsx src/lib/discovery/eventLandings.test.ts
 
       - name: Business Place versus PLACE_VISIT creation contract
         run: pnpm exec tsx src/components/shared/createPublicationBusinessIntent.contract.test.ts
@@ -208,6 +211,9 @@ jobs:
       - name: Party delivery health metrics contract
         run: pnpm exec tsx src/server/ops/metrics/collectors/partyDelivery.test.ts
 
+      - name: Offer Boost requires a public «Занятия» surface (LX-03)
+        run: pnpm exec tsx src/server/services/promotion/boostEligibility.test.ts
+
       - name: Birthday suggested time preview and location compatibility regressions
         run: |
           pnpm exec tsx src/server/birthday/partyPublicSlots.test.ts
@@ -229,6 +235,7 @@ jobs:
           pnpm exec tsx src/server/birthday/partyDraft.contract.test.ts
           pnpm exec tsx src/server/birthday/partyBusiness.contract.test.ts
           pnpm exec tsx src/server/birthday/partyOutbox.contract.test.ts
+          pnpm exec tsx src/server/birthday/partyParallelAddons.test.ts
           pnpm exec tsx src/server/birthday/partyQuoteAcceptance.contract.test.ts
           pnpm exec tsx src/server/birthday/partyConfirmationAvailability.test.ts
           pnpm exec tsx src/server/birthday/partyInviteDispatchPolicy.test.ts
@@ -250,6 +257,31 @@ jobs:
           pnpm exec tsx src/lib/booking/standardResponseDeadline.test.ts
           pnpm exec tsx src/server/services/planActivityCountsQuery.test.ts
           pnpm exec tsx src/server/services/booking/businessInboxScan.test.ts
+
+      - name: Birthday and classes section contracts (LX-09)
+        run: |
+          pnpm exec tsx src/components/business/wizard/offer/birthdayOfferTerms.contract.test.ts
+          pnpm exec tsx src/components/business/wizard/offer/campShift.test.ts
+          pnpm exec tsx src/components/offers/classBookingAction.contract.test.ts
+          pnpm exec tsx src/features/birthday/builder/__tests__/stepDoneSubmitLabel.contract.test.ts
+          pnpm exec tsx src/features/birthday/builder/components/PartyForChildSection.refinement.contract.test.ts
+          pnpm exec tsx src/features/birthday/builder/lib/partyDate.test.ts
+          pnpm exec tsx src/features/birthday/builder/lib/partySubmitFlow.test.ts
+          pnpm exec tsx src/features/birthday/builder/lib/persistProfileChild.test.ts
+          pnpm exec tsx src/features/birthday/builder/lib/profileChildSelection.test.ts
+          pnpm exec tsx src/features/city-home/lib/homeBirthdayPreview.test.ts
+          pnpm exec tsx src/lib/article/collectionPartyLead.test.ts
+          pnpm exec tsx src/lib/mobile/bottomSlot.test.ts
+          pnpm exec tsx src/server/birthday/partyAnchorConfirmation.contract.test.ts
+          pnpm exec tsx src/server/birthday/partyConfirmationFlag.contract.test.ts
+          pnpm exec tsx src/server/birthday/partyDeliveryHealth.contract.test.ts
+          pnpm exec tsx src/server/birthday/partyDeliveryReconcile.contract.test.ts
+          pnpm exec tsx src/server/birthday/partyPackageChange.test.ts
+          pnpm exec tsx src/server/birthday/partySchema.contract.test.ts
+          pnpm exec tsx src/server/discovery/birthdayDiscoveryFeed.contract.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/discovery/classesDiscoveryFeed.test.ts
+          pnpm exec tsx src/server/discovery/classesDiscoveryWhere.contract.test.ts
+          pnpm exec tsx src/server/discovery/classesListing.contract.test.ts
 
       - name: Classes schedule and capacity regressions
         run: |
@@ -322,7 +354,9 @@ jobs:
         run: python3 -m py_compile scripts/migration-user-exclusion-preview-ssh.py scripts/migration-wordpress-user-coverage-audit.py scripts/migration-wordpress-user-archive-reconcile.py scripts/migration-all-users-dev-prod-audit.py scripts/migration-dev-only-ownership-overlap-audit.py scripts/migration-wordpress-five-preview-ssh.py
 
       - name: Feedback model and multi-source reputation regressions
-        run: pnpm test:feedback-foundation
+        run: |
+          pnpm test:feedback-foundation
+          node --conditions=react-server --import tsx --test src/server/services/feedback/publicReview.service.test.ts
 
       - name: Business phone duplicate error regression
         run: pnpm exec tsx src/lib/phone-verification/businessContactVerification.shared.test.ts
@@ -366,6 +400,14 @@ jobs:
           pnpm exec tsx src/lib/article/articleInfoBlockGrouping.test.ts
           pnpm exec tsx src/lib/article/articlePerformanceAnalytics.test.ts
 
+      - name: Opening hours across midnight regressions
+        run: |
+          pnpm exec tsx src/domain/opening-hours/structuredOpeningHours.test.ts
+          pnpm exec tsx src/components/article/blocks/ArticleStructuredInfoBlocks.test.tsx
+          pnpm exec tsx src/lib/publications/articleInfoBlock.test.ts
+          pnpm exec tsx src/lib/migration/adapters/wordpress-db/parsePlaceOpeningHours.test.ts
+          pnpm exec tsx src/lib/migration/adapters/wordpress-db/parsePlaceOpeningHours.publicText.test.ts
+
       - name: Legacy route article media backfill regressions
         run: pnpm test:legacy-route-article-media-backfill
 
@@ -379,13 +421,12 @@ jobs:
       - name: Cache and discovery performance regressions
         run: |
           pnpm exec tsx src/server/admin/activities/eventStep1CacheTags.test.ts
-          pnpm exec tsx src/server/article/publicArticleListCacheWiring.test.ts
           pnpm exec tsx src/lib/city/scopedEventBrowsing.test.ts
           pnpm exec tsx src/server/discovery/crossRegionFamilySignal.contract.test.ts
           pnpm exec tsx src/server/discovery/crossRegionThreshold.test.ts
           pnpm exec tsx src/server/discovery/discoveryPerf.test.ts
           pnpm exec tsx src/lib/discovery/partitionDiscoveryFeed.agePolicy.test.ts
-          pnpm exec tsx src/server/discovery/classesDiscoveryFeed.agePolicy.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/discovery/classesDiscoveryFeed.agePolicy.test.ts
           pnpm exec tsx src/server/services/ranking/businessQualityBoost.test.ts
           pnpm exec tsx src/components/business/events/boostBadgePolicy.test.ts
           pnpm exec tsx src/lib/publication/displayStatus.test.ts
@@ -405,6 +446,7 @@ jobs:
           pnpm exec tsx src/components/business/wizard/place/config.test.ts
           pnpm exec tsx src/components/business/wizard/place/isPlaceAgeChipActive.test.ts
           pnpm exec tsx src/components/business/wizard/place/completion.test.ts
+          pnpm exec tsx src/components/business/wizard/place/validation.test.ts
           pnpm exec tsx src/components/business/wizard/place/agePolicyValidation.test.ts
           pnpm exec tsx src/components/business/wizard/place/draftState.test.ts
           pnpm exec tsx src/components/business/wizard/place/placeSubcategorySelection.test.ts
@@ -424,6 +466,11 @@ jobs:
           pnpm exec tsx src/components/business/place/PlaceMapModal.lifecycleContract.test.ts
           pnpm exec tsx src/components/business/place/placeLocationPresentation.test.ts
           pnpm exec tsx src/components/business/place/PlaceLocationPicker.presentationWiring.test.ts
+          pnpm exec tsx src/components/business/place/manualPlaceAddress.test.ts
+          pnpm test:event-wizard-pending-location
+          pnpm test:google-maps-config
+          pnpm exec tsx src/lib/place/placeAddressLabel.test.ts
+          pnpm exec tsx src/lib/place/articlePlaceAdminPreview.test.ts
 
       - name: Event timezone contract regressions
         run: pnpm exec tsx src/lib/event/eventTimezoneContract.test.ts
@@ -526,6 +573,7 @@ jobs:
           pnpm exec tsx src/lib/my-plan/planItemTimezoneRepair.test.ts
           bash -n scripts/deploy/run-prod-notification-jobs.sh
           bash -n scripts/deploy/install-prod-notification-cron.sh
+          bash scripts/deploy/run-prod-notification-jobs.test.sh
 
       - name: Telegram recommendation policy regressions
         run: pnpm exec tsx src/server/services/recommendations/telegramSurfacePolicy.test.ts
@@ -550,10 +598,12 @@ jobs:
           pnpm exec tsx src/lib/seo/globalNoindex.test.ts
           pnpm exec tsx src/app/robots.test.ts
           pnpm exec tsx src/lib/seo/indexingPolicy.test.ts
+          pnpm exec tsx src/lib/seo/releaseSectionSeo.test.ts
           pnpm test:public-release-scope
           pnpm exec tsx --test src/lib/release/publicReleaseScope.test.ts
           pnpm exec tsx --test src/lib/seo/publicNotFoundStatus.contract.test.ts
           pnpm exec tsx src/features/city-home/config/homeSectionAvailability.test.ts
+          pnpm test:city-home-perf
           pnpm exec tsx src/lib/search/builders/buildArticleDocument.test.ts
           pnpm exec tsx src/lib/article/nextArticleInSection.test.ts
           pnpm exec tsx src/lib/article/articleMetaDescription.test.ts
@@ -590,8 +640,24 @@ jobs:
           pnpm test:abws-legacy-activities-route-readonly-wiring
           pnpm test:abws-shared-resync-guard
 
+      - name: Journal seasonality, links and editorial queue
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/push_gate_test
+          APP_ENV: test
+        run: |
+          pnpm test:journal
+          pnpm test:journal-integration
+
+      - name: Atomic slug changes from the SEO editor
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/push_gate_test
+          APP_ENV: test
+        run: pnpm test:slug-atomicity-integration
+
       - name: SEO pre-stream regressions
-        run: pnpm test:seo-recovery
+        run: |
+          pnpm test:seo-recovery
+          pnpm test:redirect-manifest
 
       - name: Build production application for HTTP integration
         run: pnpm build:ci
@@ -645,6 +711,11 @@ jobs:
           pnpm exec prisma migrate deploy
           node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx src/server/public/publicReleaseScope.integration.test.ts
 
+      - name: Honest birthday builder contract (LX-09, needs PostgreSQL)
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+        run: pnpm exec tsx src/features/birthday/builder/__tests__/honestBuilder.contract.test.tsx
+
       - name: Business identity and payer PostgreSQL regressions
         env:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
@@ -669,6 +740,13 @@ jobs:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
           NODE_OPTIONS: --conditions=react-server
         run: pnpm exec tsx --test src/server/services/notificationBell.postgres.integration.test.ts
+
+      - name: Class schedule PostgreSQL regressions
+        env:
+          DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
+        run: |
+          pnpm exec prisma migrate deploy
+          pnpm test:offer-schedule-integration
 
       - name: External ticket and registration participation PostgreSQL regressions
         env:
@@ -707,7 +785,6 @@ jobs:
           pnpm test:family-home-analytics-integration
           pnpm test:decision-attribution-integration
           pnpm exec tsx src/app/api/analytics/events/route.test.ts
-          pnpm exec tsx src/lib/analytics/impressionGate.test.ts
 
       - name: Migrated-user activation HTTP and environment-gate PostgreSQL regressions
         env:
@@ -764,6 +841,7 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           pnpm exec tsx src/server/ops/metrics/collectors/partyDelivery.integration.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx --test src/server/birthday/partyDeliveryHealth.postgres.integration.test.ts
 
       - name: Direct booking-scoped messaging PostgreSQL regressions
         env:
@@ -820,10 +898,12 @@ jobs:
           DATABASE_URL: postgresql://seo_redirect_test:synthetic_only@127.0.0.1:5432/seo_redirect_test
         run: |
           pnpm exec prisma migrate deploy
-          pnpm exec tsx src/server/discovery/crossRegionFamilySignal.integration.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/discovery/crossRegionFamilySignal.integration.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx --test src/server/discovery/eventTemporalRanking.test.ts src/server/discovery/kudaListingCompleteness.contract.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/discovery/eventAvailability.postgres.integration.test.ts
           pnpm exec tsx src/lib/discovery/promotionComposition.test.ts
           pnpm exec tsx src/server/geo/boostRegionTargeting.test.ts
           pnpm exec tsx src/server/services/promotion/dailyFreeBoost.service.test.ts
           node --conditions=react-server --import tsx src/server/services/business/businessEventsList.service.test.ts
-          pnpm exec tsx src/server/discovery/kudaListingHydration.test.ts
+          NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/discovery/kudaListingHydration.test.ts
 

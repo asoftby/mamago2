@@ -208,6 +208,7 @@ export const PARENT_BOOKING_SELECT = {
   requestedDate: true,
   requestedTime: true,
   session: { select: { id: true, startsAt: true, withdrawnAt: true } },
+  startsAt: true,
 
   business: { select: { name: true, phone: true } },
   feedback: { select: { rating: true } },
@@ -327,15 +328,19 @@ export function mapParentBookingRow(raw: {
   requestedDate: Date | null;
   requestedTime: string | null;
   session: { id: string; startsAt: Date } | null;
+  startsAt?: Date | null;
   business: { name: string; phone: string | null } | null;
   feedback: { rating: number } | null;
 }): ParentBookingItem {
   const campShiftDateFrom = raw.campShiftDateFrom?.toISOString() ?? null;
   const campShiftDateTo = raw.campShiftDateTo?.toISOString() ?? null;
   const requestedDate = raw.requestedDate?.toISOString() ?? null;
+  // Class and service bookings keep the chosen slot on the request itself.
   const session = raw.session
     ? { id: raw.session.id, startsAt: raw.session.startsAt.toISOString() }
-    : null;
+    : raw.startsAt
+      ? { id: raw.id, startsAt: raw.startsAt.toISOString() }
+      : null;
 
   const display = buildBookingDisplay({
     campShiftId: raw.campShiftId,

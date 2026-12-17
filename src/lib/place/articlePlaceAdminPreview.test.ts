@@ -35,7 +35,7 @@ async function main() {
     lat: 53.9045,
     lng: 27.5615,
   });
-  assert.equal(broken.result?.address, "Координаты: 53.90450, 27.56150", "no empty «Координаты:» label");
+  assert.equal(broken.result?.address, "Адрес не указан", "coordinates are not an address");
   const none = await run(false, true, "DRAFT", { shortAddress: null, formattedAddr: null, lat: null, lng: null });
   assert.equal(none.result?.address, "Адрес не указан");
   const full = await run(false, true, "DRAFT", { shortAddress: "Координаты:", formattedAddr: "Притыцкого 12, Минск", lat: 1, lng: 2 });

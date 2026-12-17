@@ -6110,7 +6110,7 @@ distributor_company_id=550) и хотели бы уточнить несколь
 
 ---
 
-## [BACKLOG-239] `pnpm audit --prod` на `dev`: 4 открытых advisory (2 low, 2 moderate) в транзитивных зависимостях
+## [BACKLOG-239] `pnpm audit --prod` на `dev`: 4 открытых advisory (2 low, 2 moderate): 3 в транзитивных зависимостях, 1 в прямой
 
 - Status: OPEN
 - Priority: P2
@@ -6122,10 +6122,10 @@ distributor_company_id=550) и хотели бы уточнить несколь
   - `glob` 13.0.6 (moderate, `GHSA-3g3m-2fjr-6pw4`, исправлено в `>=14.0.2`) — путь `@sentry/nextjs > @sentry/bundler-plugins > glob`;
   - `minimatch` 10.2.3 (moderate, `GHSA-g3hv-75wg-m249`, исправлено в `>=11.0.1`) — путь `@sentry/nextjs > @sentry/bundler-plugins > glob > minimatch`;
   - `fast-xml-parser` 5.11.0 (low, `GHSA-474x-hrwr-fgx4`, исправлено в `>=5.12.0`) — прямая зависимость.
-  CI-job `audit` на `dev` при этом зелёный (порог, судя по всему, выше `moderate`). GitHub Dependabot показывает 20 открытых уязвимостей (5 critical, 3 high, 8 moderate, 4 low) на default-ветке `main`; сопоставление с `dev` не проводилось.
+  Проверки зависимостей в CI нет: job `audit` в PR-проверках — это тест эвристик дизайн-системы (`.github/workflows/design-system-inventory.yml`), а не `pnpm audit`, поэтому зелёный CI ничего не говорит об этих advisory. При будущем `dev` → `main` учесть, что в `pnpm-lock.yaml` `main` разрешён `@tiptap/*` 3.32.0, а в `dev` 3.31.3 (диапазон `^3.31.3` допускает обновление). GitHub Dependabot показывает 20 открытых уязвимостей (5 critical, 3 high, 8 moderate, 4 low) на default-ветке `main`; сопоставление с `dev` не проводилось.
 - Current state: не чинилось. `fast-xml-parser` — прямая зависимость (путь `.>fast-xml-parser`), остальные три транзитивные; выбор между обновлением `@sentry/nextjs`, `@react-email/render` и `pnpm.overrides` не сделан, совместимость патч-версий не проверялась.
 - Dependencies: нет. При обновлении `@sentry/nextjs` учесть, что это затрагивает сборку (source maps, bundler plugin).
-- Acceptance criteria: `pnpm audit --prod --audit-level=low` на `dev` без находок либо оставшиеся находки зафиксированы здесь с обоснованием (нет патча / недостижимый путь); `pnpm build` и CI зелёные; после обновления `main` перепроверить список Dependabot и закрыть/обновить запись.
+- Acceptance criteria: решено, нужен ли `pnpm audit` как проверка в CI (сейчас её нет); `pnpm audit --prod --audit-level=low` на `dev` без находок либо оставшиеся находки зафиксированы здесь с обоснованием (нет патча / недостижимый путь); `pnpm build` и CI зелёные; после обновления `main` перепроверить список Dependabot и закрыть/обновить запись.
 - Source: сверка `main` и `dev`, `pnpm audit` 2026-11-16; PR сверки `main` — [asoftby/mamago2#1276](https://github.com/asoftby/mamago2/pull/1276).
 
 ## [BACKLOG-240] Direct: масштабируемость и точность админ-реестра «Коммуникации → Прямые сообщения → Диалоги»
@@ -6293,3 +6293,64 @@ distributor_company_id=550) и хотели бы уточнить несколь
 - Dependencies: рабочее подключение и продление подписки, актуальная матрица тарифов, проверка маршрутов активации и UAT на DEV.
 - Acceptance criteria: бизнес может подключить тариф и сразу снять лимит; проверены истечение подписки, сохранение существующих записей, отказ при второй бесплатной активации и работа бесплатных способов записи. Только после UAT и согласования владельца включить флаг на PROD.
 - Source: согласованное решение владельца об одном активном событии с онлайн-записью на бесплатном тарифе, 2026-12-08.
+
+## [BACKLOG-252] SEO overrides для системных страниц в существующем редакторе
+
+- Status: BLOCKED
+- Priority: P2
+- Area: Admin SEO / публичные посадочные
+- Added: 2026-12-11
+- Reason deferred: #270 определяет маршруты, индексируемые варианты и defaults сезонных посадочных. Ветка `feat/event-seo-landings-270-20261211` содержит незакоммиченную реализацию, базовый HEAD `b308003dfa7e9cb06f8a0f994c70141d7b1b987e`.
+- Current state: городские главная и афиша используют кодовые metadata builders, журнал определяет данные в своих маршрутах. Корень `/` перенаправляет на `/minsk`. Модель `Page` хранит SEO для `/page` и `/legal` с глобальным slug. `SeoLlmsTxt` хранит содержимое отдельного файла. Системные страницы не читают эти модели.
+- Dependencies: принять контракт #270 по canonical, noindex и ключам today/tomorrow/weekend/new-year. Сверить публичные H1 и metadata главной, афиши и журнала.
+- Acceptance criteria: системные страницы доступны через существующий список, provider registry и EntitySeoEditor. Ключ определяется стабильным маршрутом и географией. H1, title и description поддерживают явный сброс к defaults. Slug и canonical определяет публичный маршрут. Публичная страница и предпросмотр используют одну проекцию SEO. Обосновать хранение overrides и проверить изоляцию по городу, invalidation и число чтений. Приёмка #270 идёт независимо.
+- Source: [#1492](https://github.com/asoftby/mamago2/issues/1492), [#270](https://github.com/asoftby/mamago2/issues/270), база `95640a9a055ff49da22f81a3c1edf690d905546a`.
+
+## [BACKLOG-253] SEO admin — атомарная смена slug и ограничение затрат на обзор
+
+- Status: OPEN
+- Priority: P2
+- Area: Admin SEO / slug services / производительность
+- Added: 2026-12-11
+- Progress: 2026-12-13 — атомарная смена slug сделана (`test:slug-atomicity-integration`). Открыты компактные агрегаты обзора.
+- Reason deferred: общая транзакция для Event, Place, Offer и Route затрагивает доменные slug-сервисы. Запросы агрегации требуют сопоставить правила географии и реальный план SQL.
+- Current state: Article объединяет критические записи в транзакции. У других провайдеров SEO PATCH вызывает slug-сервис перед отдельной записью метаданных. Обзор загружает пять полных списков сущностей и фильтрует рынок в памяти. Event в «Страницах» проходит по любому из трёх городов, а URL использует приоритет Activity → Place → Venue.
+- Dependencies: сверить slug/history и резервирование адресов после #270, просмотр с синтетической PostgreSQL. Внешние проверки индексации остаются в [#249](https://github.com/asoftby/mamago2/issues/249) и [#689](https://github.com/asoftby/mamago2/issues/689).
+- Acceptance criteria: параллельные смены slug, конфликт и сбой последующей записи сохраняют согласованность slug, redirect history и canonical. Обзор получает точные счётчики рынка компактными агрегатами, использует те же правила географии, что фильтры, и сохраняет текущие показатели. Для новых агрегатов сверить число запросов, размер результата и `EXPLAIN` на репрезентативной тестовой базе.
+- Source: [#1492](https://github.com/asoftby/mamago2/issues/1492), база `95640a9a055ff49da22f81a3c1edf690d905546a`.
+
+## [BACKLOG-254] Повторная проверка напоминания непосредственно перед отправкой
+
+- Status: OPEN
+- Priority: P2
+- Area: My Plan / notification worker
+- Added: 2026-12-16
+- Reason deferred: общая гонка планировщика существовала до Telegram-пилота; исправление затрагивает общий notification pipeline и требует отдельной проверки отправки и идемпотентности.
+- Current state: `plan.service.ts` исключает CANCELLED при первоначальной выборке, но `run-plan-event-reminders-core.ts` может уже держать кандидата, когда другой запрос отменит запись. Отмена Telegram-пилота переводит её в CANCELLED, очищая reminderAt, поэтому будущие выборки исключают запись.
+- Acceptance criteria: синтетический конкурентный тест «выбрать кандидата → отменить/перенести → отправить»; повторная проверка актуального статуса и времени перед постановкой/отправкой без дублирования доставки или чрезмерной нагрузки; задокументировать пределы атомарности с внешним провайдером.
+- Source: независимое ревью PR #1556, SHA `940caff77753c7c39568bca25c04b20bd4d03b71`.
+
+## [BACKLOG-255] Дополнительные услуги пакета в StepReview
+
+- Status: OPEN
+- Priority: P2
+- Area: Праздники / конструктор пакетов
+- Added: 2026-12-15
+- Progress: 2026-12-16: D2.1, S-5 and S-6 implemented in PR #1503; final gate, independent review and visual acceptance pending.
+- Context: addonOfferIds обозначает отдельные предложения каталога. packageChange меняет включённые компоненты.
+- Current state: PackageAddonList is wired into StepReview. The approved add-on catalogue and base duration form the revision; the draft stores selection and calculation separately from independent offers. Stale selections can be cleared even after publication withdrawal.
+- Dependencies: PARTY_CONFIRMATION_ENABLED remains required. Enabling the birthday section in PROD is outside this PR.
+- Acceptance criteria: Проверить восстановление выбора, смену пакета, нулевую и неизвестную цену, сумму с количеством и совместимость старых пакетов. Сервер проверяет ревизию, уникальность и целые количества в пределах лимита, пересчитывает цену без доверия клиенту. Проверить отправку и повторное открытие в браузере.
+- Source: #1503
+
+## [BACKLOG-256] Двойной учёт отзывов о месте: перенесённые и новые
+
+- Status: OPEN
+- Priority: P2
+- Area: Отзывы / рейтинг мест
+- Added: 2026-12-17
+- Context: независимое ревью #1454 перед слиянием в dev.
+- Current state: перенесённые из WP отзывы (`PlaceReview`, `source: MAMAGO`) не связаны с пользователем. Тот же человек может оставить новый отзыв со звёздами, и место посчитает оба.
+- Dependencies: связь legacy-отзывов с пользователями требует миграции.
+- Acceptance criteria: один автор не учитывается дважды в среднем и в пороге пяти оценок, тёзки по-прежнему могут оставить отзыв.
+- Source: #1454

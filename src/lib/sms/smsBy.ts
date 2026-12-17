@@ -1,7 +1,6 @@
 /**
- * sms.by sendQuickSms client. The working integration uses exactly token,
- * phone and message (form-encoded), with the provider's default sender.
- * Do not reintroduce alphaname_id: it caused sender-name rejection.
+ * sms.by sendQuickSms client. Provider requires registered alphaname_id=4720
+ * for this account; omitting it yields HTTP 400 sender-name rejection.
  */
 import { buildSmsByRequestBody, parseSmsByResponse, SmsByDeliveryError } from "./smsByResponse";
 import type { SmsByResponse } from "./smsByResponse";
@@ -12,11 +11,14 @@ export type { SmsByResponse } from "./smsByResponse";
 interface SendQuickSmsParams {
   phoneDigits: string;
   message: string;
+  /** Manual diagnostics already write their own audit; never fan out their failures. */
+  reportFailure?: boolean;
 }
 
 export async function sendQuickSms({
   phoneDigits,
   message,
+  reportFailure = true,
 }: SendQuickSmsParams): Promise<SmsByResponse> {
   if (!/^\d{7,15}$/.test(phoneDigits)) {
     throw new Error("Неверный формат телефона");
@@ -52,10 +54,9 @@ export async function sendQuickSms({
     failure = error instanceof SmsByDeliveryError
       ? error
       : new SmsByDeliveryError("NETWORK_ERROR");
-    await reportSmsByFailure({
-      reason: failure.reason,
-      httpStatus: failure.httpStatus,
-    });
+    if (reportFailure) {
+      await reportSmsByFailure({ reason: failure.reason, httpStatus: failure.httpStatus });
+    }
     throw failure;
   }
 }

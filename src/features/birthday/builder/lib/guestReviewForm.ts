@@ -10,9 +10,11 @@ export type GuestReviewForm = {
   adults: string;
   name: string;
   phone: string;
+  wishes: string;
+  address?: string;
 };
 
-const FIELDS = ["date", "timeFrom", "timeTo", "children", "adults", "name", "phone"] as const;
+const FIELDS = ["date", "timeFrom", "timeTo", "children", "adults", "name", "phone", "wishes"] as const;
 /** Long enough to register and confirm, short enough not to leave a phone in a forgotten tab. */
 const TTL_MS = 30 * 60 * 1000;
 

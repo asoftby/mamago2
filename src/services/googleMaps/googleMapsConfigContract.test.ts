@@ -2,7 +2,7 @@
  * Guards the Google Maps / Places config contract for the new (post-March-2025)
  * Google Cloud project used by mamaGo:
  *
- *  1. Every map component must read the canonical NEXT_PUBLIC_GOOGLE_MAP_ID env
+ *  1. Every Google map component must read the canonical NEXT_PUBLIC_GOOGLE_MAP_ID env
  *     var (the one actually set in GitHub Actions / Secrets). A stale
  *     NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID name silently disables Map ID / Advanced
  *     Markers everywhere.
@@ -28,8 +28,6 @@ function read(relPath: string): string {
 const MAP_ID_FILES = [
   "src/components/business/place/PlaceMapModal.tsx",
   "src/components/business/place/PlaceMapPreview.tsx",
-  "src/components/business/wizard/event/steps/location/EventLocationMapModal.tsx",
-  "src/components/business/wizard/event/steps/location/EventLocationMapPreview.tsx",
   "src/components/routes/RouteMapHero.tsx",
 ];
 
@@ -43,6 +41,17 @@ for (const relPath of MAP_ID_FILES) {
     !content.includes("NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID"),
     `${relPath} must not reintroduce the stale NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID env var name`,
   );
+}
+
+// These editors already use Leaflet, not the Google Maps SDK. Their map
+// must remain usable independently of the Google Places suggestion service.
+for (const relPath of [
+  "src/components/business/wizard/event/steps/location/EventLocationMapModal.tsx",
+  "src/components/business/wizard/event/steps/location/EventLocationMapPreview.tsx",
+]) {
+  const content = read(relPath);
+  assert.match(content, /buildEventLocationLeafletMapHtml/);
+  assert.doesNotMatch(content, /NEXT_PUBLIC_GOOGLE_MAPS?_MAP_ID|GoogleMapsService|google\.maps/);
 }
 
 const NO_LEGACY_PLACES_FILES = [

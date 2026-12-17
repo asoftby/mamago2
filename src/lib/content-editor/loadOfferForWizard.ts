@@ -11,7 +11,8 @@ export async function loadOfferForWizard(offerId: string, options?: { viewerEdit
     where: { id: offerId },
     include: {
       components: { where: { archivedAt: null }, orderBy: [{ position: "asc" }, { id: "asc" }],
-        select: { id: true, title: true, category: true, isOptional: true, removalPolicy: true, removalCreditByn: true } },
+        select: { id: true, title: true, category: true, isOptional: true, removalPolicy: true, removalCreditByn: true,
+          priceDelta: true, addonMaxQuantity: true, addonDurationMinutes: true } },
       place: {
         select: {
           id: true,
@@ -83,7 +84,13 @@ export async function loadOfferForWizard(offerId: string, options?: { viewerEdit
       });
 
   const components = offer.components.map(row => ({
-    ...row, removalCreditByn: row.removalCreditByn?.toFixed(2) ?? null,
+    id: row.id, title: row.title, category: row.category, removalPolicy: row.removalPolicy,
+    removalCreditByn: row.removalCreditByn?.toFixed(2) ?? null,
+    ...(row.isOptional ? { isOptional: true as const } : {}),
+    ...(row.isOptional && row.addonMaxQuantity !== null ? { addon: {
+      priceDeltaByn: row.priceDelta?.toFixed(2) ?? null, durationMinutes: row.addonDurationMinutes,
+      maxQuantity: row.addonMaxQuantity,
+    } } : {}),
   }));
   const wizardBase = { ...offer, components, packageComponentsBaseline: components };
   let offerForWizard = pendingRevision

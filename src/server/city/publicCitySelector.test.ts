@@ -48,4 +48,16 @@ assert.equal(
   true,
 );
 
+for (const [isActive, isVisibleInCityFilter, expected] of [
+  [false, true, false],
+  [true, false, false],
+  [false, false, false],
+  [true, true, true],
+] as const) {
+  assert.equal(wouldAppearInSelector({
+    name: "Марьина Горка", slug: "marina-gorka", isActive,
+    isVisibleInCityFilter, eventsCount: 1, placesCount: 0,
+  }), expected, `visibility flags active=${isActive} visible=${isVisibleInCityFilter}`);
+}
+
 console.log("✅ publicCitySelector.test.ts — all assertions passed");

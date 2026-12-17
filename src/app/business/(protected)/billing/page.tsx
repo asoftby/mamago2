@@ -1,3 +1,4 @@
+import { InvoiceRequest } from "@/components/business/billing/InvoiceRequest";
 import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
@@ -12,9 +13,6 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function BillingBalancePage() {
-  if (process.env.NEXT_PUBLIC_BILLING_ENABLED !== "true") {
-    redirect("/business/dashboard");
-  }
 
   const user = await getCurrentUser();
 
@@ -46,8 +44,9 @@ export default async function BillingBalancePage() {
         <BusinessEmptyState
           icon={<Wallet className="h-7 w-7" />}
           title="Рекламный счёт ещё не открыт"
-          description="Если хотите пополнить рекламный баланс, обратитесь в support@mamago.by."
+          description="Оставьте запрос на пополнение, чтобы открыть счёт."
         />
+        <InvoiceRequest businessId={business.id} />
       </div>
     );
   }
@@ -83,6 +82,7 @@ export default async function BillingBalancePage() {
 
   return (
     <BalancePage
+      businessId={business.id}
       balance={balanceData}
       stats={stats}
       transactions={transactionsData}

@@ -9,6 +9,7 @@ import {
 } from "@/lib/formatters/format-price";
 import { getMinCampSessionPrice, parseCampSessionPrice } from "@/lib/offers/campPricing";
 import { CAMP_OFFER_DISCOVERY_GROUP_SLUGS } from "@/lib/offers/campOfferDiscoverySignals";
+import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { resolvePlaceLogoUrlFromDb } from "@/lib/place/resolvePlaceLogoUrlFromDb";
 import { isGoogleReviewsEnabled } from "@/lib/place/googleReviewsMeta";
 import { getNormalizedPhones } from "@/lib/phones/normalizePhones";
@@ -565,7 +566,7 @@ async function buildOfferPageDataFromOffer(
       id: offer.place.id,
       name: offer.place.title,
       slug: offer.place.slug || "",
-      address: offer.place.customAddress || offer.place.formattedAddr || "",
+      address: pickReadableAddress(offer.place.customAddress, offer.place.formattedAddr) ?? "",
       district: offer.place.districtManual?.name || offer.place.districtAuto?.name,
       metro: offer.place.metroManual?.name || offer.place.metroAuto?.name,
       lat: offer.place.lat || undefined,

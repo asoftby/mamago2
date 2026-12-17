@@ -1,10 +1,11 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { CalendarDays, StickyNote } from "lucide-react";
+import { CalendarDays, StickyNote, Wallet } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
@@ -74,7 +75,7 @@ export function PlanItemCard({
   const venueName = presentation.isCatalog ? item.activity?.venueName ?? null : presentation.locationLabel;
   const venueAddress = presentation.isCatalog ? item.activity?.venueAddress ?? null : null;
   /** Under-title meta: start time (always) · place · price. Booking badge is separate status. */
-  const placeLabel = venueName ?? venueAddress ?? null;
+  const placeLabel = venueName ?? (publicAddress(venueAddress) || null);
   const unavailable = presentation.isCatalog && (
     item.planAvailability === "business_disabled" ||
     item.planAvailability === "missing_activity"
@@ -364,6 +365,7 @@ export function PlanItemCard({
             {price ? (
               <span className="inline-flex shrink-0 items-baseline gap-x-[0.35em]">
                 {metaParts.length > 0 ? <span aria-hidden="true">·</span> : null}
+                <Wallet className="h-3.5 w-3.5 self-center" aria-hidden />
                 {price === "Бесплатно" ? (
                   price
                 ) : (
@@ -373,7 +375,7 @@ export function PlanItemCard({
             ) : null}
           </span>
         )}
-        <span className="mt-0.5 text-[12px] font-medium text-[#6B6258]">{participantName || "Вся семья"}</span>
+        {participantName?.trim() && participantName.trim() !== "Вся семья" ? <span className="mt-0.5 text-[12px] font-medium text-[#6B6258]">{participantName}</span> : null}
         {hasConflict ? (
           <span className="text-xs font-medium text-amber-700">Пересекается по времени</span>
         ) : null}

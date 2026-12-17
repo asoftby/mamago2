@@ -30,7 +30,7 @@ import { LocationBlock } from "@/components/shared/LocationBlock";
 import { EventPriceNotes } from "@/components/event-page/EventPriceNotes";
 import { EventRichDescription } from "./EventRichDescription";
 import { resolveSessionPurchaseUrl } from "@/lib/event/resolveSessionPurchaseUrl";
-import { EventDecisionPanel } from "./EventDecisionPanel";
+import { EventDecisionPanel, EventHeading } from "./EventDecisionPanel";
 import { EventSessionSelector } from "./EventSessionSelector";
 import { EventStickyActionBar } from "./EventStickyActionBar";
 import {
@@ -276,8 +276,10 @@ function EventFinalCta({
 
 export function EventPageView({
   data,
+  publicReviews,
 }: {
   data: EventPageData;
+  publicReviews?: React.ReactNode;
 }) {
   const { isAuthenticated } = useAuthMe();
   const setPublicationIntent = useSetPublicationIntent();
@@ -694,8 +696,10 @@ export function EventPageView({
       )}
 
       <PublicationHeroLayout
+        heading={<EventHeading data={data} />}
         media={
           <PublicationMediaColumn
+            fullPoster
             media={data.media}
             galleryItems={data.galleryItems}
           />
@@ -731,6 +735,8 @@ export function EventPageView({
         about={data.about}
         descriptionHtml={data.about.descriptionHtml}
       />
+
+      {publicReviews}
 
       {Boolean(data.priceNotesHtml) && (
         <PublicationSection className="py-14 md:py-16">

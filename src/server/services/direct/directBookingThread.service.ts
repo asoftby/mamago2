@@ -152,8 +152,8 @@ export async function openBusinessDirectThreadForBooking(input: {
   if (!bookingCustomerUserId) {
     throw new BookingDirectError("GUEST_BOOKING", "У гостевой заявки нет чата");
   }
-  if (booking.kind !== "STANDARD") {
-    throw new BookingDirectError("PUBLICATION_MISMATCH", "Чат доступен только для обычных заявок");
+  if (booking.kind !== "STANDARD" && booking.kind !== "PARTY") {
+    throw new BookingDirectError("PUBLICATION_MISMATCH", "Для этой заявки чат недоступен");
   }
   if (booking.status === BookingStatus.CANCELLED) {
     throw new BookingDirectError("PUBLICATION_MISMATCH", "Заявка отменена");
@@ -287,6 +287,44 @@ export async function openBusinessDirectThreadForBooking(input: {
   };
 }
 
+/** Read-only preparation of the customer composer; no empty thread or message. */
+export async function getCustomerBookingChatDraft(input: {
+  bookingRequestId: string;
+  customerUserId: string;
+}): Promise<
+  | { threadId: string }
+  | { threadId: null; businessName: string; publicationTitle: string }
+> {
+  const booking = await loadBooking(input.bookingRequestId);
+  if (booking.userId !== input.customerUserId || booking.kind !== "STANDARD") {
+    throw new BookingDirectError("BOOKING_NOT_FOUND", "Booking request not found");
+  }
+  const existing = await prisma.directThread.findUnique({
+    where: { bookingRequestId: booking.id },
+    select: { id: true, customerUserId: true },
+  });
+  if (existing) {
+    if (existing.customerUserId !== input.customerUserId) {
+      throw new BookingDirectError("BOOKING_NOT_FOUND", "Booking request not found");
+    }
+    return { threadId: existing.id };
+  }
+  // Match the existing entry point: only expired requests expose the CTA.
+  if (booking.status !== BookingStatus.EXPIRED) {
+    throw new BookingDirectError("BOOKING_INACTIVE", "Переписка недоступна");
+  }
+  await assertPolicyAllows(booking.publicationType);
+  const resolved = await resolveBookingPublication(booking);
+  if (resolved.owner.userId === input.customerUserId) {
+    throw new BookingDirectError("FORBIDDEN", "Нельзя открыть чат с самим собой");
+  }
+  return {
+    threadId: null,
+    businessName: resolved.business.name,
+    publicationTitle: resolved.publication.title ?? "Запись на мероприятие",
+  };
+}
+
 export interface CustomerBookingThreadResult extends OpenBookingThreadResult {
   /** Present when the thread existed and the text was appended as a CUSTOMER message. */
   appendedMessageId: string | null;
@@ -333,6 +371,10 @@ export async function openCustomerDirectThreadForBooking(input: {
   });
   if (existing) return append(existing);
 
+  // A party chat starts only while the performer's request is still alive.
+  if (booking.kind === "PARTY" && !canBusinessContactForBooking(booking, new Date())) {
+    throw new BookingDirectError("BOOKING_INACTIVE", "По этой заявке уже нельзя начать переписку");
+  }
   await assertPolicyAllows(booking.publicationType);
   const resolved = await resolveBookingPublication(booking);
   if (resolved.owner.userId === input.customerUserId) {

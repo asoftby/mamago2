@@ -27,7 +27,7 @@ export async function PATCH(
       userId: user.id,
       experienceId: id,
     });
-    return NextResponse.json({ experience: serializeExperience(experience) });
+    return NextResponse.json({ experience: serializeExperience(experience, user.id) });
   } catch (error) {
     if (error instanceof ExperienceDomainError) {
       return NextResponse.json(

@@ -1,5 +1,7 @@
 import { readPackageChangeScope } from "@/lib/birthday/packageChangeScope";
 import { redirect, notFound } from "next/navigation";
+import prisma from "@/lib/prisma";
+import { getBookingThreadIndicators, isDirectAvailableForBooking } from "@/server/services/direct/directBookingThread.service";
 import { canContinueDraft, partyDraftContinueHref } from "@/features/birthday/builder/lib/partyDraftRestore";
 import { getCurrentUser } from "@/lib/auth/server";
 import { readPartyOrder } from "@/server/birthday/partyDraft.service";
@@ -12,6 +14,9 @@ import { partyGiftsHref } from "@/features/wishlist/lib/wishlistView";
 import {
   PartyOrderStatusScreen, type PartyOrderScreenData,
 } from "@/features/me/components/PartyOrderStatusScreen";
+
+/** Stages in which a performer's request is still alive and can be discussed. */
+const CHAT_STAGES = ["SENT", "QUOTED", "AWAITING_RECONFIRM", "CONFIRMED"];
 
 type PageProps = { params: Promise<{ id: string }> };
 
@@ -26,6 +31,37 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     if (error instanceof PartyApiError && error.status === 404) notFound();
     throw error;
   }
+  // Confirmed performers' public booking phones: after confirmation the parent agrees changes with them.
+  // The winner of a candidate wave can be another offer than the one first chosen for the service.
+  const confirmedOfferIds = party.items.flatMap((item) => {
+    if (!item.confirmedBookingRequestId || item.role === "INCLUDED") return [];
+    const won = item.requests.find((request) => request.id === item.confirmedBookingRequestId);
+    const offerId = won?.offerId ?? item.offerId;
+    return offerId ? [offerId] : [];
+  });
+  const contactOffers = confirmedOfferIds.length ? await prisma.offer.findMany({
+    where: { id: { in: confirmedOfferIds } },
+    select: { id: true, title: true, bookingPhone: true, contactPhone: true,
+      place: { select: { title: true, phone: true } } },
+  }) : [];
+  // D-09: the parent sees why the performer cancelled, not only that the service is cancelled.
+  const businessCancelledIds = party.items.flatMap((item) =>
+    item.requests[0]?.partyCloseReason === "BUSINESS_CANCELLED" ? [item.requests[0].id] : []);
+  const cancelActivities = businessCancelledIds.length ? await prisma.bookingActivity.findMany({
+    where: { bookingId: { in: businessCancelledIds }, type: "STATUS_CHANGED", actorType: "BUSINESS" },
+    orderBy: { createdAt: "asc" },
+    select: { bookingId: true, payload: true },
+  }) : [];
+  const cancelReasons = new Map(cancelActivities.flatMap(({ bookingId, payload }) => {
+    const value = payload as { toStage?: unknown; reason?: unknown } | null;
+    return value?.toStage === "CANCELLED" && typeof value.reason === "string"
+      ? [[bookingId, value.reason] as const] : [];
+  }));
+  const requestIds = party.items.flatMap((item) => item.requests.map((request) => request.id));
+  const [chats, chatAvailable] = await Promise.all([
+    getBookingThreadIndicators(requestIds, { customerUserId: user.id }),
+    isDirectAvailableForBooking("OFFER"),
+  ]);
   const normalized: PartyOrderScreenData = {
     id: party.id,
     childName: party.childName || "ребёнка",
@@ -35,6 +71,10 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
     continueHref: canContinueDraft(party) ? partyDraftContinueHref(party.citySlug, party.id) : null,
     version: party.version,
     cancelBlocker: partyCancelBlocker(party),
+    contacts: contactOffers.map((offer) => ({
+      title: offer.place?.title ?? offer.title,
+      phone: offer.bookingPhone?.trim() || offer.contactPhone?.trim() || offer.place?.phone?.trim() || null,
+    })),
     date: party.eventDate?.toISOString().slice(0, 10) ?? null,
     time: party.timeFrom && party.timeTo ? `${party.timeFrom}–${party.timeTo}` : party.timeFrom,
     giftsHref: wishlistEnabled()
@@ -47,8 +87,37 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
         saved.offer.city?.slug ?? saved.offer.place?.city?.slug ?? party.citySlug),
     })),
     items: party.items.map((item) => {
-      const request = item.requests[0];
-      const quote = request?.partyQuotes[0];
+      // Several companies may be answering one service: show the one that moved furthest,
+      // and keep every other live offer visible so none expires unseen.
+      const canAccept = (candidate: (typeof item.requests)[number]) => {
+        const quote = candidate.partyQuotes[0];
+        return candidate.partyStage === "QUOTED" && quote?.status === "ACTIVE" &&
+          Boolean(quote.validUntil && quote.validUntil > new Date());
+      };
+      const request = item.requests.find((r) => r.id === item.confirmedBookingRequestId)
+        ?? item.requests.find((r) => r.partyStage === "AWAITING_RECONFIRM")
+        ?? item.requests.find(canAccept)
+        ?? item.requests[0];
+      const settled = item.confirmedBookingRequestId !== null || request?.partyStage === "AWAITING_RECONFIRM";
+      const toRequest = (source: (typeof item.requests)[number]) => {
+        const quote = source.partyQuotes[0];
+        return {
+          id: source.id, partyStage: source.partyStage,
+          packageScope: readPackageChangeScope(source.bookingPriceSnapshot),
+          businessCancelReason: cancelReasons.get(source.id) ?? null,
+          chatThreadId: chats.get(source.id)?.threadId ?? null,
+          canStartChat: chatAvailable && party.status !== "CANCELLED" &&
+            CHAT_STAGES.includes(source.partyStage ?? ""),
+          quote: quote ? {
+            id: quote.id, version: quote.version, status: quote.status,
+            priceByn: quote.priceByn?.toString() ?? null,
+            declineReason: quote.declineReason, declineComment: quote.declineComment, changeReason: quote.changeReason, includes: quote.includes, prepaymentTerms: quote.prepaymentTerms,
+            cancellationTerms: quote.cancellationTerms,
+            validUntil: quote.validUntil?.toISOString() ?? null,
+            canAccept: canAccept(source),
+          } : null,
+        };
+      };
       const alternativeBlocker = partyAlternativeBlocker({
         orderStatus: party.status, role: item.role, itemStatus: item.status,
         confirmed: item.confirmedBookingRequestId !== null,
@@ -62,18 +131,10 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
         prepaidAt: item.prepaidAt?.toISOString() ?? null,
         alternative: alternativeBlocker === null ? "CHOOSE" as const
           : item.role === "ANCHOR" && party.status === "NEEDS_ALTERNATIVE" ? "REBUILD" as const : null,
-        request: request ? {
-          id: request.id, partyStage: request.partyStage, packageScope: readPackageChangeScope(request.bookingPriceSnapshot),
-          quote: quote ? {
-            id: quote.id, version: quote.version, status: quote.status,
-            priceByn: quote.priceByn?.toString() ?? null,
-            declineReason: quote.declineReason, declineComment: quote.declineComment, changeReason: quote.changeReason, includes: quote.includes, prepaymentTerms: quote.prepaymentTerms,
-            cancellationTerms: quote.cancellationTerms,
-            validUntil: quote.validUntil?.toISOString() ?? null,
-            canAccept: request.partyStage === "QUOTED" && quote.status === "ACTIVE" &&
-              Boolean(quote.validUntil && quote.validUntil > new Date()),
-          } : null,
-        } : null,
+        request: request ? toRequest(request) : null,
+        otherOffers: settled ? [] : item.requests
+          .filter((other) => other.id !== request?.id && canAccept(other))
+          .map((other) => ({ ...toRequest(other), title: other.offer?.title ?? item.category })),
       };
     }),
   };

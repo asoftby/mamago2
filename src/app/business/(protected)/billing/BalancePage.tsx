@@ -1,9 +1,11 @@
+import { InvoiceRequest } from "@/components/business/billing/InvoiceRequest";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { HeroBalanceCard } from "@/components/business/billing/HeroBalanceCard";
 import { BalanceStats } from "@/components/business/billing/BalanceStats";
 import { RecentTransactions } from "@/components/business/billing/RecentTransactions";
 
 interface BalancePageProps {
+  businessId: string;
   balance: {
     balance: number;
     lastTopUpDate: Date | null;
@@ -31,6 +33,7 @@ interface BalancePageProps {
 }
 
 export function BalancePage({
+  businessId,
   balance,
   stats,
   transactions,
@@ -55,9 +58,7 @@ export function BalancePage({
         monthlySpend={balance.monthlySpend}
       />
 
-      <p className="text-sm text-stone-600">
-        Для пополнения рекламного баланса обратитесь в support@mamago.by.
-      </p>
+      {balance.status !== "SUSPENDED" && <InvoiceRequest businessId={businessId} />}
 
       {/* Balance Stats */}
       <BalanceStats

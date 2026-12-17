@@ -328,9 +328,9 @@ export function AccountDropdownContent({
       {mode === "business" && typeof businessBalanceBYN === "number" ? (
         <div className="border-b border-gray-200 px-3 py-3">
           <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-3">
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Баланс</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Рекламный баланс</p>
             <p className="mt-1 text-lg font-semibold text-gray-900">
-              {renderCurrencyText(formatPrice(businessBalanceBYN, { hideZero: true }), { iconSize: "sm" })}
+              {renderCurrencyText(formatPrice(businessBalanceBYN, { hideZero: false }), { iconSize: "sm" })}
             </p>
             {businessBalanceBYN <= 0 && !topUpDisabled ? (
               <p className="mt-1 text-xs text-gray-500">

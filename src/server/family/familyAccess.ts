@@ -21,8 +21,8 @@ export type { FamilyScope } from "./familyScope";
  * Carries the member's history boundary: a FROM_JOIN joiner does not see shared
  * plan items created before joinedAt.
  */
-export async function resolveFamilyScope(userId: string): Promise<FamilyScope> {
-  const membership = await prisma.familyMembership.findFirst({
+export async function resolveFamilyScope(userId: string, db: Pick<Prisma.TransactionClient, "familyMembership"> = prisma): Promise<FamilyScope> {
+  const membership = await db.familyMembership.findFirst({
     where: { userId, leftAt: null },
     select: { familyId: true, historyAccess: true, joinedAt: true },
   });
@@ -35,9 +35,9 @@ export async function resolveFamilyScope(userId: string): Promise<FamilyScope> {
 }
 
 /** Where fragment for PlanItem reads/dedup/deletes of this user (no DB hit when reads are off). */
-export async function planScopeFor(userId: string): Promise<Prisma.PlanItemWhereInput> {
+export async function planScopeFor(userId: string, db?: Pick<Prisma.TransactionClient, "familyMembership">): Promise<Prisma.PlanItemWhereInput> {
   if (!familyReadsEnabled()) return { userId };
-  return planItemScopeWhere(await resolveFamilyScope(userId), true);
+  return planItemScopeWhere(await resolveFamilyScope(userId, db), true);
 }
 
 /**
@@ -46,8 +46,8 @@ export async function planScopeFor(userId: string): Promise<Prisma.PlanItemWhere
  * count as planned and are never reactivated by a new add. Plain ACL checks
  * (remove, ownership reads) keep using planScopeFor.
  */
-export async function activePlanScopeFor(userId: string): Promise<Prisma.PlanItemWhereInput> {
-  return { ...(await planScopeFor(userId)), ...NOT_CANCELLED };
+export async function activePlanScopeFor(userId: string, db?: Pick<Prisma.TransactionClient, "familyMembership">): Promise<Prisma.PlanItemWhereInput> {
+  return { ...(await planScopeFor(userId, db)), ...NOT_CANCELLED };
 }
 
 /** Where fragment for Child reads/guards of this user. */

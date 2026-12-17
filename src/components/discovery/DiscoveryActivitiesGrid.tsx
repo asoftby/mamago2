@@ -168,6 +168,8 @@ export function DiscoveryActivitiesGrid({
     >
       {activity.analyticsEntityType === "OFFER" ? (
         <OfferCard
+          rating={activity.rating}
+          reviewsCount={activity.reviewsCount}
                   isPromoted={activity.isPromoted}
           id={activity.id}
           title={activity.title}

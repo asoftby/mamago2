@@ -247,8 +247,8 @@ export async function POST(request: NextRequest) {
         faqItems: faqItems as unknown as Prisma.InputJsonValue,
 
         // Step 2 fields
-        lat: d.lat || null,
-        lng: d.lng || null,
+        lat: d.lat ?? null,
+        lng: d.lng ?? null,
         googlePlaceId: d.googlePlaceId || null,
         formattedAddr: d.formattedAddr || null,
         addressJson: d.addressJson || null,

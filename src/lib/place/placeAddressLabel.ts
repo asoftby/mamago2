@@ -2,7 +2,7 @@ import { extractStreetName } from "@/lib/slug/slugUtils";
 
 /**
  * Подпись адреса места для админ-превью (редактор статьи / Breaking News).
- * Приоритет: человекочитаемый адрес → координаты → «Адрес не указан».
+ * Приоритет: человекочитаемый адрес → «Адрес не указан».
  *
  * Точка, выбранная на карте без Google Maps, сохраняется как `Координаты: <lat>, <lng>`,
  * а `shortAddress` из неё получался обрезанным «Координаты:». Такие значения — не адрес.
@@ -14,20 +14,23 @@ const BARE_COORDINATES_RE = /^\s*-?\d+(?:[.,]\d+)?\s*[,;]\s*-?\d+(?:[.,]\d+)?\s*
 
 /** true — строка пустая или это заглушка с координатами, а не реальный адрес. */
 export function isCoordinatePlaceholderAddress(value: string | null | undefined): boolean {
-  const text = value?.trim();
+  const text = typeof value === "string" ? value.trim() : "";
   if (!text) return true;
   return COORDINATE_PLACEHOLDER_RE.test(text) || BARE_COORDINATES_RE.test(text);
 }
 
-function isValidCoordinate(lat: number | null | undefined, lng: number | null | undefined): boolean {
-  return (
-    typeof lat === "number" &&
-    typeof lng === "number" &&
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    Math.abs(lat) <= 90 &&
-    Math.abs(lng) <= 180
-  );
+/** Return only a readable address, preserving the caller's priority order. */
+export function pickReadableAddress(...values: (string | null | undefined)[]): string | null {
+  for (const candidate of values) {
+    if (!isCoordinatePlaceholderAddress(candidate)) return candidate!.trim();
+  }
+  return null;
+}
+
+/** The wizard writes both fields for a confirmed manual address. Keep its full text. */
+export function pickConfirmedManualAddress(customAddress?: string | null, formattedAddr?: string | null): string | null {
+  const manual = pickReadableAddress(customAddress);
+  return manual && manual === pickReadableAddress(formattedAddr) ? manual : null;
 }
 
 export function resolvePlaceAddressLabel(input: {
@@ -36,15 +39,7 @@ export function resolvePlaceAddressLabel(input: {
   lat?: number | null;
   lng?: number | null;
 }): string {
-  for (const candidate of [input.shortAddress, input.formattedAddr]) {
-    if (!isCoordinatePlaceholderAddress(candidate)) return candidate!.trim();
-  }
-  const { lat, lng } = input;
-  if (typeof lat === "number" && typeof lng === "number" && isValidCoordinate(lat, lng)) {
-    // 5 знаков ≈ 1 м — достаточно для проверки точки, без ложной точности.
-    return `Координаты: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-  }
-  return PLACE_ADDRESS_MISSING_LABEL;
+  return pickReadableAddress(input.shortAddress, input.formattedAddr) ?? PLACE_ADDRESS_MISSING_LABEL;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { intervalsOverlap } from "@/domain/opening-hours/calendarWindows";
 import type { DayOfWeek } from "@prisma/client";
 
 import { ALL_DAYS } from "@/components/openingHours/openingHours.types";
@@ -106,14 +107,9 @@ function closedDefault(day: DayOfWeek): DayRule {
  *   because the source says "open" with no interval evidence. The one real
  *   occurrence (WP 30411) has `hours: []` and is reported as
  *   `PLACE_WORK_HOURS_UNSUPPORTED`.
- * - Overnight intervals (`to <= from`, e.g. `10:00`–`00:00`) are reported as
- *   `PLACE_WORK_HOURS_UNSUPPORTED`, not stored verbatim: traced
- *   `src/server/services/openingHours/openingHours.utils.ts`'s
- *   `compareTime`/`isTimeInInterval` — they do a plain HH:MM comparison
- *   with no midnight rollover, so a stored `10:00`–`00:00` interval would
- *   silently make `isOpenNow()`/`getOpeningStatus()` report "closed" for
- *   the entire overnight window. Storing it would be a silent correctness
- *   bug, worse than omitting it.
+ * - Overnight intervals (to < from) are stored verbatim and resolved by the
+ *   shared calendar-day opening-hours engine. Equal times are ambiguous and
+ *   rejected rather than inferred as 24/7.
  */
 export function parsePlaceOpeningHours(workHoursRaw: string | null): ParsedPlaceOpeningHours {
   const trimmed = workHoursRaw?.trim();
@@ -234,15 +230,24 @@ export function parsePlaceOpeningHours(workHoursRaw: string | null): ParsedPlace
           });
           continue;
         }
-        if (to <= from) {
+        if (to === from) {
           warnings.push({
             code: "PLACE_WORK_HOURS_UNSUPPORTED",
-            message: `Overnight interval "${from}"–"${to}" is not supported by the target model's isOpenNow() logic.`,
+            message: `Equal start and end "${from}"–"${to}" are ambiguous.`,
             details: { from, to },
           });
           continue;
         }
-        validIntervals.push({ startTime: from, endTime: to });
+        const interval = { startTime: from, endTime: to };
+        if (validIntervals.some(existing => intervalsOverlap(existing, interval))) {
+          warnings.push({
+            code: "PLACE_WORK_HOURS_INTERVAL_OVERLAP",
+            message: `Overlapping interval "${from}"–"${to}" omitted; first interval is kept.`,
+            details: { from, to },
+          });
+          continue;
+        }
+        validIntervals.push(interval);
       }
 
       if (status === "open" && rawIntervals.length === 0) {
@@ -255,7 +260,7 @@ export function parsePlaceOpeningHours(workHoursRaw: string | null): ParsedPlace
       }
 
       if (validIntervals.length === 0) {
-        // Every interval for this group was invalid/overnight — nothing
+        // Every interval for this group was invalid — nothing
         // usable survived, and every rejection was already warned above.
         continue;
       }

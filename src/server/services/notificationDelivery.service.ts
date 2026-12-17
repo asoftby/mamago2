@@ -38,6 +38,7 @@ import type { Notification, NotificationType, NotificationDelivery } from "@pris
 import { sendEmail } from "@/lib/email/emailAdapter";
 import { buildNotificationEmailTemplate } from "@/lib/email/notificationEmailTemplates";
 import { resolveNotificationChannels } from "@/lib/notifications/resolveNotificationChannels";
+import { buildDeliveryDedupeKey } from "./notificationDeliveryDedupeKey";
 import type { UserForChannelResolution } from "@/lib/notifications/resolveNotificationChannels";
 import { getActiveTelegramConnectionForCurrentEnvironment } from "@/server/services/telegram/telegramConnection.service";
 import { getActiveBusinessTelegramRecipient, sendBusinessTelegramMessage } from "@/server/services/telegram/businessTelegramDelivery.service";
@@ -45,7 +46,6 @@ import { mayUseFamilyTelegramBot } from "@/lib/notifications/telegramAudienceRou
 import { buildPartyConfirmationTelegramKeyboard } from "@/server/birthday/partyTelegramKeyboard.service";
 import { TelegramChannel, type TelegramParseMode, type TelegramReplyMarkup } from "@/server/services/telegram/TelegramChannel";
 import { renderNotificationTelegramMessage } from "@/server/services/telegram/TelegramTemplateRenderer";
-import { isOneTimeNotificationType } from "./notificationDedup.service";
 import { businessBookingDeliveryProjection } from "./booking/businessBookingNotificationPrivacy";
 import {
   buildLegacyTemplatePayload,
@@ -79,27 +79,6 @@ async function buildTelegramMessageForNotification(notification: Notification): 
     replyMarkup: fallback.replyMarkup,
     parseMode: "HTML",
   };
-}
-
-function buildDeliveryDedupeKey(
-  notification: Notification,
-  channel: "EMAIL" | "TELEGRAM",
-): string | null {
-  if (
-    !notification.entityType ||
-    !notification.entityId ||
-    !isOneTimeNotificationType(notification.type as NotificationType)
-  ) {
-    return null;
-  }
-
-  return [
-    notification.userId,
-    notification.type,
-    notification.entityType,
-    notification.entityId,
-    channel,
-  ].join(":");
 }
 
 async function shouldSuppressDuplicateDelivery(
@@ -136,6 +115,7 @@ export async function dispatchDelivery(
   const channels = await resolveNotificationChannels(
     user,
     notification.type as NotificationType,
+    notification.audience,
   );
 
   await Promise.allSettled([

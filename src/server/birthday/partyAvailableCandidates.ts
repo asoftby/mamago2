@@ -15,7 +15,8 @@ export type PartyAvailableCandidateQuery = PartyCandidateQuery & {
 /**
  * Check availability across the ranked pool, not just the first five.
  * Small batches cap concurrent DB work. Explicitly unavailable offers are
- * excluded. Unknown availability is a fallback, never marked as confirmed.
+ * excluded. Unknown availability is a fallback, never marked as confirmed —
+ * except for venues, which cannot be confirmed without a resource (D-17).
  * Informational only: booking confirmation still uses transactional locking.
  */
 export async function findAvailablePartyCandidates(
@@ -48,7 +49,8 @@ export async function findAvailablePartyCandidates(
     batch.forEach((candidate, index) => {
       const availability = states[index];
       if (availability === "AVAILABLE") availableBusinesses.add(candidate.businessId);
-      checked.push({ candidate, availability });
+      checked.push({ candidate,
+        availability: availability === "UNKNOWN" && input.category === "VENUE" ? "UNAVAILABLE" : availability });
     });
     if (availableBusinesses.size >= 5) break;
   }

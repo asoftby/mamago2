@@ -50,6 +50,8 @@ function resolveListingCityIdForKudaBadge(a: {
 
 export type DiscoveryEventCardRow = {
   id: string;
+  rating?: number;
+  reviewsCount?: number;
   slug: string | null;
   title: string;
   shortDesc: string;
@@ -143,7 +145,8 @@ export function mapDiscoveryEventToActivityMock(
     badge: a.eventCategory?.nameRu ?? (ownerFirst ? "Моё событие" : "Событие"),
     geoBadge,
     engagementScore,
-    reviewsCount: 0,
+    rating: a.rating,
+    reviewsCount: a.reviewsCount ?? 0,
     cta: withEventCardPlanDate(resolveEventCardCta(a), a.nextOccurrenceAt ?? a.sessions[0]?.startsAt ?? null),
   };
 }

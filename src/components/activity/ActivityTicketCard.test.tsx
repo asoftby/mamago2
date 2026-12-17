@@ -51,7 +51,7 @@ const html = renderToStaticMarkup(
 );
 assert.ok(html.includes("line-clamp-2"), "title is clamped to two lines");
 assert.ok(html.includes("Детский центр"), "venue is rendered");
-assert.ok(html.includes("г. Минск, улица Примерная, 10"), "address is rendered in short city-first form");
+assert.ok(html.includes("г.Минск, ул.Примерная, 10"), "address is rendered in short city-first form");
 assert.ok(html.includes("Бесплатно"), "free label is rendered");
 assert.ok(html.includes("Обложка отсутствует"), "missing image uses the project placeholder pattern");
 assert.ok(html.includes("border-dashed"), "price section keeps the ticket perforation");
@@ -75,7 +75,7 @@ assert.ok(!imageHtml.includes("Бесплатно"), "an unknown price is never 
 const paidHtml = renderToStaticMarkup(
   <ActivityTicketCard source={{ title: "Спектакль", venue: "Дворец культуры", address: "Минск, ул. Ленина, 10", priceMode: "FROM", priceValue: 40 }} />,
 );
-assert.ok(paidHtml.includes("Дворец культуры") && paidHtml.includes("г. Минск, ул. Ленина, 10"));
+assert.ok(paidHtml.includes("Дворец культуры") && paidHtml.includes("г.Минск, ул.Ленина, 10"));
 assert.ok(paidHtml.includes('>от</span>'), "the from prefix is rendered on its own line");
 assert.ok(paidHtml.includes('text-[26px]') && paidHtml.includes('>40</span>'), "the amount is prominently rendered on the second line");
 assert.ok(paidHtml.includes('text-[12px]') && paidHtml.includes('aria-label="бел. руб."'), "the official BYN sign is the same small size as 'от'");
@@ -109,10 +109,10 @@ assert.ok(!saveHeader.includes("● сохранить активность"), "
 assert.ok(saveModal.includes('min-w-0 w-full max-w-full overflow-x-clip px-4 pb-5 pt-0 sm:px-6 sm:pt-4'), "responsive save dialog content aligns without overflow");
 
 
-assert.equal(formatTicketAddress("ул. Московская 18а, Минск, Минская область 220007"), "г. Минск, ул. Московская, 18а");
-assert.equal(formatTicketAddress("г. Минск, ул. Московская, 18а"), "г. Минск, ул. Московская, 18а");
-assert.equal(formatTicketAddress("Минск, ул. Московская, 18а"), "г. Минск, ул. Московская, 18а");
-assert.equal(formatTicketAddress("ул. Советская 25, Гродно, Гродненская область 230000"), "г. Гродно, ул. Советская, 25");
+assert.equal(formatTicketAddress("ул. Московская 18а, Минск, Минская область 220007"), "г.Минск, ул.Московская, 18а");
+assert.equal(formatTicketAddress("г. Минск, ул. Московская, 18а"), "г.Минск, ул.Московская, 18а");
+assert.equal(formatTicketAddress("Минск, ул. Московская, 18а"), "г.Минск, ул.Московская, 18а");
+assert.equal(formatTicketAddress("ул. Советская 25, Гродно, Гродненская область 230000"), "г.Гродно, ул.Советская, 25");
 assert.equal(formatTicketAddress("Произвольное описание места"), "Произвольное описание места");
 assert.equal(formatTicketAddress(null), null);
 

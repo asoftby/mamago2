@@ -1,8 +1,10 @@
+import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
 import { resolveEventCardCta } from "@/lib/event/eventCardCta";
 import { loadBookableEventCardIds } from "./eventCardBookingAvailability";
 import { ActivityFormat, ActivityType, OccasionType, ScheduleMode } from "@prisma/client";
 import { eventTemporalScore, KUDA_DEFAULT_HORIZON_DAYS, KUDA_SEASONAL_HORIZON_DAYS } from "@/server/discovery/eventTemporalRanking";
 import type { Prisma } from "@prisma/client";
+import { loadEventAvailability } from "./eventAvailability";
 import prisma from "@/lib/prisma";
 import { getPublicListingActivityWhere } from "@/server/public/publicContentVisibility";
 import { activityInAnyOfCitiesWhere, activityInExactCitiesWhere } from "@/server/discovery/activityInCityWhere";
@@ -65,6 +67,7 @@ export async function buildKudaDiscoveryWhere(cityId: string, citySlug: string, 
   const seasonalOccasion: Prisma.OccasionWhereInput = {
     isActive: true,
     type: { in: [OccasionType.HOLIDAY, OccasionType.SEASON] },
+    editorialOnly: false,
     OR: [{ endsAt: null }, { endsAt: { gte: now } }],
     AND: [{ OR: [{ startsAt: null }, { startsAt: { lte: seasonalHorizon } }] }],
   };
@@ -172,7 +175,7 @@ export async function getKudaDiscoveryFeed(
       place: { select: { cityId: true, city: { select: { slug: true } } } },
       venue: { select: { cityId: true } },
       occasionLinks: {
-        where: { occasion: { ...activeOccasionWhere(now), type: { in: [OccasionType.HOLIDAY, OccasionType.SEASON] } } },
+        where: { occasion: { ...activeOccasionWhere(now), editorialOnly: false, type: { in: [OccasionType.HOLIDAY, OccasionType.SEASON] } } },
         select: { occasionId: true },
       },
       boosts: {
@@ -229,7 +232,13 @@ export async function getKudaDiscoveryFeed(
   const citySlugById = new Map(cityRows.map((row) => [row.id, row.slug]));
   perf.mark("cityLookup");
 
-  const scoreMap = await getEventEngagementScores(rows.map((r) => r.id));
+  const rankStart = effectiveEventSessionStart(runtimeFilters.dateRange, now);
+  const rankEnd = runtimeFilters.dateRange?.end;
+  const activityIds = rows.map((r) => r.id);
+  const [scoreMap, availabilityById] = await Promise.all([
+    getEventEngagementScores(activityIds),
+    loadEventAvailability(activityIds, now, rankStart, rankEnd),
+  ]);
   perf.mark("engagement");
 
   // Occasion boost is a soft contextual ranking signal, not a visibility rule.
@@ -282,7 +291,13 @@ export async function getKudaDiscoveryFeed(
 
   const temporalById = new Map(rows.map((row) => [
     row.id,
-    eventTemporalScore({ now: effectiveEventSessionStart(runtimeFilters.dateRange, now), nextOccurrenceAt: row.nextOccurrenceAt, sessions: row.sessions, seasonal: row.occasionLinks.length > 0 }),
+    eventTemporalScore({
+      now, rankStart, rankEnd,
+      nextOccurrenceAt: byId.get(row.id)?.nextOccurrenceAt ?? null,
+      availability: availabilityById.get(row.id) ?? null,
+      openEnded: row.scheduleMode === ScheduleMode.ALWAYS || row.scheduleMode === ScheduleMode.ON_DEMAND,
+      seasonal: row.occasionLinks.length > 0,
+    }),
   ]));
 
   cards.sort((a, b) => {
@@ -348,6 +363,10 @@ export async function getKudaDiscoveryFeed(
           .slice(0, Math.min(10, take));
       }
     }
+  }
+  if (!options?.rankOnly && !options?.allCandidates && selected.length) {
+    const ratings = await loadRatingSummaries("EVENT", selected.map(card => card.id));
+    selected = selected.map(card => ({ ...card, ...ratings.get(card.id) }));
   }
   if (!options?.rankOnly && !options?.onlyIds) await recordDiscoveryExposures(selected, cityId, citySlug, "kuda", currentUserId);
   const result = options?.hydrateImages === false ? selected : await withImageDimensions(selected, (card) => card.image);

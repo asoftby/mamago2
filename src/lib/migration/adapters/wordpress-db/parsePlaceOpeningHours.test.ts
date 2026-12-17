@@ -220,23 +220,25 @@ function testDuplicateDayAssignmentAcrossGroups() {
 // Overnight.
 // ---------------------------------------------------------------------------
 
-function testOvernightIntervalReportedUnsupportedNotStored() {
+function testOvernightIntervalStored() {
   const result = parsePlaceOpeningHours(`[{"days":["fri"],"status":"hours","hours":[{"from":"20:00","to":"02:00"}]}]`);
-  assert.equal(result.data, null, "the only interval is overnight-unsupported, nothing usable remains");
-  assert.ok(warningCodes(result).includes("PLACE_WORK_HOURS_UNSUPPORTED"));
+  assert.deepEqual(ruleFor(result.data, "FRI")?.intervals, [{ startTime: "20:00", endTime: "02:00" }]);
+  assert.ok(!warningCodes(result).includes("PLACE_WORK_HOURS_UNSUPPORTED"));
+  const midnight = parsePlaceOpeningHours(`[{"days":["fri"],"status":"hours","hours":[{"from":"10:00","to":"00:00"}]}]`);
+  assert.deepEqual(ruleFor(midnight.data, "FRI")?.intervals, [{ startTime: "10:00", endTime: "00:00" }]);
 }
 
-function testZeroDurationIntervalTreatedAsOvernightUnsupported() {
+function testZeroDurationIntervalRejected() {
   const result = parsePlaceOpeningHours(`[{"days":["mon"],"status":"hours","hours":[{"from":"10:00","to":"10:00"}]}]`);
   assert.equal(result.data, null);
   assert.ok(warningCodes(result).includes("PLACE_WORK_HOURS_UNSUPPORTED"));
 }
 
-function testOvernightAlongsideValidIntervalKeepsTheValidOne() {
+function testOvernightAlongsideValidIntervalKeepsBoth() {
   const raw = `[{"days":["mon"],"status":"hours","hours":[{"from":"09:00","to":"12:00"},{"from":"22:00","to":"02:00"}]}]`;
   const result = parsePlaceOpeningHours(raw);
-  assert.deepEqual(ruleFor(result.data, "MON")?.intervals, [{ startTime: "09:00", endTime: "12:00" }]);
-  assert.ok(warningCodes(result).includes("PLACE_WORK_HOURS_UNSUPPORTED"));
+  assert.deepEqual(ruleFor(result.data, "MON")?.intervals, [{ startTime: "09:00", endTime: "12:00" }, { startTime: "22:00", endTime: "02:00" }]);
+  assert.ok(!warningCodes(result).includes("PLACE_WORK_HOURS_UNSUPPORTED"));
 }
 
 // ---------------------------------------------------------------------------
@@ -280,9 +282,9 @@ function main() {
   testInvalidTimeOutOfRange();
   testDuplicateDayAssignmentAcrossGroups();
 
-  testOvernightIntervalReportedUnsupportedNotStored();
-  testZeroDurationIntervalTreatedAsOvernightUnsupported();
-  testOvernightAlongsideValidIntervalKeepsTheValidOne();
+  testOvernightIntervalStored();
+  testZeroDurationIntervalRejected();
+  testOvernightAlongsideValidIntervalKeepsBoth();
 
   testDeterministicOutputAcrossRepeatedCalls();
 

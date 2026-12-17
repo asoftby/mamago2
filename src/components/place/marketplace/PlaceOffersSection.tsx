@@ -8,6 +8,8 @@ import { isAppMediaUrl } from "@/lib/media/isAppMediaUrl";
 
 interface Offer {
   id: string;
+  rating?: number;
+  reviewsCount?: number;
   title: string;
   slug: string;
   kind: string;
@@ -164,6 +166,7 @@ function OfferCardEditorial({ offer, href }: { offer: Offer; href: string }) {
             }}
           >
             {categoryLabel}
+            {offer.rating != null && (offer.reviewsCount ?? 0) >= 5 ? <span className="float-right normal-case tracking-normal text-foreground">★ {offer.rating.toFixed(1)} ({offer.reviewsCount})</span> : null}
           </div>
         )}
         <div

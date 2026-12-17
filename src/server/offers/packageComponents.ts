@@ -1,5 +1,6 @@
 import { Prisma, type PackageComponent } from "@prisma/client";
 import { z } from "zod";
+import { packageAddonConfigurationSchema } from "@/lib/birthday/packageAddonConfiguration";
 
 const component = z.object({
   id: z.string().min(1).max(128).optional(),
@@ -7,7 +8,10 @@ const component = z.object({
   category: z.enum(["VENUE", "ANIMATOR", "SHOW", "MASTER_CLASS", "CAKE", "FOOD", "DECOR", "PHOTO", "PROGRAM", "OTHER"]),
   removalPolicy: z.enum(["REQUIRED", "REMOVABLE_NO_REFUND", "REMOVABLE_FIXED_CREDIT", "REMOVABLE_QUOTE_REQUIRED"]).nullable(),
   removalCreditByn: z.string().regex(/^\d{1,7}(\.\d{1,2})?$/).nullable(),
-}).strict().refine(row => row.removalPolicy === "REMOVABLE_FIXED_CREDIT"
+  isOptional: z.literal(true).optional(),
+  addon: packageAddonConfigurationSchema.optional(),
+}).strict().refine(row => !row.addon || (row.isOptional === true && row.removalPolicy === null && row.removalCreditByn === null),
+  "Дополнение должно быть отдельной необязательной услугой без правила уменьшения цены").refine(row => row.removalPolicy === "REMOVABLE_FIXED_CREDIT"
   ? row.removalCreditByn !== null && new Prisma.Decimal(row.removalCreditByn).gt(0)
   : row.removalCreditByn === null, "Укажите положительное уменьшение только для фиксированной политики");
 
@@ -18,10 +22,15 @@ export type PackageComponentInput = z.infer<typeof packageComponentInputSchema>;
 export class PackageComponentsError extends Error {}
 
 export function componentRows(rows: Pick<PackageComponent,
-  "id" | "title" | "category" | "removalPolicy" | "removalCreditByn">[]): PackageComponentInput {
+  "id" | "title" | "category" | "removalPolicy" | "removalCreditByn" | "isOptional" | "priceDelta" | "addonMaxQuantity" | "addonDurationMinutes">[]): PackageComponentInput {
   return rows.map(row => ({
     id: row.id, title: row.title, category: row.category,
     removalPolicy: row.removalPolicy, removalCreditByn: row.removalCreditByn?.toFixed(2) ?? null,
+    ...(row.isOptional ? { isOptional: true as const } : {}),
+    ...(row.isOptional && row.addonMaxQuantity !== null ? { addon: {
+      priceDeltaByn: row.priceDelta?.toFixed(2) ?? null,
+      durationMinutes: row.addonDurationMinutes, maxQuantity: row.addonMaxQuantity,
+    } } : {}),
   }));
 }
 
@@ -53,8 +62,15 @@ export async function savePackageComponents(tx: Prisma.TransactionClient, offerI
   await tx.packageComponent.updateMany({ where: { packageId: offerId, archivedAt: null, id: { notIn: retained } },
     data: { archivedAt: new Date() } });
   for (const [position, row] of rows.entries()) {
-    const { id, ...values } = row;
-    const data = { ...values, position, removalCreditByn: row.removalCreditByn === null ? null : new Prisma.Decimal(row.removalCreditByn) };
+    const { id, addon, isOptional, ...values } = row;
+    const prior = id ? existing.find(item => item.id === id) : undefined;
+    const data = { ...values, position, isOptional: isOptional === true,
+      // Explicit configuration replaces the legacy price; unconfigured historical
+      // optional rows retain their old price but are not orderable.
+      priceDelta: addon ? (addon.priceDeltaByn === null ? null : new Prisma.Decimal(addon.priceDeltaByn))
+        : (prior && prior.isOptional === (isOptional === true) && prior.addonMaxQuantity === null ? prior.priceDelta : null),
+      addonMaxQuantity: addon?.maxQuantity ?? null, addonDurationMinutes: addon?.durationMinutes ?? null,
+      removalCreditByn: row.removalCreditByn === null ? null : new Prisma.Decimal(row.removalCreditByn) };
     if (id) await tx.packageComponent.update({ where: { id }, data });
     else await tx.packageComponent.create({ data: { ...data, packageId: offerId } });
   }

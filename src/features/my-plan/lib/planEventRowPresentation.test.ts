@@ -22,7 +22,7 @@ const base: PlanItemWithActivity = {
 const recovered = planEventRowPresentation(base, now)!;
 assert.equal(recovered.timeLabel, "18:00");
 assert.equal(recovered.venueName, "Кинотеатр");
-assert.equal(recovered.address, "Минск, ул. Ленина, 10");
+assert.equal(recovered.address, "г.Минск, ул.Ленина, 10");
 assert.equal(recovered.status, "Нужно купить билет");
 assert.equal(recovered.cta?.label, "Купить билет");
 assert.equal(base.startsAt, null, "must not mutate selected occurrence");
@@ -94,3 +94,11 @@ assert.equal(canEditExternalParticipation(base.date, null, new Date(midnight.get
 assert.equal(canEditExternalParticipation(base.date, null, midnight), false);
 assert.equal(planEventRowPresentation(openEnded, midnight)?.cta, null);
 console.log("planEventRowPresentation tests: OK");
+
+const kiber = { ...registration, eventCta: null, activity: {
+  ...registration.activity!, place: { ...base.activity!.place!, shortAddress: "ул. Мястровская 8, Минск, Минская область 220062" },
+} };
+assert.equal(planEventRowPresentation(kiber, now)?.address, "г.Минск, ул.Мястровская, 8");
+assert.equal(planEventRowPresentation(kiber, now)?.status, "Запись недоступна");
+assert.equal(planEventRowPresentation({ ...kiber, eventPublic: false }, now)?.registrationUnavailable, false);
+assert.equal(planEventRowPresentation({ ...kiber, eventSessionCount: 2 }, now)?.registrationUnavailable, false);
