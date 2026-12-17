@@ -152,8 +152,8 @@ export const businessNavigation: BusinessNavItem[] = [
   },
   {
     type: "item",
-    label: "Финансы",
-    href: BUSINESS_BILLING_HREF,
+    label: "Тариф и оплата",
+    href: BUSINESS_BILLING_PLAN_HREF,
     icon: Wallet,
     match: [businessRoute("/billing")],
   },

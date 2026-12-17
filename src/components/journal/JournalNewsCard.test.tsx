@@ -65,9 +65,14 @@ test("feed shows one fixed-height category label and keeps the collection link",
     const collection = { ...article, publicationType: "COLLECTION", category: { id: "c", slug: "collections", name: "Подборки" } } as CityHomeJournalArticle;
     const html = renderToStaticMarkup(<JournalCategory article={collection} typeHref="/minsk/blog?type=collection" />);
     assert.match(html, /href="\/minsk\/blog\?type=collection"/);
-    assert.match(html, /leading-4[^>]*>Подборки</);
+    assert.match(html, /leading-5[^>]*>Подборки</);
     assert.doesNotMatch(html, />Подборка<|bg-brand-soft/);
+    const news = renderToStaticMarkup(<JournalCategory article={article} typeHref="/minsk/blog?type=news" />);
+    for (const link of [html, news]) {
+      assert.match(link, /<a [^>]*min-h-11[^>]*>/);
+      assert.match(link, /-mt-4 -mb-2 pt-4 pb-2/);
+    }
     const fallback = renderToStaticMarkup(<JournalCategory article={{ ...collection, category: null }} />);
-    assert.match(fallback, /leading-4[^>]*>Подборка</);
+    assert.match(fallback, /leading-5[^>]*>Подборка</);
   }
 });

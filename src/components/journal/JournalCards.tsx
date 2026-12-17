@@ -132,9 +132,10 @@ export function JournalCategory({ article, typeHref }: {
   const news = article.publicationType === "BREAKING_NEWS";
   const label = article.category?.name?.trim() || (collection ? "Подборка" : news ? "Новость" : "Журнал");
   const matchesType = (collection && /^подборк[аи]$/i.test(label)) || (news && /^новост[ьи]$/i.test(label));
-  const style = "block truncate font-mono text-[10px] font-medium uppercase leading-4 tracking-[0.14em] text-[rgba(20,18,16,0.55)]";
+  const style = "block truncate font-mono text-[10px] font-medium uppercase leading-5 tracking-[0.14em] text-[rgba(20,18,16,0.55)]";
+  // A 20px line plus the 16px above and 8px below fills a 44px target without moving the title.
   return typeHref && matchesType ? (
-    <Link href={typeHref} className={cn(style, "w-fit max-w-full hover:underline focus-visible:ring-2")}
+    <Link href={typeHref} className={cn(style, "w-fit max-w-full min-h-11 -mt-4 -mb-2 pt-4 pb-2 hover:underline focus-visible:ring-2")}
       aria-label={news ? "Все новости" : "Все подборки mamaGo"}>
       {label}
     </Link>
@@ -157,7 +158,7 @@ export function JournalFeedRow({
       <Link href={article.href} tabIndex={-1} aria-hidden className="block">
         <Cover article={article} tone={index} className="aspect-square rounded-xl sm:aspect-[4/3] sm:rounded-2xl" />
       </Link>
-      <div className="flex min-w-0 flex-col gap-1 pr-12 sm:gap-2 sm:pr-14">
+      <div className="flex min-w-0 flex-col gap-2 pr-12 sm:pr-14">
         <JournalCategory article={article} typeHref={typeHref} />
         <Link href={article.href} className="min-h-11">
           <h3 className="m-0 line-clamp-2 text-[19px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210] transition-colors duration-150 group-hover:text-[#C24E22]">

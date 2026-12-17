@@ -20,11 +20,12 @@ import { BusinessSidebar } from "./BusinessSidebar";
 import type { BuildInfo } from "@/lib/system/buildInfo";
 
 interface BusinessHeaderProps {
+  canBill?: boolean;
   user: AccountMenuUser;
   buildInfo: BuildInfo;
 }
 
-export function BusinessHeader({ user, buildInfo }: BusinessHeaderProps) {
+export function BusinessHeader({ canBill, user, buildInfo }: BusinessHeaderProps) {
   const narrow = useNarrowViewport();
   const { mode, hydrated } = useAccountMode();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -117,7 +118,7 @@ export function BusinessHeader({ user, buildInfo }: BusinessHeaderProps) {
         title="Навигация"
         showCloseButton={true}
       >
-        <BusinessSidebar variant="sheet" onNavigate={() => setMobileNavOpen(false)} buildInfo={buildInfo} />
+        <BusinessSidebar canBill={canBill} variant="sheet" onNavigate={() => setMobileNavOpen(false)} buildInfo={buildInfo} />
       </BottomSheet>
     </>
   );

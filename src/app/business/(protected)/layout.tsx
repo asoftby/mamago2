@@ -75,8 +75,9 @@ export default async function ProtectedBusinessLayout({
     );
   }
 
+  const canBill = business.ownerUserId === user.id && business.verificationStatus === "APPROVED";
   const [businessBalanceBYN, currentReleaseVersion] = await Promise.all([
-    getBusinessAdvertisingBalance(business.id),
+    canBill ? getBusinessAdvertisingBalance(business.id) : null,
     getCurrentAppVersion(),
   ]);
   const buildInfo = { ...getBuildInfo(), currentReleaseVersion };
@@ -84,13 +85,14 @@ export default async function ProtectedBusinessLayout({
   return (
     <BackofficeProviders>
       <BusinessShell
+        canBill={canBill}
         buildInfo={buildInfo}
         user={{
           id: user.id,
           email: user.email,
           role: user.role,
           hasApprovedBusinessProfile: true,
-          businessBalanceBYN: businessBalanceBYN ?? 0,
+          businessBalanceBYN: canBill ? businessBalanceBYN ?? 0 : undefined,
         }}
       >
         {children}
