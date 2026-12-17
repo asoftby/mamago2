@@ -1,5 +1,7 @@
 "use client";
 
+import { LogOut } from "lucide-react";
+import { accountDropdownIconClass } from "@/components/account/accountDropdownTokens";
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "@/lib/toast";
@@ -22,7 +24,9 @@ export function LogoutSuccessListener() {
     if (handled.current) return;
     handled.current = true;
     clearLogoutClientStorage();
-    toast.success("Вы вышли из аккаунта");
+    toast.success("Вы вышли из аккаунта", {
+      icon: <LogOut className={accountDropdownIconClass} aria-hidden />,
+    });
     const next = new URLSearchParams(searchParams.toString());
     next.delete("loggedOut");
     const q = next.toString();
