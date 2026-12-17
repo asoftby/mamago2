@@ -82,7 +82,7 @@ export interface PlaceRevisionData {
   lat?: number | null;
   lng?: number | null;
   formattedAddr?: string | null;
-  addressJson?: Prisma.InputJsonValue;
+  addressJson?: Prisma.InputJsonValue | null;
   countryCode?: string | null;
   cityId?: string | null;
   locationSource?: LocationSource;
