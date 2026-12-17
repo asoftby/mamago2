@@ -1,3 +1,4 @@
+import { billingOwner, proOffers } from "@/server/services/billing/cabinet";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
@@ -7,6 +8,12 @@ import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/security/rateLimit";
 import { getBusinessMembership } from "@/server/permissions/business-permissions";
 import { isSupportStaff, requireSupportBusinessAccess, requireSupportMessageActor, SupportAccessError } from "@/server/support/supportAccess";
+
+const invoiceInput = z.object({
+  businessId: z.string().min(1),
+  requestKey: z.string().uuid(),
+  invoice: z.object({ code: z.enum(["advertising", "business_pro", "business_pro_yearly"]), price: z.string().optional() }),
+});
 
 const createInput = z.object({
   businessId: z.string().min(1),
@@ -45,7 +52,33 @@ export async function POST(request: NextRequest) {
   const limit = await checkRateLimit(`support_create:${user.id}`, 5, 60 * 1000);
   if (!limit.allowed) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   try {
-    const input = createInput.parse(await request.json());
+    const raw = await request.json();
+    let input;
+    if (raw?.invoice) {
+      if (request.headers.get("sec-fetch-site") === "cross-site" ||
+          !request.headers.get("content-type")?.startsWith("application/json")) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      }
+      const requestData = invoiceInput.parse(raw);
+      const business = await billingOwner(user.id);
+      if (business?.id !== requestData.businessId) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      const { invoice } = requestData;
+      let subject = "Счёт на пополнение рекламного баланса";
+      let body = "Прошу согласовать сумму пополнения рекламного баланса в BYN.";
+      if (invoice.code !== "advertising") {
+        const offer = (await proOffers()).find(p => p.code === invoice.code);
+        if (!offer || offer.price !== invoice.price) return NextResponse.json({ error: "Offer changed" }, { status: 409 });
+        subject = "Счёт на PRO · " + offer.period + " · " + offer.price + " BYN";
+        body = "Прошу выставить счёт на PRO. " + offer.period + " · " + offer.price + " BYN.";
+      }
+      const payer = await prisma.billingPayerProfile.findUnique({
+        where: { businessId: business.id }, select: { id: true },
+      });
+      body += payer ? " Реквизиты — в карточке плательщика организации." : " Реквизиты нужно уточнить.";
+      input = createInput.parse({ ...requestData, subject, body });
+    } else {
+      input = createInput.parse(raw);
+    }
     // An active OWNER/MANAGER membership is required, even for a platform admin.
     const membership = await getBusinessMembership(user.id, input.businessId);
     requireSupportMessageActor(user, "BUSINESS", Boolean(membership));
