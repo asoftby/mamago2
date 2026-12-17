@@ -10,7 +10,10 @@ export function formatSearchAddress(
   const source = address?.trim();
   if (!source) return city ? `г. ${city}` : null;
 
-  const pieces = source.split(/,\s*/).map((part) => part.trim()).filter(Boolean);
+  const pieces = source
+    .split(/,\s*/)
+    .map((part) => part.trim().replace(/^[Уу]л\.\s*(?=г\.\s*[А-ЯЁа-яё])/, ""))
+    .filter(Boolean);
   const escapedCity = city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const cityPattern = city ? new RegExp(`^(?:г\\.?\\s*)?${escapedCity}$`, "i") : null;
   const kept = pieces.filter((part) =>
