@@ -91,34 +91,12 @@ function useCountdown(targetIso?: string) {
   };
 }
 
-export function EventDecisionPanel({
-  data,
-  isAuthenticated = false,
-  onBooked,
-  initialSessionId,
-  sessionLine,
-  sessionTargetDate,
-  venueShort,
-  onPlan,
-  onBuy,
-  onSave,
-  isPlanned = false,
-  saveStatusLabel,
-  planDate,
-  bookedState,
-  onBookOther,
-  className,
-  previewRegionClassName: pr,
-}: EventDecisionPanelProps) {
+export function EventHeading({ data, className }: { data: EventPageData; className?: string }) {
   const revealRef = useRef<HTMLDivElement>(null);
-  const subtitleRef = useRef<HTMLDivElement>(null);
-  const cd = useCountdown(sessionTargetDate);
-  const [bookingOpen, setBookingOpen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
-
   /* Reveal animations */
   useEffect(() => {
-    const targets = [revealRef.current, subtitleRef.current].filter(Boolean) as Element[];
+    const target = revealRef.current;
+    if (!target) return;
     const io = new IntersectionObserver(
       (entries) =>
         entries.forEach((e) => {
@@ -129,18 +107,12 @@ export function EventDecisionPanel({
         }),
       { threshold: 0.1 },
     );
-    targets.forEach((t) => io.observe(t));
+    io.observe(target);
     return () => io.disconnect();
   }, []);
 
-  const { head, tail } = splitTitle(data.title);
-
-  const venueName = data.venue?.name ?? venueShort;
-  const venueAddress = data.venue?.address;
-  const venueMetro = data.venue?.metro;
-
   return (
-    <div className={cn("flex flex-col gap-5", className)}>
+    <div className="flex min-w-0 flex-col gap-5 [overflow-wrap:anywhere]">
       {/* Breadcrumbs */}
       <EventBreadcrumbs
         items={data.breadcrumbs}
@@ -152,7 +124,7 @@ export function EventDecisionPanel({
         ref={revealRef}
         className={cn(
           "ep-reveal flex flex-wrap items-center gap-2.5",
-          pr?.hero,
+          className,
         )}
       >
         {data.categoryLabel && (
@@ -173,15 +145,49 @@ export function EventDecisionPanel({
         )}
 
       </div>
+      {/* Editorial display title */}
+      <PublicationTitle>{data.title}</PublicationTitle>
+    </div>
+  );
+}
+
+export function EventDecisionPanel({
+  data,
+  isAuthenticated = false,
+  onBooked,
+  initialSessionId,
+  sessionLine,
+  sessionTargetDate,
+  venueShort,
+  onPlan,
+  onBuy,
+  onSave,
+  isPlanned = false,
+  saveStatusLabel,
+  planDate,
+  bookedState,
+  onBookOther,
+  className,
+  previewRegionClassName: pr,
+}: EventDecisionPanelProps) {
+  const cd = useCountdown(sessionTargetDate);
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+
+  const { head, tail } = splitTitle(data.title);
+
+  const venueName = data.venue?.name ?? venueShort;
+  const venueAddress = data.venue?.address;
+  const venueMetro = data.venue?.metro;
+
+  return (
+    <div className={cn("flex flex-col gap-5", className)}>
       <ShareModal
         open={shareOpen}
         onOpenChange={setShareOpen}
         url={typeof window !== "undefined" ? window.location.href : ""}
         title={data.title}
       />
-
-      {/* Editorial display title */}
-      <PublicationTitle>{data.title}</PublicationTitle>
 
       {/* Decision sticky card */}
       <SidebarCard sticky className="lg:sticky lg:top-6">
