@@ -8,14 +8,14 @@ const REPLACEABLE_ITEM_STATUSES: readonly PartyItemStatus[] = ["DECLINED", "EXPI
 
 /**
  * Why the parent cannot choose another performer for this service now; null when allowed.
- * A package anchor is not replaced in place: its included parts belong to that package.
+ * A package anchor is replaced as a whole: its included parts leave with it and the new package's
+ * parts come in (the service checks them against services already chosen).
  */
 export function partyAlternativeBlocker(input: {
   orderStatus: PartyOrderStatus;
   role: PartyItemRole;
   itemStatus: PartyItemStatus;
   confirmed: boolean;
-  hasIncludedItems: boolean;
   hasActiveInvites: boolean;
   openStages: ReadonlyArray<string | null>;
 }): string | null {
@@ -28,7 +28,6 @@ export function partyAlternativeBlocker(input: {
   if (!REPLACEABLE_ITEM_STATUSES.includes(input.itemStatus)) return "Замена сейчас недоступна";
   if (input.role === "ANCHOR") {
     if (input.orderStatus !== "NEEDS_ALTERNATIVE") return "Замена сейчас недоступна";
-    if (input.hasIncludedItems) return "Чтобы выбрать другой пакет, соберите праздник заново";
     return null;
   }
   if (input.role === "ADDON" || input.role === "STANDALONE") {

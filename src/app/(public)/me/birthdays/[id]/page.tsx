@@ -121,7 +121,6 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
       const alternativeBlocker = partyAlternativeBlocker({
         orderStatus: party.status, role: item.role, itemStatus: item.status,
         confirmed: item.confirmedBookingRequestId !== null,
-        hasIncludedItems: party.items.some((other) => other.parentItemId === item.id),
         hasActiveInvites: false, // rechecked on the server when the parent chooses
         openStages: item.requests.map((request) => request.partyStage),
       });
@@ -129,8 +128,7 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
         id: item.id, title: item.offer?.title ?? item.category,
         role: item.role, status: item.status, category: item.category,
         prepaidAt: item.prepaidAt?.toISOString() ?? null,
-        alternative: alternativeBlocker === null ? "CHOOSE" as const
-          : item.role === "ANCHOR" && party.status === "NEEDS_ALTERNATIVE" ? "REBUILD" as const : null,
+        alternative: alternativeBlocker === null ? "CHOOSE" as const : null,
         request: request ? toRequest(request) : null,
         otherOffers: settled ? [] : item.requests
           .filter((other) => other.id !== request?.id && canAccept(other))

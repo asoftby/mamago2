@@ -14,6 +14,8 @@ export type PartyCandidateQuery = {
   excludedBusinessIds?: string[];
   /** Internal use: availability stage needs the full ranked set before selecting five. */
   includeAllRanked?: boolean;
+  /** Replacing a package: look among packages (any category) instead of single services. */
+  packages?: boolean;
 };
 
 export type RankedPartyCandidate = {
@@ -45,7 +47,7 @@ export async function rankPartyCandidates(input: PartyCandidateQuery): Promise<R
   const excluded = new Set(input.excludedBusinessIds ?? []);
   const where: Prisma.OfferWhereInput = { AND: [
     getPublicPublishedOfferWhere(),
-    { productType: "PARTY_SERVICE", category: input.category },
+    input.packages ? { productType: "PARTY_PACKAGE" } : { productType: "PARTY_SERVICE", category: input.category },
     { placements: { some: { key: "BIRTHDAY", status: "APPROVED" } } },
     { place: { cityId: city.id, ownerBusinessId: { not: null } } },
     { OR: [{ minChildren: null }, { minChildren: { lte: input.childrenCount } }] },
