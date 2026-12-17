@@ -159,7 +159,11 @@ export function pluralPlaces(n: number): string {
 export function summaryLine(items: readonly DraftItem[]): string {
   if (items.length === 0) return "";
   const sorted = [...items].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  return `${pluralPlaces(items.length)} · с ${formatTime(sorted[0]!.startsAt)} до ${formatTime(sorted[sorted.length - 1]!.endsAt)}`;
+  const n = items.length;
+  const mod10 = n % 10, mod100 = n % 100;
+  const label = mod10 === 1 && mod100 !== 11 ? "событие" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "события" : "событий";
+  const count = items.every(item => item.kind === "event") ? `${n} ${label}` : pluralPlaces(n);
+  return `${count} · с ${formatTime(sorted[0]!.startsAt)} до ${formatTime(sorted[sorted.length - 1]!.endsAt)}`;
 }
 
 /** "от 12 BYN" / the free-text price of the card; null when the card carries none. */
@@ -399,11 +403,11 @@ export function saveFailureOf(status: number, code: string | null | undefined): 
 }
 
 export const SAVE_FAILURE_TEXT: Record<SaveFailure, string> = {
-  duplicate: "Часть этих мест уже есть в вашем плане. Нажмите «Другой вариант» или уберите их из дня.",
+  duplicate: "Часть этих вариантов уже есть в вашем плане. Нажмите «Другой вариант» или уберите их из дня.",
   sign_in: "Войдите, чтобы сохранить день в план.",
   rate_limited: "Слишком частые сохранения. Подождите минуту.",
   past_day: "Этот день уже прошёл — выберите другой.",
-  stale: "Данные одного из мест изменились. Нажмите «Другой вариант», чтобы собрать день заново.",
+  stale: "Данные одного из вариантов изменились. Нажмите «Другой вариант», чтобы собрать день заново.",
   failed: "Не удалось сохранить. Попробуйте ещё раз.",
 };
 

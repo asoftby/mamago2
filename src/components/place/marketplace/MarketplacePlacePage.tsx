@@ -1,6 +1,8 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
+const ReviewDialog = dynamic(() => import("@/components/place/ReviewDialog").then(m => m.ReviewDialog), { ssr: false });
 import { PlaceHero } from "./PlaceHero";
 import { PlaceStickyActionBar } from "./PlaceStickyActionBar";
 import { PlaceEventsSection } from "./PlaceEventsSection";
@@ -30,6 +32,9 @@ interface MarketplacePlacePageProps {
     logoUrl?: string | null;
     rating?: number;
     reviewCount?: number;
+    ratingSource?: "MAMAGO" | "GOOGLE";
+    mamagoRating?: number | null;
+    mamagoReviewCount?: number;
     googleRating?: number | null;
     googleReviewCount?: number | null;
     googleMapsReviewsUrl?: string | null;
@@ -91,6 +96,8 @@ interface MarketplacePlacePageProps {
 
   offers?: Array<{
     id: string;
+    rating?: number;
+    reviewsCount?: number;
     title: string;
     slug: string;
     kind: string;
@@ -104,6 +111,7 @@ interface MarketplacePlacePageProps {
 
   reviews?: Array<{
     id: string;
+    isPublicReview?: boolean;
     source: "MAMAGO" | "GOOGLE";
     authorName: string;
     authorAvatarUrl?: string | null;
@@ -118,7 +126,7 @@ interface MarketplacePlacePageProps {
 
   /** Показать «Редактировать» с шагами визарда (те же права, что у редактора места). */
   reputation?: PlaceReputationOverview;
-  showCrossSourceTotal?: boolean;
+  allowReviewSubmission?: boolean;
   ownerEditPlaceId?: string;
   relatedPlaces?: NetworkPlace[];
   sectionNotes?: {
@@ -136,16 +144,16 @@ export function MarketplacePlacePage({
   offers = [],
   reviews = [],
   reputation,
-  showCrossSourceTotal = false,
+  allowReviewSubmission = false,
   ownerEditPlaceId,
   relatedPlaces = [],
   sectionNotes,
 }: MarketplacePlacePageProps) {
   const ctaRef = useRef<HTMLDivElement>(null);
   const legacyPlaceReviews = reputation ? reviews.filter((review) => review.source === "MAMAGO") : reviews;
-  const hasRenderableReviews = !reputation && reviews.length > 0;
-  const displayReviewCount = hasRenderableReviews ? place.reviewCount : undefined;
-  const displayRating = hasRenderableReviews ? place.rating : undefined;
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const displayReviewCount = place.reviewCount;
+  const displayRating = place.rating;
 
   const handleShare = () => {
     if (navigator.share) {
@@ -202,6 +210,7 @@ export function MarketplacePlacePage({
         ageRange={place.ageRange}
         rating={displayRating}
         reviewCount={displayReviewCount}
+        ratingSource={place.ratingSource}
         reputationSummary={reputation ? {
           mamaGoSignals: reputation.mamaGoSignals,
           googleRating: reputation.google?.rating,
@@ -282,7 +291,7 @@ export function MarketplacePlacePage({
 
       {/* New source-separated reputation, enabled only after DB/ToS gates. */}
       {reputation ? (
-        <PlaceReputationOverviewSection overview={reputation} showCrossSourceTotal={showCrossSourceTotal} />
+        <PlaceReputationOverviewSection overview={reputation} />
       ) : null}
 
       {/* Legacy mamaGo comments remain visible, Google never masquerades as mamaGo. */}
@@ -292,8 +301,8 @@ export function MarketplacePlacePage({
           <PlaceReviewsSection
             reviews={legacyPlaceReviews}
             placeId={place.slug}
-            rating={displayRating}
-            reviewCount={displayReviewCount}
+            rating={place.mamagoRating ?? undefined}
+            reviewCount={place.mamagoReviewCount}
             legacyMode={Boolean(reputation)}
             googleRating={place.googleRating}
             googleReviewCount={place.googleReviewCount}
@@ -301,6 +310,12 @@ export function MarketplacePlacePage({
           />
         </>
       )}
+
+      {allowReviewSubmission ? <section id={legacyPlaceReviews.length ? undefined : "reviews"} className="mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-6 lg:px-7">
+        {!legacyPlaceReviews.length ? <h2 className="mb-3 text-xl font-semibold">Отзывы</h2> : null}
+        <button type="button" className="min-h-11 rounded-full border border-border px-5 text-sm font-semibold" onClick={() => setReviewOpen(true)}>Оставить публичный отзыв</button>
+        {reviewOpen ? <ReviewDialog isOpen onClose={() => setReviewOpen(false)} placeId={place.id} placeName={place.title} /> : null}
+      </section> : null}
 
       {relatedPlaces.length > 0 && (
         <>

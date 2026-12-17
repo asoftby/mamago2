@@ -1,3 +1,4 @@
+import { planReviewTarget } from "@/lib/feedback/reviewTarget";
 import { prisma } from "@/lib/prisma";
 import type { Experience } from "@prisma/client";
 import { experienceSentimentToValue } from "@/lib/feedback/model";
@@ -12,8 +13,6 @@ import { experienceSentimentToValue } from "@/lib/feedback/model";
 export async function syncPlanExperienceReaction(input: {
   userId: string;
   experience: Experience;
-  comment?: string | null;
-  phoneVerifiedAt?: Date | null;
 }): Promise<string> {
   const { userId, experience } = input;
   if (experience.userId !== userId || experience.attendance !== "ATTENDED" || !experience.feedbackSentiment) {
@@ -21,9 +20,10 @@ export async function syncPlanExperienceReaction(input: {
   }
   const plan = await prisma.planItem.findUnique({
     where: { id: experience.sourcePlanItemId },
-    select: { id: true, activityId: true, familyId: true },
+    select: { id: true, activityId: true, offerId: true, placeId: true, familyId: true },
   });
-  if (!plan || plan.activityId !== experience.entityId || experience.entityType !== "EVENT") {
+  const target = plan && planReviewTarget(plan);
+  if (!plan || !target || target.id !== experience.entityId || target.type !== experience.entityType) {
     throw new Error("Experience plan/event identity mismatch");
   }
 
@@ -32,7 +32,7 @@ export async function syncPlanExperienceReaction(input: {
     where: {
       actorKey_targetType_targetId_occurrenceKey: {
         actorKey,
-        targetType: "EVENT",
+        targetType: target.type,
         targetId: experience.entityId,
         occurrenceKey: plan.id,
       },
@@ -41,7 +41,7 @@ export async function syncPlanExperienceReaction(input: {
       actorKey,
       userId,
       familyId: plan.familyId,
-      targetType: "EVENT",
+      targetType: target.type,
       targetId: experience.entityId,
       occurrenceKey: plan.id,
       value: experienceSentimentToValue(experience.feedbackSentiment),
@@ -57,25 +57,6 @@ export async function syncPlanExperienceReaction(input: {
     select: { id: true },
   });
 
-  const comment = input.comment?.trim();
-  if (comment && input.phoneVerifiedAt) {
-    await prisma.feedbackReview.upsert({
-      where: { reactionId: reaction.id },
-      create: {
-        reactionId: reaction.id,
-        text: comment,
-        status: "PENDING",
-        phoneVerifiedAt: input.phoneVerifiedAt,
-      },
-      update: {
-        text: comment,
-        status: "PENDING",
-        moderatedById: null,
-        moderatedAt: null,
-        phoneVerifiedAt: input.phoneVerifiedAt,
-      },
-    });
-  }
-
+  // Personal text stays in Experience. Public reviews require an explicit separate submission.
   return reaction.id;
 }

@@ -558,6 +558,13 @@ export const GROUP_SYSTEM: AdminSidebarGroup = {
       href: adminPath("/system/branding"),
       matchers: [{ type: "prefix", value: adminPath("/system/branding") }],
     },
+    {
+      id: "system-notifications",
+      label: "Уведомления",
+      href: adminPath("/system/notifications"),
+      matchers: [{ type: "prefix", value: adminPath("/system/notifications") }],
+      adminOnly: true,
+    },
   ],
 };
 

@@ -159,4 +159,7 @@ assert.match(mobileSearchEntry, /<Search aria-hidden className="h-5 w-5 shrink-0
 assert.doesNotMatch(mobileSearchEntry, /ChevronDown/);
 assert.match(mobileSearchEntry, /aria-label="Поиск, город и спутники"/);
 
+const cityHome = read("src/features/city-home/pages/CityHomePage.tsx");
+assert.doesNotMatch(cityHome, /DiscoveryIntentTabs/);
+
 console.log("publicMobileLayoutContract.test.ts: OK");

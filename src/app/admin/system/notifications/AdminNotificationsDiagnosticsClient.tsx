@@ -1,11 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, RefreshCcw, Send } from "lucide-react";
+import { Loader2, RefreshCcw, Send, Mail, Smartphone } from "lucide-react";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 
-export function AdminNotificationTestButtons({ canCheckSmsDelivery }: { canCheckSmsDelivery: boolean }) {
+export function AdminNotificationTestButtons({ canCheckSmsDelivery, channelStatus }: {
+  canCheckSmsDelivery: boolean;
+  channelStatus: Record<"email" | "telegram" | "sms", string>;
+}) {
   const [pending, setPending] = useState<"email" | "telegram" | "sms" | "sms-status" | null>(null);
   const [canCheck, setCanCheck] = useState(canCheckSmsDelivery);
   const [smsResult, setSmsResult] = useState<string | null>(null);
@@ -65,34 +69,48 @@ export function AdminNotificationTestButtons({ canCheckSmsDelivery }: { canCheck
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {(["email", "telegram", "sms"] as const).map((kind) => (
-          <Button
-            key={kind}
-            type="button"
-            variant="outline"
-            className="rounded-xl"
-            onClick={() => void handleTest(kind)}
-            disabled={pending !== null}
-          >
-            {pending === kind ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            {kind === "email" ? "Test Email" : kind === "telegram" ? "Test Telegram" : "Test SMS"}
-          </Button>
+    <div className="min-w-0 space-y-3">
+      <div className="grid min-w-0 gap-3 xl:grid-cols-3">
+        {([
+          { kind: "email", title: "Email", icon: Mail },
+          { kind: "telegram", title: "Telegram", icon: Send },
+          { kind: "sms", title: "SMS", icon: Smartphone },
+        ] as const).map(({ kind, title, icon: Icon }) => (
+          <Card key={kind} className="min-w-0 gap-3 p-4 sm:p-5">
+            <div className="flex items-center gap-2">
+              <Icon className="size-5 shrink-0 text-stone-600" aria-hidden="true" />
+              <h2 className="font-semibold">{title}</h2>
+            </div>
+            <p className="text-sm text-stone-600">{channelStatus[kind]}</p>
+            <div className="mt-auto flex flex-col gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 w-full whitespace-normal"
+                onClick={() => void handleTest(kind)}
+                disabled={pending !== null}
+              >
+                {pending === kind ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                Отправить тест {title}
+              </Button>
+              {kind === "sms" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 w-full whitespace-normal"
+                  onClick={() => void handleTest("sms-status")}
+                  disabled={!canCheck || pending !== null}
+                >
+                  {pending === "sms-status" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCcw className="h-4 w-4" />}
+                  Проверить доставку SMS
+                </Button>
+              )}
+            </div>
+          </Card>
         ))}
-        <Button
-          type="button"
-          variant="outline"
-          className="rounded-xl"
-          onClick={() => void handleTest("sms-status")}
-          disabled={!canCheck || pending !== null}
-        >
-          {pending === "sms-status" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCcw className="h-4 w-4" />}
-          Проверить доставку SMS
-        </Button>
       </div>
       <p className="text-xs text-stone-600">Только на контакты текущего администратора. Проверка доставки — для последней тестовой SMS с сохранённым ID. Лимит SMS: 1 попытка в минуту, 5 за 24 часа.</p>
-      {smsResult && <p role="status" className="max-w-md break-words text-sm text-stone-700">{smsResult}</p>}
+      {smsResult && <p role="status" className="break-words text-sm text-stone-700">{smsResult}</p>}
     </div>
   );
 }
@@ -114,7 +132,7 @@ export function ResendDeliveryButton({ deliveryId }: { deliveryId: string }) {
       toast.success("Повторная отправка выполнена");
       window.location.reload();
     } catch {
-      toast.error("Не удалось повторно отправить delivery");
+      toast.error("Не удалось повторно отправить уведомление");
     } finally {
       setPending(false);
     }
@@ -129,7 +147,7 @@ export function ResendDeliveryButton({ deliveryId }: { deliveryId: string }) {
       disabled={pending}
     >
       {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCcw className="h-3.5 w-3.5" />}
-      Resend
+      Повторить
     </Button>
   );
 }

@@ -1,10 +1,10 @@
 import type { BookingMode, ScheduleKind } from "@prisma/client";
+import { calendarWindows, type CalendarSchedule } from "@/domain/opening-hours/calendarWindows";
 import {
   dateKeyInZone,
   isoWeekday,
   localMinuteKey,
   localMinuteToUtc,
-  parseClockMinutes,
   shiftDateKey,
 } from "./slotTime";
 import { durationChoices } from "./bookingDuration";
@@ -12,7 +12,6 @@ import { durationChoices } from "./bookingDuration";
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 const SLOT_STEP_MINUTES = 15;
-const DAY_OF_WEEK = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
 export type Slot = {
   startsAt: Date;
@@ -136,40 +135,23 @@ function localInterval(dateKey: string, range: LocalInterval, timezone: string):
   return { start, end };
 }
 
-function parseOpeningIntervals(
-  entries: Array<{ startTime: string; endTime: string }>,
-): LocalInterval[] {
-  return entries.flatMap((entry) => {
-    const startMinutes = parseClockMinutes(entry.startTime);
-    const endMinutes = parseClockMinutes(entry.endTime);
-    if (startMinutes == null || endMinutes == null || startMinutes === endMinutes) return [];
-    return [{ startMinutes, endMinutes }];
-  });
-}
+// ALWAYS_OPEN expressed as weekly rules, so date exceptions go through the same engine.
+const EVERY_DAY_RULES: CalendarSchedule["rules"] = (["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const)
+  .map((dayOfWeek) => ({ dayOfWeek, isOpen: true, allDay: true, intervals: [] }));
 
+// Same calendar rules as the public open/closed status (overnight carry, date exceptions).
 function openingWindows(snapshot: SlotSnapshot, dateKey: string): UtcInterval[] {
   const hours = snapshot.openingHours;
   if (!hours || hours.mode === "BY_APPOINTMENT" || hours.mode === "TEMPORARILY_CLOSED") return [];
-  const exception = hours.exceptions.find((item) => item.date === dateKey);
-  if (exception?.isClosed) return [];
-  let intervals: LocalInterval[];
-  if (exception) {
-    intervals = exception.allDay
-      ? [{ startMinutes: 0, endMinutes: 1440 }]
-      : parseOpeningIntervals(exception.intervals);
-  } else if (hours.mode === "ALWAYS_OPEN") {
-    intervals = [{ startMinutes: 0, endMinutes: 1440 }];
-  } else {
-    const rule = hours.rules.find((item) => item.dayOfWeek === DAY_OF_WEEK[isoWeekday(dateKey) - 1]);
-    if (!rule?.isOpen) return [];
-    intervals = rule.allDay
-      ? [{ startMinutes: 0, endMinutes: 1440 }]
-      : parseOpeningIntervals(rule.intervals);
-  }
-  return intervals.flatMap((interval) => {
-    const start = localMinuteToUtc(dateKey, interval.startMinutes, hours.timezone);
-    const endDate = interval.endMinutes < interval.startMinutes ? shiftDateKey(dateKey, 1) : dateKey;
-    const end = localMinuteToUtc(endDate, interval.endMinutes, hours.timezone);
+  const schedule: CalendarSchedule = {
+    rules: hours.mode === "ALWAYS_OPEN" ? EVERY_DAY_RULES : hours.rules as CalendarSchedule["rules"],
+    exceptions: hours.exceptions,
+  };
+  return calendarWindows(schedule, dateKey).flatMap((window) => {
+    const start = localMinuteToUtc(dateKey, window.startMin, hours.timezone);
+    const end = window.endMin > 1440
+      ? localMinuteToUtc(shiftDateKey(dateKey, 1), window.endMin - 1440, hours.timezone)
+      : localMinuteToUtc(dateKey, window.endMin, hours.timezone);
     return start && end && end > start ? [{ start, end }] : [];
   });
 }
@@ -377,8 +359,7 @@ export function calculateSlots(
         const start = new Date(startMs);
         const localKey = localMinuteKey(start, snapshot.timezone);
         const slotDate = localKey.slice(0, 10);
-        if (seenLocal.has(localKey) || closedDates.has(slotDate) ||
-            snapshot.openingHours?.exceptions.some((exception) => exception.date === slotDate && exception.isClosed)) continue;
+        if (seenLocal.has(localKey) || closedDates.has(slotDate)) continue;
         seenLocal.add(localKey);
         const existing = sessionsByStart.get(startMs);
         if (existing?.isCancelled) continue;

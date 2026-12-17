@@ -118,3 +118,10 @@ jobs:
         env:
           NODE_OPTIONS: "--conditions=react-server"
         run: pnpm test:guest-booking-sms
+      - name: Business Telegram chat relink and phone-click versioning
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+          TELEGRAM_BUSINESS_BOT_TOKEN_DEV: "0:test"
+          TELEGRAM_BUSINESS_BOT_USERNAME_DEV: "mamago_test_bot"
+          TELEGRAM_BUSINESS_WEBHOOK_SECRET_DEV: "test-secret"
+        run: pnpm exec tsx --test src/server/services/telegram/businessTelegramLink.postgres.integration.test.ts
