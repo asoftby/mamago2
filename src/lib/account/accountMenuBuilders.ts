@@ -234,7 +234,7 @@ export function buildPublicSiteAccountModel(input: {
       onGoToBusinessBilling();
     },
     // Тот же флаг, что скрывает раздел «Финансы»: без него пополнение недоработано.
-    topUpDisabled: process.env.NEXT_PUBLIC_BILLING_ENABLED !== "true",
+    topUpDisabled: typeof businessBalanceBYN !== "number",
     onLogout,
     logoutMode: "fetch",
     loggingOut,
