@@ -13,12 +13,15 @@ import {
   type ReactNode,
 } from "react";
 import { ChevronDown } from "lucide-react";
+import { eventListingFilterHref } from "@/lib/discovery/eventLandings";
+import { citySwitchFilters } from "@/lib/city/selectCatalogCity";
 import { useCity } from "@/contexts/CityContext";
 import { useRouter } from "next/navigation";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import {
+  serializeAppliedToSearchParams,
   useDiscoveryFilters,
   mergeDiscoveryPatch,
   defaultFilters,
@@ -787,7 +790,13 @@ export function MobileSearchSheet({
     const target = selectedIntent === "journal"
       ? buildPublicPath(`/${slug}/blog`)
       : buildDiscoveryPath(slug, selectedIntent);
-    setCity(slug, target);
+    actions.cancelPendingWrite();
+    const href = selectedIntent && selectedIntent !== "journal"
+      ? eventListingFilterHref(target, serializeAppliedToSearchParams(
+          new URLSearchParams(), citySwitchFilters(sheetDraft, slug !== citySlug),
+        ))
+      : target;
+    setCity(slug, href);
     handleSheetClose();
   };
 

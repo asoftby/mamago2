@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { selectCatalogCity } from "./selectCatalogCity";
+import { defaultFilters } from "@/features/filters/discovery/discoveryFilterParams";
+import { citySwitchFilters, selectCatalogCity } from "./selectCatalogCity";
 import { readTerritoryCookieClient } from "../territory/territoryCookie";
 import { resolveCityContext } from "./resolveCityContext";
 
@@ -28,3 +29,9 @@ try {
   if (previous) Object.defineProperty(globalThis, "document", previous);
   else Reflect.deleteProperty(globalThis, "document");
 }
+
+const draft = { ...defaultFilters, age: ["3-5"], whenPreset: "WEEKEND" as const,
+  metro: "east", district: "central", nearby: true, free: true };
+assert.deepEqual(citySwitchFilters(draft, true), { ...draft, metro: null, district: null, nearby: false });
+assert.equal(citySwitchFilters(draft, false), draft);
+assert.equal(draft.metro, "east");
