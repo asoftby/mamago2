@@ -21,6 +21,10 @@ const handleNext = source.slice(source.indexOf("const handleNext"), source.index
 assert.ok(!handleNext.includes("toast."), "incomplete step: no disappearing toast");
 assert.ok(handleNext.includes("setNextAttemptedStepKey(currentStepKey)"), "incomplete step: hint is remembered");
 assert.ok(/now - lastContinueAtRef\.current < 350/.test(handleNext), "double tap guard");
+assert.ok(
+  handleNext.indexOf("setNextAttemptedStepKey(currentStepKey)") < handleNext.indexOf("lastContinueAtRef.current < 350"),
+  "a blocked tap shows the hint even right after a successful one",
+);
 assert.ok(source.includes("continueHint={continueHint}"), "hint reaches the sticky bar");
 assert.ok(source.includes("busyHint={busyHint}"), "busy hint reaches the sticky bar");
 assert.ok(source.includes("preserveContinueFocus"), "mobile keyboard keeps the Continue tap");

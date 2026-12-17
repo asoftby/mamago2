@@ -572,15 +572,16 @@ export function OfferWizard({
 
   // Navigation by step key
   const handleNext = () => {
-    // A double tap on mobile must not skip the next step.
-    const now = performance.now();
-    if (lastContinueAtRef.current !== null && now - lastContinueAtRef.current < 350) return;
     const complete = isStepComplete(currentStepKey, formData, variant);
     if (!complete && !freeStepNavigation) {
       // The reason stays next to «Далее» (as in EventWizard), not in a disappearing notification.
+      // Checked before the double-tap guard: a blocked tap must always show why.
       setNextAttemptedStepKey(currentStepKey);
       return;
     }
+    // A double tap on mobile must not skip the next step.
+    const now = performance.now();
+    if (lastContinueAtRef.current !== null && now - lastContinueAtRef.current < 350) return;
     lastContinueAtRef.current = now;
     setNextAttemptedStepKey(null);
     // Skipped incomplete steps are never marked complete.
