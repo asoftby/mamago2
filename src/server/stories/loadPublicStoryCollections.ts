@@ -7,6 +7,7 @@ import { zonedDateKey } from "@/lib/stories/ranges";
 import type { StoryRailItem } from "@/lib/stories/items";
 import { stripHtml } from "@/lib/search/sanitizeSearchText";
 import { buildActivityPublicPath } from "@/lib/public/publicVerticalResolver";
+import { formatStoryAddress } from "./formatStoryAddress";
 import { activityAddressLine, resolveActivityAgeLabel } from "@/lib/search/metaLines";
 import { formatAgeTagsCompact } from "@/lib/config/ages";
 import { formatStoryPrice } from "@/features/stories/lib/storyPrice";
@@ -220,7 +221,7 @@ export async function loadPublicStoryCollections(input: {
         : intent === "running"
           ? resolveRunningEyebrow({ now, sessionStart: at, activity: entity, timeZone: rail.timeZone })
           : "сегодня";
-      const location = activityAddressLine({
+      const location = formatStoryAddress(activityAddressLine({
         venueTitle: entity.venue?.title,
         venueAddressLine: entity.venue?.addressLine,
         placeTitle: place?.title,
@@ -228,7 +229,7 @@ export async function loadPublicStoryCollections(input: {
         placeDisplayAddress: place?.displayAddress,
         placeCustomAddress: place?.customAddress,
         cityName,
-      }) ?? undefined;
+      }), cityName);
       return { id: row.id, offerId: row.id, type: "event", title: entity.title, eyebrow, description: plain(entity.shortDesc, entity.description), image: mediaById.get(row.coverMediaAssetId ?? "") ?? entity.coverImageUrl ?? "", location, datetime: activityDatetime, age, price, href: buildActivityPublicPath(input.citySlug, entity.slug ?? entity.id, entity.type) };
     }
     const entity = offerById.get(row.entityId);
@@ -238,13 +239,13 @@ export async function loadPublicStoryCollections(input: {
       : datetime;
     const age = resolveActivityAgeLabel({ agePolicy: entity.agePolicy, ageMinMonths: entity.ageMinMonths, ageMaxMonths: entity.ageMaxMonths }) ?? undefined;
     const price = formatStoryPrice({ priceMode: entity.priceMode, priceFrom: entity.priceFrom, priceTo: entity.priceTo, priceText: entity.priceText });
-    const location = activityAddressLine({
+    const location = formatStoryAddress(activityAddressLine({
       placeTitle: place?.title,
       placeFormattedAddr: place?.formattedAddr,
       placeDisplayAddress: place?.displayAddress,
       placeCustomAddress: place?.customAddress,
       cityName,
-    }) ?? undefined;
+    }), cityName);
     return { id: row.id, offerId: row.id, type: "offer", title: entity.title, eyebrow: intent === "free" ? "бесплатно" : "предложение", description: plain(entity.description), image: mediaById.get(row.coverMediaAssetId ?? "") ?? entity.coverImage ?? "", location, datetime: offerDatetime, age, price, href: `/${input.citySlug}/offers/${entity.slug ?? entity.id}` };
   };
 
