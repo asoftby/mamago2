@@ -70,7 +70,8 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
   const [bookingStatus, setBookingStatus] = useState("NEW");
   const [bookingHoldUntil, setBookingHoldUntil] = useState<string | null>(null);
   const [children, setChildren] = useState<PrefillResponse["children"]>([]);
-  const [authenticated, setAuthenticated] = useState(false);
+  // null = unknown (prefill failed): the reserve route may still attach the account, so keep the cabinet link.
+  const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [selectedChildId, setSelectedChildId] = useState("");
   const [refresh, setRefresh] = useState(0);
   // Reuse the same token for network retries of an identical intent. Any
@@ -277,7 +278,7 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
             : bookingStatus === "CONFIRMED" ? "Организатор подтвердил вашу запись."
             : "Повторная отправка не создала новую заявку. Проверьте её текущий статус в личном кабинете."}</p>
           {requestNumber !== null ? <p className="text-sm text-muted-foreground">Заявка № {requestNumber}</p> : null}
-          {authenticated ? (
+          {authenticated !== false ? (
             <Button asChild variant="outline" className="w-full">
               <Link href="/me/bookings">Мои записи</Link>
             </Button>

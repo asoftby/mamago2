@@ -44,6 +44,8 @@ assert.ok(overlay.includes("Выберите группу, чтобы увиде
 assert.ok(!overlay.includes("Дополнительных услуг нет."));
 assert.ok(overlay.includes("(optionsLoading || optionsError || bookingOptions.length > 0) && <fieldset"));
 assert.ok(overlay.includes('<Link href="/me/bookings">Мои записи</Link>'));
+// Guest note only when prefill said «not signed in»; a failed prefill keeps the link.
+assert.ok(overlay.includes("useState<boolean | null>(null)") && overlay.includes("authenticated !== false ?"));
 assert.ok(overlay.includes("{submitHint && <p"));
 
 assert.ok(overlay.includes("classTariffPriceLabel(tariff.price, tariff.unit)"));
