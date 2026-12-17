@@ -79,7 +79,10 @@ assert.equal(calendarDateKeyToIso("2026-11-25"), "2026-12-25");
 assert.equal(calendarDateKeyToIso("2026-1-30"), null);
 assert.equal(calendarDateKeyToIso("invalid"), null);
 assert.deepEqual(catalogPriceSummary([offer, cake]), {
-  minimumByn: 350, hasUnknownPrices: true,
+  minimumByn: 350, hasUnknownPrices: true, unknownCount: 1, hasFromPrices: true,
+});
+assert.deepEqual(catalogPriceSummary([{ ...offer, priceMode: "EXACT" }]), {
+  minimumByn: 350, hasUnknownPrices: false, unknownCount: 0, hasFromPrices: false,
 });
 // Soft budget: the whole party is compared with the budget, the parent is only warned.
 assert.equal(partyBudgetWarning({ minimumByn: 750, hasUnknownPrices: false }, 600),

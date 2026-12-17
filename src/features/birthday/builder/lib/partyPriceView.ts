@@ -1,3 +1,5 @@
+import { pluralRu } from "@/lib/text/pluralRu";
+
 /**
  * Which price the parent is looking at. The amounts come from the server draft
  * estimate (or, before a draft exists, from catalogue prices); this only names
@@ -19,6 +21,7 @@ export type PartyPriceInput = {
 export type PartyPriceView = { kind: PartyPriceKind; title: string; amount: string; hint: string | null };
 
 const byn = (value: number) => value.toLocaleString("ru-RU") + " BYN";
+const onRequest = (count: number) => count + " " + pluralRu(count, "услуга", "услуги", "услуг") + " по запросу";
 
 export function partyPriceView(input: PartyPriceInput): PartyPriceView {
   const known = input.minimumByn > 0;
@@ -26,7 +29,9 @@ export function partyPriceView(input: PartyPriceInput): PartyPriceView {
     return {
       kind: "QUOTE",
       title: "Стоимость согласуется",
-      amount: known ? "От " + byn(input.minimumByn) : "Стоимость уточняется",
+      amount: known
+        ? (input.hasFromPrices ? "От " : "") + byn(input.minimumByn) + " + " + onRequest(input.unknownCount)
+        : "Стоимость уточняется",
       hint: "Часть цены пока неизвестна и уточняется у исполнителя.",
     };
   }
