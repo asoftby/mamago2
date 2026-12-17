@@ -392,7 +392,11 @@ test("personal cards respect external links, closed sales and live booking avail
         return batch;
       },
       loadExtras: async () => (await f.deps.loadExtras()).map(row => ({
-        ...row, sessions: row.sessions.map(session => ({ ...session, isSaleOpen: open })),
+        ...row, _count: { sessions: 2 },
+        sessions: [
+          ...row.sessions.map(session => ({ ...session, isSaleOpen: open })),
+          { startsAt: new Date(at.getTime() + 3_600_000), withdrawnAt: null, isSaleOpen: true },
+        ],
       })),
     });
     assert.equal(external.items[0]!.cta?.label ?? null, open ? "Купить билет" : null);
@@ -401,7 +405,10 @@ test("personal cards respect external links, closed sales and live booking avail
       loadExtras: async () => (await f.deps.loadExtras()).map(row => ({
         ...row, businessId: "business", bookingEnabled: true, bookingMode: "REQUEST_ONLY",
       })),
-      loadBookable: async rows => new Set(open ? rows.map(row => row.id) : []),
+      loadBookable: async rows => {
+        assert.deepEqual(rows.map(row => row.occurrenceAt), [at]);
+        return new Set(open ? rows.map(row => row.id) : []);
+      },
     });
     assert.equal(internal.items[0]!.cta?.label ?? null, open ? "Записаться" : null);
   }

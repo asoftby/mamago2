@@ -542,7 +542,7 @@ export async function loadPersonalFamilyPicks(input: {
       const extra = cardExtras.get(id);
       const session = extra?.sessions.find(row => !row.withdrawnAt && row.startsAt.getTime() === startsAt.getTime());
       return {
-        id, businessId: extra?.businessId, bookingEnabled: extra?.bookingEnabled,
+        id, occurrenceAt: startsAt, businessId: extra?.businessId, bookingEnabled: extra?.bookingEnabled,
         bookingMode: extra?.bookingMode, scheduleJson: byId.get(id)?.activity.scheduleJson,
         closed: session?.isSaleOpen === false || session?.soldOut === true,
       };

@@ -65,4 +65,15 @@ assert.match(button, /cover:.*bg-white\/90 text-neutral-900/);
 assert.match(button, /backdrop-blur-xl backdrop-saturate-150/);
 assert.match(button, /inline:.*bg-primary text-primary-foreground/);
 
+// An external CTA must carry the same optional HOME context as the heart.
+assert.match(card, /<EventCardCtaButton[^>]*planAttribution=\{saveMeta\?\.planAttribution\}/);
+assert.match(button, /addLinkedEventToPlan\(\{[^}]*\bplanAttribution\b/);
+assert.match(read("../my-plan/addLinkedEventToPlan.ts"), /body: JSON\.stringify\(\{[^}]*\.\.\.homePlanAttributionFields\(input\.planAttribution\)/);
+
+const occurrenceAt = new Date("2026-12-19T07:00:00Z");
+const selected = { ...own, occurrenceAt, hasBookableSlot: true, bookingMode: "USE_PUBLICATION_SLOTS" };
+assert.equal(resolveEventCardCta({ ...selected, scheduleJson: timeSlots("2026-12-19", "11:00") }, now), null);
+assert.equal(resolveEventCardCta({ ...selected, scheduleJson: timeSlots("2026-12-19", "10:00") }, now)?.kind, "booking");
+assert.equal(resolveEventCardCta({ ...selected, bookingMode: "USE_PUBLICATION_DATES", scheduleJson: timeSlots("2026-12-20", "") }, now), null);
+
 console.log("event card CTA tests: OK");
