@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { packageComponentRuleLabel } from "@/lib/birthday/packageComponentRules";
+import { packageAddonDeltaLabel } from "@/lib/offer/offerPageFormat";
 import { packageComponentRuleLabel as builderLabel } from "@/features/birthday/builder/lib/partyPriceView";
 
 const source = readFileSync(join(__dirname, "offerPageData.ts"), "utf8");
@@ -24,6 +25,12 @@ assert.ok(draft.includes("where: { archivedAt: null }"));
 assert.equal(builderLabel, packageComponentRuleLabel, "one wording for page and builder");
 assert.equal(packageComponentRuleLabel("REQUIRED"), "Обязательный");
 assert.equal(packageComponentRuleLabel(null), "Изменение по согласованию");
+
+// Add-on surcharge: free reads «Бесплатно», unknown stays null («Цена по запросу»).
+assert.equal(packageAddonDeltaLabel("0.00"), "Бесплатно");
+assert.equal(packageAddonDeltaLabel(null), null);
+assert.match(packageAddonDeltaLabel("40.00") ?? "", /^\+40,00/);
+assert.ok(source.includes("priceDeltaLabel: packageAddonDeltaLabel(addon.priceDeltaByn)"));
 
 // Birthday section banner: icon and text share a row on a phone, the button gets its own full-width row.
 const shell = readFileSync(join(process.cwd(), "src/components/city/CityDiscoveryShell.tsx"), "utf8");

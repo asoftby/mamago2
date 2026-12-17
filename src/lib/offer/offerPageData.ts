@@ -1,7 +1,7 @@
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import type { OfferPageData, OfferType, OfferCtaType, OfferGalleryImage, OfferScheduleItem } from "./offerPageTypes";
-import { formatAgeRange, formatPrice } from "./offerPageFormat";
+import { formatAgeRange, formatPrice, packageAddonDeltaLabel } from "./offerPageFormat";
 import {
   BELARUS_CURRENCY_SYMBOL,
   formatPriceAmount,
@@ -283,7 +283,7 @@ async function buildOfferPageDataFromOffer(
       addons: projectPackageAddons(offer.id, offer.currency, rows, offer.details).packageAddons
         .map((addon) => ({
           id: addon.id, title: addon.title,
-          priceDeltaLabel: addon.priceDeltaByn ? `+${formatPrice(Number(addon.priceDeltaByn)).trim()}` : null,
+          priceDeltaLabel: packageAddonDeltaLabel(addon.priceDeltaByn),
         })),
     }))
     : undefined;
