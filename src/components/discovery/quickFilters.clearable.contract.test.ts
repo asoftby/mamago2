@@ -9,7 +9,7 @@ import {
 
 const file = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8");
 
-test("active occasion chips are first, then who/age, quick dates and interval", () => {
+test("default order is stable and selections move ahead of seasonal chips", () => {
   const source = file("./EventQuickFilters.tsx");
   const occasions = source.indexOf("activeOccasions.map");
   const who = source.indexOf("<DiscoveryWhoFilter />");
@@ -41,7 +41,11 @@ test("desktop custom-date chip clears without opening its picker", () => {
 test("quick date presets preserve their clear action and occasion selection is reversible", () => {
   const quick = file("./EventQuickFilters.tsx");
   assert.match(quick, /\{active && <X /);
-  assert.match(quick, /whenPreset: active \? null : preset\.value, dateFrom: null, dateTo: null/);
+  assert.match(quick, /whenPreset: preset\.value, dateFrom: null, dateTo: null/);
+  assert.match(quick, /preset\.value !== applied\.whenPreset/);
+  assert.match(quick, /rank: hasDate \? 0 : 3/);
+  assert.match(quick, /rank: hasWho \? 1 : 3/);
+  assert.match(quick, /rail\.scrollTo\(\{ left: 0/);
   assert.match(quick, /active=\{applied\.occasionSlug === occasion\.slug\}/);
   assert.match(quick, /occasionSlug: applied\.occasionSlug === occasion\.slug \? null : occasion\.slug/);
 });
@@ -87,17 +91,17 @@ test("mobile who/age uses the same bottom-sheet model as date interval", () => {
   assert.match(date, /<SheetContent side="bottom"/);
 });
 
-test("mobile selected quick chips keep full-size pills without close X", () => {
+test("mobile selected chips expose independent clear actions", () => {
   const clear = file("./ClearableQuickFilterChip.tsx");
   const who = file("./DiscoveryWhoFilter.tsx");
   const quick = file("./EventQuickFilters.tsx");
   const date = file("./EventDateRangePicker.tsx");
-  assert.match(clear, /md:inline-flex/);
-  assert.match(quick, /hidden h-3\.5 w-3\.5 md:block/);
+  assert.match(clear, /inline-flex h-11 w-11/);
+  assert.match(quick, /h-3\.5 w-3\.5/);
   assert.match(quick, /<Chip[\s\S]*?active=\{applied\.occasionSlug === occasion\.slug\}/);
-  assert.match(date, /md:rounded-r-none md:pr-3/);
+  assert.match(date, /rounded-r-none pr-3/);
   const mobile = who.slice(who.indexOf("if (mobile)"), who.indexOf("return (\n    <Popover"));
-  assert.ok(!mobile.includes("ClearableQuickFilterChip"), "mobile age trigger must not include a clear-action button");
+  assert.ok(mobile.includes("ClearableQuickFilterChip"));
 });
 
 test("free mode and absent family children always expose manual ages including #nokids", () => {
