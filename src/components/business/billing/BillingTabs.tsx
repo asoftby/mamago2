@@ -25,7 +25,7 @@ interface Tab {
 
 const tabs: Tab[] = [
   {
-    label: "Баланс",
+    label: "Рекламный баланс",
     href: BUSINESS_BILLING_BALANCE_HREF,
     icon: Wallet,
     match: ["/business/billing", "/business/billing/deposit"], // Support legacy /deposit route
@@ -43,7 +43,7 @@ const tabs: Tab[] = [
     match: ["/business/billing/documents"],
   },
   {
-    label: "История",
+    label: "Операции",
     href: BUSINESS_BILLING_HISTORY_HREF,
     icon: History,
     match: ["/business/billing/history", "/business/billing/transactions"], // Support legacy /transactions route
@@ -51,10 +51,8 @@ const tabs: Tab[] = [
 ];
 
 export function BillingTabs() {
-  const pathname = usePathname();
-  const visibleTabs = process.env.NEXT_PUBLIC_BILLING_ENABLED === "true"
-    ? tabs
-    : [];
+  const path = usePathname();
+  const pathname = path.startsWith("/business/") ? path : "/business" + path;
 
   const isActive = (tab: Tab) => {
     // Exact match for root /business/billing
@@ -72,7 +70,7 @@ export function BillingTabs() {
   return (
     <div className="border-b border-stone-200 bg-white">
       <div className="flex gap-1 px-6 overflow-x-auto">
-        {visibleTabs.map((tab) => {
+        {tabs.map((tab) => {
           const active = isActive(tab);
           const Icon = tab.icon;
 

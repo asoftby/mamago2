@@ -1,62 +1,24 @@
+import { billingOwner } from "@/server/services/billing/cabinet";
 import { redirect } from "next/navigation";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { getCurrentUser } from "@/lib/auth/server";
-import prisma from "@/lib/prisma";
-
-const minskDateTime = new Intl.DateTimeFormat("ru-BY", {
-  dateStyle: "long",
-  timeStyle: "short",
-  timeZone: "Europe/Minsk",
-});
+import { currentPlan, proOffers } from "@/server/services/billing/cabinet";
+import { InvoiceRequest } from "@/components/business/billing/InvoiceRequest";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function BillingPlanPage() {
-  if (process.env.NEXT_PUBLIC_BILLING_ENABLED !== "true") {
-    redirect("/business/dashboard");
-  }
 
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const business = await prisma.business.findUnique({
-    where: { ownerUserId: user.id, members: { some: { userId: user.id, isActive: true, role: "OWNER" } } },
-    select: { id: true },
-  });
+  const business = await billingOwner(user.id);
   if (!business) redirect("/business/dashboard");
-
-  const now = new Date();
-  const subscription = await prisma.subscription.findFirst({
-    where: {
-      billingAccount: { businessId: business.id },
-      currentPeriodStart: { lte: now },
-      currentPeriodEnd: { gt: now },
-      status: { in: ["ACTIVE", "TRIALING"] },
-    },
-    select: { status: true, currentPeriodEnd: true, plan: { select: { name: true } } },
-    orderBy: [{ currentPeriodEnd: "desc" }, { id: "asc" }],
-  });
-
-  return (
-    <div className="space-y-6">
-      <BusinessSectionHeader
-        eyebrow="КАБИНЕТ"
-        title="Тариф"
-        description="Рекламный аванс и расходы доступны на вкладке «Баланс»."
-      />
-      <section className="rounded-2xl border bg-card p-6 text-card-foreground">
-        <p className="text-sm text-muted-foreground">Текущий тариф</p>
-        <h2 className="mt-1 text-xl font-semibold">{subscription?.plan.name ?? "FREE"}</h2>
-        {subscription && (
-          <p className="mt-2 text-sm text-muted-foreground">
-            {subscription.status === "TRIALING" ? "Пробный доступ до " : "Действует до "}
-            <time dateTime={subscription.currentPeriodEnd.toISOString()}>
-              {minskDateTime.format(subscription.currentPeriodEnd)}
-            </time>
-          </p>
-        )}
-      </section>
-    </div>
-  );
+  const [plan, offers] = await Promise.all([currentPlan(business.id), proOffers()]);
+  return <div className="space-y-5">
+    <BusinessSectionHeader eyebrow="ВАШ ТАРИФ" title={plan.name} description={plan.validity ?? "Бесплатный доступ"} />
+    <p className="text-sm">PRO оплачивается на выбранный срок. Продвижение оплачивается отдельно с рекламного баланса. При нулевом балансе срок PRO сохраняется.</p>
+    <InvoiceRequest businessId={business.id} offers={offers} />
+  </div>;
 }
