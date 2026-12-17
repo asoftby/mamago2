@@ -17,6 +17,7 @@ import {
   resolveCityContext,
 } from "@/lib/city/resolveCityContext";
 import { usePublicCityOptions } from "@/lib/city/usePublicCityOptions";
+import { selectCatalogCity } from "@/lib/city/selectCatalogCity";
 import { readTerritoryCookieClient, writeTerritoryCookieClient } from "@/lib/territory/territoryCookie";
 
 /** Legacy storage: read once to migrate the visitor's choice into the `mg_territory` cookie, then removed. */
@@ -41,7 +42,7 @@ type CityContextValue = ResolvedCityContext & {
   citySlug: string;
   cityName: string;
   isHydrated: boolean;
-  setCity: (slug: string) => void;
+  setCity: (slug: string, href?: string) => void;
   appendCityQuery: (href: string) => string;
 };
 
@@ -117,16 +118,14 @@ function CityProviderInner({ children }: { children: React.ReactNode }) {
   }, [citySlug, resolvedCity.source, resolvedCity.isCityRoute, isInitialized]);
 
   const setCity = useCallback(
-    (slug: string) => {
-      if (slug === citySlug && !scopedEvents) return;
+    (slug: string, href?: string) => {
+      if (!href && slug === citySlug && !scopedEvents) return;
 
       if (process.env.NODE_ENV !== "production") {
         console.debug("[CityContext] user city change", { from: citySlug, to: slug });
       }
 
-      writeTerritoryCookieClient(slug);
-      setStoredCity(slug);
-      router.push(`/${slug}`);
+      selectCatalogCity(slug, href, router.push, setStoredCity);
     },
     [router, citySlug, scopedEvents],
   );
@@ -173,9 +172,8 @@ export function useCity(): CityContextValue {
       citySlug,
       cityName,
       isHydrated: true,
-      setCity: (slug: string) => {
-        writeTerritoryCookieClient(slug);
-        router.push(`/${slug}`);
+      setCity: (slug: string, href?: string) => {
+        selectCatalogCity(slug, href, router.push);
       },
       appendCityQuery: (href: string) => appendCityQueryToHref(href, citySlug),
     };
