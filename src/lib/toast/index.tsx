@@ -107,6 +107,7 @@ function pushLiquid(
       <LiquidNotification
         variant={variant}
         title={title}
+        icon={data?.icon}
         description={description}
         actionLabel={primary?.label}
         onAction={primary?.run}
