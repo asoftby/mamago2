@@ -1,3 +1,4 @@
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 
 /**
@@ -118,14 +119,8 @@ export function formatEventLocationAddress(data: {
     parts.push(data.venueName);
   }
   
-  const address = pickReadableAddress(data.address);
-  if (address) {
-    parts.push(address);
-  }
-  
-  if (data.city) {
-    parts.push(data.city);
-  }
+  const address = publicAddress(pickReadableAddress(data.address), data.city);
+  if (address) parts.push(address);
   
   return parts.join(' • ');
 }

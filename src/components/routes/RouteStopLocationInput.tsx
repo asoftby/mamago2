@@ -15,6 +15,7 @@
  *   - selected:  entity card + edit/clear actions
  */
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { EventLocationMapModal as PlaceMapModal } from "@/components/business/wizard/event/steps/location/EventLocationMapModal";
 import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
@@ -519,7 +520,7 @@ export function RouteStopLocationInput({
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-neutral-800 truncate">{place.title}</p>
                   {place.address && (
-                    <p className="text-xs text-neutral-400 truncate mt-0.5">{place.address}</p>
+                    <p className="text-xs text-neutral-400 truncate mt-0.5">{publicAddress(place.address)}</p>
                   )}
                 </div>
                 <span className="text-xs text-neutral-300 shrink-0">mamaGo</span>

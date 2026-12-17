@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import type { ReactNode } from "react";
 import { Check, Heart } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -70,7 +71,7 @@ export function PlanPickCard({
           {title}
         </h3>
         {address ? (
-          <p className="m-0 mt-1 truncate text-[13px] text-[var(--mp-tx2)]">{address}</p>
+          <p className="m-0 mt-1 truncate text-[13px] text-[var(--mp-tx2)]">{publicAddress(address)}</p>
         ) : null}
         {metaParts.length > 0 ? (
           <p className="mp-font-meta m-0 mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-0 text-[11px] tracking-[.02em] text-[var(--mp-tx2)]">

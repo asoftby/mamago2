@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { Copy } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
@@ -228,7 +229,7 @@ export function LocationBlock({
                   hasCoords ? "mb-0" : "mb-5",
                 )}
               >
-                {address}
+                {publicAddress(address)}
               </p>
             )}
             {coordsLabel && coordsClipboard && (

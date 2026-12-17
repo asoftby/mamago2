@@ -35,9 +35,9 @@ const restingHtml = renderToStaticMarkup(
   <PlanItemRow item={item("one", longTitle)} onRemove={() => undefined} />,
 );
 
-// Без времени → «Весь день»; без ребёнка → «Вся семья»; без напоминания → колокольчика нет.
+// Без времени → «Весь день»; без ребёнка → без подписи; без напоминания → колокольчика нет.
 assert.match(restingHtml, /Весь день/);
-assert.match(restingHtml, /Вся семья/);
+assert.doesNotMatch(restingHtml, /Вся семья/);
 assert.doesNotMatch(restingHtml, /за 1 ч/);
 
 // Карточка: иконка «Удалить» (и «Перенести», когда родитель передал onMove), без «⋮», шеврона и плашек «Заметка» / «Из mamaGo».
@@ -105,7 +105,7 @@ const eventItem: PlanItemWithActivity = {
 const eventHtml = renderToStaticMarkup(<PlanItemRow item={eventItem} onRemove={() => undefined} onMove={() => undefined} />);
 assert.match(eventHtml, /18:00/);
 assert.match(eventHtml, /Кинотеатр/);
-assert.match(eventHtml, /Минск, ул\. Ленина, 10/);
+assert.match(eventHtml, /г\.Минск, ул\.Ленина, 10/);
 assert.match(eventHtml, /Нужно купить билет/);
 assert.match(eventHtml, /Купить билет/);
 assert.doesNotMatch(eventHtml, /Весь день/);
@@ -131,3 +131,39 @@ for (const confirmed of [true, false]) {
   assert.match(markup, confirmed ? /Билеты куплены/ : /Билеты не отмечены/);
   assert.doesNotMatch(markup, /Изменить статус|Купить билет|Купить ещё|Отменить отметку/);
 }
+
+const registration: PlanItemWithActivity = {
+  ...eventItem, eventCta: null,
+  activity: { ...eventItem.activity!, priceMode: "FREE", scheduleJson: { participationMode: "request" } },
+};
+const row = (entry: PlanItemWithActivity) => renderToStaticMarkup(
+  <PlanItemRow item={entry} participantLabel="Степан" onRemove={() => undefined} />,
+);
+const missing = row(registration);
+assert.match(missing, /Запись недоступна/);
+assert.match(missing, /Подробнее/);
+assert.doesNotMatch(missing, /Нужно записаться/);
+assert.match(missing, /Степан/);
+assert.match(missing, /lucide-wallet/);
+assert.match(missing, /Бесплатно/i);
+for (const cta of [
+  { kind: "booking", label: "Записаться" },
+  { kind: "link", label: "Записаться", url: "https://example.com/signup" },
+] as const) {
+  const available = row({ ...registration, eventCta: cta });
+  assert.match(available, /Нужно записаться/);
+  assert.match(available, /Записаться/);
+  assert.doesNotMatch(available, /Запись недоступна/);
+}
+
+const phoneHtml = row({ ...registration, activity: { ...registration.activity!, scheduleJson: {
+  participationMode: "prebook", prebookMethod: "phone", prebookPhone: "+375 29 123 45 67",
+} } });
+assert.match(phoneHtml, /href="tel:\+375291234567"/);
+assert.match(phoneHtml, /Записаться/);
+const missingExternal = row({ ...registration, externalParticipation: {
+  kind: "registration", activityId: "a1", confirmed: false, startsAt: null,
+} });
+assert.match(missingExternal, /Запись недоступна/);
+assert.match(missingExternal, /Изменить статус/);
+assert.doesNotMatch(missingExternal, /Нужно записаться/);

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Bell, CalendarClock, MapPin, Trash2 } from "lucide-react";
+import { Bell, CalendarClock, MapPin, Trash2, Wallet } from "lucide-react";
 import { useOptionalCity } from "@/contexts/CityContext";
 import { DEFAULT_CITY_SLUG } from "@/lib/city/resolveCityContext";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
@@ -27,7 +27,7 @@ interface PlanItemRowProps {
   onMove?: () => void;
   /** Открыть событие внутри модалки плана (слайд); не передан → ссылка на страницу события. */
   onOpen?: () => void;
-  /** Имя ребёнка, для кого пункт. Нет → «Вся семья». */
+  /** Имя ребёнка, для кого пункт. При отсутствии имени подпись скрыта. */
   participantLabel?: string | null;
   /** Creator of a shared entry, distinct from its assigned participant. */
   authorLabel?: string | null;
@@ -166,8 +166,12 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
 
           <div className="mp-font-meta mt-[3px] flex min-w-0 flex-wrap items-center gap-1.5 text-[12px] leading-4 tracking-[.02em] text-[var(--mp-tx2)]">
             <span className={event ? "min-w-0 text-[14px] font-semibold tabular-nums text-[var(--mp-tx)]" : "min-w-0 tabular-nums"}>{event?.timeLabel ?? time ?? "Весь день"}</span>
-            <span aria-hidden>·</span>
-            <span className="min-w-0 truncate">{participantLabel || "Вся семья"}</span>
+            {participantLabel?.trim() && participantLabel.trim() !== "Вся семья" ? (
+              <>
+                <span aria-hidden>·</span>
+                <span className="min-w-0 truncate">{participantLabel}</span>
+              </>
+            ) : null}
             {authorLabel ? (
               <span className="min-w-0 truncate">· Добавил(а) {authorLabel}</span>
             ) : null}
@@ -195,7 +199,12 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
                   {event.address ? <div className="text-[var(--mp-tx2)]">{event.address}</div> : !event.venueName ? <div className="text-[var(--mp-tx2)]">Место не указано</div> : null}
                 </div>
               </div>
-              {event.price ? <div>{event.price}</div> : null}
+              {event.price ? (
+                <div className="flex items-center gap-1.5">
+                  <Wallet className="h-3.5 w-3.5 shrink-0 text-[var(--mp-tx2)]" aria-hidden />
+                  {event.price}
+                </div>
+              ) : null}
             </div>
           ) : item.locationText ? (
             <div className="mt-1 text-[13px] text-[var(--mp-tx2)] [overflow-wrap:anywhere]">{item.locationText}</div>
@@ -207,7 +216,7 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
       {event && (event.status || event.needsSession && onMove || event.cta || event.phone) ? (
         <div className="relative z-10 mt-2 flex items-center justify-between gap-2 border-t border-[#d6e4f3] pt-2">
           <div className={`min-w-0 flex-1 text-[13px] leading-snug [overflow-wrap:anywhere] ${event.confirmed ? "font-semibold text-[var(--success-hover)]" : "font-medium text-[var(--mp-tx)]"}`}>
-            {event.needsSession && onMove ? "Сеанс не выбран" : event.external ? <ExternalParticipationStatus state={event.external} planItemId={item.id} date={item.date} editable={event.externalEditable} /> : event.status}
+            {event.needsSession && onMove ? "Сеанс не выбран" : event.external ? <ExternalParticipationStatus unavailableLabel={event.registrationUnavailable ? "Запись недоступна" : undefined} state={event.external} planItemId={item.id} date={item.date} editable={event.externalEditable} /> : event.status}
           </div>
           {event.needsSession && onMove ? (
             <button type="button" onClick={onMove} className="inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-3 text-[13px] font-semibold text-primary-foreground">Выбрать сеанс</button>
@@ -216,7 +225,11 @@ export function PlanItemRow({ item, onRemove, onMove, onOpen, participantLabel, 
               planItemId={item.id} planOccurrence={{ date: item.date, startsAt: event.external ? event.external.startsAt : (item.startsAt ?? item.effectiveStartsAt)?.toISOString() ?? null }}
               onBooked={() => requestPlanRefetchForDate(item.date)} />
           ) : event.phone ? (
-            <a href={event.phone} onClick={() => trackExternalParticipationClick({ planItemId: item.id, activityId: item.activity!.id, date: item.date, startsAt: event.external?.startsAt })} className="inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-3 text-[13px] font-semibold text-primary-foreground">{event.external?.confirmed ? "Записаться ещё" : "Позвонить"}</a>
+            <a href={event.phone} onClick={() => trackExternalParticipationClick({ planItemId: item.id, activityId: item.activity!.id, date: item.date, startsAt: event.external?.startsAt })} className="inline-flex h-10 shrink-0 items-center rounded-full bg-primary px-3 text-[13px] font-semibold text-primary-foreground">{event.external?.confirmed ? "Записаться ещё" : "Записаться"}</a>
+          ) : event.registrationUnavailable && activityDetailHref ? (
+            <Link href={activityDetailHref} className="inline-flex h-10 shrink-0 items-center rounded-full border bg-white px-3 text-[13px] font-semibold">
+              Подробнее
+            </Link>
           ) : null}
         </div>
       ) : null}

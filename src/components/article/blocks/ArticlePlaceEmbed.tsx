@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { useState, type ComponentType } from "react";
 import Link from "next/link";
 import {
@@ -410,7 +411,7 @@ export function ArticlePlaceEmbed({
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13.5, color: T.ink2 }}>
                   <MapPin size={14} style={{ color: T.accentDeep, flexShrink: 0, marginTop: 2 }} />
                   <span>
-                    {card.address}
+                    {publicAddress(card.address)}
                     {metroDistrictSuffix && <span style={{ color: T.ink3 }}> ({metroDistrictSuffix})</span>}
                   </span>
                 </div>
