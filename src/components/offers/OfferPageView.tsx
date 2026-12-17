@@ -19,6 +19,7 @@ import { OfferPromoCta } from "./OfferPromoCta";
 import { CampShiftBookingOverlay } from "./CampShiftBookingOverlay";
 import { ClassBookingOverlay } from "./ClassBookingOverlay";
 import { EventStickyActionBar } from "@/components/event-page/EventStickyActionBar";
+import { hasReachableOfferPrimaryAction, offerStickyPriceSuffix } from "./offerPrimaryAction";
 import type { OfferPageData, OfferScheduleItem, ShiftCtaContext } from "@/lib/offer/offerPageTypes";
 import {
   SaveToPlanModal,
@@ -144,6 +145,7 @@ export function OfferPageView({
   const partyHref = isPartyOffer ? data.partyBuilderHref ?? null : null;
   const isClassOffer = !partyHref && (data.productType === "REGULAR_ACTIVITY" ||
     data.productType === "ONE_TIME_ACTIVITY" || data.offerType === "REGULAR");
+  const stickyPriceSuffix = offerStickyPriceSuffix({ isPartyOffer, isClassOffer, priceUnit: data.pricing.priceUnit });
   const [saveTargetShift, setSaveTargetShift] = useState<ShiftCtaContext | null>(null);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [isIdeaSaved, setIsIdeaSaved] = useState(false);
@@ -401,6 +403,15 @@ export function OfferPageView({
     }).catch(() => toast.error("Не удалось добавить предложение в «Мой план»"));
   }, [data.id, planItemId, loadIdeaStatus]);
 
+  // A primary button must lead somewhere. Without slots, a link, a request form, shifts or a
+  // phone the click could only show an error, so the button is not offered at all.
+  const hasReachablePrimaryAction = hasReachableOfferPrimaryAction({
+    data, partyHref, isClassOffer, hasDirectRequest: Boolean(direct),
+    hasCustomPrimary: Boolean(onPrimary), shiftCount: shiftOptions.length,
+  });
+  const actionData = hasReachablePrimaryAction || data.hasPrimaryAction === false
+    ? data : { ...data, hasPrimaryAction: false };
+
   const isSaved = isIdeaSaved || Boolean(localSave) || inBirthdaySaved;
   useRegisterHeaderSaveAction(isSaved, handleSave, data.title, { entityNoun: "предложением" });
   const isPlanSaved = localSave?.kind === "plan";
@@ -421,7 +432,7 @@ export function OfferPageView({
   const PageContainer = isPublicPage ? Fragment : "div";
   const hasSupportingContent = Boolean(
     data.reviews?.length || data.place || otherOffers.length ||
-    (data.hasPrimaryAction !== false && data.promoCta),
+    (hasReachablePrimaryAction && data.promoCta),
   );
   const placeBlock = data.place ? (
     <>
@@ -436,7 +447,7 @@ export function OfferPageView({
         {presentation === "public" ? (
           <>
           <PublicOfferContent
-            data={data}
+            data={actionData}
             canEditOffer={canEditOffer}
             isPrimaryLoading={isPrimaryLoading}
             isSaved={isSaved}
@@ -456,7 +467,7 @@ export function OfferPageView({
         ) : (
           <>
             <OfferHero
-              data={data}
+              data={actionData}
               canEditOffer={canEditOffer}
               isPrimaryLoading={isPrimaryLoading}
               isSecondaryLoading={isSecondaryLoading}
@@ -526,7 +537,7 @@ export function OfferPageView({
           <RelatedOffersCarousel offers={otherOffers} citySlug={data.citySlug} />
         )}
 
-        {data.hasPrimaryAction !== false && data.promoCta && <OfferPromoCta {...data.promoCta} onPrimary={handlePrimary} />}
+        {hasReachablePrimaryAction && data.promoCta && <OfferPromoCta {...data.promoCta} onPrimary={handlePrimary} />}
         </OfferSupportingContentContainer>}
       </PageContainer>
 
@@ -537,8 +548,8 @@ export function OfferPageView({
         primaryLabel={data.cta.primaryLabel}
         primaryHref={!partyHref && data.resolvedCta?.actionKind === "EXTERNAL"
           ? data.resolvedCta.externalTarget?.href : undefined}
-        priceSuffix={partyHref ? null : undefined}
-        hasPurchaseUrl={data.hasPrimaryAction !== false}
+        priceSuffix={stickyPriceSuffix}
+        hasPurchaseUrl={hasReachablePrimaryAction}
         onPrimary={handleStickyPrimary}
         isPrimaryLoading={isPrimaryLoading}
         onPlan={handleSave}
