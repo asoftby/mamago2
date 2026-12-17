@@ -1,3 +1,4 @@
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { pickConfirmedManualAddress, pickReadableAddress } from "@/lib/place/placeAddressLabel";
 
 /**
@@ -256,6 +257,10 @@ export function formatMarketplaceHeroAddress(place: {
   unit?: string | null;
   unitLabel?: string | null;
 }): string {
+  return publicAddress(buildHeroAddress(place), place.city?.name);
+}
+
+function buildHeroAddress(place: Parameters<typeof formatMarketplaceHeroAddress>[0]): string {
   const manualAddress = pickConfirmedManualAddress(place.customAddress, place.formattedAddr);
   if (manualAddress) {
     // The text was confirmed by the author. Do not treat a corpus number as

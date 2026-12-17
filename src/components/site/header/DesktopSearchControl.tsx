@@ -3,7 +3,8 @@
 import { useRef, RefObject, useEffect, useMemo, useState } from "react";
 import { MapPin, Calendar, Users, X } from "lucide-react";
 import Image from "next/image";
-import { usePathname, useRouter } from "next/navigation";
+import { useCity } from "@/contexts/CityContext";
+import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import type { DiscoveryFilters } from "@/features/filters/discovery/filters.store";
 import { useDiscoveryFilters } from "@/features/filters/discovery/filters.store";
@@ -91,7 +92,7 @@ function CityHubDesktopSearchControl({
   renderPanels = true,
   embeddedInHeader = false,
 }: CityHubDesktopSearchControlProps) {
-  const router = useRouter();
+  const { setCity } = useCity();
   const pathname = usePathname();
   const locationRef = useRef<HTMLButtonElement>(null);
   const { applied, actions } = useDiscoveryFilters();
@@ -282,7 +283,7 @@ function CityHubDesktopSearchControl({
                         return match ? `/${slug}/blog/category/${match[1]}` : `/${slug}/blog`;
                       })()
                     : `/${slug}`;
-                router.push(target, { scroll: false });
+                setCity(slug, target);
                 onPanelClose();
                 actions.close();
               }}
@@ -383,7 +384,7 @@ function DiscoveryDesktopSearchControl({
   embeddedInHeader = false,
   hideSecondaryFilters = false,
 }: DiscoveryDesktopSearchControlProps) {
-  const router = useRouter();
+  const { setCity } = useCity();
   /** Вторичная панель «Фильтры» рендерится после mount, чтобы SSR и первый CSR были идентичны. */
   const [secondaryFiltersMounted, setSecondaryFiltersMounted] = useState(false);
   const [pendingCitySlug, setPendingCitySlug] = useState(citySlug);
@@ -529,7 +530,7 @@ function DiscoveryDesktopSearchControl({
         to: nextCitySlug,
       });
     }
-    router.push(buildCityDiscoveryHref(nextCitySlug), { scroll: false });
+    setCity(nextCitySlug, buildCityDiscoveryHref(nextCitySlug));
   };
 
   /**

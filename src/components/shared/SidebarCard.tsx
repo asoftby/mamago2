@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { useState, type ReactNode } from "react";
 import { Share2 } from "lucide-react";
 import Link from "next/link";
@@ -123,7 +124,7 @@ export function SidebarCardAddressRow({
       <div style={{ minWidth: 0, fontSize: 14, color: "#3A332B" }}>
         {address && (
           <div style={{ fontWeight: 600, color: "#141210", lineHeight: 1.35 }}>
-            {address}
+            {publicAddress(address)}
           </div>
         )}
         {(district || metro) && (

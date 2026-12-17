@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import Link from "next/link";
 import { CalendarDays, Heart } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -61,7 +62,7 @@ export function RegularClassHero({
         ) : null}
         {data.place ? (
           <Link href={`/${data.citySlug}/places/${data.place.slug}`} className="text-sm text-foreground hover:underline">
-            {data.place.name}{data.place.address ? ` · ${data.place.address}` : ""}
+            {data.place.name}{data.place.address ? ` · ${publicAddress(data.place.address)}` : ""}
           </Link>
         ) : null}
         <div className="space-y-4 rounded-2xl border border-border p-5">

@@ -1,3 +1,4 @@
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { canEditExternalParticipation, externalParticipationLabel, externalParticipationKind } from "./externalParticipation";
 import { formatHHMM } from "@/lib/formatters/date";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
@@ -24,7 +25,7 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
     ? time ? `План: ${time} · сеанс не выбран` : "Сеанс не выбран"
     : time ? `${time}${end ? `–${end}` : ""}` : "Время не указано";
   const { venueName, venueAddress } = resolvePlanCardLocation(activity);
-  const address = formatActivityAddressLine(activity) ?? venueAddress;
+  const address = formatActivityAddressLine(activity) ?? (publicAddress(venueAddress) || null);
   const schedule = activity.scheduleJson as { participationMode?: string; prebookMethod?: string; prebookPhone?: string } | null | undefined;
   const mode = schedule?.participationMode;
   // A null server projection means there is no unique live occurrence.
@@ -40,6 +41,11 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
   });
   const phone = mode === "prebook" && schedule?.prebookMethod === "phone" && typeof schedule.prebookPhone === "string"
     ? schedule.prebookPhone.replace(/[^\d+]/g, "") : "";
+  const canAct = !needsSession && !externalUnavailable && !externalClosed && !past && !unavailable && !activeBooking;
+  const phoneHref = canAct && /^\+?\d{5,15}$/.test(phone) ? 'tel:' + phone : null;
+  const requiresRegistration = external?.kind === "registration" || mode === "prebook" ||
+    mode === "request" || mode === "simple-booking" || mode === "time-slots";
+  const registrationUnavailable = canAct && requiresRegistration && !booking && !external?.confirmed && !cta && !phoneHref;
   let status: string | null = null;
   if (unavailable) {
     status = "Событие недоступно";
@@ -47,6 +53,8 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
     status = booking.status === "NEW" ? "Заявка отправлена · ждём подтверждения"
       : booking.status === "CONFIRMED" ? "Запись подтверждена" : booking.label;
     if (!booking.isMine) status += ` · ${booking.bookedByName ?? "другой взрослый"}`;
+  } else if (registrationUnavailable) {
+    status = "Запись недоступна";
   } else if (external) {
     status = externalParticipationLabel(external, externalEditable);
   } else if (!past) {
@@ -60,10 +68,10 @@ export function planEventRowPresentation(item: PlanItemWithActivity, now = new D
   return {
     timeLabel, venueName, address, price: formatPlanCardPrice(activity), status,
     confirmed: !unavailable && (booking?.status === "CONFIRMED" || external?.confirmed === true),
-    external, externalEditable,
+    external, externalEditable, registrationUnavailable,
     unavailable,
     needsSession: needsSession && !past && !unavailable && !activeBooking,
     cta: needsSession || externalUnavailable || externalClosed ? null : cta,
-    phone: !needsSession && !externalUnavailable && !externalClosed && !past && !unavailable && !activeBooking && phone ? `tel:${phone}` : null,
+    phone: phoneHref,
   };
 }

@@ -75,7 +75,7 @@ import { ArticleContactsBlock, ArticleInfoCard, ArticleOpeningHoursBlock, Articl
   );
   assert.match(html, /Режим работы/);
   assert.match(html, /Стоимость/);
-  assert.match(html, /ул\. Примерная, 1/);
+  assert.match(html, /ул\.Примерная, 1/);
   assert.match(html, /tel:\+375291112233/);
   assert.match(html, /Понедельник/);
   assert.match(html, /Открыто сейчас|Закрыто сейчас/);
@@ -137,7 +137,7 @@ import { ArticleContactsBlock, ArticleInfoCard, ArticleOpeningHoursBlock, Articl
   assert.match(html, /Адреса/);
   assert.match(html, /Главный офис/);
   assert.match(html, /проспект Дзержинского, 115/);
-  assert.match(html, /ул\. Ложинская, 23/);
+  assert.match(html, /ул\.Ложинская, 23/);
   assert.equal((html.match(/Как добраться/g) ?? []).length, 2);
   assert.match(html, /aria-expanded="false"/);
   assert.match(html, /hidden=""/);

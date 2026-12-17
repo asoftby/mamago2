@@ -1,3 +1,4 @@
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import type { ComponentType, ReactNode } from "react";
 import {
   Banknote,
@@ -109,7 +110,7 @@ export function ArticleContactsBlock({ data }: { data: SharedContactsData }) {
               </>
             }
           >
-            <span className="font-semibold">{data.address}</span>
+            <span className="font-semibold">{publicAddress(data.address)}</span>
             {data.coordinates && (
               <small className="mt-0.5 block text-xs text-muted-foreground">{data.coordinates.latitude}, {data.coordinates.longitude}</small>
             )}
@@ -547,7 +548,7 @@ export function ArticleInfoCard({
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                   <span className="min-w-0 break-words">
                     {location.label && <strong className="mb-0.5 block font-medium">{location.label}</strong>}
-                    {location.address && <span className="block">{location.address}</span>}
+                    {location.address && <span className="block">{publicAddress(location.address)}</span>}
                   </span>
                 </span>
                 <span className="flex flex-wrap items-center gap-2 sm:shrink-0">

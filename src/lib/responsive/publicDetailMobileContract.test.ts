@@ -177,7 +177,7 @@ assert.match(
 
 assert.equal(
   formatVenueAddressForPublicDisplay("просп. Машерова 15, Минск, Минская область"),
-  "Минск, пр-т Машерова, 15",
+  "г.Минск, пр-т Машерова, 15",
   "Public venue address must use city-first compact formatting",
 );
 

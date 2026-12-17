@@ -1,3 +1,4 @@
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { pickConfirmedManualAddress, pickReadableAddress } from "@/lib/place/placeAddressLabel";
 
 type MetroRef = { name: string } | null | undefined;
@@ -103,8 +104,5 @@ export function resolveActivityAddress(activity: ActivityForAddress): ActivityAd
  */
 export function formatActivityAddressLine(activity: ActivityForAddress): string | null {
   const { cityLabel, streetAddressLabel } = resolveActivityAddress(activity);
-  if (cityLabel && streetAddressLabel) return `${cityLabel}, ${streetAddressLabel}`;
-  if (streetAddressLabel) return streetAddressLabel;
-  if (cityLabel) return cityLabel;
-  return null;
+  return publicAddress(streetAddressLabel, cityLabel) || null;
 }

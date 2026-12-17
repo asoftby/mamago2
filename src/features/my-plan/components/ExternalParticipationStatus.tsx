@@ -6,13 +6,14 @@ import { toast } from "@/lib/toast";
 import { canEditExternalParticipation, externalParticipationLabel, type ExternalParticipationState } from "../lib/externalParticipation";
 import { postExternalParticipation } from "../lib/externalParticipationClient";
 
-export function ExternalParticipationStatus({ state, planItemId, date, editable, onChanged }: {
+export function ExternalParticipationStatus({ state, planItemId, date, editable, onChanged, unavailableLabel }: {
+  unavailableLabel?: string;
   state: ExternalParticipationState; planItemId: string; date: string; editable: boolean; onChanged?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const canEdit = editable && canEditExternalParticipation(date, state.startsAt);
-  const label = externalParticipationLabel(state, canEdit);
+  const label = canEdit && !state.confirmed && unavailableLabel ? unavailableLabel : externalParticipationLabel(state, canEdit);
   const color = state.confirmed ? "text-[var(--success-hover)]" : "text-[var(--mp-tx)]";
   if (!canEdit) return <span className={`inline-flex items-center gap-1 text-[13px] font-medium leading-snug ${color}`}>
     {state.confirmed ? <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden /> : null}
