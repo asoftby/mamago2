@@ -1,3 +1,4 @@
+import { billingOwner, currentPlan } from "@/server/services/billing/cabinet";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
 import { resolveCanonicalEventPublicPathById } from "@/lib/business/resolveCanonicalEventPublicPath";
@@ -152,10 +153,11 @@ export default async function BusinessDashboardPage({
     });
   }
 
-  const balance = workspace.billingSummary?.account.depositBalance?.toNumber() ?? 0;
+  const canBill = business.ownerUserId === user.id && (await billingOwner(user.id))?.id === business.id;
+  const balance = canBill ? workspace.billingSummary?.account.depositBalance?.toNumber() ?? 0 : 0;
   const lowBalanceThreshold = workspace.billingSummary?.account.lowBalanceThreshold?.toNumber() ?? 20;
 
-  if (balance < lowBalanceThreshold && balance >= 0) {
+  if (canBill && balance < lowBalanceThreshold && balance >= 0) {
     nextActions.push({
       label: "Пополните баланс — при низком балансе продвижение приостанавливается",
       href: href("/billing/deposit"),
@@ -187,6 +189,7 @@ export default async function BusinessDashboardPage({
     legalName: business.legalName ?? null,
     city: null, // TODO: add city to Business model or derive from places
     verificationStatus,
+    billing: canBill ? { ...await currentPlan(business.id), planHref: href("/billing/plan"), historyHref: href("/billing/history") } : null,
     depositBalance: balance,
     periodSpend: workspace.periodSpend,
     lowBalanceThreshold,
@@ -216,7 +219,7 @@ export default async function BusinessDashboardPage({
     nextActions: nextActions.slice(0, 3),
     topPublications: workspace.topPublications,
     hrefs: {
-      deposit: href("/billing/deposit"),
+      deposit: href("/billing"),
       leads: href("/promotion"),
       publications: href("/publications"),
       promotion: href("/promotion"),
