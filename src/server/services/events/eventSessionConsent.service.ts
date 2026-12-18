@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
+import { activePlanScopeFor } from "@/server/family/familyAccess";
 import { lockPlanItemForBooking } from "@/server/family/planBooking.service";
 import { getBusinessBookingDecisionAvailability } from "../booking/bookingDecisionAvailability.service";
 import { getNotificationSurfaceDefaults, resolveNotificationSettingsSurfaceForType } from "@/lib/notifications/settingsDomain";
@@ -26,7 +27,7 @@ export async function answerSessionTransfer(db: PrismaClient, input: {
     const booking = await tx.bookingRequest.findFirst({
       where: { id: bookingId, userId, businessId, activityId, kind: "STANDARD", publicationType: "EVENT",
         user: { status: "ACTIVE", deletedAt: null }, createdAt: { lte: op.oldWithdrawnAt } },
-      select: { selectedSessionId: true, planItemId: true, status: true, responseDueAt: true, holdUntil: true,
+      select: { customerPhone: true, selectedSessionId: true, planItemId: true, status: true, responseDueAt: true, holdUntil: true,
         requestNumber: true, startsAt: true, endsAt: true, business: { select: { ownerUserId: true } } },
     });
     if (!booking) throw new EventSessionChangeError("FORBIDDEN");
@@ -54,11 +55,25 @@ export async function answerSessionTransfer(db: PrismaClient, input: {
       if (activity.bookingMode !== "USE_PUBLICATION_SLOTS" || booking.startsAt || booking.endsAt)
         throw new EventSessionChangeError("UNSUPPORTED");
       const date = getLocalDateKey(op.newStartsAt);
+      // Mirror event booking creation under the same Activity lock, including
+      // legacy requests that only carry the local date and time.
+      const duplicate = await tx.bookingRequest.findFirst({
+        where: {
+          id: { not: bookingId }, activityId, publicationType: "EVENT",
+          status: { in: ["NEW", "CONFIRMED"] }, customerPhone: booking.customerPhone,
+          OR: [
+            { session: { startsAt: { gte: op.newStartsAt, lt: new Date(op.newStartsAt.getTime() + 60_000) } } },
+            { requestedDate: new Date(date), requestedTime: formatHHMM(op.newStartsAt) },
+          ],
+        },
+        select: { id: true },
+      });
+      if (duplicate) throw new EventSessionChangeError("INVALID_CHANGE");
       if (booking.planItemId) {
         const planItemId = booking.planItemId;
         if (!await lockPlanItemForBooking(tx, planItemId)) throw new EventSessionChangeError("STALE");
         const moved = await tx.planItem.updateMany({
-          where: { id: planItemId, userId, activityId, startsAt: op.oldStartsAt, date: getLocalDateKey(op.oldStartsAt),
+          where: { id: planItemId, AND: [await activePlanScopeFor(userId, tx)], activityId, startsAt: op.oldStartsAt, date: getLocalDateKey(op.oldStartsAt),
             source: "CATALOG", status: "CONFIRMED", cancelledAt: null, recurrenceSeriesId: null,
             externalParticipation: null, OR: [{ familyId: null }, { family: { archivedAt: null,
               memberships: { some: { userId, leftAt: null } } } }],

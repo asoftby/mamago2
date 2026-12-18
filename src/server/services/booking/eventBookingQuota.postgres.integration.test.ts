@@ -278,6 +278,8 @@ test("explicit session change commits exact schedule and journal atomically, rej
   const users: string[] = [];
   let businessId: string | undefined;
   let activityId: string | undefined;
+  let transferFamilyId: string | undefined;
+  const previousReads = process.env.FAMILY_CORE_READS;
   try {
     const suffix = randomUUID();
     for (const name of ["operator", "customer", "outsider"]) {
@@ -385,6 +387,26 @@ test("explicit session change commits exact schedule and journal atomically, rej
     assert.deepEqual((await db.planItem.findUniqueOrThrow({ where: { id: plan.id } })).startsAt, original.startsAt);
     assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: request.id } })).selectedSessionId, original.id);
     await db.bookingRequest.delete({ where: { id: occupied.id } });
+    // The replacement is empty, but a legacy date-only link already reserves this time.
+    const duplicate = await db.bookingRequest.create({ data: {
+      businessId, activityId, publicationType: "EVENT", requestedDate: new Date(date), requestedTime: "13:00",
+      status: "NEW", customerName: "Duplicate", customerPhone: "+375291112233", adultsCount: 1, childrenCount: 0,
+    } });
+    await assert.rejects(answerSessionTransfer(db, answer), errorCode("INVALID_CHANGE"));
+    assert.deepEqual((await db.planItem.findUniqueOrThrow({ where: { id: plan.id } })).startsAt, original.startsAt);
+    await db.bookingRequest.delete({ where: { id: duplicate.id } });
+    const family = await db.family.create({ data: {} });
+    transferFamilyId = family.id;
+    await db.familyMembership.createMany({ data: [
+      { familyId: family.id, userId: outsider, role: "OWNER" },
+      { familyId: family.id, userId: customer, role: "ADULT", historyAccess: "ALL" },
+    ] });
+    process.env.FAMILY_CORE_READS = "1";
+    await db.planItem.update({ where: { id: plan.id }, data: {
+      userId: outsider, familyId: family.id, visibility: "PRIVATE",
+    } });
+    await assert.rejects(answerSessionTransfer(db, answer), errorCode("STALE"));
+    await db.planItem.update({ where: { id: plan.id }, data: { visibility: "FAMILY" } });
     assert.equal((await answerSessionTransfer(db, answer)).replay, false);
     assert.equal((await answerSessionTransfer(db, answer)).replay, true);
     await assert.rejects(answerSessionTransfer(db, { ...answer, accept: false }), errorCode("KEY_REUSED"));
@@ -461,6 +483,8 @@ test("explicit session change commits exact schedule and journal atomically, rej
     assert.deepEqual(await processEventSessionNoticePage(db, { operationId: cancel.id, familyReads: false }), { processed: true, inserted: 0 });
     assert.equal((await db.eventSessionChange.findUniqueOrThrow({ where: { id: cancel.id } })).noticePhase, "SUPERSEDED");
   } finally {
+    if (previousReads === undefined) delete process.env.FAMILY_CORE_READS;
+    else process.env.FAMILY_CORE_READS = previousReads;
     if (activityId) {
       await db.notification.deleteMany({ where: { entityId: activityId, userId: { in: users } } });
       await db.bookingRequest.deleteMany({ where: { activityId } });
@@ -468,6 +492,7 @@ test("explicit session change commits exact schedule and journal atomically, rej
       await db.planItem.deleteMany({ where: { activityId } });
       await db.activity.deleteMany({ where: { id: activityId } });
     }
+    if (transferFamilyId) await db.family.deleteMany({ where: { id: transferFamilyId } });
     if (businessId) await db.business.deleteMany({ where: { id: businessId } });
     await db.user.deleteMany({ where: { id: { in: users } } });
     await db.$disconnect();
