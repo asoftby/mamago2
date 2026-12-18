@@ -10,7 +10,7 @@ import { adminPath } from "@/lib/routing/surface";
 import { formatAdminDate, formatAdminDateTime, formatAdminNumber } from "@/lib/admin/formatRu";
 import { BILLING_TRANSACTION_STATUS_LABELS_RU, CONTENT_STATUS_LABELS_RU, CONTRACT_STATUS_LABELS_RU, PLACEMENT_STATUS_LABELS_RU } from "@/lib/admin/labels.ru";
 import {
-  SUBSCRIPTION_LABELS, VERIFICATION_LABELS, isCurrentSubscription, hasVerifiedClientPhone,
+  SUBSCRIPTION_LABELS, VERIFICATION_LABELS, currentSubscriptionQuery, hasVerifiedClientPhone,
 } from "@/features/work/client360Model";
 
 export const dynamic = "force-dynamic";
@@ -85,8 +85,7 @@ export default async function CrmClientDetailPage({
           depositBalance: true,
           lowBalanceThreshold: true,
           subscriptions: {
-            orderBy: { createdAt: "desc" },
-            take: 10,
+            ...currentSubscriptionQuery(),
             select: {
               id: true, status: true, currentPeriodEnd: true,
               autoRenew: true, plan: { select: { name: true } },
@@ -117,7 +116,7 @@ export default async function CrmClientDetailPage({
   });
 
   if (!client) notFound();
-  const [places, events, offersCount, supportThreads, contracts, openSupportCount] = await Promise.all([
+  const [places, events, offersCount, supportThreads, contracts, openSupportCount, lastSubscription, overdue] = await Promise.all([
     prisma.place.findMany({
       where: { ownerBusinessId: id },
       orderBy: { updatedAt: "desc" },
@@ -157,17 +156,23 @@ export default async function CrmClientDetailPage({
     prisma.supportThread.count({
       where: { businessId: id, status: { in: ["NEW", "IN_PROGRESS"] } },
     }),
+    prisma.subscription.findFirst({
+      where: { billingAccount: { businessId: id } },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      select: { status: true },
+    }),
+    prisma.subscription.findFirst({
+      where: { billingAccount: { businessId: id }, status: "PAST_DUE" },
+      select: { id: true },
+    }),
   ]);
 
-  const now = new Date();
-  const subscription = client.billingAccount?.subscriptions.find((item) =>
-    isCurrentSubscription(item.status, item.currentPeriodEnd, now));
-  const lastSubscription = client.billingAccount?.subscriptions[0];
+  const subscription = client.billingAccount?.subscriptions[0];
   const balance = client.billingAccount?.depositBalance.toNumber() ?? null;
   const needsAttention = client.verificationStatus === "PENDING"
     || client.verificationStatus === "NEEDS_INFO"
     || client.billingAccount?.status === "SUSPENDED"
-    || client.billingAccount?.subscriptions.some((item) => item.status === "PAST_DUE") === true
+    || Boolean(overdue)
     || openSupportCount > 0;
 
   return (
@@ -186,7 +191,9 @@ export default async function CrmClientDetailPage({
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className={client.verificationStatus === "APPROVED"
                 ? "rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700"
-                : "rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800"}>
+                : client.verificationStatus === "PENDING" || client.verificationStatus === "NEEDS_INFO"
+                  ? "rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800"
+                  : "rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600"}>
                 {VERIFICATION_LABELS[client.verificationStatus]}
               </span>
               {client.operationalStatus !== "ACTIVE" && <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700">Бизнес отключён</span>}

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import {
   crmClientPath, hasVerifiedClientPhone,
   crmClientsHref,
-  isCurrentSubscription,
+  currentSubscriptionQuery,
   parseClientFilter,
   parseClientPage,
 } from "./client360Model";
@@ -22,15 +22,14 @@ test("client pagination rejects bad page numbers", () => {
   assert.equal(parseClientPage("99999999"), 10000);
 });
 
-test("current tariff must be active and unexpired", () => {
+test("current tariff filters before limiting history and matches billing period boundaries", () => {
   const now = new Date("2026-11-03T10:00:00Z");
-  const after = new Date("2026-12-03T10:00:00Z");
-  const before = new Date("2026-10-03T10:00:00Z");
-  assert.equal(isCurrentSubscription("ACTIVE", after, now), true);
-  assert.equal(isCurrentSubscription("TRIALING", after, now), true);
-  assert.equal(isCurrentSubscription("ACTIVE", before, now), false);
-  assert.equal(isCurrentSubscription("PAST_DUE", after, now), false);
-  assert.equal(isCurrentSubscription("CANCELED", after, now), false);
+  assert.deepEqual(currentSubscriptionQuery(now), {
+    where: { currentPeriodStart: { lte: now }, currentPeriodEnd: { gt: now },
+      status: { in: ["ACTIVE", "TRIALING"] } },
+    orderBy: [{ currentPeriodEnd: "desc" }, { id: "asc" }],
+    take: 1,
+  });
 });
 
 test("client links encode IDs and retain search state", () => {

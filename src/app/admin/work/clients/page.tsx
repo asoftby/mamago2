@@ -11,7 +11,7 @@ import {
   VERIFICATION_LABELS,
   crmClientPath,
   crmClientsHref,
-  isCurrentSubscription,
+  currentSubscriptionQuery,
   parseClientFilter,
   parseClientPage,
 } from "@/features/work/client360Model";
@@ -65,8 +65,7 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: S
           currency: true,
           depositBalance: true,
           subscriptions: {
-            orderBy: { createdAt: "desc" },
-            take: 10,
+            ...currentSubscriptionQuery(),
             select: {
               status: true,
               currentPeriodEnd: true,
@@ -81,7 +80,6 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: S
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
   });
-  const now = new Date();
 
   return (
     <main className="space-y-5 px-4 pb-8 pt-5 sm:px-6 sm:pt-7 xl:px-8">
@@ -148,8 +146,7 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: S
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {clients.map((client) => {
-                  const subscription = client.billingAccount?.subscriptions.find((item) =>
-                    isCurrentSubscription(item.status, item.currentPeriodEnd, now));
+                  const subscription = client.billingAccount?.subscriptions[0];
                   return (
                     <tr key={client.id} className="hover:bg-gray-50/60">
                       <td className="px-5 py-4">
@@ -180,7 +177,7 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: S
                         )}
                       </td>
                       <td className="px-4 py-4 text-gray-600">
-                        {client._count.places} мест · {client._count.activities} мероприятий
+                        {client._count.places} мест · {client._count.activities} активностей
                       </td>
                       <td className="whitespace-nowrap px-4 py-4 text-gray-500">{formatAdminDate(client.updatedAt)}</td>
                       <td className="px-4 py-4">

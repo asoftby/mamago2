@@ -1,5 +1,5 @@
 import { verifiedBusinessContactPhone } from "@/lib/phone-verification/businessContactVerification.shared";
-import type { SubscriptionStatus } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { BUSINESS_VERIFICATION_STATUS_LABELS_RU, SUBSCRIPTION_STATUS_LABELS_RU } from "@/lib/admin/labels.ru";
 import { adminPath } from "@/lib/routing/surface";
 
@@ -23,12 +23,17 @@ export function parseClientPage(input?: string): number {
   return Number.isSafeInteger(page) && page > 0 ? Math.min(page, 10000) : 1;
 }
 
-export function isCurrentSubscription(
-  status: SubscriptionStatus,
-  end: Date,
-  now: Date,
-): boolean {
-  return (status === "ACTIVE" || status === "TRIALING") && end.getTime() > now.getTime();
+// Match billing/cabinet.currentPlan before limiting the result.
+export function currentSubscriptionQuery(now = new Date()) {
+  return {
+    where: {
+      currentPeriodStart: { lte: now },
+      currentPeriodEnd: { gt: now },
+      status: { in: ["ACTIVE", "TRIALING"] },
+    },
+    orderBy: [{ currentPeriodEnd: "desc" }, { id: "asc" }],
+    take: 1,
+  } satisfies Prisma.SubscriptionFindManyArgs;
 }
 
 export function crmClientPath(id: string): string {
