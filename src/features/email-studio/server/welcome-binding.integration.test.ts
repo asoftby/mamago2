@@ -39,6 +39,7 @@ loader._load = function (request: string, ...rest: unknown[]) {
 
 test("explicit welcome binding lifecycle, preview, admin guard and one transport attempt", async () => {
   const { prisma } = await import("@/lib/prisma");
+  const { createStarterTemplateDocument } = await import("@/features/email-studio/lib/domain");
   const { createTemplate, publishTemplate, updateTemplate, archiveTemplate, deleteTemplate } = await import("./email-template.service");
   const { getWelcomeBinding, setWelcomeBinding } = await import("./welcome-binding.service");
   const { resolveWelcomeStudioEmail } = await import("./welcome-binding-render.service");
@@ -47,9 +48,11 @@ test("explicit welcome binding lifecycle, preview, admin guard and one transport
   const ids: string[] = [];
   const input = { userName: "Аня <b>Тест</b>", ctaUrl: "https://mamago.by/me/plan" };
   const send = () => emailService.sendWelcomeEmail({ ...input, userId: "synthetic", to: "user@example.invalid" });
-  const request = (versionId: string | null, expectedVersionId: string | null) => new NextRequest(
+  const request = (versionId: string | null, expectedVersionId: string | null, headers: HeadersInit = {
+    "content-type": "application/json", origin: "http://localhost", "sec-fetch-site": "same-origin",
+  }) => new NextRequest(
     "http://localhost/api/admin/email-templates/welcome-binding",
-    { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ versionId, expectedVersionId }) },
+    { method: "POST", headers, body: JSON.stringify({ versionId, expectedVersionId }) },
   );
   assert.equal(await getWelcomeBinding(), null, "scratch database must not contain a binding");
   try {
@@ -57,7 +60,10 @@ test("explicit welcome binding lifecycle, preview, admin guard and one transport
     await send();
     assert.equal(sends.length, 1);
     assert.ok(sends[0].react, "unbound delivery retains original renderer");
-    const template = await createTemplate({ type: "WELCOME", name: "Synthetic welcome", subject: "Привет, {{user.firstName}}" });
+    const document = createStarterTemplateDocument("WELCOME");
+    document.blocks = document.blocks.map((block) => block.type === "footer"
+      ? { ...block, supportEmail: "{{brand.supportEmail}}" } : block);
+    const template = await createTemplate({ type: "WELCOME", name: "Synthetic welcome", subject: "Привет, {{user.firstName}}", document });
     ids.push(template.id);
     const legacy = await prisma.emailTemplateVersion.create({ data: {
       templateId: template.id, version: 99, subject: "Legacy", blocksJson: { schemaVersion: 1, blocks: [] },
@@ -71,7 +77,19 @@ test("explicit welcome binding lifecycle, preview, admin guard and one transport
     authorized = true;
     const preview = await GET(new NextRequest(`http://localhost/api/admin/email-templates/welcome-binding?previewVersionId=${v1.id}`));
     assert.equal(preview.status, 200);
-    assert.equal((await preview.json()).subject, "Привет, Аня");
+    const previewData = await preview.json();
+    assert.equal(previewData.subject, "Привет, Аня");
+    assert.ok(previewData.html.includes("mailto:support@example.invalid"));
+    assert.ok(!previewData.html.includes("{{brand.supportEmail}}"));
+    for (const headers of [
+      { "content-type": "application/json" },
+      { "content-type": "application/json", origin: "https://evil.example.invalid", "sec-fetch-site": "cross-site" },
+      { "content-type": "application/json", origin: "http://localhost", "sec-fetch-site": "same-site" },
+    ] as HeadersInit[]) {
+      assert.equal((await POST(request(v1.id, null, headers))).status, 403);
+    }
+    assert.equal((await POST(request(v1.id, null, { "content-type": "text/plain", origin: "http://localhost", "sec-fetch-site": "same-origin" }))).status, 415);
+    assert.equal(await getWelcomeBinding(), null, "rejected requests must not activate a version");
     assert.equal((await POST(request(v1.id, null))).status, 200);
     assert.equal((await POST(request(null, null))).status, 409);
     const rendered = await resolveWelcomeStudioEmail(input);
@@ -79,6 +97,10 @@ test("explicit welcome binding lifecycle, preview, admin guard and one transport
     assert.equal(rendered.subject, "Привет, Аня");
     assert.ok(rendered.html.includes(input.ctaUrl));
     assert.ok(rendered.text.includes("Build your first plan"));
+    assert.ok(rendered.html.includes("mailto:support@example.invalid"));
+    assert.ok(rendered.text.includes("support@example.invalid"));
+    assert.ok(!rendered.html.includes("{{brand.supportEmail}}"));
+    assert.ok(!rendered.text.includes("{{brand.supportEmail}}"));
     assert.equal(await resolveWelcomeStudioEmail({ ...input, ctaUrl: "https://evil.example.invalid" }), null);
     await updateTemplate(template.id, { subject: "Changed draft" });
     assert.equal((await resolveWelcomeStudioEmail(input))?.subject, rendered.subject);

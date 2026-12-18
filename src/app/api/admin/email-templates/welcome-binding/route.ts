@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireAdminApiUser } from "@/lib/auth/requireAdminApi";
+import { requireSameOriginJsonMutation } from "@/lib/auth/requireSameOriginJsonMutation";
 import { validateWelcomeBinding } from "@/features/email-studio/lib/welcome-binding-policy";
 import { getWelcomeBinding, getWelcomeVersion, listEligibleWelcomeVersions, setWelcomeBinding } from "@/features/email-studio/server/welcome-binding.service";
 import { renderBoundWelcomeVersion } from "@/features/email-studio/server/welcome-binding-render.service";
@@ -42,9 +43,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireAdminApiUser();
   if (auth instanceof NextResponse) return auth;
-  if (req.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
-    return json({ error: "Ожидается JSON." }, 415);
-  }
+  const rejected = requireSameOriginJsonMutation(req);
+  if (rejected) return rejected;
   let body: unknown;
   try { body = await req.json(); } catch { return json({ error: "Некорректный JSON." }, 400); }
   const parsed = Mutation.safeParse(body);
