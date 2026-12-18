@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import NodeModule from "node:module";
+import { NextRequest, NextResponse } from "next/server";
+
+// This test must never write to a non-disposable database or invoke real Resend.
+assert.equal(process.env.WELCOME_BINDING_TEST_ISOLATED, "1");
+const url = new URL(process.env.DATABASE_URL ?? "");
+assert.equal(url.hostname, "127.0.0.1");
+assert.ok(["/gate", "/push_gate_test"].includes(url.pathname));
+process.env.RESEND_API_KEY = "re_test_only";
+process.env.EMAIL_FROM = "sender@example.invalid";
+process.env.EMAIL_REPLY_TO = "support@example.invalid";
+process.env.EMAIL_DEBUG_REDIRECT_TO = "debug@example.invalid";
+process.env.APP_PUBLIC_URL = "https://mamago.by";
+process.env.EMAIL_ENABLED = "true";
+
+const sends: Array<Record<string, unknown>> = [];
+let rejectSend = false;
+let authorized = false;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const loader = NodeModule as any;
+const originalLoad = loader._load;
+loader._load = function (request: string, ...rest: unknown[]) {
+  if (request === "server-only") return {};
+  if (request === "resend") throw new Error("Real Resend must not be loaded");
+  if (request === "./resend-client") return { getResendClient: () => ({ emails: {
+    send: async (payload: Record<string, unknown>) => {
+      sends.push(payload);
+      if (rejectSend) throw new Error("simulated uncertain transport outcome");
+      return { data: { id: "synthetic" }, error: null };
+    },
+  } }) };
+  if (request === "@/lib/auth/requireAdminApi") return {
+    requireAdminApiUser: async () => authorized ? { id: "test-admin" } : NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+  };
+  return originalLoad.apply(this, [request, ...rest]);
+};
+
+test("explicit welcome binding lifecycle, preview, admin guard and one transport attempt", async () => {
+  const { prisma } = await import("@/lib/prisma");
+  const { createTemplate, publishTemplate, updateTemplate, archiveTemplate, deleteTemplate } = await import("./email-template.service");
+  const { getWelcomeBinding, setWelcomeBinding } = await import("./welcome-binding.service");
+  const { resolveWelcomeStudioEmail } = await import("./welcome-binding-render.service");
+  const { emailService } = await import("@/features/email/server/email-service");
+  const { GET, POST } = await import("@/app/api/admin/email-templates/welcome-binding/route");
+  const ids: string[] = [];
+  const input = { userName: "Аня <b>Тест</b>", ctaUrl: "https://mamago.by/me/plan" };
+  const send = () => emailService.sendWelcomeEmail({ ...input, userId: "synthetic", to: "user@example.invalid" });
+  const request = (versionId: string | null, expectedVersionId: string | null) => new NextRequest(
+    "http://localhost/api/admin/email-templates/welcome-binding",
+    { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ versionId, expectedVersionId }) },
+  );
+  assert.equal(await getWelcomeBinding(), null, "scratch database must not contain a binding");
+  try {
+    assert.equal(await resolveWelcomeStudioEmail(input), null);
+    await send();
+    assert.equal(sends.length, 1);
+    assert.ok(sends[0].react, "unbound delivery retains original renderer");
+    const template = await createTemplate({ type: "WELCOME", name: "Synthetic welcome", subject: "Привет, {{user.firstName}}" });
+    ids.push(template.id);
+    const legacy = await prisma.emailTemplateVersion.create({ data: {
+      templateId: template.id, version: 99, subject: "Legacy", blocksJson: { schemaVersion: 1, blocks: [] },
+    } });
+    assert.deepEqual(await setWelcomeBinding(legacy.id, null), { ok: false, reason: "invalid_version" });
+    await publishTemplate(template.id);
+    const v1 = await prisma.emailTemplateVersion.findUniqueOrThrow({ where: { templateId_version: { templateId: template.id, version: 1 } } });
+    assert.equal(v1.publishedType, "WELCOME");
+    assert.equal((await GET(new NextRequest("http://localhost/api/admin/email-templates/welcome-binding"))).status, 403);
+    assert.equal((await POST(request(v1.id, null))).status, 403);
+    authorized = true;
+    const preview = await GET(new NextRequest(`http://localhost/api/admin/email-templates/welcome-binding?previewVersionId=${v1.id}`));
+    assert.equal(preview.status, 200);
+    assert.equal((await preview.json()).subject, "Привет, Аня");
+    assert.equal((await POST(request(v1.id, null))).status, 200);
+    assert.equal((await POST(request(null, null))).status, 409);
+    const rendered = await resolveWelcomeStudioEmail(input);
+    assert.ok(rendered);
+    assert.equal(rendered.subject, "Привет, Аня");
+    assert.ok(rendered.html.includes(input.ctaUrl));
+    assert.ok(rendered.text.includes("Build your first plan"));
+    assert.equal(await resolveWelcomeStudioEmail({ ...input, ctaUrl: "https://evil.example.invalid" }), null);
+    await updateTemplate(template.id, { subject: "Changed draft" });
+    assert.equal((await resolveWelcomeStudioEmail(input))?.subject, rendered.subject);
+    await publishTemplate(template.id);
+    const v2 = await prisma.emailTemplateVersion.findUniqueOrThrow({ where: { templateId_version: { templateId: template.id, version: 2 } } });
+    assert.equal((await resolveWelcomeStudioEmail(input))?.subject, rendered.subject);
+    assert.equal((await POST(request(v2.id, v1.id))).status, 200);
+    assert.equal((await resolveWelcomeStudioEmail(input))?.subject, "Changed draft");
+    assert.equal((await POST(request(v1.id, v2.id))).status, 200);
+    await send();
+    assert.equal(sends.length, 2);
+    assert.equal(sends[1].subject, rendered.subject);
+    assert.deepEqual(sends[1].to, ["debug@example.invalid"]);
+    assert.equal(sends[1].html, rendered.html);
+    rejectSend = true;
+    await assert.rejects(send);
+    assert.equal(sends.length, 3, "uncertain delivery must never retry with fallback");
+    rejectSend = false;
+    process.env.EMAIL_ENABLED = "false";
+    await send();
+    assert.equal(sends.length, 3);
+    process.env.EMAIL_ENABLED = "true";
+    await assert.rejects(archiveTemplate(template.id), /отключите активную версию/);
+    await assert.rejects(deleteTemplate(template.id), /отключите активную версию/);
+    await assert.rejects(updateTemplate(template.id, { type: "CUSTOM" }), /отключите активную версию/);
+    // Defensive runtime fallback if the database is changed independently.
+    await prisma.emailTemplate.update({ where: { id: template.id }, data: { status: "ARCHIVED" } });
+    assert.equal(await resolveWelcomeStudioEmail(input), null);
+    assert.equal((await POST(request(null, v1.id))).status, 200);
+    assert.equal(await getWelcomeBinding(), null);
+    await archiveTemplate(template.id);
+  } finally {
+    await prisma.emailScenarioBinding.deleteMany({ where: { scenarioKey: "WELCOME_EMAIL" } });
+    await prisma.emailTemplate.deleteMany({ where: { id: { in: ids } } });
+    await prisma.$disconnect();
+    loader._load = originalLoad;
+  }
+});

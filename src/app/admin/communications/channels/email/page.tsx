@@ -1,6 +1,9 @@
 import { EMAIL_SCENARIO_REGISTRY } from "@/features/email-studio/lib/email-scenario-registry";
 import { EmailTemplatesPageClient } from "@/components/admin/email-studio/EmailTemplatesPageClient";
 
+import { WelcomeBindingPanel } from "@/components/admin/email-studio/WelcomeBindingPanel";
+import { getCurrentUser } from "@/lib/auth/server";
+
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
@@ -13,15 +16,17 @@ const audienceLabels = {
   UNKNOWN: "Не определено",
 };
 
-export default function AdminChannelsEmailPage() {
+export default async function AdminChannelsEmailPage() {
+  const user = await getCurrentUser();
   return (
     <>
       <EmailTemplatesPageClient />
+      {user?.role === "ADMIN" && <WelcomeBindingPanel />}
       <section className="mx-auto w-full max-w-7xl px-4 pb-8" aria-labelledby="email-scenarios-heading">
         <h2 id="email-scenarios-heading" className="text-xl font-semibold">Реестр email-сценариев</h2>
         <p className="mb-4 mt-2 text-sm text-muted-foreground">
           Источник — код отправки и реестр уведомлений. Каналы по умолчанию не доказывают фактическую доставку.
-          Типы Email Studio служат для редактирования и тестовой отправки; их публикация пока не заменяет рабочий шаблон.
+          Типы Email Studio служат для редактирования и тестовой отправки; публикация не заменяет рабочий шаблон без отдельной активации.
         </p>
         {([
           ["DIRECT", "Прямые письма"],
@@ -41,7 +46,7 @@ export default function AdminChannelsEmailPage() {
                     <p className="text-muted-foreground">{item.policy}</p>
                     <p>{item.template}{item.scenarioKey ? ` · ${item.scenarioKey}` : ""}</p>
                     <p className="text-muted-foreground">
-                      {item.studioType ? `Тип в редакторе: ${item.studioType} (не связан с отправкой)` : "Прямая связь с редактором не подтверждена"}
+                      {item.id === "WELCOME_EMAIL" ? "Управление активной версией — в блоке «Приветственное письмо»" : item.studioType ? `Тип в редакторе: ${item.studioType} (не связан с отправкой)` : "Прямая связь с редактором не подтверждена"}
                     </p>
                     <p className="break-all font-mono text-xs text-muted-foreground">{item.source}</p>
                   </div>

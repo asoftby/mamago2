@@ -22,6 +22,10 @@ export async function getWelcomeBinding() {
   return binding?.version ?? null;
 }
 
+export async function getWelcomeVersion(id: string) {
+  return prisma.emailTemplateVersion.findUnique({ where: { id }, select: versionSelect });
+}
+
 export async function listEligibleWelcomeVersions() {
   const rows = await prisma.emailTemplateVersion.findMany({
     where: { publishedType: "WELCOME", template: { type: "WELCOME", status: { not: "ARCHIVED" } } },
