@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { getConfiguredFutureSlotStarts, resolveEventCardCta } from "./eventCardCta";
+import { restrictPlanBookingSlots } from "./planBookingOccurrence";
+import { minskPlanDate } from "../../features/city-home/lib/familyHome";
 
 const own = { bookingEnabled: true, businessId: "b1" };
 
@@ -75,5 +77,25 @@ const selected = { ...own, occurrenceAt, hasBookableSlot: true, bookingMode: "US
 assert.equal(resolveEventCardCta({ ...selected, scheduleJson: timeSlots("2026-12-19", "11:00") }, now), null);
 assert.equal(resolveEventCardCta({ ...selected, scheduleJson: timeSlots("2026-12-19", "10:00") }, now)?.kind, "booking");
 assert.equal(resolveEventCardCta({ ...selected, bookingMode: "USE_PUBLICATION_DATES", scheduleJson: timeSlots("2026-12-20", "") }, now), null);
+
+// A personalized card is tied to its recommended occurrence, not the earliest available session.
+const home = read("../../features/city-home/components/CityHomeFamilyPicks.tsx");
+assert.match(home, /bookingOccurrence=\{item\.cta\?\.kind === "booking" \? \{ date: minskPlanDate\(item\.startsAt\), startsAt: item\.startsAt \} : undefined\}/);
+assert.match(card, /<EventCardCtaButton[^>]*planOccurrence=\{bookingOccurrence\}/);
+assert.match(button, /<EventCardBookingLauncher[^>]*planOccurrence=\{planOccurrence\}/);
+assert.match(read("../../components/events/EventCardBookingLauncher.tsx"), /<EventSimpleBookingModal[\s\S]*?planOccurrence=\{planOccurrence\}/);
+assert.match(read("../../components/event-page/EventSimpleBookingModal.tsx"), /restrictPlanBookingSlots\(booking\.slots \?\? \[\], planOccurrence\)/);
+const recommendedStartsAt = "2030-11-02T22:30:00Z"; // Next day, 01:30 in Minsk.
+const recommendedOccurrence = { date: minskPlanDate(recommendedStartsAt), startsAt: recommendedStartsAt };
+assert.equal(recommendedOccurrence.date, "2030-11-03");
+const bookingSlots = [
+  { id: "earlier", isoDate: "2030-11-02", startTime: "14:00" },
+  { id: "recommended", isoDate: "2030-11-03", startTime: "01:30" },
+  { id: "same-day-later", isoDate: "2030-11-03", startTime: "12:00" },
+];
+assert.deepEqual(restrictPlanBookingSlots(bookingSlots, recommendedOccurrence).map(slot => slot.id), ["recommended"]);
+assert.deepEqual(restrictPlanBookingSlots(bookingSlots.filter(slot => slot.id !== "recommended"), recommendedOccurrence), []);
+assert.deepEqual(restrictPlanBookingSlots(bookingSlots), bookingSlots, "generic cards still offer all sessions");
+assert.deepEqual(restrictPlanBookingSlots([{ id: "day", isoDate: "2030-11-03", startTime: "" }], recommendedOccurrence).map(slot => slot.id), ["day"]);
 
 console.log("event card CTA tests: OK");
