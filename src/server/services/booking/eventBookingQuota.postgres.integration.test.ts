@@ -322,6 +322,13 @@ test("explicit session change commits exact schedule and journal atomically, rej
     };
     const errorCode = (code: string) => (error: unknown) => error instanceof EventSessionChangeError && error.code === code;
     await assert.rejects(executeEventSessionChange(db, { ...command, actorUserId: outsider }), errorCode("FORBIDDEN"));
+    const requestOnly = await db.activity.update({ where: { id: activityId }, data: { bookingMode: "REQUEST_ONLY" } });
+    await assert.rejects(executeEventSessionChange(db, { ...command, expectedActivityUpdatedAt: requestOnly.updatedAt }),
+      errorCode("UNSUPPORTED"));
+    assert.equal(await db.eventSessionChange.count({ where: { activityId } }), 0);
+    command.expectedActivityUpdatedAt = (await db.activity.update({
+      where: { id: activityId }, data: { bookingMode: "USE_PUBLICATION_SLOTS" },
+    })).updatedAt;
     await assert.rejects(executeEventSessionChange(db, { ...command, action: { kind: "TRANSFER", newStartsAt: at("15:00") } }), errorCode("INVALID_CHANGE"));
     assert.equal((await db.activitySession.findUniqueOrThrow({ where: { id: original.id } })).withdrawnAt, null);
     assert.equal(await db.eventSessionChange.count({ where: { activityId } }), 0);

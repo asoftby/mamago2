@@ -179,7 +179,7 @@ export async function executeEventSessionChange(
     await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${input.activityId} AND "businessId" = ${input.businessId} FOR UPDATE`;
     const activity = await tx.activity.findFirst({
       where: { id: input.activityId, ...sessionChangeScope(input.businessId) },
-      select: { updatedAt: true, scheduleJson: true, status: true, scheduleMode: true },
+      select: { updatedAt: true, scheduleJson: true, status: true, scheduleMode: true, bookingMode: true },
     });
     if (!activity) throw new EventSessionChangeError("FORBIDDEN");
 
@@ -196,6 +196,8 @@ export async function executeEventSessionChange(
     }
     if (activity.updatedAt.getTime() !== input.expectedActivityUpdatedAt.getTime()) throw new EventSessionChangeError("STALE");
     if (activity.status !== "PUBLISHED" && activity.status !== "PENDING_UPDATE") throw new EventSessionChangeError("UNSUPPORTED");
+    if (input.action.kind === "TRANSFER" && activity.bookingMode !== "USE_PUBLICATION_SLOTS")
+      throw new EventSessionChangeError("UNSUPPORTED");
     // Only materialized fixed-date schedules in the first explicit adapter.
     // Recurrence and imported schedules require their own canonical exception UI.
     if (activity.scheduleMode !== "ONE_TIME" && activity.scheduleMode !== "MULTI_DATE") throw new EventSessionChangeError("UNSUPPORTED");

@@ -21,7 +21,7 @@ export async function respondToTransfer(_: string, form: FormData) {
     await answerSessionTransfer(prismaBase, { bookingId, operationId, userId: user.id, accept: choice === "accept" });
   } catch (error) {
     if (error instanceof EventSessionChangeError && error.code === "INVALID_CHANGE")
-      return "Нет доступных мест. Запись и план не изменились.";
+      return "Перенос недоступен. Проверьте, нет ли у вас записи на это время и остались ли места. Запись и план не изменились.";
     if (error instanceof EventSessionChangeError || (error instanceof Prisma.PrismaClientKnownRequestError &&
       (error.code === "P2034" || error.code === "P2002" || error.meta?.code === "40001")))
       return "Обновите запись или свяжитесь с организатором.";
