@@ -144,6 +144,12 @@ export default async function EventParticipantsPage({
     );
   }
 
+  const editable = selected.startsAt > now && ["MULTI_DATE", "ONE_TIME"].includes(activity.scheduleMode ?? "");
+  const canCancel = editable && Boolean(await prisma.activitySession.findFirst({
+    where: { activityId: id, id: { not: selected.id }, withdrawnAt: null, startsAt: { gt: now } },
+    select: { id: true },
+  }));
+  const canTransfer = activity.bookingMode === BookingMode.USE_PUBLICATION_SLOTS;
   const slotDate = getLocalDateKey(selected.startsAt);
   const slotTime = formatHHMM(selected.startsAt);
   const where = eventRosterWhere({
@@ -219,8 +225,8 @@ export default async function EventParticipantsPage({
             </Link>
           ))}
         </nav>
-        {selected.startsAt > now && ["MULTI_DATE", "ONE_TIME"].includes(activity.scheduleMode ?? "") && (
-          <SessionForm canTransfer={activity.bookingMode === BookingMode.USE_PUBLICATION_SLOTS} key={selected.id + activity.bookingMode} sessionId={selected.id} activityId={id}
+        {editable && (canTransfer || canCancel) && (
+          <SessionForm canTransfer={canTransfer} canCancel={canCancel} key={selected.id + activity.bookingMode + String(canCancel)} sessionId={selected.id} activityId={id}
             expected={activity.updatedAt.toISOString()} requestKey={randomUUID()} />
         )}
       </div>

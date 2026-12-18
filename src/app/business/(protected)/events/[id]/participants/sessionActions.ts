@@ -23,7 +23,8 @@ export async function changeSession(_: string, form: FormData) {
   const parsed = schema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return "Проверьте данные и подтвердите изменение.";
   const { activityId, sessionId, expected, key, kind } = parsed.data;
-  const [day, time] = String(form.get("next") ?? "").split("T");
+  const [day, rawTime, extra] = String(form.get("next") ?? "").split("T");
+  const time = extra === undefined ? rawTime?.replace(/^(\d{2}:\d{2}):00(?:\.0+)?$/, "$1") : undefined;
   let action: { kind: "CANCEL" } | { kind: "TRANSFER"; newStartsAt: Date } = { kind: "CANCEL" };
   if (kind === "TRANSFER") {
     if (!day || !/^20\d\d-\d\d-\d\d$/.test(day) || !time || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))

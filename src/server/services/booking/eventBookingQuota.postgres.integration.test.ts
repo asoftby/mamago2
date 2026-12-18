@@ -312,7 +312,7 @@ test("explicit session change commits exact schedule and journal atomically, rej
     const plan = await db.planItem.create({ data: { userId: customer, activityId, date, startsAt: original.startsAt } });
     await db.bookingRequest.createMany({ data: [
       { businessId, activityId, selectedSessionId: original.id, userId: customer, publicationType: "EVENT", planItemId: plan.id,
-        status: "NEW", customerName: "Synthetic", customerPhone: "+375291112233", adultsCount: 1, childrenCount: 0 },
+        status: "NEW", responseDueAt: new Date(Date.now() + 3600000), customerName: "Synthetic", customerPhone: "+375291112233", adultsCount: 1, childrenCount: 0 },
       { businessId, activityId, selectedSessionId: original.id, userId: null, publicationType: "EVENT",
         status: "NEW", customerName: "Synthetic guest", customerPhone: "+375291112234", adultsCount: 1, childrenCount: 0 },
     ] });
@@ -421,6 +421,8 @@ test("explicit session change commits exact schedule and journal atomically, rej
     const moved = await db.bookingRequest.findUniqueOrThrow({ where: { id: request.id } });
     assert.equal(moved.selectedSessionId, changed.newSessionId);
     assert.equal(moved.status, "NEW");
+    assert.ok(moved.responseDueAt && moved.responseDueAt.getTime() > Date.now() + 23 * 3600000,
+      "new response window replaces the one-hour deadline of the original request");
     assert.equal((await parentView())?.sessionChange, undefined);
     assert.equal((await planState())?.sessionUnavailable, undefined);
     assert.equal((await planState())?.requestedTime, "13:00");

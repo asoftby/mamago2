@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
+import { standardResponseDeadline } from "@/lib/booking/standardResponseDeadline";
 import { activePlanScopeFor } from "@/server/family/familyAccess";
 import { lockPlanItemForBooking } from "@/server/family/planBooking.service";
 import { getBusinessBookingDecisionAvailability } from "../booking/bookingDecisionAvailability.service";
@@ -27,7 +28,7 @@ export async function answerSessionTransfer(db: PrismaClient, input: {
     const booking = await tx.bookingRequest.findFirst({
       where: { id: bookingId, userId, businessId, activityId, kind: "STANDARD", publicationType: "EVENT",
         user: { status: "ACTIVE", deletedAt: null }, createdAt: { lte: op.oldWithdrawnAt } },
-      select: { customerPhone: true, selectedSessionId: true, planItemId: true, status: true, responseDueAt: true, holdUntil: true,
+      select: { source: true, customerPhone: true, selectedSessionId: true, planItemId: true, status: true, responseDueAt: true, holdUntil: true,
         requestNumber: true, startsAt: true, endsAt: true, business: { select: { ownerUserId: true } } },
     });
     if (!booking) throw new EventSessionChangeError("FORBIDDEN");
@@ -82,9 +83,14 @@ export async function answerSessionTransfer(db: PrismaClient, input: {
         });
         if (moved.count !== 1) throw new EventSessionChangeError("STALE");
       }
+      // Same rule as initialResponseDeadline for a newly accepted time.
+      const refreshDeadline = booking.status === "NEW" && booking.source !== "MANUAL";
+      const deadline = refreshDeadline ? standardResponseDeadline(now, op.newStartsAt) : null;
       const changed = await tx.bookingRequest.updateMany({
         where: { id: bookingId, selectedSessionId: op.oldSessionId, status: booking.status, userId, planItemId: booking.planItemId },
-        data: { selectedSessionId: op.newSessionId, requestedDate: new Date(date),
+        data: { selectedSessionId: op.newSessionId,
+          ...(refreshDeadline ? { responseDueAt: deadline && deadline > now ? deadline : null } : {}),
+          requestedDate: new Date(date),
           requestedTime: formatHHMM(op.newStartsAt), lastActivityAt: now },
       });
       if (changed.count !== 1) throw new EventSessionChangeError("STALE");

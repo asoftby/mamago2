@@ -4,12 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { changeSession } from "./sessionActions";
 
-export function SessionForm(props: { canTransfer: boolean; activityId: string; sessionId: string; expected: string; requestKey: string }) {
+export function SessionForm(props: { canCancel: boolean; canTransfer: boolean; activityId: string; sessionId: string; expected: string; requestKey: string }) {
   const [message, submit, pending] = useActionState(changeSession, "");
   const [requestedCancel, setCancel] = useState(false);
   const cancel = !props.canTransfer || requestedCancel;
   return <details className="mt-4 text-sm">
-    <summary className="cursor-pointer font-medium">{props.canTransfer ? "Перенести или отменить сеанс" : "Отменить сеанс"}</summary>
+    <summary className="cursor-pointer font-medium">{props.canTransfer ? (props.canCancel ? "Перенести или отменить сеанс" : "Перенести сеанс") : "Отменить сеанс"}</summary>
     <form action={submit} className="mt-3 grid max-w-md gap-3">
       <input type="hidden" name="activityId" value={props.activityId} />
       <input type="hidden" name="sessionId" value={props.sessionId} />
@@ -18,7 +18,7 @@ export function SessionForm(props: { canTransfer: boolean; activityId: string; s
       <label>Действие
         <select name="kind" className="block h-11 w-full rounded-md border px-3" onChange={e => setCancel(e.target.value === "CANCEL")}>
           {props.canTransfer && <option value="TRANSFER">Предложить новое время</option>}
-          <option value="CANCEL">Отменить этот сеанс</option>
+          {props.canCancel && <option value="CANCEL">Отменить этот сеанс</option>}
         </select>
       </label>
       {!cancel && <label>Новое время по Минску<Input type="datetime-local" name="next" required /></label>}
