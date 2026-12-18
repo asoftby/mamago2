@@ -38,6 +38,8 @@ export type EventCardCtaSource = {
   scheduleJson?: unknown;
   /** Server-verified future session or eligible open-ended request date. */
   hasBookableSlot?: boolean;
+  /** When a card recommends a particular occurrence, another date or slot cannot qualify it. */
+  occurrenceAt?: Date;
 };
 
 function scheduleString(scheduleJson: unknown, key: string): string | null {
@@ -64,7 +66,8 @@ export function getConfiguredFutureSlotStarts(source: EventCardCtaSource, now: D
   return [...getEventBookingSchedule(source.scheduleJson, source.bookingMode).values()]
     .filter(slot => slot.startTime && slot.capacity !== 0 && slot.date >= today)
     .map(slot => localWallClockToUtc(slot.date, slot.startTime))
-    .filter(start => start.getTime() + 60_000 > now.getTime());
+    .filter(start => start.getTime() + 60_000 > now.getTime())
+    .filter(start => !source.occurrenceAt || Math.floor(start.getTime() / 60_000) === Math.floor(source.occurrenceAt.getTime() / 60_000));
 }
 
 /**
@@ -96,7 +99,9 @@ export function resolveEventCardCta(source: EventCardCtaSource, now: Date = new 
   if (source.bookingMode === "USE_PUBLICATION_SLOTS") {
     return source.hasBookableSlot && getConfiguredFutureSlotStarts(source, now).length > 0 ? BOOKING : null;
   }
+  const selectedDate = source.occurrenceAt && getLocalDateKey(source.occurrenceAt);
   for (const slot of configured.values()) {
+    if (selectedDate && slot.date !== selectedDate) continue;
     if (slot.date >= today && slot.capacity !== 0 && !slot.startTime) return BOOKING;
   }
   return null;
