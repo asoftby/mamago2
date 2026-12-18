@@ -379,3 +379,37 @@ test("mixed adult and child intents use the same strict adult boundary as defaul
     assert.equal(result[2]?.targetFit, false);
   }
 });
+
+test("personal cards respect external links, closed sales and live booking availability", async () => {
+  for (const open of [true, false]) {
+    const f = fixture([at]);
+    const input = { userId: "account_a", citySlug: "minsk", selection: all, now };
+    const external = await loadPersonalFamilyPicks(input, {
+      ...f.deps,
+      rank: async args => {
+        const batch = await f.deps.rank(args);
+        batch.suggestions[0]!.activity.scheduleJson = { participationMode: "external-link", ticketLink: "https://example.org/tickets" };
+        return batch;
+      },
+      loadExtras: async () => (await f.deps.loadExtras()).map(row => ({
+        ...row, _count: { sessions: 2 },
+        sessions: [
+          ...row.sessions.map(session => ({ ...session, isSaleOpen: open })),
+          { startsAt: new Date(at.getTime() + 3_600_000), withdrawnAt: null, isSaleOpen: true },
+        ],
+      })),
+    });
+    assert.equal(external.items[0]!.cta?.label ?? null, open ? "Купить билет" : null);
+    const internal = await loadPersonalFamilyPicks(input, {
+      ...f.deps,
+      loadExtras: async () => (await f.deps.loadExtras()).map(row => ({
+        ...row, businessId: "business", bookingEnabled: true, bookingMode: "REQUEST_ONLY",
+      })),
+      loadBookable: async rows => {
+        assert.deepEqual(rows.map(row => row.occurrenceAt), [at]);
+        return new Set(open ? rows.map(row => row.id) : []);
+      },
+    });
+    assert.equal(internal.items[0]!.cta?.label ?? null, open ? "Записаться" : null);
+  }
+});
