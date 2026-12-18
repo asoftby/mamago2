@@ -116,6 +116,7 @@ export default async function CrmClientDetailPage({
   });
 
   if (!client) notFound();
+  const now = new Date();
   const [places, events, offersCount, supportThreads, contracts, openSupportCount, lastSubscription, overdue] = await Promise.all([
     prisma.place.findMany({
       where: { ownerBusinessId: id },
@@ -157,12 +158,12 @@ export default async function CrmClientDetailPage({
       where: { businessId: id, status: { in: ["NEW", "IN_PROGRESS"] } },
     }),
     prisma.subscription.findFirst({
-      where: { billingAccount: { businessId: id } },
-      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-      select: { status: true },
+      where: { billingAccount: { businessId: id }, currentPeriodEnd: { lte: now } },
+      orderBy: [{ currentPeriodEnd: "desc" }, { id: "asc" }],
+      select: { currentPeriodEnd: true },
     }),
     prisma.subscription.findFirst({
-      where: { billingAccount: { businessId: id }, status: "PAST_DUE" },
+      where: { billingAccount: { businessId: id }, currentPeriodStart: { lte: now }, currentPeriodEnd: { gt: now }, status: "PAST_DUE" },
       select: { id: true },
     }),
   ]);
@@ -172,7 +173,7 @@ export default async function CrmClientDetailPage({
   const needsAttention = client.verificationStatus === "PENDING"
     || client.verificationStatus === "NEEDS_INFO"
     || client.billingAccount?.status === "SUSPENDED"
-    || Boolean(overdue)
+    || (!subscription && Boolean(overdue))
     || openSupportCount > 0;
 
   return (
@@ -215,7 +216,7 @@ export default async function CrmClientDetailPage({
           <div className="mt-3 text-lg font-semibold text-gray-900">{subscription?.plan.name ?? "Нет активной подписки"}</div>
           <p className="mt-1 text-xs text-gray-500">
             {subscription ? SUBSCRIPTION_LABELS[subscription.status] + " · до " + formatAdminDate(subscription.currentPeriodEnd)
-              : lastSubscription ? "Последняя: " + SUBSCRIPTION_LABELS[lastSubscription.status] : "Не оформлена"}
+              : lastSubscription ? "Последний период завершён " + formatAdminDate(lastSubscription.currentPeriodEnd) : "Нет текущего периода"}
           </p>
         </section>
         <section className={panel}>
