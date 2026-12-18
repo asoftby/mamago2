@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { prismaBase } from "@/lib/prisma";
+import { runEventSessionChangeNotices } from "@/server/services/events/eventSessionChangeNotices.service";
 import { runExternalParticipationPrompts } from "@/server/services/planExternalParticipation.service";
 import { runPlanEventReminders } from "@/server/notifications/jobs/run-plan-event-reminders";
 
@@ -20,11 +22,15 @@ export async function GET(req: NextRequest) {
 
     const result = await runPlanEventReminders();
     const external = await runExternalParticipationPrompts();
+    const sessionChanges = cronSecret?.trim()
+      ? await runEventSessionChangeNotices(prismaBase)
+      : null;
 
     return NextResponse.json({
       success: true,
       ...result,
       ...external,
+      sessionChanges,
     });
   } catch (error) {
     console.error("[CRON] plan event reminders failed", error);
