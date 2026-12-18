@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  crmClientPath,
+  crmClientPath, hasVerifiedClientPhone,
   crmClientsHref,
   isCurrentSubscription,
   parseClientFilter,
@@ -52,4 +52,14 @@ test("CRM navigation and client data remain admin-only", async () => {
     const guard = body.indexOf('if (!user || user.role !== "ADMIN") redirect(');
     assert.ok(guard >= 0 && guard < body.indexOf("prisma.business."));
   }
+});
+
+test("an abandoned OTP change cannot verify a different saved business contact", () => {
+  const owner = { phoneE164: null, phoneVerifiedAt: null,
+    businessContactVerifiedPhoneE164: "+375291112233", businessContactPhoneVerifiedAt: new Date() };
+  const saved = { phone: "+375291112234", contactPhoneVerifiedAt: null, owner };
+  assert.equal(hasVerifiedClientPhone(saved), false);
+  assert.equal(hasVerifiedClientPhone({ ...saved, phone: null }), false);
+  assert.equal(hasVerifiedClientPhone({ ...saved, phone: owner.businessContactVerifiedPhoneE164 }), true);
+  assert.equal(hasVerifiedClientPhone({ ...saved, contactPhoneVerifiedAt: new Date() }), true);
 });

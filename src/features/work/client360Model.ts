@@ -1,3 +1,4 @@
+import { verifiedBusinessContactPhone } from "@/lib/phone-verification/businessContactVerification.shared";
 import type { SubscriptionStatus } from "@prisma/client";
 import { BUSINESS_VERIFICATION_STATUS_LABELS_RU, SUBSCRIPTION_STATUS_LABELS_RU } from "@/lib/admin/labels.ru";
 import { adminPath } from "@/lib/routing/surface";
@@ -41,4 +42,25 @@ export function crmClientsHref(input: { filter: ClientFilter; search: string; pa
   if (input.page > 1) params.set("page", String(input.page));
   const query = params.toString();
   return adminPath("/work/clients") + (query ? "?" + query : "");
+}
+
+export function hasVerifiedClientPhone(client: {
+  phone: string | null;
+  contactPhoneVerifiedAt: Date | null;
+  owner: {
+    phoneE164: string | null;
+    phoneVerifiedAt: Date | null;
+    businessContactVerifiedPhoneE164: string | null;
+    businessContactPhoneVerifiedAt: Date | null;
+  };
+}): boolean {
+  return Boolean(verifiedBusinessContactPhone({
+    phoneE164: client.phone,
+    existingBusinessPhoneE164: client.phone,
+    existingBusinessContactPhoneVerifiedAt: client.contactPhoneVerifiedAt,
+    accountPhoneE164: client.owner.phoneE164,
+    accountPhoneVerifiedAt: client.owner.phoneVerifiedAt,
+    businessContactVerifiedPhoneE164: client.owner.businessContactVerifiedPhoneE164,
+    businessContactPhoneVerifiedAt: client.owner.businessContactPhoneVerifiedAt,
+  }));
 }

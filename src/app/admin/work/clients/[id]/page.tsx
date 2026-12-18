@@ -10,7 +10,7 @@ import { adminPath } from "@/lib/routing/surface";
 import { formatAdminDate, formatAdminDateTime, formatAdminNumber } from "@/lib/admin/formatRu";
 import { BILLING_TRANSACTION_STATUS_LABELS_RU, CONTENT_STATUS_LABELS_RU, CONTRACT_STATUS_LABELS_RU, PLACEMENT_STATUS_LABELS_RU } from "@/lib/admin/labels.ru";
 import {
-  SUBSCRIPTION_LABELS, VERIFICATION_LABELS, isCurrentSubscription,
+  SUBSCRIPTION_LABELS, VERIFICATION_LABELS, isCurrentSubscription, hasVerifiedClientPhone,
 } from "@/features/work/client360Model";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +56,7 @@ export default async function CrmClientDetailPage({
           email: true,
           displayName: true,
           phoneE164: true,
+          phoneVerifiedAt: true,
           businessContactVerifiedPhoneE164: true,
           businessContactPhoneVerifiedAt: true,
         },
@@ -233,9 +234,9 @@ export default async function CrmClientDetailPage({
             <div className="flex items-center gap-2"><UsersRound className="h-5 w-5 text-gray-500" /><h2 className="font-semibold text-gray-900">Контакты</h2></div>
             <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
               <div><dt className={muted}>Владелец</dt><dd className="mt-1 font-medium text-gray-900">{client.owner.displayName || client.owner.email}</dd><dd className="mt-0.5 break-all text-gray-500">{client.owner.email}</dd></div>
-              <div><dt className={muted}>Контакт бизнеса</dt><dd className="mt-1 text-gray-900">{client.owner.businessContactVerifiedPhoneE164 || client.phone || "—"}</dd>
+              <div><dt className={muted}>Контакт бизнеса</dt><dd className="mt-1 text-gray-900">{client.phone || "—"}</dd>
                 <dd className="mt-0.5 text-xs text-gray-500">
-                  {client.owner.businessContactPhoneVerifiedAt || client.contactPhoneVerifiedAt ? "Телефон подтверждён" : "Нет отметки о подтверждении"}
+                  {hasVerifiedClientPhone(client) ? "Телефон подтверждён" : "Нет отметки о подтверждении"}
                 </dd>
               </div>
               <div><dt className={muted}>УНП</dt><dd className="mt-1 text-gray-900">{client.unp || "Не указан"}</dd></div>
