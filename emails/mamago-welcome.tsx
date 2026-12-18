@@ -38,24 +38,24 @@ function MamagoWelcome({
   return (
     <Html lang="ru">
       <Head />
-      <Preview>Соберите первый план на выходные с mamaGo меньше чем за минуту.</Preview>
+      <Preview>Выберите событие в разделе «Куда пойти» и добавьте его в «Мой план».</Preview>
       <Tailwind>
         <Body
           style={{
             backgroundColor: "#f8f7f5",
             margin: "0",
-            padding: "32px 16px",
+            padding: "24px 8px",
             fontFamily:
               "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
             color: "#1f1f1f",
           }}
         >
-          <Container className="mx-auto max-w-[1140px]">
+          <Container className="mx-auto max-w-[600px]">
             <Section
               style={{
                 backgroundColor: "#f6f6f4",
                 borderRadius: "22px",
-                padding: "56px 46px 46px",
+                padding: "28px 16px",
               }}
             >
               <Section style={{ margin: "0 0 34px" }}>
@@ -72,21 +72,21 @@ function MamagoWelcome({
                         <Text
                           style={{
                             margin: "0",
-                            fontSize: "42px",
+                            fontSize: "26px",
                             lineHeight: "1.08",
                             fontWeight: 700,
                             color: "#111111",
                           }}
                         >
-                          Привет 👋
+                          Привет!
                         </Text>
                       </td>
                       <td align="right" valign="top">
                         <Img
                           src={logoUrl}
                           alt="mamaGo"
-                          width="136"
-                          height="52"
+                          width="112"
+                          height="43"
                           style={{ display: "block" }}
                         />
                       </td>
@@ -103,15 +103,14 @@ function MamagoWelcome({
                   color: "#171717",
                 }}
               >
-                Не знаешь, куда пойти с ребёнком?
-                И каждые выходные снова одно и то же?
+                Добро пожаловать в mamaGo! Здесь можно выбрать, куда пойти с ребёнком, и собрать семейные планы на выходные.
               </Text>
 
               <Section
                 style={{
                   backgroundColor: "#fff1cb",
                   borderRadius: "16px",
-                  padding: "34px 38px",
+                  padding: "22px 18px",
                   margin: "0 0 38px",
                 }}
               >
@@ -124,7 +123,7 @@ function MamagoWelcome({
                     color: "#111111",
                   }}
                 >
-                  mamaGo помогает:
+                  С чего начать
                 </Text>
                 <Text
                   style={{
@@ -134,9 +133,9 @@ function MamagoWelcome({
                     color: "#111111",
                   }}
                 >
-                  - находить идеи
-                  <br />- планировать дни
-                  <br />- экономить время и нервы
+                  1. Откройте раздел «Куда пойти» и выберите день.
+                  <br />2. Найдите событие и посмотрите время сеанса.
+                  <br />3. Добавьте событие в «Мой план».
                 </Text>
               </Section>
 
@@ -148,7 +147,7 @@ function MamagoWelcome({
                   color: "#111111",
                 }}
               >
-                Добавь 2–3 идеи → собери план на выходные → просто следуй ему
+                В «Моём плане» вы увидите, что запланировали на каждый день.
               </Text>
 
               <Text
@@ -159,7 +158,7 @@ function MamagoWelcome({
                   color: "#111111",
                 }}
               >
-                ✨ Первый раз за долгое время выходные проходят спокойно
+                Если на событие нужен билет или предварительная запись, проверьте условия в карточке события.
               </Text>
 
               <Section style={{ margin: "0 0 40px" }}>
@@ -174,10 +173,10 @@ function MamagoWelcome({
                     textDecoration: "none",
                     textAlign: "center",
                     display: "inline-block",
-                    padding: "18px 34px",
+                    padding: "16px 18px",
                   }}
                 >
-                  На сайт mamaGo
+                  Открыть mamaGo
                 </Button>
               </Section>
 
