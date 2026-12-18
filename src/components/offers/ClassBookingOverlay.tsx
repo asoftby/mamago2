@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import Link from "next/link";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import type { PriceItem } from "@/lib/priceItems";
 
@@ -36,6 +37,14 @@ const timeFormatter = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Minsk", hour: "2-digit", minute: "2-digit", hour12: false,
 });
 
+/** «25 BYN / занятие»: a bare number gets its currency; free text is shown as entered. */
+export function classTariffPriceLabel(price: string | number | null | undefined, unit?: string | null): string {
+  const raw = String(price ?? "").trim();
+  const amount = /^\d+([.,]\d{1,2})?$/.test(raw) ? `${raw} BYN` : raw;
+  const per = unit?.trim();
+  return per ? `${amount} / ${per}` : amount;
+}
+
 export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, tariffs = [], onRequestInstead }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -61,6 +70,8 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
   const [bookingStatus, setBookingStatus] = useState("NEW");
   const [bookingHoldUntil, setBookingHoldUntil] = useState<string | null>(null);
   const [children, setChildren] = useState<PrefillResponse["children"]>([]);
+  // null = unknown (prefill failed): the reserve route may still attach the account, so keep the cabinet link.
+  const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [selectedChildId, setSelectedChildId] = useState("");
   const [refresh, setRefresh] = useState(0);
   // Reuse the same token for network retries of an identical intent. Any
@@ -117,6 +128,7 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
       if (!response.ok) return;
       const data = await response.json() as PrefillResponse;
       if (controller.signal.aborted) return;
+      setAuthenticated(Boolean(data.authenticated));
       setChildren(data.children ?? []);
       setSelectedChildId(data.children?.length === 1 ? data.children[0].id : "");
       if (data.user?.displayName) setName((previous) => previous || data.user!.displayName || "");
@@ -130,6 +142,13 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
   const shownTariffs = group ? group.tariffs : groups.length > 0 ? [] : tariffs;
   const visibleSlots = group ? group.slots : groups.length > 0 ? [] : slots;
   const chosen = useMemo(() => visibleSlots.find((slot) => slot.startsAt === selected) ?? null, [visibleSlots, selected]);
+  // Group slots appear only after a group is chosen: do not report «no classes» before that.
+  const awaitingGroup = groups.length > 0 && !group;
+  const submitHint = loading || submitting ? null
+    : awaitingGroup ? "Выберите группу"
+      : shownTariffs.length > 0 && !selectedTariffId ? "Выберите тариф"
+        : !chosen && visibleSlots.length > 0 ? "Выберите дату и время"
+          : null;
 
   useEffect(() => {
     if (!open) return;
@@ -259,6 +278,15 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
             : bookingStatus === "CONFIRMED" ? "Организатор подтвердил вашу запись."
             : "Повторная отправка не создала новую заявку. Проверьте её текущий статус в личном кабинете."}</p>
           {requestNumber !== null ? <p className="text-sm text-muted-foreground">Заявка № {requestNumber}</p> : null}
+          {authenticated !== false ? (
+            <Button asChild variant="outline" className="w-full">
+              <Link href="/me/bookings">Мои записи</Link>
+            </Button>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Заявка отправлена без входа в аккаунт. Сохраните номер: организатор свяжется с вами по телефону.
+            </p>
+          )}
           <Button className="w-full" onClick={() => onOpenChange(false)}>Готово</Button>
         </div>
       ) : (
@@ -296,7 +324,7 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
               <label htmlFor="class-tariff" className="text-sm font-medium">Тариф</label>
               <select id="class-tariff" required value={selectedTariffId} onChange={(event) => setSelectedTariffId(event.target.value)} className="w-full rounded-xl border bg-background p-3 text-sm">
                 <option value="">Выберите тариф</option>
-                {shownTariffs.map((tariff) => <option key={tariff.id} value={tariff.id}>{tariff.label} — {tariff.price} {tariff.unit}</option>)}
+                {shownTariffs.map((tariff) => <option key={tariff.id} value={tariff.id}>{tariff.label} — {classTariffPriceLabel(tariff.price, tariff.unit)}</option>)}
               </select>
             </div>
           )}
@@ -322,13 +350,10 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
               </p>
             </div>
           )}
-          <fieldset className="space-y-2">
+          {(optionsLoading || optionsError || bookingOptions.length > 0) && <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Что входит и дополнительные услуги</legend>
             {optionsLoading && <p role="status" className="text-sm text-muted-foreground">Загружаем допуслуги…</p>}
             {optionsError && <p role="alert" className="text-sm text-destructive">{optionsError}</p>}
-            {!optionsLoading && !optionsError && bookingOptions.length === 0 && (
-              <p className="text-sm text-muted-foreground">Дополнительных услуг нет.</p>
-            )}
             {bookingOptions.map(option => (
               <label key={option.id} className="flex items-center gap-3 rounded-xl border p-3">
                 <input type="checkbox" checked={option.mode === "INCLUDED" ||
@@ -346,11 +371,14 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
                 </span>
               </label>
             ))}
-          </fieldset>
+          </fieldset>}
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Дата и время (Минск)</legend>
             {loading && <p role="status" className="text-sm text-muted-foreground">Загружаем расписание…</p>}
-            {!loading && visibleSlots.length === 0 && !error && (
+            {!loading && awaitingGroup && !error && (
+              <p className="text-sm text-muted-foreground">Выберите группу, чтобы увидеть её расписание.</p>
+            )}
+            {!loading && !awaitingGroup && visibleSlots.length === 0 && !error && (
               <div className="space-y-3">
                 <p className="text-sm text-muted-foreground">Пока нет доступных занятий на ближайшие 30 дней.</p>
                 {onRequestInstead && (
@@ -403,6 +431,7 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
           <Button type="submit" className="w-full" disabled={!chosen || loading || submitting || optionsLoading || Boolean(optionsError) || quoteLoading || !priceQuote || Boolean(quoteError) || (groups.length > 0 && !selectedGroupId) || (shownTariffs.length > 0 && !selectedTariffId)}>
             {submitting ? "Отправляем…" : "Отправить заявку"}
           </Button>
+          {submitHint && <p className="text-center text-xs text-muted-foreground">{submitHint}</p>}
           <p className="text-xs text-muted-foreground">Заявка ещё не означает подтверждённую запись.</p>
         </form>
       )}
