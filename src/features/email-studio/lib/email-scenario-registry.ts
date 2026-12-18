@@ -1,98 +1,83 @@
-/**
- * Read-only discovery registry for Email Studio (#1586, phase A).
- * NotificationType enumerates potential notification events, NOT verified email sends.
- * Runtime channel policy, preferences, configuration and delivery must be audited
- * before any entry is promoted to a confirmed outgoing email scenario.
- * No sending or template-selection behavior depends on this registry.
- */
-import type { NotificationType } from "@prisma/client";
+/** Read-only inventory. Neither template selection nor delivery depends on this module. */
+import { NotificationType } from "@prisma/client";
+import {
+  NOTIFICATION_REGISTRY,
+  NOTIFICATION_SCENARIO_REGISTRY,
+} from "@/lib/notifications/notificationRegistry";
+import type { EmailTemplateType } from "./domain";
 
 export type EmailScenario = {
   id: string;
   title: string;
+  audience: "USER" | "BUSINESS" | "ADMIN" | "GUEST" | "MIXED" | "UNKNOWN";
+  trigger: string;
+  policy: string;
+  template: string;
+  scenarioKey: string | null;
+  studioType: EmailTemplateType | null;
   source: string;
-  audience: "USER" | "BUSINESS" | "ADMIN" | "UNKNOWN";
-  verification: "CODE_PATH" | "CHANNEL_NOT_VERIFIED";
-  templateSource: "REACT" | "NOTIFICATION";
+  kind: "DIRECT" | "NOTIFICATION" | "PLAN" | "UNREGISTERED";
 };
 
+const direct = (
+  id: string, title: string, audience: EmailScenario["audience"],
+  trigger: string, policy: string, template: string, source: string,
+  scenarioKey: string | null = null, studioType: EmailTemplateType | null = null,
+): EmailScenario => ({ id, title, audience, trigger, policy, template, source, scenarioKey, studioType, kind: "DIRECT" });
+
 export const DIRECT_EMAIL_SCENARIOS: readonly EmailScenario[] = [
-  { id: "VERIFY_EMAIL", title: "Подтверждение email", source: "src/features/email/templates/verify-email.tsx", audience: "USER", verification: "CODE_PATH", templateSource: "REACT" },
-  { id: "RESET_PASSWORD", title: "Восстановление пароля", source: "src/features/email/templates/password-reset.tsx", audience: "USER", verification: "CODE_PATH", templateSource: "REACT" },
-  { id: "WELCOME_EMAIL", title: "Приветственное письмо", source: "emails/mamago-welcome.tsx", audience: "USER", verification: "CODE_PATH", templateSource: "REACT" },
-  { id: "BUSINESS_INVITE", title: "Приглашение в команду бизнеса", source: "src/features/email/templates/business-invite.tsx", audience: "USER", verification: "CODE_PATH", templateSource: "REACT" },
-  { id: "FAMILY_INVITE", title: "Приглашение в семью", source: "src/features/email/templates/family-invite.tsx", audience: "USER", verification: "CODE_PATH", templateSource: "REACT" },
+  direct("VERIFY_EMAIL", "Подтверждение email", "USER", "Регистрация / повторный запрос", "Транзакционное; настройки транспорта", "React + override сценария", "src/server/auth/email-verification.ts", "VERIFY_EMAIL", "VERIFY_EMAIL"),
+  direct("RESET_PASSWORD", "Восстановление пароля", "USER", "Запрос смены пароля", "Транзакционное; настройки транспорта", "React + override сценария", "src/server/auth/password-reset.ts", "RESET_PASSWORD", "RESET_PASSWORD"),
+  direct("WELCOME_EMAIL", "Приветственное письмо", "USER", "Завершение регистрации", "Транзакционное; настройки транспорта", "React + override сценария", "src/server/email/send-welcome-email.ts", "WELCOME_EMAIL", "WELCOME"),
+  direct("BUSINESS_INVITE", "Приглашение в команду бизнеса", "BUSINESS", "Создание / повтор приглашения", "Адрес приглашённого; настройки транспорта", "React: business-invite", "src/server/business/businessInvite.service.ts"),
+  direct("FAMILY_INVITE", "Приглашение в семью", "USER", "Отправка семейного приглашения", "Выбранный канал и адрес приглашённого", "React: family-invite", "src/server/family/familyInviteDelivery.service.ts"),
+  direct("MIGRATED_ACCOUNT_ACTIVATION", "Активация перенесённого аккаунта", "USER", "Запрос активации / разрешённая пакетная отправка", "Только PROD; пакетная отправка требует двух флагов", "Текст из кода", "src/server/auth/activationEmailDelivery.ts"),
+  direct("WISHLIST_RELEASED", "Изменение бронирования подарка", "GUEST", "Автор освободил бронь", "Контактный email отличается от email аккаунта", "Текст из кода", "src/server/wishlist/wishlistNotify.ts"),
+  direct("WISHLIST_THANKS", "Благодарность за подарок", "GUEST", "Автор отправил благодарность", "Контактный email отличается от email аккаунта", "Текст из кода", "src/server/wishlist/wishlistNotify.ts"),
+  direct("BROADCAST_EMAIL", "Рассылка администратора", "MIXED", "Запуск рассылки по email", "Адресат / согласие для маркетинга / дедупликация", "Текст рассылки из кода", "src/server/services/admin/broadcastDelivery.service.ts"),
 ];
 
-/** Candidates only: an in-app notification does not imply email delivery. */
-export const NOTIFICATION_EMAIL_CANDIDATES: readonly NotificationType[] = [
-  "SYSTEM_INFO",
-  "FEATURE_UPDATE",
-  "BUSINESS_NEWS",
-  "MODERATION_RESULT",
-  "BUSINESS_ACTION_REQUIRED",
-  "BOOKING_REQUEST",
-  "LEAD_CREATED",
-  "PLAN_REMINDER",
-  "UPCOMING_EVENT",
-  "COMMENT_REPLY",
-  "SECURITY_ALERT",
-  "PAYMENT_INFO",
-  "CONTENT_PUBLISHED",
-  "CONTENT_REJECTED",
-  "PLACE_APPROVED",
-  "PLACE_NEEDS_CHANGES",
-  "PLACE_REJECTED",
-  "ACTIVITY_APPROVED",
-  "ACTIVITY_NEEDS_CHANGES",
-  "ACTIVITY_REJECTED",
-  "SYSTEM",
-  "PLACE_UPDATE_APPROVED",
-  "PLACE_UPDATE_NEEDS_REVISION",
-  "PLACE_UPDATE_REJECTED",
-  "PLACE_IMPROVEMENT_REQUESTED",
-  "OFFER_APPROVED",
-  "OFFER_NEEDS_CHANGES",
-  "OFFER_REJECTED",
-  "BUSINESS_VERIFIED",
-  "BUSINESS_REJECTED",
-  "BUSINESS_NEEDS_INFO",
-  "BUSINESS_VERIFICATION_SUBMITTED",
-  "WELCOME",
-  "REMINDER",
-  "PLAN_TOMORROW_DIGEST",
-  "RECOMMENDATION",
-  "BUSINESS_APPLICATION_CREATED",
-  "ADMIN_MODERATION_ITEM_CREATED",
-  "NEWS",
-  "ANNOUNCEMENT",
-  "BOOKING_CREATED",
-  "BOOKING_SUBMITTED",
-  "BOOKING_STALE",
-  "BOOKING_NEEDS_ATTENTION",
-  "BOOKING_CONFIRMED",
-  "BOOKING_CANCELLED",
-  "BOOKING_COMPLETED",
-  "BOOKING_FEEDBACK_REQUEST",
-  "DIRECT_THREAD_CREATED",
-  "DIRECT_NEW_MESSAGE",
-  "DIRECT_COMPLAINT_OPENED",
-  "DIRECT_COMPLAINT_RESOLVED",
-  "DIRECT_CLIENT_WAITING",
-  "SUPPORT_BUSINESS_REPLY",
-  "SUPPORT_STAFF_MESSAGE",
-  "IMPORT_CHANNELS_DIGEST",
-  "BUSINESS_CONTENT_ASSISTANT",
-] satisfies readonly NotificationType[];
+const legacy = Object.values(NOTIFICATION_REGISTRY).map((entry): EmailScenario => ({
+  id: `NOTIFICATION:${entry.type}`,
+  title: entry.label,
+  audience: entry.audience,
+  trigger: entry.description,
+  policy: (entry.defaultChannels.email ? "EMAIL по умолчанию включён" : "EMAIL по умолчанию выключен") +
+    (entry.type === "RECOMMENDATION" ? "; дополнительно действует флаг рекомендаций" : "") +
+    "; возможны персональные настройки",
+  template: "Шаблон сценария + HTML-обёртка",
+  scenarioKey: entry.type,
+  studioType: null,
+  source: "src/server/services/notificationDelivery.service.ts",
+  kind: "NOTIFICATION",
+}));
 
-export const EMAIL_SCENARIO_REGISTRY: readonly EmailScenario[] = [
-  ...DIRECT_EMAIL_SCENARIOS,
-  ...NOTIFICATION_EMAIL_CANDIDATES.map((id) => ({
-    id: `NOTIFICATION:${id}`,
-    title: id.replaceAll("_", " "),
-    source: "src/lib/email/notificationEmailTemplates.ts",
-    audience: "UNKNOWN" as const,
-    verification: "CHANNEL_NOT_VERIFIED" as const,
-    templateSource: "NOTIFICATION" as const,
-  })),
-];
+const plan = (["PLAN_EVENT_2H_BEFORE", "PLAN_TOMORROW_DIGEST"] as const).map((key): EmailScenario => ({
+  id: `PLAN:${key}`,
+  title: key === "PLAN_EVENT_2H_BEFORE" ? "Напоминание о событии в плане" : "План на завтра (сценарий)",
+  audience: "USER",
+  trigger: NOTIFICATION_SCENARIO_REGISTRY[key].description,
+  policy: "Расписание и политика задания; настройки канала REMINDER",
+  template: "Шаблон сценария + HTML-обёртка",
+  scenarioKey: key,
+  studioType: null,
+  source: "src/server/notifications/email-delivery.ts",
+  kind: "PLAN",
+}));
+
+const unregistered = Object.values(NotificationType)
+  .filter((type) => !NOTIFICATION_REGISTRY[type])
+  .map((type): EmailScenario => ({
+    id: `NOTIFICATION:${type}`,
+    title: type,
+    audience: "UNKNOWN",
+    trigger: "Тип сохранения уведомления; рабочий триггер требует отдельной проверки",
+    policy: "EMAIL по умолчанию выключен; возможны персональные настройки",
+    template: "Кодовый fallback; шаблон сценария не зарегистрирован",
+    scenarioKey: null,
+    studioType: null,
+    source: "src/server/services/notificationDelivery.service.ts",
+    kind: "UNREGISTERED",
+  }));
+
+export const EMAIL_SCENARIO_REGISTRY: readonly EmailScenario[] = [...DIRECT_EMAIL_SCENARIOS, ...plan, ...legacy, ...unregistered];
