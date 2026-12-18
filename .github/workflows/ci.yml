@@ -176,7 +176,8 @@ jobs:
           pnpm exec tsx src/lib/settings/businessVerificationPresentation.test.ts
           pnpm exec tsx src/lib/offers/offerClassSchedule.test.ts
           pnpm exec tsx src/components/business/wizard/offer/PartyDurationCapacityFields.test.tsx
-          pnpm exec eslint src/components/business/wizard/offer/OfferWizard.tsx src/components/business/wizard/offer/offerIntentV1Entry.contract.test.ts src/components/business/wizard/offer/offerWizardV2Steps.contract.test.ts src/components/business/wizard/offer/PartyDurationCapacityFields.test.tsx src/components/business/wizard/offer/steps/Step2Placements.tsx src/components/business/wizard/offer/components/PartyDurationCapacityFields.tsx src/components/business/wizard/offer/components/OfferCategoryPicker.tsx src/components/business/wizard/offer/steps/Step1Type.tsx src/components/business/wizard/offer/offerTypeChoices.ts --quiet
+          pnpm exec tsx src/components/business/wizard/offer/offerWizardEventParity.contract.test.ts
+          pnpm exec eslint src/components/business/wizard/offer/OfferWizard.tsx src/components/business/wizard/offer/offerWizardEventParity.contract.test.ts src/components/business/wizard/shared/formatStepIssues.ts src/components/business/wizard/offer/offerIntentV1Entry.contract.test.ts src/components/business/wizard/offer/offerWizardV2Steps.contract.test.ts src/components/business/wizard/offer/PartyDurationCapacityFields.test.tsx src/components/business/wizard/offer/steps/Step2Placements.tsx src/components/business/wizard/offer/components/PartyDurationCapacityFields.tsx src/components/business/wizard/offer/components/OfferCategoryPicker.tsx src/components/business/wizard/offer/steps/Step1Type.tsx src/components/business/wizard/offer/offerTypeChoices.ts --quiet
 
       - name: Business support notification routing contract
         run: pnpm exec tsx src/server/support/supportNoticeContract.test.ts
@@ -263,6 +264,9 @@ jobs:
           pnpm exec tsx src/components/business/wizard/offer/birthdayOfferTerms.contract.test.ts
           pnpm exec tsx src/components/business/wizard/offer/campShift.test.ts
           pnpm exec tsx src/components/offers/classBookingAction.contract.test.ts
+          pnpm exec tsx src/components/offers/offerPrimaryAction.test.ts
+          pnpm exec tsx src/components/offers/classTariffPriceLabel.test.tsx
+          pnpm exec tsx src/lib/offer/offerPagePackageComposition.contract.test.ts
           pnpm exec tsx src/features/birthday/builder/__tests__/stepDoneSubmitLabel.contract.test.ts
           pnpm exec tsx src/features/birthday/builder/components/PartyForChildSection.refinement.contract.test.ts
           pnpm exec tsx src/features/birthday/builder/lib/partyDate.test.ts
