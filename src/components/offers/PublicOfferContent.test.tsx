@@ -116,6 +116,18 @@ for (const text of [
   "Второму ребёнку",
 ])
   assert.ok(tariff.includes(text));
+// A party package shows the composition the order is built from: included items with their
+// change rule, paid add-ons with their price; nothing when the package has no composition.
+const pkg = render({
+  productType: "PARTY_PACKAGE",
+  packageComposition: {
+    included: [{ id: "c1", title: "Зал на 2 часа", ruleLabel: "Обязательный" }],
+    addons: [{ id: "a1", title: "Аквагрим", priceDeltaLabel: "+40,00 BYN за 1" }, { id: "a2", title: "Шоу", priceDeltaLabel: null }],
+  },
+});
+for (const text of ["Что входит в праздник", "Зал на 2 часа", "Обязательный", "Можно добавить", "+40,00", "за 1", "Цена по запросу"])
+  assert.ok(pkg.includes(text), text);
+assert.ok(!render({ productType: "PARTY_PACKAGE" }).includes("Что входит в праздник"));
 const noAction = render({ hasPrimaryAction: false });
 assert.ok(!noAction.includes(">Записаться</button>"));
 assert.match(noAction, /aria-label="Сохранить публикацию"/);
