@@ -40,3 +40,14 @@ test("client links encode IDs and retain search state", () => {
     "/admin/work/clients?status=pending&q=%D0%B4%D0%B5%D1%82%D0%B8+%26+%D1%81%D0%BF%D0%BE%D1%80%D1%82&page=2",
   );
 });
+
+test("CRM navigation and client data remain admin-only", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = (path: string) => readFileSync("src/app/admin/work/" + path, "utf8");
+  assert.doesNotMatch(source("layout.tsx"), /adminPath\("\/work"\)/);
+  for (const path of ["clients/page.tsx", "clients/[id]/page.tsx"]) {
+    const body = source(path);
+    const guard = body.indexOf('if (!user || user.role !== "ADMIN") redirect(');
+    assert.ok(guard >= 0 && guard < body.indexOf("prisma.business."));
+  }
+});

@@ -10,6 +10,13 @@ import {
 import { prisma } from "@/lib/prisma";
 import { resolveIdeaPlanState } from "@/lib/plan/ideaPlanStatus";
 import { activePlanScopeFor } from "@/server/family/familyAccess";
+import {
+  ACTIVE_BOOKING_STATUSES,
+  resolveBookingMoment,
+  type OwnEventBooking,
+} from "@/lib/event/ownEventBooking";
+
+const PRIVATE_HEADERS = { "Cache-Control": "private, no-store" } as const;
 
 export async function GET(request: NextRequest) {
   try {
@@ -22,7 +29,8 @@ export async function GET(request: NextRequest) {
         planDate: null,
         planStartsAt: null,
         planItemId: null,
-      });
+        ownBookings: [],
+      }, { headers: PRIVATE_HEADERS });
     }
 
     const { searchParams } = new URL(request.url);
@@ -89,16 +97,25 @@ export async function GET(request: NextRequest) {
     }
 
     if (offerId) {
-      const isIdea = hasOfferIdeaSupport() ? await hasOfferIdea(user.id, offerId) : false;
-      const planItems = await prisma.planItem.findMany({
-        where: { ...(await activePlanScopeFor(user.id)), offerId },
-        select: { id: true, date: true, startsAt: true },
-        orderBy: { date: "asc" },
-      });
+      const planScope = await activePlanScopeFor(user.id);
+      const [isIdea, planItems, savedBirthdayOffer] = await Promise.all([
+        hasOfferIdeaSupport() ? hasOfferIdea(user.id, offerId) : Promise.resolve(false),
+        prisma.planItem.findMany({
+          where: { ...planScope, offerId },
+          select: { id: true, date: true, startsAt: true },
+          orderBy: { date: "asc" },
+        }),
+        prisma.partySavedOffer.findFirst({
+          where: { offerId, partyOrder: { ownerUserId: user.id, status: { not: "CANCELLED" } } },
+          select: { id: true },
+        }),
+      ]);
+      const inBirthday = Boolean(savedBirthdayOffer);
       const planState = resolveIdeaPlanState(planItems.map((item) => ({ id: item.id, date: item.date })));
       return NextResponse.json({
-        isSaved: isIdea || planItems.length > 0,
+        isSaved: isIdea || planItems.length > 0 || inBirthday,
         isIdea,
+        inBirthday,
         inPlan: planState.isPlanned,
         planDate: planState.plannedDate ?? null,
         planStartsAt: planItems.find((item) => item.id === planState.planItemId)?.startsAt ?? null,
@@ -109,12 +126,38 @@ export async function GET(request: NextRequest) {
     // Check if saved as idea
     const isIdea = await hasIdea(user.id, activityId!);
 
-    // Check if in plan
-    const planItems = await prisma.planItem.findMany({
-      where: { ...(await activePlanScopeFor(user.id)), activityId: activityId! },
-      select: { id: true, date: true, startsAt: true },
-      orderBy: { date: "asc" },
-    });
+    // Plan items + the user's own active booking requests (private, one light query).
+    const [planItems, bookingRows] = await Promise.all([
+      (async () =>
+        prisma.planItem.findMany({
+          where: { ...(await activePlanScopeFor(user.id)), activityId: activityId! },
+          select: { id: true, date: true, startsAt: true },
+          orderBy: { date: "asc" },
+        }))(),
+      prisma.bookingRequest.findMany({
+        where: {
+          userId: user.id,
+          activityId: activityId!,
+          status: { in: [...ACTIVE_BOOKING_STATUSES] },
+        },
+        select: {
+          id: true,
+          status: true,
+          selectedSessionId: true,
+          startsAt: true,
+          requestedDate: true,
+          requestedTime: true,
+        },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      }),
+    ]);
+    const ownBookings: OwnEventBooking[] = [];
+    for (const row of bookingRows) {
+      if (row.status !== "NEW" && row.status !== "CONFIRMED") continue;
+      const { at, hasTime } = resolveBookingMoment(row);
+      ownBookings.push({ id: row.id, status: row.status, sessionId: row.selectedSessionId, at, hasTime });
+    }
     const planState = resolveIdeaPlanState(
       planItems.map((item) => ({ id: item.id, date: item.date })),
     );
@@ -131,7 +174,8 @@ export async function GET(request: NextRequest) {
       planDate: planState.plannedDate ?? null,
       planStartsAt: relevantPlanItem?.startsAt ?? null,
       planItemId: planState.planItemId ?? null,
-    });
+      ownBookings,
+    }, { headers: PRIVATE_HEADERS });
   } catch (error) {
     console.error("Check save status error:", error);
     return NextResponse.json(

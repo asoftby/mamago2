@@ -28,6 +28,7 @@ import {
 } from "./capturePrompt";
 import {
   findPlanDuplicates,
+  refreshPlanDuplicateRule,
   type DuplicateMatch,
 } from "./planDuplicates";
 import {
@@ -37,9 +38,11 @@ import {
 import type { CaptureCardPresenter } from "./captureCardPresenter";
 import type { ParsedCapture } from "./telegramUpdateParser";
 import { CAPTURE_LIMITS } from "./captureLimits";
-import { CAPTURE_REPLIES, CAPTURE_REPLACE_TEXT_RULE, CAPTURE_EDIT_ACCEPTED_REPLY } from "./captureReplies";
+import { CAPTURE_REPLIES, CAPTURE_REPLACE_TEXT_RULE, CAPTURE_EDIT_ACCEPTED_REPLY, CAPTURE_TARGET_RULES } from "./captureReplies";
 import { applyOwnerCorrection, parseOwnerOnlyCorrection, reconcileEditedTarget } from "./captureEditTarget";
+import { applyScheduleWeekdayEdit } from "./scheduleWeekdayEdit";
 import { resolveCaptureEditAnchor } from "./captureEditAnchor";
+import { SCHEDULE_REVISION_RULE, SCHEDULE_SOURCE_RULE, SCHEDULE_JOINED_RULE, SCHEDULE_CLARIFICATION_USED, SCHEDULE_EDIT_BUSY, blocksScheduleConfirmation } from "./schedulePilot";
 
 type Usage = {
   model: string | null;
@@ -82,9 +85,15 @@ export type CaptureEditDeps = {
   now?: () => Date;
 };
 
+const EDIT_LEASE_MS = 5 * 60_000;
+
 const PRESERVED_INTAKE_RULES = new Set([
   "ALBUM_TRUNCATED",
   "ALBUM_LATE_PART",
+  SCHEDULE_REVISION_RULE,
+  SCHEDULE_SOURCE_RULE,
+  SCHEDULE_JOINED_RULE,
+  SCHEDULE_CLARIFICATION_USED,
 ]);
 
 function sumUsage(previous: number | null, added: number | null): number | null {
@@ -118,7 +127,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
     environment: TelegramEnvironment,
     capture: ParsedCapture,
   ) {
-    return deps.db.inboxItem.findFirst({
+    const active = await deps.db.inboxItem.findFirst({
       where: {
         userId: owner.userId,
         environment,
@@ -142,6 +151,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
         tokensOut: true,
       },
     });
+    return active && !blocksScheduleConfirmation(active.ruleCodes ?? []) ? active : null;
   }
 
   async function claim(
@@ -168,6 +178,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
     const active = await findActive(owner, environment, capture);
     if (!active) return null;
 
+    const pilot = active.ruleCodes.includes(SCHEDULE_REVISION_RULE);
     try {
       return await deps.db.$transaction(async (tx) => {
         const claimed = await tx.inboxItem.updateMany({
@@ -178,7 +189,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
             draftVersion: active.draftVersion,
             awaitingEditUntil: { gt: now() },
           },
-          data: { awaitingEditUntil: null },
+          data: { awaitingEditUntil: pilot ? new Date(now().getTime() + EDIT_LEASE_MS) : null, ...(pilot ? { draftVersion: { increment: 1 }, ruleCodes: [...active.ruleCodes, SCHEDULE_EDIT_BUSY] } : {}) },
         });
         if (claimed.count !== 1) return null;
 
@@ -198,7 +209,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
           },
         });
 
-        return active as EditSnapshot;
+        return { ...active, draftVersion: active.draftVersion + (pilot ? 1 : 0) } as EditSnapshot;
       });
     } catch (error) {
       if (isReceiptConflict(error)) return "duplicate";
@@ -231,9 +242,24 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
         return {
           ok: true,
           draft: changed.draft,
-          ruleCodes: [changed.ruleCode],
+          ruleCodes: snapshot.ruleCodes.includes(SCHEDULE_REVISION_RULE)
+            ? await refreshPlanDuplicateRule(deps.db, { userId: snapshot.userId }, changed.draft, [...snapshot.ruleCodes.filter(code =>
+                !CAPTURE_TARGET_RULES.includes(code as typeof CAPTURE_TARGET_RULES[number]) && code !== "CHILD_ASKED" && code !== SCHEDULE_EDIT_BUSY), changed.ruleCode])
+            : [changed.ruleCode],
           escalated: false,
           usage: { model: null, tokensIn: null, tokensOut: null },
+        };
+      }
+    }
+
+    if (!replacingText && snapshot.ruleCodes.includes(SCHEDULE_REVISION_RULE)) {
+      const correction = applyScheduleWeekdayEdit(current.data, instruction, now());
+      if (correction.kind === "invalid") return { ok: false, code: "EDIT_AMBIGUOUS_WEEKDAY" };
+      if (correction.kind === "applied") {
+        return {
+          ok: true, draft: correction.draft,
+          ruleCodes: await refreshPlanDuplicateRule(deps.db, { userId: snapshot.userId }, correction.draft, snapshot.ruleCodes.filter(code => code !== SCHEDULE_EDIT_BUSY)),
+          escalated: false, usage: { model: null, tokensIn: null, tokensOut: null },
         };
       }
     }
@@ -330,9 +356,18 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
 
     const rules = applyPostLlmRules(editedDraft, context);
     const ruleCodes = [...escalationCodes, ...rules.ruleCodes];
+    const target = replacingText
+      ? { draft: rules.draft, targetRules: [] }
+      : reconcileEditedTarget({
+          previous: current.data,
+          updated: rules.draft,
+          previousRules: snapshot.ruleCodes,
+          instruction,
+        });
+    const duplicateDraft = snapshot.ruleCodes.includes(SCHEDULE_REVISION_RULE) ? target.draft : rules.draft;
     let duplicates: DuplicateMatch[] = [];
-    if (rules.draft.intent === "CREATE") {
-      for (const entry of rules.draft.entries) {
+    if (duplicateDraft.intent === "CREATE") {
+      for (const entry of duplicateDraft.entries) {
         duplicates = duplicates.concat(
           await findPlanDuplicates(
             { db: deps.db },
@@ -347,14 +382,6 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
       }
     }
 
-    const target = replacingText
-      ? { draft: rules.draft, targetRules: [] }
-      : reconcileEditedTarget({
-          previous: current.data,
-          updated: rules.draft,
-          previousRules: snapshot.ruleCodes,
-          instruction,
-        });
     return {
       ok: true,
       draft: target.draft,
@@ -366,10 +393,11 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
 
   async function reopenEdit(snapshot: EditSnapshot): Promise<void> {
     try {
-      await deps.db.inboxItem.updateMany({
+      const restored = await deps.db.inboxItem.updateMany({
         where: { id: snapshot.id, userId: snapshot.userId, status: "DRAFT_READY", draftVersion: snapshot.draftVersion },
-        data: { awaitingEditUntil: new Date(now().getTime() + 10 * 60_000) },
+        data: { awaitingEditUntil: new Date(now().getTime() + 10 * 60_000), ...(snapshot.ruleCodes.includes(SCHEDULE_REVISION_RULE) ? { ruleCodes: snapshot.ruleCodes, draftVersion: { increment: 1 } } : {}) },
       });
+      if (restored.count === 1 && snapshot.ruleCodes.includes(SCHEDULE_REVISION_RULE)) await deps.presenter.present(snapshot.id);
     } catch {
       safeLog("EDIT_REOPEN_FAILED", snapshot.id, snapshot.userId);
     }
@@ -414,6 +442,7 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
                 sourceKind: capture.sourceKind,
               }
             : {}),
+          awaitingEditUntil: null,
           draft: result.draft as unknown as Prisma.InputJsonValue,
           draftVersion: { increment: 1 },
           editCount: { increment: 1 },
@@ -433,7 +462,26 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
         return;
       }
 
-      await deps.presenter.present(snapshot.id);
+      // The edit is already committed. A Telegram presentation failure must
+      // never be reported as a failure to apply the edit or reopen its window.
+      let previewUpdated = true;
+      try {
+        await deps.presenter.present(snapshot.id);
+      } catch {
+        previewUpdated = false;
+        safeLog("EDIT_PREVIEW_FAILED", snapshot.id, snapshot.userId);
+      }
+
+      try {
+        await deps.notifier.reply(
+          capture.chatId,
+          previewUpdated
+            ? "Готово. Правка сохранена. Проверьте обновлённую карточку."
+            : "Правка сохранена, но обновить карточку в Telegram не удалось. Попробуйте открыть её позже.",
+        );
+      } catch {
+        safeLog("EDIT_CONFIRMATION_FAILED", snapshot.id, snapshot.userId);
+      }
     } catch {
       safeLog("EDIT_PROCESSOR_ERROR", snapshot.id, snapshot.userId);
       await reopenEdit(snapshot);
@@ -458,6 +506,31 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
         capture.mediaGroupId
       ) {
         return null;
+      }
+
+      // Recover interrupted pilot edits on the next interaction, without replaying
+      // an uncertain model call. Revision CAS also fences off a late worker.
+      const interrupted = await deps.db.inboxItem.findFirst({
+        where: {
+          userId: owner.userId, environment, telegramChatId: BigInt(capture.chatId),
+          status: "DRAFT_READY", ruleCodes: { has: SCHEDULE_EDIT_BUSY },
+          OR: [{ awaitingEditUntil: { lte: now() } }, { awaitingEditUntil: null }],
+        },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, draftVersion: true, ruleCodes: true },
+      });
+      if (interrupted) {
+        const restored = await deps.db.inboxItem.updateMany({
+          where: { id: interrupted.id, status: "DRAFT_READY", draftVersion: interrupted.draftVersion,
+            ruleCodes: { has: SCHEDULE_EDIT_BUSY } },
+          data: { ruleCodes: interrupted.ruleCodes.filter(code => code !== SCHEDULE_EDIT_BUSY),
+            draftVersion: { increment: 1 }, awaitingEditUntil: null },
+        });
+        if (restored.count === 1) {
+          await deps.presenter.present(interrupted.id);
+          await deps.notifier.reply(capture.chatId, "Предыдущая правка прервалась. Исходное расписание восстановлено. Нажмите «Изменить» и повторите поручение.");
+          return { handled: true, afterResponse: null };
+        }
       }
 
       const alreadyReceived = await deps.db.inboxItemPart.findUnique({
@@ -491,7 +564,8 @@ export function createCaptureEditService(deps: CaptureEditDeps) {
       if (!snapshot) return null;
 
       // Inform the user as soon as the edit is claimed, not after model processing.
-      await deps.notifier.reply(capture.chatId, CAPTURE_EDIT_ACCEPTED_REPLY);
+      try { await deps.notifier.reply(capture.chatId, CAPTURE_EDIT_ACCEPTED_REPLY); }
+      catch { safeLog("EDIT_ACK_FAILED", snapshot.id, snapshot.userId); }
       return {
         handled: true,
         afterResponse: () => processEdit(snapshot, capture),

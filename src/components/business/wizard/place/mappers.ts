@@ -52,6 +52,7 @@ export function mapPlaceToFormData(
     lat: place.lat,
     lng: place.lng,
     googlePlaceId: place.googlePlaceId,
+    locationSource: place.locationSource,
     formattedAddr: place.formattedAddr,
     addressJson: place.addressJson,
     customAddress: place.customAddress,
@@ -131,6 +132,7 @@ export function buildPlacePayload(data: PlaceFormData): Partial<Place> & { subca
     lat: data.lat,
     lng: data.lng,
     googlePlaceId: data.googlePlaceId,
+    locationSource: data.locationSource,
     formattedAddr: data.formattedAddr,
     addressJson: data.addressJson as Prisma.JsonValue,
     customAddress: data.customAddress,
@@ -214,5 +216,17 @@ export function extractChanges(
     }
   }
   
+  if (current.status === "PUBLISHED") {
+    const ids = (data: PlaceFormData) => data.images
+      .filter((image) => image.kind === "LOGO" || image.kind === "GALLERY")
+      .sort((a, b) => a.kind.localeCompare(b.kind) || a.sortOrder - b.sortOrder || a.id.localeCompare(b.id))
+      .map((image) => image.id);
+    const before = ids(original);
+    const after = ids(current);
+    if (JSON.stringify(before) !== JSON.stringify(after) || current.logoImageId !== original.logoImageId) {
+      changes.mediaSelection = { baseIds: before, ids: after };
+      delete changes.logoImageId;
+    }
+  }
   return changes;
 }

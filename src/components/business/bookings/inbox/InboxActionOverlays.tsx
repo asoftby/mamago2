@@ -1,5 +1,6 @@
 "use client";
 
+import { PartyPackageBrief } from "@/components/birthday/PartyPackageBrief";
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,7 @@ const DECLINE_REASONS: Array<{ value: string; label: string }> = [
 export function PartyReplyOverlay({ item, onClose, onDone }: OverlayProps) {
   return (
     <ResponsiveOverlay
+      placement="right"
       open={Boolean(item)}
       onOpenChange={(open) => { if (!open) onClose(); }}
       a11yTitle="Ответ на заявку на праздник"
@@ -49,8 +51,8 @@ export function PartyReplyOverlay({ item, onClose, onDone }: OverlayProps) {
 }
 
 function PartyReplyForm({ item, onClose, onDone }: { item: InboxItem; onClose: () => void; onDone: () => void }) {
-  const [type, setType] = useState<ReplyType>("AS_REQUESTED");
-  const [price, setPrice] = useState("");
+  const [type, setType] = useState<ReplyType>(item.packageScope?.requestedPrice.mode === "ON_REQUEST" || item.packageScope?.requestedPrice.mode === "FROM" ? "MODIFIED" : "AS_REQUESTED");
+  const [price, setPrice] = useState(item.packageScope?.requestedPrice.amountByn ?? "");
   const [includes, setIncludes] = useState("");
   const [duration, setDuration] = useState("");
   const [changeReason, setChangeReason] = useState("");
@@ -79,7 +81,7 @@ function PartyReplyForm({ item, onClose, onDone }: { item: InboxItem; onClose: (
       };
     } else {
       const priceByn = Number(price.replace(",", "."));
-      if (!Number.isFinite(priceByn) || priceByn <= 0) {
+      if (!price.trim() || !Number.isFinite(priceByn) || priceByn < 0 || !/^\d+(?:[.,]\d{1,2})?$/.test(price.trim())) {
         setError("Укажите стоимость в BYN");
         return;
       }
@@ -122,6 +124,10 @@ function PartyReplyForm({ item, onClose, onDone }: { item: InboxItem; onClose: (
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+        {item.packageScope ? <PartyPackageBrief scope={item.packageScope} /> : null}
+        {item.partyWishes && !item.packageScope ? (
+          <p className="whitespace-pre-line break-words text-sm text-muted-foreground">Пожелания: {item.partyWishes}</p>
+        ) : null}
         <div role="radiogroup" aria-label="Тип ответа" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {REPLY_OPTIONS.map((opt) => (
             <button
@@ -156,7 +162,7 @@ function PartyReplyForm({ item, onClose, onDone }: { item: InboxItem; onClose: (
         ) : (
           <>
             <div>
-              <label className={labelClass} htmlFor="reply-price">Стоимость, BYN</label>
+              <label className={labelClass} htmlFor="reply-price">{item.packageScope ? "Стоимость вашего пакета, BYN" : "Стоимость, BYN"}</label>
               <Input id="reply-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="Например, 450" />
             </div>
             <div>
@@ -169,10 +175,12 @@ function PartyReplyForm({ item, onClose, onDone }: { item: InboxItem; onClose: (
                 <textarea id="reply-change" className={fieldClass} rows={2} maxLength={2000} value={changeReason} onChange={(e) => setChangeReason(e.target.value)} />
               </div>
             ) : null}
+            {item.packageScope ? <p className="text-sm text-muted-foreground">{"Изменение пакета согласуется в выбранном окне праздника. Для другого времени нужна новая заявка."}</p> : (
             <div>
               <label className={labelClass} htmlFor="reply-duration">Длительность, минут (необязательно)</label>
               <Input id="reply-duration" inputMode="numeric" value={duration} onChange={(e) => setDuration(e.target.value)} />
             </div>
+            )}
             <div>
               <label className={labelClass} htmlFor="reply-prepay">Условия предоплаты (необязательно)</label>
               <textarea id="reply-prepay" className={fieldClass} rows={2} maxLength={2000} value={prepayment} onChange={(e) => setPrepayment(e.target.value)} />
@@ -190,7 +198,7 @@ function PartyReplyForm({ item, onClose, onDone }: { item: InboxItem; onClose: (
       </div>
       <div className="flex shrink-0 gap-2 border-t border-stone-200 px-4 py-3 sm:px-5">
         <Button type="button" variant="outline" className="h-11 flex-1" onClick={onClose} disabled={submitting}>Отмена</Button>
-        <Button type="button" className="h-11 flex-1" onClick={submit} disabled={submitting}>
+        <Button variant="business" type="button" className="h-11 flex-1" onClick={submit} disabled={submitting}>
           {submitting ? "Отправляем…" : type === "DECLINED" ? "Отправить отказ" : "Отправить ответ"}
         </Button>
       </div>
@@ -201,6 +209,7 @@ function PartyReplyForm({ item, onClose, onDone }: { item: InboxItem; onClose: (
 export function PartyResolveOverlay({ item, onClose, onDone }: OverlayProps) {
   return (
     <ResponsiveOverlay
+      placement="right"
       open={Boolean(item)}
       onOpenChange={(open) => { if (!open) onClose(); }}
       a11yTitle="Предложение истекло"
@@ -277,7 +286,7 @@ function PartyResolveForm({ item, onClose, onDone }: { item: InboxItem; onClose:
           Закрыть заявку
         </Button>
         {canExtend ? (
-          <Button type="button" className="h-11 flex-1" onClick={() => run("EXTEND")} disabled={submitting}>
+          <Button variant="business" type="button" className="h-11 flex-1" onClick={() => run("EXTEND")} disabled={submitting}>
             {submitting ? "Сохраняем…" : "Продлить"}
           </Button>
         ) : null}
@@ -314,6 +323,7 @@ export function VisitOutcomeOverlay({ item, onClose, onDone }: OverlayProps) {
 
   return (
     <ResponsiveOverlay
+      placement="right"
       open={Boolean(item)}
       onOpenChange={(open) => { if (!open) { setError(null); onClose(); } }}
       a11yTitle="Итог визита"
@@ -321,7 +331,7 @@ export function VisitOutcomeOverlay({ item, onClose, onDone }: OverlayProps) {
       subtitle={item ? `${item.title ?? "Запись"} · ${formatInboxSchedule(item)}` : undefined}
     >
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
-        <Button type="button" className="h-12 w-full" onClick={() => run("HELD")} disabled={submitting}>
+        <Button variant="business" type="button" className="h-12 w-full" onClick={() => run("HELD")} disabled={submitting}>
           Да, состоялся
         </Button>
         <div className="space-y-2 rounded-2xl border border-stone-200 p-3">
@@ -338,5 +348,67 @@ export function VisitOutcomeOverlay({ item, onClose, onDone }: OverlayProps) {
         {error ? <p role="alert" className="text-sm font-medium text-red-600">{error}</p> : null}
       </div>
     </ResponsiveOverlay>
+  );
+}
+
+export function PartyCancelOverlay({ item, onClose, onDone }: OverlayProps) {
+  return (
+    <ResponsiveOverlay
+      placement="right"
+      open={Boolean(item)}
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      a11yTitle="Отмена подтверждённой брони"
+      title="Отменить бронь"
+      subtitle={item ? `${item.title ?? "Праздник"} · ${formatInboxSchedule(item)}` : undefined}
+    >
+      {item ? <PartyCancelForm key={item.id} item={item} onClose={onClose} onDone={onDone} /> : null}
+    </ResponsiveOverlay>
+  );
+}
+
+function PartyCancelForm({ item, onClose, onDone }: { item: InboxItem; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const submit = async () => {
+    if (reason.trim().length < 5) {
+      setError("Укажите причину (от 5 символов)");
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await postInboxAction(`/api/business/party-requests/${item.id}/cancel`, { reason: reason.trim() });
+      toast.success("Бронь отменена, клиент получит уведомление");
+      onDone();
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось отменить бронь");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+        <p className="text-sm text-stone-600">
+          Время и ресурс освободятся, а родитель сможет выбрать другого исполнителя. Вернуть бронь будет нельзя.
+          Предоплата не возвращается автоматически: договоритесь о ней с клиентом.
+        </p>
+        <div>
+          <label className={labelClass} htmlFor="cancel-reason">Причина (увидит клиент)</label>
+          <textarea id="cancel-reason" className={fieldClass} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+        {error ? <p role="alert" className="text-sm font-medium text-red-600">{error}</p> : null}
+      </div>
+      <div className="flex shrink-0 gap-2 border-t border-stone-200 px-4 py-3 sm:px-5">
+        <Button type="button" variant="outline" className="h-11 flex-1" onClick={onClose} disabled={submitting}>Не отменять</Button>
+        <Button variant="business" type="button" className="h-11 flex-1" onClick={submit} disabled={submitting}>
+          {submitting ? "Отменяем…" : "Отменить бронь"}
+        </Button>
+      </div>
+    </div>
   );
 }

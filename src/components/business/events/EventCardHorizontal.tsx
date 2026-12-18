@@ -1,7 +1,7 @@
 "use client";
 
-import { formatPrice, formatPriceFrom } from "@/lib/formatters/format-price";
-import { useState } from "react";
+import { formatPrice, formatPriceFrom, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -12,6 +12,7 @@ import {
   Trash2,
   Calendar,
   BarChart3,
+  Users,
   Zap,
 } from "lucide-react";
 import { ContentStatus, ActivityType, ScheduleMode } from "@prisma/client";
@@ -26,18 +27,25 @@ import {
   BUSINESS_PUBLICATION_ACTION_ICON,
   BUSINESS_PUBLICATION_ACTION_NEUTRAL,
   BUSINESS_PUBLICATION_ACTION_PROMOTE,
+  BUSINESS_PUBLICATION_ACTIONS_ICON_ROW,
+  BUSINESS_PUBLICATION_ACTIONS_PRIMARY_ROW,
 } from "@/components/business/shared/BusinessPublicationCard";
 import { formatUpdatedAgo } from "@/lib/date/formatUpdatedAgo";
-import {
-  CONTENT_STATUS_META,
-  contentStatusPublicationPillClass,
-} from "@/lib/content-status-meta";
+import { PublicationStatusChip } from "@/components/business/shared/PublicationStatusChip";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { publicActivityPath, toAbsolutePublicUrl } from "@/lib/business/eventPublicLink";
 import { activityTypeLabelRu } from "@/lib/activity/activityTypeLabelsRu";
 import { BUSINESS_DASHBOARD_MVP } from "@/config/businessDashboardMvp";
-import type { ActivityPromotionPerformance } from "@/server/services/promotion/boostPerformance.service";
+import { BoostLauncher } from "@/components/business/promotion/BoostLauncher";
+import { EVENT_PROMOTE_BLOCK_TITLE, getEventPromoteBlockReason } from "@/lib/promotion/canPromoteEvent";
+import type { EventTemporalState } from "@/lib/events/eventTemporalState";
+import { getPlaceSearchAddressMetaLine } from "@/lib/placeLocationString";
+import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
+import {
+  PublicationBoostActiveButton,
+  PublicationBoostLightningBadge,
+} from "@/components/business/shared/PublicationBoostActiveUi";
 
 interface Activity {
   id: string;
@@ -60,9 +68,17 @@ interface Activity {
   place: {
     id: string;
     title: string;
+    shortAddress?: string | null;
+    formattedAddr?: string | null;
+    customAddress?: string | null;
     city?: {
       slug: string;
+      name?: string;
     } | null;
+  } | null;
+  venue?: {
+    title?: string | null;
+    addressLine?: string | null;
   } | null;
   images: Array<{
     id: string;
@@ -71,8 +87,16 @@ interface Activity {
   updatedAt: Date;
   createdAt: Date;
   nextOccurrenceAt?: Date | null;
+  displayOccurrenceAt?: Date | null;
+  /** Сессионное состояние (getEventTemporalState по неотозванным сеансам); считает страница списка. */
+  temporalState?: EventTemporalState | null;
   isPromoted?: boolean;
-  promotionPerformance?: ActivityPromotionPerformance | null;
+  /** Eligibility must come from the server, not from client-side status. */
+  boostDisabled?: boolean;
+  boostNextFreeAt?: string | null;
+  boostEndsAt?: Date | string | null;
+  /** Historical EVENT bookings, including cancelled/rejected ones. */
+  hasBookingHistory?: boolean;
   metrics?: {
     views: number;
     saves: number;
@@ -89,7 +113,7 @@ interface EventCardHorizontalProps {
 }
 
 export function canShowEventDeleteAction(status: ContentStatus): boolean {
-  return status === ContentStatus.DRAFT;
+  return status === ContentStatus.DRAFT || status === ContentStatus.ARCHIVED;
 }
 
 export function canShowEventArchiveAction(status: ContentStatus): boolean {
@@ -104,27 +128,68 @@ export function canShowEventArchiveAction(status: ContentStatus): boolean {
   return archivableStatuses.includes(status);
 }
 
-function buildEventSubtitle(activity: Activity): string {
-  const parts: string[] = [];
-  if (activity.place?.title) {
-    parts.push(`Где проходит: ${activity.place.title}`);
+function buildEventAddressLine(activity: Activity): string | null {
+  if (activity.place) {
+    const formatted = getPlaceSearchAddressMetaLine({
+      city: activity.place.city?.name ? { name: activity.place.city.name } : null,
+      shortAddress: activity.place.shortAddress,
+      formattedAddr: activity.place.formattedAddr,
+      customAddress: activity.place.customAddress,
+    });
+    if (formatted && formatted !== "Место") {
+      return `Адрес: ${formatted}`;
+    }
+    if (activity.place.title?.trim()) {
+      return `Адрес: ${activity.place.title.trim()}`;
+    }
   }
-  if (activity.nextOccurrenceAt) {
-    parts.push(
-      format(new Date(activity.nextOccurrenceAt), "d MMM yyyy", {
+  const venueAddress = activity.venue?.addressLine?.trim();
+  if (venueAddress) {
+    return `Адрес: ${venueAddress}`;
+  }
+  const venueTitle = activity.venue?.title?.trim();
+  if (venueTitle) {
+    return `Адрес: ${venueTitle}`;
+  }
+  return null;
+}
+
+function buildEventSubtitle(activity: Activity): ReactNode {
+  const addressLine = buildEventAddressLine(activity);
+
+  const datePriceParts: string[] = [];
+  const displayedDate = activity.displayOccurrenceAt ?? activity.nextOccurrenceAt;
+  if (displayedDate) {
+    datePriceParts.push(
+      format(new Date(displayedDate), "d MMM yyyy", {
         locale: ru,
       }),
     );
   }
   if (activity.priceText) {
-    parts.push(formatPrice(activity.priceText));
+    datePriceParts.push(formatPrice(activity.priceText));
   } else if (activity.priceFrom != null) {
-    parts.push(formatPriceFrom(activity.priceFrom, { hideZero: true }));
+    datePriceParts.push(formatPriceFrom(activity.priceFrom, { hideZero: true }));
   }
-  if (parts.length === 0 && activity.shortDesc?.trim()) {
-    return activity.shortDesc.trim();
+  const datePriceLine =
+    datePriceParts.length > 0
+      ? datePriceParts.join(" · ")
+      : null;
+
+  if (!addressLine && !datePriceLine) {
+    return activity.shortDesc?.trim() || "Место и время уточняются";
   }
-  return parts.length > 0 ? parts.join(" · ") : "Место и время уточняются";
+
+  return (
+    <>
+      {addressLine ? <p className="w-full truncate">{addressLine}</p> : null}
+      {datePriceLine ? (
+        <p className="w-full">
+          {renderCurrencyText(normalizeUiCurrencyText(datePriceLine), { iconSize: "sm" })}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 export function EventCardHorizontal({
@@ -160,6 +225,7 @@ export function EventCardHorizontal({
 
   const canDeleteEvent = canShowEventDeleteAction(activity.status);
   const canArchiveEvent = canShowEventArchiveAction(activity.status);
+  const promoteBlockReason = getEventPromoteBlockReason(activity.status, activity.temporalState);
   const getErrorMessage = (error: unknown, fallback: string) =>
     error instanceof Error ? error.message : fallback;
 
@@ -187,7 +253,6 @@ export function EventCardHorizontal({
     }
   };
 
-  const statusMeta = CONTENT_STATUS_META[activity.status];
   const updatedLine = formatUpdatedAgo(activity.updatedAt, activity.createdAt);
   const createdLine = `Создано: ${format(new Date(activity.createdAt), "d MMMM yyyy", { locale: ru })}`;
 
@@ -202,23 +267,14 @@ export function EventCardHorizontal({
       }
     : null;
 
+  const boostEndsAt = activity.boostEndsAt ?? null;
+  const isBoostActive = Boolean(activity.isPromoted);
+
   const statusRow = (
-    <div className="flex flex-wrap items-center gap-2">
-      <span
-        className={cn(
-          "inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-medium",
-          contentStatusPublicationPillClass(activity.status),
-        )}
-      >
-        {statusMeta.label}
-      </span>
-      {activity.isPromoted ? (
-        <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-950 shadow-[0_1px_0_rgba(251,191,36,0.18)]">
-          <Zap className="mr-1.5 h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500 motion-safe:animate-[pulse_1.8s_ease-in-out_infinite] motion-reduce:animate-none" />
-          Продвигается
-        </span>
-      ) : null}
-    </div>
+    <PublicationStatusChip
+      status={activity.status}
+      temporalState={activity.temporalState}
+    />
   );
 
   return (
@@ -229,6 +285,7 @@ export function EventCardHorizontal({
         imageAlt={activity.title}
         placeholderIcon={Calendar}
         title={activity.title}
+        isPromoted={isBoostActive}
         typeChip={
           <BusinessChip tone="muted" size="default" className="text-stone-700">
             {activityTypeLabelRu(activity.type)}
@@ -236,105 +293,143 @@ export function EventCardHorizontal({
         }
         subtitle={buildEventSubtitle(activity)}
         statusRow={statusRow}
+        statusTrailing={
+          isBoostActive ? <PublicationBoostLightningBadge /> : null
+        }
         updatedLine={updatedLine}
         createdLine={createdLine}
         metrics={cardMetrics}
         metricsPeriodLabel="сегодня"
         actions={
           <>
-            <button
-              type="button"
-              onClick={() => setStatisticsOpen(true)}
-              className={cn(
-                BUSINESS_PUBLICATION_ACTION_BUTTON,
-                BUSINESS_PUBLICATION_ACTION_NEUTRAL,
-              )}
-            >
-              <BarChart3 className="h-4 w-4 shrink-0" />
-              Статистика
-            </button>
-
-            <Link
-              href={publicEventHref ?? `/me/events/${activity.id}/preview`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={BUSINESS_PUBLICATION_ACTION_ICON}
-              title="Просмотр"
-              aria-label="Просмотр"
-            >
-              <Eye className="h-4 w-4" />
-            </Link>
-
-            <Link
-              href={`/business/events/${activity.id}/edit?returnTo=${encodeURIComponent(returnTo)}`}
-              className={BUSINESS_PUBLICATION_ACTION_ICON}
-              title="Редактировать"
-              aria-label="Редактировать"
-            >
-              <Pencil className="h-4 w-4" />
-            </Link>
-
-            {activity.status === ContentStatus.PUBLISHED && !activity.isPromoted ? (
-              <Link
-                href={`/business/events/${activity.id}/boost`}
-                className={cn(BUSINESS_PUBLICATION_ACTION_BUTTON, BUSINESS_PUBLICATION_ACTION_PROMOTE)}
-              >
-                <Zap className="h-4 w-4 shrink-0" />
-                Продвинуть
-              </Link>
-            ) : null}
-
-            {BUSINESS_DASHBOARD_MVP.businessPaidPromotionUiEnabled && <Link
-              href={buildPromotionLaunchHref({
-                publicationType: "EVENT",
-                publicationId: activity.id,
-              })}
-              className={cn(
-                BUSINESS_PUBLICATION_ACTION_BUTTON,
-                BUSINESS_PUBLICATION_ACTION_PROMOTE,
-              )}
-            >
-              <Zap className="h-4 w-4 shrink-0 fill-stone-950" />
-              Promotion выключен
-            </Link>}
-
-            {onArchive && canArchiveEvent ? (
+            <div className={BUSINESS_PUBLICATION_ACTIONS_PRIMARY_ROW}>
+              {activity.hasBookingHistory ? (
+                <Link
+                  href={`/business/events/${activity.id}/participants`}
+                  className={cn(BUSINESS_PUBLICATION_ACTION_BUTTON, BUSINESS_PUBLICATION_ACTION_NEUTRAL)}
+                >
+                  <Users className="h-4 w-4 shrink-0" />
+                  Участники
+                </Link>
+              ) : null}
               <button
                 type="button"
-                onClick={handleArchive}
-                disabled={isArchiving}
+                onClick={() => setStatisticsOpen(true)}
+                className={cn(
+                  BUSINESS_PUBLICATION_ACTION_BUTTON,
+                  BUSINESS_PUBLICATION_ACTION_NEUTRAL,
+                )}
+              >
+                <BarChart3 className="h-4 w-4 shrink-0" />
+                Статистика
+              </button>
+
+              {isBoostActive ? (
+                <PublicationBoostActiveButton endsAt={boostEndsAt} />
+              ) : promoteBlockReason ? (
+                <button
+                  type="button"
+                  disabled
+                  title={EVENT_PROMOTE_BLOCK_TITLE[promoteBlockReason]}
+                  className={cn(
+                    BUSINESS_PUBLICATION_ACTION_BUTTON,
+                    BUSINESS_PUBLICATION_ACTION_PROMOTE,
+                  )}
+                >
+                  <Zap className="h-4 w-4 shrink-0" />
+                  Продвинуть
+                </button>
+              ) : (
+                <BoostLauncher
+                  target={{ id: activity.id, publicationType: "EVENT", title: activity.title }}
+                  disabled={activity.boostDisabled !== false}
+                  cooldownUntil={activity.boostNextFreeAt}
+                  className={cn(
+                    BUSINESS_PUBLICATION_ACTION_BUTTON,
+                    BUSINESS_PUBLICATION_ACTION_PROMOTE,
+                  )}
+                >
+                  <Zap className="h-4 w-4 shrink-0" />
+                  Продвигать
+                </BoostLauncher>
+              )}
+
+              {BUSINESS_DASHBOARD_MVP.businessPaidPromotionUiEnabled ? (
+                <Link
+                  href={buildPromotionLaunchHref({
+                    publicationType: "EVENT",
+                    publicationId: activity.id,
+                  })}
+                  className={cn(
+                    BUSINESS_PUBLICATION_ACTION_BUTTON,
+                    BUSINESS_PUBLICATION_ACTION_PROMOTE,
+                  )}
+                >
+                  <Zap className="h-4 w-4 shrink-0 fill-stone-950" />
+                  Promotion выключен
+                </Link>
+              ) : null}
+            </div>
+
+            <div className={BUSINESS_PUBLICATION_ACTIONS_ICON_ROW}>
+              <Link
+                href={publicEventHref ?? `/me/events/${activity.id}/preview`}
+                target="_blank"
+                rel="noopener noreferrer"
                 className={BUSINESS_PUBLICATION_ACTION_ICON}
+                title="Просмотр"
+                aria-label="Просмотр"
+              >
+                <Eye className="h-4 w-4" />
+              </Link>
+
+              <Link
+                href={`/business/events/${activity.id}/edit?returnTo=${encodeURIComponent(returnTo)}`}
+                className={BUSINESS_PUBLICATION_ACTION_ICON}
+                title="Редактировать"
+                aria-label="Редактировать"
+              >
+                <Pencil className="h-4 w-4" />
+              </Link>
+
+              {onArchive && canArchiveEvent ? (
+                <button
+                  type="button"
+                  onClick={handleArchive}
+                  disabled={isArchiving}
+                  className={BUSINESS_PUBLICATION_ACTION_ICON}
                   title="В архив"
                   aria-label="В архив"
-              >
-                <Archive className="h-4 w-4" />
-              </button>
-            ) : null}
+                >
+                  <Archive className="h-4 w-4" />
+                </button>
+              ) : null}
 
-            {onUnarchive ? (
-              <button
-                type="button"
-                onClick={handleUnarchive}
-                disabled={isArchiving}
-                className={BUSINESS_PUBLICATION_ACTION_ICON}
-                title="Восстановить"
-                aria-label="Восстановить"
-              >
-                <ArchiveRestore className="h-4 w-4" />
-              </button>
-            ) : null}
+              {onUnarchive ? (
+                <button
+                  type="button"
+                  onClick={handleUnarchive}
+                  disabled={isArchiving}
+                  className={BUSINESS_PUBLICATION_ACTION_ICON}
+                  title="Восстановить"
+                  aria-label="Восстановить"
+                >
+                  <ArchiveRestore className="h-4 w-4" />
+                </button>
+              ) : null}
 
-            {canDeleteEvent ? (
-              <button
-                type="button"
-                onClick={() => void onDelete(activity.id)}
-                className={BUSINESS_PUBLICATION_ACTION_DANGER_ICON}
-                title="Удалить черновик"
-                aria-label="Удалить черновик"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            ) : null}
+              {canDeleteEvent ? (
+                <button
+                  type="button"
+                  onClick={() => void onDelete(activity.id)}
+                  className={BUSINESS_PUBLICATION_ACTION_DANGER_ICON}
+                  title={activity.status === ContentStatus.ARCHIVED ? "Удалить навсегда" : "Удалить черновик"}
+                  aria-label={activity.status === ContentStatus.ARCHIVED ? "Удалить навсегда" : "Удалить черновик"}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              ) : null}
+            </div>
           </>
         }
       />
@@ -343,13 +438,8 @@ export function EventCardHorizontal({
         open={statisticsOpen}
         onOpenChange={setStatisticsOpen}
         title={activity.title}
-        entityLabel="события"
         entityType="EVENT"
         entityId={activity.id}
-        publicationCreatedAt={activity.createdAt}
-        metrics={activity.metrics}
-        promotionPeriods={activity.promotionPerformance?.periods}
-        repeatPromotionHref="/dashboard"
       />
     </>
   );

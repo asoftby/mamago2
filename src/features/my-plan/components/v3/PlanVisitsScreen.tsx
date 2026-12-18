@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { PublicVisitReview } from "./PublicVisitReview";
 import { PhoneVerificationModal } from "@/components/place/PhoneVerificationModal";
 import { MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH } from "@/lib/experience/feedback";
 import { toast } from "@/lib/toast";
@@ -33,19 +34,19 @@ function dayLabel(dateKey: string): string {
 
 function RateBox({
   initial,
-  initialComment,
   busy,
   onCancel,
   onSave,
+  lockSentiment,
 }: {
   initial: PlanSentiment | null;
-  initialComment: string;
   busy: boolean;
   onCancel: () => void;
   onSave: (sentiment: PlanSentiment, comment: string) => void;
+  lockSentiment: boolean;
 }) {
   const [picked, setPicked] = useState<PlanSentiment | null>(initial);
-  const [text, setText] = useState(initialComment);
+  const [text, setText] = useState("");
   return (
     <div className="mt-2.5 border-t border-[var(--mp-line)] pt-2.5">
       <div className="grid grid-cols-3 gap-1.5">
@@ -53,6 +54,7 @@ function RateBox({
           <button
             key={face.sentiment}
             type="button"
+            disabled={lockSentiment && picked !== face.sentiment}
             aria-pressed={picked === face.sentiment}
             onClick={() => setPicked(face.sentiment)}
             className={cn(
@@ -74,7 +76,7 @@ function RateBox({
             value={text}
             maxLength={MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH}
             onChange={(event) => setText(event.target.value)}
-            placeholder="Комментарий — по желанию"
+            placeholder="Личный комментарий — по желанию"
             className="mt-2 block w-full resize-none rounded-xl border border-[var(--mp-line)] bg-[var(--mp-bg)] px-3 py-2.5 text-[14.5px] leading-[1.4] text-[var(--mp-tx)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--mp-line-strong)] focus:bg-white"
           />
           <div className="mt-2 flex items-center justify-end gap-1.5">
@@ -96,14 +98,18 @@ function RateBox({
   );
 }
 
+// Historical feedback has no author field. Only copy text entered and saved in this screen.
+type ScreenVisit = PlanExperienceRow & { commentSavedHere?: string };
+
 /** «Где мы уже были» — подтверждённые визиты по месяцам с оценкой в один тап. */
 export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onClose?: () => void }) {
-  const [visits, setVisits] = useState<PlanExperienceRow[] | null>(null);
+  const [visits, setVisits] = useState<ScreenVisit[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [onlySuper, setOnlySuper] = useState(false);
   const [busy, setBusy] = useState(false);
   const [phoneFor, setPhoneFor] = useState<{ id: string; sentiment: PlanSentiment; comment: string } | null>(null);
+  const [feedbackV1Enabled, setFeedbackV1Enabled] = useState(false);
 
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -116,6 +122,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
         return;
       }
       setFailed(false);
+      setFeedbackV1Enabled(feed.feedbackV1Enabled === true);
       setVisits(feed.visits);
     });
     return () => {
@@ -137,7 +144,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
         return;
       }
       setVisits((list) =>
-        (list ?? []).map((v) => (v.id === id ? { ...v, feedbackSentiment: sentiment, feedbackComment: comment || null } : v)),
+        (list ?? []).map((v) => (v.id === id ? { ...v, feedbackSentiment: sentiment, feedbackComment: comment || null, commentSavedHere: comment } : v)),
       );
       setOpenId(null);
       toast.success("Спасибо! Оценка сохранена");
@@ -145,7 +152,7 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
     [],
   );
 
-  const groups: Array<{ month: string; items: PlanExperienceRow[] }> = [];
+  const groups: Array<{ month: string; items: ScreenVisit[] }> = [];
   const shown = (visits ?? []).filter((visit) => !onlySuper || visit.feedbackSentiment === "LIKE");
   for (const visit of shown) {
     const month = monthKey(visit.plannedDate);
@@ -224,17 +231,24 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
                   {openId === visit.id ? (
                     <RateBox
                       initial={visit.feedbackSentiment}
-                      initialComment={visit.feedbackComment ?? ""}
                       busy={busy}
                       onCancel={() => setOpenId(null)}
                       onSave={(sentiment, comment) => void rate(visit.id, sentiment, comment)}
+                      lockSentiment={Boolean(visit.feedbackSentiment) && !feedbackV1Enabled}
                     />
                   ) : visit.feedbackSentiment ? (
-                    /* Отправленный отзыв не редактируется: API отвечает 409 на изменённую оценку. */
                     visit.feedbackComment ? (
                       <p className="mp-font-display m-0 mt-1.5 text-[14px] italic leading-[1.45] text-[var(--mp-tx)]">«{visit.feedbackComment}»</p>
+                    ) : visit.canCorrectAttendance !== false ? (
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(visit.id)}
+                        className="mt-2 inline-flex min-h-10 items-center rounded-full bg-[var(--mp-ac-soft)] px-3.5 text-[13.5px] font-bold text-[var(--mp-ac-dark)] transition-colors hover:bg-brand-soft-hover"
+                      >
+                        Добавить комментарий
+                      </button>
                     ) : null
-                  ) : (
+                  ) : visit.canSubmitPublicReview ? (
                     <button
                       type="button"
                       onClick={() => setOpenId(visit.id)}
@@ -243,7 +257,8 @@ export function PlanVisitsScreen({ onBack, onClose }: { onBack: () => void; onCl
                       <PlanFace mouth="good" size={17} />
                       Как было? Оценить
                     </button>
-                  )}
+                  ) : null}
+                  {visit.canSubmitPublicReview && visit.feedbackSentiment ? <PublicVisitReview experienceId={visit.id} initialStatus={visit.publicReviewStatus} rejectionReason={visit.publicReviewRejectionReason} privateComment={visit.commentSavedHere} /> : null}
                 </div>
               ))}
               </div>

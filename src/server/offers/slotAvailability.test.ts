@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BookingMode, ScheduleKind } from "@prisma/client";
-import { calculateSlots, type SlotSnapshot } from "./slotAvailability";
+import { calculateSlots, isResourceWindowAvailable, type SlotSnapshot } from "./slotAvailability";
 import { localMinuteToUtc } from "./slotTime";
 
 const now = new Date("2026-03-20T00:00:00.000Z");
@@ -83,7 +83,39 @@ test("opening hours continue across midnight and honor closed exceptions", () =>
   assert.equal(slots({ ...snapshot, openingHours: {
     ...snapshot.openingHours!,
     exceptions: [{ date: "2026-03-24", isClosed: true, allDay: false, intervals: [] }],
-  } }, "2026-03-23T00:00:00Z", "2026-03-25T00:00:00Z").length, 4);
+  } }, "2026-03-23T00:00:00Z", "2026-03-25T00:00:00Z").length, 1);
+});
+
+test("opening-hours slots follow date exceptions over overnight carry, like the public status", () => {
+  // Sunday 2026-03-22 18:00-02:00; Monday 2026-03-23 has a one-off exception.
+  const withException = (
+    exception: NonNullable<SlotSnapshot["openingHours"]>["exceptions"][number] | null,
+    mode: "WEEKLY" | "ALWAYS_OPEN" = "WEEKLY",
+  ) => slots(base({
+    scheduleKind: ScheduleKind.OPENING_HOURS,
+    openingHours: {
+      mode, timezone: "Europe/Minsk",
+      rules: [{ dayOfWeek: "SUN", isOpen: true, allDay: false, intervals: [{ startTime: "18:00", endTime: "02:00" }] }],
+      exceptions: exception ? [exception] : [],
+    },
+  }), "2026-03-22T15:00:00Z", "2026-03-23T21:00:00Z").map((slot) => slot.startsAt.toISOString());
+  const special = { date: "2026-03-23", isClosed: false, allDay: false, intervals: [{ startTime: "09:00", endTime: "12:00" }] };
+
+  // Without an exception the last overnight start is Monday 01:00 Minsk.
+  assert.equal(withException(null).at(-1), "2026-03-22T22:00:00.000Z");
+
+  const result = withException(special);
+  // Last Sunday start 23:00 ends at midnight; nothing until Monday 09:00.
+  assert.deepEqual(result.filter((iso) => iso > "2026-03-22T20:00:00.000Z" && iso < "2026-03-23T06:00:00.000Z"), []);
+  assert.ok(result.includes("2026-03-22T20:00:00.000Z"));
+  assert.ok(result.includes("2026-03-23T06:00:00.000Z"));
+  assert.equal(result.at(-1), "2026-03-23T08:00:00.000Z");
+
+  const closed = withException({ date: "2026-03-23", isClosed: true, allDay: false, intervals: [] });
+  assert.equal(closed.at(-1), "2026-03-22T20:00:00.000Z");
+
+  const alwaysOpen = withException({ date: "2026-03-23", isClosed: true, allDay: false, intervals: [] }, "ALWAYS_OPEN");
+  assert.equal(alwaysOpen.at(-1), "2026-03-22T20:00:00.000Z");
 });
 
 test("lead time and horizon clip the preview", () => {
@@ -176,4 +208,86 @@ test("extension duration checks the entire exclusive-unit interval and buffers",
     blockEnd: new Date("2026-03-23T09:00:00Z") }];
   assert.equal(calculateSlots(snapshot, { from, to, requestedDurationMinutes: 120 }, now).length, 0);
   assert.ok(calculateSlots(snapshot, { from, to, requestedDurationMinutes: 60 }, now).length > 0);
+});
+
+test("explicit manual resource interval reuses weekly rules, buffers and manual blocks", () => {
+  const unit: SlotSnapshot["units"][number] = {
+    id: "solo-worker", timezone: "Europe/Minsk",
+    prepMinutes: 15, cleanupMinutes: 15, stepMinutes: 30,
+    minDurationMinutes: 30,
+    rules: [{ weekday: 1, startMinutes: 600, endMinutes: 780 }],
+    exceptions: [], blocks: [], allocations: [],
+  };
+  const start = new Date("2026-03-23T07:00:00.000Z"); // 10:00 Minsk
+  const end = new Date("2026-03-23T08:30:00.000Z"); // 11:30 Minsk
+  assert.equal(isResourceWindowAvailable(unit, start, end, now), true);
+  assert.equal(isResourceWindowAvailable(unit, start, new Date(start.getTime() + 15 * 60_000), now), false);
+  unit.blocks = [{
+    blockStart: new Date("2026-03-23T08:40:00Z"), blockEnd: new Date("2026-03-23T09:00:00Z"),
+  }];
+  assert.equal(isResourceWindowAvailable(unit, start, end, now), false, "cleanup buffer overlaps");
+  unit.blocks = [{
+    blockStart: new Date("2026-03-23T08:45:00Z"), blockEnd: new Date("2026-03-23T09:00:00Z"),
+  }];
+  assert.equal(isResourceWindowAvailable(unit, start, end, now), true, "half-open boundary");
+  unit.blocks = [];
+  unit.exceptions = [{
+    date: "2026-03-23", kind: "CLOSED", startMinutes: null, endMinutes: null,
+  }];
+  assert.equal(isResourceWindowAvailable(unit, start, end, now), false, "one-off closed Monday");
+  unit.exceptions = [];
+  unit.allocations = [{
+    blockStart: new Date("2026-03-23T06:45:00Z"),
+    blockEnd: new Date("2026-03-23T08:45:00Z"),
+    status: "HELD", expiresAt: new Date(now.getTime() - 1),
+  }];
+  assert.equal(isResourceWindowAvailable(unit, start, end, now), true, "expired HELD is ignored by preview");
+});
+
+test("manual resource availability honors one-off open overrides and 24:00", () => {
+  const unit: SlotSnapshot["units"][number] = {
+    id: "midnight-room", timezone: "Europe/Minsk",
+    prepMinutes: 0, cleanupMinutes: 0, stepMinutes: 30,
+    minDurationMinutes: null,
+    rules: [], exceptions: [{
+      date: "2026-03-23", kind: "OPEN_OVERRIDE",
+      startMinutes: 1200, endMinutes: 1440,
+    }], blocks: [], allocations: [],
+  };
+  assert.equal(isResourceWindowAvailable(
+    unit, new Date("2026-03-23T20:00:00Z"), new Date("2026-03-23T21:00:00Z"), now,
+  ), true);
+  assert.equal(isResourceWindowAvailable(
+    unit, new Date("2026-03-23T20:00:00Z"), new Date("2026-03-23T21:01:00Z"), now,
+  ), false);
+});
+
+test("business preview can inspect full group quotas while public slots stay filtered", () => {
+  const startAt = new Date("2026-03-23T07:00:00Z");
+  const endAt = new Date("2026-03-23T08:00:00Z");
+  const snapshot = base({
+    scheduleKind: "DATED_SESSIONS",
+    sessions: [{ id: "quota-session", startAt, endAt, capacity: 1, isCancelled: false }],
+    requests: [{ offerSessionId: "quota-session", startsAt: null, seats: 1, status: "CONFIRMED", holdUntil: null }],
+  });
+  const query = { from: startAt, to: endAt, requestedSeats: 1 };
+  assert.deepEqual(calculateSlots(snapshot, query, now), []);
+  const preview = calculateSlots(snapshot, query, now, { includeUnavailable: true });
+  assert.equal(preview[0]?.capacity, 1);
+  assert.equal(preview[0]?.occupiedSeats, 1);
+  assert.equal(preview[0]?.remainingSeats, 0);
+  snapshot.sessions[0].capacity = 0;
+  assert.deepEqual(calculateSlots(snapshot, query, now), []);
+  assert.equal(calculateSlots(snapshot, query, now, { includeUnavailable: true })[0]?.capacity, 0);
+});
+
+test("ordinary available public slots keep their existing payload", () => {
+  const startAt = new Date("2026-03-23T07:00:00Z");
+  const endAt = new Date("2026-03-23T08:00:00Z");
+  const snapshot = base({
+    scheduleKind: "DATED_SESSIONS",
+    sessions: [{ id: "ordinary-session", startAt, endAt, capacity: 2, isCancelled: false }],
+  });
+  const result = calculateSlots(snapshot, { from: startAt, to: endAt }, now);
+  assert.deepEqual(result, [{ startsAt: startAt, endsAt: endAt, remainingSeats: 2, sessionId: "ordinary-session", unitIds: [] }]);
 });

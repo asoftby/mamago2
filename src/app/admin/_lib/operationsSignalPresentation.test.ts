@@ -167,9 +167,9 @@ function main() {
     assert.equal(NODE_KEY_DISPLAY_LABEL.PROD, "Приложение", "internal PROD must display as Приложение");
     // The enum/key itself must never be renamed — only its display label changes.
     assert.equal(keys[0], "PROD", "NodeKey PROD must remain the internal value");
-    assert.equal(NODE_KEY_DISPLAY_LABEL.DB, "DB");
-    assert.equal(NODE_KEY_DISPLAY_LABEL.Operations, "Operations");
-    assert.equal(NODE_KEY_DISPLAY_LABEL.Indexability, "Indexability");
+    assert.equal(NODE_KEY_DISPLAY_LABEL.DB, "База данных");
+    assert.equal(NODE_KEY_DISPLAY_LABEL.Operations, "Мониторинг");
+    assert.equal(NODE_KEY_DISPLAY_LABEL.Indexability, "Индексация");
   }
 
   // ---- 2. DEV + Indexability CRITICAL, caused by GLOBAL_NOINDEX => dev-expected ----

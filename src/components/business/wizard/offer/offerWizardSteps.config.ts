@@ -15,7 +15,7 @@ import type {
   OfferFormData,
   OfferProductType,
 } from "./types";
-import { validatePublicationAccess } from "@/features/publication-access";
+import { validatePublicationAccess } from "@/features/publication-access/validation";
 import { showCampLodgingFormFields } from "./campOfferModel";
 import { isOfferContactsComplete } from "./contacts";
 import { getScheduleMissingFields } from "@/lib/offers/offerSchedule";
@@ -24,6 +24,7 @@ import { getCampShiftMissingFields } from "./campOfferModel";
 import {
   type OfferWizardStepDef,
   V2_STEPS,
+  getV2StepsForProductType,
   getV2StepMembers,
   isV2CompositeStepKey,
   v2StepDefWithoutKey,
@@ -93,8 +94,8 @@ export function getStepsForOfferType(
   productType?: OfferProductType | null,
   variant: OfferWizardVariant = "v1",
 ): OfferWizardStepDef[] {
+  if (variant === "v2") return getV2StepsForProductType(productType);
   if (!type) return [];
-  if (variant === "v2") return V2_STEPS;
 
   const priceStepTitle = type === "CAMP" ? "Участие" : "Цена";
   const priceStepDescription =

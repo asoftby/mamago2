@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useState, useMemo } from "react";
+import type { EventCardCta } from "@/lib/event/eventCardCta";
+import React, { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import Link from "next/link";
 import { ArrowRight, Heart } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { showFamilyUi, type FamilyView } from "@/features/my-plan/lib/planVisibilityView";
+import type { ExternalParticipationState, ExternalParticipationKind } from "@/features/my-plan/lib/externalParticipation";
 import type { PlanBookingState } from "@/server/family/planBookingPure";
 import { Container } from "@/components/ui/Container";
 import { PlanCalendar, invalidatePlanDayMarkers } from "@/features/plan-calendar";
@@ -25,9 +27,11 @@ import type { PastPlanEntry } from "@/server/services/experience/pastPlanEntries
 import { ManualPlanEntryDialog } from "./ManualPlanEntryDialog";
 import { PlanNewTaskDialog } from "./PlanNewTaskDialog";
 import { PlanStickyCounter } from "@/features/my-plan/components/PlanStickyCounter";
-import { addDays, monthName, startOfWeek, todayKey } from "@/lib/date/dateKey";
+import { MY_PLAN_REFETCH_DATE_EVENT } from "@/lib/my-plan/myPlanOpenIntent";
+import { addDays, startOfWeek, todayKey } from "@/lib/date/dateKey";
 import {
   shouldFetchCalendarWeek,
+  calendarWeekForRefetch,
   upsertCalendarWeekItem,
   scenarioStatusesAfterManualSave,
   scenarioStatusesAfterManualCancel,
@@ -74,6 +78,7 @@ export type SerializedPlanItem = {
   authorName?: string | null;
   /** Family Core M6: safe booking state (never contains contacts). */
   booking?: PlanBookingState | null;
+  externalParticipation?: ExternalParticipationState | null;
   /** Version for edit-conflict checks (ISO). */
   updatedAt?: string;
   planAvailability?: PlanActivityPublicAvailability;
@@ -88,6 +93,9 @@ export type SerializedPlanItem = {
     priceLabel: string | null;
     venueName: string | null;
     venueAddress: string | null;
+    externalKind?: ExternalParticipationKind | null;
+    /** Events only: registration / ticket action (absent on items added client-side). */
+    cta?: EventCardCta | null;
   } | null;
 };
 
@@ -122,6 +130,7 @@ type Props = {
   scenarioStatusByDate?: Record<string, "ready" | "changed">;
   experienceCandidates?: ExperienceCheckInCandidate[];
   recentExperiences?: ExperienceCheckInState[];
+  feedbackV1Enabled?: boolean;
   pastEntries?: PastPlanEntry[];
   pastEntriesHasNext?: boolean;
   pastEntriesPage?: number;
@@ -167,8 +176,8 @@ function IdeasRow({ count, onOpenHistory, historyOpen }: { count: number; onOpen
         href="/me/ideas"
         className="group flex min-h-20 w-full items-center gap-3.5 rounded-[22px] border border-[var(--border)] bg-[var(--surface-subtle)] py-3 pr-[18px] pl-3.5 no-underline transition-colors hover:border-[var(--text-main)] hover:bg-white"
       >
-        <span className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-white text-[var(--text-main)]">
-          <Heart className="h-[19px] w-[19px]" strokeWidth={1.8} aria-hidden />
+        <span className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <Heart className="h-[19px] w-[19px] fill-current" strokeWidth={1.8} aria-hidden />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[17px] font-semibold leading-[1.3] tracking-[-0.01em] text-[var(--text-main)]">
@@ -209,6 +218,7 @@ export function PlanPageClient({
   scenarioStatusByDate = {},
   experienceCandidates = [],
   recentExperiences = [],
+  feedbackV1Enabled = false,
   pastEntries = [],
   pastEntriesHasNext = false,
   pastEntriesPage = 0,
@@ -228,6 +238,14 @@ export function PlanPageClient({
   });
   const [scenarioStatuses, setScenarioStatuses] = useState(scenarioStatusByDate);
   const [loadingWeek, setLoadingWeek] = useState<string | null>(null);
+  const pendingWeekRequests = useRef(new Map<string, AbortController>());
+  useEffect(() => {
+    const pending = pendingWeekRequests.current;
+    return () => {
+      for (const controller of pending.values()) controller.abort();
+      pending.clear();
+    };
+  }, []);
   const { filters: audienceFilters, update: updateAudienceFilters } = useSharedPlanAudienceFilters(currentUserId);
   const includedPeople = audienceFilters.include;
   const excludedPeople = audienceFilters.exclude;
@@ -251,31 +269,44 @@ export function PlanPageClient({
   const items = useMemo(() => Object.values(itemsByWeek).flat(), [itemsByWeek]);
   const visibleItems = items;
 
-  const loadWeek = useCallback(async (date: string, options: { force?: boolean } = {}) => {
+  const loadWeek = useCallback(async (date: string, options: { force?: boolean; invalidate?: boolean } = {}) => {
     const from = startOfWeek(date);
-    if ((!options.force && !shouldFetchCalendarWeek(itemsByWeek, date)) || loadingWeek === from) return;
+    const pending = pendingWeekRequests.current;
+    if (!options.force && !shouldFetchCalendarWeek(itemsByWeek, date)) return;
+    const previous = pending.get(from);
+    if (previous && !options.invalidate) return;
+    // A mutation may arrive during a request started before the answer. Cancel
+    // that request so it cannot overwrite the fresh participation state.
+    previous?.abort();
+    const controller = new AbortController();
+    pending.set(from, controller);
     const to = addDays(from, 6);
     setLoadingWeek(from);
     try {
-      const response = await fetch(`/api/plan/calendar?from=${from}&to=${to}`);
+      const response = await fetch(`/api/plan/calendar?from=${from}&to=${to}`, { signal: controller.signal, cache: "no-store" });
       const payload = await response.json() as {
         items?: SerializedPlanItem[];
         scenarioStatusByDate?: Record<string, "ready" | "changed">;
       };
+      if (pending.get(from) !== controller || controller.signal.aborted) return;
       if (!response.ok || !payload.items) throw new Error("calendar_load_failed");
       setItemsByWeek((current) => ({ ...current, [from]: payload.items! }));
       setScenarioStatuses((current) => ({ ...current, ...(payload.scenarioStatusByDate ?? {}) }));
     } catch {
-      toast.error("Не удалось загрузить неделю");
+      if (pending.get(from) === controller && !controller.signal.aborted) toast.error("Не удалось загрузить неделю");
     } finally {
-      setLoadingWeek(null);
+      if (pending.get(from) === controller) {
+        pending.delete(from);
+        setLoadingWeek(current => current === from ? (pending.keys().next().value ?? null) : current);
+      }
     }
-  }, [itemsByWeek, loadingWeek]);
+  }, [itemsByWeek]);
 
   const selectDate = useCallback((date: string) => {
     setSelectedDate(date);
     const params = new URLSearchParams(searchParams.toString());
     params.set("date", date);
+    params.delete("focus");
     // Shallow update: keeps ?date= in the URL without re-running the server page.
     window.history.replaceState(window.history.state, "", `${pathname}?${params.toString()}`);
     void loadWeek(date, { force: true });
@@ -294,6 +325,18 @@ export function PlanPageClient({
       document.removeEventListener("visibilitychange", refreshCurrentWeek);
     };
   }, [loadWeek, selectedDate]);
+
+  // The bell and the manual status menu emit the same date-specific mutation
+  // event as the overlay. Keep the full-page week cache in sync as well.
+  useEffect(() => {
+    const refreshAffectedWeek = (event: Event) => {
+      const date = (event as CustomEvent<{ date?: unknown }>).detail?.date;
+      const from = calendarWeekForRefetch(itemsByWeek, selectedDate, date, new Set(pendingWeekRequests.current.keys()));
+      if (from) void loadWeek(from, { force: true, invalidate: true });
+    };
+    window.addEventListener(MY_PLAN_REFETCH_DATE_EVENT, refreshAffectedWeek);
+    return () => window.removeEventListener(MY_PLAN_REFETCH_DATE_EVENT, refreshAffectedWeek);
+  }, [itemsByWeek, selectedDate, loadWeek]);
 
   const itemsByDate = useMemo(() => {
     return visibleItems.reduce<Record<string, SerializedPlanItem[]>>((acc, item) => {
@@ -314,7 +357,13 @@ export function PlanPageClient({
   };
   // The server returns only records accessible to the current account.
   // The local participant/scope selection can only narrow that set.
+  const focusItemId = searchParams.get("focus");
   const dayItems = filterVisiblePlanEntries(itemsByDate[selectedDate] ?? [], selection);
+  // A deep link may target a visible item hidden by the local person filter.
+  const focusedItem = focusItemId ? (itemsByDate[selectedDate] ?? []).find((item) => item.id === focusItemId) : undefined;
+  const displayedDayItems = focusedItem && !dayItems.some((item) => item.id === focusedItem.id)
+    ? [...dayItems, focusedItem]
+    : dayItems;
   const audienceLabel = planAudienceLabel(
     includedPeople.map((token) => {
       if (token.startsWith("adult:")) {
@@ -398,16 +447,23 @@ export function PlanPageClient({
     <div className="min-h-screen bg-white">
       <PlanProfileCompletionGate />
 
-      <Container className="pt-10 pb-2">
-        <header>
-          <div className="flex items-center gap-2 font-mono text-[12.5px] font-medium uppercase tracking-[.16em] text-[#C24E22]">
-            <i aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#C24E22]" />
-            Мой план
-            <span className="text-[var(--text-muted)]">{monthName(selectedDate)}</span>
-          </div>
-          <h1 className="mt-2.5 text-[clamp(36px,4vw,54px)] font-extrabold leading-[1.05] tracking-[-0.035em] text-[var(--text-main)]">
+      {/* Шапка в стиле каркаса кабинета (AccountPage), как на /me/ideas. */}
+      <Container className="pt-8">
+        <header className="min-w-0">
+          <h1 className="text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl">Мой план</h1>
+          <p className="mt-2 max-w-2xl text-neutral-600">
             {weekItems.length > 0 ? "Что у нас на неделе?" : "Неделя пока свободна"}
-          </h1>
+          </p>
+          {/* Явный чек-ин после события, сразу под подзаголовком; модалкой автоматически не открывается.
+              Пустая обёртка (нет кандидатов) отступа не даёт. */}
+          <div className="max-w-2xl [&:not(:empty)]:mt-4">
+            <ExperienceCheckIn
+              candidates={experienceCandidates}
+              recentExperiences={recentExperiences}
+              feedbackV1Enabled={feedbackV1Enabled}
+              onOpenVisits={() => setArchiveOpen(true)}
+            />
+          </div>
         </header>
       </Container>
 
@@ -433,7 +489,8 @@ export function PlanPageClient({
           <div className="min-w-0">
             <PlanDayList
               date={selectedDate}
-              items={dayItems}
+              items={displayedDayItems}
+              focusItemId={focusItemId}
               participantNameById={participantNameById}
               onRemove={handleRemoveItem}
               familyView={familyUi ? familyView : null}
@@ -446,12 +503,8 @@ export function PlanPageClient({
             <IdeasRow count={initialIdeas.length} historyOpen={archiveOpen} onOpenHistory={openHistory} />
           </div>
 
-          <aside className="flex min-w-0 flex-col gap-3.5 lg:sticky lg:top-6">
-            {/* Explicit post-event check-in; never opened as an automatic modal. */}
-            <ExperienceCheckIn
-              candidates={experienceCandidates}
-              recentExperiences={recentExperiences}
-            />
+          {/* На узкой ширине блок идёт перед списком дня (order-first), на десктопе — правая колонка. */}
+          <aside className="order-first flex min-w-0 flex-col gap-3.5 lg:order-none lg:sticky lg:top-6">
             <div className="overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface-subtle)]">
               <button
                 type="button"
@@ -467,7 +520,7 @@ export function PlanPageClient({
                   {weekItems.length === 0 ? "Нет событий" : `${weekItems.length} ${pluralizeEvents(weekItems.length)}`}
                 </span>
                 {weekItems.length > 0 && (
-                  <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-[#C24E22]">
+                  <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-primary">
                     Посмотреть все <span aria-hidden="true">→</span>
                   </span>
                 )}

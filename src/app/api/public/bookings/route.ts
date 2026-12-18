@@ -10,6 +10,7 @@ import {
   BookingValidationError,
 } from "@/server/services/booking/booking.service";
 import { getTrustedClientIp } from "@/lib/security/clientIp";
+import { BOOKING_MAX_ADULTS, BOOKING_MAX_CHILDREN, bookingChildrenInputSchema } from "@/lib/booking/bookingParticipants";
 
 const createBookingSchema = z.object({
   publicationType: z.nativeEnum(PublicationType),
@@ -21,9 +22,21 @@ const createBookingSchema = z.object({
   customerPhone: z.string().min(1),
   customerEmail: z.string().email().optional(),
   customerComment: z.string().optional(),
-  adultsCount: z.number().int().min(0).default(1),
-  childrenCount: z.number().int().min(0).default(0),
+  adultsCount: z.number().int().min(0).max(100).default(1),
+  childrenCount: z.number().int().min(0).max(100).default(0),
+  /** Состав группы (события). Если передан, `childrenCount` пересчитывается сервером. */
+  children: bookingChildrenInputSchema.optional(),
   planItemId: z.string().min(1).optional(),
+}).superRefine((value, ctx) => {
+  if (value.publicationType !== PublicationType.EVENT) return;
+  // Backwards-compatible count-only EVENT requests are capped exactly like
+  // the full participant form; omitting children[] must not bypass the cap.
+  if (value.adultsCount > BOOKING_MAX_ADULTS) {
+    ctx.addIssue({ code: "custom", path: ["adultsCount"], message: `Не больше ${BOOKING_MAX_ADULTS} взрослых в одной заявке` });
+  }
+  if (value.childrenCount > BOOKING_MAX_CHILDREN) {
+    ctx.addIssue({ code: "custom", path: ["childrenCount"], message: `Не больше ${BOOKING_MAX_CHILDREN} детей в одной заявке` });
+  }
 });
 
 export async function POST(request: NextRequest) {
@@ -51,6 +64,7 @@ export async function POST(request: NextRequest) {
       customerComment: data.customerComment ?? null,
       adultsCount: data.adultsCount,
       childrenCount: data.childrenCount,
+      children: data.children,
       userId: user?.id ?? null,
       planItemId: data.planItemId ?? null,
     });

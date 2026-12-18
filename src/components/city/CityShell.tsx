@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { Prisma } from "@prisma/client";
+import { PartyCategory, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { listPublicCitySelectorOptions } from "@/server/city/publicCitySelector";
@@ -13,6 +13,7 @@ import { getClassesListingPage } from "@/server/discovery/classesListingPage";
 import { getBirthdayDiscoveryPage } from "@/server/discovery/birthdayDiscoveryFeed";
 import {
   listDiscoveryClassChips,
+  listPopulatedDiscoveryClassChips,
   resolveDiscoveryClassChipSlug,
 } from "@/server/discovery/classChips";
 import { parseActivityFormatQuery } from "@/domain/activities/activity-format";
@@ -33,7 +34,10 @@ import {
 import type { ActivityMock } from "@/types/activity";
 import type { KudaListingProps } from "@/components/discovery/KudaMasonryListing";
 import type { EventRuntimeFilters } from "@/server/discovery/eventFilterSemantics";
-import { isHalloweenOccasionActive } from "@/server/discovery/activeHalloweenOccasion";
+import { getBlockedEventLandingSlugs } from "@/server/discovery/eventLandingAddresses";
+import { loadEventLanding } from "@/server/discovery/eventLandingListing";
+import type { EventLanding } from "@/lib/discovery/eventLandings";
+import { getActivePublicOccasions } from "@/lib/discovery/occasions";
 
 export type BudgetConfig = { max: number; step: number } | null;
 
@@ -44,6 +48,7 @@ interface CityShellProps {
   intent: Intent;
   searchParams: Record<string, string | string[] | undefined>;
   pageTitleOverride?: string;
+  eventLanding?: EventLanding;
   /** Filters implied by the route (category hub), applied over `searchParams`. */
   implicitFilters?: ImplicitListingFilters;
 }
@@ -56,13 +61,14 @@ function isSectionSystemFilterTableMissing(error: unknown): boolean {
   );
 }
 
-export async function CityShell({ citySlug, intent, searchParams: rawSearchParams, pageTitleOverride, implicitFilters }: CityShellProps) {
+export async function CityShell({ citySlug, intent, searchParams: rawSearchParams, pageTitleOverride, implicitFilters, eventLanding }: CityShellProps) {
   // Route-implied filters (category hub) override the query, like before.
   const searchParams = implicitFilters?.category
     ? { ...rawSearchParams, category: implicitFilters.category }
     : rawSearchParams;
-  const [city, user, systemFilters] = await Promise.all([
-    findCityBySlug(citySlug),
+  const landingData = eventLanding ? loadEventLanding(citySlug, eventLanding, toUrlSearchParams(searchParams).toString()) : null;
+  const [baseCity, user, systemFilters, landing, blockedLandings] = await Promise.all([
+    landingData ? null : findCityBySlug(citySlug),
     getCurrentUser(),
     prisma.sectionSystemFilter
       .findMany({
@@ -78,7 +84,12 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
         }
         throw error;
       }),
+    landingData,
+    intent === "kuda" && !implicitFilters
+      ? getBlockedEventLandingSlugs(citySlug)
+      : [],
   ]);
+  const city = landing?.city ?? baseCity;
   if (!city) notFound();
 
   const budgetEnabled = systemFilters.some((f) => f.type === "BUDGET");
@@ -87,18 +98,20 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
   let classesPagination: { page: number; totalPages: number; total: number } | undefined;
   let birthdayPagination: { page: number; totalPages: number; total: number } | undefined;
   let classChips = undefined;
-  let activeClassChipSlug = undefined;
+  let activeClassChipSlug: string | undefined;
   let budgetConfig: BudgetConfig = null;
   let alternativeEventFilters: EventRuntimeFilters | null = null;
-  const halloweenEnabled = intent === "kuda"
-    ? await isHalloweenOccasionActive()
-    : false;
+  const activeOccasions = landing?.activeOccasions ?? (intent === "kuda" ? await getActivePublicOccasions() : []);
+  const activeOccasionSlugs = new Set(activeOccasions.map((occasion) => occasion.slug));
 
   if (intent === "birthday") {
     // Only published party-specific offers approved for this section.
     const rawPage = Array.isArray(searchParams.page) ? searchParams.page[0] : searchParams.page;
     const requestedPage = Number(rawPage);
-    const result = await getBirthdayDiscoveryPage(city.id, city.slug, Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1);
+    const requestedCategory = Array.isArray(searchParams.category) ? searchParams.category[0] : searchParams.category;
+    const partyCategory = requestedCategory && Object.values(PartyCategory).includes(requestedCategory as PartyCategory)
+      ? requestedCategory as PartyCategory : null;
+    const result = await getBirthdayDiscoveryPage(city.id, city.slug, Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1, 24, partyCategory);
     if (result.page > result.totalPages && result.total > 0) notFound();
     discoveryActivities = result.activities;
     birthdayPagination = { page: result.page, totalPages: result.totalPages, total: result.total };
@@ -112,31 +125,32 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
     // Events-only browsing of another territory (#795): `explore=1` scopes the
     // candidate query to this city's territory; pagination keeps that scope.
     const explicitTerritorySlug = (Array.isArray(searchParams.explore) ? searchParams.explore[0] : searchParams.explore) === "1" ? citySlug : null;
-    const urlParams = toUrlSearchParams(searchParams);
-    const eventFilters = buildKudaEventFilters(urlParams, halloweenEnabled);
-    alternativeEventFilters = { ...eventFilters, districtId: null, metroId: null };
-    const listing = await loadKudaListingPage({
+    const urlParams = landing?.params ?? toUrlSearchParams(searchParams);
+    const eventFilters = landing ? landing.eventFilters : buildKudaEventFilters(urlParams, activeOccasionSlugs);
+    alternativeEventFilters = !landing && eventFilters ? { ...eventFilters, districtId: null, metroId: null } : null;
+    const listing = landing?.listing ?? await loadKudaListingPage({
       cityId: city.id,
       citySlug: city.slug,
       userId: user?.id ?? null,
       searchParams: urlParams,
       page: parseListingPage(searchParams.page),
-      halloweenEnabled,
+      activeOccasionSlugs,
+      eventFilters: eventFilters ?? undefined,
       explicitTerritorySlug,
     });
     // A page past the end of a non-empty result set does not exist.
-    if (listing.total > 0 && listing.page > listing.totalPages) notFound();
+    if (listing.page > listing.totalPages && (landing || listing.total > 0)) notFound();
     discoveryActivities = listing.items;
     kudaListing = {
       page: listing.page,
       totalPages: listing.totalPages,
-      total: listing.total,
+      total: landing && listing.items.length === 0 ? 0 : listing.total,
       offset: listing.offset,
       items: listing.items,
       secondaryHeading: listing.secondaryHeading,
       filtersSignature: discoveryFiltersSignature(parseAppliedFromUrl(urlParams)),
     };
-    if (budgetEnabled) {
+    if (budgetEnabled && eventFilters) {
       let budgetActivities: ActivityMock[] = listing.pool;
       // The slider domain must come from the same candidate pool without its own
       // ceiling, otherwise choosing 50 would collapse max to 50 and make it
@@ -172,9 +186,15 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
             return Number.isFinite(value) && value >= 0 ? value : null;
           })();
 
-    classChips = await listDiscoveryClassChips();
-    activeClassChipSlug = resolveDiscoveryClassChipSlug(requestedChip, classChips);
-    const chipTitleBySlug = new Map(classChips.map((chip) => [chip.slug, chip.title]));
+    const configuredClassChips = await listDiscoveryClassChips();
+    activeClassChipSlug = resolveDiscoveryClassChipSlug(requestedChip, configuredClassChips);
+    classChips = await listPopulatedDiscoveryClassChips(city.id, city.slug, configuredClassChips);
+    // A stale admin default without public offers must not open an empty
+    // category on the bare /classes route. Explicit deep links still work.
+    if (!requestedChip && !classChips.some((chip) => chip.slug === activeClassChipSlug)) {
+      activeClassChipSlug = "all";
+    }
+    const chipTitleBySlug = new Map(configuredClassChips.map((chip) => [chip.slug, chip.title]));
     const rawPage = Array.isArray(searchParams.page) ? searchParams.page[0] : searchParams.page;
     const requestedPage = Number(rawPage);
     const listing = await getClassesListingPage(city.id, city.slug, {
@@ -276,8 +296,11 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
       activeClassChipSlug={activeClassChipSlug}
       budgetConfig={budgetConfig}
       pageTitleOverride={pageTitleOverride}
-      weekendPlannerEnabled={intent === "kuda" && user?.role === "ADMIN"}
-      halloweenEnabled={halloweenEnabled}
+      activeOccasions={activeOccasions}
+      guest={!user}
+      eventLanding={eventLanding}
+      blockedLandings={blockedLandings}
+      outOfSeason={landing?.outOfSeason}
       kudaListing={kudaListing}
       implicitFilters={implicitFilters}
     />

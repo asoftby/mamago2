@@ -55,8 +55,12 @@ export type PlanTomorrowDigestItem = {
   activityId?: string | null;
   eventTitle: string;
   startsAt?: Date | null;
+  endsAt?: Date | null;
+  participantName?: string | null;
   placeName?: string | null;
+  address?: string | null;
   cityName?: string | null;
+  eventPath?: string | null;
 };
 
 export type PlanTomorrowDigestContext = {

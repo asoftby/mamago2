@@ -17,9 +17,12 @@ let foreignBusinessId = "";
 let placeId = "";
 let foreignPlaceId = "";
 let offerIds: string[] = [];
+let packageOfferId = "";
 let foreignOfferId = "";
 
 test.before(async () => {
+  // The CI step has no APP_ENV: Offer Boost needs the «Занятия» surface (LX-03).
+  process.env.ENABLE_PUBLIC_CLASSES = "true";
   const owner = await prisma.user.create({
     data: { email: `${prefix}-owner@example.invalid`, role: "BUSINESS_OWNER" },
   });
@@ -59,6 +62,16 @@ test.before(async () => {
     ),
   );
   offerIds = offers.map((offer) => offer.id);
+  const packageOffer = await prisma.offer.create({
+    data: {
+      placeId,
+      kind: "SERVICE",
+      productType: "PARTY_PACKAGE",
+      title: `${prefix} package without discovery delivery`,
+      status: "PUBLISHED",
+    },
+  });
+  packageOfferId = packageOffer.id;
 
   const foreignOwner = await prisma.user.create({
     data: { email: `${prefix}-foreign@example.invalid`, role: "BUSINESS_OWNER" },
@@ -80,7 +93,9 @@ test.before(async () => {
       activityTypes: [],
       ageTags: [],
       visitFormats: [],
-      createdByUserId: foreignUserId,
+      // A publication may have been created by this user before
+      // ownership was reassigned to another Business.
+      createdByUserId: ownerUserId,
       ownerBusinessId: foreignBusinessId,
       status: "PUBLISHED",
     },
@@ -105,7 +120,7 @@ test.after(async () => {
     where: { businessId: { in: [businessId, foreignBusinessId] } },
   });
   await prisma.offer.deleteMany({
-    where: { id: { in: [...offerIds, foreignOfferId] } },
+    where: { id: { in: [...offerIds, packageOfferId, foreignOfferId] } },
   });
   await prisma.place.deleteMany({ where: { id: { in: [placeId, foreignPlaceId] } } });
   await prisma.business.deleteMany({
@@ -117,16 +132,61 @@ test.after(async () => {
   await prisma.$disconnect();
 });
 
-test("candidate list contains only the business's public publications", async () => {
+async function withProductionScopeClassesOff<T>(fn: () => Promise<T>): Promise<T> {
+  const previous = { APP_ENV: process.env.APP_ENV, ENABLE_PUBLIC_CLASSES: process.env.ENABLE_PUBLIC_CLASSES };
+  process.env.APP_ENV = "production";
+  process.env.ENABLE_PUBLIC_CLASSES = "false";
+  try {
+    return await fn();
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+test("LX-03: without a public «Занятия» surface no free Offer Boost is consumed", async () => {
+  await withProductionScopeClassesOff(async () => {
+    const candidates = await getFreeBoostCandidates({ businessId, userId: ownerUserId });
+    const offers = candidates.filter((candidate) => candidate.publicationType === "OFFER");
+    assert.ok(offers.length > 0);
+    assert.ok(offers.every((candidate) => !candidate.eligible && /Занятия/.test(candidate.reason ?? "")));
+    await assert.rejects(
+      createDailyFreeBoost({
+        businessId,
+        userId: ownerUserId,
+        publicationId: offerIds[0]!,
+        publicationType: "OFFER",
+        now: new Date("2026-08-20T09:00:00.000Z"),
+      }),
+      DailyFreeBoostTargetError,
+    );
+    const dashboard = await getDailyFreeBoostDashboardData({
+      businessId,
+      userId: ownerUserId,
+      now: new Date("2026-08-20T09:00:00.000Z"),
+    });
+    assert.equal(dashboard.availableToday, true, "the refused attempt must not spend the daily quota");
+  });
+  assert.equal(await prisma.boost.count({ where: { businessId } }), 0);
+});
+
+test("candidate list explains ineligible publications without leaking another Business", async () => {
   const candidates = await getFreeBoostCandidates({ businessId, userId: ownerUserId });
   assert.deepEqual(
     new Set(candidates.map((candidate) => candidate.id)),
-    new Set(offerIds),
+    new Set([...offerIds, packageOfferId]),
   );
   assert.equal(candidates.some((candidate) => candidate.id === foreignOfferId), false);
+  assert.ok(offerIds.every((id) => candidates.find((candidate) => candidate.id === id)?.eligible));
+  const packageCandidate = candidates.find((candidate) => candidate.id === packageOfferId);
+  assert.equal(packageCandidate?.eligible, false);
+  assert.match(packageCandidate?.reason ?? "", /тип.*Boost/);
+  assert.ok(candidates.every((candidate) => candidate.activeBoostUntil === null && candidate.activeFreeBoostUntil === null));
 });
 
-test("server allows exactly one free boost per Business calendar day", async () => {
+test("server allows exactly one free boost per Business rolling 24h window", async () => {
   const now = new Date("2026-08-21T09:00:00.000Z");
   const results = await Promise.allSettled([
     createDailyFreeBoost({
@@ -161,7 +221,13 @@ test("server allows exactly one free boost per Business calendar day", async () 
     now,
   });
   assert.equal(dashboard.availableToday, false);
+  assert.equal(dashboard.nextFreeAt?.toISOString(), "2026-08-22T09:00:00.000Z");
   assert.ok(dashboard.boost);
+  const active = await getFreeBoostCandidates({ businessId, userId: ownerUserId, now });
+  const activeCandidate = active.find(candidate => candidate.id === dashboard.boost?.publicationId);
+  assert.equal(activeCandidate?.activeBoostUntil, "2026-08-22T09:00:00.000Z");
+  assert.equal(activeCandidate?.activeFreeBoostUntil, "2026-08-22T09:00:00.000Z");
+  assert.ok(active.filter(candidate => candidate.id !== dashboard.boost?.publicationId).every(candidate => candidate.activeFreeBoostUntil === null));
 
   const metricTime = new Date("2026-08-21T09:01:00.000Z");
   await prisma.userEvent.createMany({
@@ -194,11 +260,12 @@ test("server allows exactly one free boost per Business calendar day", async () 
   assert.deepEqual(measured.boost?.metrics, {
     views: 1,
     saves: 1,
+    planAdds: 0,
     ctaClicks: 1,
   });
 });
 
-test("foreign targets are rejected and the next calendar day is available", async () => {
+test("foreign targets are rejected, midnight is not a reset, and +24h is available", async () => {
   await assert.rejects(
     createDailyFreeBoost({
       businessId,
@@ -210,12 +277,42 @@ test("foreign targets are rejected and the next calendar day is available", asyn
     DailyFreeBoostTargetError,
   );
 
+  // A calendar-day reset would incorrectly allow this shortly after midnight.
+  await assert.rejects(
+    createDailyFreeBoost({
+      businessId,
+      userId: ownerUserId,
+      publicationId: offerIds[2]!,
+      publicationType: "OFFER",
+      now: new Date("2026-08-22T00:01:00.000Z"),
+    }),
+    DailyFreeBoostUnavailableError,
+  );
+
+  await assert.rejects(
+    createDailyFreeBoost({
+      businessId,
+      userId: ownerUserId,
+      publicationId: packageOfferId,
+      publicationType: "OFFER",
+      now: new Date("2026-08-22T09:00:00.000Z"),
+    }),
+    DailyFreeBoostTargetError,
+  );
+
+  const atBoundary = await getDailyFreeBoostDashboardData({
+    businessId,
+    userId: ownerUserId,
+    now: new Date("2026-08-22T09:00:00.000Z"),
+  });
+  assert.equal(atBoundary.availableToday, true);
+
   const next = await createDailyFreeBoost({
     businessId,
     userId: ownerUserId,
     publicationId: offerIds[2]!,
     publicationType: "OFFER",
-    now: new Date("2026-08-22T09:01:00.000Z"),
+    now: new Date("2026-08-22T09:00:00.000Z"),
   });
   assert.equal(next.freeDailyDateKey, "2026-08-22");
 });

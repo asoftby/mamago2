@@ -1,15 +1,21 @@
 import prisma from "@/lib/prisma";
+import { standardResponseDeadline } from "@/lib/booking/standardResponseDeadline";
 import { parsePriceData } from "@/lib/priceItems";
+import { normalizePhoneToE164 } from "@/lib/phone/e164";
 import { calculateBookingPrice, BookingPriceError } from "./bookingPrice";
 import { BookingStatus, Prisma, PublicationType, ScheduleKind } from "@prisma/client";
 import { loadSlotSnapshot } from "./getSlots";
 import { calculateSlots, type SlotSnapshot } from "./slotAvailability";
 import { dateKeyInZone, isoWeekday, localMinuteKey } from "./slotTime";
 import { slotIntentHash, slotKeyLock, validSlotKey } from "./slotIdempotency";
+import { expireBookingUnitHolds, isAllocationOverlapError, lockBookingUnits } from "@/server/services/booking/resourceAllocation";
 import { assertBookingDuration } from "./bookingDuration";
 
 const MINUTE_MS = 60_000;
 const PHONE_RE = /^\+?[\d\s\-().]{7,20}$/;
+
+/** The same number typed in another format is the same parent. */
+const phoneIdentity = (raw: string) => normalizePhoneToE164(raw) || raw.replace(/\D/g, "");
 
 export type ReserveSlotInput = {
   offerId: string;
@@ -38,7 +44,7 @@ export type ReserveSlotInput = {
 
 export class SlotReservationError extends Error {
   constructor(
-    public readonly code: "INVALID_SLOT" | "SLOT_UNAVAILABLE" | "OFFER_UNAVAILABLE" | "UNIT_REQUIRED",
+    public readonly code: "INVALID_SLOT" | "SLOT_UNAVAILABLE" | "OFFER_UNAVAILABLE" | "UNIT_REQUIRED" | "DUPLICATE_REQUEST",
     message: string,
   ) {
     super(message);
@@ -72,20 +78,22 @@ function sessionCapacity(snapshot: SlotSnapshot, start: Date): number | null {
   return rule?.capacity ?? snapshot.capacity;
 }
 
-function isExclusionViolation(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const value = error as { code?: string; message?: string; meta?: { code?: string; database_error?: string } };
-  return value.code === "23P01" ||
-    (value.code === "P2010" && value.meta?.code === "23P01") ||
-    Boolean(value.message?.includes("BookingAllocation_no_active_overlap") ||
-      value.meta?.database_error?.includes("BookingAllocation_no_active_overlap"));
-}
-
 /**
  * Reserve a slot using the existing BookingRequest and BookingAllocation tables.
  * The preview is recalculated under the transaction; only this path commits a hold.
  */
-export async function reserveSlot(input: ReserveSlotInput): Promise<{ bookingId: string; holdUntil: Date; replayed: boolean; status: BookingStatus }> {
+type ManualReservation = {
+  tx: Prisma.TransactionClient;
+  businessId: string;
+  actorId: string;
+  requestKey: string;
+  hash: string;
+  status: "NEW" | "CONFIRMED";
+  adultsCount: number;
+  childrenCount: number;
+};
+
+export async function reserveSlot(input: ReserveSlotInput, manual?: ManualReservation): Promise<{ bookingId: string; requestNumber: number; holdUntil: Date; replayed: boolean; status: BookingStatus }> {
   const seats = input.seats ?? 1;
   const holdMinutes = input.holdMinutes ?? 24 * 60;
   const requestedUnits = input.unitIds;
@@ -109,16 +117,20 @@ export async function reserveSlot(input: ReserveSlotInput): Promise<{ bookingId:
   const intentHash = input.idempotencyKey ? slotIntentHash(input) : null;
   const now = new Date();
   try {
-    return await prisma.$transaction(async (tx) => {
+    async function reserve(tx: Prisma.TransactionClient) {
       const offer = await tx.offer.findUnique({
         where: { id: input.offerId },
-        select: { status: true, currency: true, priceItems: true, classGroups: { include: { tariffs: true, rules: true } }, place: { select: { ownerBusinessId: true } }, offerBooking: { select: { leadTimeHours: true, timezone: true, scheduleKind: true,
+        select: { status: true, productType: true, bookingEnabled: true, bookingMode: true, currency: true, priceItems: true, classGroups: { include: { tariffs: true, rules: true } }, place: { select: { ownerBusinessId: true } }, offerBooking: { select: { leadTimeHours: true, timezone: true, scheduleKind: true,
           durationMin: true, maxExtensionHours: true, extensionHourPriceByn: true,
           extensionDiscountPercent: true, basePriceByn: true, options: true } } },
       });
       const businessId = offer?.place?.ownerBusinessId;
       if (!offer || offer.status !== "PUBLISHED" || !businessId || !offer.offerBooking) {
         throw new SlotReservationError("OFFER_UNAVAILABLE", "Предложение сейчас недоступно для записи");
+      }
+      if (manual && (businessId !== manual.businessId || !offer.bookingEnabled ||
+          (offer.bookingMode !== "USE_PUBLICATION_DATES" && offer.bookingMode !== "USE_PUBLICATION_SLOTS"))) {
+        throw new SlotReservationError("OFFER_UNAVAILABLE", "Предложение недоступно для записи");
       }
       if (input.idempotencyKey) {
         // Serialize identical retry keys BEFORE availability/holds are inspected.
@@ -129,14 +141,14 @@ export async function reserveSlot(input: ReserveSlotInput): Promise<{ bookingId:
         `;
         const previous = await tx.bookingRequest.findFirst({
           where: { offerId: input.offerId, slotIdempotencyKey: input.idempotencyKey },
-          select: { id: true, slotRequestHash: true, holdUntil: true, status: true },
+          select: { id: true, requestNumber: true, slotRequestHash: true, holdUntil: true, status: true },
         });
         if (previous) {
           if (previous.slotRequestHash !== intentHash || !previous.holdUntil) {
             throw new SlotReservationError("INVALID_SLOT", "Ключ уже использован для другой заявки");
           }
           // Even when a hold expired, replay must not create a fresh booking.
-          return { bookingId: previous.id, holdUntil: previous.holdUntil, replayed: true, status: previous.status };
+          return { bookingId: previous.id, requestNumber: previous.requestNumber, holdUntil: previous.holdUntil, replayed: true, status: previous.status };
         }
       }
       const groups = offer.classGroups.filter((group) => group.active);
@@ -219,7 +231,6 @@ export async function reserveSlot(input: ReserveSlotInput): Promise<{ bookingId:
       if (holdUntil <= now) throw new SlotReservationError("SLOT_UNAVAILABLE", "Время записи на этот слот истекло");
 
       let sessionId: string | null = null;
-      const allocations: Array<{ unitId: string; blockStart: Date; blockEnd: Date }> = [];
       let selectedUnitIds: string[] = [];
       if (initial.scheduleKind === ScheduleKind.ON_REQUEST_WINDOWS) {
         const baseUnits = requestedUnits ??
@@ -238,29 +249,10 @@ export async function reserveSlot(input: ReserveSlotInput): Promise<{ bookingId:
         if (selectedUnitIds.some((id) => !candidate.unitIds.includes(id))) {
           throw new SlotReservationError("SLOT_UNAVAILABLE", "Один из ресурсов уже занят");
         }
-        // All reservation pathways (including manual blocks and party confirmation)
-        // lock BookingUnit before checking availability. Lock resources in a stable
-        // order to avoid multi-resource deadlocks across concurrent bookings.
-        for (const unitId of [...selectedUnitIds].sort()) {
-          const lockedUnits = await tx.$queryRaw<Array<{ id: string }>>`
-            SELECT "id" FROM "BookingUnit" WHERE "id" = ${unitId} FOR UPDATE
-          `;
-          if (lockedUnits.length !== 1) {
-            throw new SlotReservationError("SLOT_UNAVAILABLE", "Ресурс больше не доступен");
-          }
-          // Expired HELD rows remain in the exclusion constraint until released.
-          await tx.$executeRaw`UPDATE "BookingAllocation"
-            SET "status" = 'EXPIRED', "updatedAt" = (now() AT TIME ZONE 'UTC')
-            WHERE "bookingUnitId" = ${unitId} AND "status" = 'HELD'
-              AND "expiresAt" < (now() AT TIME ZONE 'UTC')`;
-          const unit = initial.units.find((item) => item.id === unitId)!;
-          allocations.push({
-            unitId,
-            blockStart: new Date(input.startsAt.getTime() - unit.prepMinutes * MINUTE_MS),
-            blockEnd: new Date(input.endsAt.getTime() +
-              (unit.cleanupMinutes + initial.bufferMin) * MINUTE_MS),
-          });
+        if (!await lockBookingUnits(tx, businessId, selectedUnitIds)) {
+          throw new SlotReservationError("SLOT_UNAVAILABLE", "Ресурс больше не доступен");
         }
+        await expireBookingUnitHolds(tx, selectedUnitIds);
       } else {
         if (input.unitId !== undefined || requestedUnits !== undefined || pricing.optionUnitIds.length > 0) {
           throw new SlotReservationError("INVALID_SLOT", "Для групповой записи ресурсы выбирать не нужно");
@@ -277,6 +269,29 @@ export async function reserveSlot(input: ReserveSlotInput): Promise<{ bookingId:
         // materialization through the unique (offerId, startAt) upsert above.
         await tx.$queryRaw`SELECT "id" FROM "OfferSession" WHERE "id" = ${session.id} FOR UPDATE`;
         sessionId = session.id;
+        // Checked under the session lock, so two parallel submissions cannot both pass.
+        // The same family may still add another child by name.
+        if (!manual) {
+          // At most the session's active requests, so comparing phones here is bounded.
+          const active = await tx.bookingRequest.findMany({
+            where: {
+              offerSessionId: session.id,
+              classGroupId: group?.id ?? null,
+              childName: input.childName?.trim() || null,
+              OR: [
+                { status: BookingStatus.CONFIRMED },
+                { status: BookingStatus.NEW, OR: [{ holdUntil: null }, { holdUntil: { gt: now } }] },
+              ],
+            },
+            select: { customerPhone: true, userId: true },
+          });
+          const phone = phoneIdentity(input.customerPhone);
+          if (active.some((request) =>
+            (input.userId && request.userId === input.userId) ||
+            phoneIdentity(request.customerPhone ?? "") === phone)) {
+            throw new SlotReservationError("DUPLICATE_REQUEST", "Заявка на эту запись уже существует");
+          }
+        }
       }
 
       // The row-lock wait may outlast the original preview or hold deadline.
@@ -286,9 +301,14 @@ export async function reserveSlot(input: ReserveSlotInput): Promise<{ bookingId:
       }
       const current = await loadSlotSnapshot(query, tx);
       const checked = current && availableSlot(current, input, checkedAt);
-      if (!checked || selectedUnitIds.some((id) => !checked.unitIds.includes(id))) {
+      if (!current || !checked || selectedUnitIds.some((id) => !checked.unitIds.includes(id))) {
         throw new SlotReservationError("SLOT_UNAVAILABLE", "Слот только что заняли");
       }
+      const status = manual?.status ?? BookingStatus.NEW;
+      const confirmed = status === BookingStatus.CONFIRMED;
+      // D-06: the business sees the same deadline as the parent's hold.
+      const deadline = standardResponseDeadline(now, input.startsAt);
+      const responseDueAt = deadline && deadline > now && deadline < holdUntil ? deadline : holdUntil;
       const booking = await tx.bookingRequest.create({
         data: {
           businessId,
@@ -310,8 +330,19 @@ export async function reserveSlot(input: ReserveSlotInput): Promise<{ bookingId:
           startsAt: input.startsAt,
           endsAt: input.endsAt,
           seats,
-          holdUntil,
-          status: BookingStatus.NEW,
+          holdUntil: confirmed ? null : holdUntil,
+          // Client slot requests auto-expire if the business stays silent.
+          ...(!manual ? { responseDueAt } : {}),
+          status,
+          // Seats of a class are children; without this the cabinet shows one adult.
+          ...(!manual && (offer.productType === "ONE_TIME_ACTIVITY" || offer.productType === "REGULAR_ACTIVITY")
+            ? { adultsCount: 0, childrenCount: seats } : {}),
+          ...(manual ? {
+            source: "MANUAL", manualRequestKey: manual.requestKey, manualRequestHash: manual.hash,
+            adultsCount: manual.adultsCount, childrenCount: manual.childrenCount,
+            requestedDate: new Date(dateKeyInZone(input.startsAt, offer.offerBooking.timezone)),
+            requestedTime: localMinuteKey(input.startsAt, offer.offerBooking.timezone).slice(11, 16),
+          } : {}),
           customerName: input.customerName.trim(),
           childName: input.childName?.trim() || null,
           childAge: input.childAge ?? null,
@@ -320,29 +351,31 @@ export async function reserveSlot(input: ReserveSlotInput): Promise<{ bookingId:
           customerComment: input.customerComment?.trim() || null,
           lastActivityAt: now,
         },
-        select: { id: true },
+        select: { id: true, requestNumber: true },
       });
       await tx.bookingActivity.create({
-        data: { bookingId: booking.id, type: "CREATED", actorType: "SYSTEM", payload: Prisma.JsonNull, createdAt: now },
+        data: { bookingId: booking.id, type: "CREATED", actorType: manual ? "BUSINESS" : "SYSTEM", actorId: manual?.actorId, payload: Prisma.JsonNull, createdAt: now },
       });
       // The request and EVERY required resource hold commit atomically.
       // A conflict on any later allocation rolls back all previous holds.
-      for (const { unitId, blockStart, blockEnd } of allocations) {
-        await tx.bookingAllocation.create({
-          data: {
-            bookingUnitId: unitId,
+      if (selectedUnitIds.length) {
+        const required = new Set(selectedUnitIds);
+        await tx.bookingAllocation.createMany({
+          data: current.units.filter((unit) => required.has(unit.id)).map((unit) => ({
+            bookingUnitId: unit.id,
             bookingRequestId: booking.id,
-            blockStart,
-            blockEnd,
-            status: "HELD",
-            expiresAt: holdUntil,
-          },
+            blockStart: new Date(input.startsAt.getTime() - unit.prepMinutes * MINUTE_MS),
+            blockEnd: new Date(input.endsAt.getTime() + (unit.cleanupMinutes + current.bufferMin) * MINUTE_MS),
+            status: confirmed ? "CONFIRMED" : "HELD",
+            expiresAt: confirmed ? null : holdUntil,
+          })),
         });
       }
-      return { bookingId: booking.id, holdUntil, replayed: false, status: BookingStatus.NEW };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 });
+      return { bookingId: booking.id, requestNumber: booking.requestNumber, holdUntil, replayed: false, status };
+    }
+    return manual ? await reserve(manual.tx) : await prisma.$transaction(reserve, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 });
   } catch (error) {
-    if (isExclusionViolation(error)) {
+    if (isAllocationOverlapError(error)) {
       throw new SlotReservationError("SLOT_UNAVAILABLE", "Слот только что заняли");
     }
     throw error;

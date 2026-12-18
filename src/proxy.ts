@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { disabledFeatureForPagePath } from "@/lib/release/publicReleaseScope";
+import { resolveLegacyProgramsListingRedirect } from "@/lib/seo/releaseSectionSeo";
 import type { NextRequest } from "next/server";
 import {
   resolveLegacyProdPreviewRedirect,
@@ -21,6 +23,8 @@ import {
   removeTrailingSlash,
 } from "@/lib/routing/trailingSlashPolicy";
 import { prismaBase } from "@/lib/prisma";
+import { resolveDeletedEventUrl } from "@/server/services/events/eventDeletedUrlResolution";
+import { prestreamEventGone, eventGoneHttpResponse } from "@/lib/routing/prestreamEventGone";
 import { resolveReadyLegacyEditorialRouteArticlePath } from "@/server/routes/legacyEditorialRouteCutover";
 
 let didLogDevLocalHostDetection = false;
@@ -73,7 +77,8 @@ function applyRobotsHeader(
   if (
     isGlobalNoindexEnabled() ||
     isPermanentlyNoindexSurface(params.surface) ||
-    isPermanentlyNoindexPath(params.pathname)
+    isPermanentlyNoindexPath(params.pathname) ||
+    Boolean(disabledFeatureForPagePath(params.pathname))
   ) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
@@ -96,6 +101,18 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/_next/")
   ) {
     return NextResponse.next();
+  }
+
+  // Deferred sections remain accessible via direct links. Their discoverability
+  // is controlled separately by navigation/search/sitemap release flags.
+  // Never grant authorization here: detail pages and APIs enforce their own ACLs.
+
+  // ── «Занятия» canonical listing (AUDIT LX-11) ──────────────────────────
+  const classesListing = resolveLegacyProgramsListingRedirect(pathname);
+  if (classesListing && (request.method === "GET" || request.method === "HEAD")) {
+    const redirectUrl = new URL(request.url);
+    redirectUrl.pathname = classesListing;
+    return NextResponse.redirect(redirectUrl, { status: 301 });
   }
 
   const host = request.headers.get("host") || "";
@@ -180,6 +197,15 @@ export async function proxy(request: NextRequest) {
 
   if (decision.kind === "redirect") {
     return NextResponse.redirect(decision.location);
+  }
+
+  if (surface === "public" && decision.kind === "next") {
+    const gone = await prestreamEventGone({ pathname, method: request.method }, resolveDeletedEventUrl);
+    if (gone) {
+      const response = eventGoneHttpResponse(gone,url.origin,request.method);
+      if (isGlobalNoindexEnabled()) response.headers.set("X-Robots-Tag","noindex, nofollow");
+      return response;
+    }
   }
 
   if (decision.kind === "rewrite") {

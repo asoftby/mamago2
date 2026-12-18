@@ -9,6 +9,7 @@ import { CreatePublicationQuickMenu } from "@/components/shared/CreatePublicatio
 import { NotificationsDropdown } from "@/components/site/header/NotificationsDropdown";
 import { ProfileDropdown } from "@/components/site/header/ProfileDropdown";
 import type { AccountMenuUser } from "@/lib/account/types";
+import { BUSINESS_CHROME_AVATAR_FALLBACK_INNER } from "@/components/account/accountDropdownTokens";
 import { HEADER_CHROME_ICON_BUTTON_CLASS } from "@/components/site/header/headerIconButtonClass";
 import { useAccountMode } from "@/contexts/AccountModeContext";
 import { cn } from "@/lib/utils";
@@ -19,11 +20,12 @@ import { BusinessSidebar } from "./BusinessSidebar";
 import type { BuildInfo } from "@/lib/system/buildInfo";
 
 interface BusinessHeaderProps {
+  canBill?: boolean;
   user: AccountMenuUser;
   buildInfo: BuildInfo;
 }
 
-export function BusinessHeader({ user, buildInfo }: BusinessHeaderProps) {
+export function BusinessHeader({ canBill, user, buildInfo }: BusinessHeaderProps) {
   const narrow = useNarrowViewport();
   const { mode, hydrated } = useAccountMode();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -54,7 +56,7 @@ export function BusinessHeader({ user, buildInfo }: BusinessHeaderProps) {
       aria-haspopup="dialog"
       aria-expanded={menuOpen}
     >
-      <span className="flex h-full w-full items-center justify-center rounded-full bg-sky-100 text-[11px] font-semibold text-sky-900">
+      <span className={BUSINESS_CHROME_AVATAR_FALLBACK_INNER}>
         {triggerLetter}
       </span>
     </Button>
@@ -80,8 +82,7 @@ export function BusinessHeader({ user, buildInfo }: BusinessHeaderProps) {
 
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <span className="truncate text-base lg:text-lg font-semibold tracking-tight text-stone-950">
-              <span className="hidden sm:inline">mamaGo Business</span>
-              <span className="sm:hidden">Business</span>
+              mamaGo Business
             </span>
           </div>
 
@@ -117,7 +118,7 @@ export function BusinessHeader({ user, buildInfo }: BusinessHeaderProps) {
         title="Навигация"
         showCloseButton={true}
       >
-        <BusinessSidebar variant="sheet" onNavigate={() => setMobileNavOpen(false)} buildInfo={buildInfo} />
+        <BusinessSidebar canBill={canBill} variant="sheet" onNavigate={() => setMobileNavOpen(false)} buildInfo={buildInfo} />
       </BottomSheet>
     </>
   );

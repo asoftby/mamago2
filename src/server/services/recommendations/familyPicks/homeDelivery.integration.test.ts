@@ -39,13 +39,17 @@ async function main() {
     cityId = city.id;
     const user = await db.user.create({ data: { email: `home-${marker}@example.invalid` } });
     const stranger = await db.user.create({ data: { email: `home-other-${marker}@example.invalid` } });
-    userIds.push(user.id, stranger.id);
+    const partner = await db.user.create({ data: { email: `home-partner-${marker}@example.invalid`, displayName: "Таня" } });
+    userIds.push(user.id, stranger.id, partner.id);
     const family = await db.family.create({ data: { name: marker } }); familyIds.push(family.id);
     await db.familyMembership.create({ data: { userId: user.id, familyId: family.id, role: "OWNER" } });
+    await db.familyMembership.create({ data: { userId: partner.id, familyId: family.id, role: "ADULT" } });
     const first = await db.child.create({ data: { parentId: user.id, familyId: family.id, birthDate: new Date("2020-01-01Z"), birthPrecision: "DAY", name: "Первый" } });
     const second = await db.child.create({ data: { parentId: user.id, familyId: family.id, birthDate: new Date("2022-01-01Z"), birthPrecision: "MONTH", name: "Второй" } });
     const initial = await loadHomeContext(user.id);
     assert.equal(initial.context.selectionPersistence, "account");
+    assert.deepEqual(initial.context.adults, [{ name: "Таня", isMe: false }], "only active same-family adult is shown");
+    assert.deepEqual((await loadHomeContext(stranger.id)).context.adults, [], "foreign adults never leak into Home");
     assert.ok(await saveHomeSelection(user.id, first.id, initial.context.preferenceVersion));
     const fromAnotherDevice = await loadHomeContext(user.id);
     assert.equal(fromAnotherDevice.context.selectedChildId, first.id);
@@ -60,7 +64,7 @@ async function main() {
     const persistence = {
       context: async () => (await loadHomeContext(user.id)).context,
       save: async (choice: string | null, version: string | null) => {
-        const result = await resolveHomeRequest({ action: "selection", city: city.slug, selectedChildId: choice, version }, user.id, null, undefined, true);
+        const result = await resolveHomeRequest({ action: "selection", city: city.slug, selectedChildId: choice, version }, user.id, null, undefined);
         if (result.status !== 200) throw new Error(`home_${result.status}`);
       },
     };
@@ -87,36 +91,46 @@ async function main() {
     for (let i = 0; i < 800; i++) activityIds.push(`home_${marker.replaceAll("-", "")}_${i}`);
     await db.activity.createMany({ data: activityIds.map((id, index) => ({ id, ownerUserId: user.id, cityId: city.id, title: `Synthetic ${index}`, shortDesc: "Disposable benchmark", type: "EVENT", status: "PUBLISHED", agePolicy: index < 100 ? "UNKNOWN" : "SPECIFIC", ageMinMonths: index < 100 ? null : 0, ageMaxMonths: index < 100 ? null : 216, ageTags: [], scheduleMode: "MULTI_DATE", nextOccurrenceAt: day(1), priceMode: "FREE" })) });
     await db.activitySession.createMany({ data: activityIds.map(id => ({ activityId: id, startsAt: day(1) })) });
+    await db.childInterest.create({ data: { childId: first.id, interestSlug: "music" } });
+    await db.activity.update({ where: { id: activityIds[100]! }, data: { scheduleJson: { signals: { interests: ["music"] } } } });
     const prepared = await loadHomeContext(user.id);
-    const firstDelivery = await measure("800-candidate 7-day final delivery", () => deliverHomeFamilyPicks({ userId: user.id, citySlug: city.slug, ...prepared, selection: { mode: "ALL_FAMILY" }, dismissedIds: [], sessionId: null }));
-    assert.equal(firstDelivery.items.length, 7);
+    const signatureOnly = await loadHomeContext(user.id, undefined, { includeSelectionPreference: false });
+    assert.equal(signatureOnly.context.signature, prepared.context.signature, "final delivery validation must retain the complete signed ACL/profile fingerprint");
+    assert.equal(signatureOnly.context.selectedChildId, null, "signature-only path does not load the independent selection preference");
+    const firstDelivery = await measure("800-candidate 30-day final delivery", () => deliverHomeFamilyPicks({ userId: user.id, citySlug: city.slug, ...prepared, selection: { mode: "ALL_FAMILY" }, dismissedIds: [], sessionId: null }));
+    assert.equal(firstDelivery.items.length, 10);
     assert.equal(firstDelivery.candidateCount, 800);
-    assert.equal(firstDelivery.window.horizonDays, 7);
+    assert.equal(firstDelivery.window.horizonDays, 30);
     assert.ok(firstDelivery.runId);
     assert.ok(firstDelivery.items.every(item => item.exposureId));
     assert.equal(await db.recommendationRun.count({ where: { userId: user.id } }), 1);
-    assert.equal(await db.recommendationExposure.count({ where: { run: { userId: user.id } } }), 7);
+    assert.equal(await db.recommendationExposure.count({ where: { run: { userId: user.id } } }), 10);
     const picked = firstDelivery.items[0]!;
-    const invalid = await resolveHomeRequest({ action: "dismiss", city: city.slug, eventId: picked.id, exposureId: picked.exposureId, token: randomUUID() }, stranger.id, null, undefined, true);
+    assert.equal(picked.id, activityIds[100], "same-day canonical interest match ranks first");
+    assert.ok(firstDelivery.items.every(item => !("interestBoost" in item)), "trace-only interest signal is not serialized");
+    const exposure = await db.recommendationExposure.findUniqueOrThrow({ where: { id: picked.exposureId! } });
+    assert.equal((exposure.scoreBreakdown as { interestBoost: number }).interestBoost, 4);
+    assert.equal((exposure.scoreBreakdown as { startsAt: string }).startsAt, picked.startsAt);
+    const invalid = await resolveHomeRequest({ action: "dismiss", city: city.slug, eventId: picked.id, exposureId: picked.exposureId, token: randomUUID() }, stranger.id, null, undefined);
     assert.equal(invalid.status, 404);
-    const rejected = await resolveHomeRequest({ action: "dismiss", city: city.slug, eventId: picked.id, exposureId: picked.exposureId, token: randomUUID() }, user.id, null, undefined, true);
+    const rejected = await resolveHomeRequest({ action: "dismiss", city: city.slug, eventId: picked.id, exposureId: picked.exposureId, token: randomUUID() }, user.id, null, undefined);
     assert.equal(rejected.status, 200);
     assert.notEqual((await loadHomeContext(user.id)).context.signature, prepared.context.signature);
     await assert.rejects(deliverHomeFamilyPicks({ userId: user.id, citySlug: city.slug, ...prepared, selection: { mode: "ALL_FAMILY" }, dismissedIds: [], sessionId: null }), /profile_changed/);
-    // Empty week must not create a run before the final 30-day pass.
+    // Confirmed events later in the 30-day window remain eligible.
     await db.activitySession.updateMany({ where: { activityId: { in: activityIds.slice(100) } }, data: { startsAt: day(20) } });
     await db.activity.updateMany({ where: { id: { in: activityIds.slice(100) } }, data: { nextOccurrenceAt: day(20) } });
     const expandedContext = await loadHomeContext(user.id);
     const beforeFallback = await db.recommendationRun.count({ where: { userId: user.id } });
-    const expanded = await measure("800-candidate 7-to-30 final delivery", () => deliverHomeFamilyPicks({ userId: user.id, citySlug: city.slug, ...expandedContext, selection: { mode: "ALL_FAMILY" }, dismissedIds: [], sessionId: null }));
+    const expanded = await measure("800-candidate 30-day final delivery with later sessions", () => deliverHomeFamilyPicks({ userId: user.id, citySlug: city.slug, ...expandedContext, selection: { mode: "ALL_FAMILY" }, dismissedIds: [], sessionId: null }));
     assert.equal(expanded.window.horizonDays, 30);
-    assert.equal(expanded.items.length, 7);
+    assert.equal(expanded.items.length, 10);
     assert.equal(await db.recommendationRun.count({ where: { userId: user.id } }), beforeFallback + 1);
     // Five quick switches: only the three uncached selections deliver/trace.
     const cache = new FamilyHomeCache<HomeFamilyDelivery>(user.id);
     let hits = 0;
     const beforeSwitch = await db.recommendationRun.count({ where: { userId: user.id } });
-    await measure("five chip switches, complete 7/30 pools", async () => {
+    await measure("five chip switches, complete 30-day pools", async () => {
       for (const selected of [null, first.id, second.id, null, first.id]) {
         const fresh = await loadHomeContext(user.id);
         let value = cache.get(fresh.context, city.slug, selected);
@@ -142,6 +156,7 @@ async function main() {
     assert.equal((await db.userHomePreference.findUnique({ where: { userId: user.id } }))?.selectedChildId, null);
     await db.familyMembership.updateMany({ where: { userId: user.id, leftAt: null }, data: { leftAt: new Date() } });
     assert.equal((await loadHomeContext(user.id)).context.audience, "no_child_with_DOB");
+    assert.deepEqual((await loadHomeContext(user.id)).context.adults, [], "leaving family revokes other adult chips");
     console.log(JSON.stringify({ benchmark: "disposable PostgreSQL 16, 800 events, 2 children, before pool optimization", measurements }, null, 2));
     console.log("Home delivery, account preference, ACL, attribution and cache integration: PASS");
   } finally {

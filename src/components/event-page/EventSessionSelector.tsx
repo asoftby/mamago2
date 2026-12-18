@@ -1,11 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { resolveSessionPurchaseUrl } from "@/lib/event/resolveSessionPurchaseUrl";
 import type { EventPageSession } from "@/lib/event/eventPageTypes";
 import { SessionCard } from "@/components/shared/SessionCard";
 import { renderPriceWithIcon } from "@/components/icons/BelarusianRubleIcon";
 import { DEFAULT_TZ } from "@/server/geo/geoConstants";
+import {
+  MY_BOOKINGS_HREF,
+  type OwnEventBooking,
+} from "@/lib/event/ownEventBooking";
 
 const INITIAL_VISIBLE = 3;
 
@@ -49,7 +55,11 @@ export function EventSessionSelector({
   onSelect,
   onPlan,
   onBook,
+  getBookableSlotId,
+  onBuy,
+  bookLabel,
   isPlanned = false,
+  getSessionBooking,
   priceLabel,
   purchaseUrl,
   buyLabel = "Купить билет",
@@ -60,8 +70,15 @@ export function EventSessionSelector({
   onSelect: (id: string) => void;
   onPlan?: () => void;
   /** Открыть модалку записи для конкретного сеанса */
-  onBook?: (sessionId: string) => void;
+  onBook?: (slotId: string) => void;
+  getBookableSlotId?: (session: EventPageSession) => string | undefined;
+  /** Outside ticket / registration link tapped for this session. */
+  onBuy?: (sessionId: string) => void;
+  /** Подпись кнопки записи; по умолчанию «Записаться». */
+  bookLabel?: string;
   isPlanned?: boolean;
+  /** Own active booking for a session (private, signed-in only). */
+  getSessionBooking?: (sessionId: string) => OwnEventBooking | null;
   priceLabel?: string;
   purchaseUrl?: string;
   buyLabel?: string;
@@ -93,12 +110,19 @@ export function EventSessionSelector({
         // Строим subtitle как ReactNode: время · цена (с SVG-символом рубля)
         const timeLabel = getTimeLabel(s.startsAt);
         const startTimeLabel = timeLabel ? `начало в ${timeLabel}` : "";
-        const priceNode = priceLabel ? renderPriceWithIcon(priceLabel, { iconSize: "sm" }) : null;
+        const priceNode = priceLabel ? (
+          <span className="text-[#141210]">
+            {renderPriceWithIcon(priceLabel, { iconSize: "mono" })}
+          </span>
+        ) : null;
         const subtitle = priceNode
           ? <>{startTimeLabel} · {priceNode}</>
           : startTimeLabel || undefined;
 
-        const hasAction = !!purchaseUrl || !!onBook;
+        const sessionPurchaseUrl = resolveSessionPurchaseUrl(s, purchaseUrl);
+        const booked = sessionPurchaseUrl ? null : (getSessionBooking?.(s.id) ?? null);
+        const bookableSlotId = onBook ? getBookableSlotId?.(s) : undefined;
+        const hasAction = Boolean(sessionPurchaseUrl || bookableSlotId) && !booked;
         return (
           <SessionCard
             key={s.id}
@@ -107,9 +131,24 @@ export function EventSessionSelector({
             title={getDateLabel(s.startsAt)}
             sessionTitle={s.title}
             subtitle={subtitle}
-            primaryLabel={hasAction ? (purchaseUrl ? buyLabel : "Записаться") : undefined}
-            primaryHref={purchaseUrl}
-            onPrimary={() => { onSelect(s.id); if (onBook) onBook(s.id); }}
+            details={
+              booked ? (
+                <Link
+                  href={MY_BOOKINGS_HREF}
+                  data-testid="session-booked-state"
+                  className="inline-flex rounded-full border border-[#E86A3A] bg-[#FFE8DC] px-3.5 py-1.5 text-[13px] font-semibold text-[#141210]"
+                >
+                  {booked.status === "CONFIRMED" ? "Запись подтверждена" : "Запись оставлена — ждём подтверждения"}
+                </Link>
+              ) : undefined
+            }
+            primaryLabel={hasAction ? (sessionPurchaseUrl ? buyLabel : (bookLabel ?? "Записаться")) : undefined}
+            primaryHref={sessionPurchaseUrl}
+            onPrimary={() => {
+              onSelect(s.id);
+              if (sessionPurchaseUrl) onBuy?.(s.id);
+              else if (bookableSlotId) onBook?.(bookableSlotId);
+            }}
             onPlan={() => { onSelect(s.id); onPlan?.(); }}
             isPlanned={isPlanned && selectedId === s.id}
           />

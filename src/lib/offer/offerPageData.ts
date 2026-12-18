@@ -1,7 +1,8 @@
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import type { OfferPageData, OfferType, OfferCtaType, OfferGalleryImage, OfferScheduleItem } from "./offerPageTypes";
-import { formatAgeRange, formatPrice } from "./offerPageFormat";
+import { formatAgeRange, formatPrice, packageAddonDeltaLabel } from "./offerPageFormat";
+import { projectPackageIncludedItems } from "./offerPagePackageComposition";
 import {
   BELARUS_CURRENCY_SYMBOL,
   formatPriceAmount,
@@ -9,6 +10,7 @@ import {
 } from "@/lib/formatters/format-price";
 import { getMinCampSessionPrice, parseCampSessionPrice } from "@/lib/offers/campPricing";
 import { CAMP_OFFER_DISCOVERY_GROUP_SLUGS } from "@/lib/offers/campOfferDiscoverySignals";
+import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { resolvePlaceLogoUrlFromDb } from "@/lib/place/resolvePlaceLogoUrlFromDb";
 import { isGoogleReviewsEnabled } from "@/lib/place/googleReviewsMeta";
 import { getNormalizedPhones } from "@/lib/phones/normalizePhones";
@@ -16,7 +18,12 @@ import { getNormalizedOfferPhones } from "@/lib/offer/offerPhones";
 import { getNormalizedPlacePhones } from "@/lib/place/placePhones";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
+import { packageAddonSelect, projectPackageAddons } from "@/server/birthday/packageAddonCatalog";
 import { resolveCanonicalCta } from "@/lib/cta-platform";
+import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
+import {
+  canBePartyBase, isPartyProductType, partyBuilderHref, partyOfferFormatLabel, PARTY_OFFER_PRIMARY_LABEL,
+} from "@/lib/birthday/partyOfferCta";
 
 interface GetOfferPageDataParams {
   citySlug: string;
@@ -263,6 +270,24 @@ async function buildOfferPageDataFromOffer(
     ? await resolvePlaceLogoUrlFromDb(offer.place.images, offer.place.logoImageId)
     : undefined;
 
+  // One bounded query, packages only. Include both active component rows and legacy
+  // included categories, just as the party draft does.
+  const packageComposition = offer.productType === "PARTY_PACKAGE"
+    ? await prisma.packageComponent.findMany({
+      where: { packageId: offer.id, archivedAt: null },
+      orderBy: [{ position: "asc" }, { id: "asc" }],
+      select: packageAddonSelect,
+      take: 60,
+    }).then((rows) => ({
+      included: projectPackageIncludedItems(rows, offer.details),
+      addons: projectPackageAddons(offer.id, offer.currency, rows, offer.details).packageAddons
+        .map((addon) => ({
+          id: addon.id, title: addon.title,
+          priceDeltaLabel: packageAddonDeltaLabel(addon.priceDeltaByn, addon.maxQuantity),
+        })),
+    }))
+    : undefined;
+
   // 2. Fetch reviews from PlaceReview (only MAMAGO source). No Place yet
   // (unassigned DRAFT) means no reviews to show.
   const reviews = offer.placeId
@@ -366,9 +391,15 @@ async function buildOfferPageDataFromOffer(
         });
   
   // Map meta grid
+  const partyProductType = isPartyProductType(offer.productType) ? offer.productType : null;
+  // Party offers are ordered in the builder; without it they keep their own booking settings.
+  const partyOrderHref = partyProductType && isDeferredPublicFeatureEnabled("birthdayBuilder") &&
+    canBePartyBase(partyProductType, offer.category, offer.partyLocationType)
+    ? partyBuilderHref(citySlug, offer.id) : null;
   const metaGrid = [
     { id: "age", label: "Возраст", value: formatAgeRange(offer.ageMinMonths, offer.ageMaxMonths) },
-    { id: "format", label: "Формат", value: offer.campProgramType || (offer.kind === "SERVICE" ? "Групповые занятия" : "Услуга") },
+    { id: "format", label: "Формат", value: partyProductType ? partyOfferFormatLabel(partyProductType)
+      : offer.campProgramType || (offer.kind === "SERVICE" ? "Групповые занятия" : "Услуга") },
   ];
   
   // Add duration if available
@@ -444,6 +475,10 @@ async function buildOfferPageDataFromOffer(
     ctaType = "записаться";
     primaryLabel = "Записаться";
   }
+  if (partyOrderHref) {
+    ctaType = "отправить_заявку";
+    primaryLabel = PARTY_OFFER_PRIMARY_LABEL;
+  }
 
   const cta = (() => {
     const phones = offer.bookingPhone
@@ -495,7 +530,10 @@ async function buildOfferPageDataFromOffer(
     
     metaGrid,
     openingHours,
-    hasPrimaryAction: offer.bookingMode !== "NONE" &&
+    partyBuilderHref: partyOrderHref,
+    ...(packageComposition && (packageComposition.included.length || packageComposition.addons.length)
+      ? { packageComposition } : {}),
+    hasPrimaryAction: partyOrderHref ? true : offer.bookingMode !== "NONE" &&
       (offer.bookingMode !== "EXTERNAL" || Boolean(offer.offerBooking?.externalUrl)),
     
     pricing: {
@@ -550,7 +588,7 @@ async function buildOfferPageDataFromOffer(
       id: offer.place.id,
       name: offer.place.title,
       slug: offer.place.slug || "",
-      address: offer.place.customAddress || offer.place.formattedAddr || "",
+      address: pickReadableAddress(offer.place.customAddress, offer.place.formattedAddr) ?? "",
       district: offer.place.districtManual?.name || offer.place.districtAuto?.name,
       metro: offer.place.metroManual?.name || offer.place.metroAuto?.name,
       lat: offer.place.lat || undefined,

@@ -48,7 +48,7 @@
  */
 
 import prisma from "@/lib/prisma";
-import { NotificationType, type NotificationEntityType } from "@prisma/client";
+import { NotificationType, type NotificationAudience, type NotificationEntityType } from "@prisma/client";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -71,6 +71,7 @@ const DEDUP_WINDOWS: Record<NotificationType, number | null> = {
   BUSINESS_NEWS: null,
   MODERATION_RESULT: null,
   BUSINESS_ACTION_REQUIRED: null,
+  BUSINESS_CONTENT_ASSISTANT: 0, // CAS on the business schedule owns deduplication.
   BOOKING_REQUEST: null,
   LEAD_CREATED: null,
   PLAN_REMINDER: null,
@@ -82,6 +83,7 @@ const DEDUP_WINDOWS: Record<NotificationType, number | null> = {
   CONTENT_REJECTED: null,
   // One-time booking events (exact dedup)
   BOOKING_CREATED: null,
+  BOOKING_SUBMITTED: null,
   BOOKING_CONFIRMED: null,
   BOOKING_CANCELLED: null,
   BOOKING_COMPLETED: null,
@@ -133,6 +135,11 @@ const DEDUP_WINDOWS: Record<NotificationType, number | null> = {
   // not the thread id, so consecutive messages are not suppressed).
   DIRECT_THREAD_CREATED: null,
   DIRECT_NEW_MESSAGE: null,
+  // Complaint notices are keyed by the complaint id (entityId) — exactly one per complaint and recipient.
+  DIRECT_COMPLAINT_OPENED: null,
+  DIRECT_COMPLAINT_RESOLVED: null,
+  // Throttled in directStaffNotify (30 min per thread, reset by a business reply), not by this window.
+  DIRECT_CLIENT_WAITING: 0,
 
   // Support notices use the persisted SupportMessage id for exact dedup.
   SUPPORT_BUSINESS_REPLY: null,
@@ -167,6 +174,7 @@ export async function checkNotificationDedup(
   type: NotificationType,
   entityType?: NotificationEntityType | null,
   entityId?: string | null,
+  audience?: NotificationAudience,
 ): Promise<DedupCheckResult> {
   const dedupWindow = DEDUP_WINDOWS[type];
 
@@ -185,6 +193,7 @@ export async function checkNotificationDedup(
         type,
         entityType,
         entityId,
+        ...(audience ? { audience } : {}),
         createdAt: { gte: since },
       },
       select: { id: true, createdAt: true },
@@ -210,6 +219,7 @@ export async function checkNotificationDedup(
       type,
       entityType,
       entityId,
+      ...(audience ? { audience } : {}),
     },
     select: { id: true, createdAt: true },
     orderBy: { createdAt: "desc" },

@@ -37,7 +37,8 @@ function initialPinFromProps(
     typeof initialLat !== "number" ||
     typeof initialLng !== "number" ||
     !Number.isFinite(initialLat) ||
-    !Number.isFinite(initialLng)
+    !Number.isFinite(initialLng) ||
+    Math.abs(initialLat) > 90 || Math.abs(initialLng) > 180
   ) {
     return null;
   }
@@ -85,7 +86,8 @@ function EventLocationMapModalOpen({
         typeof event.data.lat !== "number" ||
         typeof event.data.lng !== "number" ||
         !Number.isFinite(event.data.lat) ||
-        !Number.isFinite(event.data.lng)
+        !Number.isFinite(event.data.lng) ||
+        Math.abs(event.data.lat) > 90 || Math.abs(event.data.lng) > 180
       ) {
         return;
       }
@@ -158,12 +160,12 @@ function EventLocationMapModalOpen({
               ? `${tempPin.lat.toFixed(6)}, ${tempPin.lng.toFixed(6)}`
               : "Точка ещё не выбрана"}
           </p>
-          <Button
+          <Button variant="business"
             type="button"
             onClick={handleConfirm}
             disabled={!tempPin}
             size="default"
-            className="shrink-0 shadow-sm"
+            className="min-h-11 shrink-0 shadow-sm"
             style={{ backgroundColor: "#EF8759" }}
           >
             Подтвердить точку
@@ -196,12 +198,12 @@ function EventLocationMapModalOpen({
       </div>
 
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-[100] flex justify-center p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <Button
+        <Button variant="business"
           type="button"
           onClick={handleConfirm}
           disabled={!tempPin}
           size="lg"
-          className="pointer-events-auto shadow-xl"
+          className="pointer-events-auto min-h-11 shadow-xl"
           style={{ backgroundColor: "#EF8759" }}
         >
           Подтвердить точку

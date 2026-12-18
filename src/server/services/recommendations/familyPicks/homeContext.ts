@@ -1,5 +1,5 @@
 import "server-only";
-import { ageMonthsIntervalAt } from "@/lib/child/birth";
+import { ageMonthsIntervalAt, ageYearsAt } from "@/lib/child/birth";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { activePlanScopeFor, familyReadsEnabled, childScopeFor } from "@/server/family/familyAccess";
@@ -9,12 +9,19 @@ import { PERSONAL_FAMILY_PICKS_POLICY } from "./config";
 import { minskDateKey } from "./window";
 import type { HomeFamilyContext } from "@/features/city-home/lib/familyHome";
 
-export async function loadHomeContext(userId: string | null, snapshot?: FamilyPicksProfile) {
+export async function loadHomeContext(
+  userId: string | null,
+  snapshot?: FamilyPicksProfile,
+  options: { includeSelectionPreference?: boolean } = {},
+) {
   const profile = snapshot ?? await loadFamilyPicksProfile(userId);
   if (profile.userId !== userId) throw new Error("profile_actor_mismatch");
   const now = new Date();
   const [membership, dismiss, plan] = userId ? await Promise.all([
-    familyReadsEnabled() ? prisma.familyMembership.findFirst({ where: { userId, leftAt: null }, select: { id: true, familyId: true, joinedAt: true } }) : null,
+    familyReadsEnabled() ? prisma.familyMembership.findFirst({ where: { userId, leftAt: null },
+      select: { id: true, familyId: true, joinedAt: true,
+        family: { select: { memberships: { where: { leftAt: null }, orderBy: { joinedAt: "asc" }, take: 10,
+          select: { userId: true, user: { select: { displayName: true } } } } } } } }) : null,
     prisma.userEvent.aggregate({ where: { userId, eventType: "DISMISS", entityType: "EVENT" }, _max: { createdAt: true }, _count: true }),
     prisma.planItem.aggregate({ where: await activePlanScopeFor(userId), _max: { updatedAt: true }, _count: true }),
   ]) : [null, null, null];
@@ -24,13 +31,19 @@ export async function loadHomeContext(userId: string | null, snapshot?: FamilyPi
   const context: HomeFamilyContext = {
     actorId: userId, signature, day, policyVersion: PERSONAL_FAMILY_PICKS_POLICY.version,
     audience: profile.audience, selectedChildId: null, preferenceVersion: null, selectionPersistence: "account",
+    adults: (membership?.family.memberships ?? []).filter(member => member.userId !== userId)
+      .map(member => ({ name: member.user.displayName, isMe: false })),
     children: children.map(child => ({ id: child.id, name: child.name, hasBirthDate: Boolean(child.birthDate),
+      ageYears: ageYearsAt(child, new Date(day + "T12:00:00Z")),
+      ageMonths: ageMonthsIntervalAt(child, new Date(day + "T12:00:00Z"))?.min ?? null,
       ageFilter: (() => {
         const range = ageMonthsIntervalAt(child, new Date(`${day}T00:00:00Z`));
         return range ? ageFilterKeysForChildren([{ ageMonths: range.min }, { ageMonths: range.max }]) : [];
       })() })),
   };
-  if (userId) {
+  // Final delivery validation needs the fresh signed profile, membership and
+  // plan/dismissal fingerprint, but not the independent legacy home preference.
+  if (userId && options.includeSelectionPreference !== false) {
     const preference = await prisma.userHomePreference.findUnique({ where: { userId } });
     const selected = preference?.selectedChildId ?? null;
     if (selected && !children.some(child => child.id === selected)) {

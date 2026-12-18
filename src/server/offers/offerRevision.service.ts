@@ -1,3 +1,4 @@
+import { packageComponentInputSchema, savePackageComponents } from "./packageComponents";
 import { Prisma } from "@prisma/client";
 import type { OfferRevision, Role } from "@prisma/client";
 import prisma from "@/lib/prisma";
@@ -11,6 +12,7 @@ import {
 import { projectCampSessions } from "@/server/offers/campSessionProjection";
 import { syncOfferCategories } from "@/server/offers/offerCategories";
 import { syncOfferPersistenceLayer } from "@/server/offers/offerPersistence";
+import { approveRequestedBirthdayPlacementInTx } from "@/server/offers/birthdayPlacementModeration";
 import { syncOfferMediaUsage } from "@/server/services/media/media-usage.service";
 import { syncOfferHomeStoryPlacements } from "@/server/stories/homeStoryItems";
 import {
@@ -112,6 +114,8 @@ async function lockPendingRevision(tx: Tx, revisionId: string) {
 /** Применить ревизию к живому офферу и закрыть её как одобренную. */
 export async function approveOfferRevision(revisionId: string, reviewerId: string, reviewerRole: Role) {
   const result = await prisma.$transaction(async (tx) => {
+    const reference = await tx.offerRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { offerId: true } });
+    await tx.$queryRaw`SELECT "id" FROM "Offer" WHERE "id" = ${reference.offerId} FOR UPDATE`;
     const revision = await lockPendingRevision(tx, revisionId);
     const payload = revision.payload as OfferRevisionPayload;
     const live = await tx.offer.findUniqueOrThrow({ where: { id: revision.offerId } });
@@ -139,6 +143,11 @@ export async function approveOfferRevision(revisionId: string, reviewerId: strin
       await tx.offer.update({ where: { id: live.id }, data: data as Prisma.OfferUpdateInput });
     }
 
+    if ("packageComponents" in payload) {
+      const proposal = payload.packageComponents as { rows: unknown; baseline: unknown };
+      await savePackageComponents(tx, live.id, packageComponentInputSchema.parse(proposal.rows),
+        packageComponentInputSchema.parse(proposal.baseline), true);
+    }
     if ("categoryIds" in payload) {
       await syncOfferCategories({
         db: tx,
@@ -173,6 +182,10 @@ export async function approveOfferRevision(revisionId: string, reviewerId: strin
     if (approvedIsCamp || live.campProgramType) {
       await projectCampSessions(tx, live.id, approvedIsCamp ? nextCampSessions : []);
     }
+
+    // A moderator-approved revision of a published party Offer approves its
+    // requested «Праздники» placement (LX-01); withdrawn ones stay withdrawn.
+    await approveRequestedBirthdayPlacementInTx(tx, live.id, { id: reviewerId, role: reviewerRole }, "offer.revision_approve");
 
     const before = Object.fromEntries(
       Object.keys(payload).map((column) => [column, jsonSafe((live as Record<string, unknown>)[column])]),
@@ -272,6 +285,7 @@ function jsonSafe(value: unknown): unknown {
 
 /** Псевдоколонки, которые умеет применять эта реализация. Новая псевдоколонка = новый обработчик в `approveOfferRevision`. */
 const SUPPORTED_PSEUDO_COLUMNS: ReadonlySet<string> = new Set([
+  "packageComponents",
   "requestedPlacements",
   "campSessionTexts",
   "categoryIds",

@@ -60,7 +60,7 @@ async function main() {
     await event("Unconfirmed on demand", null, { scheduleMode: "ON_DEMAND" });
     await event("Already past today", "01");
     const result = await load();
-    assert.equal(result.window.horizonDays, 7);
+    assert.equal(result.window.horizonDays, 30);
     assert.deepEqual(new Set(result.items.map(item => item.id)), new Set([closed.id, multi.id]));
     assert.equal(result.items.find(item => item.id === multi.id)?.startsAt, date("07").toISOString());
     assert.deepEqual(result.items.find(item => item.id === multi.id)?.matchedChildIds, [first.id]);
@@ -73,13 +73,21 @@ async function main() {
     await db.familyMembership.create({ data: { userId: other.id, familyId: family.id, role: "ADULT" } });
     await db.userEvent.create({ data: { userId: other.id, familyId: family.id, eventType: "DISMISS", entityType: "EVENT", entityId: closed.id, createdAt: now } });
     assert.ok((await load()).items.some(item => item.id === closed.id), "another adult's dismissal must not exclude my recommendation");
+    const scoped = await db.userEvent.create({ data: { userId: owner.id, familyId: family.id, eventType: "DISMISS",
+      entityType: "EVENT", entityId: closed.id, createdAt: now, meta: { homeSelectedChildId: first.id } } });
+    const forFirst = () => loadPersonalFamilyPicks({ userId: owner.id, citySlug: city.slug, selection: { mode: "CHILD", selectedChildId: first.id }, now });
+    const forSecond = () => loadPersonalFamilyPicks({ userId: owner.id, citySlug: city.slug, selection: { mode: "CHILD", selectedChildId: second.id }, now });
+    assert.ok((await load()).items.some(item => item.id === closed.id), "child rejection must not hide family-wide events");
+    assert.ok(!(await forFirst()).items.some(item => item.id === closed.id), "rejected child must exclude the event");
+    assert.ok((await forSecond()).items.some(item => item.id === closed.id), "sibling must still see the event");
+    await db.userEvent.delete({ where: { id: scoped.id } });
     const ownDismissal = await db.userEvent.create({ data: { userId: owner.id, familyId: family.id, eventType: "DISMISS", entityType: "EVENT", entityId: closed.id, createdAt: now } });
     assert.deepEqual((await load()).items.map(item => item.id), [multi.id]);
     await db.userEvent.delete({ where: { id: ownDismissal.id } });
     const planned = await db.planItem.create({ data: { userId: owner.id, familyId: family.id, activityId: closed.id, title: "Already planned" } });
     assert.deepEqual((await load()).items.map(item => item.id), [multi.id]);
     await db.planItem.delete({ where: { id: planned.id } });
-    // No known age matches in week: fallback only after excluding all week candidates.
+    // No known age matches remain; 30-day eligibility still applies.
     await db.activity.updateMany({ where: { id: { in: [closed.id, multi.id] } }, data: { status: "ARCHIVED" } });
     const later = await event("Thirty day fallback", "20");
     const expanded = await load();

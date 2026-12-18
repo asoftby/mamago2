@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { Star, MessageSquare, Edit, Trash, ExternalLink } from "lucide-react";
+import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { Button } from "@/components/ui/button";
+import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { Badge } from "@/components/ui/badge";
+import { BusinessSurfaceCard } from "@/components/business/ui/BusinessSurfaceCard";
 import { getAbsolutePlacePublicUrl } from "@/lib/placePublicUrl";
 import Link from "next/link";
 import {
@@ -147,19 +150,23 @@ export default function BusinessReviewsPage() {
     }
   }
 
+  function closeReply() {
+    setReplyModalOpen(false);
+    setReplyReview(null);
+    setReplyText("");
+  }
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">Отзывы</h1>
-        <p className="text-gray-600 mt-2">
-          Управляйте отзывами клиентов и отвечайте на них
-        </p>
-      </div>
+      <BusinessSectionHeader
+        eyebrow="КАБИНЕТ"
+        title="Отзывы"
+        description="Управляйте отзывами клиентов и отвечайте на них"
+      />
 
       {/* Stats Cards */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
-        <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
+        <BusinessSurfaceCard className="p-4 sm:p-6">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-600">Всего отзывов</p>
@@ -167,9 +174,9 @@ export default function BusinessReviewsPage() {
             </div>
             <MessageSquare className="w-10 h-10 text-blue-500" />
           </div>
-        </div>
+        </BusinessSurfaceCard>
 
-        <div className="rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
+        <BusinessSurfaceCard className="p-4 sm:p-6">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-600">Средний рейтинг</p>
@@ -181,9 +188,9 @@ export default function BusinessReviewsPage() {
               </div>
             </div>
           </div>
-        </div>
+        </BusinessSurfaceCard>
 
-        <div className="col-span-2 rounded-lg border border-gray-200 bg-white p-4 sm:p-6 md:col-span-1">
+        <BusinessSurfaceCard className="col-span-2 p-4 sm:p-6 md:col-span-1">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-600">Без ответа</p>
@@ -191,11 +198,11 @@ export default function BusinessReviewsPage() {
             </div>
             <MessageSquare className="w-10 h-10 text-orange-500" />
           </div>
-        </div>
+        </BusinessSurfaceCard>
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-gray-200 rounded-lg p-4">
+      <BusinessSurfaceCard className="p-4 sm:p-6">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="text-sm font-medium text-gray-700 mb-2 block">
@@ -245,7 +252,7 @@ export default function BusinessReviewsPage() {
             </Select>
           </div>
         </div>
-      </div>
+      </BusinessSurfaceCard>
 
       {/* Loading */}
       {loading && (
@@ -256,7 +263,7 @@ export default function BusinessReviewsPage() {
 
       {/* Empty State */}
       {!loading && reviews.length === 0 && (
-        <div className="bg-gray-50 rounded-lg p-12 text-center">
+        <div className="rounded-[28px] border border-dashed border-stone-200 bg-white p-12 text-center">
           <MessageSquare className="w-16 h-16 text-gray-400 mx-auto mb-4" />
           <p className="text-gray-600 text-lg">Отзывов пока нет</p>
           <p className="text-gray-500 text-sm mt-2">
@@ -271,7 +278,7 @@ export default function BusinessReviewsPage() {
           {reviews.map((review) => (
             <div
               key={review.id}
-              className="space-y-4 rounded-lg border border-gray-200 bg-white p-4 sm:p-6"
+              className="space-y-4 rounded-[28px] border border-stone-200/80 bg-white p-4 shadow-sm sm:p-6"
             >
               {/* Header */}
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -347,7 +354,7 @@ export default function BusinessReviewsPage() {
                 {review.source === "MAMAGO" && review.status === "PUBLISHED" && (
                   <>
                     {!review.ownerReplyText ? (
-                      <Button
+                      <Button variant="business"
                         onClick={() => openReplyModal(review)}
                         disabled={actionLoading === review.id}
                         size="sm"
@@ -411,10 +418,32 @@ export default function BusinessReviewsPage() {
 
       {/* Reply Modal */}
       {replyModalOpen && replyReview && (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/50 sm:items-center sm:justify-center sm:p-4">
-          <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white sm:rounded-2xl">
-            <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
-              <h2 className="text-xl font-bold sm:text-2xl">Ответить на отзыв</h2>
+        <ResponsiveOverlay
+          open
+          onOpenChange={(next) => { if (!next && !replyLoading) closeReply(); }}
+          placement="right"
+          a11yTitle="Ответить на отзыв"
+          title="Ответить на отзыв"
+          onInteractOutside={(event) => event.preventDefault()}
+          footer={
+            <div className="flex flex-col-reverse gap-2 px-5 pt-3 sm:flex-row sm:justify-end [&_button]:min-h-11">
+              <Button
+                onClick={closeReply}
+                variant="outline"
+                disabled={replyLoading}
+              >
+                Отмена
+              </Button>
+              <Button variant="business"
+                onClick={handleSaveReply}
+                disabled={replyLoading || !replyText.trim()}
+              >
+                {replyLoading ? "Сохранение..." : "Сохранить ответ"}
+              </Button>
+            </div>
+          }
+        >
+            <div className="space-y-4 p-4 sm:p-5">
 
               {/* Review Info */}
               <div className="bg-gray-50 rounded-lg p-4 space-y-2">
@@ -452,30 +481,8 @@ export default function BusinessReviewsPage() {
                   placeholder="Введите ответ от имени вашего бизнеса..."
                 />
               </div>
-
-              {/* Actions */}
-              <div className="sticky bottom-0 -mx-4 flex flex-col-reverse gap-2 border-t bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4 sm:static sm:mx-0 sm:flex-row sm:justify-end sm:border-0 sm:p-0 [&_button]:min-h-11">
-                <Button
-                  onClick={() => {
-                    setReplyModalOpen(false);
-                    setReplyReview(null);
-                    setReplyText("");
-                  }}
-                  variant="outline"
-                  disabled={replyLoading}
-                >
-                  Отмена
-                </Button>
-                <Button
-                  onClick={handleSaveReply}
-                  disabled={replyLoading || !replyText.trim()}
-                >
-                  {replyLoading ? "Сохранение..." : "Сохранить ответ"}
-                </Button>
-              </div>
             </div>
-          </div>
-        </div>
+        </ResponsiveOverlay>
       )}
     </div>
   );

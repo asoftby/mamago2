@@ -29,6 +29,8 @@ let businessUnreadPromise: Promise<void> | null = null;
 let bothUnreadChainPromise: Promise<void> | null = null;
 let authContextKey: string | null = null;
 let authEpoch = 0;
+// Invalidate list responses on every tab/stream transition, including A → B → A.
+let listEpoch = 0;
 
 /** Timestamps of last successful fetch per stream (for throttling). */
 let lastUserUnreadFetchAt = 0;
@@ -127,9 +129,14 @@ export const useNotificationStore = create<NotificationState & NotificationStore
 
       setActiveStream: (stream) => {
         if (get().activeStream === stream) return;
+        listEpoch += 1;
         set((state) => ({
           activeStream: stream,
           activeTab: "inbox",
+          inflight: { ...state.inflight, fetchList: false },
+          isLoading: false,
+          loadingMore: false,
+          showTelegramPrompt: false,
           items: [],
           isHydrated: false,
           hasMore: false,
@@ -141,14 +148,19 @@ export const useNotificationStore = create<NotificationState & NotificationStore
 
       setActiveTab: (tab) => {
         if (get().activeTab === tab) return;
-        set({
+        listEpoch += 1;
+        set((state) => ({
           activeTab: tab,
+          inflight: { ...state.inflight, fetchList: false },
+          isLoading: false,
+          loadingMore: false,
+          showTelegramPrompt: false,
           items: [],
           isHydrated: false,
           hasMore: false,
           offset: 0,
           error: null,
-        });
+        }));
       },
 
       reset: () => {
@@ -179,7 +191,10 @@ export const useNotificationStore = create<NotificationState & NotificationStore
         // In-flight dedup: return existing promise if one is running.
         if (unifiedUnreadPromise) {
           devLog("refreshUnreadOnly: skipped — in-flight");
-          return unifiedUnreadPromise;
+          const pending = unifiedUnreadPromise;
+          await pending;
+          if (force && get().authenticated) return get().refreshUnreadOnly(options);
+          return;
         }
 
         devLog("refreshUnreadOnly: fetching user unread-count");
@@ -238,7 +253,10 @@ export const useNotificationStore = create<NotificationState & NotificationStore
         // In-flight dedup.
         if (businessUnreadPromise) {
           devLog("refreshBusinessUnreadOnly: skipped — in-flight");
-          return businessUnreadPromise;
+          const pending = businessUnreadPromise;
+          await pending;
+          if (force && get().authenticated) return get().refreshBusinessUnreadOnly(options);
+          return;
         }
 
         devLog("refreshBusinessUnreadOnly: fetching business unread-count");
@@ -314,6 +332,7 @@ export const useNotificationStore = create<NotificationState & NotificationStore
       fetchNotifications: async (options) => {
         const force = options?.force === true;
         const requestEpoch = authEpoch;
+        const requestListEpoch = listEpoch;
         if (!get().authenticated) return;
         if (get().inflight.fetchList) return;
         if (get().isHydrated && !force) return;
@@ -324,7 +343,7 @@ export const useNotificationStore = create<NotificationState & NotificationStore
         }));
         try {
           const page = await fetchNotificationsPageApi(0, PAGE_SIZE, get().activeStream, get().activeTab);
-          if (!get().authenticated || isStaleAuthEpoch(requestEpoch)) return;
+          if (!get().authenticated || (isStaleAuthEpoch(requestEpoch) || requestListEpoch !== listEpoch)) return;
           set({
             items: page.notifications,
             hasMore: page.hasMore,
@@ -338,12 +357,13 @@ export const useNotificationStore = create<NotificationState & NotificationStore
           });
           bumpRevision(set);
         } catch (e) {
+          if (isStaleAuthEpoch(requestEpoch) || requestListEpoch !== listEpoch) return;
           const message =
             e instanceof Error ? e.message : "Не удалось загрузить уведомления";
           set({ error: message });
           throw e;
         } finally {
-          if (isStaleAuthEpoch(requestEpoch)) return;
+          if ((isStaleAuthEpoch(requestEpoch) || requestListEpoch !== listEpoch)) return;
           set((s) => ({
             inflight: { ...s.inflight, fetchList: false },
           }));
@@ -352,6 +372,7 @@ export const useNotificationStore = create<NotificationState & NotificationStore
 
       fetchMoreNotifications: async () => {
         const requestEpoch = authEpoch;
+        const requestListEpoch = listEpoch;
         if (!get().authenticated) return;
         if (!get().hasMore || get().inflight.fetchList || get().loadingMore) return;
 
@@ -362,7 +383,7 @@ export const useNotificationStore = create<NotificationState & NotificationStore
         try {
           const start = get().offset;
           const page = await fetchNotificationsPageApi(start, PAGE_SIZE, get().activeStream, get().activeTab);
-          if (!get().authenticated || isStaleAuthEpoch(requestEpoch)) return;
+          if (!get().authenticated || (isStaleAuthEpoch(requestEpoch) || requestListEpoch !== listEpoch)) return;
           set((s) => ({
             items: [...s.items, ...page.notifications],
             hasMore: page.hasMore,
@@ -370,10 +391,11 @@ export const useNotificationStore = create<NotificationState & NotificationStore
           }));
           bumpRevision(set);
         } catch (e) {
+          if (isStaleAuthEpoch(requestEpoch) || requestListEpoch !== listEpoch) return;
           console.error(e);
           throw e;
         } finally {
-          if (isStaleAuthEpoch(requestEpoch)) return;
+          if ((isStaleAuthEpoch(requestEpoch) || requestListEpoch !== listEpoch)) return;
           set({ loadingMore: false });
           set((s) => ({
             inflight: { ...s.inflight, fetchList: false },
@@ -383,6 +405,7 @@ export const useNotificationStore = create<NotificationState & NotificationStore
 
       openPanel: async () => {
         const requestEpoch = authEpoch;
+        const requestListEpoch = listEpoch;
         if (!get().authenticated) return;
         set({ panelOpen: true });
         if (get().isHydrated) return;
@@ -390,8 +413,10 @@ export const useNotificationStore = create<NotificationState & NotificationStore
         set({ isLoading: true, error: null });
         try {
           await get().fetchNotifications({ force: true });
+        } catch {
+          // fetchNotifications records the current error for the feed to display.
         } finally {
-          if (isStaleAuthEpoch(requestEpoch)) return;
+          if ((isStaleAuthEpoch(requestEpoch) || requestListEpoch !== listEpoch)) return;
           set({ isLoading: false });
         }
       },

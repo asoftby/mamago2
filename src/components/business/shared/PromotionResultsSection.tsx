@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BarChart3, CalendarDays, MousePointerClick, Save, TrendingUp, Zap } from "lucide-react";
+import { BarChart3, Eye, CalendarDays, MousePointerClick, Save, TrendingUp, Zap } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import type { PromotionPeriod } from "@/server/services/promotion/boostPerformance.service";
@@ -65,7 +65,7 @@ function ComparedMetric({
   const comparison = multiplier != null
     ? `×${multiplier.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`
     : uplift != null
-      ? `+${Math.round(uplift)}%`
+      ? `${uplift > 0 ? "+" : ""}${Math.round(uplift)}%`
       : null;
 
   return (
@@ -73,7 +73,7 @@ function ComparedMetric({
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-stone-500">{label}</span>
         {comparison ? (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-700">
             <TrendingUp className="h-3.5 w-3.5" />
             {comparison}
           </span>
@@ -140,8 +140,9 @@ function PeriodCard({
         ) : null}
       </div>
 
-      <div className="mt-4 grid gap-2 sm:grid-cols-4">
-        <Metric label="Просмотры за время промо" value={period.metrics.views} icon={BarChart3} />
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <Metric label="Показы" value={period.metrics.views} icon={BarChart3} />
+        <Metric label="Открытия" value={period.metrics.opens} icon={Eye} />
         <Metric label="Добавили в план" value={period.metrics.planAdds} icon={CalendarDays} />
         <Metric label="Сохранения" value={period.metrics.saves} icon={Save} />
         <Metric label="Действия" value={period.metrics.ctaClicks} icon={MousePointerClick} />
@@ -149,7 +150,7 @@ function PeriodCard({
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <ComparedMetric
-          label="Просмотры"
+          label="Показы"
           before={period.baselineMetrics.views}
           during={period.metrics.views}
           uplift={null}
@@ -169,9 +170,11 @@ function PeriodCard({
 export function PromotionResultsSection({
   periods,
   repeatPromotionHref,
+  startIndex = 0,
 }: {
   periods: PromotionPeriod[];
   repeatPromotionHref?: string;
+  startIndex?: number;
 }) {
   return (
     <section className="space-y-3">
@@ -188,7 +191,7 @@ export function PromotionResultsSection({
             <PeriodCard
               key={period.id}
               period={period}
-              index={index}
+              index={startIndex + index}
               repeatPromotionHref={repeatPromotionHref}
             />
           ))}

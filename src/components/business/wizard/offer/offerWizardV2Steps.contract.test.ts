@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { getDefaultFormData } from "./defaults";
-import { V2_STEPS, V2_STEP_KEYS, getV2StepMembers, isV2CompositeStepKey } from "./offerWizardV2Steps";
+import { partyCategoryFromOfferCategorySlug } from "./offerTypeChoices";
+import { V2_STEPS, V2_STEP_KEYS, getV2StepMembers, getV2StepsForProductType, isV2CompositeStepKey } from "./offerWizardV2Steps";
 
 const V2_KEYS = ["type", "about", "services", "schedule", "terms", "review"];
 
 {
   // новый мастер: ровно 6 шагов в нужном порядке; составные — about/services/schedule/terms
   assert.deepEqual(V2_STEPS.map((s) => s.key), V2_KEYS);
+  const stepConfig = readFileSync("src/components/business/wizard/offer/offerWizardSteps.config.ts", "utf8");
+  assert.match(stepConfig, /if \(variant === "v2"\) return getV2StepsForProductType\(productType\);\s*if \(!type\) return \[\];/,
+    "V2 has six steps even when no offer type is selected");
   assert.deepEqual([...V2_STEP_KEYS], ["about", "services", "schedule", "terms"]);
   assert.ok(isV2CompositeStepKey("about"));
   assert.ok(!isV2CompositeStepKey("type"));
@@ -43,6 +47,22 @@ const V2_KEYS = ["type", "about", "services", "schedule", "terms", "review"];
   assert.deepEqual(getV2StepMembers("terms", base), ["contacts"]);
 }
 
+// Regular classes create their schedule groups before configuring tariffs;
+// other offer types preserve the same six V2 steps and normal order.
+{
+  assert.deepEqual(getV2StepsForProductType("REGULAR_ACTIVITY").map((s) => s.key),
+    ["type", "about", "schedule", "services", "terms", "review"]);
+  assert.deepEqual(getV2StepsForProductType("REGULAR_ACTIVITY").length, 6);
+  for (const product of [
+    "ONE_TIME_ACTIVITY", "CAMP", "PLACE_VISIT", "PARTY_SERVICE", "PARTY_PACKAGE",
+  ] as const) {
+    assert.deepEqual(getV2StepsForProductType(product).map((s) => s.key),
+      V2_KEYS, `${product}: standard V2 order`);
+  }
+  const config = readFileSync("src/components/business/wizard/offer/offerWizardSteps.config.ts", "utf8");
+  assert.ok(config.includes('if (variant === "v2") return getV2StepsForProductType(productType);'),
+    "Wizard step selection uses the tested pure ordering helper");
+}
 console.log("offerWizardV2Steps contract tests passed");
 
 {
@@ -66,6 +86,30 @@ console.log("offerWizardV2Steps contract tests passed");
   assert.match(method, /По заявке.*не подтверждает свободное время автоматически/);
   const wizard = readFileSync("src/components/business/wizard/offer/OfferWizard.tsx", "utf8");
   assert.ok(wizard.includes("<BookingServicesEditor offerId={offerId}"));
+  // V2 keeps the main offer in one flow; operational editors load on demand.
+  assert.ok(wizard.includes("const handleSaveDraft = async (continueOnCurrentStep = false) =>"));
+  assert.ok(wizard.includes('router.replace(`${editorOfferEditHref(data.id)}?step=${currentStepNum}`);'));
+  assert.ok(wizard.includes("setAdvancedServicesOpen(true)"));
+  assert.ok(wizard.includes("setPartyScheduleOpen(true)"));
+  assert.ok(!wizard.includes('currentStepKey === "about" && mode === "create"'),
+    "V2 must not repeat the subtype already chosen on step one");
   const classSchedule = readFileSync("src/components/business/wizard/offer/steps/StepClassSchedule.tsx", "utf8");
   assert.ok(classSchedule.includes("classSchedule.groups.map"));
+}
+
+{
+  // Step one persists BOTH the searchable categoryId and the single-party type.
+  for (const [slug, expected] of [
+    ["party-venue", "VENUE"], ["party-animator", "ANIMATOR"],
+    ["party-show", "SHOW"], ["party-master-class", "MASTER_CLASS"],
+    ["party-cake", "CAKE"], ["party-food", "FOOD"],
+    ["party-decor", "DECOR"], ["party-photo", "PHOTO"],
+    ["party-program", "PROGRAM"], ["party-other", "OTHER"],
+  ]) {
+    assert.equal(partyCategoryFromOfferCategorySlug(slug), expected, slug);
+  }
+  assert.equal(partyCategoryFromOfferCategorySlug("party-future-category"), null);
+  const stepOne = readFileSync("src/components/business/wizard/offer/steps/Step1Type.tsx", "utf8");
+  assert.ok(stepOne.includes('maxSelected={data.productType === "PARTY_SERVICE" ? 1 : undefined}'));
+  assert.ok(stepOne.includes("partyCategoryFromOfferCategorySlug(option.slug)"));
 }

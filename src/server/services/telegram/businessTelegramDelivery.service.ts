@@ -1,4 +1,5 @@
 import "server-only";
+import { TELEGRAM_REQUEST_TIMEOUT_MS } from "./telegramRequestTimeout";
 
 import { prismaBase } from "@/lib/prisma";
 import { getBusinessTelegramConfig } from "@/server/config/businessTelegram.config";
@@ -12,13 +13,16 @@ export function businessTelegramDeliveryEnabled(): boolean {
   return process.env.TELEGRAM_BUSINESS_DELIVERY_ENABLED === "true";
 }
 
-export async function getActiveBusinessTelegramRecipient(userId: string) {
+export async function getActiveBusinessTelegramRecipient(userId: string, expectedBusinessId?: string) {
   const config = getBusinessTelegramConfig();
   if (!businessTelegramDeliveryEnabled() || !config.configured) return null;
   const connection = await prismaBase.businessTelegramConnection.findUnique({
     where: { userId_environment: { userId, environment: config.environment } },
   });
   if (!connection?.isActive || connection.botUsername !== config.botUsername) return null;
+  // One Telegram connection can belong to another business of this user.
+  // Never deliver a booking notice to the wrong business chat.
+  if (expectedBusinessId && connection.businessId !== expectedBusinessId) return null;
 
   // Authorization is checked at delivery time, including revocations.
   const membership = await prismaBase.businessMember.findFirst({
@@ -27,7 +31,19 @@ export async function getActiveBusinessTelegramRecipient(userId: string) {
       business: { operationalStatus: "ACTIVE" } },
     select: { id: true },
   });
-  if (!membership) return null;
+  // Legacy owner relationships may predate BusinessMember backfill.
+  // Retain exact owner authorization without granting access to other staff.
+  if (!membership) {
+    const business = await prismaBase.business.findFirst({
+      where: {
+        id: connection.businessId,
+        ownerUserId: userId,
+        operationalStatus: "ACTIVE",
+      },
+      select: { id: true },
+    });
+    if (!business) return null;
+  }
   return { chatId: connection.telegramChatId, businessId: connection.businessId };
 }
 
@@ -42,7 +58,8 @@ export async function sendBusinessTelegramMessage(params: {
     throw new Error("BUSINESS_TELEGRAM_DELIVERY_DISABLED");
   }
   const response = await fetch(`https://api.telegram.org/bot${config.botToken}/sendMessage`, {
-    method: "POST", cache: "no-store",
+    method: "POST",
+    signal: AbortSignal.timeout(TELEGRAM_REQUEST_TIMEOUT_MS), cache: "no-store",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       chat_id: params.chatId,

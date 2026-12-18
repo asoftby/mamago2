@@ -2,9 +2,10 @@ import type { ContentStatus } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { parseArticleContentJson } from "@/lib/publications/articleMvp";
-import { BREAKING_NEWS_SUBTITLE } from "@/lib/publications/breakingNewsArticle";
 import { PublicationStatus, PublicationType, type PublicationListRow } from "@/lib/publications/domain";
 import { cityNameFromSlug } from "@/lib/article/articleEditorBasics";
+import { getEditorialSeasonStatus } from "@/lib/journal/editorialSeasonStatus";
+import { extractContentReferences, findStaleReferences, loadReferenceLookup, type ContentReference } from "@/lib/journal/staleReferences";
 
 function mapStatus(s: ContentStatus): (typeof PublicationStatus)[keyof typeof PublicationStatus] {
   switch (s) {
@@ -54,6 +55,10 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
       publicationType: true,
       featured: true,
       pinned: true,
+      occasion: { select: { name: true, type: true, isActive: true, startsAt: true, endsAt: true } },
+      seasonReviewedForStart: true,
+      evergreenConfirmedAt: true,
+      linkedItems: { select: { kind: true, activityId: true, offerId: true, linkedArticleId: true } },
     },
   });
 
@@ -133,6 +138,18 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
     }
   }
 
+  const now = new Date();
+  // Breaking News expires by its own TTL, and drafts have no readers yet.
+  const referencesById = new Map(rows
+    .filter((r) => r.status === "PUBLISHED" && r.publicationType !== "BREAKING_NEWS")
+    .map((r) => [r.id, [
+      ...extractContentReferences(r.contentJson),
+      ...r.linkedItems.flatMap((item): ContentReference[] => {
+        const value = item.activityId ?? item.offerId ?? item.linkedArticleId;
+        return value ? [{ kind: item.kind, by: "id", value }] : [];
+      }),
+    ]]));
+  const referenceLookup = await loadReferenceLookup([...referencesById.values()].flat(), now);
   return rows.map((r) => {
     const content = parseArticleContentJson(r.contentJson);
     const manual = manualAuthorById.get(r.id)?.trim();
@@ -141,8 +158,8 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
         ? manual
         : authorLineFromUser(authorUserById.get(r.id));
     const coverId = coverImageIdById.get(r.id);
-    const usesNewsEditor = r.subtitle === BREAKING_NEWS_SUBTITLE;
-    const isBreakingNews = r.publicationType === "BREAKING_NEWS" || usesNewsEditor;
+    const isBreakingNews = r.publicationType === "BREAKING_NEWS";
+    const usesNewsEditor = isBreakingNews;
     const rawCityContext = cityContextById.get(r.id)?.trim() || "";
     const normalizedCityLabel = rawCityContext
       ? cityNameFromSlug(rawCityContext, cityCatalog) || rawCityContext
@@ -175,6 +192,9 @@ export async function listArticlesForPublicationsIndex(): Promise<PublicationLis
       featured: r.featured,
       pinned: r.pinned,
       usesNewsEditor,
+      editorialSeasonStatus: getEditorialSeasonStatus(r, now),
+      editorialOccasionName: r.occasion?.name ?? null,
+      staleReferences: findStaleReferences(referencesById.get(r.id) ?? [], referenceLookup),
     };
   });
 }

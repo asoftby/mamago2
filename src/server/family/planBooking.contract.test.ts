@@ -27,7 +27,11 @@ assert.match(svc, /activePlanScopeFor\(input\.userId\)/);
 const booking = read("src/server/services/booking/booking.service.ts");
 assert.match(booking, /resolveBookingPlanItem\(/);
 assert.match(booking, /BookingValidationError\("planItemId"/);
-assert.equal((booking.match(/planItemId: planLink\.planItemId \?\? undefined/g) ?? []).length, 3, "event, offer, place bookings are linked");
+assert.equal((booking.match(/planItemId: planLink\.planItemId \?\? undefined/g) ?? []).length, 2, "offer and place bookings retain their explicit/auto link");
+assert.match(booking, /await ensureEventBookingPlanItem\(tx,/, "event linkage uses the locked booking transaction");
+assert.match(booking, /planItemId: linkedPlanItemId \?\? undefined/, "event persists its transactionally resolved occurrence");
+assert.ok(booking.indexOf("await ensureEventBookingPlanItem(tx,") < booking.indexOf("planItemId: linkedPlanItemId"),
+  "resolve event occurrence before persisting the linked request");
 assert.match(booking, /\.\.\.\(context\.planItemId \? \{ planItemId: context\.planItemId \} : \{\}\)/, "BOOKING_CREATED carries planItemId");
 
 // Contacts stay with the booker: /me/bookings reads only the user's own bookings.
@@ -39,4 +43,39 @@ assert.doesNotMatch(parent, /planScopeFor|planItemId/, "family scope must not wi
 const calendar = read("src/server/services/familyCalendar.service.ts");
 assert.match(calendar, /getPlanBookingStates\(input\.owner\.userId, items\.map/);
 assert.match(read("src/app/(public)/me/plan/page.tsx"), /loadFamilyCalendarRange\(/);
-console.log("planBooking.contract.test: ok");
+
+const eventPage = read("src/components/event-page/EventPageView.tsx");
+const decisionPanel = read("src/components/event-page/EventDecisionPanel.tsx");
+assert.match(eventPage, /if \(bookableSessionIds\.has\(session\.id\)\) return session\.id/, "an exact booking slot keeps the selected session ID");
+assert.match(eventPage, /initialBookingSlotId = selectedSession \? getBookableSlotId\(selectedSession\) \?\? selectedId : selectedId/, "the form gets the selected session or its configured booking date");
+for (const component of ["EventDecisionPanel", "EventSimpleBookingModal"]) {
+  const invocation = eventPage.match(new RegExp("<" + component + "[\\s\\S]*?/>"))?.[0] ?? "";
+  assert.match(invocation, /isAuthenticated=\{isAuthenticated\}/, component + " preserves signed-in success wording");
+  assert.match(invocation, /onBooked=\{handleBookingSuccess\}/, component + " refreshes saved-plan status");
+  assert.match(invocation, /initialSessionId=\{initialBookingSlotId\}/, component + " preserves the selected booking slot");
+}
+const heroModal = decisionPanel.match(/<EventSimpleBookingModal[\s\S]*?\/>/)?.[0] ?? "";
+assert.match(heroModal, /isAuthenticated=\{isAuthenticated\}/);
+assert.match(heroModal, /onBooked=\{onBooked\}/);
+assert.match(heroModal, /initialSessionId=\{initialSessionId\}/);
+
+console.log("planBooking transaction linkage and hero booking context: ok");
+
+// PlanItem is locked before any request status write, not after it.
+const query = read("src/server/services/booking/bookingQuery.service.ts");
+assert.ok(query.indexOf("await lockPlanItemForBooking(tx, existing.planItemId)") < query.indexOf('FROM "BookingRequest" WHERE "id" = ${bookingId} FOR UPDATE'));
+const expiry = read("src/server/services/booking/standardRequestExpiry.service.ts");
+assert.ok(expiry.indexOf("await lockPlanItemForBooking(tx, request.planItemId)") < expiry.indexOf("await tx.bookingRequest.updateMany"));
+assert.match(svc, /FROM "PlanItem" WHERE "id" = \$\{planItemId\} FOR UPDATE/);
+assert.match(svc, /await lockPlanItemForBooking\(tx, candidate.id\)/);
+
+assert.ok(query.indexOf('FROM "Activity"') < query.indexOf("await lockPlanItemForBooking(tx, existing.planItemId)"));
+assert.ok(expiry.indexOf('FROM "Activity"') < expiry.indexOf("await lockPlanItemForBooking(tx, request.planItemId)"));
+
+assert.match(svc, /booking.planItem.activityId !== booking.activityId/);
+const scenario = read("src/app/api/plan/scenario/route.ts");
+assert.match(scenario, /data: \{ activityId: activity.id,[^\n]+addedByBooking: false/);
+assert.match(scenario, /planItemId: replacement.planItemId, publicationType: "EVENT"/);
+
+// Do not introduce the inverse lock order inside cleanup after the status write.
+assert.doesNotMatch(svc.slice(svc.indexOf("export async function releaseDeclinedBookingPlanItem"), svc.indexOf("export async function getPlanBookingStates")), /FOR UPDATE|await lockPlanItemForBooking/);

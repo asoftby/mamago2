@@ -70,6 +70,7 @@ export function sanitizeHtmlAllowlist(
   html: string,
   allowedTags: string[],
   allowedAttrs: string[],
+  textFilter?: (text: string, tagName: string) => string,
 ): string {
   if (!html) return "";
 
@@ -87,6 +88,7 @@ export function sanitizeHtmlAllowlist(
       "xlink:href",
     ],
     allowProtocolRelative: false,
+    textFilter,
     disallowedTagsMode: "discard",
     nonTextTags: ["script", "style", "textarea", "option", "template", "noscript"],
     parser: {

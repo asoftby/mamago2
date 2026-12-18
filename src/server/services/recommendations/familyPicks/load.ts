@@ -1,3 +1,6 @@
+import { resolveEventCardCta, withEventCardPlanDate } from "@/lib/event/eventCardCta";
+import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAvailability";
+import { canonicalPublicActivityPath } from "@/lib/business/eventPublicLink";
 import { parseSafeOpaqueId } from "@/lib/decision/identifiers";
 import { getPublicListingActivityWhere } from "@/server/public/publicContentVisibility";
 import { AnalyticsEntityType, RecommendationSurface } from "@prisma/client";
@@ -6,6 +9,8 @@ import { prisma } from "@/lib/prisma";
 import type { Subject } from "@/lib/decision/decisionContext";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { DEFAULT_TZ } from "@/server/geo/geoConstants";
+import { getDiscoveryRegionContext, isBoostForDiscoveryRegion } from "@/server/geo/boostRegionTargeting";
+import { getPublicationBoostLevel } from "@/server/services/ranking/businessQualityBoost";
 import { activeFamilyUserIds, activePlanScopeFor } from "@/server/family/familyAccess";
 import {
   type RankedPlanSuggestion,
@@ -23,6 +28,7 @@ import {
 } from "./config";
 import {
   selectPersonalFamilyPicks,
+  personalHomeBoostScore,
   type PersonalFamilySelection,
   type PersonalFamilyPick,
   type PersonalFamilyCandidate,
@@ -42,6 +48,7 @@ import {
   type PersonalShowWindow,
   collectUpcomingOccurrences,
   resolveShowWindow,
+  minskDateKey,
   type ShowWindow,
 } from "./window";
 
@@ -369,46 +376,133 @@ type PersonalExtras = {
   ageMinMonths: number | null;
   ageMaxMonths: number | null;
   businessId: string | null;
+  bookingEnabled?: boolean;
+  bookingMode?: string | null;
   priceMode?: import("@prisma/client").PublicationPriceMode;
   priceFrom?: number | null;
   priceTo?: number | null;
   currency?: string | null;
   nextOccurrenceAt: Date | null;
-  sessions: { startsAt: Date; withdrawnAt: Date | null; soldOut?: boolean }[];
+  sessions: { startsAt: Date; withdrawnAt: Date | null; soldOut?: boolean; isSaleOpen?: boolean | null }[];
   _count: { sessions: number };
+  boosts?: { isFreeDaily: boolean; purchaseRequestKey: string | null; targetRegionIds: string[] }[];
 };
 
+/** An old plan visit must never suppress a future session of the same event. */
+export function upcomingPlanBlocksFamilyPick(
+  row: { date: string | null; startsAt: Date | null; childId: string | null; assigneeUserId: string | null },
+  selection: PersonalFamilySelection, actorId: string, now: Date,
+): boolean {
+  if (row.date !== null && row.date < minskDateKey(now)) return false;
+  if (row.date === null && row.startsAt !== null && row.startsAt.getTime() < now.getTime()) return false;
+  // A child-specific visit of a sibling is not already planned for the chosen child.
+  if (row.childId) {
+    if (selection.mode === "CHILD") return row.childId === selection.selectedChildId;
+    if (selection.mode === "PERSONAS") return selection.selectedChildIds.includes(row.childId);
+  }
+  // Adult-assigned plan items do not suppress a child's individual feed.
+  if (row.assigneeUserId) {
+    if (selection.mode === "CHILD") return false;
+    if (selection.mode === "PERSONAS") return selection.includeAdult && row.assigneeUserId === actorId;
+  }
+  // Legacy unassigned plans are shared, and remain conservative for future dates.
+  return true;
+}
+
+export type PlannedActivityExclusions = {
+  excludedActivityIds: string[];
+  plannedDatesByActivity: Record<string, string[]>;
+};
+
+/** Deduplicate a booked session/day, not every future session of its event. */
+export function partitionPlannedFamilyPickExclusions(
+  rows: readonly { activityId: string | null; date: string | null; startsAt: Date | null; childId: string | null; assigneeUserId: string | null }[],
+  selection: PersonalFamilySelection, userId: string, now: Date,
+): PlannedActivityExclusions {
+  const excludedActivityIds = new Set<string>();
+  const plannedDatesByActivity: Record<string, string[]> = {};
+  for (const row of rows) {
+    if (!row.activityId || !upcomingPlanBlocksFamilyPick(row, selection, userId, now)) continue;
+    const day = row.date ?? (row.startsAt ? minskDateKey(row.startsAt) : null);
+    if (!day) {
+      // A truly undated intention has no session to distinguish: remain conservative.
+      excludedActivityIds.add(row.activityId);
+    } else {
+      (plannedDatesByActivity[row.activityId] ??= []).push(day);
+    }
+  }
+  return { excludedActivityIds: [...excludedActivityIds], plannedDatesByActivity };
+}
+
+export function excludePlannedFamilyPickDates(
+  activityId: string, occurrences: readonly Date[], plannedDatesByActivity: Readonly<Record<string, readonly string[]>>,
+): Date[] {
+  const blocked = new Set(plannedDatesByActivity[activityId] ?? []);
+  return occurrences.filter(date => !blocked.has(minskDateKey(date)));
+}
+
 type PersonalLoadDependencies = {
+  loadBookable?: typeof loadBookableEventCardIds;
   loadProfile: typeof loadFamilyPicksProfile;
   rank: typeof rankPlanSuggestionsForCity;
-  loadExcluded: (userId: string, now: Date) => Promise<string[]>;
+  loadExcluded: (userId: string, now: Date, selection: PersonalFamilySelection) => Promise<PlannedActivityExclusions>;
   loadAffinity: typeof resolveSelectedExperienceAffinity;
   loadExtras: (ids: string[], now: Date, range: { start: Date; end: Date }) => Promise<PersonalExtras[]>;
+  resolveBoostContext?: (citySlug: string) => Promise<{ cityId: string; regionId: string | null } | null>;
 };
 const personalDependencies: PersonalLoadDependencies = {
   loadProfile: loadFamilyPicksProfile,
+  resolveBoostContext: async (citySlug) => {
+    const city = await findCityBySlug(citySlug);
+    return city ? { cityId: city.id, regionId: await getDiscoveryRegionContext(city.id, citySlug) } : null;
+  },
   rank: rankPlanSuggestionsForCity,
   loadAffinity: resolveSelectedExperienceAffinity,
-  loadExcluded: async (userId, now) => {
+  loadExcluded: async (userId, now, selection) => {
+    const today = minskDateKey(now);
     const [planned, dismissed] = await Promise.all([
-      prisma.planItem.findMany({ where: { ...(await activePlanScopeFor(userId)), activityId: { not: null } }, select: { activityId: true } }),
-      // v2 is account-scoped: an adult's rejection is not another adult's preference.
+      prisma.planItem.findMany({
+        where: {
+          ...(await activePlanScopeFor(userId)), activityId: { not: null },
+          // A historic visit is an experience signal, not an upcoming booking.
+          // Date-only plans use Minsk local calendar days, not the server TZ.
+          OR: [{ date: { gte: today } }, { date: null }],
+        },
+        select: { activityId: true, date: true, startsAt: true, childId: true, assigneeUserId: true },
+      }),
+      // HOME dismissal is scoped to the account AND optional owned child.
+      // Legacy dismissals with no child remain account-wide.
       prisma.userEvent.findMany({ where: {
         userId, eventType: "DISMISS", entityType: "EVENT", entityId: { not: null },
         createdAt: { gte: new Date(now.getTime() - DEFAULT_FAMILY_PICKS_CONFIG.dismissCooldownDays * 86_400_000) },
-      }, select: { entityId: true } }),
+      }, orderBy: { createdAt: "desc" }, take: 2000, select: { entityId: true, meta: true } }),
     ]);
-    return [...planned.flatMap(row => row.activityId ? [row.activityId] : []), ...dismissed.flatMap(row => row.entityId ? [row.entityId] : [])];
+    const plannedExclusions = partitionPlannedFamilyPickExclusions(planned, selection, userId, now);
+    return {
+      excludedActivityIds: [...plannedExclusions.excludedActivityIds,
+      ...dismissed.flatMap(row => {
+        if (!row.entityId) return [];
+        const meta = row.meta && typeof row.meta === "object" && !Array.isArray(row.meta) ? row.meta : {};
+        const childScope = typeof meta.homeSelectedChildId === "string" ? meta.homeSelectedChildId : null;
+        // All-family selection does not inherit individual child rejections.
+        if (childScope && !(selection.mode === "CHILD" && childScope === selection.selectedChildId)
+          && !(selection.mode === "PERSONAS" && selection.selectedChildIds.includes(childScope))) return [];
+        return [row.entityId];
+      })],
+      plannedDatesByActivity: plannedExclusions.plannedDatesByActivity,
+    };
   },
   loadExtras: (ids, now, range) => prisma.activity.findMany({
     // Recheck visibility at hydration, not only at shared candidate generation.
     where: { AND: [{ id: { in: ids }, type: "EVENT", status: { in: ["PUBLISHED", "PENDING_UPDATE"] } }, getPublicListingActivityWhere(now)] },
     select: {
       id: true, businessId: true, agePolicy: true, ageMinMonths: true, ageMaxMonths: true, nextOccurrenceAt: true,
+      bookingEnabled: true, bookingMode: true,
       priceMode: true, priceFrom: true, priceTo: true, currency: true,
       _count: { select: { sessions: true } },
+      boosts: { where: { startAt: { lte: now }, endAt: { gt: now } }, select: { isFreeDaily: true, purchaseRequestKey: true, targetRegionIds: true } },
       // Keep withdrawn rows to prevent fallback resurrecting a cancelled session.
-      sessions: { where: { startsAt: { gte: range.start, lt: range.end } }, select: { startsAt: true, withdrawnAt: true } },
+      sessions: { where: { startsAt: { gte: range.start, lt: range.end } }, select: { startsAt: true, withdrawnAt: true, isSaleOpen: true } },
     },
   }),
 };
@@ -421,6 +515,7 @@ export async function loadPersonalFamilyPicks(input: {
   userId: string | null;
   citySlug: string;
   selection: PersonalFamilySelection;
+  manualAgeRanges?: string[];
   /** Trusted same-request server snapshot only; never deserialize from an HTTP body. */
   serverProfile?: FamilyPicksProfile;
   excludeActivityIds?: string[];
@@ -430,15 +525,33 @@ export async function loadPersonalFamilyPicks(input: {
   const profile = input.serverProfile ?? await deps.loadProfile(input.userId);
   if (profile.userId !== input.userId) throw new FamilyPicksSelectionUnavailableError();
   const selection = input.selection;
-  if (selection.mode !== "ALL_FAMILY" && (selection.mode !== "CHILD"
-    || !parseSafeOpaqueId(selection.selectedChildId)
-    || !profile.children.some(child => child.id === selection.selectedChildId))) {
+  const allowed = new Set(profile.children.map(child => child.id));
+  if ((selection.mode === "CHILD" && (!parseSafeOpaqueId(selection.selectedChildId)
+      || !allowed.has(selection.selectedChildId)))
+    || (selection.mode === "PERSONAS" && (!selection.includeAdult && selection.selectedChildIds.length === 0
+      || selection.selectedChildIds.some(id => !parseSafeOpaqueId(id) || !allowed.has(id))))) {
     throw new FamilyPicksSelectionUnavailableError();
   }
   let candidateCount = 0;
   let cardExtras = new Map<string, PersonalExtras>();
-  const response = (window: PersonalShowWindow, items: PersonalFamilyPick[], suggestions: RankedPlanSuggestion[], sharedAlgorithmVersion: string | null) => {
+  let citySlugById = new Map<string, string>();
+  const response = async (window: PersonalShowWindow, items: PersonalFamilyPick[], suggestions: RankedPlanSuggestion[], sharedAlgorithmVersion: string | null) => {
     const byId = new Map(suggestions.map(suggestion => [suggestion.activity.id, suggestion]));
+    // Check live availability once, only for the final selection.
+    const sources = items.map(({ candidate: { id }, startsAt }) => {
+      const extra = cardExtras.get(id);
+      const session = extra?.sessions.find(row => !row.withdrawnAt && row.startsAt.getTime() === startsAt.getTime());
+      return {
+        id, occurrenceAt: startsAt, businessId: extra?.businessId, bookingEnabled: extra?.bookingEnabled,
+        bookingMode: extra?.bookingMode, scheduleJson: byId.get(id)?.activity.scheduleJson,
+        closed: session?.isSaleOpen === false || session?.soldOut === true,
+      };
+    });
+    const pending = sources.filter(row => !row.closed && !resolveEventCardCta(row, now)
+      && resolveEventCardCta({ ...row, hasBookableSlot: true }, now)?.kind === "booking");
+    const bookable = pending.length
+      ? await (deps.loadBookable ?? loadBookableEventCardIds)(pending, now)
+      : new Set<string>();
     return {
       policyVersion: PERSONAL_FAMILY_PICKS_POLICY.version,
       sharedAlgorithmVersion,
@@ -447,9 +560,21 @@ export async function loadPersonalFamilyPicks(input: {
       selection,
       status: profile.audience !== "personalized" ? "UNAVAILABLE" as const : items.length ? "READY" as const : "EMPTY" as const,
       runId: null,
-      items: items.map(pick => ({
+      items: items.map((pick, index) => ({
+        cta: sources[index]!.closed ? null : withEventCardPlanDate(
+          resolveEventCardCta({ ...sources[index]!, hasBookableSlot: bookable.has(pick.candidate.id) }, now),
+          pick.startsAt, now,
+        ),
         id: pick.candidate.id, title: byId.get(pick.candidate.id)!.activity.title,
-        href: `/${input.citySlug}/events/${byId.get(pick.candidate.id)!.activity.slug ?? pick.candidate.id}`,
+        href: canonicalPublicActivityPath({
+          activityId: pick.candidate.id,
+          activitySlug: byId.get(pick.candidate.id)!.activity.slug,
+          activityCitySlug: citySlugById.get(byId.get(pick.candidate.id)!.activity.cityId ?? ""),
+          placeCitySlug: byId.get(pick.candidate.id)!.activity.place?.city?.slug,
+          venueCitySlug: byId.get(pick.candidate.id)!.activity.venue?.place?.city?.slug,
+          cityField: input.citySlug,
+        }),
+        physicalCitySlug: citySlugById.get(byId.get(pick.candidate.id)!.activity.cityId ?? "") ?? input.citySlug,
         imageUrl: byId.get(pick.candidate.id)!.activity.coverImageUrl ?? null,
         categoryName: byId.get(pick.candidate.id)!.activity.eventCategory?.nameRu ?? null,
         agePolicy: pick.candidate.agePolicy, ageMinMonths: pick.candidate.ageMinMonths, ageMaxMonths: pick.candidate.ageMaxMonths,
@@ -458,21 +583,33 @@ export async function loadPersonalFamilyPicks(input: {
         priceTo: cardExtras.get(pick.candidate.id)?.priceTo ?? null,
         currency: cardExtras.get(pick.candidate.id)?.currency ?? null,
         startsAt: pick.startsAt.toISOString(), matchedChildIds: pick.matchedChildIds,
+        // Badge evidence is disabled in the portable build until a reviewed,
+        // independently deployable signal provider is available. Age alone is
+        // never sufficient to claim that an activity suits a specific child.
+        matchBadgeChildIds: [] as string[],
         allChildrenMatch: pick.allChildrenMatch, position: pick.position,
-        score: pick.candidate.sharedScore, exposureId: null,
+        score: pick.candidate.sharedScore, interestBoost: pick.candidate.interestBoost ?? 0, exposureId: null,
       })),
     };
   };
   if (profile.audience !== "personalized" || !profile.userId) {
-    return response(resolvePersonalShowWindow(now, 7), [], [], null);
+    return response(resolvePersonalShowWindow(now, 30), [], [], null);
   }
   const selectedChildren = selection.mode === "CHILD"
-    ? profile.children.filter(child => child.id === selection.selectedChildId) : profile.children;
-  const subjects: Subject[] = selectedChildren.map(child => ({ kind: "child", refId: child.id, source: "profile" }));
+    ? profile.children.filter(child => child.id === selection.selectedChildId)
+    : selection.mode === "PERSONAS"
+      ? profile.children.filter(child => selection.selectedChildIds.includes(child.id))
+      : selection.mode === "DISCOVERY" && (input.manualAgeRanges?.length ?? 0) > 0 ? [] : profile.children;
+  // Default Discovery reuses already-loaded interests, not additional history reads.
+  const subjects: Subject[] = selection.mode === "DISCOVERY" ? [] :
+    selectedChildren.map(child => ({ kind: "child", refId: child.id, source: "profile" }));
   const [storedExcluded, experienceAffinity] = await Promise.all([
-    deps.loadExcluded(profile.userId, now), deps.loadAffinity({ userId: profile.userId, subjects, now }),
+    deps.loadExcluded(profile.userId, now, selection), deps.loadAffinity({ userId: profile.userId, subjects, now }),
   ]);
-  const excluded = [...new Set([...storedExcluded, ...(input.excludeActivityIds ?? [])])];
+  const excluded = [...new Set([...storedExcluded.excludedActivityIds, ...(input.excludeActivityIds ?? [])])];
+  // Injected test dependencies omit this optional lookup; no database access leaks into tests.
+  const homeBoostContext = deps.resolveBoostContext ? await deps.resolveBoostContext(input.citySlug) : null;
+  const homeBoostRegionId = homeBoostContext?.regionId ?? null;
   let lastAlgorithmVersion: string | null = null;
   for (const horizon of PERSONAL_FAMILY_PICKS_POLICY.horizons) {
     const window = resolvePersonalShowWindow(now, horizon);
@@ -480,6 +617,7 @@ export async function loadPersonalFamilyPicks(input: {
     const batch = await deps.rank({
       citySlug: input.citySlug, excludeActivityIds: excluded, dateFrom: window.dateFrom, dateTo: window.dateTo,
       exhaustiveCandidatePool: true,
+      homeGeoFallback: selection.mode === "DISCOVERY" || selection.mode === "PERSONAS",
       profileInterestSlugs: [...new Set(selectedChildren.flatMap(child => child.systemInterests.map(interest => interest.interestSlug)))],
       experienceAffinity,
     });
@@ -488,21 +626,42 @@ export async function loadPersonalFamilyPicks(input: {
     const extras = batch.suggestions.length ? await deps.loadExtras(batch.suggestions.map(s => s.activity.id), now, range) : [];
     const byId = new Map(extras.map(extra => [extra.id, extra]));
     cardExtras = byId;
+    // Resolve physical city only if cards reference a different city. One
+    // small batched lookup, no N+1 query and no guessing from the home region.
+    const cityIds = [...new Set(batch.suggestions.map(s => s.activity.cityId).filter(
+      (id): id is string => typeof id === "string" && id.length > 0))];
+    if (cityIds.length > 0) {
+      const cities = await prisma.city.findMany({ where: { id: { in: cityIds } }, select: { id: true, slug: true } });
+      citySlugById = new Map(cities.map(c => [c.id, c.slug]));
+    }
     const candidates: PersonalFamilyCandidate[] = batch.suggestions.flatMap(suggestion => {
       const extra = byId.get(suggestion.activity.id);
       if (!extra || excluded.includes(extra.id)) return [];
       return [{
         id: extra.id, categoryId: suggestion.activity.eventCategory?.id ?? null, businessId: extra.businessId,
         agePolicy: extra.agePolicy, ageMinMonths: extra.ageMinMonths, ageMaxMonths: extra.ageMaxMonths,
-        sharedScore: suggestion.score,
-        occurrences: collectConfirmedOccurrences({
+        // HOME personalization uses its own ranking path: apply the same
+        // active publication signal without changing eligibility or My Plan ranking.
+        interestBoost: suggestion.scoreBreakdown?.interestBoost ?? 0,
+        sharedScore: personalHomeBoostScore(
+          suggestion.score,
+          getPublicationBoostLevel((extra.boosts ?? []).filter(boost =>
+            isBoostForDiscoveryRegion(boost, homeBoostRegionId, suggestion.activity.cityId === homeBoostContext?.cityId))),
+        ),
+        occurrences: excludePlannedFamilyPickDates(extra.id, collectConfirmedOccurrences({
           sessions: extra.sessions, hasStoredSessions: extra._count.sessions > 0,
           nextOccurrenceAt: extra.nextOccurrenceAt, rangeStart: range.start, rangeEnd: range.end, now,
-        }),
+        }), storedExcluded.plannedDatesByActivity),
       }];
     });
-    const items = selectPersonalFamilyPicks(candidates, profile.children, selection);
-    if (items.length || horizon === 30) return response(window, items, batch.suggestions, lastAlgorithmVersion);
+    const items = selectPersonalFamilyPicks(candidates, profile.children, selection, input.manualAgeRanges);
+    const activeAudience = selection.mode === "PERSONAS" ||
+      (selection.mode === "DISCOVERY" && (input.manualAgeRanges?.length ?? 0) > 0);
+    // Do not stop at 7 days merely because irrelevant child events exist.
+    // Search the 30-day horizon for actual audience matches before falling back.
+    if (horizon === 30 || (items.length > 0 && (!activeAudience || items.some(item => item.targetFit)))) {
+      return response(window, items, batch.suggestions, lastAlgorithmVersion);
+    }
   }
   throw new Error("unreachable_family_picks_horizon");
 }

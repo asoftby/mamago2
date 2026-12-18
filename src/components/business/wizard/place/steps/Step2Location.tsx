@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { PlaceLocationPicker } from "@/components/business/place/PlaceLocationPicker";
 import { GoogleReviewsSync } from "@/components/place/GoogleReviewsSync";
+import { isCoordinatePlaceholderAddress } from "@/lib/place/placeAddressLabel";
 import type { PlaceFormData } from "../types";
 
 interface Step2LocationProps {
@@ -12,13 +13,14 @@ interface Step2LocationProps {
 }
 
 export function Step2Location({ data, onChange, isEditable = true }: Step2LocationProps) {
+  const initialAddress = [data.formattedAddr, data.customAddress].find((address) => !isCoordinatePlaceholderAddress(address)) ?? null;
   const hasLocation = data.lat !== null && data.lng !== null;
 
   const initialLocation = hasLocation
     ? {
         lat: data.lat!,
         lng: data.lng!,
-        formattedAddr: data.formattedAddr || undefined,
+        formattedAddr: initialAddress ?? undefined,
         cityId: data.cityId || undefined,
         districtAutoId: data.districtAutoId || undefined,
         districtManualId: data.districtManualId || undefined,
@@ -36,6 +38,7 @@ export function Step2Location({ data, onChange, isEditable = true }: Step2Locati
       <PlaceLocationPicker 
         placeId={data.id || ""} 
         placeTitle={data.title}
+        initialAddress={initialAddress}
         initialLocation={initialLocation}
         onUpdate={onChange}
         disabled={!isEditable}

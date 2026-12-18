@@ -5,7 +5,9 @@ import type { PublicationPriceMode } from "@prisma/client";
 import { getActivityFormatLabel } from "@/domain/activities/activity-format";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import type { ActivityMock } from "@/types/activity";
+import { formatCardAge } from "@/lib/discovery/formatCardAge";
 import type { EventCardProps } from "./EventCard";
+import type { EventCardCta } from "@/lib/event/eventCardCta";
 
 type EventListingSource = {
   id: string;
@@ -19,6 +21,7 @@ type EventListingSource = {
   format?: ActivityFormat | null;
   badge?: string | null;
   ageFrom?: number | null;
+  ageTo?: number | null;
   dateStart?: string | null;
   dateEnd?: string | null;
   workingHours?: string | null;
@@ -26,6 +29,7 @@ type EventListingSource = {
   priceMax?: number | null;
   priceListUsesOt?: boolean | null;
   priceMode?: PublicationPriceMode | null;
+  cta?: EventCardCta | null;
 };
 
 function buildPriceLabel(
@@ -45,9 +49,9 @@ function buildCategoryLabel(
 }
 
 function buildMetaLabel(
-  source: Pick<EventListingSource, "ageFrom" | "dateStart" | "dateEnd" | "workingHours">,
+  source: Pick<EventListingSource, "ageFrom" | "ageTo" | "dateStart" | "dateEnd" | "workingHours">,
 ): string | undefined {
-  const age = typeof source.ageFrom === "number" ? `${source.ageFrom}+` : undefined;
+  const age = formatCardAge(source.ageFrom, source.ageTo);
   const date = source.dateStart
     ? formatRuShortDayMonthRange(source.dateStart, source.dateEnd ?? null)
     : source.workingHours ?? undefined;
@@ -69,6 +73,7 @@ function eventListingToEventCard(source: EventListingSource): EventCardProps {
     categoryLabel: buildCategoryLabel(source),
     metaLabel: buildMetaLabel(source),
     priceLabel: buildPriceLabel(source),
+    cta: source.cta ?? null,
     saveMeta: {
       dateISO: source.dateStart ?? null,
       dateEndISO: source.dateEnd ?? null,
@@ -92,6 +97,7 @@ export function activityMockToEventCard(
     format: activity.format,
     badge: activity.badge ?? null,
     ageFrom: activity.ageFrom,
+    ageTo: activity.ageTo,
     dateStart: activity.dateStart ?? null,
     dateEnd: activity.dateEnd ?? null,
     workingHours: activity.workingHours ?? null,
@@ -99,5 +105,6 @@ export function activityMockToEventCard(
     priceMax: activity.priceMax ?? null,
     priceListUsesOt: activity.priceListUsesOt ?? null,
     priceMode: activity.priceMode ?? null,
-  }), isPromoted: activity.isPromoted };
+    cta: activity.cta ?? null,
+  }), isPromoted: activity.isPromoted, rating: activity.rating, reviewsCount: activity.reviewsCount };
 }

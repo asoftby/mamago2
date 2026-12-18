@@ -59,10 +59,19 @@ assert.doesNotThrow(() => assertCompatibleSelection("HOME", mobilePackage, [show
 assert.doesNotThrow(() => assertCompatibleSelection("OUTDOOR", mobilePackage, []));
 assert.throws(() => assertCompatibleSelection("VENUE", mobilePackage, []), PartyApiError);
 assert.throws(() => assertCompatibleSelection("HOME", pkg, []), PartyApiError); // unknown location must not imply mobile
+for (const category of ["CAKE", "FOOD"] as const) {
+  for (const partyLocationType of ["ON_SITE", "OFF_SITE", "BOTH"] as const) {
+    const addon: CatalogOffer = { ...cake, category, partyLocationType };
+    // A cake already included in a package cannot be added again; use a SHOW anchor.
+    assert.doesNotThrow(() => assertCompatibleSelection("HOME", show, [addon]));
+    assert.doesNotThrow(() => assertCompatibleSelection("VENUE", base, [addon]));
+  }
+}
+// Venue-only entertainment still cannot go to a home party, and vice versa.
 assert.throws(() => assertCompatibleSelection("HOME", mobilePackage,
-  [{ ...cake, partyLocationType: "ON_SITE" }]), PartyApiError);
+  [{ ...show, partyLocationType: "ON_SITE" }]), PartyApiError);
 assert.throws(() => assertCompatibleSelection("VENUE", base,
-  [{ ...cake, partyLocationType: "OFF_SITE" }]), PartyApiError);
+  [{ ...show, partyLocationType: "OFF_SITE" }]), PartyApiError);
 // Price snapshot honours priceMode: a stale number behind ON_REQUEST is never frozen as a price.
 assert.equal(offerPriceSnapshot({ priceFrom: 500, priceMode: "ON_REQUEST", currency: "BYN" }), null);
 assert.equal(offerPriceSnapshot({ priceFrom: null, priceMode: "FREE", currency: "BYN" }), 0);
@@ -82,3 +91,46 @@ assert.equal(partyRequirementsProblem({}, { childrenCount: 200, childAge: 0 }), 
 assert.match(submit, /partyRequirementsProblem\(published, requirements\)/);
 assert.match(submit, /role: "STANDALONE"/);
 console.log("partySelection checks: OK");
+
+
+import { Prisma } from "@prisma/client";
+import { withDraftEstimate } from "./partyDraftEstimate";
+
+const estimate = withDraftEstimate({
+  status: "DRAFT",
+  items: [
+    { role: "ANCHOR", offerId: "pk", draftPriceModeSnapshot: "EXACT", offerPriceSnapshot: new Prisma.Decimal(100) },
+    { role: "INCLUDED", offerId: "included", draftPriceModeSnapshot: null, offerPriceSnapshot: null },
+    { role: "STANDALONE", offerId: "show", draftPriceModeSnapshot: "FROM", offerPriceSnapshot: new Prisma.Decimal(100) },
+    { role: "STANDALONE", offerId: "unknown", draftPriceModeSnapshot: "ON_REQUEST", offerPriceSnapshot: null },
+    { role: "ADDON", offerId: null, draftPriceModeSnapshot: null, offerPriceSnapshot: null },
+    { role: "STANDALONE", offerId: "legacy", draftPriceModeSnapshot: null, offerPriceSnapshot: new Prisma.Decimal(42) },
+  ],
+});
+assert.ok("estimate" in estimate);
+assert.deepEqual(estimate.estimate, {
+  minimumByn: 200, exactByn: 100, fromByn: 100, unknownCount: 3,
+  lines: [
+    { offerId: "pk", mode: "EXACT", amount: 100 },
+    { offerId: "show", mode: "FROM", amount: 100 },
+    { offerId: "unknown", mode: "ON_REQUEST", amount: null },
+    { offerId: null, mode: "ON_REQUEST", amount: null },
+    { offerId: "legacy", mode: "ON_REQUEST", amount: null },
+  ],
+});
+
+const fractionalEstimate = withDraftEstimate({
+  status: "DRAFT",
+  items: [0.1, 0.2].map((priceFrom, index) => ({
+    role: "STANDALONE", offerId: String(index),
+    draftPriceModeSnapshot: "EXACT", offerPriceSnapshot: new Prisma.Decimal(priceFrom),
+  })),
+});
+assert.ok("estimate" in fractionalEstimate);
+assert.deepEqual(fractionalEstimate.estimate, {
+  minimumByn: 0.3, exactByn: 0.3, fromByn: 0, unknownCount: 0,
+  lines: [
+    { offerId: "0", mode: "EXACT", amount: 0.1 },
+    { offerId: "1", mode: "EXACT", amount: 0.2 },
+  ],
+});

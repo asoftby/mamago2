@@ -443,6 +443,22 @@ export const NOTIFICATION_REGISTRY: Record<string, NotificationRegistryEntry> = 
   },
 
   // ── Business Verification ──
+  BUSINESS_CONTENT_ASSISTANT: {
+    type: "BUSINESS_CONTENT_ASSISTANT",
+    audience: "BUSINESS",
+    surface: "BUSINESS",
+    groupId: "content-assistant",
+    label: "Помощник mamaGo",
+    description: "Ненавязчивые рекомендации по улучшению ваших публикаций",
+    defaultChannels: { inApp: true, email: false, telegram: true },
+    entityType: "BUSINESS",
+    ctaLabel: "Посмотреть рекомендации",
+    resolveHref: () => "/business/dashboard#assistant",
+    telegram: { enabledByDefault: true },
+    importance: "LOW",
+    category: "BUSINESS",
+  },
+
   BUSINESS_VERIFIED: {
     type: "BUSINESS_VERIFIED",
     audience: "BUSINESS",
@@ -578,10 +594,10 @@ export const NOTIFICATION_REGISTRY: Record<string, NotificationRegistryEntry> = 
     groupId: "admin_moderation",
     label: "Сообщение от бизнеса в поддержку",
     description: "Бизнес создал обращение или ответил в переписке",
-    defaultChannels: { inApp: true, email: false, telegram: false },
+    defaultChannels: { inApp: true, email: false, telegram: true },
     ctaLabel: "Открыть обращение",
     resolveHref: () => "/admin/support",
-    telegram: { enabledByDefault: false },
+    telegram: { enabledByDefault: true, title: "Новое обращение от бизнеса" },
     importance: "HIGH",
     category: "ADMIN",
   },
@@ -602,6 +618,45 @@ export const NOTIFICATION_REGISTRY: Record<string, NotificationRegistryEntry> = 
   },
 
   // ── Booking ──
+  // ── Direct (messages): business-only types. DIRECT_NEW_MESSAGE stays unregistered on purpose:
+  //    it is also sent to parents, and registering it would switch on e-mail/Telegram for them. ──
+  DIRECT_THREAD_CREATED: {
+    type: "DIRECT_THREAD_CREATED",
+    audience: "BUSINESS",
+    surface: "BUSINESS",
+    groupId: "bookings",
+    label: "Новое обращение",
+    description: "Клиент открыл новый диалог по вашей публикации",
+    defaultChannels: { inApp: true, email: false, telegram: true },
+    entityType: "DIRECT_THREAD",
+    ctaLabel: "Открыть диалог",
+    resolveHref: (n) => n.ctaAction || (n.entityId ? `/business/direct/${n.entityId}` : "/business/direct"),
+    telegram: {
+      enabledByDefault: true,
+    },
+    importance: "HIGH",
+    category: "BOOKING",
+  },
+
+  DIRECT_CLIENT_WAITING: {
+    type: "DIRECT_CLIENT_WAITING",
+    audience: "BUSINESS",
+    surface: "BUSINESS",
+    groupId: "bookings",
+    label: "Клиент ждёт ответа",
+    description: "Клиент написал в диалог и ждёт ответа (не чаще раза в 30 минут на диалог)",
+    // External channels only: every message is already in the bell as DIRECT_NEW_MESSAGE.
+    defaultChannels: { inApp: false, email: false, telegram: true },
+    entityType: "DIRECT_THREAD",
+    ctaLabel: "Открыть диалог",
+    resolveHref: (n) => n.ctaAction || (n.entityId ? `/business/direct/${n.entityId}` : "/business/direct"),
+    telegram: {
+      enabledByDefault: true,
+    },
+    importance: "NORMAL",
+    category: "BOOKING",
+  },
+
   BOOKING_CREATED: {
     type: "BOOKING_CREATED",
     audience: "BUSINESS",
@@ -611,8 +666,9 @@ export const NOTIFICATION_REGISTRY: Record<string, NotificationRegistryEntry> = 
     description: "Поступила новая заявка на запись",
     defaultChannels: { inApp: true, email: false, telegram: true },
     entityType: "BOOKING",
-    ctaLabel: "Открыть заявки",
-    resolveHref: () => "/business/bookings",
+    ctaLabel: "Открыть и подтвердить",
+    telegramOpenIntent: "mini_app",
+    resolveHref: (n) => n.ctaAction || "/business/bookings",
     telegram: {
       enabledByDefault: true,
       template: "booking_created",
@@ -662,6 +718,27 @@ export const NOTIFICATION_REGISTRY: Record<string, NotificationRegistryEntry> = 
   },
 
   // ── User Booking Lifecycle ──
+  BOOKING_SUBMITTED: {
+    type: "BOOKING_SUBMITTED",
+    audience: "USER",
+    surface: "USER",
+    groupId: "user_bookings",
+    label: "Заявка получена",
+    description: "Мы получили вашу заявку, она ожидает ответа организатора",
+    defaultChannels: { inApp: true, email: false, telegram: true },
+    entityType: "BOOKING",
+    ctaLabel: "Мои записи",
+    telegramOpenIntent: "mini_app",
+    resolveHref: () => "/me/bookings",
+    telegram: {
+      enabledByDefault: true,
+      title: "Заявка получена",
+      body: "{{body}}",
+    },
+    importance: "HIGH",
+    category: "BOOKING",
+  },
+
   BOOKING_CONFIRMED: {
     type: "BOOKING_CONFIRMED",
     audience: "USER",
@@ -989,9 +1066,9 @@ const EXPLICIT_SCENARIO_DEFINITIONS: Record<string, NotificationScenarioDefiniti
       itemsText: "10:00 — Детская йога в парке\n📍 Парк Горького\n\n14:00 — Мастер-класс по лепке\n📍 Студия «Глина»",
     },
     defaults: {
-      IN_APP: { kind: "template", subject: "Завтра в плане", body: "{{itemsText}}" },
-      EMAIL: { kind: "template", subject: "Завтра в плане", body: "{{itemsText}}" },
-      TELEGRAM: { kind: "template", subject: "Завтра в плане", body: "{{itemsText}}" },
+      IN_APP: { kind: "template", subject: "Ваш план на завтра", body: "{{itemsText}}" },
+      EMAIL: { kind: "template", subject: "Ваш план на завтра", body: "{{itemsText}}" },
+      TELEGRAM: { kind: "template", subject: "Ваш план на завтра", body: "{{itemsText}}" },
     },
     isLegacyGeneric: false,
   },

@@ -1,15 +1,15 @@
 /* «Мои идеи и коллекции» — один набор стилей для страницы /me/ideas (data-layout="page")
    и экрана внутри виджета «Мой план» (data-layout="sheet"). Токены — из дизайн-хендоффа. */
 .root {
-  --ink: #141210;
-  --ink2: #3a332b;
-  --ink3: #6f675e;
-  --paper: #f8f5ef;
-  --ln: #ece6dd;
-  --ln2: #dcd4c9;
+  --ink: #0a0a0a;
+  --ink2: #404040;
+  --ink3: #525252;
+  --paper: #ffffff;
+  --ln: #e7e0da;
+  --ln2: #d4cdc6;
   --ac: #e86a3a;
   --acd: #c24e22;
-  --mono: var(--font-mono), Menlo, ui-monospace, SFMono-Regular, Monaco, Consolas, monospace;
+  --mono: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   position: relative;
   min-width: 0;
   color: var(--ink);
@@ -35,80 +35,6 @@
   font-family: var(--mono);
 }
 
-/* ——— шапка страницы ——— */
-.top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 28px;
-}
-.crumbs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
-  color: var(--ink3);
-}
-.crumbs a {
-  color: inherit;
-  text-decoration: none;
-}
-.crumbs a:hover {
-  color: var(--ink);
-}
-.crumbs b {
-  font-weight: 600;
-  color: var(--ink);
-}
-.planLink {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 0 16px;
-  border-radius: 99px;
-  border: 1px solid var(--ln2);
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--ink);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.planLink:hover {
-  border-color: var(--ink);
-}
-.kick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--acd);
-}
-.kick i {
-  width: 7px;
-  height: 7px;
-  border-radius: 99px;
-  background: var(--ac);
-}
-.h1 {
-  margin: 14px 0 0;
-  font-size: clamp(34px, 6vw, 56px);
-  font-weight: 800;
-  line-height: 1.02;
-  letter-spacing: -0.035em;
-}
-.lead {
-  margin: 14px 0 36px;
-  max-width: 640px;
-  font-size: 17px;
-  line-height: 1.5;
-  color: var(--ink3);
-}
-
 /* ——— секции ——— */
 .sh {
   display: flex;
@@ -130,10 +56,10 @@
   min-height: 36px;
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--acd) !important;
+  color: var(--primary) !important;
 }
 .all:hover {
-  color: var(--ac) !important;
+  color: var(--primary-hover) !important;
 }
 
 .crow {
@@ -167,7 +93,7 @@
   position: relative;
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 20px;
+  border-radius: var(--radius-card, 20px);
   background: var(--paper);
   border: 1px solid var(--ln);
   display: grid;
@@ -206,8 +132,8 @@
   border-color: var(--ln2);
 }
 .ct.on .ctm {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 1.5px var(--ink);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1.5px var(--primary);
 }
 .ct.new .ctm {
   border: 1.5px dashed var(--ln2);
@@ -219,7 +145,7 @@
 }
 .ct.mk .ctm {
   background: #fff;
-  border: 1.5px solid var(--ink);
+  border: 1.5px dashed var(--ln2);
   align-content: center;
   gap: 8px;
   padding: 10px;
@@ -283,9 +209,9 @@
   border-color: var(--ink3) !important;
 }
 .chip.on {
-  background: var(--ink) !important;
-  border-color: var(--ink) !important;
-  color: #fff !important;
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: var(--primary-foreground) !important;
 }
 
 .cbar {
@@ -346,7 +272,7 @@
   gap: 14px;
   align-items: stretch;
   padding: 12px;
-  border-radius: 22px;
+  border-radius: var(--radius-card, 20px);
   background: var(--paper);
   border: 1px solid var(--ln);
   transition: border-color 0.2s;
@@ -401,8 +327,6 @@
 .k {
   font-family: var(--mono);
   font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--ink3);
   white-space: nowrap;
   overflow: hidden;
@@ -450,14 +374,14 @@ a.t:hover {
   height: 40px;
   padding: 0 18px !important;
   border-radius: 99px;
-  background: var(--ink) !important;
-  color: #fff !important;
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
   font-size: 13.5px;
   font-weight: 600;
   transition: background 0.15s;
 }
 .go:hover:not(:disabled) {
-  background: var(--ink2) !important;
+  background: var(--primary-hover) !important;
 }
 .go:disabled {
   background: var(--ln2) !important;
@@ -509,8 +433,6 @@ a.t:hover {
   padding: 8px 10px 4px;
   font-family: var(--mono);
   font-size: 10.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--ink3);
 }
 .menu button {
@@ -550,7 +472,7 @@ a.t:hover {
   text-align: center;
   margin-top: 14px;
   padding: 28px 20px;
-  border-radius: 22px;
+  border-radius: var(--radius-card, 20px);
   border: 1.5px dashed var(--ln2);
 }
 .empty b {
@@ -567,7 +489,7 @@ a.t:hover {
   margin-top: 6px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--acd);
+  color: var(--primary);
 }
 .loading {
   margin-top: 14px;
@@ -634,8 +556,6 @@ a.t:hover {
 }
 .sort .mono {
   font-size: 11px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--ink3);
   margin-right: 6px;
 }
@@ -669,7 +589,7 @@ a.t:hover {
   width: 100%;
   min-height: 84px;
   padding: 10px 16px 10px 10px !important;
-  border-radius: 22px;
+  border-radius: var(--radius-card, 20px);
   background: var(--paper) !important;
   border: 1px solid var(--ln) !important;
   text-align: left;
@@ -690,8 +610,8 @@ button.cr:hover > svg {
   color: var(--acd);
 }
 .cr.on {
-  border-color: var(--ink) !important;
-  box-shadow: inset 0 0 0 1px var(--ink);
+  border-color: var(--primary) !important;
+  box-shadow: inset 0 0 0 1px var(--primary);
 }
 .cr .ctm {
   width: 64px;
@@ -896,7 +816,8 @@ button.cr:hover > svg {
     bottom: 56px;
   }
   .root[data-layout="page"] .cbar {
-    max-width: 720px;
+    width: 100%;
+    max-width: none;
   }
 }
 @media (max-width: 759px) {

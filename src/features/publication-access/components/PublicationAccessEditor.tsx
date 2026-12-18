@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { InternationalPhoneInput } from "@/components/phone/InternationalPhoneInput";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,7 +10,7 @@ import { DEFAULT_ACCESS_METHODS_BY_ENTITY } from "../defaults";
 import { PUBLICATION_ACCESS_LABELS } from "../labels";
 import { AccessMethodCard } from "./AccessMethodCard";
 import { AccessPublicPreview } from "./AccessPublicPreview";
-import { TimeSlotEditor } from "./TimeSlotEditor";
+import { TimeSlotEditor, type TimeSlotSuggestions } from "./TimeSlotEditor";
 import type {
   PublicationAccess,
   PublicationAccessMethod,
@@ -23,6 +24,11 @@ export type PublicationAccessEditorProps = {
   allowedMethods?: PublicationAccessMethod[];
   disabled?: boolean;
   showPreview?: boolean;
+  /** Default dates/times for the time-slot editor (e.g. from the event schedule). */
+  timeSlotSuggestions?: TimeSlotSuggestions;
+  /** Event-only occupancy controls rendered within the selected timeslots card. */
+  timeSlotSettings?: ReactNode;
+  sessionTicketLinksComplete?: boolean;
 };
 
 export function PublicationAccessEditor({
@@ -32,12 +38,23 @@ export function PublicationAccessEditor({
   allowedMethods,
   disabled,
   showPreview = true,
+  timeSlotSuggestions,
+  timeSlotSettings,
+  sessionTicketLinksComplete = false,
 }: PublicationAccessEditorProps) {
   const labels = PUBLICATION_ACCESS_LABELS[entityType];
   const methods = allowedMethods ?? DEFAULT_ACCESS_METHODS_BY_ENTITY[entityType];
 
   const setMethod = (method: PublicationAccessMethod) => {
-    onChange({ ...value, method });
+    // Newly selected event prebooking uses mamaGo; existing phone/link modes
+    // are rehydrated explicitly by the event wizard and stay unchanged.
+    onChange({
+      ...value,
+      method,
+      ...(entityType === "event" && method === "prebooking" && value.method !== "prebooking"
+        ? { prebookingChannel: "internal" as const }
+        : {}),
+    });
   };
 
   const update = (patch: Partial<PublicationAccess>) => {
@@ -84,6 +101,7 @@ export function PublicationAccessEditor({
               {config.requiresUrl && config.urlField === "ticketUrl" ? (
                 <div className="space-y-2">
                   <Label htmlFor="publication-ticket-url">Ссылка на покупку билета</Label>
+                  {entityType === "event" && sessionTicketLinksComplete && <p className="text-xs text-muted-foreground">Общая ссылка необязательна: ссылки на все сеансы указаны в расписании.</p>}
                   <Input
                     id="publication-ticket-url"
                     type="url"
@@ -124,7 +142,30 @@ export function PublicationAccessEditor({
 
               {method === "prebooking" ? (
                 <div className="space-y-4">
-                  <div className="space-y-2">
+                  {entityType === "event" && (
+                    <fieldset className="space-y-2">
+                      <legend className="text-sm font-medium text-gray-900">Где принимать предварительную запись</legend>
+                      {([
+                        ["internal", "В mamaGo — заявка со статусом и подтверждением бизнеса"],
+                        ["phone", "По телефону — без отслеживания заявки в mamaGo"],
+                        ["link", "На другом сайте — без отслеживания заявки в mamaGo"],
+                      ] as const).map(([channel, label]) => (
+                        <label key={channel} className="flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm text-gray-700">
+                          <input
+                            type="radio"
+                            name="event-prebooking-channel"
+                            value={channel}
+                            checked={(value.prebookingChannel ?? "internal") === channel}
+                            onChange={() => update({ prebookingChannel: channel })}
+                            disabled={disabled}
+                            className="mt-0.5"
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
+                  {(entityType !== "event" || value.prebookingChannel === "phone") && <div className="space-y-2">
                     <Label htmlFor="publication-prebooking-phone">
                       Телефон для связи
                     </Label>
@@ -135,9 +176,9 @@ export function PublicationAccessEditor({
                       placeholder="+375 29 123 45 67"
                       disabled={disabled}
                     />
-                  </div>
+                  </div>}
 
-                  <div className="space-y-2">
+                  {(entityType !== "event" || value.prebookingChannel === "link") && <div className="space-y-2">
                     <Label htmlFor="publication-prebooking-url">
                       Ссылка для записи
                     </Label>
@@ -151,17 +192,21 @@ export function PublicationAccessEditor({
                       placeholder="https://..."
                       disabled={disabled}
                     />
-                  </div>
+                  </div>}
                 </div>
               ) : null}
 
               {config.supportsTimeSlots ? (
-                <TimeSlotEditor
-                  entityType={entityType}
-                  value={value.timeSlots ?? []}
-                  onChange={(timeSlots) => update({ timeSlots })}
-                  disabled={disabled}
-                />
+                <>
+                  {method === "timeslots" ? timeSlotSettings : null}
+                  <TimeSlotEditor
+                    entityType={entityType}
+                    value={value.timeSlots ?? []}
+                    onChange={(timeSlots) => update({ timeSlots })}
+                    suggestions={timeSlotSuggestions}
+                    disabled={disabled}
+                  />
+                </>
               ) : null}
 
               {method !== "details" ? (

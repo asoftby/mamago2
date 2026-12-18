@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { AccountPage } from "@/components/account/AccountPage";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -19,7 +20,8 @@ async function saveFamilyHomeCity(formData: FormData) {
   });
   if (!membership) throw new Error("Домашний город может изменить только владелец семьи.");
   await prisma.family.update({ where: { id: membership.familyId }, data: { homeCityId: city.id } });
-  redirect("/me/profile");
+  revalidatePath("/me/settings");
+  redirect("/me/settings");
 }
 
 export default async function FamilyHomeCityPage() {
@@ -35,16 +37,16 @@ export default async function FamilyHomeCityPage() {
     select: { id: true, name: true },
   });
   return (
-    <main className="mx-auto max-w-xl px-4 py-8">
-      <Link href="/me/profile" className="text-sm text-primary">← Моя семья</Link>
-      <h1 className="mt-5 text-3xl font-semibold">Домашний город семьи</h1>
-      <p className="mt-3 text-sm text-muted-foreground">
-        Указывается отдельно от города просмотра. Используется для определения интереса семей к событиям других регионов.
-      </p>
-      {!membership ? <p className="mt-6 text-sm">Сначала создайте семейный профиль.</p>
-        : membership.role !== "OWNER" ? <p className="mt-6 text-sm">Изменить город может владелец семьи.</p>
+    <AccountPage
+      backHref="/me/settings"
+      backLabel="← Настройки"
+      title="Город проживания"
+      lead="Город, в котором живёт семья. Он не меняется при временном просмотре афиши другого города."
+    >
+      {!membership ? <p className="text-sm">Чтобы указать город проживания, сначала создайте семейный профиль.</p>
+        : membership.role !== "OWNER" ? <p className="text-sm">Изменить город может владелец семьи.</p>
         : (
-          <form action={saveFamilyHomeCity} className="mt-6 space-y-4">
+          <form action={saveFamilyHomeCity} className="space-y-4">
             <label htmlFor="cityId" className="block text-sm font-medium">Город</label>
             <select id="cityId" name="cityId" required defaultValue={membership.family.homeCityId ?? ""}
               className="w-full rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm">
@@ -52,10 +54,10 @@ export default async function FamilyHomeCityPage() {
               {cities.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}
             </select>
             <button type="submit" className="rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-white">
-              Сохранить домашний город
+              Сохранить
             </button>
           </form>
         )}
-    </main>
+    </AccountPage>
   );
 }

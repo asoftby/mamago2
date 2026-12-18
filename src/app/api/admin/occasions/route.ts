@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { canManageEventCategories } from "@/lib/auth/eventCategoriesAdmin";
 import { prismaToHttpResponse } from "@/lib/admin/prismaHttpErrors";
 import { normalizeTaxonomySlug, transliterateToSlug } from "@/lib/taxonomy/transliterateToSlug";
+import { invalidatePublicArticleLists } from "@/server/article/publicArticleCache";
 
 export const runtime = "nodejs";
 
@@ -56,6 +57,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
+  if (body.editorialOnly !== undefined && typeof body.editorialOnly !== "boolean") {
+    return NextResponse.json({ error: "Invalid editorialOnly" }, { status: 400 });
+  }
   const name = String(body.name ?? "").trim();
   let slug = String(body.slug ?? "").trim();
 
@@ -90,8 +94,10 @@ export async function POST(req: Request) {
         type,
         sortOrder: 0,
         isActive: true,
+        editorialOnly: body.editorialOnly === true,
       },
     });
+    invalidatePublicArticleLists();
     return NextResponse.json(created);
   } catch (e) {
     const j = prismaToHttpResponse(e);

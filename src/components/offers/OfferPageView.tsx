@@ -2,13 +2,14 @@
 
 import "@/styles/event-page.css";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { isPartyProductType } from "@/lib/birthday/partyOfferCta";
 import { OwnerOfferEditDropdown } from "./OwnerOfferEditDropdown";
 import { publicOfferPriceLabel } from "./publicOfferPriceLabel";
 import { PublicOfferContent } from "./PublicOfferContent";
 import { PUBLICATION_PAGE_CLASS } from "@/components/publication-page/PublicationPageLayout";
 import { Container } from "@/components/ui/Container";
 import { OfferHero } from "./OfferHero";
-import Link from "next/link";
 import { OfferEditorialInsights } from "./OfferEditorialInsights";
 import { OfferSchedule } from "./OfferSchedule";
 import { OfferReviews } from "./OfferReviews";
@@ -18,6 +19,7 @@ import { OfferPromoCta } from "./OfferPromoCta";
 import { CampShiftBookingOverlay } from "./CampShiftBookingOverlay";
 import { ClassBookingOverlay } from "./ClassBookingOverlay";
 import { EventStickyActionBar } from "@/components/event-page/EventStickyActionBar";
+import { hasReachableOfferPrimaryAction, offerStickyPriceSuffix } from "./offerPrimaryAction";
 import type { OfferPageData, OfferScheduleItem, ShiftCtaContext } from "@/lib/offer/offerPageTypes";
 import {
   SaveToPlanModal,
@@ -26,7 +28,6 @@ import {
 } from "@/components/activity/SaveToPlanModal";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { persistIdeaCollectionSelection } from "@/features/save/persistIdeaCollectionSelection";
-import { getCityHomeHref } from "@/lib/header/getCityHomeHref";
 import { toast } from "@/lib/toast";
 import { CallModal } from "@/components/shared/CallModal";
 import { FaqSection } from "@/components/public/FaqSection";
@@ -37,6 +38,7 @@ import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
 import { useRegisterHeaderSaveAction } from "@/contexts/PublicationIntentContext";
 import { shouldFetchOwnSaveStatus } from "@/features/save/saveStatusFetchGuard";
 import { parsePriceData } from "@/lib/priceItems";
+import { RelatedOffersCarousel } from "./RelatedOffersCarousel";
 
 export interface OfferDirectCtaInfo {
   offerId: string;
@@ -51,6 +53,7 @@ export interface OfferPageViewProps {
   wishlistEnabled?: boolean;
   otherOffers?: Array<{ id: string; title: string; href: string; image: string | null; price: string | null }>;
   data: OfferPageData;
+  publicReviews?: React.ReactNode;
   isPrimaryLoading?: boolean;
   isSecondaryLoading?: boolean;
   isInPlan?: boolean;
@@ -116,6 +119,7 @@ function sortShiftContextsByNearest(shifts: ShiftCtaContext[]): ShiftCtaContext[
 export function OfferPageView({
   data,
   presentation = "preview",
+  publicReviews,
   wishlistEnabled = false,
   isPrimaryLoading,
   isSecondaryLoading,
@@ -133,14 +137,25 @@ export function OfferPageView({
   const [planItemId, setPlanItemId] = useState<string | null>(null);
   const [bookingShift, setBookingShift] = useState<ShiftCtaContext | null>(null);
   const [classBookingOpen, setClassBookingOpen] = useState(false);
+  const [classRequestOpen, setClassRequestOpen] = useState(false);
+  const router = useRouter();
+  // A party offer with a builder link is ordered there, never as a class or a Direct
+  // request. Without the link (builder off, or an add-on) its own settings apply.
+  const isPartyOffer = isPartyProductType(data.productType);
+  const partyHref = isPartyOffer ? data.partyBuilderHref ?? null : null;
+  const isClassOffer = !partyHref && (data.productType === "REGULAR_ACTIVITY" ||
+    data.productType === "ONE_TIME_ACTIVITY" || data.offerType === "REGULAR");
+  const stickyPriceSuffix = offerStickyPriceSuffix({ isPartyOffer, isClassOffer, priceUnit: data.pricing.priceUnit });
   const [saveTargetShift, setSaveTargetShift] = useState<ShiftCtaContext | null>(null);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [isIdeaSaved, setIsIdeaSaved] = useState(false);
+  const [inBirthdaySaved, setInBirthdaySaved] = useState(false);
   const [callModalOpen, setCallModalOpen] = useState(false);
 
   const loadIdeaStatus = useCallback(async () => {
     if (!shouldFetchOwnSaveStatus(isAuthenticated)) {
       setIsIdeaSaved(false);
+      setInBirthdaySaved(false);
       setLocalSave(null);
       setPlanItemId(null);
       return;
@@ -152,6 +167,7 @@ export function OfferPageView({
       if (!res.ok) return;
       const json = await res.json();
       setIsIdeaSaved(Boolean(json.isIdea));
+      setInBirthdaySaved(Boolean(json.inBirthday));
       setPlanItemId(typeof json.planItemId === "string" ? json.planItemId : null);
       setLocalSave(json.inPlan ? { kind: "plan", dateISO: json.planDate ?? null } : null);
     } catch {
@@ -241,6 +257,10 @@ export function OfferPageView({
       citySlug: data.citySlug,
       meta: { source: "detail", targetAction: "primary" },
     });
+    if (partyHref) {
+      router.push(partyHref);
+      return;
+    }
     if (data.hasPrimaryAction === false) return;
     if (data.classSlotBookingEnabled) {
       setClassBookingOpen(true);
@@ -249,6 +269,10 @@ export function OfferPageView({
     if (data.resolvedCta?.actionKind === "EXTERNAL") {
       const url = data.resolvedCta.externalTarget?.href;
       if (url && typeof window !== "undefined") window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (isClassOffer && direct) {
+      setClassRequestOpen(true);
       return;
     }
     if (onPrimary) {
@@ -268,20 +292,22 @@ export function OfferPageView({
     const phone = data.cta.phone?.replace(/[^\d+]/g, "");
     if (phone && typeof window !== "undefined") {
       window.location.href = `tel:${phone}`;
+      return;
     }
-  }, [data.citySlug, data.cta.phone, data.cta.phones, data.hasPrimaryAction, data.classSlotBookingEnabled, data.id, data.resolvedCta, onPrimary, openBookingForShift, shiftOptions]);
+    toast.error("Организатор пока не подключил приём заявок. Попробуйте связаться с ним позже.");
+  }, [data.citySlug, data.cta.phone, data.cta.phones, data.hasPrimaryAction, data.classSlotBookingEnabled, data.id, data.resolvedCta, direct, isClassOffer, onPrimary, openBookingForShift, partyHref, router, shiftOptions]);
 
   const handleStickyPrimary = useCallback(() => {
     // Sticky bar renders a real external anchor; the browser follows it.
     // Do not open a second tab from the shared click handler.
-    if (data.resolvedCta?.actionKind === "EXTERNAL") {
+    if (!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL") {
       void postAnalyticsEvent({ eventType: "CTA_CLICK", entityType: "OFFER",
         entityId: data.id, vertical: "CITY", citySlug: data.citySlug,
         meta: { source: "detail", targetAction: "external" } });
       return;
     }
     handlePrimary();
-  }, [data.citySlug, data.id, data.resolvedCta, handlePrimary]);
+  }, [data.citySlug, data.classSlotBookingEnabled, data.id, data.resolvedCta, handlePrimary, partyHref]);
 
   const handleSave = useCallback(() => {
     if (onSave) {
@@ -367,7 +393,7 @@ export function OfferPageView({
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ offerId: data.id, date: result.dateISO }),
+      body: JSON.stringify({ offerId: data.id, date: result.dateISO, selectedPersonaIds: result.selectedPersonaIds }),
     }).then(async (response) => {
       if (!response.ok) throw new Error("offer_plan_save_failed");
       setLocalSave({ kind: "plan", dateISO: result.dateISO });
@@ -377,12 +403,21 @@ export function OfferPageView({
     }).catch(() => toast.error("Не удалось добавить предложение в «Мой план»"));
   }, [data.id, planItemId, loadIdeaStatus]);
 
-  const isSaved = isIdeaSaved || Boolean(localSave);
+  // A primary button must lead somewhere. Without slots, a link, a request form, shifts or a
+  // phone the click could only show an error, so the button is not offered at all.
+  const hasReachablePrimaryAction = hasReachableOfferPrimaryAction({
+    data, partyHref, isClassOffer, hasDirectRequest: Boolean(direct),
+    hasCustomPrimary: Boolean(onPrimary), shiftCount: shiftOptions.length,
+  });
+  const actionData = hasReachablePrimaryAction || data.hasPrimaryAction === false
+    ? data : { ...data, hasPrimaryAction: false };
+
+  const isSaved = isIdeaSaved || Boolean(localSave) || inBirthdaySaved;
   useRegisterHeaderSaveAction(isSaved, handleSave, data.title, { entityNoun: "предложением" });
   const isPlanSaved = localSave?.kind === "plan";
   const planDate = localSave?.kind === "plan" ? localSave.dateISO ?? null : null;
 
-  const directSlot = direct && data.offerType !== "REGULAR" && !data.classSlotBookingEnabled &&
+  const directSlot = direct && !partyHref && !isClassOffer && data.offerType !== "REGULAR" && !data.classSlotBookingEnabled &&
     data.hasPrimaryAction !== false && data.resolvedCta?.actionKind !== "EXTERNAL" ? (
       <DirectRequestCta
         publicationRef={{ publicationType: "OFFER", offerId: direct.offerId }}
@@ -397,7 +432,7 @@ export function OfferPageView({
   const PageContainer = isPublicPage ? Fragment : "div";
   const hasSupportingContent = Boolean(
     data.reviews?.length || data.place || otherOffers.length ||
-    (data.hasPrimaryAction !== false && data.promoCta),
+    (hasReachablePrimaryAction && data.promoCta),
   );
   const placeBlock = data.place ? (
     <>
@@ -410,8 +445,9 @@ export function OfferPageView({
     <main className={isPublicPage ? PUBLICATION_PAGE_CLASS : "ep-surface min-h-screen"}>
       <PageContainer {...(presentation === "preview" ? { className: "mx-auto max-w-[1200px] space-y-16 px-4 py-8 sm:px-6 lg:space-y-24 lg:px-8 lg:py-12" } : {})}>
         {presentation === "public" ? (
+          <>
           <PublicOfferContent
-            data={data}
+            data={actionData}
             canEditOffer={canEditOffer}
             isPrimaryLoading={isPrimaryLoading}
             isSaved={isSaved}
@@ -426,10 +462,12 @@ export function OfferPageView({
             directSlot={directSlot}
             ownerEditSlot={canEditOffer ? <OwnerOfferEditDropdown offerId={data.id} offerType={data.offerType} productType={data.productType} /> : undefined}
           />
+          {publicReviews}
+          </>
         ) : (
           <>
             <OfferHero
-              data={data}
+              data={actionData}
               canEditOffer={canEditOffer}
               isPrimaryLoading={isPrimaryLoading}
               isSecondaryLoading={isSecondaryLoading}
@@ -496,30 +534,10 @@ export function OfferPageView({
         {placeBlock}
 
         {otherOffers.length > 0 && (
-          <section aria-labelledby="other-business-offers-title" className="mx-auto w-full max-w-6xl px-4 py-8 md:px-6">
-            <h2 id="other-business-offers-title" className="mb-5 font-editorial text-2xl md:text-3xl">
-              Другие наши предложения
-            </h2>
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-              {otherOffers.map((item) => (
-                <Link key={item.id} href={item.href} className="group min-w-0 overflow-hidden rounded-2xl border border-border bg-background transition-shadow hover:shadow-md">
-                  <div className="aspect-[4/3] overflow-hidden bg-muted">
-                    {item.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={item.image} alt="" loading="lazy" className="h-full w-full object-cover transition-transform group-hover:scale-[1.03]" />
-                    ) : null}
-                  </div>
-                  <div className="space-y-2 p-3">
-                    <h3 className="line-clamp-2 text-sm font-medium text-foreground">{item.title}</h3>
-                    {item.price && <p className="text-sm text-muted-foreground">{item.price}</p>}
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </section>
+          <RelatedOffersCarousel offers={otherOffers} citySlug={data.citySlug} />
         )}
 
-        {data.hasPrimaryAction !== false && data.promoCta && <OfferPromoCta {...data.promoCta} onPrimary={handlePrimary} />}
+        {hasReachablePrimaryAction && data.promoCta && <OfferPromoCta {...data.promoCta} onPrimary={handlePrimary} />}
         </OfferSupportingContentContainer>}
       </PageContainer>
 
@@ -528,20 +546,32 @@ export function OfferPageView({
         sessionLine={stickySessionLine}
         priceLabel={presentation === "public" ? publicOfferPriceLabel(data.pricing, stickyPriceLabel) : stickyPriceLabel}
         primaryLabel={data.cta.primaryLabel}
-        primaryHref={data.resolvedCta?.actionKind === "EXTERNAL"
+        primaryHref={!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL"
           ? data.resolvedCta.externalTarget?.href : undefined}
-        hasPurchaseUrl={data.hasPrimaryAction !== false}
+        priceSuffix={stickyPriceSuffix}
+        hasPurchaseUrl={hasReachablePrimaryAction}
         onPrimary={handleStickyPrimary}
         isPrimaryLoading={isPrimaryLoading}
         onPlan={handleSave}
         isPlanned={isSaved}
       />
 
+      {isClassOffer && direct && (
+        <DirectRequestCta
+          publicationRef={{ publicationType: "OFFER", offerId: direct.offerId }}
+          publicationTitle={direct.publicationTitle}
+          brandName={direct.brandName}
+          open={classRequestOpen}
+          onOpenChange={setClassRequestOpen}
+          bookingIntent
+        />
+      )}
       <ClassBookingOverlay
         open={classBookingOpen}
         onOpenChange={setClassBookingOpen}
         offerId={data.id}
         offerTitle={data.title}
+        onRequestInstead={isClassOffer && direct ? () => { setClassBookingOpen(false); setClassRequestOpen(true); } : undefined}
         tariffs={parsePriceData(data.pricing.rawPriceItems).items}
       />
 
@@ -560,10 +590,14 @@ export function OfferPageView({
         open={saveModalOpen}
         onOpenChange={(open) => {
           setSaveModalOpen(open);
-          if (!open) setSaveTargetShift(null);
+          if (!open) {
+            setSaveTargetShift(null);
+            void loadIdeaStatus();
+          }
         }}
         scenario={saveScenario}
         collectionTarget={{ offerId: data.id }}
+        birthdayOfferId={data.id}
         onConfirm={handleSavePersist}
         isIdea={isIdeaSaved}
         inPlan={isPlanSaved}

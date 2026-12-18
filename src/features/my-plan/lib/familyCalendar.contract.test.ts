@@ -38,6 +38,14 @@ test("My Plan uses bounded calendar ranges, URL date state, cached weeks, and vi
   assert.match(week, /Сегодня/);
 });
 
+test("plan day cards keep start time even without a booking badge", () => {
+  const card = read("src/app/(public)/me/plan/PlanItemCard.tsx");
+  assert.match(card, /entryDisplay\.time/);
+  assert.match(card, /const timeLabel = time/);
+  assert.match(card, /metaParts = \[timeLabel, placeLabel\]/);
+  assert.match(card, /bookingCaption\(item\.booking\)/);
+});
+
 test("manual and Telegram records can be edited through source-scoped endpoints", () => {
   const card = read("src/app/(public)/me/plan/PlanItemCard.tsx");
   const presentation = read("src/features/my-plan/lib/familyCalendar.ts");
@@ -67,4 +75,32 @@ test("manual edit and cancel send version and refresh after a conflict", () => {
   assert.match(route, /error\.code === "CONFLICT" \? 409/);
   assert.match(service, /updatedAt: expected/);
   assert.match(service, /activePlanScopeFor\(owner\.userId\)/);
+});
+
+test("the full calendar refreshes the affected week after a notification or manual participation answer", () => {
+  const client = read("src/app/(public)/me/plan/PlanPageClient.tsx");
+  const notice = read("src/components/business/notifications/NotificationListItem.tsx");
+  const mutation = read("src/features/my-plan/lib/externalParticipationClient.ts");
+  assert.match(notice, /requestPlanRefetchForDate\(data\.date\)/);
+  assert.match(mutation, /requestPlanRefetchForDate\(input\.date\)/);
+  assert.match(client, /addEventListener\(MY_PLAN_REFETCH_DATE_EVENT, refreshAffectedWeek\)/);
+  assert.match(client, /removeEventListener\(MY_PLAN_REFETCH_DATE_EVENT, refreshAffectedWeek\)/);
+  assert.match(client, /loadWeek\(from, \{ force: true, invalidate: true \}\)/);
+  assert.match(client, /previous\?\.abort\(\)/);
+  assert.match(client, /pending\.get\(from\) !== controller \|\| controller\.signal\.aborted/);
+  assert.match(client, /cache: "no-store"/);
+});
+
+test("calendar participation controls share the server cutoff while keeping stored confirmations visible", () => {
+  const card = read("src/app/(public)/me/plan/PlanItemCard.tsx");
+  const status = read("src/features/my-plan/components/ExternalParticipationStatus.tsx");
+  const service = read("src/server/services/planExternalParticipation.service.ts");
+  const clock = read("src/features/my-plan/hooks/useExternalParticipationNow.ts");
+  assert.match(card, /canEditExternalParticipation\(item\.date, external\.startsAt, now\)/);
+  assert.match(card, /external && !externalEditable\) \? null : planCardCta/);
+  assert.match(card, /editable=\{externalEditable\}/);
+  assert.match(status, /if \(!canEdit\) return <span/);
+  assert.match(service, /!canEditExternalParticipation\(item\.date, occurrence\.startsAt, now\)/);
+  assert.match(clock, /setTimeout\(update,/);
+  assert.doesNotMatch(clock, /setInterval\(|fetch\(/);
 });

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
+import { canAccessBusiness } from "@/server/permissions/business-permissions";
 import {
   nextResponseFromDirectAccessError,
   requireDirectThreadAccess,
@@ -14,11 +15,11 @@ import {
  * notifyDirectCreated()/notifyDirectMessage() ctaAction links, both the
  * /me/direct/{id} customer links and the legacy /business/direct/{id}
  * business links, which now redirect here — see Phase 3.2). The response is
- * the MERGED conversation for that thread's (business, customer) pair, from
- * whichever side the caller is on — see directConversation.service.ts.
+ * customers see their merged conversation; business sees ONLY the selected
+ * thread, preventing cross-order client history disclosure.
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
@@ -35,7 +36,13 @@ export async function GET(
   }
   const currentUser = user!;
 
-  const resolved = await resolveViewerRoleForThread(currentUser.id, thread);
+  const asBusiness = new URL(request.url).searchParams.get("as") === "business";
+  if (asBusiness && !(await canAccessBusiness(currentUser.id, thread.businessId))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  const resolved = asBusiness
+    ? { businessId: thread.businessId, customerUserId: thread.customerUserId, viewerRole: "BUSINESS" as const }
+    : await resolveViewerRoleForThread(currentUser.id, thread);
   if (!resolved) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -44,6 +51,7 @@ export async function GET(
     resolved.businessId,
     resolved.customerUserId,
     resolved.viewerRole,
+    resolved.viewerRole === "BUSINESS" ? id : undefined,
   );
   if (!detail) {
     return NextResponse.json({ error: "Direct thread not found" }, { status: 404 });

@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
+process.env.APP_ENV ??= "test"; // party submission needs a released section
 import prisma from "@/lib/prisma";
-import { createPartyDraft, updatePartyDraft } from "./partyDraft.service";
+import { createPartyDraft, readPartyOrder, updatePartyDraft } from "./partyDraft.service";
 import { submitPartyAnchor } from "./partySubmit.service";
+import { revealPartyContacts } from "./partyContacts.service";
 import { replyToPartyRequest } from "./partyBusiness.service";
 import { acceptPartyQuote } from "./partyQuoteAcceptance.service";
 import { confirmPartyRequest } from "./partyConfirm.service";
 import { listPartyConfirmChoices } from "./partyConfirmChoices.service";
+import { getPublicBirthdayCatalog } from "./catalog.service";
 import { PartyApiError } from "./partyDraft.validation";
 
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
@@ -35,6 +38,86 @@ async function main() {
   const bizB = await prisma.business.findFirstOrThrow({ where: { owner: { email: "owner-b@it.test" } } });
   const ownerA = await prisma.user.findUniqueOrThrow({ where: { email: "owner-a@it.test" } });
   const ownerB = await prisma.user.findUniqueOrThrow({ where: { email: "owner-b@it.test" } });
+  const component = await prisma.packageComponent.create({
+    data: {
+      id: "it-component-" + key, packageId: "it-offer-pkg", category: "ANIMATOR",
+      title: "IT package animator", priceSnapshot: 90, position: 0,
+      removalPolicy: "REMOVABLE_FIXED_CREDIT", removalCreditByn: 25,
+    },
+  });
+  await prisma.packageComponent.createMany({ data: [
+    { packageId: "it-offer-pkg", category: "DECOR", title: "Required", position: 1, removalPolicy: "REQUIRED" },
+    { packageId: "it-offer-pkg", category: "FOOD", title: "No refund", position: 2, removalPolicy: "REMOVABLE_NO_REFUND" },
+    { packageId: "it-offer-pkg", category: "SHOW", title: "Quote required", position: 3, removalPolicy: "REMOVABLE_QUOTE_REQUIRED" },
+    { packageId: "it-offer-pkg", category: "CAKE", title: "Legacy", position: 4 },
+  ] });
+  const archived = await prisma.packageComponent.create({ data: {
+    packageId: "it-offer-pkg", category: "OTHER", title: "Archived service", position: 5, archivedAt: new Date(),
+  } });
+  const catalogPackage = (await getPublicBirthdayCatalog("minsk"))?.find(offer => offer.id === "it-offer-pkg");
+  assert.ok(catalogPackage);
+  assert.ok(!catalogPackage.includedCategories.includes("OTHER"));
+  const packageDraft = await createPartyDraft(parent.id, { citySlug: "minsk", venueMode: "PACKAGE" });
+  const withPackage = await updatePartyDraft(parent.id, packageDraft.id, {
+    version: packageDraft.version, anchorOfferId: "it-offer-pkg", addonOfferIds: ["it-offer-photo"],
+  });
+  assert.ok(!withPackage.items.some(item => item.packageComponentId === archived.id));
+  const included = withPackage.items.find(item => item.packageComponentId === component.id);
+  assert.ok(included);
+  assert.deepEqual(included.packageComponentSnapshot, {
+    id: component.id, title: component.title, category: "ANIMATOR", refOfferId: null,
+    isOptional: false, priceSnapshot: "90.00", priceDelta: null,
+    removalPolicy: "REMOVABLE_FIXED_CREDIT", removalCreditByn: "25.00",
+  });
+  assert.ok(withPackage.items.some(item => item.role === "INCLUDED" && item.category === "VENUE" && !item.packageComponentId));
+  assert.ok("estimate" in withPackage);
+  assert.deepEqual(withPackage.estimate, {
+    minimumByn: 770, exactByn: 120, fromByn: 650, unknownCount: 0,
+    lines: [
+      { offerId: "it-offer-pkg", mode: "FROM", amount: 650 },
+      { offerId: "it-offer-photo", mode: "EXACT", amount: 120 },
+    ],
+  });
+  await prisma.packageComponent.update({ where: { id: component.id }, data: { title: "Updated", priceSnapshot: 115 } });
+  const reloaded = await readPartyOrder(parent.id, packageDraft.id);
+  assert.deepEqual(reloaded.items.find(item => item.id === included.id)?.packageComponentSnapshot, included.packageComponentSnapshot);
+  console.log("PASS package snapshot preserves original component and excludes its amount from the estimate");
+
+  const itemId = (category: string) => withPackage.items.find(item => item.role === "INCLUDED" && item.category === category)!.id;
+  const packageEdit = (version: number, category: string, replacementOfferId?: string, undo?: true) =>
+    updatePartyDraft(parent.id, packageDraft.id, { version, packageChange: { itemId: itemId(category), replacementOfferId, undo } });
+  await expectPartyError(422, () => packageEdit(withPackage.version, "DECOR"), "mandatory component cannot be removed");
+  await expectPartyError(404, () => updatePartyDraft(ownerA.id, packageDraft.id, {
+    version: withPackage.version, packageChange: { itemId: included.id },
+  }), "foreign account cannot edit package components");
+  const noRefund = await packageEdit(withPackage.version, "FOOD");
+  assert.deepEqual("estimate" in noRefund && noRefund.estimate, withPackage.estimate);
+  const replaced = await packageEdit(noRefund.version, "ANIMATOR", "it-offer-anim");
+  assert.deepEqual("estimate" in replaced && replaced.estimate, {
+    minimumByn: 925, exactByn: 120, fromByn: 805, unknownCount: 0,
+    lines: [
+      { offerId: "it-offer-pkg", mode: "FROM", amount: 625 },
+      { offerId: "it-offer-photo", mode: "EXACT", amount: 120 },
+      { offerId: "it-offer-anim", mode: "FROM", amount: 180 },
+    ],
+  });
+  const repeated = await packageEdit(replaced.version, "ANIMATOR", "it-offer-anim");
+  assert.deepEqual("estimate" in repeated && repeated.estimate, "estimate" in replaced && replaced.estimate);
+  await expectPartyError(409, () => packageEdit(replaced.version, "SHOW"), "stale version cannot overwrite saved edit");
+  const quote = await packageEdit(repeated.version, "SHOW");
+  const legacy = await packageEdit(quote.version, "CAKE");
+  for (const category of ["SHOW", "CAKE"]) {
+    assert.equal(legacy.items.find(item => item.id === itemId(category))?.packageComponentChange &&
+      (legacy.items.find(item => item.id === itemId(category))?.packageComponentChange as { requiresQuote: boolean }).requiresQuote, true);
+  }
+  const restored = await readPartyOrder(parent.id, packageDraft.id);
+  assert.deepEqual(restored.items.map(item => item.packageComponentChange), legacy.items.map(item => item.packageComponentChange));
+  await expectPartyError(422, () => submitPartyAnchor(parent.id, packageDraft.id, legacy.version, "modified_" + key), "incomplete modified draft still requires submission contacts");
+  const undone = await packageEdit(legacy.version, "ANIMATOR", undefined, true);
+  assert.ok(!undone.items.some(item => item.offerId === "it-offer-anim"));
+  assert.ok(Array.isArray(undone.items.find(item => item.id === included.id)?.packageComponentChangeHistory));
+  console.log("PASS package edit policies, replacement, replay, reload, contact guard and undo history");
+
   const seedOffer = await prisma.offer.findUniqueOrThrow({ where: { id: "it-offer-venue" } });
   // An isolated per-run offer keeps old test allocations/disabled resources
   // from influencing subsequent runs on the same local test cluster.
@@ -61,7 +144,7 @@ async function main() {
     return unit;
   };
 
-  const createRequest = async (label: string, includeAddon = false) => {
+  const createRequest = async (label: string, includeAddon = false, occupied = false) => {
     const draft = await createPartyDraft(parent.id, { citySlug: "minsk", venueMode: "VENUE" });
     const chosen = await updatePartyDraft(parent.id, draft.id, { version: draft.version,
       anchorOfferId: anchorOffer.id, addonOfferIds: includeAddon ? ["it-offer-photo"] : [] });
@@ -70,12 +153,17 @@ async function main() {
       childrenCount: 8, adultsCount: 4, contactName: "IT Parent",
       contactPhone: "+375291112233" });
     const sent = await submitPartyAnchor(parent.id, draft.id, ready.version, "sub_" + key + "_" + label);
-    const proposal = await replyToPartyRequest({
+    const reply = (input: Parameters<typeof replyToPartyRequest>[0]["input"]) => replyToPartyRequest({
       businessId: bizA.id, actorUserId: ownerA.id, requestId: sent.request.id,
-      idempotencyKey: "reply_" + key + "_" + label,
-      input: { expectedStage: "SENT", expectedQuoteVersion: 0,
-        type: "AS_REQUESTED", priceByn: 350, includes: "Комната на 3 часа" },
+      idempotencyKey: "reply_" + key + "_" + label, input,
     });
+    const terms = { expectedStage: "SENT" as const, expectedQuoteVersion: 0,
+      priceByn: 350, includes: "Комната на 3 часа" };
+    // «Могу» is refused while every room is taken; other conditions can still be offered.
+    if (occupied) await expectPartyError(409, () => reply({ ...terms, type: "AS_REQUESTED" }), "busy resource");
+    const proposal = await reply(occupied
+      ? { ...terms, type: "MODIFIED", changeReason: "Другой зал по договорённости" }
+      : { ...terms, type: "AS_REQUESTED" });
     return { draftId: draft.id, requestId: sent.request.id,
       quoteId: proposal.quote.id, version: proposal.quote.version };
   };
@@ -163,7 +251,7 @@ async function main() {
   }), 0);
   console.log("PASS after anchor, standalone provider can confirm without inventory");
 
-  const b = await createRequest("B");
+  const b = await createRequest("B", false, true);
   await acceptPartyQuote({ userId: parent.id, orderId: b.draftId, requestId: b.requestId,
     quoteId: b.quoteId, expectedVersion: b.version });
   const bChoices = await listPartyConfirmChoices(bizA.id, b.requestId);
@@ -203,8 +291,17 @@ async function main() {
     childrenCount: 8, adultsCount: 4, childName: "IT Manual",
     contactName: "IT Parent", contactPhone: "+375291112233",
   });
+  await expectPartyError(422, () => submitPartyAnchor(parent.id, manualDraft.id,
+    manualReady.version, "no_address_" + key), "a party at home cannot be sent without an address");
+  const manualAddressed = await updatePartyDraft(parent.id, manualDraft.id, {
+    version: manualReady.version, venueAddress: "  ул. Тестовая, 1, кв. 2  ",
+  });
   const manualRequest = await submitPartyAnchor(parent.id, manualDraft.id,
-    manualReady.version, "manual_" + key);
+    manualAddressed.version, "manual_" + key);
+  const reveal = (businessId: string) => revealPartyContacts({
+    businessId, actorUserId: ownerB.id, requestId: manualRequest.request.id,
+  });
+  await expectPartyError(409, () => reveal(bizB.id), "contacts are closed until confirmation");
   const manualQuote = await replyToPartyRequest({
     businessId: bizB.id, actorUserId: ownerB.id, requestId: manualRequest.request.id,
     idempotencyKey: "manual_quote_" + key,
@@ -225,12 +322,23 @@ async function main() {
   }), 0);
   console.log("PASS HOME/manual confirmation without fake resource allocation");
 
+  await expectPartyError(404, () => reveal(bizA.id), "another business never sees the contacts");
+  assert.deepEqual(await reveal(bizB.id), {
+    name: "IT Parent", phone: "+375291112233", address: "ул. Тестовая, 1, кв. 2",
+  });
+  const views = await prisma.adminAuditLog.findMany({
+    where: { action: "PARTY_CONTACTS_VIEWED", entityId: manualRequest.request.id },
+  });
+  assert.equal(views.length, 1, "one disclosure, one log entry");
+  assert.doesNotMatch(JSON.stringify(views[0]), /375291112233|Тестовая/);
+  console.log("PASS contacts disclosed after confirmation only, and logged");
+
   const closedUnit = await createUnit("closed");
   await prisma.availabilityException.create({
     data: { bookingUnitId: closedUnit.id, date: utcDate, kind: "CLOSED",
       startMinutes: 720, endMinutes: 900 },
   });
-  const closedParty = await createRequest("E");
+  const closedParty = await createRequest("E", false, true);
   await acceptPartyQuote({ userId: parent.id, orderId: closedParty.draftId,
     requestId: closedParty.requestId, quoteId: closedParty.quoteId,
     expectedVersion: closedParty.version });

@@ -6,6 +6,7 @@ import type {
   NotificationAudience,
   NotificationType,
 } from "@prisma/client";
+import { resolveNotificationPageUrl } from "@/server/notifications/notification-action-resolver";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import { createTelegramLinkButton } from "@/lib/telegram/webAppButton";
 import { getNotificationRegistryEntry } from "@/lib/notifications/notificationRegistry";
@@ -118,7 +119,21 @@ function buildReplyMarkup(
   
   // Получаем href из registry
   let href: string | null = null;
-  if (registryEntry.resolveHref) {
+  const metadata = notification.metadata;
+  const reoffer = notification.type === "SYSTEM" && notification.audience === "USER" &&
+    metadata && typeof metadata === "object" && !Array.isArray(metadata) && metadata.source === "BOOKING_REOFFER";
+  let label = registryEntry.ctaLabel;
+  const partyOutbox = metadata && typeof metadata === "object" && !Array.isArray(metadata) && metadata.source === "PARTY_OUTBOX";
+  if (reoffer) {
+    // This SYSTEM subtype has an explicit consent destination. Never allow a
+    // stored arbitrary URL to override generic SYSTEM or cross-origin routing.
+    const consentPath = notification.actionUrl ?? notification.ctaAction;
+    if (!consentPath || !/^\/booking-reoffers\/[a-z0-9_-]{1,128}$/iu.test(consentPath)) return undefined;
+    href = consentPath;
+    label = "Ответить";
+  } else if (partyOutbox && notification.actionUrl) {
+    href = resolveNotificationPageUrl(notification);
+  } else if (registryEntry.resolveHref) {
     try {
       href = registryEntry.resolveHref({
         entityType: notification.entityType ?? undefined,
@@ -143,13 +158,15 @@ function buildReplyMarkup(
       [
         {
           ...createTelegramLinkButton(
-            registryEntry.ctaLabel,
+            label,
             absoluteUrl,
             getPublicAppBaseUrl(),
-            notification.audience === "USER" && registryEntry.audience === "USER"
+            ((notification.audience === "USER" && registryEntry.audience === "USER") ||
+              (notification.audience === "BUSINESS" && registryEntry.audience === "BUSINESS"))
               ? registryEntry.telegramOpenIntent ?? "browser"
               : "browser",
             `notification_${notification.type.toLowerCase()}`,
+            notification.audience === "BUSINESS" ? "/telegram/business/open" : "/telegram/open",
           ),
         },
       ],

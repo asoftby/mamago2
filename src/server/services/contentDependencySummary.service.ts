@@ -412,6 +412,15 @@ export type OfferRelationCounts = {
 export type ActivityRelationCounts = {
   bookingRequests: number;
   planItems: number;
+  boosts?: number;
+  promotions?: number;
+  ideas?: number;
+  journalLinks?: number;
+  directThreads?: number;
+  bookingReoffers?: number;
+  importedRecords?: number;
+  sessionHistory?: number;
+  feedbackReactions?: number;
 };
 
 const EMPTY_DEPENDENCY_SUMMARY: ContentDependencySummary = {
@@ -461,6 +470,19 @@ export function buildActivityDependencyItems(
       count: counts.planItems,
       blocking: counts.planItems > 0,
     },
+    ...([
+      ["eventBoosts", "История продвижения", counts.boosts],
+      ["promotions", "Кампании продвижения", counts.promotions],
+      ["ideas", "Сохранённые идеи пользователей", counts.ideas],
+      ["journalLinks", "Связи с Журналом", counts.journalLinks],
+      ["directThreads", "Переписка", counts.directThreads],
+      ["bookingReoffers", "История повторных предложений записи", counts.bookingReoffers],
+      ["importedRecords", "История импорта", counts.importedRecords],
+      ["sessionHistory", "Сеансы с историей записи", counts.sessionHistory],
+      ["feedbackReactions", "Отзывы и реакции", counts.feedbackReactions],
+    ] as const).map(([type, label, count]) => ({
+      type, label, count: count ?? 0, blocking: (count ?? 0) > 0,
+    })),
   ];
 }
 
@@ -596,7 +618,7 @@ export async function loadActivitiesRelationCountsBatch(
     return result;
   }
 
-  const [bookingRequests, planItems] = await Promise.all([
+  const [bookingRequests, planItems, boosts, promotions, ideas, journalLinks, directThreads, bookingReoffers, importedRecords, sessionHistory, feedbackReactions] = await Promise.all([
     prisma.bookingRequest.groupBy({
       by: ["activityId"],
       where: { activityId: { in: activityIds } },
@@ -607,7 +629,37 @@ export async function loadActivitiesRelationCountsBatch(
       where: { activityId: { in: activityIds } },
       _count: { _all: true },
     }),
+    prisma.boost.groupBy({ by: ["activityId"], where: { activityId: { in: activityIds } }, _count: { _all: true } }),
+    prisma.promotion.groupBy({ by: ["publicationId"], where: { publicationType: "EVENT", publicationId: { in: activityIds } }, _count: { _all: true } }),
+    prisma.idea.groupBy({ by: ["activityId"], where: { activityId: { in: activityIds } }, _count: { _all: true } }),
+    prisma.articleLinkedItem.groupBy({ by: ["activityId"], where: { activityId: { in: activityIds } }, _count: { _all: true } }),
+    prisma.directThread.groupBy({ by: ["activityId"], where: { activityId: { in: activityIds } }, _count: { _all: true } }),
+    prisma.bookingReoffer.groupBy({ by: ["activityId"], where: { activityId: { in: activityIds } }, _count: { _all: true } }),
+    prisma.importedRecord.groupBy({ by: ["publishedActivityId"], where: { publishedActivityId: { in: activityIds } }, _count: { _all: true } }),
+    prisma.activitySession.groupBy({
+      by: ["activityId"],
+      where: { activityId: { in: activityIds }, OR: [
+        { allocations: { some: {} } },
+        { bookingRequests: { some: {} } },
+      ] },
+      _count: { _all: true },
+    }),
+    prisma.feedbackReaction.groupBy({ by: ["targetId"], where: { targetType: "EVENT", targetId: { in: activityIds } }, _count: { _all: true } }),
   ]);
+  const toCounts = <T>(rows: T[], key: (row: T) => string | null, count: (row: T) => number) =>
+    new Map(rows.flatMap((row) => {
+      const id = key(row);
+      return id ? [[id, count(row)] as const] : [];
+    }));
+  const boostCounts = toCounts(boosts, r => r.activityId, r => r._count._all);
+  const promotionCounts = toCounts(promotions, r => r.publicationId, r => r._count._all);
+  const ideaCounts = toCounts(ideas, r => r.activityId, r => r._count._all);
+  const journalCounts = toCounts(journalLinks, r => r.activityId, r => r._count._all);
+  const threadCounts = toCounts(directThreads, r => r.activityId, r => r._count._all);
+  const reofferCounts = toCounts(bookingReoffers, r => r.activityId, r => r._count._all);
+  const importCounts = toCounts(importedRecords, r => r.publishedActivityId, r => r._count._all);
+  const sessionCounts = toCounts(sessionHistory, r => r.activityId, r => r._count._all);
+  const feedbackCounts = toCounts(feedbackReactions, r => r.targetId, r => r._count._all);
 
   const bookingByActivity = new Map(
     bookingRequests
@@ -630,6 +682,15 @@ export async function loadActivitiesRelationCountsBatch(
     result.set(activityId, {
       bookingRequests: bookingByActivity.get(activityId) ?? 0,
       planItems: planItemsByActivity.get(activityId) ?? 0,
+      boosts: boostCounts.get(activityId) ?? 0,
+      promotions: promotionCounts.get(activityId) ?? 0,
+      ideas: ideaCounts.get(activityId) ?? 0,
+      journalLinks: journalCounts.get(activityId) ?? 0,
+      directThreads: threadCounts.get(activityId) ?? 0,
+      bookingReoffers: reofferCounts.get(activityId) ?? 0,
+      importedRecords: importCounts.get(activityId) ?? 0,
+      sessionHistory: sessionCounts.get(activityId) ?? 0,
+      feedbackReactions: feedbackCounts.get(activityId) ?? 0,
     });
   }
 

@@ -5,6 +5,8 @@ import prisma from "@/lib/prisma";
 import { getConfiguredBoostOptions } from "@/server/services/billing/boostPurchase.service";
 import { listBoostTargetRegions } from "@/server/geo/boostRegionTargeting";
 import { BoostPurchaseClient } from "@/app/business/(protected)/offers/[id]/boost/BoostPurchaseClient";
+import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
+import { canPurchasePaidBoost } from "@/server/services/billing/paidBoostAuthorization";
 
 export default async function EventBoostPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
@@ -18,17 +20,26 @@ export default async function EventBoostPage({ params }: { params: Promise<{ id:
     select: { id: true, title: true, status: true },
   });
   if (!event) notFound();
-  const regions = await listBoostTargetRegions();
+  const [regions, isPaidBoostPurchaser] = await Promise.all([
+    listBoostTargetRegions(),
+    canPurchasePaidBoost(user.id, business.id),
+  ]);
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div className="rounded-3xl border border-stone-200 bg-white p-6">
-        <h1 className="text-2xl font-bold text-stone-950">Boost события: {event.title}</h1>
-        <p className="mt-2 text-sm text-stone-600">Продвигайте событие в выбранных областях или по всей Беларуси.</p>
-      </div>
+      <BusinessSectionHeader
+        title={`Boost события: ${event.title}`}
+        description="Продвигайте событие в выбранных областях или по всей Беларуси."
+      />
       {event.status !== "PUBLISHED" ? (
         <p className="rounded-2xl bg-amber-50 p-5 text-sm text-amber-900">Boost доступен только для опубликованного события.</p>
       ) : (
-        <BoostPurchaseClient eventId={event.id} options={getConfiguredBoostOptions()} regions={regions} />
+        isPaidBoostPurchaser ? (
+          <BoostPurchaseClient eventId={event.id} options={getConfiguredBoostOptions()} regions={regions} />
+        ) : (
+        <div className="rounded-2xl border border-stone-200 bg-stone-50 p-5 text-sm text-stone-700">
+          Платное продвижение доступно активным владельцам и менеджерам бизнеса. Бесплатный ежедневный Boost доступен в разделе «Boost публикаций».
+        </div>
+        )
       )}
     </div>
   );

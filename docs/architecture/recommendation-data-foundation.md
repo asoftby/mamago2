@@ -138,7 +138,36 @@ Historical subjects match only by `kind + refId`; manual subjects never become
 persistent preference identity. Non-matching and disliked candidates remain
 rankable. Future ranking changes must intentionally bump `algorithmVersion`.
 
-### Home policy: `family-picks-confirmed-v2` (PR 2 policy, PR 3 delivery)
+### Home policy: family-picks-confirmed-v3.1 (proposed date ordering fix)
+
+Preserve the 30-day pool, one confirmed occurrence, existing shared scores,
+age restrictions, promotion contract, and family ACL. Within the existing
+audience groups, order by the selected Minsk calendar date, then the canonical
+interest boost, then the shared score, time and stable ID. Default discovery
+without explicit age filters forwards already-loaded authorized child interests
+through the existing shared service, without enabling additional history reads.
+Broad alternatives are retained
+after known audience fits; no new ranking weights or behavioral source.
+Exposure traces record the selected occurrence and the existing interest signal
+alongside the shared score; position remains the actual server ordering. The
+interest signal is trace-only, not a browser response field. The personalized
+Home renderer preserves the server's ordering instead of recomputing age fit
+at today's date; it retains the existing strict adult-only transition gate.
+No schema or new per-card database query is required. Adult interests and
+duplicate profile repair are not part of this narrow change.
+
+### Home policy: family-picks-confirmed-v3 (per-child selection and scoped feedback)
+
+v3 extends the existing personal Home delivery to up to 10 events. A HOME DISMISS
+for an explicitly selected and ACL-verified child is stored with
+UserEvent.meta.homeSelectedChildId, and is excluded only for that child
+on subsequent requests. Dismissals without this subject (including legacy
+records and the "Вся семья" action) remain account-wide. Per-child
+dismissals are excluded from account-wide behavior affinity, to prevent
+polluting recommendations for siblings. No separate ranking engine is created.
+The same shared ranker, UserEvent and RecommendationOutcome pipeline applies.
+
+### Previous Home policy: family-picks-confirmed-v2 (PR 2 policy, PR 3 delivery)
 
 `loadPersonalFamilyPicks` / `selectPersonalFamilyPicks` in the existing `familyPicks`
 modules remain the read-only surface composition path. PR 3 wraps it in final

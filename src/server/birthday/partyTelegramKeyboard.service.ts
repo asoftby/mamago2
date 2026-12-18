@@ -3,12 +3,14 @@ import "server-only";
 import type { Notification } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
+import { createTelegramLinkButton } from "@/lib/telegram/webAppButton";
 import { getBusinessTelegramConfig } from "@/server/config/businessTelegram.config";
 import type { TelegramReplyMarkup } from "@/server/services/telegram/TelegramChannel";
 import { listPartyConfirmChoices } from "./partyConfirmChoices.service";
 import { PartyApiError } from "./partyDraft.validation";
 import { createPartyConfirmCallback } from "./partyTelegramActionToken";
 import { canConfirmPartyWithOneTap } from "./partyTelegramButtonPolicy";
+import { isPartyConfirmationEnabled } from "./partyConfirmationFlag";
 
 type Recipient = { chatId: string; businessId: string };
 
@@ -66,7 +68,8 @@ export async function buildPartyConfirmationTelegramKeyboard(
 
   // The availability preview is only advisory: callback confirmation always
   // checks the resource again. Multiple mapped rooms require a manual choice.
-  if (config.configured) {
+  // Without the confirmation release gate the callback can only answer 503.
+  if (config.configured && isPartyConfirmationEnabled()) {
     try {
       const [choices, activeMappedUnitCount] = await Promise.all([
         listPartyConfirmChoices(recipient.businessId, notification.entityId),
@@ -102,10 +105,16 @@ export async function buildPartyConfirmationTelegramKeyboard(
 
   const baseUrl = getCanonicalPublicAppUrl();
   if (baseUrl.startsWith("https://")) {
-    keyboard.push([{
-      text: "Открыть в кабинете",
-      url: new URL("/business/bookings?tab=action&kind=party", baseUrl).toString(),
-    }]);
+    keyboard.push([
+      createTelegramLinkButton(
+        "Открыть заказ в Mini App",
+        new URL("/business/bookings?tab=action&kind=party&request=" + encodeURIComponent(notification.entityId), baseUrl).toString(),
+        baseUrl,
+        "mini_app",
+        "party_confirmation",
+        "/telegram/business/open",
+      ),
+    ]);
   }
   return keyboard.length ? { inline_keyboard: keyboard } : undefined;
 }

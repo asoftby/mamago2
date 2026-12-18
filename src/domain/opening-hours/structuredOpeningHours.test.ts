@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SharedOpeningHoursDataSchema, openingHoursFromRelational } from "./structuredOpeningHours";
+import { validateOpeningHours } from "@/lib/openingHours/openingHoursValidator";
+import { isTimeInInterval } from "@/server/services/openingHours/openingHours.utils";
 import { getOpeningStatus } from "@/server/services/openingHours/openingHours.service";
 
 const source = {
@@ -69,9 +71,9 @@ test("survives JSON serialization", () => {
   assert.deepEqual(SharedOpeningHoursDataSchema.parse(JSON.parse(JSON.stringify(value))), value);
 });
 
-test("rejects malformed times and unsupported overnight ranges", () => {
+test("accepts overnight ranges and rejects malformed or equal times", () => {
   const value = openingHoursFromRelational(source);
-  assert.throws(() => SharedOpeningHoursDataSchema.parse({
+  assert.doesNotThrow(() => SharedOpeningHoursDataSchema.parse({
     ...value,
     rules: [{ dayOfWeek: "FRI", isOpen: true, allDay: false, intervals: [{ startTime: "20:00", endTime: "02:00" }] }],
   }));
@@ -96,4 +98,66 @@ test("short status for the place card: «до …» when open, «с …» when c
   assert.equal(getOpeningStatus(value, new Date("2026-08-31T07:30:00.000Z")).statusShort, "до 13:00");
   assert.equal(getOpeningStatus(value, new Date("2026-08-31T10:30:00.000Z")).statusShort, "с 14:00");
   assert.equal(getOpeningStatus(value, new Date("2026-08-30T12:00:00.000Z")).statusShort, "с 09:00");
+});
+
+test("overnight Sunday to Monday, midnight boundary, and date overrides", () => {
+  const overnight = SharedOpeningHoursDataSchema.parse({
+    mode: "WEEKLY", timezone: "Europe/Minsk",
+    rules: [{ dayOfWeek: "SUN", isOpen: true, allDay: false, intervals: [{ startTime: "18:00", endTime: "02:00" }] }],
+    exceptions: [],
+  });
+  const status = (iso: string, value = overnight) => getOpeningStatus(value, new Date(iso));
+  assert.equal(status("2026-08-30T00:00:00Z").isOpen, false);
+  assert.equal(status("2026-08-30T19:00:00Z").statusShort, "до 02:00");
+  assert.equal(status("2026-08-30T22:00:00Z").statusShort, "до 02:00");
+  assert.equal(status("2026-08-30T23:00:00Z").isOpen, false);
+  const closed = { ...overnight, exceptions: [{ date: "2026-08-31", isClosed: true, allDay: false, intervals: [] }] };
+  assert.equal(status("2026-08-30T19:00:00Z", closed).statusShort, "до 00:00");
+  assert.equal(status("2026-08-30T22:00:00Z", closed).isOpen, false);
+  const midnight = { ...overnight, rules: [{ ...overnight.rules[0], intervals: [{ startTime: "10:00", endTime: "00:00" }] }] };
+  assert.equal(SharedOpeningHoursDataSchema.safeParse(midnight).success, true);
+  assert.equal(status("2026-08-30T20:59:00Z", midnight).statusShort, "до 00:00");
+  assert.equal(status("2026-08-30T21:00:00Z", midnight).isOpen, false);
+  assert.equal(SharedOpeningHoursDataSchema.safeParse({ ...midnight, rules: [{ ...midnight.rules[0], intervals: [{ startTime: "10:00", endTime: "10:00" }] }] }).success, false);
+  const special = SharedOpeningHoursDataSchema.parse({ ...overnight, rules: [], exceptions: [{ date: "2026-08-30", isClosed: false, allDay: false, intervals: [{ startTime: "20:00", endTime: "03:00" }] }] });
+  assert.equal(status("2026-08-30T22:00:00Z", special).statusShort, "до 03:00");
+  assert.equal(status("2026-08-31T00:00:00Z", special).isOpen, false);
+});
+
+test("Place validator accepts overnight and rejects equal or overlapping intervals", () => {
+  const withIntervals = (intervals: Array<{ startTime: string; endTime: string }>) =>
+    validateOpeningHours({ mode: "WEEKLY", timezone: "Europe/Minsk", rules: [
+      { dayOfWeek: "FRI", isOpen: true, allDay: false, intervals },
+    ] }).valid;
+  assert.equal(withIntervals([{ startTime: "18:00", endTime: "02:00" }]), true);
+  assert.equal(withIntervals([{ startTime: "10:00", endTime: "00:00" }]), true);
+  assert.equal(withIntervals([{ startTime: "10:00", endTime: "10:00" }]), false);
+  assert.equal(withIntervals([{ startTime: "18:00", endTime: "02:00" }, { startTime: "22:00", endTime: "03:00" }]), false);
+});
+
+test("open date exception overrides overnight carry and keeps its own hours", () => {
+  const value = SharedOpeningHoursDataSchema.parse({
+    mode: "WEEKLY", timezone: "Europe/Minsk",
+    rules: [{ dayOfWeek: "SUN", isOpen: true, allDay: false, intervals: [{ startTime: "18:00", endTime: "02:00" }] }],
+    exceptions: [{ date: "2026-08-31", isClosed: false, allDay: false, intervals: [{ startTime: "09:00", endTime: "12:00" }] }],
+  });
+  assert.equal(getOpeningStatus(value, new Date("2026-08-30T19:00:00Z")).statusShort, "до 00:00");
+  assert.equal(getOpeningStatus(value, new Date("2026-08-30T22:00:00Z")).isOpen, false);
+  assert.equal(getOpeningStatus(value, new Date("2026-08-31T07:00:00Z")).statusShort, "до 12:00");
+  const allDay = { ...value, exceptions: [{ date: "2026-08-31", isClosed: false, allDay: true, intervals: [] }] };
+  assert.equal(getOpeningStatus(allDay, new Date("2026-08-31T20:59:00Z")).statusShort, "круглосуточно");
+});
+
+test("shared schema rejects overlapping hours in rules and exceptions", () => {
+  const value = openingHoursFromRelational(source);
+  const intervals = [{ startTime: "18:00", endTime: "02:00" }, { startTime: "22:00", endTime: "03:00" }];
+  assert.equal(SharedOpeningHoursDataSchema.safeParse({ ...value, rules: [{ dayOfWeek: "MON", isOpen: true, allDay: false, intervals }] }).success, false);
+  assert.equal(SharedOpeningHoursDataSchema.safeParse({ ...value, exceptions: [{ date: "2026-08-31", isClosed: false, allDay: false, intervals }] }).success, false);
+});
+
+test("interval helper handles midnight and exclusive closing boundary", () => {
+  assert.equal(isTimeInInterval("01:00", "18:00", "02:00"), true);
+  assert.equal(isTimeInInterval("02:00", "18:00", "02:00"), false);
+  assert.equal(isTimeInInterval("23:59", "00:00", "24:00"), true);
+  assert.equal(isTimeInInterval("00:00", "10:00", "00:00"), false);
 });

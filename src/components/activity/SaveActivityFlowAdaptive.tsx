@@ -1,4 +1,5 @@
 "use client";
+import type { HomePlanAttribution } from "@/features/save/planAttribution";
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
@@ -47,7 +48,9 @@ export type SaveActivityFlowAdaptiveProps = {
   /** Entity id for guest pending-action resume; falls back to activityId when omitted */
   pendingEntityId?: string;
   source?: string;
+  planAttribution?: HomePlanAttribution;
   collectionTarget?: IdeaCollectionTarget;
+  birthdayOfferId?: string;
   onPersist: (result: SaveToPlanResult) => Promise<void>;
   nextHref?: string;
   /** Show "Видно семье"; enable only when onPersist forwards `result.visibility` to the server. */
@@ -110,7 +113,9 @@ export function SaveActivityFlowAdaptive({
   pendingEntityType = "activity",
   pendingEntityId,
   source,
+  planAttribution,
   collectionTarget,
+  birthdayOfferId,
   onPersist,
   nextHref,
   showVisibilityToggle = false,
@@ -177,6 +182,7 @@ export function SaveActivityFlowAdaptive({
         savePostAuthContext(
           buildSavePostAuthContext({
             result,
+            planAttribution,
             returnTo: resolvedNext,
             entityId,
             entityType: pendingEntityType,
@@ -196,6 +202,7 @@ export function SaveActivityFlowAdaptive({
       coverImageUrl,
       pendingEntityType,
       pendingEntityId,
+      planAttribution,
       resolvedNext,
     ],
   );
@@ -279,6 +286,7 @@ export function SaveActivityFlowAdaptive({
           planItemId={planItemId}
           source={source}
           collectionTarget={collectionTarget}
+          birthdayOfferId={birthdayOfferId}
           onCommit={handleCommit}
           onClose={() => onOpenChange(false)}
           showVisibilityToggle={false}

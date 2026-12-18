@@ -17,9 +17,19 @@ import { Step2Description } from "./steps/Step2Description";
 import { Step3Media } from "./steps/Step3Media";
 import { Step4DateTime } from "./steps/Step4DateTime";
 import { Step5PricingParticipation } from "./steps/Step5PricingParticipation";
+import { hasCompleteSessionTicketLinks } from "@/lib/event/sessionTicketLinks";
+import { getEventBookingCapacityIssues } from "./eventBookingCapacityValidation";
 import { Step7Contacts } from "./steps/Step7Contacts";
 import { Step8Organizer } from "./steps/Step8Organizer";
 import { FaqStep } from "../shared/FaqStep";
+import { resolveEventContacts } from "./contactsSource";
+import type { EventContactSource } from "./types";
+
+const CONTACT_SOURCE_LABELS: Record<EventContactSource, string> = {
+  organizer: "Как у организатора",
+  place: "Как у площадки",
+  custom: "Свои контакты",
+};
 
 /**
  * Event Wizard Steps Configuration
@@ -337,15 +347,12 @@ export const EVENT_WIZARD_STEPS: WizardStepConfig<EventFormData>[] = [
       if (!data.participationMode) return false;
       
       // If external link, ticketLink must be filled
-      if (data.participationMode === "external-link" && !data.ticketLink?.trim()) {
+      if (data.participationMode === "external-link" && !data.ticketLink?.trim() && !hasCompleteSessionTicketLinks(data)) {
         return false;
       }
       
-      // If time slots, at least one date with slots must exist
-      if (data.participationMode === "time-slots") {
-        const hasSlots = data.timeSlots?.dates?.some(d => d.slots.length > 0);
-        if (!hasSlots) return false;
-      }
+      // All configured dates/slots require a positive capacity.
+      if (getEventBookingCapacityIssues(data).length > 0) return false;
 
       if (data.participationMode === "prebook") {
         if (!data.prebookMethod) return false;
@@ -381,8 +388,10 @@ export const EVENT_WIZARD_STEPS: WizardStepConfig<EventFormData>[] = [
       const participationLabels = {
         "external-link": "Покупка по ссылке",
         "time-slots": "Запись по времени",
+        "simple-booking": "Простая запись",
         "walk-in": "Без отдельного действия",
         "prebook": "Предварительная запись",
+        "request": "Заявка на участие",
       };
       const effectiveParticipation = data.participationMode;
       items.push({
@@ -408,15 +417,10 @@ export const EVENT_WIZARD_STEPS: WizardStepConfig<EventFormData>[] = [
       if (!data.participationMode) {
         missing.push("Формат участия");
       } else {
-        if (data.participationMode === "external-link" && !data.ticketLink?.trim()) {
+        if (data.participationMode === "external-link" && !data.ticketLink?.trim() && !hasCompleteSessionTicketLinks(data)) {
           missing.push("Ссылка на покупку билетов");
         }
-        if (data.participationMode === "time-slots") {
-          const hasSlots = data.timeSlots?.dates?.some(d => d.slots.length > 0);
-          if (!hasSlots) {
-            missing.push("Расписание со слотами");
-          }
-        }
+        missing.push(...getEventBookingCapacityIssues(data));
         if (data.participationMode === "prebook") {
           if (!data.prebookMethod) {
             missing.push("Способ предварительной записи");
@@ -432,46 +436,9 @@ export const EVENT_WIZARD_STEPS: WizardStepConfig<EventFormData>[] = [
     },
   },
   
-  // Step 7: Contacts (optional)
+  // Step 7: Organizer (optional) — перед контактами
   {
     id: 7,
-    key: "contacts",
-    shortLabel: "Контакты",
-    title: "Контакты",
-    description: "Телефон, сайт и социальные сети",
-    component: Step7Contacts,
-    isOptional: true,
-
-    isComplete: () => true, // Optional step
-    hasContent: (data) =>
-      Boolean(data.phone?.trim()) ||
-      Boolean(data.website?.trim()) ||
-      data.socialLinks.some((l) => l.url.trim().length > 0),
-
-    getSummary: (data) => [
-      {
-        label: "Телефон",
-        value: data.phone || "Не указан",
-      },
-      {
-        label: "Сайт",
-        value: data.website || "Не указан",
-      },
-      {
-        label: "Соцсети",
-        value: (() => {
-          const n = data.socialLinks.filter((l) => l.url.trim().length > 0).length;
-          return n === 0 ? "Не указано" : `${n} шт.`;
-        })(),
-      },
-    ],
-    
-    getMissingFields: () => [], // Optional step
-  },
-  
-  // Step 8: Organizer (optional)
-  {
-    id: 8,
     key: "organizer",
     shortLabel: "Организатор",
     title: "Организатор",
@@ -523,6 +490,54 @@ export const EVENT_WIZARD_STEPS: WizardStepConfig<EventFormData>[] = [
     ],
 
     getMissingFields: () => [],
+  },
+
+  // Step 8: Contacts (optional) — после организатора, по умолчанию берёт его контакты
+  {
+    id: 8,
+    key: "contacts",
+    shortLabel: "Контакты",
+    title: "Контакты",
+    description: "Телефон, сайт и социальные сети",
+    component: Step7Contacts,
+    isOptional: true,
+
+    isComplete: () => true, // Optional step
+    hasContent: (data) => {
+      const c = resolveEventContacts(data);
+      return (
+        Boolean(c.phone?.trim()) ||
+        Boolean(c.website?.trim()) ||
+        c.socialLinks.some((l) => l.url.trim().length > 0)
+      );
+    },
+
+    getSummary: (data) => {
+      const c = resolveEventContacts(data);
+      return [
+        {
+          label: "Источник",
+          value: CONTACT_SOURCE_LABELS[c.source],
+        },
+        {
+          label: "Телефон",
+          value: c.phone || "Не указан",
+        },
+        {
+          label: "Сайт",
+          value: c.website || "Не указан",
+        },
+        {
+          label: "Соцсети",
+          value: (() => {
+            const n = c.socialLinks.filter((l) => l.url.trim().length > 0).length;
+            return n === 0 ? "Не указано" : `${n} шт.`;
+          })(),
+        },
+      ];
+    },
+
+    getMissingFields: () => [], // Optional step
   },
 
   {

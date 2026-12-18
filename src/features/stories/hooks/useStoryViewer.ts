@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useMemo } from "react";
 import type { StoryCollection } from "../types/story";
+import { emitWeatherStoryReopen, hasWeatherStory } from "../lib/weatherStoryBridge";
 import {
   markSeen as addSeenOfferId,
   orderBySeen,
@@ -128,6 +129,11 @@ export function useStoryViewer(stories: StoryCollection[]) {
 
   const prev = useCallback(() => {
     if (activeStoryIndex === null || !activeStory) return;
+    if (activeStoryIndex === 0 && activeItemIndex === 0 && hasWeatherStory()) {
+      close();
+      emitWeatherStoryReopen();
+      return;
+    }
     setPaused(false);
     setProgressKey((k) => k + 1);
 
@@ -144,7 +150,7 @@ export function useStoryViewer(stories: StoryCollection[]) {
       setActiveStoryIndex(prevStoryIndex);
       setActiveItemIndex(orderedItems.length - 1);
     }
-  }, [activeStoryIndex, activeStory, activeItemIndex, sessionStories, seenIds]);
+  }, [activeStoryIndex, activeStory, activeItemIndex, sessionStories, seenIds, close]);
 
   const pause = useCallback(() => setPaused(true), []);
   const resume = useCallback(() => setPaused(false), []);

@@ -9,6 +9,7 @@ import {
   type ProfileChildPayload,
 } from "./useBirthdayBuilder";
 import { useAuthMe } from "./useAuthMe";
+import { loadProfileChildren } from "../lib/profileChildrenRequest";
 import { useBirthdayBuilderAuth } from "../context/BirthdayBuilderAuthContext";
 import {
   saveBirthdayBuilderDraft,
@@ -16,7 +17,6 @@ import {
   clearBirthdayBuilderDraft,
 } from "../lib/birthdayBuilderDraftStorage";
 import {
-  setPendingBirthdayBuilderAction,
   clearPendingBirthdayBuilderAction,
   consumePendingBirthdayBuilderAction,
 } from "../lib/pendingBirthdayBuilderAction";
@@ -25,12 +25,15 @@ import {
   profileChildAgeYears,
   profileChildCanApplyDirectly,
 } from "../lib/profileChildSelection";
+import { PARTY_BUILDER_BASE_PARAM } from "@/lib/birthday/partyOfferCta";
+import { PARTY_BUILDER_DRAFT_PARAM } from "../lib/partyDraftRestore";
 
 /**
- * Конструктор: без логина — черновик в localStorage; gate на добавление услуг,
- * переход к подтверждению и отправку заявок.
+ * Конструктор: гость собирает праздник без входа (черновик в localStorage),
+ * вход нужен только перед отправкой заявки (UX-10). Черновик вошедшего
+ * пользователя тоже в localStorage, чтобы не терялся при закрытии вкладки (UX-19).
  */
-export function useBirthdayBuilderWithGate() {
+export function useBirthdayBuilderWithGate(citySlug: string) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -42,8 +45,8 @@ export function useBirthdayBuilderWithGate() {
     toggleAddon: toggleAddonDirect,
   } = builder;
 
-  const { isAuthenticated, isLoading, refetch, isEmailVerified } = useAuthMe();
-  const { openAuthModal } = useBirthdayBuilderAuth();
+  const { user, isAuthenticated, isLoading, refetch, isEmailVerified } = useAuthMe();
+  const { openAuthModal, authModalOpen } = useBirthdayBuilderAuth();
 
   const guestHydratedRef = useRef(false);
   const postLoginHandledRef = useRef(false);
@@ -60,6 +63,57 @@ export function useBirthdayBuilderWithGate() {
     [],
   );
 
+  const sessionDraftKey = user?.id ? `mamago.birthdayBuilder.session:${user.id}:${citySlug}` : null;
+  const [restoredSessionKey, setRestoredSessionKey] = useState<string | null>(null);
+  const [restoredRecipient, setRestoredRecipient] = useState<{ name: boolean; age: boolean } | null>(null);
+  const completedSessionKey = useRef<string | null>(null);
+  const [guestDraftHydrated, setGuestDraftHydrated] = useState(false);
+  const requestedBaseId = searchParams.get(PARTY_BUILDER_BASE_PARAM);
+  const requestedDraftId = searchParams.get(PARTY_BUILDER_DRAFT_PARAM);
+
+  useEffect(() => {
+    if (isLoading || !sessionDraftKey || restoredSessionKey === sessionDraftKey) return;
+    const task = window.setTimeout(() => {
+      setRestoredRecipient(null);
+      if (searchParams.get("bbAuth") !== "1") {
+        try {
+          const draft = JSON.parse(localStorage.getItem(sessionDraftKey) ?? "null");
+          if (draft?.quiz && draft?.selection && draft?.ui && draft?.partyPlanning) {
+            replaceState(draft);
+            if (draft.recipient?.name === true || draft.recipient?.age === true) {
+              setRestoredRecipient({ name: draft.recipient.name === true, age: draft.recipient.age === true });
+            }
+          }
+        } catch { /* Storage is optional. */ }
+      }
+      setRestoredSessionKey(sessionDraftKey);
+    }, 0);
+    return () => window.clearTimeout(task);
+  }, [isLoading, sessionDraftKey, restoredSessionKey, searchParams, replaceState]);
+
+  useEffect(() => {
+    if (!sessionDraftKey || restoredSessionKey !== sessionDraftKey || completedSessionKey.current === sessionDraftKey) return;
+    try {
+      const { quiz, ...state } = builder.state;
+      const person = quiz.partyForChild;
+      const recipient = person ? {
+        name: Boolean(person.name),
+        age: person.recipientType !== "adult" && Boolean(person.birthDateIso ||
+          (person.statedAgeYears != null && person.statedAgeYears <= 20)),
+      } : restoredRecipient;
+      localStorage.setItem(sessionDraftKey, JSON.stringify({
+        ...state, recipient, quiz: { ...quiz, partyForChild: null, ageSource: "manual", interestsSource: "manual" },
+      }));
+    }
+    catch { /* Storage is optional. */ }
+  }, [builder.state, restoredRecipient, restoredSessionKey, sessionDraftKey]);
+
+  const clearSessionDraft = useCallback(() => {
+    if (!sessionDraftKey) return;
+    completedSessionKey.current = sessionDraftKey;
+    try { localStorage.removeItem(sessionDraftKey); } catch { /* Storage is optional. */ }
+  }, [sessionDraftKey]);
+
   /** Гость: восстановить черновик один раз */
   useEffect(() => {
     if (isLoading || isAuthenticated) return;
@@ -69,7 +123,32 @@ export function useBirthdayBuilderWithGate() {
     if (draft) {
       replaceState(draft);
     }
+    const task = window.setTimeout(() => setGuestDraftHydrated(true), 0);
+    return () => window.clearTimeout(task);
   }, [isLoading, isAuthenticated, replaceState]);
+
+  /** Drop the offer-page deep link once applied, so a reload does not re-apply it. */
+  const clearBuilderParam = useCallback((name: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (!params.has(name)) return;
+    params.delete(name);
+    const q = params.toString();
+    router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+  }, [pathname, router, searchParams]);
+  const clearRequestedBase = useCallback(() => clearBuilderParam(PARTY_BUILDER_BASE_PARAM), [clearBuilderParam]);
+  const clearRequestedDraft = useCallback(() => clearBuilderParam(PARTY_BUILDER_DRAFT_PARAM), [clearBuilderParam]);
+
+  // A guest who closes the login prompt drops the saved-draft link: otherwise a later
+  // login to send a newly built party would replace it with that old draft.
+  const authPromptShownRef = useRef(false);
+  useEffect(() => {
+    if (authModalOpen) {
+      authPromptShownRef.current = true;
+    } else if (authPromptShownRef.current) {
+      authPromptShownRef.current = false;
+      if (!isAuthenticated) clearRequestedDraft();
+    }
+  }, [authModalOpen, isAuthenticated, clearRequestedDraft]);
 
   /** После входа (bbAuth): черновик + отложенное действие + опционально выбор ребёнка из профиля */
   useEffect(() => {
@@ -78,6 +157,9 @@ export function useBirthdayBuilderWithGate() {
     const hasBbAuth = searchParams.get("bbAuth") === "1";
     if (!hasBbAuth) {
       postLoginHandledRef.current = true;
+      // A signed-in account never reads the guest draft; do not leave a child's
+      // name on the device for the next guest.
+      clearBirthdayBuilderDraft();
       return;
     }
     postLoginHandledRef.current = true;
@@ -103,12 +185,10 @@ export function useBirthdayBuilderWithGate() {
 
     void (async () => {
       try {
-        const res = await fetch("/api/children");
-        if (!res.ok) return;
-        const data = (await res.json()) as {
-          children?: ProfileChildPayload[];
-        };
-        const children = data.children ?? [];
+        // Shared with the child section: one /api/children request after login.
+        if (!user?.id) return;
+        const { loggedIn, children } = await loadProfileChildren(user.id);
+        if (!loggedIn) return;
         if (children.length === 0) return;
         postLoginPromptResolvedRef.current = false;
         setPostLoginChildrenList(children);
@@ -120,6 +200,7 @@ export function useBirthdayBuilderWithGate() {
   }, [
     isLoading,
     isAuthenticated,
+    user?.id,
     searchParams,
     pathname,
     router,
@@ -189,53 +270,29 @@ export function useBirthdayBuilderWithGate() {
     return () => window.clearTimeout(t);
   }, [builder.state, isLoading, isAuthenticated]);
 
+  // Выбор основы и услуг доступен гостю: вход спрашиваем только перед отправкой.
   const selectBase = useCallback(
     (offerId: string) => {
       if (isLoading) return;
-      const cur = builder.state.selection.selectedBaseId;
-      if (cur === offerId) {
-        builder.selectBase(offerId);
-        return;
-      }
-      if (!isAuthenticated) {
-        setPendingBirthdayBuilderAction({ type: "selectBase", offerId });
-        openAuthModal();
-        return;
-      }
       builder.selectBase(offerId);
     },
-    [builder, isAuthenticated, isLoading, openAuthModal],
+    [builder, isLoading],
   );
 
   const replaceBase = useCallback(
     (newOfferId: string) => {
       if (isLoading) return;
-      if (!isAuthenticated) {
-        setPendingBirthdayBuilderAction({ type: "selectBase", offerId: newOfferId });
-        openAuthModal();
-        return;
-      }
       builder.replaceBase(newOfferId);
     },
-    [builder, isAuthenticated, isLoading, openAuthModal],
+    [builder, isLoading],
   );
 
   const toggleAddon = useCallback(
     (offerId: string) => {
       if (isLoading) return;
-      const isSelected = builder.state.selection.selectedAddonIds.includes(offerId);
-      if (isSelected) {
-        builder.toggleAddon(offerId);
-        return;
-      }
-      if (!isAuthenticated) {
-        setPendingBirthdayBuilderAction({ type: "toggleAddon", offerId });
-        openAuthModal();
-        return;
-      }
       builder.toggleAddon(offerId);
     },
-    [builder, isAuthenticated, isLoading, openAuthModal],
+    [builder, isLoading],
   );
 
   const nextStep = useCallback(() => {
@@ -264,6 +321,17 @@ export function useBirthdayBuilderWithGate() {
     nextStep,
     resetBuilder,
     isAuthenticated,
+    requestedBaseId,
+    clearRequestedBase,
+    requestedDraftId,
+    clearRequestedDraft,
+    /** Saved draft (guest or session) has been restored; deep links apply after it. */
+    draftHydrated: !isLoading && !searchParams.has("bbAuth") && (isAuthenticated
+      ? sessionDraftKey !== null && restoredSessionKey === sessionDraftKey
+      : guestDraftHydrated),
+    submissionOwnerId: user?.id ?? null,
+    restoredRecipient: restoredSessionKey === sessionDraftKey ? restoredRecipient : null,
+    clearSessionDraft,
     isEmailVerified,
     isAuthLoading: isLoading,
     requestLoginToSubmit: openAuthModal,

@@ -97,6 +97,22 @@ assert.equal(prebookLink.requestLabelKind, "BOOK");
 assert.equal(prebookLink.legacyOrigin, "BOOKING");
 assert.equal(prebookLink.fallback.website, "https://example.com/prebook");
 
+const prebookInternalInput = createLegacyInput({
+  id: "event-prebook-native",
+  participationMode: "prebook",
+  prebookMethod: "internal",
+  bookingEnabled: true,
+  bookingMode: "REQUEST_ONLY",
+});
+const prebookInternal = mapEventLegacyCtaToStepValue(prebookInternalInput);
+assert.equal(prebookInternal.actionChoice, "REQUEST");
+assert.equal(prebookInternal.nativePrebooking, true);
+assert.deepEqual(
+  mapCtaStepValueToEventLegacy(prebookInternal, { id: prebookInternalInput.id }).prebookMethod,
+  "internal",
+);
+assertCanonicalParity(prebookInternalInput);
+
 const timeSlots = mapEventLegacyCtaToStepValue(
   createLegacyInput({
     id: "event-time-slots",
@@ -290,6 +306,11 @@ const reverseBookingRequestOnly = mapCtaStepValueToEventLegacy(bookingRequestOnl
 });
 assert.equal(reverseBookingRequestOnly.bookingEnabled, true);
 assert.equal(reverseBookingRequestOnly.bookingMode, "REQUEST_ONLY");
+assert.equal(reverseBookingRequestOnly.participationMode, "request");
+assert.equal(
+  mapCtaStepValueToEventFormPatch(bookingRequestOnly).participationMode,
+  "request",
+);
 assert.equal(reverseBookingRequestOnly.bookingPhone, "+375291112244");
 
 const reverseBookingDates = mapCtaStepValueToEventLegacy(bookingDates, {
@@ -297,12 +318,16 @@ const reverseBookingDates = mapCtaStepValueToEventLegacy(bookingDates, {
 });
 assert.equal(reverseBookingDates.bookingEnabled, true);
 assert.equal(reverseBookingDates.bookingMode, "USE_PUBLICATION_DATES");
+assert.equal(reverseBookingDates.participationMode, "time-slots");
+assert.equal(mapCtaStepValueToEventFormPatch(bookingDates).participationMode, "time-slots");
 
 const reverseBookingSlots = mapCtaStepValueToEventLegacy(bookingSlots, {
   id: "event-booking-slots",
 });
 assert.equal(reverseBookingSlots.bookingEnabled, true);
 assert.equal(reverseBookingSlots.bookingMode, "USE_PUBLICATION_SLOTS");
+assert.equal(reverseBookingSlots.participationMode, "time-slots");
+assert.equal(mapCtaStepValueToEventFormPatch(bookingSlots).participationMode, "time-slots");
 
 const formExternal = getDefaultFormData();
 formExternal.participationMode = "external-link";
@@ -392,7 +417,7 @@ const formPatchContact = mapCtaStepValueToEventFormPatch(mappedSharedContact, {
 assert.equal(formPatchContact.publicationAccess?.method, "contact");
 assert.equal(formPatchContact.publicationAccess?.externalUrl, "https://business.example.com");
 assert.equal(formPatchContact.publicationAccess?.phone, "+375291110001");
-assert.equal(formPatchContact.participationMode, "walk-in");
+assert.equal(formPatchContact.participationMode, "request");
 assert.equal(formPatchContact.ctaStepDraft?.requestLabelKind, "REQUEST");
 
 const roundtripContactForm = {

@@ -85,6 +85,7 @@ interface StoryModalVisualProps {
   paused: boolean;
   onNext: () => void;
   onPrev: () => void;
+  hasPreviousTopic: boolean;
   onPause: () => void;
   onResume: () => void;
   onTogglePause: () => void;
@@ -101,12 +102,13 @@ export function StoryModalVisual({
   paused,
   onNext,
   onPrev,
+  hasPreviousTopic,
   onPause,
   onResume,
   onTogglePause,
   onProgressComplete,
 }: StoryModalVisualProps) {
-  const isFirst = !prevItem && activeItemIndex === 0;
+  const isFirst = !hasPreviousTopic && !prevItem && activeItemIndex === 0;
   const imgKey = `${currentItem.id}-${currentItem.image}`;
   const [prevImgKey, setPrevImgKey] = useState(imgKey);
   const [imgLoaded, setImgLoaded] = useState(false);

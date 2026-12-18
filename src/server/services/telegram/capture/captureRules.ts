@@ -1,5 +1,7 @@
 import type { CaptureDraft, CaptureEntry } from "./captureDraft.schema";
 import { normalizeText } from "./captureText";
+import { CAPTURE_TARGET_CHILD_RULE } from "./captureReplies";
+import { isPlanCommand } from "./schedulePilot";
 
 /**
  * Deterministic post-LLM rules (forward-to-plan spec v1.3, section 8).
@@ -168,4 +170,69 @@ export function detectEscalationReason(
     return "ESCALATE_MATCH";
   }
   return null;
+}
+
+
+/** Machine code only: no user text in ruleCodes. */
+export const SCHEDULE_INCOMPLETE_RULE = "CAPTURE_SCHEDULE_INCOMPLETE";
+
+/** Match ordinary Russian inflections conservatively, without a second model call.
+ * The inferred child ID must agree with the unique candidate in the family profile.
+ * No unique candidate means the existing explicit recipient picker remains.
+ */
+function namedChildCandidates(raw: string, children: readonly RuleChild[]): RuleChild[] {
+  const name = normalizeText(raw);
+  if (!name) return [];
+  const exact = children.filter((child) => normalizeText(child.name ?? "") === name);
+  if (exact.length > 0) return exact;
+  const stem = (value: string) => value.replace(/[аяеёиоуыюь]$/u, "");
+  const rawStem = stem(name);
+  if (rawStem.length < 3 || rawStem.includes(" ")) return [];
+  return children.filter((child) => {
+    const given = normalizeText(child.name ?? "").split(" ")[0] ?? "";
+    const givenStem = stem(given);
+    if (givenStem.length < 3) return false;
+    return givenStem === rawStem ||
+      (Math.min(givenStem.length, rawStem.length) >= 4 &&
+        (givenStem.startsWith(rawStem) || rawStem.startsWith(givenStem)));
+  });
+}
+
+/** Pilot-only after normal ACL/field validation; explicit preview confirmation remains mandatory. */
+export function prepareSchedulePilotPreview(
+  result: RuleResult,
+  input: { text: string; sourceKind: "TEXT" | "FORWARD" | "PHOTO"; children: readonly RuleChild[] },
+): RuleResult {
+  if (result.draft.intent !== "CREATE" || input.sourceKind === "FORWARD") return result;
+  if (!isPlanCommand(input.text)) return result;
+  const draft = cloneDraft(result.draft);
+  const ruleCodes = [...result.ruleCodes];
+
+  // Never save an incomplete activity with a fabricated time. If none are
+  // actionable, retain the existing correction path, not an empty package.
+  const complete = draft.entries.filter((entry) =>
+    entry.entryType === "TASK" ? entry.dueAt.value !== null || entry.startsAt.value !== null : entry.startsAt.value !== null,
+  );
+  if (complete.length > 0 && complete.length < draft.entries.length) {
+    draft.entries = complete;
+    addCode(ruleCodes, SCHEDULE_INCOMPLETE_RULE);
+  }
+
+  const first = draft.entries[0]?.child;
+  const normalizedSource = ` ${normalizeText(input.text)} `;
+  if (
+    first?.childId &&
+    draft.entries.every(({ child }) => {
+      const raw = normalizeText(child.raw ?? "");
+      const candidates = namedChildCandidates(raw, input.children);
+      return child.childId === first.childId && child.state !== "missing" &&
+        raw.length > 0 && normalizedSource.includes(` ${raw} `) &&
+        candidates.length === 1 && candidates[0]!.id === first.childId;
+    }) &&
+    !ruleCodes.includes(RULE_CODES.childIdRejected) &&
+    !ruleCodes.includes(RULE_CODES.childAsked)
+  ) {
+    addCode(ruleCodes, CAPTURE_TARGET_CHILD_RULE);
+  }
+  return { ...result, draft, ruleCodes };
 }

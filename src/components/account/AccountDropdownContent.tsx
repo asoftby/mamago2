@@ -11,6 +11,7 @@ import {
   accountDropdownRowAccent,
   accountDropdownRowActive,
   accountDropdownRowDefault,
+  BUSINESS_CHROME_AVATAR_FALLBACK_INNER,
   isAccountRowActive,
 } from "@/components/account/accountDropdownTokens";
 import { AppMenu } from "@/components/account/AppMenu";
@@ -74,6 +75,8 @@ export type AccountDropdownContentProps = {
   businessLabel?: string;
   businessBalanceBYN?: number;
   onTopUpBalance?: () => void;
+  /** Пополнение баланса ещё недоступно (биллинг выключен): кнопка неактивна. */
+  topUpDisabled?: boolean;
   ctaBlock?: {
     variant?: "connect" | "pending";
     title: string;
@@ -115,6 +118,7 @@ export function AccountDropdownContent({
   businessLabel = "MamaGo",
   businessBalanceBYN,
   onTopUpBalance,
+  topUpDisabled = false,
   ctaBlock,
   adminPersonalSwitcher,
   onLogout,
@@ -157,7 +161,7 @@ export function AccountDropdownContent({
     chromeTone === "admin"
       ? "flex h-full w-full items-center justify-center rounded-full bg-gray-100 text-[11px] font-semibold text-gray-700"
       : chromeTone === "business"
-        ? "flex h-full w-full items-center justify-center rounded-full bg-sky-100 text-[11px] font-semibold text-sky-900"
+        ? BUSINESS_CHROME_AVATAR_FALLBACK_INNER
         : "flex h-full w-full items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary";
 
   return (
@@ -324,18 +328,20 @@ export function AccountDropdownContent({
       {mode === "business" && typeof businessBalanceBYN === "number" ? (
         <div className="border-b border-gray-200 px-3 py-3">
           <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-3">
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Баланс</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Рекламный баланс</p>
             <p className="mt-1 text-lg font-semibold text-gray-900">
-              {renderCurrencyText(formatPrice(businessBalanceBYN, { hideZero: true }), { iconSize: "sm" })}
+              {renderCurrencyText(formatPrice(businessBalanceBYN, { hideZero: false }), { iconSize: "sm" })}
             </p>
-            {businessBalanceBYN <= 0 ? (
+            {businessBalanceBYN <= 0 && !topUpDisabled ? (
               <p className="mt-1 text-xs text-gray-500">
                 Пополните, чтобы запускать продвижение
               </p>
             ) : null}
             <button
               type="button"
-              className="mt-2 inline-flex items-center justify-center gap-1 rounded-xl bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-800 active:scale-[0.98]"
+              disabled={topUpDisabled}
+              title={topUpDisabled ? "Пополнение скоро будет доступно" : undefined}
+              className="mt-2 inline-flex items-center justify-center gap-1 rounded-xl bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-stone-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-stone-300 disabled:hover:bg-stone-300 disabled:active:scale-100"
               onClick={() => {
                 onTopUpBalance?.();
                 onNavigate?.();

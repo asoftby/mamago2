@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { runExternalParticipationPrompts } from "@/server/services/planExternalParticipation.service";
 import { runPlanEventReminders } from "@/server/notifications/jobs/run-plan-event-reminders";
 
 export async function GET(req: NextRequest) {
@@ -18,10 +19,12 @@ export async function GET(req: NextRequest) {
     }
 
     const result = await runPlanEventReminders();
+    const external = await runExternalParticipationPrompts();
 
     return NextResponse.json({
       success: true,
       ...result,
+      ...external,
     });
   } catch (error) {
     console.error("[CRON] plan event reminders failed", error);

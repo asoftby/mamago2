@@ -3,8 +3,10 @@
  * `filters.store.ts` re-exports these; the server listing pagination parses the
  * same URL with the same rules, so client and server never disagree.
  */
+import { isDateKey } from "@/lib/date/dateKey";
 import { AGE_GROUPS } from "@/features/filters/age/ageGroups";
 import { parseActivityFormatQuery } from "@/domain/activities/activity-format";
+import { parseQuickFilterPreset } from "./quickFilterPresets";
 
 export type WhenPreset = "TODAY" | "TOMORROW" | "WEEKEND" | null;
 
@@ -12,7 +14,7 @@ export type WhenPreset = "TODAY" | "TOMORROW" | "WEEKEND" | null;
 export type DiscoveryFilters = {
   categories: string[];
   genres: string[];
-  /** Seasonal occasion quick-filter (presently Halloween). */
+  /** Active occasion from the administrator-managed period. */
   occasionSlug?: string | null;
   /** Selected family persona IDs (comma-separated when multiple); shareable URL. */
   profile: string | null;
@@ -49,29 +51,53 @@ export const defaultFilters: DiscoveryFilters = {
   adultOnly: false,
 };
 
+/** Transfer only an explicitly selected header audience into a catalog visit.
+ * Preserve the user's independent catalog filters; never serialize persona IDs.
+ */
+export function mergeCatalogPersonaAge(
+  stored: DiscoveryFilters | null,
+  age: readonly string[],
+): DiscoveryFilters {
+  return { ...(stored ?? defaultFilters), age: [...age], adultOnly: false, profile: null };
+}
+
+/**
+ * The only reading of the date part of a listing URL: labels and the listing
+ * query both use it, so a title never promises a day the feed does not filter.
+ * Old addresses carry `when=today`, `when=2026-12-13` or `when=from,to`.
+ * Anything but a real calendar day is ignored: date labels throw on it during
+ * server rendering and the whole listing answers 500.
+ */
+export function parseDateParams(searchParams: Pick<URLSearchParams, "get">): {
+  dateFrom: string | null;
+  dateTo: string | null;
+  whenPreset: WhenPreset;
+} {
+  const key = (value: string | null | undefined) => (isDateKey(value) ? value : null);
+  const from = key(searchParams.get("from")) ?? key(searchParams.get("dateFrom"));
+  const to = key(searchParams.get("to")) ?? key(searchParams.get("dateTo"));
+  // A range needs a start, so a lone `to` does not replace the old `when`.
+  const when = from ? null : searchParams.get("when");
+  const [whenFrom, whenTo] = when?.split(",") ?? [];
+  // A dated `when` is one whole day or range: a separate `to` must not widen it.
+  const legacyFrom = key(whenFrom);
+  return {
+    dateFrom: from ?? legacyFrom,
+    dateTo: legacyFrom ? key(whenTo) : to,
+    whenPreset: parseQuickFilterPreset(searchParams.get("preset") ?? when),
+  };
+}
+
 export function parseAppliedFromUrl(
   searchParams: Pick<URLSearchParams, "get">,
 ): DiscoveryFilters {
-  let dFrom = searchParams.get("from") || searchParams.get("dateFrom");
-  let dTo = searchParams.get("to") || searchParams.get("dateTo");
-
-  if (!dFrom && !dTo) {
-    const w = searchParams.get("when");
-    if (w) {
-      if (w.includes(",")) {
-        const parts = w.split(",");
-        dFrom = parts[0];
-        dTo = parts[1];
-      } else {
-        dFrom = w;
-      }
-    }
-  }
+  const { dateFrom, dateTo, whenPreset } = parseDateParams(searchParams);
 
   const ageRaw = searchParams.get("age")?.split(",").filter(Boolean) || [];
   const categories = searchParams.get("category")?.split(",").filter(Boolean) || [];
   const genres = searchParams.get("genre")?.split(",").filter(Boolean) || [];
-  const occasionSlug = searchParams.get("occasion") === "halloween" ? "halloween" : null;
+  const rawOccasion = searchParams.get("occasion");
+  const occasionSlug = rawOccasion && /^[a-z0-9-]{1,80}$/.test(rawOccasion) ? rawOccasion : null;
   // Family persona IDs are never read from (or written to) public URLs (#799).
   const profile = null;
 
@@ -107,23 +133,13 @@ export function parseAppliedFromUrl(
   const priceMax = !free && Number.isFinite(parsedPriceMax) && parsedPriceMax >= 0 ? parsedPriceMax : null;
   const adultOnly = searchParams.get("adultOnly") === "true";
 
-  const presetParam = searchParams.get("preset");
-  let whenPreset: WhenPreset = null;
-  if (
-    presetParam === "TODAY" ||
-    presetParam === "TOMORROW" ||
-    presetParam === "WEEKEND"
-  ) {
-    whenPreset = presetParam;
-  }
-
   return {
     categories: [...new Set(categories)],
     genres: [...new Set(genres)],
     occasionSlug,
     profile,
-    dateFrom: dFrom || null,
-    dateTo: dTo || null,
+    dateFrom,
+    dateTo,
     whenPreset,
     age: mappedAge,
     format,

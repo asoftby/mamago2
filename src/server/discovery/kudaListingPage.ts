@@ -2,7 +2,7 @@ import { recordDiscoveryExposures } from "@/server/services/recommendations/Reco
 import { unstable_cache } from "next/cache";
 import { withImageDimensions } from "@/server/media/loadImageDimensionsByUrl";
 import { parseActivityFormatQuery } from "@/domain/activities/activity-format";
-import { parseAppliedFromUrl } from "@/features/filters/discovery/discoveryFilterParams";
+import { parseAppliedFromUrl, parseDateParams } from "@/features/filters/discovery/discoveryFilterParams";
 import { partitionDiscoveryFeed } from "@/lib/discovery/partitionDiscoveryFeed";
 import { getKudaDiscoveryFeed } from "@/server/discovery/kudaDiscoveryFeed";
 import { resolveEventDateRange, type EventRuntimeFilters } from "@/server/discovery/eventFilterSemantics";
@@ -35,9 +35,11 @@ export function parseListingPage(value: string | string[] | null | undefined): n
 /** Same filter semantics as the previous inline parsing in CityShell / count API. */
 export function buildKudaEventFilters(
   params: Pick<URLSearchParams, "get">,
-  halloweenEnabled: boolean,
+  activeOccasionSlugs: ReadonlySet<string>,
+  calendar?: { now: Date; timeZone: string },
 ): EventRuntimeFilters {
-  const preset = params.get("preset");
+  const dates = parseDateParams(params);
+  const occasion = params.get("occasion");
   const free = params.get("free") === "true";
   const num = (key: string, min: (value: number) => boolean) => {
     if (free) return null;
@@ -48,13 +50,13 @@ export function buildKudaEventFilters(
   };
   return {
     categorySlugs: params.get("category")?.split(",").filter(Boolean) ?? [],
-    occasionSlug: halloweenEnabled && params.get("occasion") === "halloween" ? "halloween" : null,
+    occasionSlug: occasion && activeOccasionSlugs.has(occasion) ? occasion : null,
     genreSlugs: params.get("genre")?.split(",").filter(Boolean) ?? [],
     dateRange: resolveEventDateRange({
-      preset: preset === "TODAY" || preset === "TOMORROW" || preset === "WEEKEND" ? preset : null,
-      from: params.get("from") ?? params.get("dateFrom") ?? null,
-      to: params.get("to") ?? params.get("dateTo") ?? null,
-    }),
+      preset: dates.whenPreset,
+      from: dates.dateFrom,
+      to: dates.dateTo,
+    }, calendar?.now, calendar?.timeZone),
     free,
     priceMin: num("priceMin", (value) => value > 0),
     priceMax: num("priceMax", (value) => value >= 0),
@@ -75,13 +77,16 @@ export async function loadKudaListingPage(input: {
   userId: string | null;
   searchParams: Pick<URLSearchParams, "get">;
   page: number;
-  halloweenEnabled: boolean;
+  activeOccasionSlugs: ReadonlySet<string>;
   /** Events-only territory scope (`explore=1`, #795); null = default city hub expansion. */
   explicitTerritorySlug?: string | null;
   pageSize?: number;
+  eventFilters?: EventRuntimeFilters;
+  /** SEO landing candidates are bounded before ranking. */
+  candidatePoolCap?: number;
 }): Promise<KudaListingResult> {
   const filters = parseAppliedFromUrl(input.searchParams);
-  const eventFilters = buildKudaEventFilters(input.searchParams, input.halloweenEnabled);
+  const eventFilters = input.eventFilters ?? buildKudaEventFilters(input.searchParams, input.activeOccasionSlugs);
   // Family personas never reach the server listing (no persona IDs in URLs,
   // #799): the partition uses only explicit filters (manual age chips), so
   // `?page=N`, infinite scroll and guests all see the same membership/order.
@@ -92,6 +97,7 @@ export async function loadKudaListingPage(input: {
   const feed = await unstable_cache(
     async () => getKudaDiscoveryFeed(input.cityId, input.citySlug, null, {
       allCandidates: true,
+      candidatePoolCap: input.candidatePoolCap,
       hydrateImages: false,
       rankOnly: true,
       format,
@@ -100,12 +106,12 @@ export async function loadKudaListingPage(input: {
       eventFilters,
     }),
     [
-      "kuda-ranked-candidates-v1",
+      "kuda-ranked-candidates-v2",
       process.env.CROSS_REGION_FAMILY_THRESHOLDS ?? "",
       input.cityId,
       input.citySlug,
       input.explicitTerritorySlug ?? "",
-      JSON.stringify({ format, eventFilters }),
+      JSON.stringify({ format, eventFilters, candidatePoolCap: input.candidatePoolCap }),
     ],
     { revalidate: 60 },
   )();

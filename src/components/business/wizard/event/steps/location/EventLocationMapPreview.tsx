@@ -9,9 +9,10 @@ interface EventLocationMapPreviewProps {
   lat: number | null;
   lng: number | null;
   onOpenMap: () => void;
+  actionLabel?: string;
 }
 
-export function EventLocationMapPreview({ lat, lng, onOpenMap }: EventLocationMapPreviewProps) {
+export function EventLocationMapPreview({ lat, lng, onOpenMap, actionLabel = "Открыть карту" }: EventLocationMapPreviewProps) {
   const mapDoc = useMemo(
     () => buildEventLocationLeafletMapHtml({ lat, lng }),
     [lat, lng],
@@ -25,7 +26,7 @@ export function EventLocationMapPreview({ lat, lng, onOpenMap }: EventLocationMa
         title="Предпросмотр выбранного местоположения"
       />
 
-      <Button
+      <Button variant="business"
         type="button"
         onClick={onOpenMap}
         className="absolute bottom-4 right-4 rounded-full shadow-lg"
@@ -33,7 +34,7 @@ export function EventLocationMapPreview({ lat, lng, onOpenMap }: EventLocationMa
         style={{ backgroundColor: "#EF8759" }}
       >
         <Maximize2 className="mr-2 h-4 w-4" />
-        Открыть карту
+        {actionLabel}
       </Button>
     </div>
   );

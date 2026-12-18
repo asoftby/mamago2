@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isCaptureEnabledForUser, parseCaptureAllowlist } from "./captureAllowlist";
+import { isCaptureEnabledForUser, parseCaptureAllowlist, parseCaptureAccess, hasCaptureAccess, canCaptureUser } from "./captureAllowlist";
 import { CALLBACK_DATA_MAX_BYTES, decodeCallback, encodeCallback } from "./callbackCodec";
 import {
   parseTelegramUpdate,
@@ -173,7 +173,7 @@ test("callback_query is parsed with its data", () => {
 });
 
 test("callback codec round-trips every action", () => {
-  for (const action of ["add", "edit", "replace", "no", "dup", "upd", "new"] as const) {
+  for (const action of ["add", "edit", "replace", "no", "dup", "upd", "new", "sm", "sx"] as const) {
     const data = encodeCallback({ kind: "inbox", action, inboxItemId: "cmabc123" });
     assert.equal(data, `inb:${action}:cmabc123`);
     assert.deepEqual(decodeCallback(data), { kind: "inbox", action, inboxItemId: "cmabc123" });
@@ -213,4 +213,42 @@ test("allowlist parser trims, drops empties and treats unset as off", () => {
   assert.equal(isCaptureEnabledForUser("c", " a, b"), false);
   assert.equal(isCaptureEnabledForUser("a", ""), false);
   assert.equal(isCaptureEnabledForUser("a", undefined), false);
+});
+
+test("public capture access: explicit ALL, backwards-compatible PILOT, fail-closed OFF", () => {
+  const all = parseCaptureAccess("ALL", undefined);
+  assert.equal(hasCaptureAccess(all), true);
+  assert.equal(canCaptureUser(all, "new-user"), true);
+  const pilot = parseCaptureAccess(undefined, "a,b");
+  assert.equal(canCaptureUser(pilot, "a"), true);
+  assert.equal(canCaptureUser(pilot, "new-user"), false);
+  assert.equal(hasCaptureAccess(parseCaptureAccess(undefined, undefined)), false);
+  for (const mode of ["OFF", "invalid"]) {
+    const off = parseCaptureAccess(mode, "a");
+    assert.equal(hasCaptureAccess(off), false);
+    assert.equal(canCaptureUser(off, "a"), false);
+  }
+});
+
+test("Telegram reply metadata is preserved without consuming the quoted source content", () => {
+  const parsed = asCapture(update({ text: "Добавь расписание", reply_to_message: { message_id: 8 } }));
+  assert.equal(parsed.replyToMessageId, 8);
+  assert.equal(parsed.text, "Добавь расписание");
+  assert.equal(asCapture(update({ reply_to_message: { message_id: -1 } })).replyToMessageId, undefined);
+});
+
+test("versioned inbox callbacks preserve legacy decoding and fit Telegram's 64-byte limit", () => {
+  const id = "x".repeat(25);
+  for (const decoded of [
+    { kind: "inbox" as const, action: "add" as const, inboxItemId: id, revision: 3 },
+    { kind: "inbox_child" as const, inboxItemId: id, childId: id, revision: 1200 },
+    { kind: "inbox_target" as const, inboxItemId: id, target: "me" as const, revision: 3 },
+  ]) {
+    const encoded = encodeCallback(decoded);
+    assert.ok(encoded.length <= 64);
+    assert.deepEqual(decodeCallback(encoded), decoded);
+  }
+  assert.equal(decodeCallback("iv:add:abc:0"), null);
+  assert.equal(decodeCallback("iv:add:abc:01"), null);
+  assert.equal(decodeCallback("inb:add:abc:1"), null);
 });

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { businessNavigation } from "../business/navigation";
+import { buildClientCompatibleDestination } from "./clientNavigation";
 
 import {
   getPublicBaseFromHost,
@@ -481,6 +483,39 @@ assert.deepEqual(
   },
 );
 
+// Sign-out lands on `/?loggedOut=1`: the flag survives, other root params do not.
+for (const host of ["mamago.by", "localhost:3000"]) {
+  const protocol = host.startsWith("localhost") ? "http:" : "https:";
+  assert.deepEqual(
+    resolveSubdomainMiddlewareDecision({ host, protocol, pathname: "/", search: "?loggedOut=1&x=2" }),
+    { kind: "redirect", location: `${protocol}//${host}/minsk?loggedOut=1` },
+  );
+}
+
+// Localhost uses the same single-city default as apex public hosts.
+assert.deepEqual(
+  resolveSubdomainMiddlewareDecision({
+    host: "localhost:3000",
+    protocol: "http:",
+    pathname: "/",
+    search: "",
+  }),
+  {
+    kind: "redirect",
+    location: "http://localhost:3000/minsk",
+  },
+);
+
+assert.deepEqual(
+  resolveSubdomainMiddlewareDecision({
+    host: "localhost:3000",
+    protocol: "http:",
+    pathname: "/minsk/events",
+    search: "?q=1",
+  }),
+  { kind: "next" },
+);
+
 assert.deepEqual(
   resolveSubdomainMiddlewareDecision({
     host: "admin.mamago.by",
@@ -503,5 +538,75 @@ assert.deepEqual(
     location: "https://mamago.local/register",
   },
 );
+
+// Business messages are served inside the business cabinet. Previously /direct
+// redirected to /me/direct; both the list and legacy thread links must now rewrite
+// to B2B routes on each business subdomain.
+for (const host of [
+  "business.mamago.by",
+  "business.dev.mamago.by",
+  "business.prod.mamago.by",
+] as const) {
+  assert.deepEqual(
+    resolveSubdomainMiddlewareDecision({
+      host,
+      protocol: "https:",
+      pathname: "/direct",
+      search: "",
+    }),
+    { kind: "rewrite", pathname: "/business/direct" },
+  );
+}
+
+assert.deepEqual(
+  resolveSubdomainMiddlewareDecision({
+    host: "business.dev.mamago.by",
+    protocol: "https:",
+    pathname: "/direct/test-thread-123",
+    search: "?from=notification",
+  }),
+  { kind: "rewrite", pathname: "/business/direct/test-thread-123" },
+);
+
+// Unhydrated links on the business host must work as well. Client navigation
+// already resolves the same link to an absolute public-host destination.
+assert.deepEqual(
+  resolveSubdomainMiddlewareDecision({
+    host: "business.dev.mamago.by",
+    protocol: "https:",
+    pathname: "/me/direct",
+    search: "",
+    publicAppUrl: "https://mamago.by",
+  }),
+  { kind: "redirect", location: "https://dev.mamago.by/me/direct" },
+);
+assert.deepEqual(
+  resolveSubdomainMiddlewareDecision({
+    host: "business.mamago.by",
+    protocol: "https:",
+    pathname: "/me/direct/thread-456",
+    search: "",
+  }),
+  { kind: "redirect", location: "https://mamago.by/me/direct/thread-456" },
+);
+
+// Business navigation: dashboard is the first task, messages next, support
+// remains available, and settings is distinct rather than duplicated help.
+const businessMenuLabels = businessNavigation.map(({ label }) => label);
+assert.equal(businessMenuLabels[0], "Панель управления");
+assert.equal(businessMenuLabels[1], "Сообщения");
+const messagesHref = businessNavigation.find(({ label }) => label === "Сообщения");
+assert.equal(messagesHref?.type, "item");
+assert.equal(messagesHref?.type === "item" ? messagesHref.href : null, "/business/direct");
+assert.equal(
+  buildClientCompatibleDestination("/me/direct", {
+    currentHost: "business.dev.mamago.by",
+    currentProtocol: "https",
+  }),
+  "https://dev.mamago.by/me/direct",
+);
+assert.equal(businessMenuLabels.at(-2), "Поддержка");
+assert.equal(businessMenuLabels.at(-1), "Настройки");
+assert.equal(businessMenuLabels.includes("Настройки и помощь"), false);
 
 console.log("subdomain middleware tests: OK");

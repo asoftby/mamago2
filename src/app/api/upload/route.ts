@@ -23,6 +23,7 @@ export const maxDuration = 30;
 import { getCurrentUser } from "@/lib/auth/server";
 import { validateUploadFileContent } from "@/lib/uploads/imageContentValidation";
 import { jsonUploadError } from "@/lib/uploads/uploadErrors";
+import { enforceUploadRequestLimits } from "@/lib/uploads/uploadRequestLimits";
 import type { UploadSuccessResponse } from "@/lib/uploads/uploadTypes";
 import { validateUploadPreflight } from "@/lib/uploads/validateUploadPreflight";
 import { resolveUploadOwnerUserId, UploadOwnerOverrideError, type UploadContext } from "@/lib/uploads/resolveUploadOwner";
@@ -52,6 +53,11 @@ export async function POST(req: NextRequest) {
       return jsonUploadError("UNAUTHORIZED", "Authentication is required to upload media", 401);
     }
 
+
+    const limited = await enforceUploadRequestLimits(req, user.id);
+
+    if (limited) return limited;
+
     const formData = await req.formData();
     const file = formData.get("file");
 
@@ -68,6 +74,8 @@ export async function POST(req: NextRequest) {
     const requestedOwnerUserId = (formData.get("ownerUserId") as string | null)?.trim() || null;
     const rawUploadContext = (formData.get("uploadContext") as string | null)?.trim() || null;
     const contextEntityId = (formData.get("contextEntityId") as string | null)?.trim() || null;
+    // Opt-in from poster/cover callers (event wizard): never for avatars/logos.
+    const trimPosterBorders = formData.get("trimFlatBorders") === "1";
     const uploadContext: UploadContext | null = rawUploadContext === "ADMIN_ARTICLE" ? "ADMIN_ARTICLE" : null;
     let ownerUserId: string;
     try {
@@ -137,7 +145,8 @@ export async function POST(req: NextRequest) {
       processedImageSet = await processImage(
         buffer,
         actualMimeType,
-        DEFAULT_IMAGE_CONFIG
+        DEFAULT_IMAGE_CONFIG,
+        { trimFlatBorders: trimPosterBorders }
       );
       console.log("[UPLOAD] Image processed successfully", {
         userId: user.id,

@@ -1,22 +1,23 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { BusinessOnboardingSnapshot } from "@/lib/business/onboardingProgress";
+import { shouldAutoOpenBusinessTour } from "@/lib/business/shouldAutoOpenBusinessTour";
 import Link from "next/link";
-import { CirclePlay } from "lucide-react";
+import { ChevronRight, CirclePlay } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { BusinessSurfaceCard } from "@/components/business/ui/BusinessSurfaceCard";
-import { formatPrice } from "@/lib/formatters/format-price";
-import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
-import { DepositTopUpTrigger } from "@/components/business/billing/DepositTopUpTrigger";
-import { DashboardHeader } from "@/components/business/dashboard/DashboardHeader";
+import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { DashboardActionStack } from "@/components/business/dashboard/DashboardActionStack";
 import { DashboardPeriodSwitcher } from "@/components/business/dashboard/DashboardPeriodSwitcher";
 import { NewBusinessDashboard } from "@/components/business/dashboard/NewBusinessDashboard";
-import { BusinessOnboardingTour } from "@/components/business/dashboard/BusinessOnboardingTour";
+import {
+  BusinessOnboardingTour,
+  sendBusinessOnboardingAction,
+} from "@/components/business/dashboard/BusinessOnboardingTour";
 import { BusinessReputationBlock } from "@/components/business/dashboard/BusinessReputationBlock";
 import { BusinessTelegramStatusRow } from "@/components/business/notifications/BusinessTelegramStatusRow";
 import { DailyFreeBoostCard } from "@/components/business/dashboard/DailyFreeBoostCard";
@@ -33,12 +34,16 @@ export type DashboardData = {
   businessName: string;
   legalName?: string | null;
   city?: string | null;
+  /** When present and APPROVED, settings link shows «✓ Верифицирован». */
+  verificationStatus?: "DRAFT" | "PENDING" | "APPROVED" | "REJECTED";
   // Balance
+  billing?: { name: string; validity: string | null; action: string; planHref: string; historyHref: string } | null;
   depositBalance: number;
   periodSpend: number;
   lowBalanceThreshold: number;
   // Leads
   periodLeadCount: number;
+  newBookingCount: number;
   totalCtaClicks: number;
   // Publications
   activePromotionCount: number;
@@ -46,10 +51,16 @@ export type DashboardData = {
   pausedPromotionCount: number;
   dailyFreeBoost: {
     availableToday: boolean;
+    nextFreeAt: string | null;
     candidates: Array<{
       id: string;
       title: string;
       publicationType: "EVENT" | "OFFER";
+      coverImageUrl: string | null;
+      activeBoostUntil: string | null;
+      activeFreeBoostUntil: string | null;
+      eligible: boolean;
+      reason: string | null;
     }>;
     boost: null | {
       id: string;
@@ -58,7 +69,7 @@ export type DashboardData = {
       publicationTitle: string;
       startAt: string;
       endAt: string;
-      metrics: { views: number; saves: number; ctaClicks: number };
+      metrics: { views: number; saves: number; planAdds: number; ctaClicks: number };
     };
   };
   // Inbox preview
@@ -94,64 +105,27 @@ export type DashboardData = {
 
 // ── Balance Panel (sticky right) ──────────────────────────────────────────────
 
-function BalancePanel({
-  balance,
-  periodSpend,
-  lowBalanceThreshold,
-  depositHref,
-  promotionHref,
-}: {
-  balance: number;
-  periodSpend: number;
-  lowBalanceThreshold: number;
-  depositHref: string;
-  promotionHref: string;
-}) {
-  const isEmpty = balance <= 0;
-  const isLow = !isEmpty && balance < lowBalanceThreshold;
-
+function BillingCards({ data }: { data: DashboardData }) {
+  const plan = data.billing;
+  if (!plan) return null;
   return (
-    <BusinessSurfaceCard
-      tone="default"
-      className="flex flex-col gap-5 p-6"
-    >
-      <p className="text-xs font-semibold uppercase tracking-widest text-stone-400">Баланс</p>
-
-      {/* Balance amount */}
-      <div>
-        <p className="text-4xl font-semibold tracking-tight text-stone-950">
-          {renderCurrencyText(formatPrice(balance, { hideZero: true }), { iconSize: "xs" })}
-        </p>
-
-        {isEmpty ? (
-          <p className="mt-2 text-sm text-stone-950">
-            Недостаточно средств для продвижения
-          </p>
-        ) : (
-          <p className="mt-2 text-sm text-stone-500">
-            Потрачено за период:{" "}
-            <span className="font-medium text-stone-700">{formatPrice(periodSpend)}</span>
-          </p>
-        )}
-      </div>
-
-      {/* Low balance warning */}
-      {isLow && (
-        <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-primary">
-          ⚠️ Баланс заканчивается
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+      <BusinessSurfaceCard tone="default" className="space-y-3 p-5">
+        <p className="text-sm text-stone-600">Ваш тариф</p>
+        <p className="text-xl font-semibold">{plan.name}</p>
+        <p className="text-sm text-stone-600">{plan.validity ?? "Выберите PRO на месяц или год"}</p>
+        <Link className="block rounded-xl bg-stone-950 px-3 py-3 text-center text-sm font-semibold text-white" href={plan.planHref}>{plan.action}</Link>
+      </BusinessSurfaceCard>
+      <BusinessSurfaceCard tone="default" className="space-y-3 p-5">
+        <p className="text-sm text-stone-600">Рекламный баланс</p>
+        <p className="text-xl font-semibold tabular-nums">{data.depositBalance.toFixed(2).replace(".", ",")} BYN</p>
+        <p className="text-sm text-stone-600">Только для продвижения публикаций</p>
+        <div className="flex flex-wrap gap-4 text-sm font-semibold">
+          <Link className="underline" href={data.hrefs.deposit}>Пополнить</Link>
+          <Link className="underline" href={plan.historyHref}>Операции</Link>
         </div>
-      )}
-
-      {/* CTA */}
-      <DepositTopUpTrigger
-        balance={balance}
-        lowBalanceThreshold={lowBalanceThreshold}
-        promotionHref={promotionHref}
-        variant={isEmpty || isLow ? "warning" : "primary"}
-        label="Пополнить баланс"
-        className="w-full justify-center"
-      />
-    </BusinessSurfaceCard>
+      </BusinessSurfaceCard>
+    </div>
   );
 }
 
@@ -382,10 +356,10 @@ function PublicationsSection({
   const hasEvents = items.some((item) => item.type === "event");
   const hasOffers = items.some((item) => item.type === "offer");
   const actionColumnLabel = hasEvents && hasOffers
-    ? "В план / Лиды"
+    ? "В план / Действия"
     : hasEvents
       ? "Добавили в план"
-      : "Лиды";
+      : "Действия";
 
   return (
     <BusinessSurfaceCard className="p-6">
@@ -415,7 +389,7 @@ function PublicationsSection({
             <thead>
               <tr className="border-b border-stone-100">
                 <th className="pb-3 text-left text-xs font-medium text-stone-400">Название</th>
-                <th className="w-36 pb-3 text-center text-xs font-medium text-stone-400">Просмотры</th>
+                <th className="w-36 pb-3 text-center text-xs font-medium text-stone-400">Показы</th>
                 <th className="w-36 pb-3 text-center text-xs font-medium text-stone-400">{actionColumnLabel}</th>
                 <th className="w-36 pb-3 text-center text-xs font-medium text-stone-400">Сохранения</th>
               </tr>
@@ -454,14 +428,20 @@ interface DashboardClientProps {
   data: DashboardData;
   defaultPeriod?: DashboardPeriod;
   verificationBanner: ReactNode;
+  assistant?: ReactNode;
 }
 
-export function DashboardClient({ data, defaultPeriod = "week", verificationBanner }: DashboardClientProps) {
+export function DashboardClient({ data, defaultPeriod = "week", verificationBanner, assistant }: DashboardClientProps) {
   const [period, setPeriod] = useState<DashboardPeriod>(defaultPeriod);
-  const [tourOpen, setTourOpen] = useState(() =>
-    data.onboarding.showLaunchpad && !data.onboarding.tourCompleted &&
-    !data.onboarding.tourSkipped && !data.onboarding.hasAny,
-  );
+  // First cabinet visit only. Persist immediately so a refresh cannot reopen the
+  // tour if `start` from the launchpad has not landed yet. Manual replay stays
+  // available via «Возможности кабинета».
+  const shouldAutoOpenTour = shouldAutoOpenBusinessTour(data.onboarding);
+  const [tourOpen, setTourOpen] = useState(shouldAutoOpenTour);
+  useEffect(() => {
+    if (!shouldAutoOpenTour) return;
+    void sendBusinessOnboardingAction("tour_skip");
+  }, [shouldAutoOpenTour]);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -488,32 +468,67 @@ export function DashboardClient({ data, defaultPeriod = "week", verificationBann
   const isOnboarding = data.onboarding.showLaunchpad;
 
   return (
-    <div className="space-y-5">
-      {/* Verification and tour share the top row on mobile and desktop. */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {verificationBanner}
+    <div className="space-y-6">
+      {/* The same B2B header as Bookings; the onboarding tour keeps its anchor. */}
+      <div data-business-tour="intro">
+        <BusinessSectionHeader
+          eyebrow="КАБИНЕТ"
+          title="Панель управления"
+          description="Обзор обращений, публикаций и результатов вашей организации."
+          actions={
+            <Link
+              href={data.hrefs.settings}
+              className="flex w-full min-h-10 flex-row items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:w-auto md:justify-start"
+              title="Настройки бизнеса"
+            >
+              <span className="flex min-w-0 flex-col items-start gap-0.5">
+                <span>
+                  {data.legalName ?? data.businessName}
+                  {data.city ? ` · ${data.city}` : ""}
+                </span>
+                {data.verificationStatus === "APPROVED" ? (
+                  <span className="text-[11px] font-medium leading-none text-emerald-700">
+                    ✓ Верифицирован
+                  </span>
+                ) : null}
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-stone-400" aria-hidden="true" />
+            </Link>
+          }
+        />
+      </div>
+
+      {/* Non-approved verification chip + tour; approved status lives in settings link. */}
+      <div className="flex w-full flex-wrap items-center justify-between gap-3">
+        {data.verificationStatus !== "APPROVED" ? verificationBanner : null}
         <button
           type="button"
           onClick={() => setTourOpen(true)}
           aria-label="Возможности кабинета — короткий обзор основных функций"
-          className="inline-flex max-w-full items-center justify-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm font-medium text-stone-800 transition hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="inline-flex w-full max-w-full items-center justify-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm font-medium text-stone-800 transition hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary md:w-auto"
         >
           <CirclePlay className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Возможности кабинета</span>
         </button>
       </div>
-
-      {/* Header: title + identity — always shown */}
-      <div data-business-tour="intro">
-        <DashboardHeader
-          businessName={data.businessName}
-          legalName={data.legalName}
-          city={data.city}
-          settingsHref={data.hrefs.settings}
-        />
-      </div>
       {/* Business Bot connection stays visible in either dashboard state. */}
       <BusinessTelegramStatusRow location="dashboard" />
+      {assistant}
+
+      {data.newBookingCount > 0 && (
+        <Link
+          href={data.hrefs.inquiries}
+          className="flex min-h-14 items-center justify-between gap-4 rounded-xl border border-stone-200 bg-white p-4 transition hover:border-stone-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          aria-label={`Новых записей: ${data.newBookingCount}. Открыть записи и заказы`}
+        >
+          <span className="text-sm font-semibold text-stone-900">
+            Новых записей: <span className="tabular-nums">{data.newBookingCount}</span>
+          </span>
+          <span className="shrink-0 text-sm font-medium text-primary">
+            Открыть записи и заказы →
+          </span>
+        </Link>
+      )}
 
       {/* Mobile: full-width action below Telegram; desktop: first right-column item. */}
       {!isOnboarding && (
@@ -526,7 +541,7 @@ export function DashboardClient({ data, defaultPeriod = "week", verificationBann
       )}
 
       {isOnboarding ? (
-        <NewBusinessDashboard data={data} />
+        <><BillingCards data={data} /><NewBusinessDashboard data={data} /></>
       ) : (
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
 
@@ -535,13 +550,7 @@ export function DashboardClient({ data, defaultPeriod = "week", verificationBann
 
           {/* Mobile-only: Balance + actions first */}
           <div className="lg:hidden space-y-3">
-            {BUSINESS_DASHBOARD_MVP.businessBalanceUiEnabled && <BalancePanel
-              balance={data.depositBalance}
-              periodSpend={data.periodSpend}
-              lowBalanceThreshold={data.lowBalanceThreshold}
-              depositHref={data.hrefs.deposit}
-              promotionHref={data.hrefs.promotion}
-            />}
+            <BillingCards data={data} />
             {BUSINESS_DASHBOARD_MVP.businessDailyFreeBoostUiEnabled && (
               <DailyFreeBoostCard data={data.dailyFreeBoost} />
             )}
@@ -593,13 +602,7 @@ export function DashboardClient({ data, defaultPeriod = "week", verificationBann
                 hasPublications={data.totalPublications > 0}
               />
             </div>
-            {BUSINESS_DASHBOARD_MVP.businessBalanceUiEnabled && <BalancePanel
-              balance={data.depositBalance}
-              periodSpend={data.periodSpend}
-              lowBalanceThreshold={data.lowBalanceThreshold}
-              depositHref={data.hrefs.deposit}
-              promotionHref={data.hrefs.promotion}
-            />}
+            <BillingCards data={data} />
             {BUSINESS_DASHBOARD_MVP.businessDailyFreeBoostUiEnabled && (
               <DailyFreeBoostCard data={data.dailyFreeBoost} />
             )}

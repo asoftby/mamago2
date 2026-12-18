@@ -1,8 +1,16 @@
-import { PartyOrderStatus } from "@prisma/client";
+import { isPartyConfirmationEnabled } from "./partyConfirmationFlag";
+import { packageChangeScope } from "./partyPackageChange";
+import { validatePackageAddonSnapshot } from "./partyPackageAddons";
+import { partyDurationMinutes } from "@/features/birthday/builder/lib/partyDate";
+import { PartyOrderStatus, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { isNewRequestSectionPaused, NEW_REQUESTS_PAUSED_MESSAGE } from "@/lib/release/newRequestPause";
 import { PartyApiError, partyStartAt, validateSubmissionWindow } from "./partyDraft.validation";
 import { verifyPartyOffers } from "./partyDraft.service";
 import { partyAnchorProblem, partyRequirementsProblem } from "./partySelection";
+import { redactPartyContacts } from "./partyPrivacy";
+import { isParallelAddonCategory, isPartyParallelAddonsEnabled } from "./partyParallelAddons";
+import { dispatchPlannedAddons } from "./partyAddonFanout";
 
 /**
  * Submit only the anchor. No other service receives a request before
@@ -18,7 +26,7 @@ export async function submitPartyAnchor(
   const submitKey = partyId + ":" + idempotencyKey;
   const party = await prisma.partyOrder.findFirst({
     where: { id: partyId, ownerUserId },
-    include: { items: { where: { role: "ANCHOR" } } },
+    include: { items: { orderBy: { position: "asc" }, include: { offer: { select: { title: true } } } } },
   });
   if (!party) throw new PartyApiError(404, "Праздник не найден");
   if (party.status !== PartyOrderStatus.DRAFT) {
@@ -31,12 +39,22 @@ export async function submitPartyAnchor(
     }
     throw new PartyApiError(409, "Праздник уже отправлен");
   }
+  // A paused section refuses new submissions; already submitted parties
+  // (the replay above and every later step) keep working.
+  if (isNewRequestSectionPaused("birthday")) {
+    throw new PartyApiError(503, NEW_REQUESTS_PAUSED_MESSAGE);
+  }
   if (party.version !== expectedVersion) {
     throw new PartyApiError(409, "Черновик изменился. Обновите страницу");
   }
 
-  const anchor = party.items[0];
-  if (party.items.length !== 1 || !anchor || !anchor.offerId || !anchor.businessId) {
+  const scope = packageChangeScope(party);
+  if (scope && !isPartyConfirmationEnabled()) {
+    throw new PartyApiError(422, "Согласование изменений пакета временно недоступно. Изменения сохранены в черновике");
+  }
+  const anchors = party.items.filter(item => item.role === "ANCHOR");
+  const anchor = anchors[0];
+  if (anchors.length !== 1 || !anchor || !anchor.offerId || !anchor.businessId) {
     throw new PartyApiError(422, "Выберите основное предложение праздника");
   }
   if (!party.eventDate || !party.timeFrom || !party.timeTo ||
@@ -49,6 +67,9 @@ export async function submitPartyAnchor(
   }
   if (!/^\+?[0-9()\-\s]{7,24}$/.test(party.contactPhone.trim())) {
     throw new PartyApiError(422, "Некорректный контактный телефон");
+  }
+  if ((party.venueMode === "HOME" || party.venueMode === "OUTDOOR") && !party.venueAddress?.trim()) {
+    throw new PartyApiError(422, "Укажите адрес, куда приехать исполнителю");
   }
   const eventStart = partyStartAt(party.eventDate, party.timeFrom);
   const responseDueAt = validateSubmissionWindow(eventStart, now);
@@ -110,12 +131,17 @@ export async function submitPartyAnchor(
 
     // Re-check publication under the submitting transaction: client snapshots
     // and the preflight query cannot authorize a currently withdrawn offer.
+    if (party.packageAddonSnapshot !== null) {
+      await tx.$queryRaw`SELECT "id" FROM "Offer" WHERE "id" = ${anchorOfferId} FOR UPDATE`;
+    }
     const checked = await verifyPartyOffers(party.citySlug, [anchorOfferId], tx);
     const currentOffer = checked.get(anchorOfferId);
     if (!currentOffer || currentOffer.place?.ownerBusinessId !== anchorBusinessId ||
         partyAnchorProblem(party.venueMode, currentOffer)) {
       throw new PartyApiError(422, "Выбранный исполнитель больше не доступен");
     }
+
+    validatePackageAddonSnapshot(party.packageAddonSnapshot, currentOffer, partyDurationMinutes(partyTimeFrom, partyTimeTo));
 
     const request = await tx.bookingRequest.create({
       data: {
@@ -134,7 +160,9 @@ export async function submitPartyAnchor(
         adultsCount: adultsCount,
         childrenCount: childrenCount,
         childAge: party.childAge,
-        customerComment: anchor.note,
+        // Parent contacts stay hidden until confirmation, also inside free-text wishes.
+        customerComment: redactPartyContacts(anchor.note),
+        ...(scope ? { bookingPriceSnapshot: scope as unknown as Prisma.InputJsonValue } : {}),
         responseDueAt,
       },
       select: { id: true, partyStage: true, responseDueAt: true },
@@ -158,6 +186,7 @@ export async function submitPartyAnchor(
         dedupeKey: "party:" + request.id + ":sent",
         payload: {
           requestId: request.id,
+          packageChange: scope !== null,
           businessId: anchorBusinessId,
           partyOrderId: partyId,
           category: anchor.category,
@@ -169,6 +198,19 @@ export async function submitPartyAnchor(
         },
       },
     });
+    // Wave 3.2: independent add-ons go out together with the main service (flag, off by default).
+    if (isPartyParallelAddonsEnabled()) {
+      const parallel = party.items.filter(item => item.role === "STANDALONE" && item.status === "PLANNED" &&
+        isParallelAddonCategory(item.category));
+      if (parallel.length > 0) {
+        await dispatchPlannedAddons(tx, {
+          order: { id: partyId, ownerUserId, citySlug: party.citySlug, eventDate, timeFrom: partyTimeFrom,
+            childrenCount, adultsCount, childAge: party.childAge },
+          addons: parallel.map(item => ({ id: item.id, offerId: item.offerId, businessId: item.businessId })),
+          now, trigger: { parallelWithAnchor: request.id },
+        });
+      }
+    }
     return { partyId, request, alreadySubmitted: false };
   });
 }

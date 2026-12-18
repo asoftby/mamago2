@@ -10,6 +10,7 @@ export function normalizePlanItemsFromApi(raw: unknown[]): PlanItemWithActivity[
         o.startsAt != null && o.startsAt !== ""
           ? new Date(o.startsAt as string)
           : null,
+      effectiveStartsAt: o.effectiveStartsAt ? new Date(o.effectiveStartsAt as string) : null,
       createdAt: new Date(o.createdAt as string),
     } as PlanItemWithActivity;
   });

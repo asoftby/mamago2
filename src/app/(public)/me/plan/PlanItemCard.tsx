@@ -1,12 +1,14 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { CalendarDays, StickyNote } from "lucide-react";
+import { CalendarDays, StickyNote, Wallet } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
+import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { formatHHMM } from "@/lib/formatters/date";
 import { planEntryDisplay } from "@/features/my-plan/lib/planEntryDisplay";
 import { removePlanEntry } from "@/features/my-plan/lib/removePlanEntry";
@@ -19,6 +21,12 @@ import {
   type FamilyView,
 } from "@/features/my-plan/lib/planVisibilityView";
 import { bookingCaption } from "@/server/family/planBookingPure";
+import { canEditExternalParticipation } from "@/features/my-plan/lib/externalParticipation";
+import { useExternalParticipationNow } from "@/features/my-plan/hooks/useExternalParticipationNow";
+import { ExternalParticipationStatus } from "@/features/my-plan/components/ExternalParticipationStatus";
+import { EventCardCtaButton } from "@/components/events/EventCardCtaButton";
+import { planCardCta } from "@/features/my-plan/lib/planCardCta";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
 import type { SerializedPlanItem } from "./PlanPageClient";
 import { buildFamilyCalendarItemPresentation } from "@/features/my-plan/lib/familyCalendar";
 
@@ -26,10 +34,6 @@ export type VisibilityChange = (
   itemId: string,
   next: { visibility: "PRIVATE" | "FAMILY"; updatedAt: string },
 ) => void;
-
-function formatTime(iso: string | null): string | null {
-  return formatHHMM(iso) || null;
-}
 
 export function PlanItemCard({
   item,
@@ -66,11 +70,12 @@ export function PlanItemCard({
     ? resolvePlanItemCategoryLabel(item.activity)
     : null;
   const time = entryDisplay.time;
-  const endTime = formatTime(item.endsAt);
-  const age = item.activity?.ageLabel ?? null;
+  const endTime = formatHHMM(item.endsAt) || null;
   const price = item.activity?.priceLabel ?? null;
   const venueName = presentation.isCatalog ? item.activity?.venueName ?? null : presentation.locationLabel;
   const venueAddress = presentation.isCatalog ? item.activity?.venueAddress ?? null : null;
+  /** Under-title meta: start time (always) · place · price. Booking badge is separate status. */
+  const placeLabel = venueName ?? (publicAddress(venueAddress) || null);
   const unavailable = presentation.isCatalog && (
     item.planAvailability === "business_disabled" ||
     item.planAvailability === "missing_activity"
@@ -82,10 +87,30 @@ export function PlanItemCard({
       ? publicActivityPath(item.activityId, "minsk", item.activity?.slug)
       : null;
 
+  // Timed events without a booking and manual notes have no booking badge, so
+  // entryDisplay.time must stay in the meta line independently of bookingCaption.
   const timeLabel = time
     ? `${time}${endTime ? `–${endTime}` : ""}`
     : (!presentation.isCatalog ? "Весь день" : null);
-  const metaLine = [age, timeLabel, price].filter(Boolean).join(" · ");
+  const metaParts = [timeLabel, placeLabel].filter(Boolean) as string[];
+  const hasMeta = metaParts.length > 0 || Boolean(price);
+  const bookingConfirmed = item.booking?.status === "CONFIRMED";
+  const now = useExternalParticipationNow(item.date, item.externalParticipation);
+  const today = getLocalDateKey(now);
+  const external = !unavailable && item.status !== "CANCELLED" && !["NEW", "CONFIRMED", "COMPLETED"].includes(item.booking?.status ?? "") ? item.externalParticipation : null;
+  const externalEditable = Boolean(external && canEditExternalParticipation(item.date, external.startsAt, now));
+  const externalUnavailable = !unavailable && item.status !== "CANCELLED" &&
+    item.date >= today && Boolean(item.activity?.externalKind) &&
+    item.externalParticipation === null && !["NEW", "CONFIRMED", "COMPLETED"].includes(item.booking?.status ?? "");
+  const cardCta = externalUnavailable || (external && !externalEditable) ? null : planCardCta({
+    cta: item.activity?.cta,
+    bookingStatus: item.booking?.status ?? null,
+    unavailable,
+    itemStatus: item.status ?? null,
+    date: item.date,
+    todayKey: today,
+  });
+
 
   const handleRemove = async () => {
     if (removing) return;
@@ -223,19 +248,21 @@ export function PlanItemCard({
           <span
             aria-label={presentation.isCatalog ? "Событие" : "Заметка"}
             title={presentation.isCatalog ? "Событие" : "Заметка"}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-lg"
-            style={{
-              color: presentation.isCatalog ? "#C24E22" : "#C98A19",
-              background: presentation.isCatalog ? "#FFF0EA" : "#FFF4D9",
-            }}
+            className={
+              presentation.isCatalog
+                ? "inline-flex h-7 w-7 items-center justify-center rounded-lg bg-brand-soft text-primary"
+                : "inline-flex h-7 w-7 items-center justify-center rounded-lg"
+            }
+            style={
+              presentation.isCatalog
+                ? undefined
+                : { color: "#C98A19", background: "#FFF4D9" }
+            }
           >
             {presentation.isCatalog ? <CalendarDays size={14} /> : <StickyNote size={14} />}
           </span>
           {category && (
-            <span
-              className="font-mono text-[10px] uppercase tracking-[0.12em]"
-              style={{ color: "var(--primary)" }}
-            >
+            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-primary">
               {category}
             </span>
           )}
@@ -264,10 +291,32 @@ export function PlanItemCard({
           {item.booking && (
             <span
               className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium"
-              style={{ background: "rgba(20,18,16,.06)", color: "rgba(20,18,16,.78)" }}
+              style={
+                bookingConfirmed
+                  ? { background: "var(--success-soft)", color: "var(--success-hover)" }
+                  : { background: "rgba(20,18,16,.06)", color: "rgba(20,18,16,.78)" }
+              }
             >
               {bookingCaption(item.booking)}
             </span>
+          )}
+          {item.booking?.expiredContacts?.phone && (
+            <a
+              href={`tel:${item.booking.expiredContacts.phone.replace(/[^\d+]/g, "")}`}
+              className="rounded-full bg-white px-2 py-1 text-[11px] text-neutral-700 underline"
+            >
+              Позвонить
+            </a>
+          )}
+          {item.booking?.expiredContacts?.messageUrl && (
+            <a
+              href={item.booking.expiredContacts.messageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full bg-white px-2 py-1 text-[11px] text-neutral-700 underline"
+            >
+              Написать
+            </a>
           )}
           {unavailable && (
             <span
@@ -302,38 +351,49 @@ export function PlanItemCard({
           </h3>
         )}
 
-        {(venueName || venueAddress) && (
-          <div className="mt-0.5 flex min-w-0 flex-col gap-0.5">
-            {venueName && (
-              <span
-                className="truncate text-[13px] font-medium max-sm:text-[12px]"
-                style={{ color: "#3A332B" }}
-              >
-                {venueName}
-              </span>
-            )}
-            {venueAddress && (
-              <span
-                className="truncate text-[12px] max-sm:text-[11px]"
-                style={{ color: "rgba(20,18,16,.55)" }}
-              >
-                {venueAddress}
-              </span>
-            )}
-          </div>
-        )}
-
-        {metaLine && (
+        {hasMeta && (
           <span
-            className="mt-0.5 text-[13px] max-sm:text-[11px]"
+            className="mt-0.5 inline-flex min-w-0 flex-wrap items-baseline gap-x-[0.35em] text-[13px] max-sm:text-[11px]"
             style={{ color: "rgba(20,18,16,.58)" }}
           >
-            {metaLine}
+            {metaParts.map((part, index) => (
+              <span key={`m${index}`} className="inline-flex min-w-0 items-baseline gap-x-[0.35em]">
+                {index > 0 ? <span aria-hidden="true">·</span> : null}
+                <span className="truncate">{part}</span>
+              </span>
+            ))}
+            {price ? (
+              <span className="inline-flex shrink-0 items-baseline gap-x-[0.35em]">
+                {metaParts.length > 0 ? <span aria-hidden="true">·</span> : null}
+                <Wallet className="h-3.5 w-3.5 self-center" aria-hidden />
+                {price === "Бесплатно" ? (
+                  price
+                ) : (
+                  renderCurrencyText(price, { iconSize: "sm" })
+                )}
+              </span>
+            ) : null}
           </span>
         )}
-        <span className="mt-0.5 text-[12px] font-medium text-[#6B6258]">{participantName || "Вся семья"}</span>
+        {participantName?.trim() && participantName.trim() !== "Вся семья" ? <span className="mt-0.5 text-[12px] font-medium text-[#6B6258]">{participantName}</span> : null}
         {hasConflict ? (
           <span className="text-xs font-medium text-amber-700">Пересекается по времени</span>
+        ) : null}
+        {externalUnavailable ? <span className="text-[13px] text-neutral-500">Уточнить сеанс</span> : null}
+        {external || cardCta && item.activityId ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {external ? <ExternalParticipationStatus state={external} planItemId={item.id} date={item.date} editable={externalEditable} /> : null}
+            {cardCta && item.activityId ? (
+            <EventCardCtaButton
+              eventId={item.activityId}
+              planItemId={item.id}
+              planOccurrence={{ date: item.date, startsAt: external ? external.startsAt : item.startsAt }}
+              externalConfirmed={external?.confirmed} variant="plan"
+              eventTitle={title}
+              cta={cardCta}
+              onBooked={() => router.refresh()}
+            />) : null}
+          </div>
         ) : null}
       </div>
 

@@ -211,7 +211,7 @@ export default async function CrmClientDetailPage({
           </p>
         </section>
         <section className={panel}>
-          <div className="flex items-center justify-between text-gray-400"><span className={muted}>Депозит</span><CreditCard className="h-4 w-4" /></div>
+          <div className="flex items-center justify-between text-gray-400"><span className={muted}>Рекламный баланс</span><CreditCard className="h-4 w-4" /></div>
           <div className="mt-3 text-lg font-semibold text-gray-900">{balance === null ? "Нет счёта" : formatAdminNumber(balance) + " " + client.billingAccount?.currency}</div>
           <p className="mt-1 text-xs text-gray-500">{client.billingAccount ? "Состояние счёта: " + (client.billingAccount.status === "ACTIVE" ? "Активен" : client.billingAccount.status === "SUSPENDED" ? "Приостановлен" : "Закрыт") : "Биллинг не подключён"}</p>
         </section>

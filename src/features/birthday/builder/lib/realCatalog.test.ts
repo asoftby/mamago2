@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import {
   catalogPriceLabel, compatibleAddonIds, compatibleCatalogSelection,
   eligibleAddons, hasValidCatalogAnchor, isAllowedBase, isLocationCompatible,
+  PRIMARY_ENTERTAINMENT_CATEGORY_KEYS,
 } from "./catalogSelection";
+import { partyAnchorProblem, PRIMARY_ENTERTAINMENT_CATEGORIES } from "@/server/birthday/partySelection";
 import { extractPartyDetails, matchesBirthdayRequirements, publicPriceFrom, type BirthdayCatalogItem } from "./realCatalog";
 
 assert.deepEqual(extractPartyDetails({
@@ -60,9 +62,19 @@ const legacy = { ...offer, id: "legacy", locationType: null };
 const mobilePackage = { ...offsite, id: "mobile-package", productType: "PARTY_PACKAGE" as const, category: null };
 const unknownPackage = { ...legacy, id: "unknown-package", productType: "PARTY_PACKAGE" as const, category: null };
 const onsiteVenue = { ...onsite, id: "onsite-venue", category: "VENUE" as const };
-assert.equal(isLocationCompatible(onsite, "HOME"), false);
+// Fulfilment choices for cakes/catering do not exclude otherwise valid add-ons.
+for (const category of ["CAKE", "FOOD"] as const) {
+  for (const locationType of ["ON_SITE", "OFF_SITE", "BOTH"] as const) {
+    const service = { ...offer, category, locationType };
+    for (const placeType of ["VENUE", "PACKAGE", "HOME", "OUTDOOR"] as const) {
+      assert.equal(isLocationCompatible(service, placeType), true,
+        `${category}/${locationType} stays available for ${placeType}`);
+    }
+  }
+}
+assert.equal(isLocationCompatible({ ...onsite, category: "SHOW" }, "HOME"), false);
 assert.equal(isLocationCompatible(offsite, "HOME"), true);
-assert.equal(isLocationCompatible(offsite, "VENUE"), false);
+assert.equal(isLocationCompatible({ ...offsite, category: "SHOW" }, "VENUE"), false);
 assert.equal(isLocationCompatible(both, "OUTDOOR"), true);
 assert.equal(isLocationCompatible(both, "PACKAGE"), true);
 assert.equal(isLocationCompatible(legacy, "HOME"), true);
@@ -72,8 +84,8 @@ assert.equal(isAllowedBase(mobilePackage, "OUTDOOR"), true);
 assert.equal(isAllowedBase(unknownPackage, "HOME"), false);
 assert.equal(isAllowedBase(unknownPackage, "VENUE"), true);
 assert.equal(hasValidCatalogAnchor([mobilePackage], mobilePackage.id, "HOME"), true);
-assert.deepEqual(eligibleAddons([onsite, offsite, legacy], "mobile-package", "HOME").map((o) => o.id), ["off", "legacy"]);
-assert.deepEqual(eligibleAddons([onsite, offsite, legacy], "onsite-venue", "VENUE").map((o) => o.id), ["on", "legacy"]);
+assert.deepEqual(eligibleAddons([onsite, offsite, legacy], "mobile-package", "HOME").map((o) => o.id), ["on", "off", "legacy"]);
+assert.deepEqual(eligibleAddons([onsite, offsite, legacy], "onsite-venue", "VENUE").map((o) => o.id), ["on", "off", "legacy"]);
 // Changing location prunes an incompatible anchor as well as previously selected add-ons.
 const selectionOffers = [onsiteVenue, mobilePackage, offsite, onsite];
 assert.deepEqual(
@@ -82,10 +94,27 @@ assert.deepEqual(
 );
 assert.deepEqual(
   compatibleCatalogSelection(selectionOffers, "mobile-package", "HOME", ["off", "on"]),
-  { selectedBaseId: "mobile-package", selectedAddonIds: ["off"] },
+  { selectedBaseId: "mobile-package", selectedAddonIds: ["off", "on"] },
 );
 assert.deepEqual(
   compatibleCatalogSelection(selectionOffers, "mobile-package", "VENUE", ["off"]),
   { selectedBaseId: null, selectedAddonIds: [] },
 );
+// U-14: at home or outdoors only the main entertainment can be the base.
+// The client must agree with the server, otherwise saving the draft fails with 422.
+assert.deepEqual([...PRIMARY_ENTERTAINMENT_CATEGORY_KEYS].sort(), [...PRIMARY_ENTERTAINMENT_CATEGORIES].sort());
+const allCategories = ["VENUE", "ANIMATOR", "SHOW", "MASTER_CLASS", "CAKE", "FOOD", "DECOR", "PHOTO", "PROGRAM", "OTHER", null] as const;
+for (const placeType of ["HOME", "OUTDOOR", "VENUE", "PACKAGE"] as const) {
+  for (const category of allCategories) for (const locationType of ["ON_SITE", "OFF_SITE", "BOTH", null] as const) {
+    const candidate: BirthdayCatalogItem = { ...offer, id: "c-" + String(category), category, locationType };
+    const serverOk = partyAnchorProblem(placeType, {
+      id: candidate.id, productType: candidate.productType, category: candidate.category,
+      partyLocationType: candidate.locationType, priceFrom: candidate.priceFrom, priceMode: candidate.priceMode,
+      currency: candidate.currency, details: null, components: [], place: { ownerBusinessId: "b1" },
+    } as Parameters<typeof partyAnchorProblem>[1]) === null;
+    assert.equal(isAllowedBase(candidate, placeType), serverOk, `${placeType} ${String(category)} ${String(locationType)}`);
+  }
+}
+assert.equal(isAllowedBase({ ...offer, category: "CAKE", locationType: "BOTH" }, "HOME"), false);
+assert.equal(isAllowedBase({ ...offer, category: "ANIMATOR", locationType: "BOTH" }, "OUTDOOR"), true);
 console.log("realCatalog.test.ts: OK");

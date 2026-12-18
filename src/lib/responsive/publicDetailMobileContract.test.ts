@@ -2,7 +2,7 @@
  * Responsive contract for public discovery cards and Place detail.
  *
  * Protects the mobile UX fixes from the 2026-09 responsive audit:
- * - 320px discovery uses one readable column; 2 columns start at 360px;
+ * - discovery uses the shared 2-column phone masonry at 320px–639px;
  * - public card save actions expose 44px touch targets on mobile;
  * - Offer promo and save action never occupy the same corner;
  * - Place detail uses one 16/24/28px responsive gutter contract;
@@ -19,26 +19,30 @@ function read(path: string): string {
 }
 
 const discovery = read("src/components/discovery/DiscoveryActivitiesGrid.tsx");
+const masonryGeometry = read("src/components/ideas/orderedMasonryGeometry.ts");
 const eventCard = read("src/components/events/EventCard.tsx");
 const offerCard = read("src/components/offers/OfferCard.tsx");
 const activityCard = read("src/components/activity/ActivityCard.tsx");
 const homeRows = read("src/features/city-home/components/CityHomeContentRows.tsx");
 const placeHero = read("src/components/place/marketplace/PlaceHero.tsx");
 const placePage = read("src/components/place/marketplace/MarketplacePlacePage.tsx");
+const placeRoute = read("src/app/(public)/[city]/places/[slug]/page.tsx");
 const placeAbout = read("src/components/place/marketplace/PlaceAboutSection.tsx");
 const placeOffers = read("src/components/place/marketplace/PlaceOffersSection.tsx");
 const placeEvents = read("src/components/place/marketplace/PlaceEventsSection.tsx");
-const placeReviews = read("src/components/place/marketplace/PlaceReviewsSection.tsx");
+const placeReviews = read("src/components/publication-page/PublicationReviewsSection.tsx");
 const placeStickyActionBar = read("src/components/place/marketplace/PlaceStickyActionBar.tsx");
 const locationBlock = read("src/components/shared/LocationBlock.tsx");
 const eventRichDescription = read("src/components/event-page/EventRichDescription.tsx");
 
-const discoveryGridContract =
-  /grid grid-cols-1 gap-5 min-\[360px\]:grid-cols-2 lg:grid-cols-4/g;
-assert.ok(
-  (discovery.match(discoveryGridContract) ?? []).length >= 2,
-  "Primary and secondary discovery grids must stay one-column below 360px",
-);
+assert.match(masonryGeometry, /if \(viewportWidth >= 640\) return \{ columns: 3, gap: 24 \}/,
+  "shared masonry uses three columns from 640px");
+assert.match(masonryGeometry, /return \{ columns: 2, gap: 20 \}/,
+  "shared masonry uses two columns on phone viewports");
+assert.ok((discovery.match(/<OrderedMasonryGrid/g) ?? []).length >= 2,
+  "primary and secondary discovery sections use the same masonry component");
+assert.ok((discovery.match(/grid grid-cols-2 gap-/g) ?? []).length >= 2,
+  "both discovery skeleton layouts match the two-column phone masonry");
 
 for (const [name, source] of [
   ["EventCard", eventCard],
@@ -140,21 +144,25 @@ assert.doesNotMatch(
   "Place Offers section no longer renders the 'all offers' link",
 );
 
-assert.match(
-  placeStickyActionBar,
-  /hasThreeActions && "hidden sm:block"/,
-  "Place sticky bar must hide secondary detail copy on phones when all three actions are present",
-);
-assert.match(
-  placeStickyActionBar,
-  /hasThreeActions \? "w-\[46px\] px-0 sm:w-auto sm:px-5" : "px-5"/,
-  "Place sticky call action must become a 46px icon target in the three-action mobile layout",
-);
-assert.match(
-  placeStickyActionBar,
-  /hasThreeActions && "sr-only sm:not-sr-only"/,
-  "Place sticky call label must remain accessible while visually compact on phones",
-);
+// Place detail is informational; concrete Events and Offers retain their own booking actions.
+for (const [name, source] of [
+  ["MarketplacePlacePage", placePage],
+  ["PlaceHero", placeHero],
+  ["PlaceStickyActionBar", placeStickyActionBar],
+] as const) {
+  assert.doesNotMatch(source, /DirectRequestCta|directSlot|Отправить заявку/,
+    `${name} must not expose a generic request action for a Place`);
+}
+assert.doesNotMatch(placeRoute, /tryResolvePublicationForCta|directCta/,
+  "Place route must not resolve a Direct publication only to render a removed action");
+assert.match(placeHero, /<PlacePhoneActionButton/,
+  "Place hero must preserve the phone contact action");
+assert.match(placeStickyActionBar, /h-\[46px\].*rounded-full/,
+  "Place sticky phone action must remain a 46px touch target");
+assert.match(placeStickyActionBar, /<span>Позвонить<\/span>/,
+  "Place sticky phone action must keep a visible label");
+assert.match(placeStickyActionBar, /className="min-w-0 flex-1"/,
+  "Place sticky bar must keep its detail copy visible");
 
 assert.match(
   locationBlock,
@@ -169,7 +177,7 @@ assert.match(
 
 assert.equal(
   formatVenueAddressForPublicDisplay("просп. Машерова 15, Минск, Минская область"),
-  "Минск, пр-т Машерова, 15",
+  "г.Минск, пр-т Машерова, 15",
   "Public venue address must use city-first compact formatting",
 );
 

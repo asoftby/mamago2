@@ -6,7 +6,6 @@ import {
   Wallet, 
   CreditCard, 
   FileText, 
-  Building2, 
   History 
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -14,7 +13,6 @@ import {
   BUSINESS_BILLING_BALANCE_HREF,
   BUSINESS_BILLING_PLAN_HREF,
   BUSINESS_BILLING_DOCUMENTS_HREF,
-  BUSINESS_BILLING_REQUISITES_HREF,
   BUSINESS_BILLING_HISTORY_HREF,
 } from "@/lib/business/navigation";
 
@@ -27,7 +25,7 @@ interface Tab {
 
 const tabs: Tab[] = [
   {
-    label: "Баланс",
+    label: "Рекламный баланс",
     href: BUSINESS_BILLING_BALANCE_HREF,
     icon: Wallet,
     match: ["/business/billing", "/business/billing/deposit"], // Support legacy /deposit route
@@ -45,13 +43,7 @@ const tabs: Tab[] = [
     match: ["/business/billing/documents"],
   },
   {
-    label: "Реквизиты",
-    href: BUSINESS_BILLING_REQUISITES_HREF,
-    icon: Building2,
-    match: ["/business/billing/requisites"],
-  },
-  {
-    label: "История",
+    label: "Операции",
     href: BUSINESS_BILLING_HISTORY_HREF,
     icon: History,
     match: ["/business/billing/history", "/business/billing/transactions"], // Support legacy /transactions route
@@ -59,7 +51,8 @@ const tabs: Tab[] = [
 ];
 
 export function BillingTabs() {
-  const pathname = usePathname();
+  const path = usePathname();
+  const pathname = path.startsWith("/business/") ? path : "/business" + path;
 
   const isActive = (tab: Tab) => {
     // Exact match for root /business/billing

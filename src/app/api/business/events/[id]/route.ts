@@ -1,4 +1,8 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { NextRequest, NextResponse } from "next/server";
+import { foldLegacyPriceItemsOnClear, sanitizeScheduleJsonPriceDetails } from "@/lib/richtext/priceNotesHtml";
+import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
+import { resolveActivityBusinessIdForPatch } from "@/lib/auth/activityBusinessResolution";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -13,6 +17,7 @@ import {
   replaceActivitySessionsFromScheduleJson,
   eventSessionScheduleFingerprint,
   eventSessionFingerprintFromStoredSessions,
+  eventSessionTicketLinksMatchSchedule,
 } from "@/lib/business/syncEventActivitySessions";
 import { syncEventVenueAndActivityCity } from "@/lib/business/syncEventVenueFromWizard";
 import { computeEventShortDesc } from "@/lib/business/eventShortDesc";
@@ -45,7 +50,7 @@ import {
   syncActivityNextOccurrenceAt,
 } from "@/lib/business/eventMutationSideEffects";
 import { stableJsonStringify } from "@/lib/json/stableJsonStringify";
-import { prismaBase } from "@/lib/prisma";
+import { prismaBase, searchIndexer } from "@/lib/prisma";
 import { DEFAULT_ACTIVITY_FORMAT, normalizeActivityFormat } from "@/domain/activities/activity-format";
 import { createRequestPerf, isServerSavePerfEnabled } from "@/server/utils/requestPerf";
 import { syncActivityMediaUsage } from "@/server/services/media/media-usage.service";
@@ -56,6 +61,13 @@ import {
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { normalizePublicationPrice } from "@/domain/pricing/normalizedPrice";
 import { validateSchedulingCompleteness } from "@/lib/event/schedulingCompleteness";
+import { validateEventSeatConfiguration } from "@/lib/booking/eventSeatPolicy";
+import {
+  assertEventBookingQuotaAfterMutation,
+  captureEventBookingQuotaState,
+  EventBookingQuotaError,
+  isEventBookingQuotaEnabled,
+} from "@/server/services/booking/eventBookingQuota.service";
 
 /**
  * GET /api/business/events/[id]
@@ -122,6 +134,7 @@ export async function GET(
         filterOptions: true,
         venue: true,
         occasionLinks: {
+          where: { occasion: { editorialOnly: false } },
           select: { occasionId: true },
         },
       },
@@ -198,9 +211,12 @@ export async function PATCH(
         title: true,
         description: true,
         businessId: true,
+        ownerUserId: true,
         cityId: true,
         nextOccurrenceAt: true,
         scheduleJson: true,
+        bookingEnabled: true,
+        bookingMode: true,
         eventCategoryId: true,
         organizerId: true,
         coverImageId: true,
@@ -238,6 +254,7 @@ export async function PATCH(
           },
         },
         occasionLinks: {
+          where: { occasion: { editorialOnly: false } },
           select: { occasionId: true },
         },
         programCategoryLinks: {
@@ -245,7 +262,7 @@ export async function PATCH(
         },
         sessions: {
           orderBy: { startsAt: "asc" },
-          select: { startsAt: true, source: true, title: true },
+          select: { startsAt: true, source: true, title: true, withdrawnAt: true, buyUrl: true },
         },
       },
     });
@@ -311,9 +328,39 @@ export async function PATCH(
       body.scheduleJson !== undefined
         ? mergeEventScheduleJson(
             (existing.scheduleJson ?? {}) as Record<string, unknown>,
-            (body.scheduleJson ?? {}) as Record<string, unknown>,
+            // HTML «Подробнее о стоимости» санитайзится до записи (allowlist редактора).
+            sanitizeScheduleJsonPriceDetails((body.scheduleJson ?? {}) as Record<string, unknown>),
           )
         : ((existing.scheduleJson ?? {}) as Record<string, unknown>);
+    // Очистка старых priceItems без нового HTML (частичное автосохранение)
+    // не должна терять цены: переносим их в priceDetails в этой же записи.
+    nextScheduleJson = foldLegacyPriceItemsOnClear({
+      scheduleJsonProvided: body.scheduleJson !== undefined,
+      incomingPriceItems: body.priceItems,
+      existingPriceItems: existing.priceItems,
+      nextScheduleJson,
+    });
+
+    // Only assign a booking recipient when internal booking is requested.
+    // A normal informational event must not silently join a Business.
+    const mode = nextScheduleJson.participationMode;
+    const usesInternalBooking =
+      existing.bookingEnabled ||
+      mode === "time-slots" ||
+      mode === "simple-booking" ||
+      mode === "request" ||
+      (mode === "prebook" && nextScheduleJson.prebookMethod === "internal");
+    if (usesInternalBooking && nextBusinessId === undefined && !existing.businessId) {
+      const authorBusiness = await prisma.business.findUnique({
+        where: { ownerUserId: existing.ownerUserId },
+        select: { id: true },
+      });
+      const resolved = resolveActivityBusinessIdForPatch({
+        existingBusinessId: existing.businessId,
+        authorBusinessId: authorBusiness?.id ?? null,
+      });
+      if (resolved) nextBusinessId = resolved;
+    }
 
     const organizerInput =
       body.organizerInput && typeof body.organizerInput === "object"
@@ -335,6 +382,12 @@ export async function PATCH(
       };
     }
 
+    if (body.scheduleJson !== undefined) {
+      const seatPolicyError = validateEventSeatConfiguration(nextScheduleJson);
+      if (seatPolicyError) {
+        return NextResponse.json({ error: seatPolicyError, code: "INVALID_EVENT_SEAT_POLICY" }, { status: 400 });
+      }
+    }
     const nextPrimaryRootCategoryId =
       typeof nextScheduleJson.categoryId === "string" ? nextScheduleJson.categoryId : null;
     const nextPrimaryLeafCategoryId =
@@ -381,7 +434,8 @@ export async function PATCH(
     const activitySessionsNeedResync =
       !hasImportedSessions &&
       (eventSessionScheduleFingerprint(existing.scheduleJson) !== nextScheduleFingerprint ||
-        eventSessionFingerprintFromStoredSessions(existing.sessions) !== nextScheduleFingerprint);
+        eventSessionFingerprintFromStoredSessions(existing.sessions) !== nextScheduleFingerprint ||
+        !eventSessionTicketLinksMatchSchedule(nextScheduleJson, existing.sessions));
     if (isServerSavePerfEnabled()) {
       console.info("[event-patch-timing] schedule-compare", {
         activityId: existing.id,
@@ -540,6 +594,18 @@ export async function PATCH(
       updateData.scheduleJson = nextScheduleJson as Prisma.InputJsonValue;
     }
 
+    const requestBookingPatch = deriveEventRequestBookingColumns({
+      participationMode: nextScheduleJson.participationMode,
+      scheduleJson: nextScheduleJson,
+      previousParticipationMode: (existing.scheduleJson as Record<string, unknown> | null)?.participationMode,
+      current: { bookingEnabled: existing.bookingEnabled, bookingMode: existing.bookingMode },
+      hasBusiness: Boolean(nextBusinessId !== undefined ? nextBusinessId : existing.businessId),
+    });
+    if (requestBookingPatch) {
+      updateData.bookingEnabled = requestBookingPatch.bookingEnabled;
+      updateData.bookingMode = requestBookingPatch.bookingMode;
+    }
+
     if (
       typeof body.eventCategoryId === "string" &&
       body.eventCategoryId !== existing.eventCategoryId
@@ -640,34 +706,39 @@ export async function PATCH(
 
     const hasPrismaWrites = Object.keys(updateData).length > 0;
 
-    if (hasPrismaWrites) {
-      const activityUpdateStarted = isServerSavePerfEnabled() ? performance.now() : 0;
-      saved = await prisma.activity.update({
-        where: { id },
-        data: updateData,
-        select: {
-          id: true,
-          title: true,
-          status: true,
-          slug: true,
-          coverImageId: true,
-        },
+    const sessionsSyncStarted = activitySessionsNeedResync && isServerSavePerfEnabled() ? performance.now() : 0;
+    const saveActivity = (db: Pick<Prisma.TransactionClient, "activity">) => db.activity.update({
+      where: { id },
+      data: updateData,
+      select: { id: true, title: true, status: true, slug: true, coverImageId: true },
+    });
+    const unchangedActivity = {
+      id: existing.id,
+      title: existing.title,
+      status: existing.status,
+      slug: existing.slug,
+      coverImageId: existing.coverImageId,
+    };
+    const quotaRelevantWrite = isEventBookingQuotaEnabled() &&
+      (activitySessionsNeedResync || scheduleJsonDirty || requestBookingPatch !== null || updateData.businessId !== undefined);
+    if (activitySessionsNeedResync || quotaRelevantWrite) {
+      // Index only committed activity/session data.
+      saved = await prismaBase.$transaction(async (tx) => {
+        const quotaBefore = quotaRelevantWrite ? await captureEventBookingQuotaState(tx, id) : null;
+        // Both configuration and sessions become visible to booking together.
+        if (activitySessionsNeedResync && !quotaBefore) {
+          await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
+        }
+        const activity = hasPrismaWrites ? await saveActivity(tx) : unchangedActivity;
+        if (activitySessionsNeedResync) {
+          await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: id, scheduleJson: nextScheduleJson });
+        }
+        await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
+        return activity;
       });
-      if (isServerSavePerfEnabled()) {
-        console.info("[event-patch-timing] activity-update", {
-          activityId: id,
-          durationMs: Math.round(performance.now() - activityUpdateStarted),
-          hasPrismaWrites,
-        });
-      }
+      await searchIndexer.upsertActivity(id);
     } else {
-      saved = {
-        id: existing.id,
-        title: existing.title,
-        status: existing.status,
-        slug: existing.slug,
-        coverImageId: existing.coverImageId,
-      };
+      saved = hasPrismaWrites ? await saveActivity(prisma) : unchangedActivity;
     }
     perf.mark("prisma-update");
 
@@ -689,22 +760,7 @@ export async function PATCH(
       venueChanged ? await resolveEventRevalidationTargets(saved.id) : null;
 
     if (activitySessionsNeedResync) {
-      if (isServerSavePerfEnabled()) {
-        const beforeSyncState = await getActivityOccurrenceDebugState(saved.id);
-        console.info("[event-patch-debug] before sync", {
-          activityId: saved.id,
-          status: saved.status,
-          previousNextOccurrenceAt: existing.nextOccurrenceAt,
-          beforeSyncState,
-        });
-      }
-
-      const sessionsSyncStarted = isServerSavePerfEnabled() ? performance.now() : 0;
-      await replaceActivitySessionsFromScheduleJson({
-        prisma,
-        activityId: saved.id,
-        scheduleJson: nextScheduleJson,
-      });
+      const sessionsSyncMs = sessionsSyncStarted ? Math.round(performance.now() - sessionsSyncStarted) : 0;
       perf.mark("schedule-sync");
       const syncedNextOccurrenceAt = await syncActivityNextOccurrenceAt({
         prisma,
@@ -715,7 +771,7 @@ export async function PATCH(
       if (isServerSavePerfEnabled()) {
         console.info("[event-patch-timing] activity-sessions-sync", {
           activityId: saved.id,
-          durationMs: Math.round(performance.now() - sessionsSyncStarted),
+          durationMs: sessionsSyncMs,
         });
         console.info("[event-patch-timing] next-occurrence-sync", {
           activityId: saved.id,
@@ -923,8 +979,14 @@ export async function PATCH(
       }
     }
 
+    if (hasPrismaWrites || activitySessionsNeedResync || mediaChanged) {
+      await recordBusinessContentActivity(user, "event", saved.id);
+    }
     return NextResponse.json(responsePayload);
   } catch (error: unknown) {
+    if (error instanceof EventBookingQuotaError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
+    }
     console.error("Update event error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
@@ -932,7 +994,7 @@ export async function PATCH(
 
 /**
  * DELETE /api/business/events/[id]
- * Hard-delete only an isolated draft event through the unified lifecycle contract.
+ * Hard-delete an isolated draft or authorized archived event, retaining reporting history.
  */
 export async function DELETE(
   _request: NextRequest,
@@ -955,12 +1017,17 @@ export async function DELETE(
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
 
-    await deleteActivity(id, user.role);
-    await syncEventHomeStories(id);
-
-    revalidatePath("/admin/moderation/events");
-    revalidatePath("/admin/content/events");
-    revalidatePath("/admin");
+    const previousTargets = await resolveEventRevalidationTargets(id);
+    await deleteActivity(id, user);
+    // Deletion has committed. Cache/derived projection failures must not report it as rolled back.
+    try {
+      await syncEventHomeStories(id);
+      await revalidateEventMutationPaths(id, "visibility-change", previousTargets);
+      revalidatePath("/business/analytics");
+      revalidatePath("/business/dashboard");
+    } catch (error) {
+      console.error("Event deleted; cache invalidation failed", error);
+    }
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {

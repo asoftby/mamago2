@@ -7,13 +7,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isValidVideoUrl } from "@/components/business/wizard/offer/mappers";
 import type { PlaceFormData, PlaceImage } from "../types";
+import type { BeginPlaceMediaOperation } from "../placeWizardOperationGate";
 import { PlacePhotosInstagramField } from "./placePhotosInstagramField";
 
 interface Step4PhotosProps {
   data: PlaceFormData;
   wizardSessionId?: string;
-  onChange: (updates: Partial<PlaceFormData>) => void;
+  onChange: (updates: Partial<PlaceFormData> | ((prev: PlaceFormData) => Partial<PlaceFormData>)) => void;
   isEditable?: boolean;
+  mediaBusy?: boolean;
+  beginMediaOperation?: BeginPlaceMediaOperation;
 }
 
 export function Step4Photos({ 
@@ -21,29 +24,33 @@ export function Step4Photos({
   wizardSessionId,
   onChange, 
   isEditable = true,
+  mediaBusy = false,
+  beginMediaOperation,
 }: Step4PhotosProps) {
   const logoImage = data.images.find((img) => img.kind === "LOGO");
-  const galleryImages = data.images.filter((img) => img.kind === "GALLERY");
-
   const hasLogo = !!(logoImage?.url || data.logoUrl);
+  const isMediaEditable = isEditable && !mediaBusy;
 
   // Convert PlaceImage[] to GalleryItem[]
   const initialGalleryItems: GalleryItem[] = useMemo(() =>
-    galleryImages.map((img) => ({
+    data.images
+      .filter((img) => img.kind === "GALLERY")
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((img) => ({
       id: img.id,
       url: img.url,
       width: img.width ?? undefined,
       height: img.height ?? undefined,
       blurhash: img.blurhash || undefined,
       status: "done" as const,
-      // Уже привязанные к месту фото — удаляются через /places/[id]/images, а не /temp-media.
-      source: "place" as const,
-    })), [galleryImages]
+      // A wizard may mix persisted PlaceImages with new TempMedia even in edit mode.
+      source: (!data.id || data.tempGalleryMediaIds?.includes(img.id))
+        ? "temp" as const : "place" as const,
+    })), [data.images, data.id, data.tempGalleryMediaIds]
   );
 
   const handleLogoUploadComplete = useCallback((mediaId: string, url: string) => {
     console.log("[Step4Photos] Logo upload complete:", { mediaId, url });
-    const withoutLogo = data.images.filter((img) => img.kind !== "LOGO");
     const newLogo: PlaceImage = {
       id: mediaId,
       url,
@@ -53,13 +60,22 @@ export function Step4Photos({
       kind: "LOGO",
       sortOrder: 0,
     };
-    onChange({
+    onChange(prev => ({
       logoImageId: mediaId,
       logoUrl: url,
       tempLogoMediaId: mediaId,
-      images: [...withoutLogo, newLogo],
-    });
-  }, [onChange, data.images]);
+      images: [...prev.images.filter(img => img.kind !== "LOGO"), newLogo],
+    }));
+  }, [onChange]);
+
+  const handleLogoRemove = useCallback(() => {
+    onChange(prev => ({
+      logoImageId: null,
+      logoUrl: null,
+      tempLogoMediaId: null,
+      images: prev.images.filter((img) => img.kind !== "LOGO"),
+    }));
+  }, [onChange]);
 
   const handleReelsUrlChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -85,17 +101,24 @@ export function Step4Photos({
       sortOrder: index,
     }));
     
-    onChange({
+    onChange(prev => ({
       images: [
-        ...data.images.filter(img => img.kind !== "GALLERY"),
+        ...prev.images.filter(img => img.kind !== "GALLERY"),
         ...newImages,
       ],
-      tempGalleryMediaIds: galleryItems.map(item => item.id),
-    });
-  }, [onChange, data.images]);
+      tempGalleryMediaIds: galleryItems
+        .filter((item) => item.source !== "place")
+        .map((item) => item.id),
+    }));
+  }, [onChange]);
 
   return (
     <div className="space-y-8">
+      {data.status === "PUBLISHED" && isMediaEditable ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          Изменения фотографий вступят в силу после сохранения и, если требуется, модерации.
+        </p>
+      ) : null}
       {/* Logo */}
       <div>
         <h3 className="font-medium mb-2">Логотип *</h3>
@@ -109,14 +132,21 @@ export function Step4Photos({
           wizardSessionId={wizardSessionId}
           hasLogo={hasLogo}
           onImportComplete={handleLogoUploadComplete}
-          isEditable={isEditable}
+          isEditable={isMediaEditable}
+          beginMediaOperation={beginMediaOperation}
         />
 
         <PlaceLogoUploadTemp
           wizardSessionId={wizardSessionId || ""}
           currentLogoUrl={logoImage?.url || data.logoUrl || undefined}
+          currentLogoMediaId={logoImage?.id || data.logoImageId}
+          placeId={data.id}
+          published={data.status === "PUBLISHED"}
           onUploadComplete={handleLogoUploadComplete}
-          disabled={!isEditable}
+          onRemove={handleLogoRemove}
+          isExistingPlaceImage={Boolean(data.id && logoImage?.id && !data.tempLogoMediaId)}
+          disabled={!isMediaEditable}
+          beginMediaOperation={beginMediaOperation}
         />
       </div>
 
@@ -124,14 +154,16 @@ export function Step4Photos({
       <div>
         <h3 className="font-medium mb-2">Фото места</h3>
         <p className="text-sm text-muted-foreground mb-4">
-          Первое фото используется как главное на странице места. Перетащите другое фото на первое место, чтобы сменить главное.
+          Первое фото используется как главное на странице места. Измените порядок фотографий, чтобы сменить главное.
         </p>
         <PlaceGalleryUploadTemp
           wizardSessionId={wizardSessionId || ""}
           placeId={data.id}
           initialImages={initialGalleryItems}
           onImagesChange={handleGalleryImagesChange}
-          disabled={!isEditable}
+          published={data.status === "PUBLISHED"}
+          disabled={!isMediaEditable}
+          beginMediaOperation={beginMediaOperation}
         />
       </div>
 
@@ -143,7 +175,7 @@ export function Step4Photos({
           placeholder="Ссылка на Instagram Reels, YouTube или Shorts"
           value={reelsUrl}
           onChange={handleReelsUrlChange}
-          disabled={!isEditable}
+          disabled={!isMediaEditable}
           className={reelsUrlError ? "border-red-500" : ""}
         />
         {reelsUrlError ? <p className="text-xs text-red-500">{reelsUrlError}</p> : null}

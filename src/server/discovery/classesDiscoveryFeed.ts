@@ -1,13 +1,14 @@
+import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
 import { resolveTerritoryCityIds } from "@/server/territory/resolveTerritoryCityIds";
 import { composePromotedCards } from "@/lib/discovery/promotionComposition";
 import { recordDiscoveryExposures } from "@/server/services/recommendations/RecommendationTraceService";
-import { placeInTerritoryScopeWhere, resolveTerritoryScope } from "@/server/territory/territoryScope";
+import { placeInTerritoryScopeWhere, resolveTerritoryScope, resolveCountryScopeForTerritory } from "@/server/territory/territoryScope";
 import { ActivityFormat, type AgePolicy, type Prisma, type PublicationPriceMode } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
 import type { ActivityMock } from "@/types/activity";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
-import { getBusinessQualityBoostMap, applyActivePublicationBoost } from "@/server/services/ranking/businessQualityBoost";
+import { getBusinessQualityBoostMap, applyActivePublicationBoost, getPublicationBoostLevel } from "@/server/services/ranking/businessQualityBoost";
 import { ALL_BELARUS_REGIONS, getDiscoveryRegionContext, isBoostForDiscoveryRegion } from "@/server/geo/boostRegionTargeting";
 
 function ageBoundsFromOffer(offer: {
@@ -98,6 +99,9 @@ export function buildCanonicalOfferPriceWhere(
 type GetClassesDiscoveryFeedOptions = {
   take?: number;
   onlyIds?: string[];
+  productTypes?: Array<"REGULAR_ACTIVITY" | "ONE_TIME_ACTIVITY">;
+  /** Homepage-only bounded organic fill from outside the current region. */
+  homeGeoFallback?: boolean;
   chipSlug?: string | null;
   chipTitleBySlug?: Map<string, string>;
   free?: boolean;
@@ -144,7 +148,7 @@ export async function getClassesDiscoveryFeed(
   let classChipSlugsAvailable = true;
 
   try {
-    rows = await runQuery({ publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMax, take, onlyIds: options?.onlyIds });
+    rows = await runQuery({ publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMax, take, onlyIds: options?.onlyIds, productTypes: options?.productTypes });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const isMissingColumn =
@@ -168,12 +172,30 @@ export async function getClassesDiscoveryFeed(
           skipChipSlugsSelect: true,
           take,
           onlyIds: options?.onlyIds,
+          productTypes: options?.productTypes,
         });
       } catch {
         return [];
       }
     } else {
       throw err;
+    }
+  }
+
+  // Only the homepage's automatic region context may expand organically.
+  // Explicit catalog filters and ID hydration remain strictly scoped.
+  if (options?.homeGeoFallback && !options.onlyIds && rows.length < 10) {
+    const country = scope ? await resolveCountryScopeForTerritory(scope) : null;
+    if (country && country.type === "COUNTRY") {
+      const external = await runQuery({
+        publicWhereParts, cityId,
+        placeWhere: placeInTerritoryScopeWhere(country.territoryIds),
+        excludePlaceWhere: placeWhere,
+        targetRegionId: null, chipSlug, now, free, priceMax,
+        take: Math.min(24, Math.max(10 - rows.length, 1) * 3),
+        productTypes: options.productTypes, skipChipSlugsSelect: !classChipSlugsAvailable,
+      });
+      rows = [...rows, ...external.filter(offer => !rows.some(local => local.id === offer.id))];
     }
   }
 
@@ -191,6 +213,7 @@ export async function getClassesDiscoveryFeed(
   const qualityBoostMap = await getBusinessQualityBoostMap(offerBusinessIds);
 
   const homeCityIds = scope ? await resolveTerritoryCityIds({ id: scope.territoryId, type: scope.type }) : [cityId];
+  const freeBoostIds = new Set<string>();
   const cards = rows.map<ActivityMock>((offer) => {
     const audience = projectOfferAudience(offer);
     const cityForPath = (offer.place as { city?: { slug: string } | null }).city?.slug ?? citySlug;
@@ -207,18 +230,17 @@ export async function getClassesDiscoveryFeed(
     });
     const crossRegion = offer.place?.cityId != null && !homeCityIds.includes(offer.place.cityId);
     const applicableBoosts = offer.boosts.filter(boost => isBoostForDiscoveryRegion(boost, targetRegionId, !crossRegion));
-    const isBoosted = applicableBoosts.length > 0;
-    const isPromoted = applicableBoosts.some(boost => !boost.isFreeDaily);
+    const boostLevel = getPublicationBoostLevel(applicableBoosts);
+    if (boostLevel === "FREE") freeBoostIds.add(offer.id);
+    const isPromoted = boostLevel === "PAID";
     const baseEngagement = 0;
 
-    // Apply quality boost (capped at +10%, no effect on promoted boosts)
+    // Quality only applies to organic results; free is a smaller +6 nudge.
     const businessId = (offer.place as { ownerBusinessId?: string | null }).ownerBusinessId;
     const qualityMultiplier = businessId ? (qualityBoostMap.get(businessId) ?? 1.0) : 1.0;
-    // Don't apply quality boost to already-promoted offers (isBoosted = 1000)
-    // to avoid double-boosting. Only apply to organic offers.
     const finalEngagement = applyActivePublicationBoost(
       baseEngagement,
-      isBoosted,
+      boostLevel,
       qualityMultiplier,
     );
 
@@ -248,7 +270,15 @@ export async function getClassesDiscoveryFeed(
     };
   });
 
+  const localOfferIds = new Set(rows.filter(row => homeCityIds.includes(row.place?.cityId ?? "")).map(row => row.id));
   cards.sort((left, right) => {
+    // Extra-region organic fill is lower priority; promoted offers stay governed
+    // by the original promotion composition and published targeting rules.
+    if (options?.homeGeoFallback && left.crossRegionReason !== "PAID_BOOST" && right.crossRegionReason !== "PAID_BOOST") {
+      const leftLocal = localOfferIds.has(left.id);
+      const rightLocal = localOfferIds.has(right.id);
+      if (leftLocal !== rightLocal) return leftLocal ? -1 : 1;
+    }
     const boostDelta = (right.engagementScore ?? 0) - (left.engagementScore ?? 0);
     if (boostDelta !== 0) return boostDelta;
 
@@ -259,9 +289,13 @@ export async function getClassesDiscoveryFeed(
     return right.id.localeCompare(left.id);
   });
 
-  const selected = (options?.onlyIds ? cards : composePromotedCards(cards)).slice(0, take);
+  const selected = (options?.onlyIds
+    ? cards
+    : composePromotedCards(cards, undefined, card => freeBoostIds.has(card.id))
+  ).slice(0, take);
+  const ratings = await loadRatingSummaries("OFFER", selected.map(card => card.id));
   if (!options?.onlyIds) await recordDiscoveryExposures(selected, cityId, citySlug, "classes");
-  return selected;
+  return selected.map(card => ({ ...card, ...ratings.get(card.id) }));
 }
 
 // ─── Internal query helper ────────────────────────────────────────────────────
@@ -278,15 +312,39 @@ type RunQueryParams = {
   skipChipSlugsSelect?: boolean;
   take?: number;
   onlyIds?: string[];
+  productTypes?: Array<"REGULAR_ACTIVITY" | "ONE_TIME_ACTIVITY">;
+  excludePlaceWhere?: Prisma.PlaceWhereInput;
 };
 
-export function buildClassesDiscoveryWhere(input: Pick<RunQueryParams, "publicWhereParts" | "cityId" | "placeWhere" | "targetRegionId" | "chipSlug" | "now" | "free" | "priceMax" | "skipChipSlugsSelect">): Prisma.OfferWhereInput {
-  const { publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMax, skipChipSlugsSelect = false } = input;
+/**
+ * What «Занятия» lists. A one-off class keeps the legacy EVENT kind
+ * (`mapProductTypeToLegacyKind`), and party services are SERVICE offers that
+ * belong to «Праздники» only, so `kind` alone cannot decide.
+ */
+export function buildClassesMembershipWhere(now: Date): Prisma.OfferWhereInput {
+  return {
+    OR: [
+      {
+        kind: "SERVICE",
+        OR: [{ productType: null }, { productType: { notIn: ["PARTY_SERVICE", "PARTY_PACKAGE"] } }],
+      },
+      {
+        productType: "ONE_TIME_ACTIVITY",
+        // A one-off class leaves the catalogue once every date has passed.
+        OR: [{ sessions: { none: {} } }, { sessions: { some: { startAt: { gt: now }, isCancelled: false } } }],
+      },
+    ],
+  };
+}
+
+export function buildClassesDiscoveryWhere(input: Pick<RunQueryParams, "publicWhereParts" | "cityId" | "placeWhere" | "targetRegionId" | "chipSlug" | "now" | "free" | "priceMax" | "skipChipSlugsSelect" | "productTypes">): Prisma.OfferWhereInput {
+  const { publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMax, skipChipSlugsSelect = false, productTypes } = input;
   const priceWhere = buildCanonicalOfferPriceWhere({ free, priceMax });
   return {
       AND: [
         ...publicWhereParts,
-        { kind: "SERVICE" },
+        buildClassesMembershipWhere(now),
+        ...(productTypes ? [{ productType: { in: productTypes } }] : []),
         {
           OR: [
             { place: placeWhere ?? { cityId } },
@@ -324,11 +382,14 @@ async function runQuery({
   skipChipSlugsSelect = false,
   take = 80,
   onlyIds,
+  productTypes,
+  excludePlaceWhere,
 }: RunQueryParams) {
-  const where = buildClassesDiscoveryWhere({ publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMax, skipChipSlugsSelect });
+  const where = buildClassesDiscoveryWhere({ publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMax, skipChipSlugsSelect, productTypes });
   return prisma.offer.findMany({
-    where: onlyIds ? { AND: [where, { id: { in: onlyIds } } ] } : where,
-    take: onlyIds ? onlyIds.length : Math.max(120, take),
+    where: { AND: [where, ...(onlyIds ? [{ id: { in: onlyIds } }] : []),
+      ...(excludePlaceWhere ? [{ NOT: { place: excludePlaceWhere } }] : [])] },
+    take: onlyIds ? onlyIds.length : excludePlaceWhere ? take : Math.max(120, take),
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
     select: {
       id: true,

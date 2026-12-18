@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 /**
  * Archive/Unarchive Place API
  * POST /api/business/places/[id]/archive - Archive place
@@ -40,6 +41,7 @@ export async function POST(
 
     const place = await archivePlace(placeId, { id: user.id, role: user.role });
 
+    await recordBusinessContentActivity(user, "place", placeId);
     return NextResponse.json({
       success: true,
       place: {
@@ -67,6 +69,7 @@ export async function DELETE(
 
     const place = await unarchivePlace(placeId, { id: user.id, role: user.role });
 
+    await recordBusinessContentActivity(user, "place", placeId);
     return NextResponse.json({
       success: true,
       place: {

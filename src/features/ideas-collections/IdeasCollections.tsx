@@ -20,6 +20,7 @@ import {
 import { SaveToPlanModal } from "@/components/activity/SaveToPlanModal";
 import { persistIdeaCollectionSelection } from "@/features/save/persistIdeaCollectionSelection";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
+import { AccountPage } from "@/components/account/AccountPage";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { IdeaItem } from "@/app/(public)/me/ideas/types";
@@ -148,23 +149,24 @@ export function IdeasCollections({
 
   // Идеи (кроме статей) приходят с сервера страницы или из /api/me/ideas; статьи догружаем отдельно, как раньше.
   useEffect(() => {
-    const controller = new AbortController();
+    let cancelled = false;
     async function load() {
       if (initialIdeas === undefined) {
         try {
-          const response = await fetch("/api/me/ideas", { cache: "no-store", signal: controller.signal });
+          const response = await fetch("/api/me/ideas", { cache: "no-store" });
           if (!response.ok) throw new Error("load_failed");
           const data = (await response.json()) as {
             ideas?: IdeaItem[];
             collections?: CollectionSummary[];
             memberships?: CollectionMemberships;
           };
+          if (cancelled) return;
           setIdeas(data.ideas ?? []);
           setCollections(data.collections ?? []);
           setMemberships(data.memberships ?? {});
           setLoaded(true);
-        } catch (error) {
-          if ((error as Error).name === "AbortError") return;
+        } catch {
+          if (cancelled) return;
           setLoadFailed(true);
           setLoaded(true);
           return;
@@ -172,9 +174,10 @@ export function IdeasCollections({
       }
       // Статьи — необязательная догрузка: её сбой не должен прятать уже загруженные идеи.
       try {
-        const articles = await fetch("/api/ideas/articles", { signal: controller.signal });
+        const articles = await fetch("/api/ideas/articles");
         if (!articles.ok) return;
         const data = (await articles.json()) as { items?: IdeaItem[] };
+        if (cancelled) return;
         if (Array.isArray(data.items) && data.items.length > 0) {
           setIdeas((current) => mergeIdeas(current, data.items ?? []));
         }
@@ -183,7 +186,9 @@ export function IdeasCollections({
       }
     }
     void load();
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, [initialIdeas]);
 
   useEffect(() => {
@@ -664,7 +669,7 @@ export function IdeasCollections({
           ? "Нажмите «⋯» на любой идее и выберите эту коллекцию"
           : activeFilter === "none"
             ? "Каждая сохранённая идея уже лежит в какой-нибудь коллекции"
-            : "Нажимайте ♡ на событиях, местах и статьях — они появятся здесь"}
+            : "Нажимайте ♡ на событиях, занятиях, праздниках и статьях и сохраняйте в идеи"}
       </span>
       {activeFilter === "all" ? (
         <Link href={discoveryHref} onClick={(event) => openIdea(event, discoveryHref)}>
@@ -771,28 +776,10 @@ export function IdeasCollections({
     />
   );
 
-  return (
+  const root = (
     <div className={styles.root} data-layout={layout}>
       {layout === "page" ? (
         <>
-          <div className={styles.top}>
-            <nav className={styles.crumbs} aria-label="Навигация">
-              <Link href="/me">← Профиль</Link>
-              <span aria-hidden>→</span>
-              <b>Мои идеи</b>
-            </nav>
-            <Link href="/me/plan" className={styles.planLink}>
-              Мой план →
-            </Link>
-          </div>
-          <div className={styles.kick}>
-            <i />
-            Мои идеи
-          </div>
-          <h1 className={styles.h1}>Мои идеи и коллекции</h1>
-          <p className={styles.lead}>
-            Сохраняйте понравившиеся активности, собирайте их в коллекции и переносите в план, когда удобно.
-          </p>
           {ideasPanel}
           {view === "collections" ? (
             <CollectionsDrawer
@@ -865,6 +852,16 @@ export function IdeasCollections({
         }}
       />
     </div>
+  );
+
+  if (layout !== "page") return root;
+  return (
+    <AccountPage
+      title="Мои идеи и коллекции"
+      lead="Сохраняйте понравившиеся активности, собирайте их в коллекции и переносите в план, когда удобно."
+    >
+      {root}
+    </AccountPage>
   );
 }
 
@@ -1014,10 +1011,6 @@ function CollectionsDrawer({ body, onClose }: { body: ReactNode; onClose: () => 
       <aside className={styles.drawer} role="dialog" aria-label="Мои коллекции">
         <div className={styles.dhd}>
           <div>
-            <div className={styles.kick}>
-              <i />
-              Мои идеи
-            </div>
             <b>Мои коллекции</b>
           </div>
           <button type="button" className={styles.x} onClick={onClose} aria-label="Закрыть">

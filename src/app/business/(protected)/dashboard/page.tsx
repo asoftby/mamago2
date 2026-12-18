@@ -1,3 +1,4 @@
+import { billingOwner, currentPlan } from "@/server/services/billing/cabinet";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
 import { resolveCanonicalEventPublicPathById } from "@/lib/business/resolveCanonicalEventPublicPath";
@@ -15,9 +16,17 @@ import {
   getBusinessWorkspaceData,
   type DashboardPeriod,
 } from "@/server/services/business/businessWorkspace.service";
+import { Suspense } from "react";
+import { RecommendationsPanel } from "@/components/business/dashboard/RecommendationsPanel";
+import { getBusinessContentAssistant } from "@/server/services/business/businessContentAssistant.service";
 import { DashboardClient } from "@/components/business/dashboard/DashboardClient";
 import type { DashboardData } from "@/components/business/dashboard/DashboardClient";
 import { getDailyFreeBoostDashboardData } from "@/server/services/promotion/dailyFreeBoost.service";
+
+async function BusinessAssistant({ businessId }: { businessId: string }) {
+  const snapshot = await getBusinessContentAssistant(businessId);
+  return <RecommendationsPanel snapshot={snapshot} />;
+}
 
 type BusinessVerificationStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED";
 
@@ -130,7 +139,7 @@ export default async function BusinessDashboardPage({
 
   if (totalPublications === 0) {
     nextActions.push({
-      label: "Создайте первую публикацию — событие или предложение",
+      label: "Создайте первую публикацию — событие или место",
       href: href("/events"),
       cta: "Создать",
     });
@@ -144,10 +153,11 @@ export default async function BusinessDashboardPage({
     });
   }
 
-  const balance = workspace.billingSummary?.account.depositBalance?.toNumber() ?? 0;
+  const canBill = business.ownerUserId === user.id && (await billingOwner(user.id))?.id === business.id;
+  const balance = canBill ? workspace.billingSummary?.account.depositBalance?.toNumber() ?? 0 : 0;
   const lowBalanceThreshold = workspace.billingSummary?.account.lowBalanceThreshold?.toNumber() ?? 20;
 
-  if (balance < lowBalanceThreshold && balance >= 0) {
+  if (canBill && balance < lowBalanceThreshold && balance >= 0) {
     nextActions.push({
       label: "Пополните баланс — при низком балансе продвижение приостанавливается",
       href: href("/billing/deposit"),
@@ -178,16 +188,20 @@ export default async function BusinessDashboardPage({
     businessName: business.name,
     legalName: business.legalName ?? null,
     city: null, // TODO: add city to Business model or derive from places
+    verificationStatus,
+    billing: canBill ? { ...await currentPlan(business.id), planHref: href("/billing/plan"), historyHref: href("/billing/history") } : null,
     depositBalance: balance,
     periodSpend: workspace.periodSpend,
     lowBalanceThreshold,
     periodLeadCount: workspace.periodLeadCount,
+    newBookingCount: workspace.newBookingCount,
     totalCtaClicks: workspace.totalCtaClicks,
     activePromotionCount: workspace.activePromotionCount,
     totalPublications,
     pausedPromotionCount: 0,
     dailyFreeBoost: {
       availableToday: dailyFreeBoost.availableToday,
+      nextFreeAt: dailyFreeBoost.nextFreeAt?.toISOString() ?? null,
       candidates: dailyFreeBoost.candidates,
       boost: dailyFreeBoost.boost
         ? {
@@ -205,7 +219,7 @@ export default async function BusinessDashboardPage({
     nextActions: nextActions.slice(0, 3),
     topPublications: workspace.topPublications,
     hrefs: {
-      deposit: href("/billing/deposit"),
+      deposit: href("/billing"),
       leads: href("/promotion"),
       publications: href("/publications"),
       promotion: href("/promotion"),
@@ -220,6 +234,9 @@ export default async function BusinessDashboardPage({
     <DashboardClient
       data={dashboardData}
       defaultPeriod={selectedPeriod}
+      assistant={business.verificationStatus === "APPROVED" && business.operationalStatus === "ACTIVE" ? (
+        <Suspense fallback={null}><BusinessAssistant businessId={business.id} /></Suspense>
+      ) : null}
       verificationBanner={
         <VerificationBanner
           status={verificationStatus}

@@ -2,6 +2,7 @@
 
 import type { ActivityFormat, AgePolicy } from "@prisma/client";
 import type { EventFormatPreset } from "@/lib/business/eventFormatSignals";
+import type { EventSeatMode } from "@/lib/booking/eventSeatPolicy";
 import type { EventScheduleItem } from "@/components/admin/event-schedule/types";
 import type {
   AgeBucket,
@@ -143,8 +144,8 @@ export interface EventFormData {
   ctaStepDraft: CtaStepFormValue | null;
   ticketLink: string;
   /** Как попасть на событие (3 сценария; при загрузке старых данных нормализуется в маппере) */
-  participationMode: "external-link" | "time-slots" | "walk-in" | "prebook";
-  prebookMethod: "phone" | "link" | null;
+  participationMode: "simple-booking" | "external-link" | "time-slots" | "walk-in" | "request" | "prebook";
+  prebookMethod: "internal" | "phone" | "link" | null;
   prebookPhone: string;
   prebookUrl: string;
 
@@ -152,6 +153,10 @@ export interface EventFormData {
   simpleBookingDate: string | null; // YYYY-MM-DD
   simpleBookingTime: string | null; // HH:mm–HH:mm
   simpleBookingCapacity: number | null;
+  /** One seat-accounting mode for every session in this event. */
+  eventSeatMode: EventSeatMode;
+  adultSeatCapacity: number | null;
+  childSeatCapacity: number | null;
   
   // Time slots (advanced)
   timeSlots: {
@@ -163,7 +168,7 @@ export interface EventFormData {
         id: string;
         startTime: string;
         endTime: string;
-        capacity: number;
+        capacity: number | null;
       }>;
     }>;
   };
@@ -205,6 +210,8 @@ export interface EventFormData {
   
   // Step 7: Contacts
   contactMode: "inherit" | "override";
+  /** Откуда событие берёт контакты; null — ещё не выбрано (см. effectiveContactSource). */
+  contactSource: EventContactSource | null;
   phone: string;
   phoneLabel: string | null;
   phone2: string | null;
@@ -227,6 +234,8 @@ export interface EventFormData {
   /** Поводы, выбранные редактором (many-to-many, опционально). */
   occasionIds: string[];
 }
+
+export type EventContactSource = "organizer" | "place" | "custom";
 
 export interface SocialLink {
   id: string; // client-side ID

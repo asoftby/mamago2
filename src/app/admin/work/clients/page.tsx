@@ -26,7 +26,7 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: S
   if (!user || user.role !== "ADMIN") redirect(adminPath(""));
 
   const params = await searchParams;
-  const search = (params.q || "").trim().slice(0, 100);
+  const search = (typeof params.q === "string" ? params.q : "").trim().slice(0, 100);
   const filter = parseClientFilter(params.status);
   const requestedPage = parseClientPage(params.page);
   const conditions: Prisma.BusinessWhereInput[] = [];
@@ -175,7 +175,7 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: S
                         <div className="font-medium text-gray-800">{subscription?.plan.name ?? "Без активной подписки"}</div>
                         {client.billingAccount && (
                           <div className="mt-1 text-xs text-gray-500">
-                            Депозит: {formatAdminNumber(client.billingAccount.depositBalance.toNumber())} {client.billingAccount.currency}
+                            Рекламный баланс: {formatAdminNumber(client.billingAccount.depositBalance.toNumber())} {client.billingAccount.currency}
                           </div>
                         )}
                       </td>

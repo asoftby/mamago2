@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { PublicEventReviews } from "@/components/event-page/PublicEventReviews";
+import { getReleaseScopedPublicOfferWhere } from "@/server/public/publicContentVisibility";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -19,7 +22,8 @@ import { OfferPageView } from "@/components/offers";
 import { getCurrentUser } from "@/lib/auth/server";
 import { canShowOfferOwnerEditOnPublicPage } from "@/lib/permissions/offerEditPermissions";
 import { resolveOfferStructuredDataType } from "@/lib/seo/schema/buildOfferJsonLd";
-import { isOfferPubliclyVisible } from "@/lib/offers/offerVisibility";
+import { isOfferPubliclyVisible, isReleaseScopedOfferPubliclyVisible } from "@/lib/offers/offerVisibility";
+import { isOfferTypeInPublicReleaseScope } from "@/lib/config/publicReleaseScope";
 import { tryResolvePublicationForCta } from "@/server/services/direct/directThread.service";
 import { PublicationType } from "@prisma/client";
 
@@ -69,6 +73,9 @@ const offerMetaSelect = {
   seoOgImage: true,
   seoRobots: true,
   coverImage: true,
+  kind: true,
+  campProgramType: true,
+  productType: true,
   status: true,
   archivedAt: true,
   place: {
@@ -116,7 +123,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description,
       image: offer.seoOgImage?.trim() || offer.coverImage,
       url: canonical,
-      robots: parseRobots(offer.seoRobots) ?? { index: true, follow: true },
+      robots: isOfferTypeInPublicReleaseScope(offer.productType)
+        ? (parseRobots(offer.seoRobots) ?? { index: true, follow: true })
+        : { index: false, follow: false },
     }),
     alternates: { canonical },
   };
@@ -147,6 +156,7 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
       kind: true,
       campProgramType: true,
       seoJsonLdOverride: true,
+      productType: true,
       status: true,
       archivedAt: true,
       placeId: true,
@@ -195,6 +205,7 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
     ? await prisma.offer.findMany({
         where: {
           id: { not: offer.id },
+          ...getReleaseScopedPublicOfferWhere(),
           status: "PUBLISHED",
           archivedAt: null,
           place: {
@@ -214,6 +225,7 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
           priceMode: true,
           currency: true,
           priceText: true,
+          productType: true,
           status: true,
           archivedAt: true,
           place: {
@@ -230,7 +242,7 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
       })
     : [];
   const otherOffers = otherOffersRaw
-    .filter((candidate) => isOfferPubliclyVisible(candidate) && candidate.slug && candidate.place?.city?.slug)
+    .filter((candidate) => isReleaseScopedOfferPubliclyVisible(candidate) && candidate.slug && candidate.place?.city?.slug)
     .map((candidate) => ({
       id: candidate.id,
       title: candidate.title,
@@ -328,6 +340,7 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
       />
       <OfferPageView
         presentation="public"
+        publicReviews={<Suspense fallback={null}><PublicEventReviews eventId={offer.id} targetType="OFFER" /></Suspense>}
         data={data}
         canEditOffer={canEditOffer}
         direct={directCta}

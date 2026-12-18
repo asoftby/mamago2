@@ -1,4 +1,6 @@
  
+import { useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
+import { applyEventLandingParams, eventListingFilterHref, legacyEventLandingRedirect, parseEventLandingPath, type EventLanding } from "@/lib/discovery/eventLandings";
 import { useMemo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   useSearchParams,
@@ -14,13 +16,15 @@ import {
   getCityFromPath,
   getIntentFromPath,
   getDiscoveryIntentForPublicationPath,
-  isDiscoveryListingPath,
+  isDiscoverySessionListingPath,
+  isEventCategoryHubPath,
   shouldHideMobileBottomNav,
   type Intent,
 } from "@/lib/intent";
 import { parseActivityFormatQuery, serializeActivityFormatQuery } from "@/domain/activities/activity-format";
 import {
   defaultFilters,
+  mergeCatalogPersonaAge,
   parseAppliedFromUrl,
   resetListingPage,
   type DiscoveryFilters,
@@ -164,13 +168,18 @@ export function shouldClearStoredDiscoveryState(filters: DiscoveryFilters): bool
   return isDiscoveryFiltersEmpty(filters);
 }
 
-/** Чтобы эффект «восстановить из session» не подставлял старый age после «Для всех» / сброса возраста. */
-function stripAgeFromStoredDiscoverySession(
+/**
+ * Чтобы эффект «восстановить из session» не подставлял старый age после «Для всех» / сброса возраста.
+ * Category hub не наследует сессию, поэтому пустой age там — не сброс: стираем,
+ * только если пользователь действительно убрал выбранный на хабе возраст.
+ */
+export function stripAgeFromStoredDiscoverySession(
   cityForSession: string,
   pathname: string,
   next: DiscoveryFilters,
+  previousAge: readonly string[] = [],
 ): void {
-  if (next.age.length > 0) return;
+  if (next.age.length > 0 || (previousAge.length === 0 && isEventCategoryHubPath(pathname))) return;
   const intent =
     getIntentFromPath(pathname) ?? getDiscoveryIntentForPublicationPath(pathname);
   if (!intent) return;
@@ -270,11 +279,17 @@ function writeAppliedToUrl(
   searchParams: ReadonlyURLSearchParams,
   next: DiscoveryFilters,
   mode: "replace" | "push" = "replace",
+  blockedEventLandings?: readonly EventLanding[],
 ) {
   const params = serializeAppliedToSearchParams(searchParams, next);
 
-  const queryString = params.toString();
-  const url = queryString ? `${pathname}?${queryString}` : pathname;
+  let url = eventListingFilterHref(pathname, params);
+  const city = blockedEventLandings && url.match(/^\/([a-z0-9-]+)\/events\?/u)?.[1];
+  if (city && blockedEventLandings) {
+    const destination = legacyEventLandingRedirect(city, params);
+    const landing = destination && parseEventLandingPath(destination.split("?")[0])?.landing;
+    if (destination && landing && !blockedEventLandings.includes(landing)) url = destination;
+  }
 
   if (mode === "push") router.push(url, { scroll: false });
   else router.replace(url, { scroll: false });
@@ -295,7 +310,7 @@ export function serializeAppliedToSearchParams(
   params.delete("dateFrom");
   params.delete("dateTo");
 
-  if (next.whenPreset) params.set("preset", next.whenPreset);
+  if (next.whenPreset) params.set("preset", next.whenPreset.toLowerCase());
   else params.delete("preset");
 
   if (next.age.length > 0) params.set("age", next.age.join(","));
@@ -305,7 +320,7 @@ export function serializeAppliedToSearchParams(
   else params.delete("category");
   if (next.genres.length > 0) params.set("genre", next.genres.join(","));
   else params.delete("genre");
-  if (next.occasionSlug === "halloween") params.set("occasion", next.occasionSlug);
+  if (next.occasionSlug && /^[a-z0-9-]{1,80}$/.test(next.occasionSlug)) params.set("occasion", next.occasionSlug);
   else params.delete("occasion");
   // Legacy persona identifiers must never be exposed in shareable URLs.
   params.delete("profile");
@@ -370,10 +385,14 @@ export function getModalFilterCount(filters: DiscoveryFilters): number {
   );
 }
 
-export function useDiscoveryFilters() {
+export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding[]) {
   const router = useRouter();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const resolvedEventDetail = useResolvedEventDetail(pathname);
+  const rawSearchParams = useSearchParams();
+  // Next can return null in hybrid/SSR contexts before router search state exists.
+  const searchParams = useMemo(() => rawSearchParams ??
+    (new URLSearchParams() as unknown as ReadonlyURLSearchParams), [rawSearchParams]);
   const optionalCity = useOptionalCity();
   const hasMounted = useSyncExternalStore(
     () => () => {},
@@ -386,16 +405,21 @@ export function useDiscoveryFilters() {
   }, [pathname, optionalCity?.citySlug]);
 
   const appliedFromUrl = useMemo(
-    () => parseAppliedFromUrl(searchParams),
-    [searchParams],
+    () => {
+      const route = resolvedEventDetail ? null : parseEventLandingPath(pathname);
+      return parseAppliedFromUrl(route ? applyEventLandingParams(new URLSearchParams(searchParams), route.landing) : searchParams);
+    },
+    [pathname, resolvedEventDetail, searchParams],
   );
 
   const publicationIntent = useMemo(
-    () => getDiscoveryIntentForPublicationPath(pathname),
-    [pathname],
+    () => getDiscoveryIntentForPublicationPath(pathname, resolvedEventDetail),
+    [pathname, resolvedEventDetail],
   );
 
-  /** На страницах публикаций без query — подставляем последние фильтры этого раздела из sessionStorage */
+  /** На страницах публикаций без query — подставляем последние фильтры этого раздела из sessionStorage.
+   * Category hubs are listings with a route-implied category: never hydrate stale
+   * occasion/date/age from a previous «Все события» visit onto a clean hub URL. */
   const resolvedApplied = useMemo(() => {
     if (!isDiscoveryFiltersEmpty(appliedFromUrl)) {
       return appliedFromUrl;
@@ -403,10 +427,13 @@ export function useDiscoveryFilters() {
     if (!hasMounted || typeof window === "undefined") {
       return appliedFromUrl;
     }
+    if (isEventCategoryHubPath(pathname)) {
+      return appliedFromUrl;
+    }
     if (
       publicationIntent &&
       cityForSession &&
-      shouldHideMobileBottomNav(pathname)
+      shouldHideMobileBottomNav(pathname, resolvedEventDetail)
     ) {
       const stored = loadDiscoveryFiltersSession(
         cityForSession,
@@ -417,7 +444,7 @@ export function useDiscoveryFilters() {
       }
     }
     return appliedFromUrl;
-  }, [appliedFromUrl, hasMounted, publicationIntent, cityForSession, pathname]);
+  }, [appliedFromUrl, hasMounted, publicationIntent, cityForSession, pathname, resolvedEventDetail]);
 
   /**
    * Живые фильтры (чипсы, десктопный попап) пишут в URL напрямую — без
@@ -488,16 +515,15 @@ export function useDiscoveryFilters() {
       if (
         intent &&
         pending.cityForSession &&
-        isDiscoveryListingPath(pending.pathname) &&
+        isDiscoverySessionListingPath(pending.pathname) &&
         !isDiscoveryFiltersEmpty(pending.next)
       ) {
         saveDiscoveryFiltersSession(pending.cityForSession, intent, pending.next);
       }
       if (typeof window !== "undefined" && window.location.pathname === pending.pathname) {
         const params = serializeAppliedToSearchParams(pending.searchParams, pending.next);
-        const qs = params.toString();
-        const url = qs ? `${pending.pathname}?${qs}` : pending.pathname;
-        window.history.replaceState(window.history.state, "", url);
+        const url = eventListingFilterHref(pending.pathname, params);
+        if (url.split("?")[0] === pending.pathname) window.history.replaceState(window.history.state, "", url);
       }
     };
   }, []);
@@ -513,16 +539,17 @@ export function useDiscoveryFilters() {
   useEffect(() => {
     const intent = getIntentFromPath(pathname);
     if (!intent || !cityForSession) return;
-    if (!isDiscoveryListingPath(pathname)) return;
+    if (!isDiscoverySessionListingPath(pathname)) return;
     if (isDiscoveryFiltersEmpty(appliedFromUrl)) return;
     saveDiscoveryFiltersSession(cityForSession, intent, appliedFromUrl);
   }, [pathname, cityForSession, appliedFromUrl]);
 
-  /** Возврат в список без query — восстанавливаем из sessionStorage */
+  /** Возврат в список без query — восстанавливаем из sessionStorage.
+   * Clean category hubs must stay clean (route owns category; no inherited occasion). */
   useEffect(() => {
     const intent = getIntentFromPath(pathname);
     if (!intent || !cityForSession) return;
-    if (!isDiscoveryListingPath(pathname)) return;
+    if (!isDiscoverySessionListingPath(pathname)) return;
     // Any non-tracking query params in the URL take precedence over local
     // storage — keeps shared links stable even when they carry non-filter
     // params. utm/gclid/fbclid/yclid are exempt: the main traffic channel
@@ -544,6 +571,7 @@ export function useDiscoveryFilters() {
   }, [pathname, cityForSession, searchParams, router]);
 
   const clearSessionForCurrentRoute = useCallback(() => {
+    if (isEventCategoryHubPath(pathname)) return;
     const intent =
       getIntentFromPath(pathname) ?? getDiscoveryIntentForPublicationPath(pathname);
     if (!intent || !cityForSession) return;
@@ -560,19 +588,29 @@ export function useDiscoveryFilters() {
       writeTimerRef.current = setTimeout(() => {
         writeTimerRef.current = null;
         pendingWriteRef.current = null;
-        writeAppliedToUrl(router, pathname, searchParams, next, "replace");
+        writeAppliedToUrl(router, pathname, searchParams, next, "replace", blockedEventLandings);
         if (shouldClearStoredDiscoveryState(next)) clearSessionForCurrentRoute();
-        stripAgeFromStoredDiscoverySession(cityForSession, pathname, next);
+        stripAgeFromStoredDiscoverySession(cityForSession, pathname, next, [...appliedFromUrl.age, ...applied.age]);
         scheduleOverlayFailsafe();
       }, WRITE_DEBOUNCE_MS);
     },
-    [router, pathname, searchParams, applied, cityForSession, clearOverlayFailsafe, scheduleOverlayFailsafe, clearSessionForCurrentRoute],
+    [router, pathname, searchParams, applied, appliedFromUrl, cityForSession, clearOverlayFailsafe, scheduleOverlayFailsafe, clearSessionForCurrentRoute, blockedEventLandings],
   );
 
   const actions = useMemo(
     () => ({
       /** @deprecated Кнопки Go больше нет — оставлено для совместимости */
       apply: () => {},
+      /**
+       * An explicit family-chip change must survive immediate navigation from
+       * the city homepage to the events catalog. Home has no discovery intent,
+       * so its debounced URL update would otherwise never update kuda's saved
+       * filters. Persist only the age facet; preserve catalog-specific choices.
+       */
+      persistPersonaAudience: (age: string[]) => {
+        const previous = loadDiscoveryFiltersSession(cityForSession, "kuda") ?? defaultFilters;
+        saveDiscoveryFiltersSession(cityForSession, "kuda", mergeCatalogPersonaAge(previous, age));
+      },
       /** Немедленная запись в URL (реактивные фильтры), с дебаунсом 150мс */
       setDraft: patchFilters,
       resetAll: () => {
@@ -584,6 +622,7 @@ export function useDiscoveryFilters() {
         clearOverlayFailsafe();
         setOptimisticFilters(defaultFilters);
         clearSessionForCurrentRoute();
+        stripAgeFromStoredDiscoverySession(cityForSession, pathname, defaultFilters, [...appliedFromUrl.age, ...applied.age]);
         writeAppliedToUrl(
           router,
           pathname,
@@ -611,7 +650,7 @@ export function useDiscoveryFilters() {
         setOptimisticFilters(next);
         writeAppliedToUrl(router, pathname, searchParams, next, "replace");
         if (shouldClearStoredDiscoveryState(next)) clearSessionForCurrentRoute();
-        stripAgeFromStoredDiscoverySession(cityForSession, pathname, next);
+        stripAgeFromStoredDiscoverySession(cityForSession, pathname, next, [...appliedFromUrl.age, ...applied.age]);
         scheduleOverlayFailsafe();
       },
       /** Одна замена URL: полное состояние фильтров + при необходимости другой pathname (моб. шит «Готово»). */
@@ -638,7 +677,7 @@ export function useDiscoveryFilters() {
           "replace",
         );
         if (shouldClearStoredDiscoveryState(next)) clearSessionForCurrentRoute();
-        stripAgeFromStoredDiscoverySession(cityForSession, path, next);
+        stripAgeFromStoredDiscoverySession(cityForSession, path, next, [...appliedFromUrl.age, ...applied.age]);
         scheduleOverlayFailsafe();
       },
       /** Cancel a debounced URL write before navigation to another territory. */
@@ -659,6 +698,7 @@ export function useDiscoveryFilters() {
       searchParams,
       applied,
       patchFilters,
+      appliedFromUrl,
       clearSessionForCurrentRoute,
       cityForSession,
       clearOverlayFailsafe,

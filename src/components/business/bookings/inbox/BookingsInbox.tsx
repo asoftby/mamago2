@@ -1,5 +1,6 @@
 "use client";
 
+import { PartyPackageBrief } from "@/components/birthday/PartyPackageBrief";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, CheckCheck, Clock3, PartyPopper } from "lucide-react";
@@ -13,10 +14,12 @@ import { cn } from "@/lib/utils";
 import { requestBookingsBadgeRefresh } from "../bookingsBadgeEvents";
 import { StandardBookingDetails } from "./StandardBookingDetails";
 import { PartyConfirmOverlay } from "./PartyConfirmOverlay";
+import { PartyClientContacts } from "./PartyClientContacts";
+import { PartyClientChat } from "./PartyClientChat";
 import {
-  PartyReplyOverlay, PartyResolveOverlay, VisitOutcomeOverlay,
+  PartyCancelOverlay, PartyReplyOverlay, PartyResolveOverlay, VisitOutcomeOverlay,
 } from "./InboxActionOverlays";
-import { formatInboxDate, formatInboxDateTime, formatInboxSchedule } from "./inboxFormat";
+import { formatInboxAutoCancel, formatInboxDate, formatInboxDateTime, formatInboxSchedule } from "./inboxFormat";
 
 type LoadState = "loading" | "ready" | "error";
 
@@ -28,7 +31,8 @@ export function BookingsInbox() {
   const kind = parseInboxKind(searchParams.get("kind"));
 
   const [response, setResponse] = useState<{ query: string; result: InboxResponse } | null>(null);
-  const query = tab + ":" + kind;
+  const requestId = searchParams.get("request")?.slice(0, 128) ?? "";
+  const query = tab + ":" + kind + ":" + requestId;
   const data = response?.query === query ? response.result : null;
   const [standardId, setStandardId] = useState<string | null>(null);
   const [state, setState] = useState<LoadState>("loading");
@@ -36,21 +40,22 @@ export function BookingsInbox() {
   const [confirm, setConfirm] = useState<InboxItem | null>(null);
   const [resolve, setResolve] = useState<InboxItem | null>(null);
   const [outcome, setOutcome] = useState<InboxItem | null>(null);
+  const [cancel, setCancel] = useState<InboxItem | null>(null);
   const requestSeq = useRef(0);
 
   const load = useCallback(async () => {
     const seq = ++requestSeq.current;
     try {
-      const res = await fetch(`/api/business/bookings/inbox?tab=${tab}&kind=${kind}`, { cache: "no-store" });
+      const res = await fetch(`/api/business/bookings/inbox?tab=${tab}&kind=${kind}${requestId ? "&request=" + encodeURIComponent(requestId) : ""}`, { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
       const json = (await res.json()) as InboxResponse;
       if (seq !== requestSeq.current) return; // устаревший ответ после смены вкладки
-      setResponse({ query: tab + ":" + kind, result: json });
+      setResponse({ query, result: json });
       setState("ready");
     } catch {
       if (seq === requestSeq.current) setState("error");
     }
-  }, [tab, kind]);
+  }, [tab, kind, requestId, query]);
 
   useEffect(() => {
     setState("loading");
@@ -64,6 +69,7 @@ export function BookingsInbox() {
 
   const navigate = (next: { tab?: string; kind?: string }) => {
     const params = new URLSearchParams(searchParams.toString());
+    params.delete("request");
     params.set("tab", next.tab ?? tab);
     params.set("kind", next.kind ?? kind);
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
@@ -75,6 +81,7 @@ export function BookingsInbox() {
 
   return (
     <div className="space-y-4" data-testid="bookings-inbox">
+      {requestId ? <p className="text-sm text-muted-foreground">Заявка по прямой ссылке. <Button variant="link" className="min-h-11 px-1" onClick={() => navigate({})}>Все заявки</Button></p> : null}
       <div role="tablist" aria-label="Раздел заявок" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
         {INBOX_TABS.map((t) => {
           const active = t.tab === tab;
@@ -136,19 +143,19 @@ export function BookingsInbox() {
       {data && state === "ready" ? (
         items.length === 0 ? (
           <EmptyInbox tab={tab} data={data} />
-        ) : tab === "action" ? (
+        ) : tab === "action" && !requestId ? (
           <div className="space-y-6">
             {waiting.length > 0 ? (
               <InboxSection title="Клиент ждёт" count={waiting.length}>
                 {waiting.map((item) => (
-                  <InboxCard key={item.id} item={item} onReply={setReply} onResolve={setResolve} onOutcome={setOutcome} onStandard={setStandardId} onConfirm={setConfirm} />
+                  <InboxCard key={item.id} item={item} onReply={setReply} onResolve={setResolve} onOutcome={setOutcome} onStandard={setStandardId} onConfirm={setConfirm} onCancel={setCancel} />
                 ))}
               </InboxSection>
             ) : null}
             {housekeeping.length > 0 ? (
               <InboxSection title="Закройте прошедшие" count={housekeeping.length} muted>
                 {housekeeping.map((item) => (
-                  <InboxCard key={item.id} item={item} onReply={setReply} onResolve={setResolve} onOutcome={setOutcome} onStandard={setStandardId} onConfirm={setConfirm} />
+                  <InboxCard key={item.id} item={item} onReply={setReply} onResolve={setResolve} onOutcome={setOutcome} onStandard={setStandardId} onConfirm={setConfirm} onCancel={setCancel} />
                 ))}
               </InboxSection>
             ) : null}
@@ -157,7 +164,7 @@ export function BookingsInbox() {
           <ul className="space-y-3">
             {items.map((item) => (
               <li key={item.id}>
-                <InboxCard item={item} onReply={setReply} onResolve={setResolve} onOutcome={setOutcome} onStandard={setStandardId} onConfirm={setConfirm} />
+                <InboxCard item={item} onReply={setReply} onResolve={setResolve} onOutcome={setOutcome} onStandard={setStandardId} onConfirm={setConfirm} onCancel={setCancel} />
               </li>
             ))}
           </ul>
@@ -172,6 +179,7 @@ export function BookingsInbox() {
       <PartyConfirmOverlay item={confirm} onClose={() => setConfirm(null)} onDone={afterAction} />
       <PartyReplyOverlay item={reply} onClose={() => setReply(null)} onDone={afterAction} />
       <PartyResolveOverlay item={resolve} onClose={() => setResolve(null)} onDone={afterAction} />
+      <PartyCancelOverlay item={cancel} onClose={() => setCancel(null)} onDone={afterAction} />
       <VisitOutcomeOverlay item={outcome} onClose={() => setOutcome(null)} onDone={afterAction} />
     </div>
   );
@@ -193,8 +201,13 @@ function InboxSection({ title, count, muted, children }: { title: string; count:
   );
 }
 
+function canStartPartyChat(item: InboxItem): boolean {
+  return (item.status === "NEW" || item.status === "CONFIRMED") &&
+    ["SENT", "QUOTED", "AWAITING_RECONFIRM", "CONFIRMED"].includes(item.partyStage ?? "");
+}
+
 function InboxCard({
-  item, onReply, onResolve, onOutcome, onStandard, onConfirm,
+  item, onReply, onResolve, onOutcome, onStandard, onConfirm, onCancel,
 }: {
   item: InboxItem;
   onReply: (item: InboxItem) => void;
@@ -202,10 +215,13 @@ function InboxCard({
   onOutcome: (item: InboxItem) => void;
   onStandard: (id: string) => void;
   onConfirm: (item: InboxItem) => void;
+  onCancel: (item: InboxItem) => void;
 }) {
   const isParty = item.kind === "PARTY";
   const deadline = formatInboxDateTime(item.deadline);
   const action = item.nextAction;
+  // Обещаем автоотмену только если срок сохранён на сервере (его проверяет cron) и ещё не прошёл.
+  const autoCancelAt = formatInboxAutoCancel(item.responseDueAt);
   const hint =
     item.bucket === "ARCHIVE"
       ? archiveLabel(item)
@@ -213,28 +229,32 @@ function InboxCard({
         ? `Ждём ответ клиента до ${deadline}`
         : action === "EXTEND_OR_CLOSE"
           ? "Срок предложения истёк — продлите или закройте"
+          : !isParty && action === "RESPOND" && item.responseDueAt && autoCancelAt
+            ? `Ответьте клиенту как можно раньше. ${autoCancelAt} заявка отменится автоматически`
           : (action === "RESPOND" || action === "RECONFIRM") && deadline
             ? `${NEXT_ACTION_LABEL[action]} до ${deadline}`
             : NEXT_ACTION_LABEL[action];
 
   let primary: React.ReactNode = null;
   if (isParty && action === "RESPOND") {
-    primary = <Button className="h-11 w-full sm:w-auto" onClick={() => onReply(item)}>Ответить</Button>;
+    primary = <Button variant="business" className="h-11 w-full sm:w-auto" onClick={() => onReply(item)}>Ответить</Button>;
   } else if (isParty && action === "RECONFIRM") {
     primary = (
       <div className="flex flex-wrap gap-2">
-        <Button className="h-11" onClick={() => onConfirm(item)}>Подтвердить заказ</Button>
+        <Button variant="business" className="h-11" onClick={() => onConfirm(item)}>Подтвердить заказ</Button>
         <Button variant="outline" className="h-11" onClick={() => onReply(item)}>
           Предложить другие условия
         </Button>
       </div>
     );
   } else if (isParty && action === "EXTEND_OR_CLOSE") {
-    primary = <Button className="h-11 w-full sm:w-auto" onClick={() => onResolve(item)}>Продлить или закрыть</Button>;
+    primary = <Button variant="business" className="h-11 w-full sm:w-auto" onClick={() => onResolve(item)}>Продлить или закрыть</Button>;
+  } else if (isParty && action === "VIEW_UPCOMING") {
+    primary = <Button variant="outline" className="h-11 w-full sm:w-auto" onClick={() => onCancel(item)}>Отменить бронь</Button>;
   } else if (!isParty && action === "CLOSE_VISIT") {
-    primary = <Button className="h-11 w-full sm:w-auto" onClick={() => onOutcome(item)}>Отметить итог</Button>;
+    primary = <Button variant="business" className="h-11 w-full sm:w-auto" onClick={() => onOutcome(item)}>Отметить итог</Button>;
   } else if (!isParty && (action === "RESPOND" || action === "VIEW_UPCOMING" || action === "WAIT_CUSTOMER" || action === "VIEW_ARCHIVE")) {
-    primary = <Button variant={action === "RESPOND" ? "default" : "outline"} className="h-11 w-full sm:w-auto" onClick={() => onStandard(item.id)}>{action === "RESPOND" ? "Открыть заявку" : "Подробнее"}</Button>;
+    primary = <Button variant={action === "RESPOND" ? "business" : "outline"} className="h-11 w-full sm:w-auto" onClick={() => onStandard(item.id)}>{action === "RESPOND" ? "Открыть заявку" : "Подробнее"}</Button>;
   }
 
   const urgent = item.urgency === "CUSTOMER_WAITING";
@@ -256,12 +276,18 @@ function InboxCard({
               {isParty ? <PartyPopper className="h-3.5 w-3.5" /> : <CalendarDays className="h-3.5 w-3.5" />}
               {isParty ? "Праздник" : "Запись"}
             </span>
-            <span className="text-stone-500">Получена {formatInboxDate(item.createdAt)}</span>
+            <span className="text-stone-500">{item.source === "MANUAL" ? "Добавлено вручную" : `Получена ${formatInboxDate(item.createdAt)}`}</span>
           </div>
           <h3 className="line-clamp-2 text-lg font-semibold leading-snug text-stone-950">
             {item.title ?? (isParty ? "Заявка на праздник" : "Заявка")}
           </h3>
           <p className="text-sm text-stone-600">{formatInboxSchedule(item)}</p>
+          {item.participantsSummary ? (
+            <p className="text-sm text-stone-500">
+              {item.participantsSummary}
+              {item.participantsAgeMismatch ? <span className="ml-2 text-amber-600">· возраст вне диапазона события</span> : null}
+            </p>
+          ) : null}
           <p className={cn("flex items-center gap-1.5 text-sm", urgent ? "font-medium text-sky-800" : "text-stone-500")}>
             <Clock3 className="h-4 w-4 shrink-0" />
             {hint}
@@ -269,6 +295,16 @@ function InboxCard({
         </div>
         {primary ? <div className="shrink-0">{primary}</div> : null}
       </div>
+      {item.packageScope ? <div className="mt-3"><PartyPackageBrief scope={item.packageScope} /></div> : null}
+      {item.partyWishes && !item.packageScope ? (
+        <p className="mt-3 whitespace-pre-line break-words text-sm text-stone-600">Пожелания: {item.partyWishes}</p>
+      ) : null}
+      {isParty && item.status === "CONFIRMED" && item.partyStage === "CONFIRMED" ? (
+        <div className="mt-3"><PartyClientContacts requestId={item.id} /></div>
+      ) : null}
+      {isParty && (item.directThreadId || canStartPartyChat(item)) ? (
+        <div className="mt-3"><PartyClientChat requestId={item.id} threadId={item.directThreadId ?? null} /></div>
+      ) : null}
     </article>
   );
 }

@@ -17,6 +17,8 @@ export interface CalendarProps {
   rangeStart?: Date | null; // For range selection
   rangeEnd?: Date | null; // For range selection
   minDate?: Date | null; // Minimum selectable date (for range end selection)
+  /** Inclusive local calendar-date bounds, independent of the browser timezone. */
+  dateBounds?: { from: string; to: string };
   disabledDates?: string[]; // Array of ISO date strings to disable (YYYY-MM-DD)
   mode?: 'single' | 'multiple'; // Selection mode
   selectedDates?: Date[]; // For multiple selection mode
@@ -42,6 +44,7 @@ export function Calendar({
   rangeStart,
   rangeEnd,
   minDate,
+  dateBounds,
   disabledDates = [],
   mode = 'single',
   selectedDates = [],
@@ -96,7 +99,9 @@ export function Calendar({
   };
 
   const isDisabledDate = (day: number, displayMonth: number, displayYear: number): boolean => {
-    return isPastDate(day, displayMonth, displayYear)
+    const key = `${displayYear}-${String(displayMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    return Boolean(dateBounds && (key < dateBounds.from || key > dateBounds.to))
+      || isPastDate(day, displayMonth, displayYear)
       || isBeforeMinDate(day, displayMonth, displayYear)
       || isInDisabledDates(day, displayMonth, displayYear);
   };
@@ -129,7 +134,12 @@ export function Calendar({
     }
   };
 
+  const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+  const prevDisabled = Boolean(dateBounds && monthKey(new Date(year, month - 1, 1)) < dateBounds.from.slice(0, 7));
+  const nextDisabled = Boolean(dateBounds && monthKey(new Date(year, month + numberOfMonths, 1)) > dateBounds.to.slice(0, 7));
+
   const handlePrevMonth = () => {
+    if (prevDisabled) return;
     onMonthChange?.(new Date(year, month - 1, 1));
     if (month === 0) {
       setMonth(11);
@@ -140,6 +150,7 @@ export function Calendar({
   };
 
   const handleNextMonth = () => {
+    if (nextDisabled) return;
     onMonthChange?.(new Date(year, month + 1, 1));
     if (month === 11) {
       setMonth(0);
@@ -233,7 +244,7 @@ export function Calendar({
         <button
           type="button"
           onClick={handlePrevMonth}
-          disabled={disabled}
+          disabled={disabled || prevDisabled}
           aria-label="Предыдущий месяц"
           className={cn(
             "rounded-full hover:bg-muted/40 flex items-center justify-center transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
@@ -254,7 +265,7 @@ export function Calendar({
         <button
           type="button"
           onClick={handleNextMonth}
-          disabled={disabled}
+          disabled={disabled || nextDisabled}
           aria-label="Следующий месяц"
           className={cn(
             "rounded-full hover:bg-muted/40 flex items-center justify-center transition-colors disabled:opacity-50 disabled:cursor-not-allowed",

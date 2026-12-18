@@ -1,7 +1,7 @@
 "use client";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewTypes";
+import type { AnalyticsProductKpis, AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewTypes";
 import { cn } from "@/lib/utils";
 import { AdminAnalyticsAudienceSegments } from "./AdminAnalyticsAudienceSegments";
 import { AdminAnalyticsBehavior } from "./AdminAnalyticsBehavior";
@@ -14,12 +14,13 @@ const TAB_TRIGGER_CLASS =
 
 type AdminAnalyticsTabsProps = {
   analyticsFilters: AnalyticsOverviewFilters;
+  productKpis: AnalyticsProductKpis;
 };
 
 /**
  * Вкладки раздела Analytics (Overview / Audience — агрегаты).
  */
-export function AdminAnalyticsTabs({ analyticsFilters }: AdminAnalyticsTabsProps) {
+export function AdminAnalyticsTabs({ analyticsFilters, productKpis }: AdminAnalyticsTabsProps) {
   return (
     <Tabs defaultValue="overview" className="w-full">
       <TabsList
@@ -28,24 +29,24 @@ export function AdminAnalyticsTabs({ analyticsFilters }: AdminAnalyticsTabsProps
         )}
       >
         <TabsTrigger value="overview" className={TAB_TRIGGER_CLASS}>
-          Overview
+          Обзор
         </TabsTrigger>
         <TabsTrigger value="audience" className={TAB_TRIGGER_CLASS}>
-          Audience Segments
+          Аудитория
         </TabsTrigger>
         <TabsTrigger value="behavior" className={TAB_TRIGGER_CLASS}>
-          Behavior
+          Поведение
         </TabsTrigger>
         <TabsTrigger value="content" className={TAB_TRIGGER_CLASS}>
-          Content Performance
+          Публикации
         </TabsTrigger>
         <TabsTrigger value="funnels" className={TAB_TRIGGER_CLASS}>
-          Funnels
+          Воронки
         </TabsTrigger>
       </TabsList>
 
       <TabsContent value="overview" className="mt-6 focus-visible:outline-none">
-        <AdminAnalyticsOverview filters={analyticsFilters} />
+        <AdminAnalyticsOverview filters={analyticsFilters} productKpis={productKpis} />
       </TabsContent>
 
       <TabsContent value="audience" className="mt-6 focus-visible:outline-none">
@@ -57,7 +58,7 @@ export function AdminAnalyticsTabs({ analyticsFilters }: AdminAnalyticsTabsProps
       </TabsContent>
 
       <TabsContent value="content" className="mt-6 focus-visible:outline-none">
-        <AdminAnalyticsContentPerformance filters={analyticsFilters} />
+        <AdminAnalyticsContentPerformance key={JSON.stringify(analyticsFilters)} filters={analyticsFilters} />
       </TabsContent>
 
       <TabsContent value="funnels" className="mt-6 focus-visible:outline-none">

@@ -14,17 +14,18 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
-import { loadArticleMvpBySlugPublic, loadRelatedBreakingNews } from "@/lib/article/articleMvpRenderData";
+import { loadArticleMvpBySlugPublic } from "@/lib/article/articleMvpRenderData";
+import { articleMetaDescription } from "@/lib/article/articleMetaDescription";
 import { resolveCityArticlePublicRoute } from "@/lib/article/resolveCityArticlePublicRoute";
 import { resolveCityBlogCategory } from "@/server/article/cityBlogCategories";
 import { buildOgMeta } from "@/lib/seo/buildOgMeta";
 import { AnalyticsDetailBeacon } from "@/components/analytics/AnalyticsDetailBeacon";
 import { ArticleMvpView } from "@/components/article/mvp/ArticleMvpView";
 import { BreakingNewsView } from "@/components/article/mvp/BreakingNewsView";
+import { BreakingNewsLazyNext } from "@/components/journal/BreakingNewsLazyNext";
 import { BlogArticleSectionSync } from "../../../blog/BlogArticleSectionSync";
 import { ContinuousArticleReader } from "@/components/article/continuous/ContinuousArticleReader";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { BREAKING_NEWS_SUBTITLE } from "@/lib/publications/breakingNewsArticle";
 import {
   incrementPublishedArticleViews,
   shouldCountPublishedArticleViewRequest,
@@ -74,7 +75,7 @@ export async function generateMetadata({ params }: PageProps) {
     await resolveCityArticlePublicRoute(slug, city),
   );
 
-  const mvp = await loadArticleMvpBySlugPublic(route.canonicalSlug, city.id);
+  const mvp = await loadArticleMvpBySlugPublic(route.canonicalSlug, city.id, { hydrateDynamicAfisha: false });
   if (!mvp) notFound();
 
   const article = await prisma.article.findFirst({
@@ -95,7 +96,7 @@ export async function generateMetadata({ params }: PageProps) {
   if (!article) notFound();
 
   const title = article.seoTitle?.trim() || `${mvp.title} — mamaGo`;
-  const description = article.seoDescription?.trim() || mvp.excerpt?.trim() || undefined;
+  const description = article.seoDescription?.trim() || articleMetaDescription(mvp);
   const canonical = resolveArticleCanonicalUrl({
     seoCanonicalUrl: article.seoCanonicalUrl,
     slug: route.canonicalSlug,
@@ -163,7 +164,7 @@ export default async function CityArticlePage({ params }: PageProps) {
     slug: articleRow.slug,
   });
   const editHref = canEdit
-    ? mvp.subtitle === BREAKING_NEWS_SUBTITLE
+    ? mvp.publicationType === "BREAKING_NEWS"
       ? `/admin/content/publications/new?type=news&id=${mvp.id}&returnTo=${encodeURIComponent(canonicalPath)}`
       : `/admin/content/articles/${mvp.id}/edit?returnTo=${encodeURIComponent(canonicalPath)}`
     : undefined;
@@ -187,7 +188,7 @@ export default async function CityArticlePage({ params }: PageProps) {
           publisherName: "mamaGo",
           articleSection: mvp.categoryLabel,
           keywords: mvp.tags.map((tag) => tag.title),
-          isNews: mvp.subtitle === BREAKING_NEWS_SUBTITLE,
+          isNews: mvp.publicationType === "BREAKING_NEWS",
           publicBaseUrl: publicBase,
         });
   const breadcrumbJsonLd = buildBreadcrumbJsonLd(
@@ -199,8 +200,7 @@ export default async function CityArticlePage({ params }: PageProps) {
     publicBase,
   );
 
-  if (mvp.subtitle === BREAKING_NEWS_SUBTITLE) {
-    const related = await loadRelatedBreakingNews(mvp.id);
+  if (mvp.publicationType === "BREAKING_NEWS") {
     return (
       <>
         <BlogArticleSectionSync slug={articleRow.category?.slug ?? null} />
@@ -218,12 +218,12 @@ export default async function CityArticlePage({ params }: PageProps) {
           blocks={mvp.blocks}
           author={mvp.author}
           tags={mvp.tags}
-          related={related}
           editHref={editHref}
           citySlug={city.slug}
           articleHref={canonicalPath}
           coverImageUrl={mvp.heroUrl}
         />
+        <BreakingNewsLazyNext initialArticleId={mvp.id} initialArticleHref={canonicalPath} citySlug={city.slug} />
       </>
     );
   }
@@ -238,8 +238,10 @@ export default async function CityArticlePage({ params }: PageProps) {
     : undefined;
   const articleView = (
     <ArticleMvpView
+      optimizeImages
       title={mvp.title}
       subtitle={mvp.subtitle}
+        publicationType={mvp.publicationType}
       excerpt={mvp.excerpt}
       publishedAt={mvp.publishedAt}
       blocks={mvp.blocks}
@@ -289,6 +291,7 @@ export default async function CityArticlePage({ params }: PageProps) {
       cityId: city.id,
       citySlug: city.slug,
       documentTitle: articleRow.seoTitle?.trim() || `${mvp.title} — mamaGo`,
+      publicationType: mvp.publicationType,
     });
     const { blocks: _blocks, ...seedWithoutBlocks } = seed;
     void _blocks;

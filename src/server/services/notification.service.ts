@@ -20,7 +20,9 @@ import {
   NotificationArchiveBlockedError,
 } from "@/server/notifications/notification-lifecycle";
 import { getTelegramLinkStatus } from "@/server/services/telegramLink.service";
+import { planScopeFor } from "@/server/family/familyAccess";
 import {
+  DirectActorType,
   Prisma,
   type Notification as NotificationModel,
   type NotificationActionMode,
@@ -40,6 +42,8 @@ import { dispatchDelivery } from "./notificationDelivery.service";
 import { validateNotificationRegistry } from "@/lib/notifications/notificationRegistry";
 import { checkNotificationDedup } from "./notificationDedup.service";
 import { formatDirectThreadNumber } from "@/lib/direct/threadNumber";
+import { adminPath } from "@/lib/routing/surface";
+import { complaintReasonLabel } from "@/server/services/direct/directComplaintLabels";
 import {
   resolveNotificationAction,
   resolveNotificationActionDefaults,
@@ -90,12 +94,33 @@ export function getAccessibleSurfacesForUser(user: {
   return surfaces;
 }
 
+/**
+ * Direct (messages) notices are not in NOTIFICATION_REGISTRY, so the registry-derived
+ * NOTIFICATION_TYPES_BUSINESS never contained them and the business bell silently
+ * dropped them (rows existed, the feed and unread count were empty). They belong to
+ * the business feed when — and only when — they are addressed to the BUSINESS audience,
+ * so a personal (USER) Direct notice of a business owner never leaks into the cabinet.
+ */
+const DIRECT_BUSINESS_FEED_TYPES: NotificationType[] = [
+  "DIRECT_THREAD_CREATED",
+  "DIRECT_NEW_MESSAGE",
+  "DIRECT_COMPLAINT_RESOLVED",
+];
+
 function mergeStreamFilter(
   base: Prisma.NotificationWhereInput,
   stream?: NotificationStreamFilter,
 ): Prisma.NotificationWhereInput {
   if (stream === "user") return { ...base, type: { in: NOTIFICATION_TYPES_USER } };
-  if (stream === "business") return { ...base, type: { in: NOTIFICATION_TYPES_BUSINESS } };
+  if (stream === "business") {
+    return {
+      ...base,
+      OR: [
+        { type: { in: NOTIFICATION_TYPES_BUSINESS } },
+        { type: { in: DIRECT_BUSINESS_FEED_TYPES }, audience: "BUSINESS" },
+      ],
+    };
+  }
   return base;
 }
 
@@ -104,6 +129,29 @@ function mergeStreamFilter(
  * The DB record is preserved — only the feed query excludes it.
  * WELCOME is a legacy onboarding type; it is not part of the active USER settings model.
  */
+/**
+ * Types that exist only to drive external channels (e-mail/Telegram). Their in-app
+ * twin is already in the feed (every Direct message is a DIRECT_NEW_MESSAGE row), so
+ * showing them too would double each entry in the bell and in the unread count.
+ */
+const EXTERNAL_ONLY_NOTIFICATION_TYPES: NotificationType[] = ["DIRECT_CLIENT_WAITING"];
+
+function mergeHideExternalOnlyTypes(base: Prisma.NotificationWhereInput): Prisma.NotificationWhereInput {
+  return { AND: [
+    base,
+    { NOT: { type: { in: EXTERNAL_ONLY_NOTIFICATION_TYPES } } },
+    // Assistant recommendations remain on the dashboard; a Telegram-only
+    // notification must not create an unread item in the cabinet.
+    { OR: [
+      { type: { not: "BUSINESS_CONTENT_ASSISTANT" } },
+      { type: "BUSINESS_CONTENT_ASSISTANT",
+        metadata: { path: ["assistantInAppEnabled"], equals: true },
+        deliveries: { none: { channel: "IN_APP", status: "SKIPPED" } },
+      },
+    ] },
+  ] };
+}
+
 function mergeHideWelcomeWhenTelegramConnected(
   base: Prisma.NotificationWhereInput,
   telegramConnected?: boolean,
@@ -816,7 +864,9 @@ function buildNotificationBaseWhere(
     where = mergeAccessibleSurfacesFilter(where, options.accessibleSurfaces);
   }
 
-  return mergeHideWelcomeWhenTelegramConnected(where, options?.telegramConnected);
+  return mergeHideExternalOnlyTypes(
+    mergeHideWelcomeWhenTelegramConnected(where, options?.telegramConnected),
+  );
 }
 
 /**
@@ -1075,7 +1125,7 @@ export async function getUserInbox(
 
   return prisma.notification.findMany({
     where,
-    orderBy: [{ readAt: { sort: "asc", nulls: "first" } }, ...notificationListOrderBy],
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: filters.limit ?? 50,
     skip: filters.offset ?? 0,
   });
@@ -1197,10 +1247,61 @@ export async function resolveNotificationActionById(
   }
 
   const action = resolveNotificationAction(notification);
+  // Both POST resolve-action and the external /n/:id resolver use this service.
+  if (notification.entityType === "PLACE" && notification.entityId &&
+      (notification.type === "PLACE_APPROVED" || notification.type === "PLACE_UPDATE_APPROVED")) {
+    const place = await prisma.place.findUnique({
+      where: { id: notification.entityId },
+      select: { slug: true, city: { select: { slug: true } } },
+    });
+    action.actionUrl = resolveNotificationPageUrl({
+      type: notification.type,
+      entityType: notification.entityType,
+      entityId: notification.entityId,
+      actionUrl: notification.actionUrl,
+      placeSlug: place?.slug,
+      citySlug: place?.city?.slug,
+    });
+  }
+  if (notification.entityType === "PLAN_ITEM" &&
+      ["REMINDER", "PLAN_REMINDER", "UPCOMING_EVENT"].includes(notification.type)) {
+    // Family reminders fan out to adults who did not create the item: resolve
+    // it through the same plan ACL so focus and the current date are kept.
+    const item = notification.entityId ? await prisma.planItem.findFirst({
+      where: { AND: [{ id: notification.entityId }, await planScopeFor(userId)] },
+      select: { date: true },
+    }) : null;
+    const oldDate = (notification.ctaAction ?? notification.actionUrl ?? "").match(/^\/me\/day\/(\d{4}-\d{2}-\d{2})$/)?.[1];
+    const storedDate = (notification.ctaAction ?? notification.actionUrl ?? "").match(/^\/me\/plan\?date=(\d{4}-\d{2}-\d{2})(?:&|$)/)?.[1];
+    const date = item?.date ?? oldDate ?? storedDate;
+    action.actionMode = "PAGE";
+    action.actionUrl = date
+      ? `/me/plan?date=${encodeURIComponent(date)}${item && notification.entityId ? `&focus=${encodeURIComponent(notification.entityId)}` : ""}`
+      : "/me/plan";
+  } else if (notification.type === "PLAN_TOMORROW_DIGEST" && notification.entityId &&
+      /^\d{4}-\d{2}-\d{2}$/.test(notification.entityId)) {
+    action.actionMode = "PAGE";
+    action.actionUrl = `/me/plan?date=${encodeURIComponent(notification.entityId)}`;
+  }
+  // Historical business Direct notifications were stored with a /me/direct
+  // URL during Phase 3.2. Resolve them in the business cabinet without a
+  // destructive data migration or accidentally rerouting personal messages.
+  if (
+    notification.audience === "BUSINESS" &&
+    (notification.type === "DIRECT_NEW_MESSAGE" || notification.type === "DIRECT_THREAD_CREATED") &&
+    action.actionUrl?.startsWith("/me/direct/")
+  ) {
+    action.actionUrl = action.actionUrl.replace(/^\/me\/direct\//, "/business/direct/");
+  }
+
+  // Historical records often have NONE despite a known destination.
+  if (action.actionUrl && action.actionMode === "NONE") {
+    action.actionMode = /^https?:\/\//i.test(action.actionUrl) ? "EXTERNAL_URL" : "PAGE";
+  }
 
   if (notification.readAt == null) {
-    await prisma.notification.update({
-      where: { id: notification.id },
+    await prisma.notification.updateMany({
+      where: { id: notification.id, userId, readAt: null },
       data: {
         readAt: new Date(),
         seenAt: notification.seenAt ?? new Date(),
@@ -1384,18 +1485,15 @@ export async function notifyUserPlanReminder(params: {
 
 // ── BOOKING ───────────────────────────────────────────────────────────────────
 
-import {
-  buildBookingActorLabel,
-  buildBookingNotificationBody,
-  type BookingNotificationBodyInput,
-} from "./booking/booking.formatters";
-import { resolveBookingSourceType } from "./booking/booking.types";
+import { buildPrivateBusinessBookingNotification } from "./booking/businessBookingNotificationPrivacy";
 import { renderNotification as renderNotificationTemplate } from "@/server/notifications/template-render.service";
 
 export interface NotifyBookingCreatedParams {
   /** userId владельца бизнеса (получатель уведомления) */
   ownerUserId: string;
   bookingId: string;
+  /** Event P0: persist delivery outcomes before acknowledging the public request. */
+  waitForDelivery?: boolean;
   offerId?: string | null;
   offerTitle?: string | null;
   activityId?: string | null;
@@ -1422,50 +1520,21 @@ export async function notifyBookingCreated(params: NotifyBookingCreatedParams) {
     "BOOKING_CREATED",
     "BOOKING",
     params.bookingId,
+    "BUSINESS",
   );
   if (dedup.isDuplicate) {
     console.warn("[notification] BOOKING_CREATED deduplicated:", params.bookingId);
     return null;
   }
 
-  const sourceType = resolveBookingSourceType({
-    campShiftId: params.campShiftId ?? null,
-    offerId: params.offerId ?? null,
-    activityId: params.activityId ?? null,
-    placeId: params.placeId ?? null,
+  // Shared by in-app, email and Telegram: never persist or send customer
+  // names, children's names or ages outside the authorized order detail.
+  const { body, templatePayload } = buildPrivateBusinessBookingNotification(params);
+  const bookingReference = await prisma.bookingRequest.findUnique({
+    where: { id: params.bookingId },
+    select: { requestNumber: true },
   });
-
-  const bodyInput: BookingNotificationBodyInput = {
-    sourceType,
-    offerTitle: params.offerTitle ?? null,
-    activityTitle: params.activityTitle ?? null,
-    placeTitle: params.placeTitle ?? null,
-    campShiftTitle: params.campShiftTitle ?? null,
-    campShiftDateFrom: params.campShiftDateFrom ?? null,
-    campShiftDateTo: params.campShiftDateTo ?? null,
-    customerName: params.customerName,
-    childName: params.childName ?? null,
-    childAge: params.childAge ?? null,
-  };
-
-  const body = buildBookingNotificationBody(bodyInput);
-
-  // Богатый payload сценария BOOKING_CREATED (см. NOTIFICATION_SCENARIO_REGISTRY).
-  // Сохраняется в metadata, чтобы dispatchDelivery отрендерил email/telegram
-  // теми же переменными.
-  const templatePayload: Record<string, string> = {
-    bookingSummary: body,
-    actor: buildBookingActorLabel(bodyInput),
-    customerName: params.customerName,
-    ...(params.childName ? { childName: params.childName } : {}),
-    ...(params.childAge != null ? { childAge: String(params.childAge) } : {}),
-    ...(params.offerTitle ? { offerTitle: params.offerTitle } : {}),
-    ...(params.activityTitle ? { activityTitle: params.activityTitle } : {}),
-    ...(params.placeTitle ? { placeTitle: params.placeTitle } : {}),
-    ...(params.campShiftTitle ? { campShiftTitle: params.campShiftTitle } : {}),
-    ...(params.campShiftDateFrom ? { campShiftDateFrom: params.campShiftDateFrom } : {}),
-    ...(params.campShiftDateTo ? { campShiftDateTo: params.campShiftDateTo } : {}),
-  };
+  const requestNumber = bookingReference?.requestNumber ?? null;
 
   const rendered = await renderNotificationTemplate("BOOKING_CREATED", "IN_APP", templatePayload);
 
@@ -1473,24 +1542,61 @@ export async function notifyBookingCreated(params: NotifyBookingCreatedParams) {
     userId: params.ownerUserId,
     audience: "BUSINESS",
     type: "BOOKING_CREATED",
-    title: rendered?.subject ?? "Новая заявка",
+    title: requestNumber ? `Новая заявка № ${requestNumber}` : (rendered?.subject ?? "Новая заявка"),
     body: rendered?.body ?? body,
     entityType: "BOOKING",
     entityId: params.bookingId,
     ctaLabel: "Открыть заявку",
-    ctaAction: `/business/bookings?id=${params.bookingId}`,
-    metadata: { templatePayload },
+    ctaAction: `/business/bookings?id=${encodeURIComponent(params.bookingId)}`,
+    metadata: { templatePayload, ...(requestNumber !== null ? { requestNumber } : {}) },
+    waitForDelivery: params.waitForDelivery ?? false,
   });
 }
 
 // ── USER BOOKING LIFECYCLE ────────────────────────────────────────────────────
 
 export interface NotifyUserBookingParams {
+  /** Bounded rejection explanation; never includes customer contact details. */
+  rejectionReason?: string | null;
   /** userId владельца заявки (получатель уведомления) */
   userId: string;
   bookingId: string;
   /** Название активности/предложения/места (для тела уведомления) */
   publicationTitle?: string | null;
+}
+
+/**
+ * Принятие новой клиентской заявки. Это НЕ подтверждение организатором:
+ * на данном этапе BookingStatus.NEW.
+ * Дубли по BookingRequest.id подавляются тем же механизмом, что и BUSINESS.
+ */
+export async function notifyUserBookingSubmitted(params: NotifyUserBookingParams) {
+  const dedup = await checkNotificationDedup(
+    params.userId,
+    "BOOKING_SUBMITTED",
+    "BOOKING",
+    params.bookingId,
+  );
+  if (dedup.isDuplicate) return null;
+
+  const title = params.publicationTitle?.trim() || "событие";
+  const bookingReference = await prisma.bookingRequest.findUnique({
+    where: { id: params.bookingId },
+    select: { requestNumber: true },
+  });
+  const referenceLabel = bookingReference ? `№ ${bookingReference.requestNumber} ` : "";
+  return createNotification({
+    userId: params.userId,
+    audience: "USER",
+    type: "BOOKING_SUBMITTED",
+    title: "Заявка получена",
+    body: `Заявка ${referenceLabel}на «${title}» получена и ожидает подтверждения организатора.`,
+    entityType: "BOOKING",
+    entityId: params.bookingId,
+    ctaLabel: "Мои записи",
+    ctaAction: "/me/bookings",
+    waitForDelivery: true,
+  });
 }
 
 /**
@@ -1549,7 +1655,42 @@ export async function notifyUserBookingCancelled(params: NotifyUserBookingParams
     audience: "USER",
     type: "BOOKING_CANCELLED",
     title: "Заявка отклонена",
-    body: `${title} была отклонена. Вы можете подать новую заявку.`,
+    body: `${title} была отклонена.${params.rejectionReason ? ` Причина: ${params.rejectionReason}` : ""} Вы можете подать новую заявку.`,
+    entityType: "BOOKING",
+    entityId: params.bookingId,
+    ctaLabel: "Мои записи",
+    ctaAction: "/me/bookings",
+  });
+}
+
+/**
+ * Уведомление пользователю: организатор не ответил в срок, заявка истекла.
+ * Тип BOOKING_CANCELLED переиспользован (EXPIRED — терминальный статус, по
+ * заявке уходит не более одного уведомления этого типа; dedup по заявке).
+ */
+export async function notifyUserBookingExpired(
+  params: NotifyUserBookingParams & { organizerPhone?: string | null; organizerMessageUrl?: string | null },
+) {
+  const dedup = await checkNotificationDedup(
+    params.userId,
+    "BOOKING_CANCELLED",
+    "BOOKING",
+    params.bookingId,
+  );
+  if (dedup.isDuplicate) return null;
+
+  const title = params.publicationTitle ? `«${params.publicationTitle}»` : "Ваша заявка";
+  return createNotification({
+    userId: params.userId,
+    audience: "USER",
+    type: "BOOKING_CANCELLED",
+    title: "Заявка не подтверждена",
+    body: [
+      `Организатор не ответил вовремя, поэтому запись на ${title} не подтверждена и заявка отменена.`,
+      ...(params.organizerPhone ? [`Связаться с организатором: ${params.organizerPhone}.`] : []),
+      ...(params.organizerMessageUrl ? [`Написать: ${params.organizerMessageUrl}`] : []),
+      "Вы можете записаться на другое время.",
+    ].join(" "),
     entityType: "BOOKING",
     entityId: params.bookingId,
     ctaLabel: "Мои записи",
@@ -1642,35 +1783,53 @@ export interface NotifyDirectCreatedParams {
   publicationTitle?: string | null;
 }
 
+/** Both external Direct pings use one transaction-scoped PostgreSQL claim. */
+type DirectBusinessPingType = "DIRECT_THREAD_CREATED" | "DIRECT_CLIENT_WAITING";
+async function claimDirectBusinessPing(input: { recipientUserId: string; threadId: string; type: DirectBusinessPingType; title: string; body: string }) {
+  const href = `/business/direct/${input.threadId}`;
+  const action = resolveNotificationActionDefaults({ type: input.type, title: input.title, body: input.body, actionUrl: href });
+  const lockKey = `direct-waiting:${input.recipientUserId}:${input.threadId}`;
+  const notification = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))::text AS lock_token`;
+    const now = new Date();
+    const where = { userId: input.recipientUserId, entityType: "DIRECT_THREAD" as const, entityId: input.threadId,
+      type: { in: ["DIRECT_THREAD_CREATED", "DIRECT_CLIENT_WAITING"] as NotificationType[] } };
+    if (input.type === "DIRECT_THREAD_CREATED") {
+      // Late creation events must not duplicate a waiting ping that won the race.
+      const existing = await tx.notification.findFirst({ where, select: { id: true } });
+      if (existing) return null;
+    } else {
+      const lastPing = await tx.notification.findFirst({
+        where: { ...where, createdAt: { gte: new Date(now.getTime() - DIRECT_WAITING_PING_WINDOW_MS) } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { createdAt: true },
+      });
+      if (lastPing) {
+        const reply = await tx.directMessage.findFirst({ where: {
+          threadId: input.threadId, senderType: { in: [DirectActorType.BUSINESS, DirectActorType.ADMIN] },
+          createdAt: { gt: lastPing.createdAt },
+        }, select: { id: true } });
+        if (!reply) return null;
+      }
+    }
+    // Prisma default now() would use transaction-start time, before lock acquisition.
+    return tx.notification.create({ data: { createdAt: new Date(), userId: input.recipientUserId, audience: "BUSINESS",
+      type: input.type, title: input.title, body: input.body, entityType: "DIRECT_THREAD", entityId: input.threadId,
+      ctaLabel: "Открыть диалог", ctaAction: href, actionMode: action.actionMode, actionUrl: action.actionUrl,
+      modalTitle: action.modalTitle, modalBody: action.modalBody,
+    } });
+  }, { timeout: 15_000 });
+  if (!notification) return null;
+  // Delivery only after commit: never send under the database lock.
+  const user = await prisma.user.findUnique({ where: { id: input.recipientUserId }, select: { id: true, email: true, role: true } });
+  if (user) void dispatchDelivery(notification, user).catch((e) => console.error("[notification] Direct ping delivery failed:", e));
+  return notification;
+}
+
 /** Уведомление бизнесу: пользователь открыл новый Direct-тред по его публикации. */
 export async function notifyDirectCreated(params: NotifyDirectCreatedParams) {
-  const dedup = await checkNotificationDedup(
-    params.ownerUserId,
-    "DIRECT_THREAD_CREATED",
-    "DIRECT_THREAD",
-    params.threadId,
-  );
-  if (dedup.isDuplicate) {
-    console.warn("[notification] DIRECT_THREAD_CREATED deduplicated:", params.threadId);
-    return null;
-  }
-
-  const title = params.publicationTitle
-    ? `Новое обращение: «${params.publicationTitle}»`
-    : "Новое обращение";
-
-  return createNotification({
-    userId: params.ownerUserId,
-    audience: "BUSINESS",
-    type: "DIRECT_THREAD_CREATED",
-    title,
+  return claimDirectBusinessPing({ recipientUserId: params.ownerUserId, threadId: params.threadId, type: "DIRECT_THREAD_CREATED",
+    title: params.publicationTitle ? `Новое обращение: «${params.publicationTitle}»` : "Новое обращение",
     body: `Открыт диалог ${formatDirectThreadNumber(params.threadNumber)}. Ответьте, чтобы продолжить общение.`,
-    entityType: "DIRECT_THREAD",
-    entityId: params.threadId,
-    ctaLabel: "Открыть диалог",
-    // Unified "Мои сообщения" (Phase 3.2) — one route for every role;
-    // /business/direct/{id} still exists only as a compatibility redirect.
-    ctaAction: `/me/direct/${params.threadId}`,
   });
 }
 
@@ -1683,6 +1842,11 @@ export interface NotifyDirectMessageParams {
   threadNumber: number;
   /** Конкретное сообщение — dedup ключ (каждое сообщение пингует отдельно). */
   messageId: string;
+  /**
+   * Первое сообщение организатора по заявке клиента (тред открыт бизнесом):
+   * другой заголовок/текст, тот же тип и тот же dedup-ключ по messageId.
+   */
+  organizerReplyToBooking?: boolean;
 }
 
 /** Уведомление о новом сообщении в Direct-треде (другой стороне). */
@@ -1701,14 +1865,143 @@ export async function notifyDirectMessage(params: NotifyDirectMessageParams) {
     userId: params.recipientUserId,
     audience: params.recipientSurface,
     type: "DIRECT_NEW_MESSAGE",
-    title: `Новое сообщение в ${formatDirectThreadNumber(params.threadNumber)}`,
-    body: "У вас новое сообщение.",
+    title: params.organizerReplyToBooking
+      ? `Организатор написал вам по заявке (${formatDirectThreadNumber(params.threadNumber)})`
+      : `Новое сообщение в ${formatDirectThreadNumber(params.threadNumber)}`,
+    body: params.organizerReplyToBooking
+      ? "Организатор ответил на вашу заявку в личных сообщениях."
+      : "У вас новое сообщение.",
     entityType: "DIRECT_THREAD",
     entityId: params.messageId,
     ctaLabel: "Открыть диалог",
-    // Unified "Мои сообщения" (Phase 3.2) — one route for every role, the
-    // page itself resolves whether the recipient is the customer or the
-    // business side of this thread.
-    ctaAction: `/me/direct/${params.threadId}`,
+    // Keep the notification in the recipient's surface.
+    ctaAction: params.recipientSurface === "BUSINESS"
+      ? `/business/direct/${params.threadId}`
+      : `/me/direct/${params.threadId}`,
+  });
+}
+
+export interface NotifyDirectClientWaitingParams {
+  /** Business staff member to ping through e-mail/Telegram (per-user channel preferences apply). */
+  recipientUserId: string;
+  threadId: string;
+  threadNumber: number;
+}
+
+/**
+ * One external Direct ping per recipient/thread/waiting cycle, even with
+ * overlapping HTTP requests or multiple Next.js workers.
+ *
+ * A PostgreSQL transaction-scoped advisory lock serializes claims for this
+ * exact pair. The notice is inserted in the same transaction before the
+ * lock is released, so the next claimant sees it. Delivery is dispatched
+ * only AFTER commit, never under the DB lock.
+ */
+export const DIRECT_WAITING_PING_WINDOW_MS = 30 * 60 * 1000;
+
+export async function notifyDirectClientWaiting(params: NotifyDirectClientWaitingParams) {
+  return claimDirectBusinessPing({ recipientUserId: params.recipientUserId, threadId: params.threadId,
+    type: "DIRECT_CLIENT_WAITING", title: `Клиент ждёт ответа в ${formatDirectThreadNumber(params.threadNumber)}`,
+    body: "Откройте диалог в кабинете, чтобы ответить.",
+  });
+}
+
+export interface NotifyDirectComplaintOpenedParams {
+  complaintId: string;
+  threadNumber: number;
+  reason: string;
+}
+
+/**
+ * New Direct complaint → every ADMIN and MODERATOR (both can review complaints).
+ * `entityId` is the complaint id (exact dedup per complaint and recipient);
+ * the CTA is explicit, so the DIRECT_THREAD entity type is only a grouping hint.
+ */
+export async function notifyDirectComplaintOpened(params: NotifyDirectComplaintOpenedParams) {
+  const staff = await prisma.user.findMany({
+    where: { role: { in: ["ADMIN", "MODERATOR"] } },
+    select: { id: true },
+  });
+
+  const created = [];
+  for (const user of staff) {
+    const dedup = await checkNotificationDedup(
+      user.id,
+      "DIRECT_COMPLAINT_OPENED",
+      "DIRECT_THREAD",
+      params.complaintId,
+    );
+    if (dedup.isDuplicate) continue;
+    created.push(
+      await createNotification({
+        userId: user.id,
+        audience: "ADMIN",
+        type: "DIRECT_COMPLAINT_OPENED",
+        title: `Новая жалоба на диалог ${formatDirectThreadNumber(params.threadNumber)}`,
+        body: `Причина: ${complaintReasonLabel(params.reason)}. Жалоба ожидает рассмотрения.`,
+        entityType: "DIRECT_THREAD",
+        entityId: params.complaintId,
+        ctaLabel: "Открыть жалобы",
+        ctaAction: adminPath("/communications/direct/complaints?status=PENDING"),
+      }),
+    );
+  }
+  return created;
+}
+
+export interface NotifyDirectComplaintResolvedParams {
+  complaintId: string;
+  reporterUserId: string;
+  /** Which cabinet the reporter used: the customer's or the business team's. */
+  reporterSurface: "USER" | "BUSINESS";
+  threadId: string;
+  threadNumber: number;
+  outcome: "REVIEWED" | "DISMISSED" | "ACTION_TAKEN";
+}
+
+const COMPLAINT_OUTCOME_COPY: Record<
+  NotifyDirectComplaintResolvedParams["outcome"],
+  { title: string; body: (thread: string) => string }
+> = {
+  REVIEWED: {
+    title: "Жалоба рассмотрена",
+    body: (thread) => `Модератор изучил диалог ${thread}. Спасибо, что помогаете делать mamaGo безопаснее.`,
+  },
+  ACTION_TAKEN: {
+    title: "По вашей жалобе приняты меры",
+    body: (thread) => `Модератор проверил диалог ${thread} и принял меры. Спасибо за обращение.`,
+  },
+  DISMISSED: {
+    title: "Жалоба рассмотрена",
+    body: (thread) => `Модератор проверил диалог ${thread} и не нашёл нарушений.`,
+  },
+};
+
+/**
+ * Complaint decision → the reporter. Canned text only: the moderator's internal
+ * resolution note is admin-only and is never copied into the notification.
+ */
+export async function notifyDirectComplaintResolved(params: NotifyDirectComplaintResolvedParams) {
+  const dedup = await checkNotificationDedup(
+    params.reporterUserId,
+    "DIRECT_COMPLAINT_RESOLVED",
+    "DIRECT_THREAD",
+    params.complaintId,
+  );
+  if (dedup.isDuplicate) return null;
+
+  const copy = COMPLAINT_OUTCOME_COPY[params.outcome];
+  return createNotification({
+    userId: params.reporterUserId,
+    audience: params.reporterSurface,
+    type: "DIRECT_COMPLAINT_RESOLVED",
+    title: copy.title,
+    body: copy.body(formatDirectThreadNumber(params.threadNumber)),
+    entityType: "DIRECT_THREAD",
+    entityId: params.complaintId,
+    ctaLabel: "Открыть диалог",
+    ctaAction: params.reporterSurface === "BUSINESS"
+      ? `/business/direct/${params.threadId}`
+      : `/me/direct/${params.threadId}`,
   });
 }

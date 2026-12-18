@@ -1,10 +1,10 @@
 import type { BookingMode, ScheduleKind } from "@prisma/client";
+import { calendarWindows, type CalendarSchedule } from "@/domain/opening-hours/calendarWindows";
 import {
   dateKeyInZone,
   isoWeekday,
   localMinuteKey,
   localMinuteToUtc,
-  parseClockMinutes,
   shiftDateKey,
 } from "./slotTime";
 import { durationChoices } from "./bookingDuration";
@@ -12,12 +12,13 @@ import { durationChoices } from "./bookingDuration";
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 const SLOT_STEP_MINUTES = 15;
-const DAY_OF_WEEK = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
 export type Slot = {
   startsAt: Date;
   endsAt: Date;
   remainingSeats: number | null;
+  capacity?: number;
+  occupiedSeats?: number;
   unitIds: string[];
   sessionId?: string;
 };
@@ -91,6 +92,8 @@ export type SlotSnapshot = {
   } | null;
   units: Array<{
     id: string;
+    name?: string;
+    capacity?: number | null;
     timezone: string;
     prepMinutes: number;
     cleanupMinutes: number;
@@ -132,40 +135,23 @@ function localInterval(dateKey: string, range: LocalInterval, timezone: string):
   return { start, end };
 }
 
-function parseOpeningIntervals(
-  entries: Array<{ startTime: string; endTime: string }>,
-): LocalInterval[] {
-  return entries.flatMap((entry) => {
-    const startMinutes = parseClockMinutes(entry.startTime);
-    const endMinutes = parseClockMinutes(entry.endTime);
-    if (startMinutes == null || endMinutes == null || startMinutes === endMinutes) return [];
-    return [{ startMinutes, endMinutes }];
-  });
-}
+// ALWAYS_OPEN expressed as weekly rules, so date exceptions go through the same engine.
+const EVERY_DAY_RULES: CalendarSchedule["rules"] = (["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const)
+  .map((dayOfWeek) => ({ dayOfWeek, isOpen: true, allDay: true, intervals: [] }));
 
+// Same calendar rules as the public open/closed status (overnight carry, date exceptions).
 function openingWindows(snapshot: SlotSnapshot, dateKey: string): UtcInterval[] {
   const hours = snapshot.openingHours;
   if (!hours || hours.mode === "BY_APPOINTMENT" || hours.mode === "TEMPORARILY_CLOSED") return [];
-  const exception = hours.exceptions.find((item) => item.date === dateKey);
-  if (exception?.isClosed) return [];
-  let intervals: LocalInterval[];
-  if (exception) {
-    intervals = exception.allDay
-      ? [{ startMinutes: 0, endMinutes: 1440 }]
-      : parseOpeningIntervals(exception.intervals);
-  } else if (hours.mode === "ALWAYS_OPEN") {
-    intervals = [{ startMinutes: 0, endMinutes: 1440 }];
-  } else {
-    const rule = hours.rules.find((item) => item.dayOfWeek === DAY_OF_WEEK[isoWeekday(dateKey) - 1]);
-    if (!rule?.isOpen) return [];
-    intervals = rule.allDay
-      ? [{ startMinutes: 0, endMinutes: 1440 }]
-      : parseOpeningIntervals(rule.intervals);
-  }
-  return intervals.flatMap((interval) => {
-    const start = localMinuteToUtc(dateKey, interval.startMinutes, hours.timezone);
-    const endDate = interval.endMinutes < interval.startMinutes ? shiftDateKey(dateKey, 1) : dateKey;
-    const end = localMinuteToUtc(endDate, interval.endMinutes, hours.timezone);
+  const schedule: CalendarSchedule = {
+    rules: hours.mode === "ALWAYS_OPEN" ? EVERY_DAY_RULES : hours.rules as CalendarSchedule["rules"],
+    exceptions: hours.exceptions,
+  };
+  return calendarWindows(schedule, dateKey).flatMap((window) => {
+    const start = localMinuteToUtc(dateKey, window.startMin, hours.timezone);
+    const end = window.endMin > 1440
+      ? localMinuteToUtc(shiftDateKey(dateKey, 1), window.endMin - 1440, hours.timezone)
+      : localMinuteToUtc(dateKey, window.endMin, hours.timezone);
     return start && end && end > start ? [{ start, end }] : [];
   });
 }
@@ -235,14 +221,16 @@ function putGroupSlot(
   upper: Date,
   requestedSeats: number,
   now: Date,
+  includeUnavailable: boolean,
 ) {
-  if (start < lower || start >= upper || end <= start || capacity == null || capacity <= 0) return;
-  const remaining = capacity - occupiedSeats(snapshot, sessionId, start, end, now);
-  if (remaining < requestedSeats) return;
+  if (start < lower || start >= upper || end <= start || capacity == null || capacity < 0 || (capacity === 0 && !includeUnavailable)) return;
+  const occupied = occupiedSeats(snapshot, sessionId, start, end, now);
+  const remaining = capacity - occupied;
+  if (remaining < requestedSeats && !includeUnavailable) return;
   const key = `${start.toISOString()}|${end.toISOString()}`;
   const existing = slots.get(key);
   if (!existing || (existing.remainingSeats ?? Infinity) > remaining) {
-    slots.set(key, { startsAt: start, endsAt: end, remainingSeats: remaining, unitIds: [], ...(sessionId ? { sessionId } : {}) });
+    slots.set(key, { startsAt: start, endsAt: end, remainingSeats: remaining, ...(includeUnavailable ? { capacity, occupiedSeats: occupied } : {}), unitIds: [], ...(sessionId ? { sessionId } : {}) });
   }
 }
 
@@ -271,13 +259,43 @@ function isUnitFree(
   });
 }
 
+/**
+ * Validate a specifically selected individual resource interval.
+ *
+ * Reuses the same unitWindows / CLOSED-exception / block / allocation logic
+ * as ON_REQUEST_WINDOWS instead of inventing a manual-booking availability
+ * engine. Caller must hold the BookingUnit row lock and re-read under it.
+ */
+export function isResourceWindowAvailable(
+  unit: SlotSnapshot["units"][number],
+  start: Date,
+  end: Date,
+  now = new Date(),
+): boolean {
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) ||
+      start <= now || end <= start || end.getTime() - start.getTime() > DAY_MS) return false;
+  if (unit.minDurationMinutes !== null &&
+      end.getTime() - start.getTime() < unit.minDurationMinutes * MINUTE_MS) return false;
+  const first = shiftDateKey(dateKeyInZone(start, unit.timezone), -1);
+  const last = shiftDateKey(dateKeyInZone(end, unit.timezone), 1);
+  const windows: UtcInterval[] = [];
+  for (let date = first; date <= last; date = shiftDateKey(date, 1)) {
+    windows.push(...unitWindows(unit, date));
+  }
+  const merged = mergeWindows(windows);
+  if (!merged.some((window) => window.start <= start && window.end >= end)) return false;
+  return isUnitFree(unit, { start, end }, 0, now);
+}
+
 /** Pure calculation. reserveSlot must repeat these checks inside its transaction. */
 export function calculateSlots(
   snapshot: SlotSnapshot,
   input: Pick<GetSlotsInput, "from" | "to" | "requestedSeats" | "requestedDurationMinutes">,
   now = new Date(),
+  options: { includeUnavailable?: boolean } = {},
 ): Slot[] {
   const requestedSeats = input.requestedSeats ?? 1;
+  const includeUnavailable = options.includeUnavailable === true;
   if (!Number.isInteger(requestedSeats) || requestedSeats < 1) throw new RangeError("requestedSeats must be positive");
   if (!(input.from instanceof Date) || !(input.to instanceof Date) ||
       !Number.isFinite(input.from.getTime()) || !Number.isFinite(input.to.getTime()) || input.from >= input.to) {
@@ -307,7 +325,7 @@ export function calculateSlots(
     for (const session of snapshot.sessions) {
       if (session.isCancelled || closedDates.has(dateKeyInZone(session.startAt, snapshot.timezone))) continue;
       putGroupSlot(slots, snapshot, session.startAt, session.endAt,
-        session.capacity ?? snapshot.capacity, session.id, lower, upper, requestedSeats, now);
+        session.capacity ?? snapshot.capacity, session.id, lower, upper, requestedSeats, now, includeUnavailable);
     }
   } else if (snapshot.scheduleKind === "RECURRING_SESSIONS") {
     for (let date = firstDate; date <= lastDate; date = shiftDateKey(date, 1)) {
@@ -324,7 +342,7 @@ export function calculateSlots(
         if (existing?.isCancelled) continue;
         putGroupSlot(slots, snapshot, start, existing?.endAt ?? end,
           existing?.capacity ?? rule.capacity ?? snapshot.capacity,
-          existing?.id, lower, upper, requestedSeats, now);
+          existing?.id, lower, upper, requestedSeats, now, includeUnavailable);
       }
     }
   } else if (snapshot.scheduleKind === "OPENING_HOURS") {
@@ -341,19 +359,19 @@ export function calculateSlots(
         const start = new Date(startMs);
         const localKey = localMinuteKey(start, snapshot.timezone);
         const slotDate = localKey.slice(0, 10);
-        if (seenLocal.has(localKey) || closedDates.has(slotDate) ||
-            snapshot.openingHours?.exceptions.some((exception) => exception.date === slotDate && exception.isClosed)) continue;
+        if (seenLocal.has(localKey) || closedDates.has(slotDate)) continue;
         seenLocal.add(localKey);
         const existing = sessionsByStart.get(startMs);
         if (existing?.isCancelled) continue;
         putGroupSlot(slots, snapshot, start, existing?.endAt ?? new Date(startMs + duration * MINUTE_MS),
-          existing?.capacity ?? snapshot.capacity, existing?.id, lower, upper, requestedSeats, now);
+          existing?.capacity ?? snapshot.capacity, existing?.id, lower, upper, requestedSeats, now, includeUnavailable);
       }
     }
   } else if (snapshot.scheduleKind === "ON_REQUEST_WINDOWS") {
     const duration = input.requestedDurationMinutes ?? snapshot.durationMin;
     if (!duration || duration <= 0) return [];
     for (const unit of snapshot.units) {
+      if (unit.capacity != null && unit.capacity < requestedSeats) continue;
       if (unit.minDurationMinutes != null && duration < unit.minDurationMinutes) continue;
       const seenLocal = new Set<string>();
       const windows: UtcInterval[] = [];

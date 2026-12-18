@@ -3,6 +3,7 @@ import type { AdminSidebarNavItem, AdminSidebarGroup } from "./adminSidebarTypes
 import {
   LayoutDashboard,
   Shield,
+  ShieldCheck,
   Users,
   Briefcase,
   CreditCard,
@@ -84,7 +85,7 @@ export const NAV_COMMUNICATIONS: AdminSidebarNavItem = {
       matchers: [{ type: "prefix", value: adminPath("/content/editorial-requests") }],
     },
     {
-      id: "communications-support", label: "Поддержка бизнеса", href: adminPath("/support"), matchers: [{ type: "prefix", value: adminPath("/support") }],
+      id: "communications-support", label: "Поддержка бизнеса", href: adminPath("/support"), matchers: [{ type: "prefix", value: adminPath("/support") }], badgeCountKey: "supportUnreadCount",
     },
     {
       id: "communications-direct",
@@ -212,7 +213,7 @@ export const GROUP_B2B: AdminSidebarGroup = {
   children: [
     {
       id: "b2b-requests",
-      label: "Заявки",
+      label: "Верификация",
       href: adminPath("/b2b/requests"),
       matchers: [{ type: "prefix", value: adminPath("/b2b/requests") }],
       badgeCountKey: "b2bPendingVerificationCount",
@@ -225,7 +226,7 @@ export const GROUP_B2B: AdminSidebarGroup = {
     },
     {
       id: "b2b-access-requests",
-      label: "Доступы",
+      label: "Запросы доступа",
       href: adminPath("/b2b/access-requests"),
       matchers: [{ type: "prefix", value: adminPath("/b2b/access-requests") }],
     },
@@ -294,6 +295,13 @@ export const GROUP_COMMERCIAL: AdminSidebarGroup = {
       matchers: [{ type: "prefix", value: adminPath("/commercial/placements") }],
     },
     {
+      id: "commercial-boosts",
+      label: "Продвижение",
+      href: adminPath("/commercial/boosts"),
+      matchers: [{ type: "prefix", value: adminPath("/commercial/boosts") }],
+      adminOnly: true,
+    },
+    {
       id: "commercial-service-placements",
       label: "Услуги",
       href: adminPath("/commercial/service-placements"),
@@ -333,7 +341,7 @@ export const GROUP_CONTENT: AdminSidebarGroup = {
     },
     {
       id: "content-publications",
-      label: "Публикации",
+      label: "Статьи и новости",
       href: adminPath("/content/publications"),
       matchers: [{ type: "prefix", value: adminPath("/content/publications") }],
     },
@@ -550,6 +558,27 @@ export const GROUP_SYSTEM: AdminSidebarGroup = {
       href: adminPath("/system/branding"),
       matchers: [{ type: "prefix", value: adminPath("/system/branding") }],
     },
+    {
+      id: "system-notifications",
+      label: "Уведомления",
+      href: adminPath("/system/notifications"),
+      matchers: [{ type: "prefix", value: adminPath("/system/notifications") }],
+      adminOnly: true,
+    },
+  ],
+};
+
+export const GROUP_SECURITY: AdminSidebarGroup = {
+  id: "security",
+  label: "Безопасность",
+  icon: ShieldCheck,
+  children: [
+    {
+      id: "government-requests",
+      label: "Запросы госорганов",
+      href: adminPath("/security/government-requests"),
+      matchers: [{ type: "prefix", value: adminPath("/security/government-requests") }],
+    },
   ],
 };
 
@@ -575,6 +604,7 @@ export const ADMIN_SIDEBAR_CONFIG: readonly (AdminSidebarNavItem | AdminSidebarG
   GROUP_GEOGRAPHY,
   GROUP_SEO,
   GROUP_SYSTEM,
+  GROUP_SECURITY,
   NAV_IMPORT, // Import is now a standalone top-level section
 ];
 

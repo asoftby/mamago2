@@ -1,20 +1,26 @@
 import { AGE_OPTIONS } from "@/lib/config/ages";
+import { formatCardAge } from "@/lib/discovery/formatCardAge";
 import type { PersonalShowWindow } from "@/server/services/recommendations/familyPicks/window";
 
-export function homeFamilyPicksEnabled(env: Record<string, string | undefined> = process.env) {
-  return env.HOME_FAMILY_PICKS_V2 === "1";
-}
 export type HomeFamilyContext = {
   actorId: string | null;
   signature: string;
   day: string;
   policyVersion: string;
   audience: "guest" | "no_child_with_DOB" | "personalized";
-  children: { id: string; name: string | null; hasBirthDate: boolean; ageFilter: string[] }[];
+  children: { id: string; name: string | null; hasBirthDate: boolean; ageYears?: number | null; ageMonths?: number | null; ageFilter: string[] }[];
+  /** Active family members, projected after the same ACL membership read. */
+  adults?: { name: string | null; isMe: boolean }[];
   selectedChildId: string | null;
   preferenceVersion: string | null;
   selectionPersistence: "account" | "device";
 };
+/** Children youngest first; unknown DOB last. Stable without revealing birth dates. */
+export function homeChildrenYoungestFirst(context: HomeFamilyContext) {
+  const months = (child: HomeFamilyContext["children"][number]) =>
+    child.ageMonths ?? (child.ageYears == null ? Infinity : child.ageYears * 12);
+  return [...context.children].sort((a, b) => months(a) - months(b) || a.id.localeCompare(b.id));
+}
 export function homeSelection(context: HomeFamilyContext, requested: string | null) {
   return requested && context.children.some(child => child.id === requested) ? requested : null;
 }
@@ -31,8 +37,13 @@ export function homeSelectionLabel(context: HomeFamilyContext, selected: string 
 export function homeAgeLabel(input: { agePolicy: string; ageMinMonths: number | null; ageMaxMonths: number | null }) {
   if (input.agePolicy === "UNRESTRICTED") return "Для всех возрастов";
   const min = input.ageMinMonths, max = input.ageMaxMonths;
+  // Public event cards must share the same age wording as catalog event cards.
+  // Preserve precise month labels for non-whole-year boundaries.
+  if (min != null && min % 12 === 0 && (max == null || max % 12 === 0)) {
+    return formatCardAge(min / 12, max == null ? null : max / 12) ?? "Возраст уточняется";
+  }
   const age = (months: number) => months % 12 === 0 ? String(months / 12) : `${months} мес.`;
-  if (min != null && max != null) return min === max ? age(min) : `${age(min)}–${age(max)}`;
+  if (min != null && max != null) return `${age(min)}–${age(max)}`;
   if (min != null) return `${age(min)}+`;
   if (max != null) return `До ${age(max)}`;
   return "Возраст уточняется";

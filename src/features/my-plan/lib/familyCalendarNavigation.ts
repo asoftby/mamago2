@@ -17,6 +17,19 @@ export function shouldFetchCalendarWeek<T>(cache: Readonly<Record<string, readon
   return cache[startOfWeek(date)] === undefined;
 }
 
+/** Refresh only an affected week that is displayed, cached, or already loading.
+ * Unvisited weeks are fetched normally on navigation, not by unrelated bells. */
+export function calendarWeekForRefetch<T>(
+  cache: Readonly<Record<string, readonly T[]>>,
+  selectedDate: string,
+  date: unknown,
+  pendingWeeks: ReadonlySet<string>,
+): string | null {
+  if (!isValidCalendarDate(date)) return null;
+  const from = startOfWeek(date);
+  return from === startOfWeek(selectedDate) || cache[from] !== undefined || pendingWeeks.has(from) ? from : null;
+}
+
 export function upsertCalendarWeekItem<T extends { id: string; date: string }>(
   cache: Readonly<Record<string, readonly T[]>>,
   item: T,

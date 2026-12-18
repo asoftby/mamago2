@@ -1,3 +1,5 @@
+import { planReviewTarget, REVIEW_TARGET_TYPES, PUBLIC_REVIEW_KEY } from "@/lib/feedback/reviewTarget";
+import { canCompleteLegacyPlanComment } from "@/lib/feedback/planFeedbackPolicy";
 import {
   ExperienceAttendance,
   ExperienceSentiment,
@@ -11,7 +13,7 @@ import { SubjectSchema, type Subject } from "@/lib/decision/decisionContext";
 import { findMostRecentSubjectsSnapshot } from "@/lib/decision/subjects";
 import { trackUserEvent } from "@/server/services/analytics/AnalyticsEventService";
 import { getActivityCityIdForAnalytics } from "@/lib/analytics/activityCity";
-import { activeFamilyUserIds, activePlanScopeFor, planScopeFor } from "@/server/family/familyAccess";
+import { activeFamilyUserIds, activePlanScopeFor, NOT_CANCELLED, planScopeFor } from "@/server/family/familyAccess";
 
 export class ExperienceDomainError extends Error {
   constructor(
@@ -32,7 +34,9 @@ export class ExperienceDomainError extends Error {
 
 export type PendingExperienceCandidate = {
   planItemId: string;
-  activityId: string;
+  activityId: string | null;
+  entityType: "EVENT" | "PLACE" | "OFFER";
+  entityId: string;
   title: string;
   plannedDate: string;
   plannedStartsAt: Date | null;
@@ -48,21 +52,17 @@ export async function listRecentExperienceSummaries(input: {
   take?: number;
 }): Promise<ExperienceSummary[]> {
   const take = Math.min(3, Math.max(1, input.take ?? 1));
-  const [memberIds, scope] = await Promise.all([
-    activeFamilyUserIds(input.userId),
-    planScopeFor(input.userId),
-  ]);
-  // Family Core M1a: an Experience is keyed by the adult who recorded it but is
-  // visible to every adult who can see its plan item (PRIVATE items stay hidden).
+  const scope = await planScopeFor(input.userId);
+  // Only the author is prompted for personal feedback; attendance history stays shared.
   const candidates = await prisma.experience.findMany({
-    where: { userId: { in: memberIds }, entityType: "EVENT", attendance: "ATTENDED", feedbackSentiment: null },
+    where: { userId: input.userId, entityType: { in: [...REVIEW_TARGET_TYPES] }, attendance: "ATTENDED", feedbackSentiment: null },
     orderBy: { attendanceConfirmedAt: "desc" },
-    take: memberIds.length > 1 ? take * 5 : take,
+    take: take * 5,
   });
   if (candidates.length === 0) return [];
   const planItems = await prisma.planItem.findMany({
     where: { id: { in: candidates.map((row) => row.sourcePlanItemId) }, ...scope },
-    select: { id: true, title: true, activity: { select: { title: true } } },
+    select: { id: true, title: true, activity: { select: { title: true } }, place: { select: { title: true } }, offer: { select: { title: true } } },
   });
   const visibleIds = new Set(planItems.map((item) => item.id));
   const rows = candidates
@@ -70,17 +70,21 @@ export async function listRecentExperienceSummaries(input: {
     .slice(0, take);
   if (rows.length === 0) return [];
   const titleByPlanItemId = new Map(
-    planItems.map((item) => [item.id, item.activity?.title || item.title || "Событие"]),
+    planItems.map((item) => [item.id, item.activity?.title || item.offer?.title || item.place?.title || item.title || "Посещение"]),
   );
   return rows.map((row) => ({
-    ...serializeExperience(row),
-    title: titleByPlanItemId.get(row.sourcePlanItemId) ?? "Событие",
+    ...serializeExperience(row, input.userId),
+    title: titleByPlanItemId.get(row.sourcePlanItemId) ?? "Посещение",
     canCorrectAttendance: row.userId === input.userId,
   }));
 }
 
 export type ExperienceVisit = ReturnType<typeof serializeExperience> & {
   title: string;
+  canSubmitPublicReview: boolean;
+  canCorrectAttendance: boolean;
+  publicReviewStatus?: "PENDING" | "PUBLISHED" | "REJECTED";
+  publicReviewRejectionReason?: string | null;
 };
 
 /**
@@ -97,7 +101,7 @@ export async function listAttendedExperienceVisits(input: {
     activeFamilyUserIds(input.userId),
     planScopeFor(input.userId),
   ]);
-  const where = { userId: { in: memberIds }, entityType: "EVENT" as const, attendance: "ATTENDED" as const };
+  const where = { userId: { in: memberIds }, entityType: { in: [...REVIEW_TARGET_TYPES] }, attendance: "ATTENDED" as const };
   const orderBy = [{ plannedDate: "desc" as const }, { attendanceConfirmedAt: "desc" as const }];
   // Видимость плана проверяется после выборки, поэтому читаем страницами, пока не наберём `take`
   // видимых визитов (иначе чужие приватные записи вытесняют ваши из лимита).
@@ -114,20 +118,37 @@ export async function listAttendedExperienceVisits(input: {
     if (rows.length === 0) break;
     const planItems = await prisma.planItem.findMany({
       where: { id: { in: rows.map((row) => row.sourcePlanItemId) }, ...scope },
-      select: { id: true, title: true, activity: { select: { title: true } } },
+      select: { id: true, title: true, activity: { select: { title: true } }, place: { select: { title: true } }, offer: { select: { title: true } } },
     });
     const titleByPlanItemId = new Map(
-      planItems.map((item) => [item.id, item.activity?.title || item.title || "Событие"]),
+      planItems.map((item) => [item.id, item.activity?.title || item.offer?.title || item.place?.title || item.title || "Посещение"]),
     );
     for (const row of rows) {
       if (!titleByPlanItemId.has(row.sourcePlanItemId)) continue;
       visits.push({
-        ...serializeExperience(row),
-        title: titleByPlanItemId.get(row.sourcePlanItemId) ?? "Событие",
+        ...serializeExperience(row, input.userId),
+        title: titleByPlanItemId.get(row.sourcePlanItemId) ?? "Посещение",
+        canSubmitPublicReview: row.userId === input.userId,
+        canCorrectAttendance: row.userId === input.userId,
       });
       if (visits.length >= take) break;
     }
     if (rows.length < batchSize) break;
+  }
+  const own = visits.filter(visit => visit.canSubmitPublicReview);
+  if (own.length) {
+    const reviews = await prisma.feedbackReview.findMany({
+      where: { publicationConsentAt: { not: null }, rating: { gte: 1, lte: 5 }, reaction: { userId: input.userId, occurrenceKey: PUBLIC_REVIEW_KEY, OR: own.map(v => ({ targetType: v.entityType, targetId: v.entityId })) } },
+      select: { status: true, rejectionReason: true, reaction: { select: { targetType: true, targetId: true } } },
+    });
+    const byTarget = new Map(reviews.map(review => [`${review.reaction.targetType}:${review.reaction.targetId}`, review]));
+    for (const visit of own) {
+      const review = byTarget.get(`${visit.entityType}:${visit.entityId}`);
+      if (review && review.status !== "DRAFT") {
+        visit.publicReviewStatus = review.status;
+        visit.publicReviewRejectionReason = review.rejectionReason;
+      }
+    }
   }
   return visits;
 }
@@ -172,8 +193,7 @@ export async function listPendingExperienceCandidates(input: {
   while (candidates.length < take) {
     const pool = await prisma.planItem.findMany({
       where: {
-        ...poolScope,
-        activityId: { not: null },
+        AND: [poolScope, { OR: [{ activityId: { not: null } }, { offerId: { not: null } }, { placeId: { not: null } }] }],
         date: { gte: oldestDate, lt: today },
       },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }],
@@ -181,11 +201,11 @@ export async function listPendingExperienceCandidates(input: {
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       select: {
         id: true,
-        activityId: true,
+        activityId: true, placeId: true, offerId: true,
         date: true,
         startsAt: true,
         title: true,
-        activity: { select: { title: true } },
+        activity: { select: { title: true } }, place: { select: { title: true } }, offer: { select: { title: true } },
       },
     });
     if (pool.length === 0) break;
@@ -197,11 +217,14 @@ export async function listPendingExperienceCandidates(input: {
     });
     const completed = new Set(existing.map((item) => item.sourcePlanItemId));
     for (const item of pool) {
-      if (!item.activityId || !item.activity || item.date === null || completed.has(item.id)) continue;
+      const target = planReviewTarget(item);
+      if (!target || item.date === null || completed.has(item.id)) continue;
       candidates.push({
         planItemId: item.id,
         activityId: item.activityId,
-        title: item.activity.title || item.title || "Событие",
+        entityType: target.type,
+        entityId: target.id,
+        title: item.activity?.title || item.offer?.title || item.place?.title || item.title || "Посещение",
         plannedDate: item.date,
         plannedStartsAt: item.startsAt,
       });
@@ -271,12 +294,13 @@ async function hasExperienceEvent(input: {
   experienceId: string;
   entityId: string;
   eventType: "ATTENDED" | "EXPERIENCE_FEEDBACK";
+  entityType: Experience["entityType"];
 }): Promise<boolean> {
   const events = await prisma.userEvent.findMany({
     where: {
       userId: input.userId,
       eventType: input.eventType,
-      entityType: "EVENT",
+      entityType: input.entityType,
       entityId: input.entityId,
     },
     orderBy: { createdAt: "desc" },
@@ -296,6 +320,7 @@ async function ensureExperienceTelemetry(
       userId: experience.userId,
       experienceId: experience.id,
       entityId: experience.entityId,
+      entityType: experience.entityType,
       eventType,
     })
   ) {
@@ -303,7 +328,7 @@ async function ensureExperienceTelemetry(
   }
 
   const subjects = safeSubjects(experience.subjects);
-  const origin = experience.sourceExposureId
+  const origin = experience.entityType === "EVENT" && experience.sourceExposureId
     ? await resolveExperienceOrigin({
         userId: experience.userId,
         planItemId: experience.sourcePlanItemId,
@@ -322,10 +347,10 @@ async function ensureExperienceTelemetry(
     sessionId: origin?.sessionId ?? context.sessionId ?? null,
     anonymousId: origin?.anonymousId ?? null,
     eventType,
-    entityType: "EVENT",
+    entityType: experience.entityType,
     entityId: experience.entityId,
     vertical: "CITY",
-    cityId: await getActivityCityIdForAnalytics(experience.entityId),
+    cityId: experience.entityType === "EVENT" ? await getActivityCityIdForAnalytics(experience.entityId) : null,
     meta: {
       ...recommendationMeta,
       experienceId: experience.id,
@@ -383,13 +408,12 @@ export async function confirmPlanExperience(input: {
   }
 
   const planItem = await prisma.planItem.findFirst({
-    where: { id: input.planItemId, ...scope },
-    select: { id: true, userId: true, activityId: true, date: true, startsAt: true },
+    where: { id: input.planItemId, ...scope, ...NOT_CANCELLED },
+    select: { id: true, userId: true, activityId: true, placeId: true, offerId: true, date: true, startsAt: true },
   });
   if (!planItem) throw new ExperienceDomainError("not_found", "Plan item not found");
-  if (!planItem.activityId) {
-    throw new ExperienceDomainError("unsupported_entity", "Only event plan items are supported");
-  }
+  const target = planReviewTarget(planItem);
+  if (!target) throw new ExperienceDomainError("unsupported_entity", "Only catalog visit items are supported");
   if (planItem.date === null) {
     throw new ExperienceDomainError(
       "undated_plan_item",
@@ -403,16 +427,16 @@ export async function confirmPlanExperience(input: {
   const [subjects, origin] = await Promise.all([
     findMostRecentSubjectsSnapshot({
       userId: input.userId,
-      entityType: "EVENT",
-      entityId: planItem.activityId,
+      entityType: target.type,
+      entityId: target.id,
       planItemId: planItem.id,
       currentDate: planItem.date,
     }),
-    resolveExperienceOrigin({
+    target.type === "EVENT" ? resolveExperienceOrigin({
       userId: input.userId,
       planItemId: planItem.id,
-      activityId: planItem.activityId,
-    }),
+      activityId: target.id,
+    }) : Promise.resolve(null),
   ]);
 
   let experience: Experience;
@@ -421,8 +445,8 @@ export async function confirmPlanExperience(input: {
       data: {
         userId: input.userId,
         sourcePlanItemId: planItem.id,
-        entityType: "EVENT",
-        entityId: planItem.activityId,
+        entityType: target.type,
+        entityId: target.id,
         plannedDate: planItem.date,
         plannedStartsAt: planItem.startsAt,
         attendance: input.attendance,
@@ -505,7 +529,7 @@ export async function correctUnratedExperienceAttendance(input: {
       idempotencyKey: `experience:${existing.id}:attendance_corrected`,
       userId: input.userId,
       eventType: "ATTENDANCE_CORRECTED",
-      entityType: "EVENT",
+      entityType: existing.entityType,
       entityId: existing.entityId,
       vertical: "CITY",
       meta: {
@@ -530,23 +554,26 @@ export async function submitExperienceFeedback(input: {
   sessionId?: string | null;
   /** Feedback v1 only: support revising personal reactions. */
   allowEditing?: boolean;
+  /** Legacy flow: allow the owner to attach the first text comment to an existing emoji. */
+  allowCommentCompletion?: boolean;
 }): Promise<Experience> {
   const comment = normalizeExperienceFeedbackComment(input.comment);
-  const found = await prisma.experience.findUnique({ where: { id: input.experienceId } });
-  let existing = found && found.userId === input.userId ? found : null;
-  if (found && !existing) {
-    const visible = await prisma.planItem.findFirst({
-      where: { id: found.sourcePlanItemId, ...(await planScopeFor(input.userId)) },
-      select: { id: true },
-    });
-    if (visible) existing = found;
-  }
+  const existing = await prisma.experience.findFirst({ where: { id: input.experienceId, userId: input.userId } });
   if (!existing) throw new ExperienceDomainError("not_found", "Experience not found");
   if (existing.attendance !== "ATTENDED") {
     throw new ExperienceDomainError("feedback_not_allowed", "Feedback requires attended experience");
   }
   const nextComment = input.allowEditing && !comment ? existing.feedbackComment : comment;
-  if (existing.feedbackSentiment && !isSameExperienceFeedback(existing, { sentiment: input.sentiment, comment: nextComment }) && !input.allowEditing) {
+  const canCompleteComment = Boolean(input.allowCommentCompletion && canCompleteLegacyPlanComment({
+    requesterId: input.userId,
+    ownerId: existing.userId,
+    savedSentiment: existing.feedbackSentiment,
+    newSentiment: input.sentiment,
+    savedComment: existing.feedbackComment,
+    newComment: comment,
+  }));
+  const canEdit = input.allowEditing || canCompleteComment;
+  if (existing.feedbackSentiment && !isSameExperienceFeedback(existing, { sentiment: input.sentiment, comment: nextComment }) && !canEdit) {
     throw new ExperienceDomainError("feedback_conflict", "Feedback has already been submitted");
   }
 
@@ -563,7 +590,7 @@ export async function submitExperienceFeedback(input: {
     if (updated.count === 0 && !isSameExperienceFeedback(experience, { sentiment: input.sentiment, comment: nextComment })) {
       throw new ExperienceDomainError("feedback_conflict", "Feedback has already been submitted");
     }
-  } else if (input.allowEditing && !isSameExperienceFeedback(existing, { sentiment: input.sentiment, comment: nextComment })) {
+  } else if (canEdit && !isSameExperienceFeedback(existing, { sentiment: input.sentiment, comment: nextComment })) {
     const updated = await prisma.experience.updateMany({
       where: { id: existing.id, feedbackSentiment: existing.feedbackSentiment, feedbackComment: existing.feedbackComment },
       data: { feedbackSentiment: input.sentiment, feedbackComment: nextComment, feedbackAt: new Date() },
@@ -577,7 +604,8 @@ export async function submitExperienceFeedback(input: {
   return experience;
 }
 
-export function serializeExperience(experience: Experience) {
+export function serializeExperience(experience: Experience, viewerId: string) {
+  const own = viewerId === experience.userId;
   return {
     id: experience.id,
     planItemId: experience.sourcePlanItemId,
@@ -587,8 +615,8 @@ export function serializeExperience(experience: Experience) {
     plannedStartsAt: experience.plannedStartsAt?.toISOString() ?? null,
     attendance: experience.attendance,
     attendanceConfirmedAt: experience.attendanceConfirmedAt.toISOString(),
-    feedbackSentiment: experience.feedbackSentiment,
-    feedbackComment: experience.feedbackComment,
-    feedbackAt: experience.feedbackAt?.toISOString() ?? null,
+    feedbackSentiment: own ? experience.feedbackSentiment : null,
+    feedbackComment: own ? experience.feedbackComment : null,
+    feedbackAt: own ? experience.feedbackAt?.toISOString() ?? null : null,
   };
 }

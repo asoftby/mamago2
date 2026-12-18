@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, History, Send, X } from "lucide-react";
+import { PublicVisitReview } from "./PublicVisitReview";
 import { PhoneVerificationModal } from "@/components/place/PhoneVerificationModal";
 import { MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH } from "@/lib/experience/feedback";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { PLAN_FACES, PlanFace, type PlanSentiment } from "./PlanFace";
 import {
+  patchExperienceAttendanceCorrection,
   postExperienceAttendance,
   postExperienceFeedback,
   type PlanExperienceFeed,
@@ -25,7 +27,13 @@ function formatPlannedDay(dateKey: string, todayIso: string): string {
 
 type Current =
   | { kind: "ask"; planItemId: string; title: string; plannedDate: string }
-  | { kind: "rate"; experienceId: string; title: string; plannedDate: string };
+  | {
+      kind: "rate";
+      experienceId: string;
+      title: string;
+      plannedDate: string;
+      canCorrectAttendance?: boolean;
+    };
 
 /**
  * «Как вам прошедшее?» — один тап по лицу засчитывает визит (attendance = ATTENDED),
@@ -54,6 +62,7 @@ function FeedbackCard({
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [commentSubmitted, setCommentSubmitted] = useState(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => () => {
@@ -85,7 +94,12 @@ function FeedbackCard({
       return;
     }
     setSaved(true);
-    scheduleHide();
+    // A reaction must not dismiss the card before the user can add a comment.
+    // Once text was actually submitted, normal auto-dismiss is fine.
+    if (text.trim()) {
+      setCommentSubmitted(true);
+      scheduleHide();
+    }
   }
 
   if (!current || hidden) return null;
@@ -105,7 +119,18 @@ function FeedbackCard({
       toast.error("Не получилось сохранить посещение");
       return;
     }
-    setOverride({ kind: "rate", experienceId: experience.id, title: current.title, plannedDate: current.plannedDate });
+    if (!experience.canCorrectAttendance) {
+      setHidden(true);
+      onChanged();
+      return;
+    }
+    setOverride({
+      kind: "rate",
+      experienceId: experience.id,
+      title: current.title,
+      plannedDate: current.plannedDate,
+      canCorrectAttendance: true,
+    });
     await persistRating(experience.id, sentiment, comment.trim());
   }
 
@@ -123,6 +148,29 @@ function FeedbackCard({
     onChanged();
   }
 
+  // Own unrated ATTENDED visits can still be corrected before a rating is saved.
+  async function correctAttendance() {
+    if (
+      !current ||
+      current.kind !== "rate" ||
+      current.canCorrectAttendance === false ||
+      busy ||
+      saved
+    ) {
+      return;
+    }
+    setBusy(true);
+    const ok = await patchExperienceAttendanceCorrection(current.experienceId);
+    setBusy(false);
+    if (!ok) {
+      toast.error("Не получилось изменить посещение. Попробуйте ещё раз.");
+      return;
+    }
+    setHidden(true);
+    toast.success("Отметили, что вы не были");
+    onChanged();
+  }
+
   async function save() {
     if (!current || current.kind !== "rate" || !picked || busy) return;
     if (saved && !comment.trim()) {
@@ -130,7 +178,6 @@ function FeedbackCard({
       onChanged();
       return;
     }
-    if (saved && !feedbackV1) return;
     await persistRating(current.experienceId, picked, comment.trim());
   }
 
@@ -181,13 +228,13 @@ function FeedbackCard({
               Визит засчитан
             </span>
             {saved ? (
-              <p role="status" className="mt-2 text-[13px] font-semibold text-white">Оценка сохранена. Карточка закроется автоматически.</p>
+              <p role="status" className="mt-2 text-[13px] font-semibold text-white">{commentSubmitted ? "Личный комментарий сохранён. Карточка закроется автоматически." : "Личная оценка сохранена. Можно оставить публичный отзыв."}</p>
             ) : (
               <p role="status" className="mt-2 text-[13px] text-white/80">
                 {busy ? "Сохраняем оценку…" : "Выберите оценку или отправьте выбранную. Комментарий необязателен."}
               </p>
             )}
-            {!saved || feedbackV1 ? (
+            {!saved || feedbackV1 || !commentSubmitted ? (
               <div className="relative mt-3 w-full">
               <input
                 value={comment}
@@ -198,20 +245,33 @@ function FeedbackCard({
                 onFocus={() => { if (hideTimer.current) clearTimeout(hideTimer.current); }}
                 onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); void save(); } }}
                 maxLength={MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH}
-                placeholder="Пару слов? Можно пропустить"
+                placeholder="Личный комментарий (необязательно)"
                 aria-label="Комментарий о посещении"
                 className="h-12 w-full min-w-0 rounded-[14px] border border-transparent bg-white py-2 pl-3.5 pr-14 text-[15px] text-[var(--mp-tx)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--mp-line-strong)] focus:bg-white"
               />
               <button
                 type="button"
-                aria-label="Отправить отзыв"
-                title="Отправить отзыв"
+                aria-label="Сохранить личный комментарий"
+                title="Сохранить личный комментарий"
                 disabled={busy || !picked}
                 onClick={() => void save()}
                 className="absolute right-1 top-1 flex h-10 w-10 items-center justify-center rounded-[11px] bg-[var(--mp-tx)] text-white transition-opacity disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Send className="h-5 w-5" aria-hidden="true" />
               </button>
+              </div>
+            ) : null}
+            {saved && current.kind === "rate" && current.canCorrectAttendance !== false && !commentSubmitted ? <PublicVisitReview experienceId={current.experienceId} onSubmitted={scheduleHide} /> : null}
+            {!saved && current.kind === "rate" && current.canCorrectAttendance !== false ? (
+              <div className="text-center">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void correctAttendance()}
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-[13.5px] font-medium text-white/75 underline decoration-white/35 underline-offset-[3px] transition-colors hover:text-white"
+                >
+                  Мы не ходили
+                </button>
               </div>
             ) : null}
           </>
@@ -221,7 +281,7 @@ function FeedbackCard({
               value={comment}
               onChange={(event) => setComment(event.target.value)}
               maxLength={MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH}
-              placeholder="Комментарий по желанию"
+              placeholder="Личный комментарий по желанию"
               aria-label="Необязательный комментарий к оценке"
               className="mt-2 h-10 w-full rounded-xl bg-white px-3 text-[13px] text-[var(--mp-tx)] placeholder:text-[var(--text-muted)]"
             />
@@ -286,14 +346,22 @@ export function PlanFeedbackCard({
         return false;
       }
     });
-    if (snoozed.length > 0) {
+    if (snoozed.length === 0) return;
+    const timer = window.setTimeout(() => {
       setHidden((current) => Array.from(new Set([...current, ...snoozed])));
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [feed]);
   const cards: Array<{ id: string; base: Current }> = [
     ...(feed?.awaitingFeedback ?? []).map((row) => ({
       id: `r:${row.id}`,
-      base: { kind: "rate", experienceId: row.id, title: row.title, plannedDate: row.plannedDate } as Current,
+      base: {
+        kind: "rate",
+        experienceId: row.id,
+        title: row.title,
+        plannedDate: row.plannedDate,
+        canCorrectAttendance: row.canCorrectAttendance,
+      } as Current,
     })),
     ...(feed?.pending ?? []).map((row) => ({
       id: `a:${row.planItemId}`,

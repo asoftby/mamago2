@@ -1,3 +1,4 @@
+import { parseDateParams } from "@/features/filters/discovery/discoveryFilterParams";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { AGE_GROUPS } from "@/features/filters/age/ageGroups";
@@ -6,7 +7,8 @@ import { matchesManualAgeRanges } from "@/lib/discovery/audienceEligibility";
 import { parseActivityFormatQuery } from "@/domain/activities/activity-format";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { buildKudaDiscoveryWhere } from "@/server/discovery/kudaDiscoveryFeed";
-import { resolveEventDateRange } from "@/server/discovery/eventFilterSemantics";
+import { matchesPublicFreePrice, resolveEventDateRange } from "@/server/discovery/eventFilterSemantics";
+import { publicDiscoveryOccasionWhere } from "@/lib/discovery/occasionUtils";
 
 /**
  * Availability facets for Kuda: every visible option corresponds to at least
@@ -18,15 +20,15 @@ export async function GET(request: NextRequest) {
   const city = await findCityBySlug(p.get("city") ?? "minsk");
   if (!city) return NextResponse.json({ error: "CITY_NOT_FOUND" }, { status: 404 });
 
+  const now = new Date();
   const explicitTerritorySlug = p.get("explore") === "1" ? city.slug : null;
-  const preset = p.get("preset");
+  const dates = parseDateParams(p);
   const { where } = await buildKudaDiscoveryWhere(city.id, city.slug, {
     explicitTerritorySlug,
     eventFilters: {
       categorySlugs: [], genreSlugs: [], occasionSlug: null,
       dateRange: resolveEventDateRange({
-        preset: preset === "TODAY" || preset === "TOMORROW" || preset === "WEEKEND" ? preset : null,
-        from: p.get("from"), to: p.get("to"),
+        preset: dates.whenPreset, from: dates.dateFrom, to: dates.dateTo,
       }),
       free: false, priceMin: null, priceMax: null,
       districtId: p.get("district"), metroId: p.get("metro"),
@@ -39,11 +41,11 @@ export async function GET(request: NextRequest) {
       eventCategory: { select: { slug: true } },
       genreSlugs: true,
       format: true,
-      priceMode: true, priceFrom: true,
+      priceMode: true, priceFrom: true, priceText: true,
       ageTags: true, ageMinMonths: true, ageMaxMonths: true, agePolicy: true,
       occasionLinks: {
-        where: { occasion: { isActive: true } },
-        select: { occasion: { select: { slug: true } } },
+        where: { occasion: publicDiscoveryOccasionWhere(now) },
+        select: { occasion: { select: { slug: true, name: true, sortOrder: true } } },
       },
     },
   });
@@ -79,9 +81,9 @@ export async function GET(request: NextRequest) {
     if (except !== "genre" && genreFilters.length && !genreFilters.some(slug => row.genreSlugs.includes(slug))) return false;
     if (except !== "format" && format && row.format !== format) return false;
     if (except !== "age" && !allowedForAge(row, ageFilters)) return false;
-    if (except !== "occasion" && occasion === "halloween" && !row.occasionLinks.some(link => link.occasion.slug === "halloween")) return false;
+    if (except !== "occasion" && occasion && !row.occasionLinks.some(link => link.occasion.slug === occasion)) return false;
     if (except !== "price") {
-      if (free && row.priceMode !== "FREE") return false;
+      if (free && !matchesPublicFreePrice(row)) return false;
       if (!free && (hasPriceMin || hasPriceMax) && (
         row.priceFrom == null ||
         !["FREE", "EXACT", "FROM", "RANGE"].includes(row.priceMode) ||
@@ -96,10 +98,16 @@ export async function GET(request: NextRequest) {
   const genres = [...new Set(facetRows("genre").flatMap(row => row.genreSlugs))];
   const formats = [...new Set(facetRows("format").map(row => row.format))];
   const ages = AGE_GROUPS.filter(group => facetRows("age").some(row => allowedForAge(row, [group.value]))).map(group => group.value);
-  const occasions = [...new Set(facetRows("occasion").flatMap(row => row.occasionLinks.map(link => link.occasion.slug)))];
+  const optionsBySlug = new Map(facetRows("occasion")
+    .flatMap(row => row.occasionLinks.map(link => link.occasion))
+    .map(occasion => [occasion.slug, occasion]));
+  const occasionOptions = [...optionsBySlug.values()]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "ru"))
+    .map(({ slug, name }) => ({ slug, name }));
+  const occasions = occasionOptions.map(({ slug }) => slug);
 
   return NextResponse.json({
-    categories, genres, formats, ages, occasions,
-    freeAvailable: facetRows("price").some(row => row.priceMode === "FREE"),
+    categories, genres, formats, ages, occasions, occasionOptions,
+    freeAvailable: facetRows("price").some(matchesPublicFreePrice),
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

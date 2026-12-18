@@ -5,6 +5,7 @@ import { serializeAppliedToSearchParams, useDiscoveryFilters, getDiscoveryFilter
 import { toggleEventCategory, useEventTaxonomy } from "@/features/filters/discovery/eventTaxonomy";
 import { Chip } from "@/components/ui/Chip";
 import { DiscoveryWhoFilter } from "./DiscoveryWhoFilter";
+import { FESTIVE_CHIP_CLASS, FestiveOccasionIcon } from "./FestiveOccasion";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { pluralize } from "@/lib/formatters/pluralize";
 import { useEventAvailableFacets } from "@/features/filters/discovery/useEventAvailableFacets";
@@ -263,10 +264,25 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
     <div className="space-y-6 pb-1">
       <DiscoveryWhoFilter inline />
 
-      {(draft.occasionSlug === "halloween" || facets?.occasions.includes("halloween")) && (
+      {facets && facets.occasionOptions.length > 0 && (
         <fieldset className="space-y-2">
           <legend className="text-sm font-semibold">Повод</legend>
-          <Chip active={draft.occasionSlug === "halloween"} onClick={() => patch({ occasionSlug: draft.occasionSlug === "halloween" ? null : "halloween" })}>Хэллоуин</Chip>
+          <div className="flex flex-wrap gap-2">
+            {facets.occasionOptions.map((occasion) => (
+              <Chip
+                key={occasion.slug}
+                active={draft.occasionSlug === occasion.slug}
+                aria-pressed={draft.occasionSlug === occasion.slug}
+                className={`${FESTIVE_CHIP_CLASS} shrink-0 gap-2 whitespace-nowrap`}
+                onClick={() => patch({
+                  occasionSlug: draft.occasionSlug === occasion.slug ? null : occasion.slug,
+                })}
+              >
+                <FestiveOccasionIcon slug={occasion.slug} />
+                {occasion.name}
+              </Chip>
+            ))}
+          </div>
         </fieldset>
       )}
 

@@ -1,3 +1,4 @@
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { formatPriceFrom, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { formatRuShortDayMonth } from "@/lib/formatters/date";
 import { getPlaceSearchAddressMetaLine } from "@/lib/placeLocationString";
@@ -76,22 +77,7 @@ export function activityAddressLine(args: {
     args.venueTitle?.trim() ||
     "";
 
-  if (!rawAddress && !city) return null;
-  if (!rawAddress) return city;
-  if (!city) return rawAddress;
-
-  // Убираем хвост/префикс с городом, если он уже вшит в строку адреса.
-  let street = rawAddress;
-  const cityEscaped = city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  street = street
-    .replace(new RegExp(`^,\\s*${cityEscaped}\\s*,?\\s*`, "i"), "")
-    .replace(new RegExp(`,\\s*${cityEscaped}\\s*$`, "i"), "")
-    .replace(new RegExp(`^${cityEscaped}\\s*,\\s*`, "i"), "")
-    .replace(new RegExp(`^г\\.?\\s*${cityEscaped}\\s*,\\s*`, "i"), "")
-    .trim();
-
-  if (!street || street.toLowerCase() === city.toLowerCase()) return city;
-  return `${city}, ${street}`;
+  return publicAddress(rawAddress, city) || null;
 }
 
 /**

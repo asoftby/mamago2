@@ -1,3 +1,4 @@
+import { parseDateParams } from "@/features/filters/discovery/discoveryFilterParams";
 import Link from "next/link";
 import { listAvailableTerritories } from "@/server/territory/listAvailableTerritories";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
@@ -12,15 +13,15 @@ export async function BelarusTripIdeas({ searchParams }: { searchParams: Params 
     const value = searchParams[key];
     return Array.isArray(value) ? value[0] : value;
   };
-  const preset = first("preset");
+  const dates = parseDateParams({ get: (key) => first(key) ?? null });
   const filters = {
     categorySlugs: first("category")?.split(",").filter(Boolean) ?? [],
     genreSlugs: first("genre")?.split(",").filter(Boolean) ?? [],
     occasionSlug: first("occasion") === "halloween" ? "halloween" : null,
     dateRange: resolveEventDateRange({
-      preset: preset === "TODAY" || preset === "TOMORROW" || preset === "WEEKEND" ? preset : null,
-      from: first("from") ?? first("dateFrom"),
-      to: first("to") ?? first("dateTo"),
+      preset: dates.whenPreset,
+      from: dates.dateFrom,
+      to: dates.dateTo,
     }),
     free: first("free") === "true",
     priceMin: first("priceMin") && Number.isFinite(Number(first("priceMin"))) ? Number(first("priceMin")) : null,

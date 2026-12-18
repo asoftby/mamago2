@@ -21,6 +21,7 @@ export function getDefaultFormData(): PlaceFormData {
     lat: null,
     lng: null,
     googlePlaceId: null,
+    locationSource: "MANUAL",
     formattedAddr: null,
     addressJson: null,
     customAddress: null,

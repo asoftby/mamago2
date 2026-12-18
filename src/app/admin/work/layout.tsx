@@ -4,7 +4,7 @@ import { adminPath } from "@/lib/routing/surface";
 // Lightweight navigation for the CRM workspace. Billing, support and commercial
 // screens remain canonical — CRM opens those tools rather than duplicating writes.
 const sections = [
-  { label: "Сегодня", href: adminPath("/work") },
+  { label: "Обзор", href: adminPath("") },
   { label: "Клиенты", href: adminPath("/work/clients") },
   { label: "Продажи", href: adminPath("/commercial") },
   { label: "Поддержка", href: adminPath("/support") },

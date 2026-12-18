@@ -1,13 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { MapPin, ChevronDown, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useOptionalCity } from "@/contexts/CityContext";
 import type { DiscoveryFilters } from "@/features/filters/discovery/filters.store";
 import { usePublicCityOptions } from "@/lib/city/usePublicCityOptions";
-import { DEFAULT_CITY_SLUG } from "@/lib/intent";
 
 type FilterOption = { value: string; label: string };
 type FilterPatch = Partial<DiscoveryFilters>;
@@ -44,31 +43,8 @@ export function LocationPanel({
   const [showCityList, setShowCityList] = useState(false);
 
   const activeCitySlug = selectedCitySlug ?? citySlug;
-  const cityOptions = useMemo(() => {
-    const map = new Map(cities.map((city) => [city.slug, city]));
-    if (!map.has(DEFAULT_CITY_SLUG)) {
-      map.set(DEFAULT_CITY_SLUG, {
-        id: DEFAULT_CITY_SLUG,
-        slug: DEFAULT_CITY_SLUG,
-        name: "Минск",
-      });
-    }
-    if (!map.has(activeCitySlug)) {
-      map.set(activeCitySlug, {
-        id: activeCitySlug,
-        slug: activeCitySlug,
-        name: activeCitySlug,
-      });
-    }
-    return Array.from(map.values()).sort((a, b) => {
-      if (a.slug === DEFAULT_CITY_SLUG) return -1;
-      if (b.slug === DEFAULT_CITY_SLUG) return 1;
-      return a.name.localeCompare(b.name, "ru");
-    });
-  }, [cities, activeCitySlug]);
-
   const selectedCityName =
-    cityOptions.find((city) => city.slug === activeCitySlug)?.name ?? activeCitySlug;
+    cities.find((city) => city.slug === activeCitySlug)?.name ?? activeCitySlug;
 
   const handleCitySelect = (slug: string) => {
     if (slug === activeCitySlug) {
@@ -127,7 +103,7 @@ export function LocationPanel({
               role="listbox"
               aria-label="Выбор города"
             >
-              {cityOptions.map((city) => {
+              {cities.map((city) => {
                 const selected = city.slug === activeCitySlug;
                 return (
                   <button

@@ -3,6 +3,7 @@ import { PERSONAL_FAMILY_PICKS_POLICY } from "./config";
 import { minskDateKey } from "./window";
 import { getSystemInterestLabel } from "@/lib/config/interests";
 import { AGE_OPTIONS } from "@/lib/config/ages";
+import { AGE_GROUPS } from "@/features/filters/age/ageGroups";
 import { EXPERIENCE_AFFINITY_MAX, MAX_INTEREST_BOOST } from "@/server/services/recommendations/rankingSignals";
 import { minskIsoWeekday } from "./window";
 import type { ShowWindow } from "./window";
@@ -520,16 +521,36 @@ export function selectFamilyPicks(
 }
 
 // Confirmed-age v2 is composition over the shared ranker's score, not another ranker.
-export type PersonalFamilySelection = { mode: "ALL_FAMILY" } | { mode: "CHILD"; selectedChildId: string };
+/**
+ * HOME-only bounded preference; the shared My Plan engine remains unchanged.
+ * A boost can improve rank among relevant candidates but never bypasses
+ * eligibility, age or date filters, nor guarantees absolute first position.
+ */
+export function personalHomeBoostScore(baseScore: number, level: "NONE" | "FREE" | "PAID"): number {
+  if (level === "PAID") return baseScore + 30;
+  if (level === "FREE") return baseScore + 12;
+  return baseScore;
+}
+
+export type PersonalFamilySelection =
+  | { mode: "ALL_FAMILY" }
+  | { mode: "CHILD"; selectedChildId: string }
+  /** No global "For whom" selection: broad discovery with factual fit labels. */
+  | { mode: "DISCOVERY" }
+  /** One or more verified family participants. OR between selected participants. */
+  | { mode: "PERSONAS"; selectedChildIds: string[]; includeAdult: boolean };
 export type PersonalFamilyChild = ChildBirthRecord & { id: string };
 export type PersonalFamilyCandidate = Pick<FamilyPickCandidate,
   "id" | "agePolicy" | "ageMinMonths" | "ageMaxMonths" | "categoryId" | "businessId" | "occurrences"
-> & { sharedScore: number };
+> & { sharedScore: number; interestBoost?: number };
 export type PersonalFamilyPick = {
   candidate: PersonalFamilyCandidate;
   startsAt: Date;
+  localDate: string;
   matchedChildIds: string[];
   allChildrenMatch: boolean;
+  /** Explicit audience relevance; absent for legacy child/all-family selection. */
+  targetFit?: boolean;
   position: number;
 };
 
@@ -552,7 +573,57 @@ export function selectPersonalFamilyPicks(
   candidates: readonly PersonalFamilyCandidate[],
   children: readonly PersonalFamilyChild[],
   selection: PersonalFamilySelection,
+  manualAgeRanges: readonly string[] = [],
 ): PersonalFamilyPick[] {
+  if (selection.mode === "DISCOVERY" || selection.mode === "PERSONAS") {
+    const strictAdult = (selection.mode === "DISCOVERY" && manualAgeRanges.length === 1 && manualAgeRanges[0] === "18+") ||
+      (selection.mode === "PERSONAS" && selection.includeAdult && selection.selectedChildIds.length === 0);
+    const adultEligible = (candidate: PersonalFamilyCandidate) =>
+      candidate.agePolicy === "ADULT_ONLY" || candidate.agePolicy === "UNRESTRICTED" ||
+      (candidate.agePolicy !== "UNKNOWN" && (
+        (candidate.ageMaxMonths != null && candidate.ageMaxMonths > 216) ||
+        (candidate.ageMaxMonths == null && candidate.ageMinMonths != null && candidate.ageMinMonths >= 216)));
+    const eligible = strictAdult ? candidates.filter(adultEligible) : candidates;
+    const chosenChildren = selection.mode === "PERSONAS" ? new Set(selection.selectedChildIds) : new Set<string>();
+    const includesAdult = selection.mode === "PERSONAS" && selection.includeAdult;
+    const ranked = eligible.flatMap(candidate => {
+      const occurrences = candidate.occurrences.map(startsAt => {
+        const matchedChildIds = children.filter(child =>
+          confirmedAgeMatchAt(child, candidate, startsAt) === "MATCH").map(child => child.id).sort();
+        const adultFit = adultEligible(candidate);
+        // Manual header ages affect ranking, never hard-exclude scarce content.
+        const manualFit = manualAgeRanges.some(key => {
+          const group = AGE_GROUPS.find(value => value.value === key);
+          if (!group) return false;
+          if (group.value === "18+") return adultFit;
+          if (candidate.agePolicy === "UNRESTRICTED") return true;
+          if (candidate.agePolicy === "UNKNOWN") return false;
+          if (candidate.agePolicy === "ADULT_ONLY") return false;
+          const min = candidate.ageMinMonths ?? 0;
+          const max = candidate.ageMaxMonths ?? Infinity;
+          const requestedMin = group.minMonths;
+          const requestedMax = group.maxMonths ?? Infinity;
+          return min <= requestedMax && max >= requestedMin;
+        });
+        const targetFit = selection.mode === "DISCOVERY"
+          ? (manualAgeRanges.length === 0 ? (children.length === 0 || matchedChildIds.length > 0 || adultFit) : manualFit)
+          : (includesAdult && adultFit) || matchedChildIds.some(id => chosenChildren.has(id));
+        return { candidate, startsAt, matchedChildIds,
+          allChildrenMatch: children.length > 0 && matchedChildIds.length === children.length,
+          targetFit, position: 0 };
+      });
+      occurrences.sort((a, b) => Number(b.targetFit) - Number(a.targetFit)
+        || Number(b.allChildrenMatch) - Number(a.allChildrenMatch)
+        || b.matchedChildIds.length - a.matchedChildIds.length
+        || a.startsAt.getTime() - b.startsAt.getTime());
+      const pick = occurrences[0];
+      return pick ? [{ ...pick, localDate: minskDateKey(pick.startsAt) }] : [];
+    });
+    // Keep soft-mismatch content below matching items rather than hiding it.
+    ranked.sort((a, b) => Number(b.targetFit) - Number(a.targetFit) || comparePersonalPicks(a, b));
+    return ranked.slice(0, PERSONAL_FAMILY_PICKS_POLICY.resultCount)
+      .map((pick, index) => ({ ...pick, position: index + 1 }));
+  }
   const target = selection.mode === "CHILD" ? children.find(child => child.id === selection.selectedChildId) : null;
   if (children.length === 0 || (selection.mode === "CHILD" && !target)) return [];
   const events = new Map<string, PersonalFamilyPick>();
@@ -564,8 +635,9 @@ export function selectPersonalFamilyPicks(
     });
     occurrences.sort((a, b) => Number(b.allChildrenMatch) - Number(a.allChildrenMatch)
       || b.matchedChildIds.length - a.matchedChildIds.length || a.startsAt.getTime() - b.startsAt.getTime());
-    const pick = occurrences[0];
-    if (!pick) continue;
+    const chosen = occurrences[0];
+    if (!chosen) continue;
+    const pick = { ...chosen, localDate: minskDateKey(chosen.startsAt) };
     const previous = events.get(candidate.id);
     if (!previous || (pick.allChildrenMatch && !previous.allChildrenMatch)
       || (pick.allChildrenMatch === previous.allChildrenMatch && comparePersonalPicks(pick, previous) < 0)) events.set(candidate.id, pick);
@@ -579,6 +651,10 @@ export function selectPersonalFamilyPicks(
 }
 
 function comparePersonalPicks(a: PersonalFamilyPick, b: PersonalFamilyPick): number {
-  return b.candidate.sharedScore - a.candidate.sharedScore || a.startsAt.getTime() - b.startsAt.getTime()
+  // HOME composition only: earlier local dates first, then the existing canonical
+  // interest signal and shared score. No additional behavior weights.
+  return a.localDate.localeCompare(b.localDate)
+    || (b.candidate.interestBoost ?? 0) - (a.candidate.interestBoost ?? 0)
+    || b.candidate.sharedScore - a.candidate.sharedScore || a.startsAt.getTime() - b.startsAt.getTime()
     || (a.candidate.id < b.candidate.id ? -1 : a.candidate.id > b.candidate.id ? 1 : 0);
 }

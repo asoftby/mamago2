@@ -1,47 +1,31 @@
-/**
- * POST /api/admin/places/[id]/assign-owner - Manually assign business owner
- * Admin only
- */
-
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/server";
 import { manuallyAssignPlaceOwner } from "@/server/services/placeClaim.service";
 
+const schema = z.object({ businessId: z.string().trim().min(1).max(128) });
+
 export async function POST(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
-  try {
-    const user = await getCurrentUser();
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
+  if (user.role !== "ADMIN") return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
 
-    if (!user || (user.role !== "ADMIN" && user.role !== "MODERATOR")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  const parsed = schema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "INVALID_BUSINESS_ID" }, { status: 400 });
 
-    const { id: placeId } = await params;
-    const body = await request.json();
-    const { businessId } = body;
-
-    if (!businessId) {
-      return NextResponse.json(
-        { error: "businessId is required" },
-        { status: 400 }
-      );
-    }
-
-    await manuallyAssignPlaceOwner(placeId, businessId, user.id);
-
-    return NextResponse.json({ 
-      success: true,
-      message: "Business owner assigned successfully"
-    });
-  } catch (error) {
-    console.error("[admin/assign-owner] Error:", error);
-    return NextResponse.json(
-      {
-        error: "Failed to assign owner"
-      },
-      { status: 400 }
-    );
+  const { id } = await params;
+  const result = await manuallyAssignPlaceOwner(id, parsed.data.businessId, user.id);
+  if (!result.ok) {
+    const httpStatus = {
+      FORBIDDEN: 403,
+      BUSINESS_NOT_ELIGIBLE: 409,
+      PLACE_NOT_FOUND: 404,
+      PLACE_ALREADY_OWNED: 409,
+    }[result.code];
+    return NextResponse.json({ error: result.code }, { status: httpStatus });
   }
+  return NextResponse.json({ success: true, message: "Business owner assigned successfully", changed: result.changed });
 }

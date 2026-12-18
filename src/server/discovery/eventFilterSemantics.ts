@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { publicDiscoveryOccasionWhere } from "@/lib/discovery/occasionUtils";
 import { addDateKeyDays, weekdayFromDateKey, zonedDateKey, zonedDayRange } from "@/lib/stories/ranges";
 import type { DateRange } from "@/lib/stories/types";
 import { DEFAULT_TZ } from "@/server/geo/geoConstants";
@@ -51,6 +52,10 @@ export type EventRuntimeFilters = {
   genreSlugs?: string[];
   occasionSlug?: string | null;
   dateRange: DateRange | null;
+  /** Keep legacy events with a next occurrence but no materialized sessions. */
+  includeNextOccurrenceWithoutSessions?: boolean;
+  /** Landing cards show only sessions from the selected period. */
+  dateRangeForCards?: boolean;
   free: boolean;
   priceMin?: number | null;
   priceMax?: number | null;
@@ -78,12 +83,35 @@ export function buildEffectivePlaceMetroWhere(metroId: string): Prisma.PlaceWher
 }
 
 /**
- * Event Wizard stores `scheduleJson.pricingMode="free"`; import normalization
- * stores structured numeric zero. Both are authoritative structured states.
- * Null/unset price without the explicit pricing mode is not free.
+ * FREE is the canonical publication price mode. Legacy imported events can
+ * retain UNKNOWN despite explicit 0 BYN + "бесплатно" in their public card.
+ * Admit that narrow, unambiguous legacy state; never treat an UNKNOWN zero
+ * placeholder without an explicit free label as a free offer.
  */
 export function buildFreeEventWhere(): Prisma.ActivityWhereInput {
-  return { priceMode: "FREE" };
+  return {
+    OR: [
+      { priceMode: "FREE" },
+      {
+        priceMode: "UNKNOWN",
+        priceFrom: 0,
+        priceText: { in: ["бесплатно", "free"], mode: "insensitive" },
+      },
+    ],
+  };
+}
+
+/** The in-memory FREE facet must match buildFreeEventWhere's strict legacy rule. */
+export function matchesPublicFreePrice(input: {
+  priceMode: string;
+  priceFrom: number | null;
+  priceText: string | null;
+}): boolean {
+  return input.priceMode === "FREE" || (
+    input.priceMode === "UNKNOWN" &&
+    input.priceFrom === 0 &&
+    ["бесплатно", "free"].includes((input.priceText ?? "").toLowerCase())
+  );
 }
 
 const NUMERIC_PRICE_MODES = ["FREE", "EXACT", "FROM", "RANGE"] as const;
@@ -121,7 +149,18 @@ export function isStructuredFreeEvent(input: {
   return (input.scheduleJson as { pricingMode?: unknown }).pricingMode === "free";
 }
 
-export function buildEventRuntimeWhere(filters: EventRuntimeFilters): Prisma.ActivityWhereInput[] {
+/** Selected date ranges must never re-admit sessions that have already started.
+ * Reuse the same cutoff for filtering and temporal ranking.
+ * Future dates still start at their requested local-day boundary.
+ */
+export function effectiveEventSessionStart(dateRange: DateRange | null, now: Date): Date {
+  return dateRange && dateRange.start > now ? dateRange.start : now;
+}
+
+export function buildEventRuntimeWhere(
+  filters: EventRuntimeFilters,
+  now: Date = new Date(),
+): Prisma.ActivityWhereInput[] {
   const parts: Prisma.ActivityWhereInput[] = [];
   const categorySlugs = filters.categorySlugs ?? [];
   const genreSlugs = filters.genreSlugs ?? [];
@@ -132,18 +171,22 @@ export function buildEventRuntimeWhere(filters: EventRuntimeFilters): Prisma.Act
     parts.push({ genreSlugs: { hasSome: genreSlugs } });
   }
   // Only explicitly linked events qualify: no title keyword guessing.
-  if (filters.occasionSlug === "halloween") {
-    parts.push({ occasionLinks: { some: { occasion: { slug: "halloween", isActive: true } } } });
+  if (filters.occasionSlug) {
+    parts.push({
+      occasionLinks: { some: { occasion: { ...publicDiscoveryOccasionWhere(now), slug: filters.occasionSlug } } },
+    });
   }
   if (filters.dateRange) {
-    parts.push({
-      sessions: {
-        some: {
-          startsAt: { gte: filters.dateRange.start, lt: filters.dateRange.end },
-          withdrawnAt: null,
-        },
-      },
-    });
+    const start = effectiveEventSessionStart(filters.dateRange, now);
+    const sessionMatch: Prisma.ActivityWhereInput = {
+      sessions: { some: { startsAt: { gte: start, lt: filters.dateRange.end }, withdrawnAt: null } },
+    };
+    parts.push(filters.includeNextOccurrenceWithoutSessions
+      ? { OR: [
+          sessionMatch,
+          { sessions: { none: {} }, nextOccurrenceAt: { gte: start, lt: filters.dateRange.end } },
+        ] }
+      : sessionMatch);
   }
   if (filters.free) parts.push(buildFreeEventWhere());
   else if (filters.priceMin != null || filters.priceMax != null) {
