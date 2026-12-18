@@ -271,10 +271,11 @@ export function getYouTubeThumbnail(videoId: string, quality: "default" | "hq" |
   return `https://img.youtube.com/vi/${videoId}/${qualityMap[quality]}.jpg`;
 }
 
-/** Package add-on surcharge: free add-ons read «Бесплатно», never «+0,00» (same rule as the builder). */
-export function packageAddonDeltaLabel(priceDeltaByn: string | null | undefined): string | null {
+/** Package add-on surcharge: free add-ons read «Бесплатно»; quantities >1 use unit pricing. */
+export function packageAddonDeltaLabel(priceDeltaByn: string | null | undefined, maxQuantity = 1): string | null {
   if (priceDeltaByn == null || priceDeltaByn === "") return null;
   const amount = Number(priceDeltaByn);
   if (!Number.isFinite(amount)) return null;
-  return amount === 0 ? "Бесплатно" : `+${formatPrice(amount).trim()}`;
+  return amount === 0 ? "Бесплатно" : `+${formatPrice(amount).trim()}${maxQuantity > 1 ? " за 1" : ""}`;
 }
+

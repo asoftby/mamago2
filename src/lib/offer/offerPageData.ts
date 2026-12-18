@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import type { OfferPageData, OfferType, OfferCtaType, OfferGalleryImage, OfferScheduleItem } from "./offerPageTypes";
 import { formatAgeRange, formatPrice, packageAddonDeltaLabel } from "./offerPageFormat";
+import { projectPackageIncludedItems } from "./offerPagePackageComposition";
 import {
   BELARUS_CURRENCY_SYMBOL,
   formatPriceAmount,
@@ -18,7 +19,6 @@ import { getNormalizedPlacePhones } from "@/lib/place/placePhones";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
 import { packageAddonSelect, projectPackageAddons } from "@/server/birthday/packageAddonCatalog";
-import { packageComponentRuleLabel } from "@/lib/birthday/packageComponentRules";
 import { resolveCanonicalCta } from "@/lib/cta-platform";
 import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import {
@@ -270,7 +270,8 @@ async function buildOfferPageDataFromOffer(
     ? await resolvePlaceLogoUrlFromDb(offer.place.images, offer.place.logoImageId)
     : undefined;
 
-  // One bounded query, packages only: the rows the party order snapshots (see partyDraft.service).
+  // One bounded query, packages only. Include both active component rows and legacy
+  // included categories, just as the party draft does.
   const packageComposition = offer.productType === "PARTY_PACKAGE"
     ? await prisma.packageComponent.findMany({
       where: { packageId: offer.id, archivedAt: null },
@@ -278,12 +279,11 @@ async function buildOfferPageDataFromOffer(
       select: packageAddonSelect,
       take: 60,
     }).then((rows) => ({
-      included: rows.filter((row) => !row.isOptional)
-        .map((row) => ({ id: row.id, title: row.title, ruleLabel: packageComponentRuleLabel(row.removalPolicy) })),
+      included: projectPackageIncludedItems(rows, offer.details),
       addons: projectPackageAddons(offer.id, offer.currency, rows, offer.details).packageAddons
         .map((addon) => ({
           id: addon.id, title: addon.title,
-          priceDeltaLabel: packageAddonDeltaLabel(addon.priceDeltaByn),
+          priceDeltaLabel: packageAddonDeltaLabel(addon.priceDeltaByn, addon.maxQuantity),
         })),
     }))
     : undefined;

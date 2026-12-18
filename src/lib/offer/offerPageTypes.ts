@@ -113,8 +113,8 @@ export interface OfferPageData {
   /** Set for PARTY_* offers while the builder is public: the primary CTA opens it with this offer as the base. */
   partyBuilderHref?: string | null;
   /**
-   * PARTY_PACKAGE only: the same active component rows the party order is built from
-   * (included items and paid add-ons), so the published composition equals the order.
+   * PARTY_PACKAGE only: the active component rows and legacy included categories
+   * the party order is built from, so the published composition equals the order.
    */
   packageComposition?: {
     included: Array<{ id: string; title: string; ruleLabel: string }>;
