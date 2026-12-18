@@ -44,18 +44,18 @@ function MamagoWelcome({
           style={{
             backgroundColor: "#f8f7f5",
             margin: "0",
-            padding: "32px 16px",
+            padding: "24px 8px",
             fontFamily:
               "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
             color: "#1f1f1f",
           }}
         >
-          <Container className="mx-auto max-w-[1140px]">
+          <Container className="mx-auto max-w-[600px]">
             <Section
               style={{
                 backgroundColor: "#f6f6f4",
                 borderRadius: "22px",
-                padding: "56px 46px 46px",
+                padding: "28px 16px",
               }}
             >
               <Section style={{ margin: "0 0 34px" }}>
@@ -72,7 +72,7 @@ function MamagoWelcome({
                         <Text
                           style={{
                             margin: "0",
-                            fontSize: "30px",
+                            fontSize: "26px",
                             lineHeight: "1.08",
                             fontWeight: 700,
                             color: "#111111",
@@ -85,8 +85,8 @@ function MamagoWelcome({
                         <Img
                           src={logoUrl}
                           alt="mamaGo"
-                          width="136"
-                          height="52"
+                          width="112"
+                          height="43"
                           style={{ display: "block" }}
                         />
                       </td>
@@ -173,7 +173,7 @@ function MamagoWelcome({
                     textDecoration: "none",
                     textAlign: "center",
                     display: "inline-block",
-                    padding: "18px 34px",
+                    padding: "16px 18px",
                   }}
                 >
                   Открыть mamaGo
