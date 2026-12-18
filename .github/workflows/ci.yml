@@ -266,6 +266,7 @@ jobs:
           pnpm exec tsx src/components/offers/classBookingAction.contract.test.ts
           pnpm exec tsx src/components/offers/offerPrimaryAction.test.ts
           pnpm exec tsx src/components/offers/classTariffPriceLabel.test.tsx
+          pnpm exec tsx src/lib/offer/offerPagePackageComposition.contract.test.ts
           pnpm exec tsx src/features/birthday/builder/__tests__/stepDoneSubmitLabel.contract.test.ts
           pnpm exec tsx src/features/birthday/builder/components/PartyForChildSection.refinement.contract.test.ts
           pnpm exec tsx src/features/birthday/builder/lib/partyDate.test.ts
