@@ -293,6 +293,7 @@ export async function publishTemplate(
       data: {
         templateId: template.id,
         version: nextVersion,
+        publishedType: template.type,
         subject: template.subject,
         preheader: template.preheader,
         fromName: template.fromName,
