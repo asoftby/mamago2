@@ -27,6 +27,9 @@ import { MobileWizardProgress } from "@/components/ui/mobile-wizard-progress";
 import { getBusinessFormActionLabels, businessFormCopy } from "../businessFormLabels";
 import { canPublishContentDirectly } from "@/lib/auth/businessContentAccess";
 import { canFreelyNavigateWizard } from "../shared/canFreelyNavigateWizard";
+import { formatWizardStepIssues } from "../shared/formatStepIssues";
+import { formShellContentWidthClass } from "@/components/form-shell/FormWizardHeader";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useWizardSession } from "@/hooks/useWizardSession";
 import { useWizardDraft } from "@/hooks/useWizardDraft";
 import { useUnsavedChangesNavigationGuard } from "@/hooks/use-unsaved-changes-navigation-guard";
@@ -406,6 +409,10 @@ export function OfferWizard({
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Expensive business-only editors load only after the author asks for them.
   const [advancedServicesOpen, setAdvancedServicesOpen] = useState(false);
+  /** Шаг, на котором «Далее» не прошло: подсказка остаётся у кнопки, пока шаг не заполнен. */
+  const [nextAttemptedStepKey, setNextAttemptedStepKey] = useState<OfferWizardStepKey | null>(null);
+  const lastContinueAtRef = useRef<number | null>(null);
+  const hydrated = useHydrated();
   const [partyScheduleOpen, setPartyScheduleOpen] = useState(false);
 
   const { wizardSessionId } = useWizardSession({
@@ -567,14 +574,16 @@ export function OfferWizard({
   const handleNext = () => {
     const complete = isStepComplete(currentStepKey, formData, variant);
     if (!complete && !freeStepNavigation) {
-      const missing = getMissingFieldsForStep(currentStepKey, formData, variant);
-      toast.error(
-        missing.length > 0
-          ? `Заполните: ${missing.join(", ")}`
-          : "Заполните обязательные поля шага",
-      );
+      // The reason stays next to «Далее» (as in EventWizard), not in a disappearing notification.
+      // Checked before the double-tap guard: a blocked tap must always show why.
+      setNextAttemptedStepKey(currentStepKey);
       return;
     }
+    // A double tap on mobile must not skip the next step.
+    const now = performance.now();
+    if (lastContinueAtRef.current !== null && now - lastContinueAtRef.current < 350) return;
+    lastContinueAtRef.current = now;
+    setNextAttemptedStepKey(null);
     // Skipped incomplete steps are never marked complete.
     if (complete) markStepCompleted(currentStepKey);
     const nextKey = getNextStepKey(navigationOfferType, currentStepKey, formData.productType, variant);
@@ -1073,7 +1082,22 @@ export function OfferWizard({
     }));
   }, [completedSteps, currentStepNum, formData, freeStepNavigation, isPublishedEditMode, steps, variant]);
 
-  const phase = formWizardPhaseFromFlags({ isSaving, isSubmitting });
+  // Server-rendered markup has no handlers yet: do not offer an actionable «Далее» before hydration.
+  const phase = hydrated ? formWizardPhaseFromFlags({ isSaving, isSubmitting }) : "loading";
+  const continueHint =
+    nextAttemptedStepKey === currentStepKey && !freeStepNavigation && !isStepComplete(currentStepKey, formData, variant)
+      ? (() => {
+          const missing = formatWizardStepIssues(getMissingFieldsForStep(currentStepKey, formData, variant));
+          return missing ? `Заполните: ${missing}` : "Заполните обязательные поля этого шага";
+        })()
+      : undefined;
+  const busyHint = isSubmitting
+    ? isPublishedEditMode
+      ? "Сохраняем изменения… Это может занять несколько секунд."
+      : "Отправляем предложение… Это может занять несколько секунд."
+    : isSaving
+      ? "Сохраняем черновик… Это может занять несколько секунд."
+      : undefined;
   const actionLabels = useMemo(() => {
     const base = getBusinessFormActionLabels(userRole);
     if (mode === "edit") {
@@ -1085,6 +1109,7 @@ export function OfferWizard({
     }
     return base;
   }, [userRole, mode]);
+  const readyActionLabels = hydrated ? actionLabels : { ...actionLabels, next: "Загрузка…" };
   const showSaveDraftInBar = mode === "edit" || isReviewStep;
 
   const currentStepDef = steps.find(s => s.key === currentStepKey);
@@ -1125,7 +1150,7 @@ export function OfferWizard({
       </FormWizardHeader>
 
       {draft.hasDraft && (
-        <div className="mx-auto w-full max-w-4xl px-4 pt-4 sm:px-6">
+        <div className={`${formShellContentWidthClass} px-4 pt-4 sm:px-6 lg:px-8`}>
           <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-amber-900">
               {draftConflictsWithEntity ? (
@@ -1165,19 +1190,21 @@ export function OfferWizard({
       )}
 
       {pendingRevisionFields && pendingRevisionFields.length > 0 ? (
-        <p
-          role="status"
-          className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-        >
-          Правки ждут модерации: {describeContentColumns(pendingRevisionFields)}. На сайте пока прежняя версия;
-          здесь показаны ваши предложенные значения.
-        </p>
+        <div className={`${formShellContentWidthClass} px-4 pt-4 sm:px-6 lg:px-8`}>
+          <p
+            role="status"
+            className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            Правки ждут модерации: {describeContentColumns(pendingRevisionFields)}. На сайте пока прежняя версия;
+            здесь показаны ваши предложенные значения.
+          </p>
+        </div>
       ) : null}
       <FormPrimaryContentCard>{renderStep()}</FormPrimaryContentCard>
 
       <FormStickyActionBar
         phase={phase}
-        labels={actionLabels}
+        labels={readyActionLabels}
         showBack={canPrev}
         onBack={handlePrev}
         showSaveDraft={showSaveDraftInBar}
@@ -1186,6 +1213,9 @@ export function OfferWizard({
         isReviewStep={isReviewStep}
         onContinue={!isReviewStep ? handleNext : undefined}
         continueDisabled={!canNext || isSaving || isSubmitting}
+        preserveContinueFocus
+        continueHint={continueHint}
+        busyHint={busyHint}
         onSubmit={isReviewStep ? handleSubmit : undefined}
         submitDisabled={
           isSubmitting || isSaving || !submitValidation.isComplete
