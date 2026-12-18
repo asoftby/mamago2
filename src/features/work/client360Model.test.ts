@@ -43,6 +43,8 @@ test("client links encode IDs and retain search state", () => {
 
 test("CRM navigation and client data remain admin-only", async () => {
   const { readFileSync } = await import("node:fs");
+  const partners = readFileSync("src/app/admin/b2b/partners/page.tsx", "utf8");
+  assert.match(partners, /user\.role === "ADMIN" && \(\s*<Link[^>]*work\/clients/);
   const source = (path: string) => readFileSync("src/app/admin/work/" + path, "utf8");
   assert.doesNotMatch(source("layout.tsx"), /adminPath\("\/work"\)/);
   for (const path of ["clients/page.tsx", "clients/[id]/page.tsx"]) {
