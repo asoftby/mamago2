@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
-  ChevronDown,
   Info,
   MoreVertical,
   Plus,
@@ -17,25 +16,44 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
 import type { PublicationAccessTimeSlot, PublicationEntityType } from "../types";
 import {
   createEmptyScheduleDay,
   createEmptyScheduleSlot,
   flatSlotsToGroupedDays,
   groupedDaysToFlatSlots,
+  scheduleDaysToPersistedSlots,
 } from "../schedule/mappers";
+import {
+  findMissingTimeSlotSuggestions,
+  mergeTimeSlotSuggestionsIntoDays,
+  type TimeSlotSuggestion,
+} from "../schedule/suggestions";
 import type { ScheduleDay, ScheduleSlot } from "../schedule/types";
 import { ScheduleSlotRow } from "./schedule/ScheduleSlotRow";
+import { SlotDatePickerField } from "./SlotDatePickerField";
 
 type TimeSlotEditorProps = {
   entityType: PublicationEntityType;
   value: PublicationAccessTimeSlot[];
   onChange: (value: PublicationAccessTimeSlot[]) => void;
   disabled?: boolean;
+  /**
+   * Defaults from the owning entity (event schedule). They seed the editor
+   * only while it has no saved slots; afterwards they are offered through an
+   * explicit "add" action and never overwrite manual rows.
+   */
+  suggestions?: TimeSlotSuggestions;
 };
+
+export type TimeSlotSuggestions = {
+  suggestions: readonly TimeSlotSuggestion[];
+  /** The source produced more rows than it returned. */
+  truncated?: boolean;
+};
+
+const NO_SUGGESTIONS: readonly TimeSlotSuggestion[] = [];
 
 type SlotField = "startTime" | "endTime" | "capacity";
 type SlotErrors = Partial<Record<SlotField, string>>;
@@ -73,18 +91,6 @@ function sortDays(days: ScheduleDay[]): ScheduleDay[] {
   });
 }
 
-function toPersistedSlots(days: ScheduleDay[]): PublicationAccessTimeSlot[] {
-  return groupedDaysToFlatSlots(days).filter((slot) => {
-    const capacityValid = typeof slot.capacity === "number" && slot.capacity > 0;
-    return Boolean(
-      slot.date?.trim() &&
-        slot.startTime?.trim() &&
-        slot.endTime?.trim() &&
-        capacityValid,
-    );
-  });
-}
-
 function getEntityHintLabel(entityType: PublicationEntityType): string {
   return entityType === "offer"
     ? "Выберите день, когда откроется запись на предложение."
@@ -98,8 +104,8 @@ function buildSlotErrors(slot: ScheduleSlot): SlotErrors {
   if (slot.startTime && slot.endTime && slot.endTime <= slot.startTime) {
     errors.endTime = "Окончание должно быть позже начала";
   }
-  if (slot.capacity == null || slot.capacity <= 0) {
-    errors.capacity = "Введите число больше 0";
+  if (slot.capacity == null || !Number.isSafeInteger(slot.capacity) || slot.capacity <= 0) {
+    errors.capacity = "Укажите вместимость (целое число от 1)";
   }
   return errors;
 }
@@ -109,14 +115,27 @@ export function TimeSlotEditor({
   value,
   onChange,
   disabled,
+  suggestions,
 }: TimeSlotEditorProps) {
+  // DOM ids come from useId(): slot/day ids are random (Date.now/Math.random), so using them
+  // in id/for/aria-* attributes would mismatch between server HTML and hydration.
+  const baseId = useId();
+  const suggestedSlots = suggestions?.suggestions ?? NO_SUGGESTIONS;
   const initialDays = useMemo(
     () => normalizeEditorDays(flatSlotsToGroupedDays(value)),
     [value],
   );
   const valueKey = serializeSlots(value);
   const lastEmitted = useRef(valueKey);
-  const [days, setDays] = useState<ScheduleDay[]>(initialDays);
+  const [days, setDays] = useState<ScheduleDay[]>(() =>
+    value.length === 0 && suggestedSlots.length > 0
+      ? normalizeEditorDays(mergeTimeSlotSuggestionsIntoDays([], suggestedSlots))
+      : initialDays,
+  );
+  const missingSuggestions = useMemo(
+    () => findMissingTimeSlotSuggestions(days, suggestedSlots),
+    [days, suggestedSlots],
+  );
   const [touched, setTouched] = useState<Record<string, DayTouched>>({});
 
   /* eslint-disable react-hooks/set-state-in-effect -- editor resyncs local grouped state when parent replaces slots */
@@ -133,12 +152,17 @@ export function TimeSlotEditor({
       const normalizedDays = normalizeEditorDays(sortDays(nextDays));
       setDays(normalizedDays);
 
-      const flat = toPersistedSlots(normalizedDays);
+      // Preserve incomplete event rows in form state so step validation can
+      // block publication instead of silently discarding a slot without capacity.
+      // Offer editor retains its existing complete-rows-only contract.
+      const flat = entityType === "event"
+        ? groupedDaysToFlatSlots(normalizedDays)
+        : scheduleDaysToPersistedSlots(normalizedDays);
       const key = serializeSlots(flat);
       lastEmitted.current = key;
       onChange(flat);
     },
-    [onChange],
+    [entityType, onChange],
   );
 
   const patchDay = useCallback(
@@ -193,6 +217,10 @@ export function TimeSlotEditor({
     commitDays([createDateSlotBlock()]);
   };
 
+  const handleAddFromSchedule = () => {
+    commitDays(mergeTimeSlotSuggestionsIntoDays(days, suggestedSlots));
+  };
+
   const sectionTitle = "Даты и слоты";
 
   return (
@@ -205,7 +233,9 @@ export function TimeSlotEditor({
           <div className="min-w-0">
             <h4 className="text-[14px] font-semibold text-foreground">{sectionTitle}</h4>
             <p className="mt-1 text-[12px] leading-5 text-muted-foreground">
-              Выберите дату и добавьте слоты, в которые гости смогут записаться.
+              {suggestedSlots.length > 0
+                ? "Даты и время по умолчанию берутся из расписания события. Их можно изменить, удалить или добавить свои. Укажите количество мест — без него слот не сохранится."
+                : "Выберите дату и добавьте слоты, в которые гости смогут записаться."}
             </p>
           </div>
         </div>
@@ -235,9 +265,41 @@ export function TimeSlotEditor({
       </div>
 
       <div className="space-y-4 px-5 py-5 sm:px-6">
+        {missingSuggestions.length > 0 ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-3 py-3"
+          >
+            <p className="min-w-0 flex-1 text-[12px] leading-5 text-foreground">
+              В расписании события есть даты и время, которых нет в слотах:{" "}
+              {missingSuggestions.length}. Уже заполненные слоты не изменятся.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleAddFromSchedule}
+              disabled={disabled}
+              className="h-9 rounded-xl border-primary/30 bg-background text-[12px] font-semibold text-primary hover:bg-primary/5 hover:text-primary focus-visible:ring-primary/20"
+            >
+              <Plus className="h-4 w-4" />
+              Добавить из расписания
+            </Button>
+          </div>
+        ) : null}
+        {suggestions?.truncated ? (
+          <p className="text-[12px] leading-5 text-muted-foreground">
+            Расписание длинное: подставлены только ближайшие даты. Остальные можно добавить
+            вручную.
+          </p>
+        ) : null}
         {days.map((day, index) => {
           const dayTouched = touched[day.id];
           const showDateError = Boolean(dayTouched?.date && !day.date);
+          const dateFieldId = `time-slot-date-${baseId}-${index}`;
+          const dateLabelId = `${dateFieldId}-label`;
+          const dateHintId = `${dateFieldId}-hint`;
+          const dateErrorId = `${dateFieldId}-error`;
 
           return (
             <Card
@@ -271,33 +333,35 @@ export function TimeSlotEditor({
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-[12px] font-medium text-foreground">Дата</Label>
-                  <div className="relative">
-                    <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
-                    <Input
-                      type="date"
-                      value={day.date}
-                      onChange={(event) =>
-                        patchDay(day.id, (current) => ({
-                          ...current,
-                          date: event.target.value,
-                        }))
-                      }
-                      onBlur={() => markDateTouched(day.id)}
-                      disabled={disabled}
-                      aria-invalid={showDateError ? "true" : "false"}
-                      className={cn(
-                        "h-11 rounded-xl border-border bg-background pl-10 pr-10 text-[12px] focus-visible:border-primary focus-visible:ring-primary/20 [color-scheme:light]",
-                        !day.date && "text-muted-foreground",
-                      )}
-                    />
-                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
-                  </div>
-                  <p className="text-[12px] leading-5 text-muted-foreground">
+                  <Label
+                    id={dateLabelId}
+                    htmlFor={dateFieldId}
+                    className="text-[12px] font-medium text-foreground"
+                  >
+                    Дата
+                  </Label>
+                  <SlotDatePickerField
+                    id={dateFieldId}
+                    labelId={dateLabelId}
+                    describedBy={showDateError ? `${dateHintId} ${dateErrorId}` : dateHintId}
+                    value={day.date}
+                    disabled={disabled}
+                    invalid={showDateError}
+                    onChange={(date) =>
+                      patchDay(day.id, (current) => ({
+                        ...current,
+                        date,
+                      }))
+                    }
+                    onTouched={() => markDateTouched(day.id)}
+                  />
+                  <p id={dateHintId} className="text-[12px] leading-5 text-muted-foreground">
                     {getEntityHintLabel(entityType)}
                   </p>
                   {showDateError ? (
-                    <p className="text-[11px] leading-4 text-primary">Выберите дату</p>
+                    <p id={dateErrorId} className="text-[11px] leading-4 text-primary">
+                      Выберите дату
+                    </p>
                   ) : null}
                 </div>
 
@@ -334,7 +398,7 @@ export function TimeSlotEditor({
                       if (touchedFields.endTime && rawErrors.endTime) {
                         visibleErrors.endTime = rawErrors.endTime;
                       }
-                      if (touchedFields.capacity && rawErrors.capacity) {
+                      if ((touchedFields.capacity || (entityType === "event" && Boolean(day.date && (slot.startTime || slot.endTime)))) && rawErrors.capacity) {
                         visibleErrors.capacity = rawErrors.capacity;
                       }
 

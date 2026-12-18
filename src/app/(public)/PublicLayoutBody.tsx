@@ -1,11 +1,13 @@
 "use client";
 
+import { useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
+
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { PublicFooter } from "@/components/shell/PublicFooter";
 import { BetaTipMobile } from "@/components/shared/BetaTip";
 import { shouldHideMobileBottomNav } from "@/lib/intent";
-import { resolveMobileBottomSlot } from "@/lib/mobile/bottomSlot";
+import { isMyPlanFullPageRoute, resolveMobileBottomSlot } from "@/lib/mobile/bottomSlot";
 import { cn } from "@/lib/utils";
 import { useNavigationReloadDebug } from "@/hooks/useNavigationReloadDebug";
 import { NotificationSurfaceBootstrap } from "@/features/notifications/NotificationSurfaceBootstrap";
@@ -46,9 +48,11 @@ function isContentEditDestination(url: URL): boolean {
  */
 export function PublicLayoutBody({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const hideBottomBar = shouldHideMobileBottomNav(pathname);
+  const resolvedEventDetail = useResolvedEventDetail(pathname);
+  const hideBottomBar = shouldHideMobileBottomNav(pathname, resolvedEventDetail);
   // Отступ под «Мой план» нужен только в слоте `plan` (на деталях внизу свой бар покупки).
-  const hasMobilePlanWidget = resolveMobileBottomSlot(pathname) === "plan";
+  const hasMobilePlanWidget = resolveMobileBottomSlot(pathname, resolvedEventDetail) === "plan";
+  const isFullPlanPage = isMyPlanFullPageRoute(pathname);
   useNavigationReloadDebug(process.env.NODE_ENV !== "production");
 
   useEffect(() => {
@@ -122,10 +126,13 @@ export function PublicLayoutBody({ children }: { children: React.ReactNode }) {
 
       {/* Подложка под отступом — того же цвета, что футер, иначе под ним остаётся белая полоса. */}
       <div className={cn("bg-[#F6F2EA]", hasMobilePlanWidget ? MOBILE_MAIN_BOTTOM : "pb-0 lg:pb-0")}>
-        <PublicFooter withStickyCtaClearance={hideBottomBar} />
+        <PublicFooter withStickyCtaClearance={hideBottomBar} withPlanStickyClearance={isFullPlanPage} />
       </div>
 
-      {!hideBottomBar ? <BetaTipMobile /> : null}
+      {/* When the plan pill is mounted, beta tip rides in MobilePlanBottomStack (shared scroll). */}
+      {!hideBottomBar && !hasMobilePlanWidget ? (
+        <BetaTipMobile dockAbovePlan={false} />
+      ) : null}
     </>
   );
 }

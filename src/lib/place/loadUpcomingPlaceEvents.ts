@@ -1,3 +1,5 @@
+import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
+import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAvailability";
 import { ActivityType, type Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { activityInCityWhere } from "@/server/discovery/activityInCityWhere";
@@ -42,7 +44,7 @@ export async function loadUpcomingPlaceEvents(input: {
 }) {
   const now = input.now ?? new Date();
 
-  return prisma.activity.findMany({
+  const rows = await prisma.activity.findMany({
     where: buildUpcomingPlaceEventsWhere({
       placeId: input.placeId,
       cityId: input.cityId,
@@ -55,7 +57,7 @@ export async function loadUpcomingPlaceEvents(input: {
         select: { id: true, url: true, mediaAssetId: true },
       },
       sessions: {
-        where: { startsAt: { gte: now } },
+        where: { withdrawnAt: null, startsAt: { gte: now } },
         orderBy: { startsAt: "asc" },
         take: 100,
         select: { startsAt: true },
@@ -67,6 +69,8 @@ export async function loadUpcomingPlaceEvents(input: {
     orderBy: [{ nextOccurrenceAt: "asc" }, { createdAt: "asc" }],
     take: input.take ?? 10,
   });
+  const [bookable, ratings] = await Promise.all([loadBookableEventCardIds(rows, now), loadRatingSummaries("EVENT", rows.map(row => row.id))]);
+  return rows.map(row => ({ ...row, ...ratings.get(row.id), hasBookableSlot: bookable.has(row.id) }));
 }
 
 export function mapUpcomingPlaceEventsToActivityMocks(

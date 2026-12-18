@@ -8,6 +8,8 @@ import { isAppMediaUrl } from "@/lib/media/isAppMediaUrl";
 
 interface Offer {
   id: string;
+  rating?: number;
+  reviewsCount?: number;
   title: string;
   slug: string;
   kind: string;
@@ -57,9 +59,9 @@ export function PlaceOffersSection({
           }}
         >
           Чему{" "}
-          <em style={{ fontFamily: "var(--font-editorial)", fontStyle: "italic", fontWeight: 400, color: "#C24E22" }}>
+          
             научим
-          </em>
+          
         </h2>
 
         {/* 4-col card grid */}
@@ -164,6 +166,7 @@ function OfferCardEditorial({ offer, href }: { offer: Offer; href: string }) {
             }}
           >
             {categoryLabel}
+            {offer.rating != null && (offer.reviewsCount ?? 0) >= 5 ? <span className="float-right normal-case tracking-normal text-foreground">★ {offer.rating.toFixed(1)} ({offer.reviewsCount})</span> : null}
           </div>
         )}
         <div

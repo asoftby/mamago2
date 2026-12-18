@@ -1,3 +1,4 @@
+import { packageComponentInputSchema, PackageComponentsError, savePackageComponents } from "@/server/offers/packageComponents";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -5,6 +6,7 @@ import { z } from "zod";
 import { AgePolicy, Prisma } from "@prisma/client";
 import { normalizeAgePolicy } from "@/lib/age/agePolicy";
 import { canPublishContentDirectly } from "@/lib/auth/businessContentAccess";
+import { canBusinessCreateOffer } from "@/lib/business/publicationAvailability";
 import { canManagePlaceAsync, getUserBusinessId } from "@/lib/auth/placeAccess";
 import { checkUserBusinessPermission } from "@/server/permissions/business-permissions";
 import { assignOfferSlugIfMissing } from "@/lib/slug/offerSlugService";
@@ -24,6 +26,7 @@ import {
   mapProductTypeToLegacyKind,
 } from "@/lib/offers/offerPersistenceCompatibility";
 import { syncOfferPersistenceLayer } from "@/server/offers/offerPersistence";
+import { approveRequestedBirthdayPlacementInTx } from "@/server/offers/birthdayPlacementModeration";
 import { checkInterestSlugs } from "@/lib/offers/offerInterests";
 import { OfferCategoriesError, syncOfferCategories } from "@/server/offers/offerCategories";
 import { projectCampSessions } from "@/server/offers/campSessionProjection";
@@ -78,6 +81,8 @@ const createOfferSchema = z.object({
   title: z.string().min(1),
   shortDescription: z.string().min(1),
   description: z.string().optional(),
+  venuePitch: z.string().max(140).nullable().optional(),
+  visitorNote: z.string().max(160).nullable().optional(),
   agePolicy: z.nativeEnum(AgePolicy),
   ageMinMonths: z.number().nullable().optional(),
   ageMaxMonths: z.number().nullable().optional(),
@@ -131,6 +136,9 @@ const createOfferSchema = z.object({
   productType: offerProductTypeSchema.optional(),
   requestedPlacements: z.array(offerPlacementKeySchema).optional(),
   /** Type-specific display details (Offer.details JSONB). Validated per productType client-side. */
+  partyPriceMode: z.enum(["EXACT", "FROM", "ON_REQUEST", "FREE", "RANGE", "NONE", "UNKNOWN"]).optional(),
+  packageComponents: packageComponentInputSchema.optional(),
+  packageComponentsBaseline: packageComponentInputSchema.optional(),
   details: z.record(z.string(), z.unknown()).optional(),
   /** Шаг «Расписание» нового мастера: способ записи, режим работы, закрытые дни. */
   schedule: offerScheduleInputSchema.optional(),
@@ -176,6 +184,12 @@ export async function POST(request: NextRequest) {
     
     if (!user) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    if (!canBusinessCreateOffer(user.role)) {
+      return NextResponse.json(
+        { error: "Создание предложений для бизнеса временно недоступно", code: "BUSINESS_OFFER_CREATION_PAUSED" },
+        { status: 403 },
+      );
     }
 
     const body = await request.json();
@@ -357,6 +371,11 @@ export async function POST(request: NextRequest) {
 
       assertScheduleValid(data.schedule);
 
+      if (productType === "PARTY_PACKAGE" && data.pricingMode !== "MULTIPLE" && data.partyPriceMode && data.partyPriceMode !== "RANGE") {
+        const normalized = normalizePublicationPrice({ mode: data.partyPriceMode, min: data.singlePrice });
+        priceFrom = normalized.min; priceTo = normalized.max; priceMode = normalized.mode;
+      }
+      if (data.packageComponents !== undefined && data.details) delete data.details.includedCategories;
       const offer = await prisma.$transaction(async (tx) => {
         const createdOffer = await tx.offer.create({
           data: {
@@ -375,6 +394,8 @@ export async function POST(request: NextRequest) {
             contactSocialLinks: data.contactSocialLinks as Prisma.InputJsonValue | undefined,
             ...scheduleOfferColumns(data.schedule),
             title: data.title,
+            venuePitch: data.venuePitch?.trim() || null,
+            visitorNote: data.visitorNote?.trim() || null,
             // Основное описание (rich text) — в Offer.description; краткое — только если полного нет.
             description: data.description?.trim() ? data.description : data.shortDescription,
             ...(interestsCheck?.ok ? { interestSlugs: interestsCheck.slugs } : {}),
@@ -450,7 +471,14 @@ export async function POST(request: NextRequest) {
           productType,
           requestedPlacements: data.requestedPlacements,
         });
+        if (canPublishContentDirectly(user.role)) {
+          // Staff publication is the moderation decision (LX-01).
+          await approveRequestedBirthdayPlacementInTx(tx, createdOffer.id, { id: user.id, role: user.role }, "offer.direct_publish");
+        }
 
+        if (data.packageComponents !== undefined) {
+          await savePackageComponents(tx, createdOffer.id, data.packageComponents, [], true);
+        }
         if (data.categoryIds !== undefined) {
           await syncOfferCategories({
             db: tx,
@@ -548,6 +576,8 @@ export async function POST(request: NextRequest) {
     timer.log({ error: 1 });
     console.error("Create offer error:", error);
     
+    if (error instanceof PackageComponentsError) return NextResponse.json({ error: error.message }, { status: 409 });
+
     if (error instanceof OfferCategoriesError) {
       return NextResponse.json(
         {

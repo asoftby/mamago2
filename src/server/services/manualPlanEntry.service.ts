@@ -1,7 +1,11 @@
 import { PlanEntryType, PlanItemSource, Prisma } from "@prisma/client";
+import { resolveEventCardCta, type EventCardCta } from "@/lib/event/eventCardCta";
+import { externalParticipationKind, externalRequiresSession, type ExternalParticipationKind, type ExternalParticipationState } from "@/features/my-plan/lib/externalParticipation";
+import { loadBookableEventCardIds } from "@/server/discovery/eventCardBookingAvailability";
 import { prisma } from "@/lib/prisma";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import type { PlanOwner } from "@/server/services/planOwner";
+import { isPublicActivityDetailVisible } from "@/server/public/publicContentVisibility";
 import { getPlanActivityPublicAvailability } from "@/lib/plan/publicVisibility";
 import { buildPlanCardPresentation } from "@/features/my-plan/lib/planPagePresentation";
 import { activeFamilyUserIds, activePlanScopeFor, childScopeFor, familyIdForWrite } from "@/server/family/familyAccess";
@@ -22,6 +26,7 @@ const TAG_MAX = 32;
 const TAG_COUNT_MAX = 12;
 /** Допустимые значения «за сколько напомнить» (укладываются в окно джоба напоминаний, 180 мин). */
 export const REMINDER_LEAD_MINUTES_OPTIONS = [15, 60, 120] as const;
+export const MAX_CUSTOM_REMINDER_LEAD_MINUTES = 28 * 24 * 60;
 export const FAMILY_CALENDAR_MAX_RANGE_DAYS = 42;
 
 export class ManualPlanEntryError extends Error {
@@ -81,6 +86,12 @@ const calendarActivitySelect = {
   priceText: true,
   currency: true,
   status: true,
+  // Card action («Записаться» / «Купить билет»); scheduleJson is read on the server only.
+  scheduleMode: true,
+  bookingEnabled: true,
+  bookingMode: true,
+  businessId: true,
+  scheduleJson: true,
   owner: { select: { business: { select: { operationalStatus: true } } } },
   place: {
     select: {
@@ -127,7 +138,11 @@ const calendarItemSelect = {
   reminderEnabled: true,
   reminderLeadMinutes: true,
   assigneeUserId: true,
+  recurrenceSeriesId: true,
+  recurrenceDate: true,
   activityId: true,
+  offerId: true,
+  offer: { select: { id: true, slug: true, title: true, place: { select: { city: { select: { slug: true } } } } } },
   coverImageUrl: true,
   createdAt: true,
   userId: true,
@@ -155,6 +170,8 @@ export type FamilyCalendarItemDto = {
   childId: string | null;
   childName: string | null;
   assigneeUserId: string | null;
+  recurrenceSeriesId: string | null;
+  recurrenceDate: string | null;
   reminderLeadMinutes: number | null;
   locationText: string | null;
   notes: string | null;
@@ -162,6 +179,8 @@ export type FamilyCalendarItemDto = {
   category: string | null;
   reminderEnabled: boolean | null;
   activityId: string | null;
+  offerId: string | null;
+  offer: { id: string; slug: string | null; title: string; place: { city: { slug: string } | null } | null } | null;
   coverImageUrl: string | null;
   visibility: "PRIVATE" | "FAMILY";
   status: "PROPOSED" | "CONFIRMED" | "CANCELLED";
@@ -169,6 +188,7 @@ export type FamilyCalendarItemDto = {
   authorName: string | null;
   updatedAt: string;
   booking?: PlanBookingState | null;
+  externalParticipation?: ExternalParticipationState | null;
   planAvailability: ReturnType<typeof getPlanActivityPublicAvailability>;
   activity: null | {
     id: string;
@@ -181,6 +201,10 @@ export type FamilyCalendarItemDto = {
     priceLabel: string | null;
     venueName: string | null;
     venueAddress: string | null;
+    /** Events only: registration / ticket action shown on the plan card. */
+    cta: EventCardCta | null;
+    externalKind?: ExternalParticipationKind | null;
+    externalRequiresSession?: boolean;
   };
 };
 
@@ -275,7 +299,7 @@ function normalizeChildId(value: unknown): string | null {
 
 function normalizeReminderLeadMinutes(value: unknown): number | null {
   if (value == null) return null;
-  if (typeof value !== "number" || !(REMINDER_LEAD_MINUTES_OPTIONS as readonly number[]).includes(value)) {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > MAX_CUSTOM_REMINDER_LEAD_MINUTES) {
     throw new ManualPlanEntryError("INVALID_INPUT", "invalid_reminder_lead");
   }
   return value;
@@ -350,6 +374,7 @@ export async function createManualPlanEntry(owner: PlanOwner, input: ManualPlanE
       category: normalizePlanItemCategory(input.category, title),
       reminderEnabled: input.reminderEnabled === true,
       reminderLeadMinutes,
+      reminderAt: startsAt && input.reminderEnabled === true && reminderLeadMinutes != null ? new Date(startsAt.getTime() - reminderLeadMinutes * 60_000) : null,
     },
     select: calendarItemSelect,
   });
@@ -437,6 +462,7 @@ async function updateEditablePlanEntry(
       ...(patch.tags === undefined ? {} : { tags: normalizePlanNoteTags(patch.tags) }),
       ...(patch.category === undefined ? {} : { category: normalizePlanItemCategory(patch.category, patch.title ?? current.title) }),
       ...(patch.reminderEnabled === undefined ? {} : { reminderEnabled: patch.reminderEnabled === true }),
+      reminderAt: startsAt && reminderEnabled && reminderLeadMinutes != null ? new Date(startsAt.getTime() - reminderLeadMinutes * 60_000) : null,
     },
   });
   if (result.count === 0) throw new ManualPlanEntryError("CONFLICT", "conflict");
@@ -521,15 +547,21 @@ export async function listFamilyCalendarItems(input: {
       { createdAt: "asc" },
     ],
   });
-  const authors = await prisma.user.findMany({
-    where: { id: { in: [...new Set(rows.map((row) => row.userId))] } },
-    select: { id: true, displayName: true },
-  });
+  const now = new Date();
+  const today = getLocalDateKey(now);
+  const activities = rows.flatMap(row => row.date && row.date >= today && row.activity?.type === "EVENT" && isPublicActivityDetailVisible(row.activity) ? [row.activity] : []);
+  const [authors, bookable] = await Promise.all([
+    prisma.user.findMany({
+      where: { id: { in: [...new Set(rows.map((row) => row.userId))] } },
+      select: { id: true, displayName: true },
+    }),
+    loadBookableEventCardIds(activities, now),
+  ]);
   const names = new Map(authors.map((author) => [author.id, author.displayName]));
-  return rows.map((row) => toFamilyCalendarItemDto(row, names.get(row.userId) ?? null));
+  return rows.map((row) => toFamilyCalendarItemDto(row, names.get(row.userId) ?? null, row.activityId != null && bookable.has(row.activityId)));
 }
 
-export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | null = null): FamilyCalendarItemDto {
+export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | null = null, hasBookableSlot = false): FamilyCalendarItemDto {
   if (row.date == null) {
     throw new ManualPlanEntryError("NOT_FOUND", "calendar_item_has_no_date");
   }
@@ -553,6 +585,8 @@ export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | n
     childId: row.childId,
     childName: row.child?.name?.trim() || null,
     assigneeUserId: row.assigneeUserId,
+    recurrenceSeriesId: row.recurrenceSeriesId,
+    recurrenceDate: row.recurrenceDate,
     reminderLeadMinutes: row.reminderLeadMinutes,
     locationText: row.locationText,
     notes: row.notes,
@@ -560,6 +594,8 @@ export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | n
     category: row.category,
     reminderEnabled: row.reminderEnabled,
     activityId: row.activityId,
+    offerId: row.offerId,
+    offer: row.offer,
     coverImageUrl: row.coverImageUrl,
     planAvailability: getPlanActivityPublicAvailability(row.activity),
     activity: row.activity ? {
@@ -573,6 +609,9 @@ export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | n
       priceLabel: presentation?.priceLabel ?? null,
       venueName: presentation?.venueName ?? null,
       venueAddress: presentation?.venueAddress ?? null,
+      externalRequiresSession: externalRequiresSession(row.activity.scheduleMode),
+      externalKind: row.activity.type === "EVENT" && isPublicActivityDetailVisible(row.activity) ? externalParticipationKind(row.activity.scheduleJson) : null,
+      cta: row.activity.type === "EVENT" && isPublicActivityDetailVisible(row.activity) ? resolveEventCardCta({ ...row.activity, hasBookableSlot }) : null,
     } : null,
   };
 }

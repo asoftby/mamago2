@@ -2,15 +2,15 @@ import { ActivityType, ContentStatus } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
-import { getPublicActivityDetailWhere } from "@/server/public/publicContentVisibility";
-import { activityInCityWhere } from "@/server/discovery/activityInCityWhere";
-import type { ActivityForEventPageInput } from "@/lib/event/buildEventPageDataFromPrisma";
-import { findActivityBySlug } from "@/lib/slug/activitySlugService";
+import { getActivityNotExpiredForPublicWhere, getPublicActivityDetailWhere } from "@/server/public/publicContentVisibility";
+import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
+import { resolvePurchaseUrl, type ActivityForEventPageInput } from "@/lib/event/buildEventPageDataFromPrisma";
 import { resolveActivityCoverUrl } from "@/lib/event/resolveActivityCoverUrl";
 import { enrichPlaceWithResolvedLogo } from "@/lib/place/resolvePlaceLogoUrlFromDb";
 
 /**
- * Публичная карточка события по `/{city}/events/{slug|id}` (опубликовано и в городе).
+ * Публичная карточка события по `/{city}/events/{slug|id}`.
+ * Город контекста не ограничивает доступ к опубликованной карточке.
  * Поддерживает:
  * - current slug
  * - old slug history (for redirect)
@@ -23,6 +23,7 @@ export async function loadPublicActivityForCityPage(
   | (ActivityForEventPageInput & {
       cityId: string;
       status: ContentStatus;
+      scheduleMode: import("@prisma/client").ScheduleMode;
       slug: string | null;
       seoTitle: string | null;
       seoDescription: string | null;
@@ -48,9 +49,34 @@ export async function loadPublicActivityForCityPage(
 
   const now = new Date();
 
-  // Resolve slug → activityId (current or history)
-  const bySlug = await findActivityBySlug(slugOrId);
-  const resolvedId = bySlug?.activityId ?? slugOrId;
+  // Prefer the requested city's current slug (or historical slug). Slugs are
+  // only unique per city, so a global findFirst could show a different event.
+  const cityMatch = { OR: [
+    { cityId: city.id },
+    { place: { cityId: city.id } },
+    { venue: { cityId: city.id } },
+  ] } satisfies Prisma.ActivityWhereInput;
+  const scopedCurrent = await prisma.activity.findFirst({
+    where: { slug: slugOrId, ...cityMatch },
+    select: { id: true },
+  });
+  const scopedHistory = scopedCurrent ? null : await prisma.activitySlugHistory.findFirst({
+    where: { slug: slugOrId, cityId: city.id },
+    select: { activityId: true },
+  });
+
+  let resolvedId = scopedCurrent?.id ?? scopedHistory?.activityId ?? slugOrId;
+  if (!scopedCurrent && !scopedHistory) {
+    // Cross-city fallback is safe only if this slug identifies one event.
+    // An ambiguous slug must never expose an arbitrary city's publication.
+    const [current, history] = await Promise.all([
+      prisma.activity.findMany({ where: { slug: slugOrId }, select: { id: true }, take: 2 }),
+      prisma.activitySlugHistory.findMany({ where: { slug: slugOrId }, select: { activityId: true }, take: 2 }),
+    ]);
+    const ids = new Set([...current.map((item) => item.id), ...history.map((item) => item.activityId)]);
+    if (ids.size === 1) resolvedId = [...ids][0]!;
+    else if (ids.size > 1) return null;
+  }
 
   const pub = getPublicActivityDetailWhere();
   const pubParts = (pub.AND ?? []) as Prisma.ActivityWhereInput[];
@@ -59,7 +85,6 @@ export async function loadPublicActivityForCityPage(
     AND: [
       { id: resolvedId },
       { type: ActivityType.EVENT },
-      activityInCityWhere(city.id),
       ...pubParts,
     ],
   };
@@ -84,6 +109,7 @@ export async function loadPublicActivityForCityPage(
           title: true,
           formattedAddr: true,
           customAddress: true,
+          shortAddress: true,
           lat: true,
           lng: true,
           logoImageId: true,
@@ -110,6 +136,7 @@ export async function loadPublicActivityForCityPage(
               title: true,
               formattedAddr: true,
               customAddress: true,
+              shortAddress: true,
               lat: true,
               lng: true,
               logoImageId: true,
@@ -152,7 +179,12 @@ export async function loadPublicActivityForCityPage(
     )?.startsAt ??
     null;
 
-  const [place, venuePlace, venueCity] = await Promise.all([
+  // The public relation only contains future sessions. Reuse the booking API's
+  // expiry predicate when this array is empty, without loading historical sessions.
+  const checkWithdrawnPurchase = activity.sessions.length === 0 &&
+    (activity.scheduleMode === "ONE_TIME" || activity.scheduleMode === "MULTI_DATE") &&
+    Boolean(resolvePurchaseUrl(activity));
+  const [place, venuePlace, venueCity, bookable, withdrawnPurchaseSession] = await Promise.all([
     enrichPlaceWithResolvedLogo(activity.place),
     enrichPlaceWithResolvedLogo(activity.venue?.place ?? null),
     activity.venue?.cityId
@@ -161,6 +193,21 @@ export async function loadPublicActivityForCityPage(
           select: { slug: true },
         })
       : Promise.resolve(null),
+    activity.bookingEnabled && activity.sessions.length === 0
+      ? prisma.activity.findFirst({
+          where: { id: activity.id, OR: [
+            getActivityNotExpiredForPublicWhere(localWallClockToUtc(getLocalDateKey(now), "00:00")),
+            { sessions: { none: {} } },
+          ] },
+          select: { id: true },
+        })
+      : Promise.resolve({ id: activity.id }),
+    checkWithdrawnPurchase
+      ? prisma.activitySession.findFirst({
+          where: { activityId: activity.id, withdrawnAt: { not: null } },
+          select: { id: true },
+        })
+      : null,
   ]);
 
   const redirectToSlug =
@@ -186,6 +233,8 @@ export async function loadPublicActivityForCityPage(
     format: activity.format,
     ageTags: activity.ageTags,
     agePolicy: activity.agePolicy,
+    ageMinMonths: activity.ageMinMonths,
+    ageMaxMonths: activity.ageMaxMonths,
     priceText: activity.priceText,
     priceFrom: activity.priceFrom,
     priceTo: activity.priceTo,
@@ -195,6 +244,12 @@ export async function loadPublicActivityForCityPage(
     priceItems: (activity.priceItems as unknown) ?? null,
     faqItems: (activity.faqItems as unknown) ?? null,
     scheduleJson: activity.scheduleJson,
+    scheduleMode: activity.scheduleMode,
+    businessId: activity.businessId,
+    bookingEnabled: activity.bookingEnabled,
+    bookingMode: activity.bookingMode,
+    bookingClosedAsPast: !bookable,
+    externalPurchaseClosed: Boolean(withdrawnPurchaseSession),
     coverImageId: activity.coverImageId,
     coverImage: activity.coverImage,
     coverImageUrl: resolveActivityCoverUrl({
@@ -220,6 +275,7 @@ export async function loadPublicActivityForCityPage(
       startsAt: s.startsAt,
       isSaleOpen: s.isSaleOpen,
       title: s.title,
+      buyUrl: s.buyUrl,
     })),
     schemaStartDate,
     place: place
@@ -229,6 +285,7 @@ export async function loadPublicActivityForCityPage(
           title: place.title,
           formattedAddr: place.formattedAddr,
           customAddress: place.customAddress,
+          shortAddress: place.shortAddress,
           lat: place.lat,
           lng: place.lng,
           logoImageId: place.logoImageId,
@@ -254,6 +311,7 @@ export async function loadPublicActivityForCityPage(
                 title: venuePlace.title,
                 formattedAddr: venuePlace.formattedAddr,
                 customAddress: venuePlace.customAddress,
+                shortAddress: venuePlace.shortAddress,
                 lat: venuePlace.lat,
                 lng: venuePlace.lng,
                 logoImageId: venuePlace.logoImageId,

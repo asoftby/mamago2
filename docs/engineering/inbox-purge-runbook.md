@@ -57,7 +57,7 @@ docker exec <app-контейнер> node dist/ops/inbox-purge-smoke.js --confir
 
 ### Что делать при FAIL
 
-1. Не включать пилот: `TELEGRAM_CAPTURE_USER_IDS` на PROD остаётся пустым (production gate, спека раздел 15).
+1. Не открывать приём сообщений: на PROD установить режим `TELEGRAM_CAPTURE_MODE=OFF` штатным процессом конфигурации (production gate, спека раздел 15).
 2. По имени упавшей проверки:
    - `purge_route_ok` (значение 401/503/0): проверить `CRON_SECRET` в контейнере, что приложение отвечает на `127.0.0.1:3000`, версию деплоя;
    - `expired_*` (в том числе `expired_file_ids_null`), `old_item_deleted`, `unexpired_control_untouched`, `marker_not_found`: ошибка в логике purge: передать разработчику имя проверки и числа, исправить и повторить smoke после любого изменения purge.
@@ -72,3 +72,16 @@ docker exec <app-контейнер> node dist/ops/inbox-purge-smoke.js --confir
 
 - Элемент завис в `PROCESSING`/`RECEIVED`: `inbox-recover` подберёт его в течение нескольких минут. Если он дошёл до `FAILED`, смотреть `InboxItem.error` (`RECOVER_EXHAUSTED`, `PROCESSOR_ERROR`, `CAPTURE_MODEL_NOT_CONFIGURED`, `OPENROUTER_FAILED`, `INVALID_MODEL_OUTPUT`, `TELEGRAM_FILE_FAILED`).
 - Recover перезапускает обработку, но не отправляет пользователю сообщений; карточки появятся в PR4.
+
+### Публичный режим capture
+
+- `TELEGRAM_CAPTURE_MODE=ALL` открывает функцию всем пользователям с активной привязкой Telegram в текущем окружении.
+- `PILOT` (по умолчанию) сохраняет прежний allowlist, `OFF` отключает capture независимо от allowlist.
+- Перед ALL: подтвердить cron recover/purge и синтетический purge smoke на PROD, проверить политику обработки данных внешней моделью, лимиты и фактическую готовность AI-конфигурации; выполнить end-to-end проверку на DEV.
+- Включать только через штатный релиз и изменение конфигурации. Не изменять PROD вручную в обход release gate.
+
+### Capture AI provider privacy
+
+- Capture and editing require an explicit comma-separated list of approved provider slugs in `OPENROUTER_CAPTURE_PROVIDERS`, with `data_collection: deny`, `zdr: true`, and `require_parameters: true`. Missing list fails closed. JSON fallback preserves the same policy. Public channel imports are unchanged.
+- Verify strict ZDR without Safety Retention for every model group in OpenRouter account privacy settings or guardrails, opt-in content logging disabled, approved endpoints, processing agreements and transfer conditions. Request-level ZDR alone is insufficient.
+- Before enabling ALL, verify both configured models with a synthetic image and the approved routing policy. Never print keys, model payloads or personal data in operational logs.

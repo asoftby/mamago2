@@ -1,12 +1,16 @@
 "use client";
 
+import { useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
+
 import { useCallback, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
-import { MyPlanWidget, MyPlanMobileWidget, MyPlanOverlay } from "@/features/my-plan";
+import { MyPlanWidget } from "@/features/my-plan/components/MyPlanWidget";
+import { MyPlanOverlay } from "@/features/my-plan/components/MyPlanOverlay";
+import { MobilePlanBottomStack } from "@/features/my-plan/components/MobilePlanBottomStack";
 import { PlanQuickAddHost } from "@/features/my-plan/components/PlanQuickAddHost";
 import { MyPlanStateProvider } from "@/features/my-plan/hooks/useMyPlan";
-import { appendMyPlanOpenToHref, MY_PLAN_OPEN_EVENT } from "@/lib/my-plan/myPlanOpenIntent";
+import { landingFromOpenEvent, MY_PLAN_OPEN_EVENT } from "@/lib/my-plan/myPlanOpenIntent";
 import { isMyPlanShellExcludedPath, shouldHideMyPlanWidget } from "@/lib/intent";
 import { isMyPlanFullPageRoute, resolveMobileBottomSlot } from "@/lib/mobile/bottomSlot";
 import { PlanOverlayProvider, usePlanOverlay } from "@/lib/my-plan/usePlanOverlay";
@@ -19,7 +23,8 @@ function MyPlanOverlayHost({ pathname }: { pathname: string }) {
   const hidePlanEntryEffective = hidePlanEntry;
   // Внизу максимум один липкий элемент: на деталях (events/activity/offers) это
   // EventStickyActionBar (`purchase`), «Мой план» рендерим только для слота `plan`.
-  const showMobilePlanBar = resolveMobileBottomSlot(pathname) === "plan";
+  const resolvedEventDetail = useResolvedEventDetail(pathname);
+  const showMobilePlanBar = resolveMobileBottomSlot(pathname, resolvedEventDetail) === "plan";
 
   // Открытие по URL param ?myPlan=open (гость или пользователь)
   useEffect(() => {
@@ -34,9 +39,12 @@ function MyPlanOverlayHost({ pathname }: { pathname: string }) {
     queueMicrotask(() => openPlan());
   }, [authLoading, router, pathname, openPlan]);
 
-  const handleOpenMyPlan = useCallback(() => {
-    openPlan();
-  }, [openPlan]);
+  const handleOpenMyPlan = useCallback(
+    (event: Event) => {
+      openPlan(landingFromOpenEvent(event) ?? undefined);
+    },
+    [openPlan],
+  );
 
   useEffect(() => {
     window.addEventListener(MY_PLAN_OPEN_EVENT, handleOpenMyPlan);
@@ -57,7 +65,7 @@ function MyPlanOverlayHost({ pathname }: { pathname: string }) {
   return (
     <>
       {!hidePlanEntryEffective ? <MyPlanWidget /> : null}
-      {showMobilePlanBar ? <MyPlanMobileWidget /> : null}
+      {showMobilePlanBar ? <MobilePlanBottomStack keepVisible={planOpen} /> : null}
       <MyPlanOverlay open={planOpen} onOpenChange={handlePlanOpenChange} />
       <PlanQuickAddHost />
     </>

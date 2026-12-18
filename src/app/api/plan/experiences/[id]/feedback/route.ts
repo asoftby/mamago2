@@ -3,6 +3,8 @@ import { z } from "zod";
 import { MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH } from "@/lib/experience/feedback";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getSessionRowIdFromCookies } from "@/lib/analytics/getSessionRowId";
+import { syncPlanExperienceReaction } from "@/server/services/feedback/syncPlanFeedback.service";
+import { requiresVerifiedPhoneForPlanFeedback } from "@/lib/feedback/planFeedbackPolicy";
 import {
   ExperienceDomainError,
   serializeExperience,
@@ -26,8 +28,10 @@ export async function POST(
     if (!parsed.success) {
       return NextResponse.json({ error: "invalid_sentiment" }, { status: 400 });
     }
-    if (!user.phoneE164 || !user.phoneVerifiedAt) {
-      return NextResponse.json({ error: "PHONE_NOT_VERIFIED", message: "Подтвердите номер телефона, чтобы оставить отзыв" }, { status: 403 });
+    const v1 = process.env.FEEDBACK_V1_WRITE_ENABLED === "1";
+    const textRequested = Boolean(parsed.data.comment?.trim());
+    if (requiresVerifiedPhoneForPlanFeedback({ feedbackV1Enabled: v1, comment: parsed.data.comment }) && (!user.phoneE164 || !user.phoneVerifiedAt)) {
+      return NextResponse.json({ error: "PHONE_NOT_VERIFIED", message: "Подтвердите номер телефона, чтобы оставить комментарий" }, { status: 403 });
     }
     const { id } = await context.params;
     const experience = await submitExperienceFeedback({
@@ -36,8 +40,16 @@ export async function POST(
       sentiment: parsed.data.sentiment,
       comment: parsed.data.comment,
       sessionId: await getSessionRowIdFromCookies(),
+      allowEditing: v1,
+      allowCommentCompletion: !v1 && textRequested,
     });
-    return NextResponse.json({ experience: serializeExperience(experience) });
+    if (v1) {
+      await syncPlanExperienceReaction({
+        userId: user.id,
+        experience,
+      });
+    }
+    return NextResponse.json({ experience: serializeExperience(experience, user.id) });
   } catch (error) {
     if (error instanceof ExperienceDomainError) {
       return NextResponse.json(

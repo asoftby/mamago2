@@ -5,12 +5,12 @@ import {
   indexationStatusForPublishedEntity,
   isIndexableForPublishedEntity,
 } from "../utils";
-import { buildEventEntityDiagnostics } from "../buildEntityDiagnostics";
-import { publicActivityPath } from "@/lib/business/eventPublicLink";
+import { buildEntityDiagnostics } from "../buildEntityDiagnostics";
 import { applyActivitySeoUpdate } from "@/lib/admin/seo/entities/applyEntitySeoUpdate";
 import {
   buildEventJsonLd,
   eventJsonLdOverrideHasMissingStartDate,
+  fillEventJsonLdOverrideAddress,
 } from "@/lib/seo/schema/buildEventJsonLd";
 import { loadPublicActivityForCityPage } from "@/lib/event/loadPublicActivityForCityPage";
 import {
@@ -84,12 +84,11 @@ async function listEventRows(
       venueCitySlug: a.venue?.cityId ? citySlugById.get(a.venue.cityId) ?? null : null,
     });
     const published = a.status === ContentStatus.PUBLISHED;
-    const path = publicActivityPath(a.id, citySlug, a.slug);
-    const canonical = a.seoCanonicalUrl?.trim() || path;
     const resolvedCityId =
       a.cityId ?? a.venue?.cityId ?? a.place?.city?.id ?? null;
-    const entityDiagnostics = buildEventEntityDiagnostics({
-      activityId: a.id,
+    const entityDiagnostics = buildEntityDiagnostics({
+      entityKind: "event",
+      entityId: a.id,
       title: a.title,
       slug: a.slug,
       citySlug,
@@ -100,7 +99,7 @@ async function listEventRows(
     });
     return {
       id: `entity:event:${a.id}`,
-      path,
+      path: entityDiagnostics.publicPath,
       section: "events" as const,
       type: "event" as const,
       filtersSnapshot: {
@@ -117,7 +116,7 @@ async function listEventRows(
       title: a.seoTitle?.trim() || a.title,
       h1: a.seoH1?.trim() || a.title,
       description: a.seoDescription?.trim() || a.shortDesc || "",
-      canonical,
+      canonical: a.seoCanonicalUrl,
       updatedAt: a.updatedAt.toISOString(),
       indexationStatus: indexationStatusForPublishedEntity(
         published,
@@ -184,8 +183,9 @@ export const eventProvider: SeoEntityProvider = {
       placeCitySlug: a.place?.city?.slug ?? null,
       venueCitySlug: venueCity?.slug ?? null,
     });
-    const urlDiagnostics = buildEventEntityDiagnostics({
-      activityId: a.id,
+    const urlDiagnostics = buildEntityDiagnostics({
+      entityKind: "event",
+      entityId: a.id,
       title: a.title,
       slug: a.slug,
       citySlug,
@@ -264,13 +264,6 @@ export const eventProvider: SeoEntityProvider = {
       },
     });
     if (!a?.slug) return null;
-    if (
-      a.seoJsonLdOverride &&
-      typeof a.seoJsonLdOverride === "object" &&
-      !eventJsonLdOverrideHasMissingStartDate(a.seoJsonLdOverride)
-    ) {
-      return a.seoJsonLdOverride as Record<string, unknown>;
-    }
     const [activityCity, venueCity] = await Promise.all([
       a.cityId
         ? prisma.city.findUnique({ where: { id: a.cityId }, select: { slug: true } })
@@ -304,9 +297,11 @@ export const eventProvider: SeoEntityProvider = {
     const locationAddress =
       loaded.venue?.place?.formattedAddr ||
       loaded.venue?.place?.customAddress ||
+      loaded.venue?.place?.shortAddress ||
       loaded.venue?.addressLine ||
       loaded.place?.formattedAddr ||
       loaded.place?.customAddress ||
+      loaded.place?.shortAddress ||
       undefined;
     // Canonical/listing city can differ from the physical venue city.
     // Do not claim addressLocality unless the linked physical place provides it.
@@ -315,7 +310,7 @@ export const eventProvider: SeoEntityProvider = {
       loaded.venue?.city?.slug ||
       loaded.place?.city?.slug ||
       undefined;
-    return buildEventJsonLd({
+    const generatedJsonLd = buildEventJsonLd({
       canonicalUrl,
       title: loaded.title,
       description: loaded.shortDesc,
@@ -340,5 +335,10 @@ export const eventProvider: SeoEntityProvider = {
       },
       publicBaseUrl: publicBase,
     });
+    return a.seoJsonLdOverride &&
+      typeof a.seoJsonLdOverride === "object" &&
+      !eventJsonLdOverrideHasMissingStartDate(a.seoJsonLdOverride)
+      ? fillEventJsonLdOverrideAddress(a.seoJsonLdOverride as Record<string, unknown>, generatedJsonLd)
+      : generatedJsonLd;
   },
 };

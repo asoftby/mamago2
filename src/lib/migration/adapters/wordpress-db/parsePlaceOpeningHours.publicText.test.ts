@@ -127,3 +127,17 @@ function main() {
 }
 
 main();
+
+{
+  const parsed = parsePlaceOpeningHours(`[{"days":["sun"],"status":"hours","hours":[{"from":"18:00","to":"02:00"}]}]`);
+  assert.ok(parsed.data);
+  const text = buildPublicWorkingHoursText(toWithRelations(parsed.data), new Date("2026-01-04T22:00:00Z"));
+  assert.match(text, /Открыто до 02:00/);
+  assert.match(text, /Пн: 00:00–02:00/);
+  assert.match(text, /Вс: 18:00–00:00/);
+
+  // A one-off exception later this week must not rewrite the undated weekday row.
+  const hours = toWithRelations(parsed.data);
+  hours.exceptions = [{ date: "2026-01-11", isClosed: true, allDay: false, intervals: [] }] as unknown as typeof hours.exceptions;
+  assert.match(buildPublicWorkingHoursText(hours, new Date("2026-01-04T22:00:00Z")), /Вс: 18:00–00:00/);
+}

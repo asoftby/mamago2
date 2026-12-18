@@ -1,11 +1,9 @@
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { formatPriceFrom, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { formatRuShortDayMonth } from "@/lib/formatters/date";
 import { getPlaceSearchAddressMetaLine } from "@/lib/placeLocationString";
-import { formatAgeKeysShort } from "@/lib/config/ages";
 import {
-  ageBoundsFromActivityFields,
   ageFromPlusBadgeFromAgeTags,
-  ageFromPlusLabelFromBounds,
 } from "@/lib/event/activityAgeBounds";
 
 /** Shared meta lines for SearchDocument (mirrors public search card hints). */
@@ -37,20 +35,23 @@ export function resolveActivityAgeLabel(args: {
 }): string | null {
   if (args.agePolicy === "ADULT_ONLY") return "18+";
   const labeled = args.ageLabel?.trim();
-  if (labeled) return labeled;
+  // Explicit single threshold takes precedence, but a list of ranges is not
+  // a badge and must never reach the compact search result.
+  if (labeled && /^\d+\+$/.test(labeled)) return labeled;
+
+  if (args.ageMinMonths != null && Number.isFinite(args.ageMinMonths)) {
+    return `${Math.max(0, Math.floor(args.ageMinMonths / 12))}+`;
+  }
 
   const fromTagsBadge = ageFromPlusBadgeFromAgeTags(args.ageTags ?? []);
   if (fromTagsBadge) return fromTagsBadge;
 
-  const fromTagsShort = formatAgeKeysShort(args.ageTags ?? []);
-  if (fromTagsShort) return fromTagsShort;
-
-  const { ageFrom } = ageBoundsFromActivityFields({
-    ageTags: args.ageTags ?? [],
-    ageMinMonths: args.ageMinMonths,
-    ageMaxMonths: args.ageMaxMonths,
-  });
-  return ageFromPlusLabelFromBounds(ageFrom);
+  // Legacy labels may contain a single range even when ageTags are empty.
+  if (labeled) {
+    const match = labeled.match(/^(\d+)\s*(?:[-–]\s*\d+|\+)/);
+    if (match) return `${Number(match[1])}+`;
+  }
+  return null;
 }
 
 /** Адрес для второй строки карточки события в поиске: «Город, улица …». */
@@ -76,22 +77,7 @@ export function activityAddressLine(args: {
     args.venueTitle?.trim() ||
     "";
 
-  if (!rawAddress && !city) return null;
-  if (!rawAddress) return city;
-  if (!city) return rawAddress;
-
-  // Убираем хвост/префикс с городом, если он уже вшит в строку адреса.
-  let street = rawAddress;
-  const cityEscaped = city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  street = street
-    .replace(new RegExp(`^,\\s*${cityEscaped}\\s*,?\\s*`, "i"), "")
-    .replace(new RegExp(`,\\s*${cityEscaped}\\s*$`, "i"), "")
-    .replace(new RegExp(`^${cityEscaped}\\s*,\\s*`, "i"), "")
-    .replace(new RegExp(`^г\\.?\\s*${cityEscaped}\\s*,\\s*`, "i"), "")
-    .trim();
-
-  if (!street || street.toLowerCase() === city.toLowerCase()) return city;
-  return `${city}, ${street}`;
+  return publicAddress(rawAddress, city) || null;
 }
 
 /**

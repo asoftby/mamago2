@@ -3,15 +3,22 @@
 import { MyPlanCapsule } from "./MyPlanCapsule";
 
 /**
- * Мобильный (< lg) «Мой план»: единственный липкий элемент внизу (см. `resolveMobileBottomSlot`).
- * Пилюля на всю ширину с отступами 16px, всегда развёрнута.
+ * Mobile My Plan pill. `hidden` is owned by MobilePlanBottomStack so the beta tip
+ * can tuck with the same scroll signal.
  */
-export function MyPlanMobileWidget() {
+export function MyPlanMobileWidget({ hidden = false }: { hidden?: boolean }) {
   return (
     <nav
       aria-label="Мой план"
-      className="pointer-events-none fixed inset-x-4 z-40 lg:hidden"
-      style={{ bottom: "calc(12px + env(safe-area-inset-bottom, 0px))" }}
+      aria-hidden={hidden}
+      inert={hidden}
+      className="pointer-events-none fixed inset-x-4 z-40 transition-transform duration-[220ms] ease-out motion-reduce:transition-none lg:hidden"
+      style={{
+        bottom: "calc(12px + env(safe-area-inset-bottom, 0px))",
+        transform: hidden
+          ? "translate3d(0, calc(100% + 12px + env(safe-area-inset-bottom, 0px)), 0)"
+          : "translate3d(0, 0, 0)",
+      }}
     >
       <MyPlanCapsule className="w-full shadow-[0_6px_20px_rgba(20,18,16,0.16)]" openInOverlay />
     </nav>

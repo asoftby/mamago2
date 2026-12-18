@@ -10,19 +10,39 @@ import {
 } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { appendCityQuery as appendCityQueryToHref } from "@/lib/city/appendCityQuery";
+import { isScopedEventBrowsing } from "@/lib/city/scopedEventBrowsing";
 import {
   DEFAULT_CITY_SLUG,
   type ResolvedCityContext,
   resolveCityContext,
 } from "@/lib/city/resolveCityContext";
 import { usePublicCityOptions } from "@/lib/city/usePublicCityOptions";
+import { selectCatalogCity } from "@/lib/city/selectCatalogCity";
+import { readTerritoryCookieClient, writeTerritoryCookieClient } from "@/lib/territory/territoryCookie";
 
-const STORAGE_KEY = "mamago.selectedCity";
+/** Legacy storage: read once to migrate the visitor's choice into the `mg_territory` cookie, then removed. */
+const LEGACY_STORAGE_KEY = "mamago.selectedCity";
+
+function readStoredSelection(): string | null {
+  const fromCookie = readTerritoryCookieClient();
+  if (fromCookie) return fromCookie;
+  try {
+    const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacy) {
+      writeTerritoryCookieClient(legacy);
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+    }
+    return readTerritoryCookieClient();
+  } catch {
+    return null;
+  }
+}
 
 type CityContextValue = ResolvedCityContext & {
   citySlug: string;
   cityName: string;
-  setCity: (slug: string) => void;
+  isHydrated: boolean;
+  setCity: (slug: string, href?: string) => void;
   appendCityQuery: (href: string) => string;
 };
 
@@ -33,18 +53,19 @@ function CityProviderInner({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { cities } = usePublicCityOptions();
+  const scopedEvents = isScopedEventBrowsing(pathname, searchParams.get("explore"));
 
   // 1. Initial city from URL or default (SSR-safe source of truth)
   const cityFromQuery = searchParams.get("city");
   const initialResolved = useMemo(
     () =>
       resolveCityContext({
-        pathname,
-        cityFromQuery,
+        pathname: scopedEvents ? null : pathname,
+        cityFromQuery: scopedEvents ? null : cityFromQuery,
         preferredCitySlug: null, // Don't use storage on init to avoid hydration flicker
         allowedCitySlugs: cities.map((city) => city.slug),
       }),
-    [pathname, cityFromQuery, cities],
+    [pathname, cityFromQuery, cities, scopedEvents],
   );
 
   const [storedCity, setStoredCity] = useState<string | null>(null);
@@ -52,12 +73,7 @@ function CityProviderInner({ children }: { children: React.ReactNode }) {
 
   // 2. Hydrate storage city on mount
   useEffect(() => {
-    let nextStoredCity: string | null = null;
-    try {
-      nextStoredCity = localStorage.getItem(STORAGE_KEY);
-    } catch {
-      /* ignore */
-    }
+    const nextStoredCity = readStoredSelection();
 
     queueMicrotask(() => {
       setStoredCity(nextStoredCity);
@@ -74,34 +90,21 @@ function CityProviderInner({ children }: { children: React.ReactNode }) {
     // If no city in URL, use storage as fallback (only after hydration)
     if (isInitialized && storedCity) {
       return resolveCityContext({
-        pathname,
-        cityFromQuery,
+        pathname: scopedEvents ? null : pathname,
+        cityFromQuery: scopedEvents ? null : cityFromQuery,
         preferredCitySlug: storedCity,
         allowedCitySlugs: cities.map((city) => city.slug),
       });
     }
 
     return initialResolved;
-  }, [initialResolved, isInitialized, storedCity, pathname, cityFromQuery, cities]);
+  }, [initialResolved, isInitialized, storedCity, pathname, cityFromQuery, cities, scopedEvents]);
 
   const citySlug = resolvedCity.citySlug ?? DEFAULT_CITY_SLUG;
   const cityName = resolvedCity.cityName ?? citySlug;
 
-  // 3. Sync storage with stable city (but NO router.push/refresh here)
-  useEffect(() => {
-    if (!isInitialized || !resolvedCity.citySlug) return;
-    if (resolvedCity.citySlug === storedCity) return;
-
-    // Only update storage if it's a route-based city or a default
-    try {
-      localStorage.setItem(STORAGE_KEY, resolvedCity.citySlug);
-    } catch {
-      /* ignore */
-    }
-    queueMicrotask(() => {
-      setStoredCity(resolvedCity.citySlug);
-    });
-  }, [resolvedCity.citySlug, storedCity, isInitialized]);
+  // A route is not consent to change the persisted catalog territory.
+  // Only the explicit global header setCity() action writes mg_territory.
 
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" && isInitialized) {
@@ -115,22 +118,16 @@ function CityProviderInner({ children }: { children: React.ReactNode }) {
   }, [citySlug, resolvedCity.source, resolvedCity.isCityRoute, isInitialized]);
 
   const setCity = useCallback(
-    (slug: string) => {
-      if (slug === citySlug) return;
+    (slug: string, href?: string) => {
+      if (!href && slug === citySlug && !scopedEvents) return;
 
       if (process.env.NODE_ENV !== "production") {
         console.debug("[CityContext] user city change", { from: citySlug, to: slug });
       }
 
-      try {
-        localStorage.setItem(STORAGE_KEY, slug);
-      } catch {
-        /* ignore */
-      }
-      setStoredCity(slug);
-      router.push(`/${slug}`);
+      selectCatalogCity(slug, href, router.push, setStoredCity);
     },
-    [router, citySlug],
+    [router, citySlug, scopedEvents],
   );
 
   const appendCityQuery = useCallback(
@@ -139,8 +136,8 @@ function CityProviderInner({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ ...resolvedCity, citySlug, cityName, setCity, appendCityQuery }),
-    [resolvedCity, citySlug, cityName, setCity, appendCityQuery],
+    () => ({ ...resolvedCity, citySlug, cityName, isHydrated: isInitialized, setCity, appendCityQuery }),
+    [resolvedCity, citySlug, cityName, isInitialized, setCity, appendCityQuery],
   );
 
   return <CityContext.Provider value={value}>{children}</CityContext.Provider>;
@@ -174,13 +171,9 @@ export function useCity(): CityContextValue {
       ...resolvedCity,
       citySlug,
       cityName,
-      setCity: (slug: string) => {
-        try {
-          localStorage.setItem(STORAGE_KEY, slug);
-        } catch {
-          /* ignore */
-        }
-        router.push(`/${slug}`);
+      isHydrated: true,
+      setCity: (slug: string, href?: string) => {
+        selectCatalogCity(slug, href, router.push);
       },
       appendCityQuery: (href: string) => appendCityQueryToHref(href, citySlug),
     };

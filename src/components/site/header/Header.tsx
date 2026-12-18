@@ -11,6 +11,7 @@ import {
   STABLE_HEADER_BLOCK2_PX,
   useStableHeaderBehavior,
 } from "@/hooks/useStableHeaderBehavior";
+import { useStableHeaderFootprint } from "@/hooks/useStableHeaderFootprint";
 import {
   getIntentFromPath,
   getDiscoveryIntentForPublicationPath,
@@ -24,7 +25,7 @@ import { getSiteHeaderVariant } from "@/lib/site/siteHeaderVariant";
 import { shouldShowDesktopHeaderSearch } from "@/lib/site/shouldShowDesktopHeaderSearch";
 import { useBranding } from "@/contexts/BrandingContext";
 import { useCity } from "@/contexts/CityContext";
-import { usePublicationIntent } from "@/contexts/PublicationIntentContext";
+import { usePublicationIntent, useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
 import { DiscoveryIntentTabs } from "@/components/city/DiscoveryIntentTabs";
 import { DesktopSearchControl } from "./DesktopSearchControl";
 import { Button } from "@/components/ui/button";
@@ -70,27 +71,33 @@ export const HEADER_HEIGHT = STABLE_HEADER_BLOCK1_DEFAULT_PX;
 const HEADER_SEARCH_BAR_WRAP_CLASS = "w-full max-w-[760px]";
 
 /**
- * Десктоп-хедер в стиле Airbnb (в потоке документа, не fixed):
+ * Десктоп-хедер в стиле Airbnb (в потоке документа, не fixed). Место в потоке постоянно —
+ * при сворачивании строки поиска его держит {@link useStableHeaderFootprint}, контент не прыгает:
  * - **По умолчанию у верха:** строка 1 — лого | навигация по разделам | поиск и меню; строка 2 — большая овальная строка поиска.
  * - **После скролла:** одна строка — лого | компактная капсула | поиск и меню.
  * - При открытой search surface — визуально усиленная строка поиска.
  */
 export function SiteHeaderShell() {
   const pathname = usePathname();
+  const resolvedEventDetail = useResolvedEventDetail(pathname);
   const { logoUrl } = useBranding();
-  const headerVariant = getSiteHeaderVariant(pathname);
+  const headerVariant = getSiteHeaderVariant(pathname, resolvedEventDetail);
   const isLandingHeader = headerVariant === "landing";
   const routeIntent = getIntentFromPath(pathname);
   const headerRef = useRef<HTMLElement>(null);
+  const searchRowRef = useRef<HTMLDivElement>(null);
+  const searchRowInnerRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
   const hb = useStableHeaderBehavior({
     scrollThreshold: 80,
-    scrollHysteresisPx: 16,
+    // В профиле и «Моём плане» переключение высоты поиска сдвигает документ.
+    // Увеличенный гистерезис предотвращает цикл разворачивания/сворачивания.
+    scrollHysteresisPx: pathname === "/me" || pathname === "/me/profile" || pathname === "/me/plan" ? 120 : 16,
     headerRef,
   });
   const centerFadeDuration = reduceMotion ? 0.01 : 0.34;
   const publicationIntent = usePublicationIntent();
-  const isPublicationPage = isPublicationDetailPath(pathname);
+  const isPublicationPage = isPublicationDetailPath(pathname, resolvedEventDetail);
   const searchIntent =
     routeIntent ??
     publicationIntent ??
@@ -124,7 +131,7 @@ export function SiteHeaderShell() {
   useEffect(() => {
     const openSearch = () => {
       if (typeof window === "undefined") return;
-      if (!window.matchMedia("(min-width: 1024px)").matches) return;
+      // Один поиск на всех экранах: мобильная кнопка 🔍 открывает эту же панель.
       setSearchOverlayOpen(true);
     };
 
@@ -137,8 +144,17 @@ export function SiteHeaderShell() {
   const shouldRenderDesktopSearchRow =
     !isLandingHeader && shouldShowDesktopHeaderSearch(pathname ?? "");
 
+  /** Сворачивание строки поиска не двигает контент: место хедера в потоке постоянно. */
+  const onSearchRowAnimationUpdate = useStableHeaderFootprint(
+    headerRef,
+    searchRowRef,
+    searchRowInnerRef,
+    shouldRenderDesktopSearchRow,
+  );
+
   const expandedSearchRowInner = (
     <div
+      ref={searchRowInnerRef}
       className={cn(
         SITE_CONTENT_CONTAINER_CLASS,
         "pb-3 pt-1",
@@ -184,7 +200,7 @@ export function SiteHeaderShell() {
         data-header-shell
         className={cn(
           // На страницах событий и деталях маршрута хедер не sticky — не перекрывает контент при скролле
-          isNonStickyHeaderPath(pathname) ? "relative z-50 m-0 w-full" : "sticky top-0 z-50 m-0 w-full",
+          isNonStickyHeaderPath(pathname, resolvedEventDetail) ? "relative z-50 m-0 w-full" : "sticky top-0 z-50 m-0 w-full",
           "bg-[#F6F2EA]",
           "border-b border-[#EBEBEB]",
           "transition-shadow duration-300 ease-out",
@@ -312,6 +328,7 @@ export function SiteHeaderShell() {
           {/* Вторая строка: сегментированный поиск — не на посадочных */}
           {shouldRenderDesktopSearchRow && (
             <motion.div
+              ref={searchRowRef}
               data-header-block1
               data-search-surface
               initial={false}
@@ -320,6 +337,7 @@ export function SiteHeaderShell() {
                 opacity: showExpandedSearchRow ? 1 : 0,
               }}
               transition={searchRowTransition(reduceMotion)}
+              onUpdate={onSearchRowAnimationUpdate}
               className="w-full shrink-0 overflow-hidden bg-transparent will-change-[max-height,opacity]"
               style={{
                 pointerEvents: showExpandedSearchRow ? "auto" : "none",

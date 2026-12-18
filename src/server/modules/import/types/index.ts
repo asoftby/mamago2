@@ -192,6 +192,11 @@ export interface EventImportOccurrence {
   priceMaxCents?: number | null;
   buyUrl?: string;
   isSaleOpen?: boolean;
+  /**
+   * Название подсобытия (день фестиваля, фильм, показ). Необязательно: если не
+   * задано, `ActivitySession.title` при повторной записи не меняется.
+   */
+  title?: string;
 }
 
 // ─── Parser ───────────────────────────────────────────────────────────────────
@@ -204,6 +209,25 @@ export interface ParsedRawRecord {
   rawPayload: Record<string, unknown>;
   rawText?: string;
   sourceUpdatedAt?: Date;
+  /**
+   * Стабильное содержимое для `contentHash`. Если задано, хэш считается от него,
+   * а не от `rawPayload` (так CDN-адреса картинок Telegram не меняют хэш поста).
+   * Только плоские значения: строки и массивы строк. Для family.by и ABWS не
+   * задаётся, их хэш считается от `rawPayload`, как раньше.
+   */
+  hashInput?: Record<string, string | string[]>;
+}
+
+/** Изображение поста, уже известное по предыдущему запуску (для повторного использования sha256). */
+export interface KnownPostImage {
+  url: string;
+  sha256: string;
+}
+
+/** Контекст запуска, который пайплайн передаёт парсеру. Парсеры могут его игнорировать. */
+export interface ParserRunContext {
+  /** Известные изображения ранее сохранённых записей по `externalId`. */
+  loadKnownImages(externalIds: string[]): Promise<Map<string, KnownPostImage[]>>;
 }
 
 /** Результат парсинга всего источника */
@@ -273,6 +297,12 @@ export interface EventMatchSignals {
    */
   startDateDeltaDays: number | null;
   /**
+   * Разница во времени начала в минутах для ближайшей пары сеансов, если они
+   * в пределах суток и у записи время известно (не только дата). null — не
+   * определено; сильное совпадение по времени тогда не утверждается.
+   */
+  startTimeDeltaMinutes?: number | null;
+  /**
    * Флаг риска: похожее название + похожая площадка + РАЗНЫЕ даты.
    * Указывает на возможный повтор/occurrence, а не дубль master-event.
    */
@@ -299,6 +329,11 @@ export interface EventMatchResult {
   matchStatus: "NO_MATCH" | "MATCHED" | "AMBIGUOUS" | "FAILED";
   suggestedAction: "CREATE_NEW" | "UPDATE_EXISTING" | "MERGE" | "REJECT";
   confidenceScore: number;
+  /**
+   * Возможные дубли среди ещё не разобранных записей других источников.
+   * Только в памяти результата матчинга: в БД и в UI ревью пока не попадают.
+   */
+  pendingDuplicates?: import("../matching/pending-record-candidates").PendingRecordDuplicate[];
 }
 
 /** @deprecated используй PlaceMatchCandidate */

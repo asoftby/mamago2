@@ -5,8 +5,9 @@ import {
   buildCityPublicPath,
 } from "@/lib/routing/cityPaths";
 import { applyGlobalRobotsOverride } from "@/lib/seo/globalNoindex";
-import { listNationalBlogArticlesPage } from "@/server/article/listCityHomeArticles";
-import { BlogIndex } from "./BlogIndex";
+import { JournalPageView } from "@/components/journal/JournalPageView";
+import { journalTypeFilterHref, parseJournalTypeFilter } from "@/lib/journal/journalCardMeta";
+import { loadJournalPage } from "@/server/journal/journalPage";
 import { BlogPagination } from "./BlogPagination";
 
 function parsePage(value: string | string[] | undefined): number {
@@ -16,10 +17,12 @@ function parsePage(value: string | string[] | undefined): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 }
 
+type BlogSearchParams = { city?: string | string[]; page?: string | string[]; type?: string | string[]; archive?: string | string[] };
+
 export async function generateMetadata({
   searchParams,
 }: {
-  searchParams: Promise<{ city?: string | string[]; page?: string | string[] }>;
+  searchParams: Promise<BlogSearchParams>;
 }): Promise<Metadata> {
   const query = await searchParams;
   const page = parsePage(query.page);
@@ -37,7 +40,7 @@ export async function generateMetadata({
 export default async function BlogPage({
   searchParams,
 }: {
-  searchParams: Promise<{ city?: string | string[]; page?: string | string[] }>;
+  searchParams: Promise<BlogSearchParams>;
 }) {
   const query = await searchParams;
   const cityRaw = Array.isArray(query.city) ? query.city[0] : query.city;
@@ -54,13 +57,32 @@ export default async function BlogPage({
   }
 
   const requestedPage = parsePage(query.page);
-  const journal = await listNationalBlogArticlesPage(requestedPage);
+  const typeFilter = parseJournalTypeFilter(query.type);
+  const newsArchive = typeFilter === "BREAKING_NEWS" && (Array.isArray(query.archive) ? query.archive[0] : query.archive) === "1";
+  const journal = await loadJournalPage({
+    city: null,
+    scopeWhere: null,
+    scopeKey: "all",
+    typeFilter,
+    newsArchive,
+    page: requestedPage,
+  });
   if (requestedPage > journal.totalPages && journal.total > 0) notFound();
+
 
   return (
     <main>
-      <BlogIndex articles={journal.articles} />
-      <BlogPagination basePath="/blog" page={journal.page} totalPages={journal.totalPages} />
+      <JournalPageView
+        title="Журнал"
+        subtitle="Вдохновение для семейных прогулок, событий и открытий."
+        main={journal.main}
+        news={journal.news}
+        feed={journal.feed}
+        typeFilter={typeFilter}
+        newsArchive={newsArchive}
+        basePath="/blog"
+      />
+      <BlogPagination basePath={typeFilter ? `${journalTypeFilterHref("/blog", typeFilter)}${newsArchive ? "&archive=1" : ""}` : "/blog"} page={journal.page} totalPages={journal.totalPages} />
     </main>
   );
 }

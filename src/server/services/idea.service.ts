@@ -1,3 +1,4 @@
+import { getReleaseScopedPublicOfferWhere } from "@/server/public/publicContentVisibility";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import type { Idea } from "@prisma/client";
@@ -243,6 +244,12 @@ export async function addRouteIdea(
 
 /** Сохранить предложение в «Идеи» (idempotent). */
 export async function addOfferIdea(userId: string, offerId: string) {
+  const offer = await prisma.offer.findFirst({
+    where: { id: offerId, ...getReleaseScopedPublicOfferWhere() },
+    select: { id: true },
+  });
+  if (!offer) throw new Error("Offer not found");
+
   const delegate = getOfferIdeaDelegate();
   if (!delegate) {
     throw new Error("offer_ideas_unsupported");
@@ -364,4 +371,26 @@ export async function hasArticleIdeasBatch(
     select: { articleId: true },
   });
   return new Set(rows.map((r) => r.articleId));
+}
+
+/**
+ * Все сохранённые идеи пользователя: события, офферы, маршруты, места и статьи —
+ * ровно те виды, что показывает раздел «Мои идеи и коллекции» (/me/ideas).
+ */
+export async function countUserSavedIdeas(userId: string): Promise<number> {
+  const safeCount = async (run: () => Promise<number>) => {
+    try {
+      return await run();
+    } catch {
+      return 0;
+    }
+  };
+  const counts = await Promise.all([
+    safeCount(() => prisma.idea.count({ where: { userId } })),
+    safeCount(() => prisma.offerIdea.count({ where: { userId } })),
+    safeCount(() => prisma.routeIdea.count({ where: { userId } })),
+    safeCount(() => prisma.placeIdea.count({ where: { userId } })),
+    safeCount(() => prisma.articleIdea.count({ where: { userId } })),
+  ]);
+  return counts.reduce((sum, n) => sum + n, 0);
 }

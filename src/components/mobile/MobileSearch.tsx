@@ -9,7 +9,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { buildSearchQuickLinks, orderSearchResultsForDisplay } from "@/lib/search/groupSearchResults";
 import Image from "next/image";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { MobileSearchHeroRow } from "@/components/mobile/MobileSearchHeroRow";
 import { ComingSoonBadge } from "@/components/city/ComingSoonBadge";
@@ -19,9 +21,7 @@ import { SearchResults } from "@/components/search/SearchResults";
 import type { SearchResultItem as SearchResultItemType } from "@/lib/search/types";
 import { PUBLIC_SEARCH_DEBOUNCE_MS } from "@/lib/search/constants";
 import { buildPublicSearchApiUrl } from "@/lib/search/buildPublicSearchApiUrl";
-import { resolveVisiblePopularTags } from "@/lib/search/popularSearchTags";
-import { rememberPublicSearchQuery } from "@/lib/search/recentPublicSearch";
-import { useLastPublicSearchQuery } from "@/hooks/useLastPublicSearchQuery";
+import { rememberLastOpenedPublicSearchResult } from "@/lib/search/recentPublicSearch";
 
 export type MobileSearchState = "idle" | "focused" | "typing";
 
@@ -33,10 +33,10 @@ export type MobileSearchProps = {
   /** Аккордеон «Где / Когда / С кем» — только когда выбран раздел и запрос короче 2 символов */
   filtersSection: ReactNode;
   onResultNavigate: (item: SearchResultItemType) => void;
+  onRecentNavigate: (url: string) => void;
+  onNavigateAway: () => void;
   /** Pending/active city slug for SearchQueryLog geo telemetry. */
   citySlug?: string | null;
-  /** Сфокусировать поле поиска при монтировании (поиск в шите открывается по тапу на плашку хедера). */
-  autoFocusInput?: boolean;
 };
 
 export function MobileSearch({
@@ -46,14 +46,14 @@ export function MobileSearch({
   onIntentSelect,
   filtersSection,
   onResultNavigate,
+  onRecentNavigate,
+  onNavigateAway,
   citySlug,
-  autoFocusInput = false,
 }: MobileSearchProps) {
-  const lastSearch = useLastPublicSearchQuery();
   const inputRef = useRef<HTMLInputElement>(null);
   const tabsRef = useRef<(HTMLElement | null)[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [inputFocused, setInputFocused] = useState(false);
+  const [searchOverlayOpen, setSearchOverlayOpen] = useState(false);
   const [indicatorStyle, setIndicatorStyle] = useState({ left: 0, width: 0 });
   const [results, setResults] = useState<SearchResultItemType[]>([]);
   const [loading, setLoading] = useState(false);
@@ -65,14 +65,14 @@ export function MobileSearch({
   const debouncing = queryTrim.length >= 2 && queryTrim !== trimmed;
 
   const searchState: MobileSearchState = useMemo(() => {
-    if (queryTrim.length >= 2) return "typing";
-    if (inputFocused) return "focused";
+    if (searchOverlayOpen && queryTrim.length >= 2) return "typing";
+    if (searchOverlayOpen) return "focused";
     return "idle";
-  }, [queryTrim.length, inputFocused]);
+  }, [queryTrim.length, searchOverlayOpen]);
 
   /** Фильтры показываем только при выбранном разделе и без длинного запроса (чтобы не дублировать с автодополнением). */
   const showFiltersSection =
-    selectedIntent != null && queryTrim.length < 2;
+    !searchOverlayOpen && selectedIntent != null && queryTrim.length < 2;
   const selectedIntentEnabled = PRIMARY_NAVIGATION_ITEMS.some(
     (item) => item.id === selectedIntent && item.navigationEnabled,
   );
@@ -112,7 +112,7 @@ export function MobileSearch({
   }, [selectedIntent]);
 
   useEffect(() => {
-    if (trimmed.length < 2) {
+    if (!searchOverlayOpen || trimmed.length < 2) {
       setResults([]);
       setLoading(false);
       setActiveIndex(-1);
@@ -130,7 +130,7 @@ export function MobileSearch({
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as { results?: SearchResultItemType[] };
         if (!cancelled) {
-          setResults(Array.isArray(data.results) ? data.results : []);
+          setResults(Array.isArray(data.results) ? orderSearchResultsForDisplay(data.results) : []);
         }
       } catch {
         if (!cancelled) setResults([]);
@@ -141,13 +141,26 @@ export function MobileSearch({
     return () => {
       cancelled = true;
     };
-  }, [trimmed, citySlug]);
+  }, [trimmed, citySlug, searchOverlayOpen]);
+
+  const handleDismissSearch = useCallback(() => {
+    inputRef.current?.blur();
+    setSearchOverlayOpen(false);
+    onSearchTextChange("");
+    setActiveIndex(-1);
+  }, [onSearchTextChange]);
 
   useEffect(() => {
-    if (!autoFocusInput) return;
-    const id = requestAnimationFrame(() => inputRef.current?.focus());
-    return () => cancelAnimationFrame(id);
-  }, [autoFocusInput]);
+    if (!searchOverlayOpen) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        handleDismissSearch();
+      }
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [searchOverlayOpen, handleDismissSearch]);
 
   const handlePopularPick = useCallback(
     (term: string) => {
@@ -162,27 +175,17 @@ export function MobileSearch({
   const handleSelectResult = useCallback(
     (item: SearchResultItemType) => {
       const q = searchText.trim();
-      if (q.length >= 2) rememberPublicSearchQuery(q);
+      if (q.length >= 2) rememberLastOpenedPublicSearchResult(item, q);
       onResultNavigate(item);
     },
     [searchText, onResultNavigate],
   );
 
-  /**
-   * Табы разделов видны всегда, пока не набран запрос (idle и focused): поле поиска в фокусе при
-   * открытии шита, и если скрывать разделы, пользователь их не находит. Хаб города — до выбора раздела.
-   */
-  const showIntentRow = searchState !== "typing";
+  /** Табы разделов и фильтры остаются видимыми до нажатия на строку поиска. */
+  const showIntentRow = searchState === "idle";
 
-  const showPopularBlock =
-    searchState === "focused" && queryTrim.length < 2;
-  // Counts are not wired from SearchQueryLog yet → empty until threshold (≥20) can be met.
-  const popularTags = resolveVisiblePopularTags();
-  const showPopularHints =
-    showPopularBlock && (Boolean(lastSearch) || popularTags.length > 0);
-
-  const showAutocomplete =
-    searchState === "typing" && queryTrim.length >= 2;
+  /** Как только поле в фокусе, показываем панель поиска: быстрые ссылки, недавнее, популярное, затем результаты. */
+  const showAutocomplete = searchState !== "idle";
 
   useEffect(() => {
     if (!showAutocomplete) return;
@@ -214,24 +217,46 @@ export function MobileSearch({
   return (
     <div
       className={cn(
+        searchOverlayOpen && "relative z-20",
         showAutocomplete
           ? "flex min-h-0 flex-1 flex-col"
           : "space-y-0",
       )}
     >
-      <div className="shrink-0 px-4 pb-3 pt-2">
+      {searchOverlayOpen ? (
+        <button
+          type="button"
+          className="fixed inset-0 z-0 cursor-default bg-white/40 backdrop-blur-md"
+          aria-label="Закрыть подсказки поиска"
+          onClick={handleDismissSearch}
+        />
+      ) : null}
+      <div
+        className={cn(
+          "shrink-0 px-4 pb-3 pt-2",
+          searchOverlayOpen && "relative z-10",
+        )}
+      >
         <MobileSearchHeroRow
           value={searchText}
           onChange={onSearchTextChange}
           inputRef={inputRef}
-          onFocus={() => setInputFocused(true)}
-          onBlur={() => setInputFocused(false)}
+          onFocus={() => setSearchOverlayOpen(true)}
           loading={(loading || debouncing) && queryTrim.length >= 2}
         />
       </div>
 
       {showAutocomplete ? (
-        <div className="flex min-h-0 flex-1 flex-col px-4 pb-2">
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col px-4 pb-2">
+          {citySlug && queryTrim.length >= 2 ? (
+            <Link
+              href={`/${citySlug}/search?${new URLSearchParams({ q: queryTrim })}`}
+              className="mb-2 rounded-xl bg-white px-4 py-3 text-center text-sm font-medium text-primary"
+              onClick={onNavigateAway}
+            >
+              Показать все результаты
+            </Link>
+          ) : null}
           <SearchResults
             variant="sheet"
             query={searchText}
@@ -241,6 +266,9 @@ export function MobileSearch({
             activeIndex={activeIndex}
             onPopularPick={handlePopularPick}
             onSelectResult={handleSelectResult}
+            onLastResultNavigate={onRecentNavigate}
+            quickLinks={buildSearchQuickLinks(citySlug)}
+            onQuickLinkNavigate={onNavigateAway}
           />
         </div>
       ) : (
@@ -333,56 +361,6 @@ export function MobileSearch({
                   }}
                 />
               </div>
-            </div>
-          ) : null}
-
-          {showPopularHints ? (
-            <div
-              className={cn(
-                "animate-in fade-in slide-in-from-top-1 px-4 pb-4 duration-200",
-              )}
-            >
-              {lastSearch ? (
-                <>
-                  <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-500">
-                    Последний поиск
-                  </p>
-                  <ul className={cn("flex flex-wrap gap-2", popularTags.length > 0 && "mb-5")}>
-                    <li className="max-w-full">
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => handlePopularPick(lastSearch)}
-                        className="max-w-full truncate rounded-full border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-left text-sm font-medium text-neutral-800 transition-colors hover:border-border-brand-soft hover:bg-brand-soft active:scale-[0.98]"
-                        title={lastSearch}
-                      >
-                        {lastSearch}
-                      </button>
-                    </li>
-                  </ul>
-                </>
-              ) : null}
-              {popularTags.length > 0 ? (
-                <>
-                  <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-500">
-                    Популярное
-                  </p>
-                  <ul className="flex flex-wrap gap-2">
-                    {popularTags.map((term) => (
-                      <li key={term}>
-                        <button
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => handlePopularPick(term)}
-                          className="rounded-full border border-neutral-200 bg-neutral-50 px-3.5 py-2 text-sm font-medium text-neutral-800 transition-colors hover:border-border-brand-soft hover:bg-brand-soft active:scale-[0.98]"
-                        >
-                          {term}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
             </div>
           ) : null}
 

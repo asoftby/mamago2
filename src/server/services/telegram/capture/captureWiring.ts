@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { TelegramEnvironment } from "@prisma/client";
-import { createOpenRouterClient, readCaptureModelConfig } from "@/lib/ai/openrouterClient";
+import { createOpenRouterClient, readCaptureModelConfig, readCaptureProviderPolicy } from "@/lib/ai/openrouterClient";
 import { prismaBase } from "@/lib/prisma";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { getPublicPublishedPlaceWhere } from "@/server/public/publicContentVisibility";
@@ -17,17 +17,23 @@ import {
   touchTelegramConnectionByChatIdForCurrentEnvironment,
 } from "@/server/services/telegram/telegramConnection.service";
 import { TelegramChannel } from "../TelegramChannel";
-import { CAPTURE_ALLOWLIST_ENV, parseCaptureAllowlist } from "./captureAllowlist";
+import { CAPTURE_ALLOWLIST_ENV, isSchedulePilotUser, parseCaptureAccess, type CaptureAccess } from "./captureAllowlist";
 import { createCaptureInboxProcessor } from "./captureProcessor";
 import type { InboxProcessor } from "./inboxProcessor";
 import { createInboxIntake, type IntakeNotifier, type IntakeResult } from "./inboxIntake.service";
 import { getTelegramCaptureClient } from "./telegramCaptureClient";
 import type { ParsedCapture } from "./telegramUpdateParser";
 import { CAPTURE_PROCESSING_REPLIES } from "./captureReplies";
+import { readPilotSchedule } from "./scheduleRead";
+import { isSavedScheduleCommand } from "./savedScheduleCommand";
+import { finishSavedScheduleMutation } from "./savedScheduleMutation.service";
+import { matchesPilotCallbackOrigin } from "./captureCallbackOrigin";
+import { trackUserEvent } from "@/server/services/analytics/AnalyticsEventService";
+import { pendingClarification } from "./schedulePilot";
 
 /** Everything the webhook needs for the capture path; injectable in tests. */
 export type CaptureRoutingDeps = {
-  getAllowlist: () => ReadonlySet<string>;
+  getCaptureAccess: () => CaptureAccess;
   findActiveConnection: (chatId: string) => Promise<{ userId: string } | null>;
   touchConnection: (chatId: string) => Promise<void>;
   getEnvironment: () => TelegramEnvironment;
@@ -89,9 +95,10 @@ export function createDefaultCaptureProcessor(): InboxProcessor {
   const presenter = createCaptureCardPresenter({ db: prismaBase, channel });
   return createCaptureInboxProcessor({
     db: prismaBase,
-    openrouter: createOpenRouterClient(),
+    openrouter: createOpenRouterClient({ getProviderPolicy: readCaptureProviderPolicy }),
     telegram: getTelegramCaptureClient(),
     models: () => readCaptureModelConfig(),
+    schedulePilotForUser: isSchedulePilotUser,
     presenter,
     notifier: createNotifier(),
     context: {
@@ -111,7 +118,7 @@ export function createDefaultCaptureRoutingDeps(): CaptureRoutingDeps {
   const notifier = createNotifier();
   const edits = createCaptureEditService({
     db: prismaBase,
-    openrouter: createOpenRouterClient(),
+    openrouter: createOpenRouterClient({ getProviderPolicy: readCaptureProviderPolicy }),
     models: () => readCaptureModelConfig(),
     presenter,
     notifier,
@@ -130,21 +137,71 @@ export function createDefaultCaptureRoutingDeps(): CaptureRoutingDeps {
       db: prismaBase,
       notifier,
       processor: createDefaultCaptureProcessor(),
+      schedulePilotForUser: isSchedulePilotUser,
     });
     return intake;
   };
 
   return {
-    getAllowlist: () => parseCaptureAllowlist(process.env[CAPTURE_ALLOWLIST_ENV]),
+    getCaptureAccess: () => parseCaptureAccess(process.env.TELEGRAM_CAPTURE_MODE, process.env[CAPTURE_ALLOWLIST_ENV]),
     findActiveConnection: async (chatId) => {
       const connection = await findTelegramConnectionByChatIdForCurrentEnvironment(chatId);
       return connection?.isActive ? { userId: connection.userId } : null;
     },
     touchConnection: (chatId) => touchTelegramConnectionByChatIdForCurrentEnvironment(chatId).then(() => undefined),
     getEnvironment: () => getTelegramConfig().environment,
-    tryEdit: (owner, environment, capture) => edits.tryReceive(owner, environment, capture),
+    tryEdit: async (owner, environment, capture) => {
+      if (isSchedulePilotUser(owner.userId)) {
+        if (capture.sourceKind === "FORWARD") return null;
+        if (capture.sourceKind === "TEXT" && capture.partKind === "TEXT" && capture.text && !capture.mediaGroupId) {
+          // Explicit commands for existing records bypass an unsaved-draft edit window.
+          if (isSavedScheduleCommand(capture.text)) return null;
+          const schedule = await readPilotSchedule(prismaBase, owner.userId, capture.text);
+          if (schedule !== null) {
+            await channel.sendMessage({ chatId: String(capture.chatId), text: schedule, parseMode: "HTML" });
+            return { handled: true, afterResponse: null };
+          }
+        }
+        // A pending clarification on the latest item (or the explicitly
+        // replied-to card) takes precedence over an older manual edit window.
+        if (capture.sourceKind === "TEXT" && capture.text) {
+          const latest = await prismaBase.inboxItem.findFirst({
+            where: { userId: owner.userId, environment, telegramChatId: BigInt(capture.chatId),
+              ...(capture.replyToMessageId === undefined ? {} : { cardMessageId: capture.replyToMessageId }) },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: { ruleCodes: true },
+          });
+          if (latest && pendingClarification(latest.ruleCodes)) return null;
+        }
+      }
+      return edits.tryReceive(owner, environment, capture);
+    },
     receive: (owner, environment, capture) => getIntake().receive(owner, environment, capture),
-    handleCallback: (owner, callback, decoded) => callbacks.handle(owner, callback, decoded),
+    handleCallback: async (owner, callback, decoded) => {
+      if (decoded.kind !== "inbox" || (decoded.action !== "sm" && decoded.action !== "sx")) {
+        // Legacy non-pilot callback behavior stays unchanged. Versioned cards
+        // are pilot-only; after a mode change they cannot authorize mutations.
+        if (decoded.kind !== "requirement_done" && (isSchedulePilotUser(owner.userId) || decoded.revision !== undefined)) {
+          if (!isSchedulePilotUser(owner.userId) ||
+              !(await matchesPilotCallbackOrigin(prismaBase, owner, getTelegramConfig().environment, callback, decoded))) {
+            await channel.answerCallbackQuery({ callbackQueryId: callback.callbackQueryId, text: "Карточка устарела или недоступна", showAlert: true });
+            return;
+          }
+        }
+        return callbacks.handle(owner, callback, decoded);
+      }
+      if (!isSchedulePilotUser(owner.userId)) {
+        await channel.answerCallbackQuery({ callbackQueryId: callback.callbackQueryId, text: "Действие недоступно", showAlert: true });
+        return;
+      }
+      const result = await finishSavedScheduleMutation(prismaBase, owner, getTelegramConfig().environment, callback, decoded.inboxItemId, decoded.revision, decoded.action === "sm");
+      const message = result.status === "moved" ? "Запись перенесена" : result.status === "cancelled" ? "Запись отменена" : result.status === "discarded" ? "Без изменений" : "Карточка устарела или запись недоступна. Повторите команду.";
+      if (result.status === "moved") await trackUserEvent({ userId: owner.userId, eventType: "PLAN_ITEM_RESCHEDULED", familyId: result.familyId, planVisibility: result.visibility, meta: { planItemId: result.itemId }, idempotencyKey: "telegram-saved-move:" + decoded.inboxItemId });
+      await channel.answerCallbackQuery({ callbackQueryId: callback.callbackQueryId, text: message, showAlert: result.status === "stale" });
+      if (result.status !== "stale" && callback.chatId != null && callback.messageId != null) {
+        await channel.editMessageText({ chatId: String(callback.chatId), messageId: callback.messageId, text: message, replyMarkup: { inline_keyboard: [] } });
+      }
+    },
     acknowledgeCallback: async (callbackQueryId) => {
       await getTelegramCaptureClient().answerCallbackQuery(callbackQueryId);
     },

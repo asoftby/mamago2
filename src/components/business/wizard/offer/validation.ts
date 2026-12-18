@@ -4,6 +4,7 @@
 import type { OfferFormData, OfferWizardVariant } from "./types";
 import { getStepsForOfferType, getV2StepMembers } from "./offerWizardSteps.config";
 import { getScheduleMissingFields } from "@/lib/offers/offerSchedule";
+import { getClassScheduleMissingFields } from "@/lib/offers/offerClassSchedule";
 import { validatePublicationAccess } from "@/features/publication-access";
 import { showCampLodgingFormFields } from "./campOfferModel";
 import { isOfferContactsComplete, isValidPhone, isValidUrl } from "./contacts";
@@ -227,15 +228,12 @@ function validateStep4(data: OfferFormData): ValidationResult {
     if (!data.classDuration || data.classDuration.trim().length === 0) {
       errors.push("Укажите продолжительность занятия");
     }
-    if (!data.classFormat) {
-      errors.push("Выберите формат занятия");
-    }
   }
 
   const isComplete = Boolean(
     data.productType === "ONE_TIME_ACTIVITY" ||
     data.productType === "REGULAR_ACTIVITY"
-      ? data.classDuration.trim() && data.classFormat
+      ? data.classDuration.trim()
       : true
   );
 
@@ -255,18 +253,27 @@ function validateStep5(data: OfferFormData, requireLegacyAction = true): Validat
   const participationErrors: string[] = [];
   const warnings: string[] = [];
   const isCampOffer = data.offerWizardType === "CAMP";
+  const isRegularClass = data.productType === "REGULAR_ACTIVITY";
+  const nonNumericPackagePrice = data.productType === "PARTY_PACKAGE" && ["ON_REQUEST", "FREE"].includes(data.partyPriceMode ?? "");
+  const groupTariffs = data.schedule.classSchedule.groups.flatMap((group) => group.tariffs ?? []);
+  if (isRegularClass && groupTariffs.length === 0) {
+    pricingErrors.push("Добавьте хотя бы один тариф в расписание группы");
+  }
+  if (isRegularClass && groupTariffs.some((t) => !t.title.trim() || !t.price.trim() || !Number.isFinite(Number(t.price.replace(",", "."))) || Number(t.price.replace(",", ".")) < 0)) {
+    pricingErrors.push("Проверьте название и стоимость тарифов групп");
+  }
 
-  if (!isCampOffer && !data.pricingMode) {
+  if (!isCampOffer && !isRegularClass && !data.pricingMode) {
     pricingErrors.push("Выберите режим ценообразования");
   }
 
-  if (!isCampOffer && data.pricingMode === "single") {
+  if (!isCampOffer && !isRegularClass && !nonNumericPackagePrice && data.pricingMode === "single") {
     if (!data.singlePrice || data.singlePrice.trim().length === 0) {
       pricingErrors.push("Укажите цену");
     }
   }
 
-  if (!isCampOffer && data.pricingMode === "multiple") {
+  if (!isCampOffer && !isRegularClass && data.pricingMode === "multiple") {
     if (data.pricingOptions.length === 0) {
       pricingErrors.push("Добавьте хотя бы один вариант цены");
     } else {
@@ -279,6 +286,12 @@ function validateStep5(data: OfferFormData, requireLegacyAction = true): Validat
         }
       });
     }
+  }
+
+  if (isCampOffer && requireLegacyAction && (
+    data.ctaType !== "отправить_заявку" || data.publicationAccess?.method !== "prebooking"
+  )) {
+    participationErrors.push("Для лагеря выберите «Отправить заявку»");
   }
 
   if (!requireLegacyAction) {
@@ -312,13 +325,17 @@ function validateStep5(data: OfferFormData, requireLegacyAction = true): Validat
 
   const isComplete = Boolean(
     (isCampOffer ||
+      (isRegularClass && pricingErrors.length === 0) ||
       (data.pricingMode &&
-        ((data.pricingMode === "single" && data.singlePrice.trim()) ||
+        ((data.pricingMode === "single" && (nonNumericPackagePrice || data.singlePrice.trim())) ||
          (data.pricingMode === "multiple" && data.pricingOptions.length > 0 &&
           data.pricingOptions.every(opt => opt.title.trim() && opt.price.trim()))))) &&
-    (!requireLegacyAction || (data.publicationAccess
-      ? validatePublicationAccess(data.publicationAccess).valid
-      : Boolean(data.ctaType)))
+    (!requireLegacyAction || (
+      (!isCampOffer || (
+        data.ctaType === "отправить_заявку" && data.publicationAccess?.method === "prebooking"
+      )) && (data.publicationAccess
+        ? validatePublicationAccess(data.publicationAccess).valid
+        : Boolean(data.ctaType))))
   );
 
   return {
@@ -524,6 +541,11 @@ export function validateForSubmit(
       case "price":
         result = validateStep5(data, variant !== "v2");
         break;
+      case "classSchedule": {
+        const missing = getClassScheduleMissingFields(data.schedule.classSchedule, data.productType, data.classDuration);
+        result = { isValid: missing.length === 0, isComplete: missing.length === 0, errors: missing, warnings: [] };
+        break;
+      }
       case "openingHours":
       case "bookingMethod": {
         const missing = getScheduleMissingFields(data.schedule, data.productType).filter((field) =>

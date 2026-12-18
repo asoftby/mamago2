@@ -1,5 +1,6 @@
 "use client";
 
+import { resetListingPage } from "./discoveryFilterParams";
 import { useState, useEffect, useRef } from "react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useDiscoveryFilters, type DiscoveryFilters as DiscoveryFiltersType } from "./filters.store";
@@ -239,7 +240,7 @@ export function DiscoveryFilters({
   // Helper function to update URL immediately (for desktop)
   const updateUrlImmediately = (patch: Partial<DiscoveryFiltersType>) => {
     const nextApplied = { ...applied, ...patch };
-    const params = new URLSearchParams(searchParams.toString());
+    const params = resetListingPage(new URLSearchParams(searchParams.toString()));
     
     // Date
     if (nextApplied.dateFrom) params.set("from", nextApplied.dateFrom); else params.delete("from");
@@ -249,7 +250,7 @@ export function DiscoveryFilters({
     params.delete("dateTo");
     
     // When Preset
-    if (nextApplied.whenPreset) params.set("preset", nextApplied.whenPreset); else params.delete("preset");
+    if (nextApplied.whenPreset) params.set("preset", nextApplied.whenPreset.toLowerCase()); else params.delete("preset");
     
     // Age
     if (nextApplied.age.length > 0) params.set("age", nextApplied.age.join(",")); else params.delete("age");
@@ -332,6 +333,8 @@ export function DiscoveryFilters({
           filters={{
              categories: applied.categories,
              genres: applied.genres,
+             occasionSlug: applied.occasionSlug,
+             profile: applied.profile,
              age: applied.age,
              metro: applied.metro,
              district: applied.district,

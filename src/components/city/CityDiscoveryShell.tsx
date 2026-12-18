@@ -1,9 +1,12 @@
 "use client";
 
+import type { EventLanding } from "@/lib/discovery/eventLandings";
 import { useEffect } from "react";
 import { Container } from "@/components/ui/Container";
 import { RouteCard } from "@/components/routes/RouteCard";
 import { DiscoveryActivitiesGrid } from "@/components/discovery/DiscoveryActivitiesGrid";
+import type { KudaListingProps } from "@/components/discovery/KudaMasonryListing";
+import type { ImplicitListingFilters } from "@/features/filters/discovery/discoveryFilterParams";
 import { Intent } from "@/lib/intent";
 import { H1 } from "@/components/ui/typography";
 import { CityTitle } from "@/components/ui/CityTitle";
@@ -14,7 +17,7 @@ const DISCOVERY_TITLE_CLASS =
 import { DISCOVERY_INTENT_CONFIG } from "@/lib/discovery/discoveryIntentConfig";
 import { formatCityTitle } from "@/lib/city/cityDisplayNames";
 import { useDiscoveryFilters } from "@/features/filters/discovery/filters.store";
-import { whenPresetPageTitleSuffix } from "@/features/filters/discovery/whenLabel";
+import { kudaDateRangeTitleSuffix, whenPresetPageTitleSuffix } from "@/features/filters/discovery/whenLabel";
 import { ClassesChipBar } from "./ClassesChipBar";
 import type { PublicRouteCardModel } from "@/components/routes/types";
 import type { ActivityMock } from "@/types/activity";
@@ -24,11 +27,14 @@ import { Plus } from "lucide-react";
 import { useOptionalDiscoveryBudgetConfig } from "@/features/filters/discovery/discoveryBudgetContext";
 import { EventQuickFilters } from "@/components/discovery/EventQuickFilters";
 import { MobileFilterButton } from "@/components/mobile/MobileFilterButton";
+import { buildScopedEventHref } from "@/lib/city/scopedEventBrowsing";
+import { useCity } from "@/contexts/CityContext";
 
 function BirthdayQuickStartBanner({ city }: { city: string }) {
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-[#F2D5C4] bg-[#FFF5F0] px-6 py-5 shadow-sm">
-      <div className="flex items-center justify-between gap-6">
+    <div className="relative overflow-hidden rounded-3xl border border-[#F2D5C4] bg-[#FFF5F0] px-5 py-5 shadow-sm sm:px-6">
+      {/* Phone: icon and text on one row, the button full width below; wide screens keep one row. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-4 sm:flex-nowrap sm:justify-between sm:gap-6">
         {/* Icon */}
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white shadow-sm">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -45,7 +51,7 @@ function BirthdayQuickStartBanner({ city }: { city: string }) {
         </div>
 
         {/* Content */}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-48">
           <h2 className="text-base font-semibold leading-tight text-neutral-900">
             Организовать День Рождения за <span className="text-[#EF8759]">10 минут</span>
           </h2>
@@ -57,7 +63,7 @@ function BirthdayQuickStartBanner({ city }: { city: string }) {
         {/* CTA Button */}
         <Link
           href={`/${city}/birthday/make`}
-          className="group inline-flex shrink-0 items-center gap-2 rounded-full bg-[#EF8759] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-hover hover:shadow-md"
+          className="group inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#EF8759] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-hover hover:shadow-md sm:w-auto"
         >
           Собрать праздник
           <svg 
@@ -84,35 +90,59 @@ function BirthdayQuickStartBanner({ city }: { city: string }) {
 interface CityDiscoveryShellProps {
   city: string;
   intent: Intent;
+  alternativeCities?: Array<{ id: string; slug: string; name: string }>;
+  listingSearchParams?: Record<string, string | string[] | undefined>;
   routesData?: PublicRouteCardModel[];
   /** Лента «Куда пойти»: только данные с сервера (БД) */
   discoveryActivities?: ActivityMock[];
+  birthdayPagination?: { page: number; totalPages: number; total: number };
+  classesPagination?: { page: number; totalPages: number; total: number };
   classChips?: Array<{ id: string; title: string; slug: string }>;
   activeClassChipSlug?: string;
   /** Конфигурация бюджетного фильтра; null = фильтр выключен в админке. */
   budgetConfig?: BudgetConfig;
   /** SEO-specific visible heading for dedicated discovery hubs. */
   pageTitleOverride?: string;
-  weekendPlannerEnabled?: boolean;
+  guest?: boolean;
+  eventLanding?: EventLanding;
+  blockedLandings?: readonly EventLanding[];
+  outOfSeason?: boolean;
+  /** Active in the period configured by the admin, independent of the chosen event dates. */
+  activeOccasions?: Array<{ slug: string; name: string }>;
+  /** Afisha («kuda»): server-paginated masonry listing. */
+  kudaListing?: KudaListingProps;
+  /** Route-implied filters (category hub) — part of the effective client filters. */
+  implicitFilters?: ImplicitListingFilters;
 }
 
 export function CityDiscoveryShell({
   city,
   intent,
+  alternativeCities = [],
+  listingSearchParams = {},
   routesData,
   discoveryActivities,
+  birthdayPagination,
+  classesPagination,
   classChips,
   activeClassChipSlug,
   budgetConfig,
   pageTitleOverride,
-  weekendPlannerEnabled = false,
+  guest = false,
+  eventLanding,
+  blockedLandings,
+  outOfSeason,
+  activeOccasions = [],
+  kudaListing,
+  implicitFilters,
 }: CityDiscoveryShellProps) {
   const { applied } = useDiscoveryFilters();
+  const { citySlug: globalCitySlug } = useCity();
   const budgetCtx = useOptionalDiscoveryBudgetConfig();
   const intentConfig = DISCOVERY_INTENT_CONFIG[intent];
   const pageTitle =
     (pageTitleOverride ?? formatCityTitle(intentConfig.titleTemplate, city)) +
-    whenPresetPageTitleSuffix(applied);
+    (eventLanding ? "" : intent === "kuda" ? kudaDateRangeTitleSuffix(applied) : whenPresetPageTitleSuffix(applied));
 
   /** Мобильная (< lg) кнопка ⚙ фильтров справа от заголовка раздела. */
   const filterButton = intentConfig.hasFilters ? (
@@ -167,7 +197,7 @@ export function CityDiscoveryShell({
     );
   }
 
-  // ── Birthday: CTA block + activities ───────────────────────────────────────
+  // ── Birthday: CTA block + approved party offers ───────────────────────────────────────
   if (intent === "birthday") {
     return (
       <main className="min-h-screen bg-white pb-20">
@@ -178,7 +208,28 @@ export function CityDiscoveryShell({
           </div>
 
           <BirthdayQuickStartBanner city={city} />
-          <DiscoveryActivitiesGrid activities={discoveryActivities ?? []} coverRatio="1/1" />
+          <DiscoveryActivitiesGrid
+            listingCitySlug={city}
+            activities={discoveryActivities ?? []}
+            coverRatio="1/1"
+            emptyTitle="Пока нет предложений для праздника"
+            emptyDescription="В этом городе пока нет опубликованных услуг и пакетов для праздников. Собрать свой праздник можно в конструкторе выше."
+          />
+          {birthdayPagination && birthdayPagination.totalPages > 1 ? (
+            <nav aria-label="Страницы предложений для праздника" className="flex flex-wrap items-center justify-center gap-3 pt-4">
+              {birthdayPagination.page > 1 ? (
+                <Link className="rounded-full border px-5 py-2 text-sm" href={birthdayPagination.page === 2 ? `/${city}/birthday` : `/${city}/birthday?page=${birthdayPagination.page - 1}`}>
+                  Назад
+                </Link>
+              ) : null}
+              <span className="text-sm text-muted-foreground">Страница {birthdayPagination.page} из {birthdayPagination.totalPages}</span>
+              {birthdayPagination.page < birthdayPagination.totalPages ? (
+                <Link className="rounded-full border px-5 py-2 text-sm" href={`/${city}/birthday?page=${birthdayPagination.page + 1}`}>
+                  Далее
+                </Link>
+              ) : null}
+            </nav>
+          ) : null}
         </Container>
       </main>
     );
@@ -188,38 +239,70 @@ export function CityDiscoveryShell({
   return (
     <main className="min-h-screen bg-white pb-20">
       <Container className="pt-10 space-y-6">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           <H1 className={DISCOVERY_TITLE_CLASS}><CityTitle title={pageTitle} citySlug={city} /></H1>
           {filterButton}
         </div>
-        {intent === "kuda" && weekendPlannerEnabled ? (
-          <section className="flex flex-col gap-4 rounded-3xl border border-emerald-100 bg-[#effaf4] p-5 sm:flex-row sm:items-center sm:justify-between" aria-label="Подбор выходного">
-            <div>
-              <span className="text-xs font-medium uppercase tracking-wide text-emerald-700">Тест для администратора</span>
-              <h2 className="mt-1 font-serif text-2xl font-semibold text-slate-900">Соберём ваш выходной?</h2>
-              <p className="mt-1 max-w-md text-sm text-slate-600">Подберём реальные места и события с учётом интересов семьи и ваших планов.</p>
-            </div>
-            <Link href={`/${city}/weekend`} className="inline-flex shrink-0 justify-center rounded-2xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800">Подобрать мой выходной →</Link>
-          </section>
-        ) : null}
-        {intent === "kuda" ? <EventQuickFilters /> : null}
-        {intent === "classes" && classChips && activeClassChipSlug ? (
+        {intent === "kuda" ? <EventQuickFilters city={city} guest={guest} activeOccasions={activeOccasions} blockedLandings={blockedLandings} /> : null}
+        {intent === "classes" && classChips && classChips.length > 0 && activeClassChipSlug ? (
           <ClassesChipBar chips={classChips} activeChipSlug={activeClassChipSlug} />
         ) : null}
         <DiscoveryActivitiesGrid
+          listingCitySlug={city}
           activities={discoveryActivities ?? []}
+          kudaListing={intent === "kuda" ? kudaListing : undefined}
+          implicitFilters={implicitFilters}
           coverRatio={intent === "classes" ? "1/1" : undefined}
           emptyTitle={
             intent === "classes"
               ? "Пока нет занятий по вашему запросу"
-              : undefined
+              : outOfSeason ? "Новогодняя афиша вне сезона" : undefined
           }
           emptyDescription={
             intent === "classes"
               ? "В этом городе пока нет подходящих опубликованных предложений — или стоит ослабить фильтры."
-              : undefined
+              : outOfSeason
+                ? "Новогодняя подборка появится с началом сезона. Пока можно посмотреть ближайшие семейные события."
+                : eventLanding ? "Подходящих предстоящих событий пока нет. В общей афише можно выбрать другую дату." : undefined
           }
         />
+        {intent === "classes" && classesPagination && classesPagination.totalPages > 1 ? (
+          <nav aria-label="Страницы занятий" className="flex flex-wrap items-center justify-center gap-3 pt-4">
+            {classesPagination.page > 1 ? (
+              <Link className="rounded-full border px-5 py-2 text-sm" href={`?${new URLSearchParams({ ...Object.fromEntries(Object.entries(listingSearchParams).map(([key, value]) => [key, Array.isArray(value) ? value[0] ?? "" : value ?? ""])), page: String(classesPagination.page - 1) }).toString()}`}>Назад</Link>
+            ) : null}
+            <span className="text-sm text-muted-foreground">Страница {classesPagination.page} из {classesPagination.totalPages}</span>
+            {classesPagination.page < classesPagination.totalPages ? (
+              <Link className="rounded-full border px-5 py-2 text-sm" href={`?${new URLSearchParams({ ...Object.fromEntries(Object.entries(listingSearchParams).map(([key, value]) => [key, Array.isArray(value) ? value[0] ?? "" : value ?? ""])), page: String(classesPagination.page + 1) }).toString()}`}>Далее</Link>
+            ) : null}
+          </nav>
+        ) : null}
+        {intent === "kuda" && city !== globalCitySlug && (
+          <Link href={`/${globalCitySlug}/events`} className="inline-flex text-sm font-medium text-primary hover:underline">
+            Вернуться к событиям в своём городе
+          </Link>
+        )}
+        {intent === "kuda" && alternativeCities.length > 0 && (
+          <section aria-label="Другие города" className="rounded-3xl border border-border bg-muted/30 p-5 sm:p-7">
+            <h2 className="text-xl font-semibold">Посмотреть события в других городах</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Откройте афишу другого региона — ваш основной город не изменится.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {alternativeCities.map((option) => {
+                return (
+                  <Link
+                    key={option.id}
+                    href={buildScopedEventHref(option.slug, listingSearchParams)}
+                    className="rounded-full border border-border bg-background px-4 py-2 text-sm font-medium transition-colors hover:border-primary hover:text-primary"
+                  >
+                    {option.name}
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </Container>
     </main>
   );

@@ -1,19 +1,23 @@
-"use client";
+import { getCurrentUser } from "@/lib/auth/server";
+import { redirect } from "next/navigation";
+import { billingOwner } from "@/server/services/billing/cabinet";
 
 import { BillingTabs } from "@/components/business/billing/BillingTabs";
 
-export default function BillingLayout({
+export default async function BillingLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const user = await getCurrentUser();
+  if (!user || !(await billingOwner(user.id))) redirect("/business/dashboard");
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="px-6 pt-6">
-        <h1 className="text-2xl font-bold text-stone-950 tracking-tight">Финансы</h1>
+        <h1 className="text-2xl font-bold text-stone-950 tracking-tight">Тариф и оплата</h1>
         <p className="text-sm text-stone-600 mt-1">
-          Управление балансом, тарифами и документами
+          Подписка PRO и рекламный баланс
         </p>
       </div>
 

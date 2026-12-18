@@ -113,6 +113,21 @@ export function ChildrenCard({
   const [editingAdult, setEditingAdult] = useState(false);
   const [highlightChildId, setHighlightChildId] = useState<string | null>(null);
   const [highlightAdult, setHighlightAdult] = useState(false);
+  const [otherAdults, setOtherAdults] = useState<Array<{ userId: string; displayName: string | null; role: "OWNER" | "ADULT" }>>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch("/api/family", { credentials: "include", cache: "no-store", signal: controller.signal });
+        if (!response.ok) return;
+        const data = (await response.json()) as { family?: { adults?: Array<{ userId: string; displayName: string | null; role: "OWNER" | "ADULT"; isMe: boolean }> } | null };
+        if (!controller.signal.aborted) setOtherAdults((data.family?.adults ?? []).filter((m) => !m.isMe).map(({ userId, displayName, role }) => ({ userId, displayName, role })));
+      } catch {
+        // The family endpoint can be disabled; the existing profile stays usable.
+      }
+    })();
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!highlightChildId) return;
@@ -219,6 +234,20 @@ export function ChildrenCard({
             </div>
           </button>
 
+          {otherAdults.map((member) => {
+            const name = member.displayName?.trim() || "Участник семьи";
+            return (
+              <div key={member.userId} className={cn(CARD_W, GLASS_MEMBER_CARD, "cursor-default")} aria-label={`Участник семьи: ${name}`}>
+                <div className="flex items-center gap-3">
+                  <div className={cn(AVATAR, "bg-white/55 text-primary ring-1 ring-white/70")}>{name.charAt(0).toUpperCase()}</div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-neutral-900 truncate">{name}</p>
+                    <p className="text-xs text-neutral-500 mt-0.5">{member.role === "OWNER" ? "Владелец семьи" : "Взрослый"}</p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
           {/* 2. Дети */}
           {childrenList.map((child, index) => {
             const interests = formatChildInterests(child);
@@ -231,6 +260,7 @@ export function ChildrenCard({
                 className={cn(
                   CARD_W,
                   GLASS_MEMBER_CARD,
+                  "hover:border-white/60 hover:bg-white/35 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_10px_36px_-10px_rgba(15,23,42,0.1)]",
                   highlightChildId === child.id &&
                     "animate-in fade-in zoom-in-95 duration-300",
                 )}
@@ -239,8 +269,8 @@ export function ChildrenCard({
                 <span
                   className={cn(
                     "absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-xl",
-                    "text-neutral-500 hover:text-neutral-800 bg-white/40 backdrop-blur-sm hover:bg-white/60",
-                    "opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-150",
+                    "text-neutral-500 bg-white/40 backdrop-blur-sm",
+                    "opacity-100",
                   )}
                   aria-hidden
                 >

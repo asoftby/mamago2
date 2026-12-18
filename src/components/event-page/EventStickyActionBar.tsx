@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
-import { splitUiPriceLabel } from "@/lib/formatters/format-price";
+import { getPublicationPriceParts } from "@/components/shared/PublicationPriceDisplay";
+import Link from "next/link";
 import { Heart } from "lucide-react";
 
 export interface EventStickyActionBarProps {
@@ -15,6 +16,10 @@ export interface EventStickyActionBarProps {
   onPrimary: () => void;
   /** Открыть модалку записи (режим simple-booking / time-slots) */
   onBook?: () => void;
+  /** Подпись кнопки записи; по умолчанию «Записаться». */
+  bookLabel?: string;
+  /** Own active booking (private): replaces the book button with a link to «Мои записи». */
+  bookedState?: { text: string; shortText: string; href: string } | null;
   /** Если передан — показывает сердечко-кнопку рядом с primary */
   onPlan?: () => void;
   isPlanned?: boolean;
@@ -23,6 +28,8 @@ export interface EventStickyActionBarProps {
   isPrimaryDisabled?: boolean;
   /** Если false — кнопка «Купить» не отображается нигде */
   hasPurchaseUrl?: boolean;
+  /** Unit after the price; null hides it (e.g. party offers are not sold per ticket). */
+  priceSuffix?: string | null;
   className?: string;
 }
 
@@ -34,12 +41,14 @@ export function EventStickyActionBar({
   primaryHref,
   onPrimary,
   onBook,
+  bookLabel = "Записаться",
+  bookedState,
   onPlan,
   isPlanned = false,
   isPrimaryLoading = false,
   isPlanLoading = false,
-  isPrimaryDisabled = false,
   hasPurchaseUrl = true,
+  priceSuffix = "билет",
   className,
 }: EventStickyActionBarProps) {
   const [ctaPassed, setCtaPassed] = useState(false);
@@ -95,15 +104,16 @@ export function EventStickyActionBar({
             </p>
           )}
           {(() => {
-            const { amount, suffix } = splitUiPriceLabel(priceLabel);
+            const { prefix, amount, suffix } = getPublicationPriceParts(priceLabel);
             return (
               <div className="flex items-baseline gap-1">
+                {prefix && <span className="font-pt-serif text-[17px]">{prefix}</span>}
                 <span style={{ fontFamily: "var(--font-display)", fontSize: 36, fontWeight: 400, lineHeight: 1, letterSpacing: "-0.03em", color: "#141210" }}>
                   {amount}
                 </span>
                 {suffix ? (
                   <span className="text-[11px] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "Menlo, monospace" }}>
-                    {renderCurrencyText(suffix, { iconSize: "sm" })}
+                    {renderCurrencyText(suffix, { iconSize: "md" })}
                   </span>
                 ) : null}
               </div>
@@ -127,13 +137,21 @@ export function EventStickyActionBar({
                   <>{primaryLabel}</>
                 )}
               </a>
+            ) : bookedState ? (
+              <Link
+                href={bookedState.href}
+                title={bookedState.text}
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-[#E86A3A] bg-[#FFE8DC] px-5 text-[14px] font-semibold text-[#141210]"
+              >
+                {bookedState.shortText}
+              </Link>
             ) : (
               <button
                 type="button"
                 onClick={onBook}
                 className="inline-flex h-10 items-center gap-2 rounded-full bg-[#E86A3A] px-5 text-[14px] font-semibold text-white transition-colors hover:bg-primary-hover"
               >
-                Записаться
+                {bookLabel}
               </button>
             )
           )}
@@ -184,12 +202,7 @@ export function EventStickyActionBar({
         )}
         <div className="mt-0.5 flex items-baseline gap-1">
           {(() => {
-            const { amount, suffix } = splitUiPriceLabel(priceLabel);
-            const fromMatch = amount.match(/^(от)\s+/i);
-            const fromPrefix = fromMatch?.[1] ?? "";
-            const amountWithoutPrefix = fromMatch
-              ? amount.slice(fromMatch[0].length)
-              : amount;
+            const { prefix: fromPrefix, amount: amountWithoutPrefix, suffix } = getPublicationPriceParts(priceLabel);
             return (
               <>
                 {fromPrefix ? (
@@ -211,13 +224,13 @@ export function EventStickyActionBar({
                 </span>
                 {suffix ? (
                   <span className="text-[11px] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "Menlo, monospace" }}>
-                    {renderCurrencyText(suffix, { iconSize: "sm" })}
+                    {renderCurrencyText(suffix, { iconSize: "md" })}
                   </span>
                 ) : null}
               </>
             );
           })()}
-          <span className="font-mono text-[11px] text-[rgba(20,18,16,0.55)]">· билет</span>
+          {priceSuffix ? <span className="font-mono text-[11px] text-[rgba(20,18,16,0.55)]">· {priceSuffix}</span> : null}
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
@@ -235,13 +248,21 @@ export function EventStickyActionBar({
               <>{primaryLabel}</>
             )}
           </a>
+        ) : bookedState ? (
+          <Link
+            href={bookedState.href}
+            title={bookedState.text}
+            className="inline-flex h-[46px] shrink-0 items-center gap-2 rounded-full border border-[#E86A3A] bg-[#FFE8DC] px-5 text-[14px] font-semibold text-[#141210]"
+          >
+            {bookedState.shortText}
+          </Link>
         ) : onBook ? (
           <button
             type="button"
             onClick={onBook}
             className="inline-flex h-[46px] shrink-0 items-center gap-2 rounded-full bg-[#E86A3A] px-5 text-[14px] font-semibold text-white transition-colors hover:bg-primary-hover active:translate-y-px"
           >
-            Записаться
+            {bookLabel}
           </button>
         ) : null}
       </div>

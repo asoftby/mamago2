@@ -34,6 +34,9 @@ export function buildEditorComparable(input: {
   authorLabel: string | null;
   cityContext: string | null;
   categoryId: string | null;
+  occasionId?: string | null;
+  seasonReviewRequested?: boolean;
+  evergreenConfirmed?: boolean;
   additionalCategoryIds?: string[];
   additionalGeographyTargets?: ArticleEditorSnapshot["additionalGeographyTargets"];
   tagIds: string[];
@@ -48,6 +51,12 @@ export function buildEditorComparable(input: {
   seoDescription: string | null;
   seoCanonicalUrl: string | null;
   noindex: boolean;
+  /** Поля журнала: тип, отметки, срок новости, элементы подборки. */
+  publicationType?: ArticleEditorSnapshot["publicationType"];
+  featured?: boolean;
+  pinned?: boolean;
+  expiresAtLocal?: string;
+  linkedItems?: Array<{ kind: string; id: string }>;
 }): string {
   return JSON.stringify({
     title: input.title,
@@ -57,6 +66,9 @@ export function buildEditorComparable(input: {
     authorLabel: input.authorLabel ?? "",
     cityContext: input.cityContext ?? "",
     categoryId: input.categoryId ?? "",
+    occasionId: input.occasionId ?? "",
+    seasonReviewRequested: input.seasonReviewRequested ?? false,
+    evergreenConfirmed: input.evergreenConfirmed ?? false,
     additionalCategoryIds: input.additionalCategoryIds ?? [],
     additionalGeographyTargets: input.additionalGeographyTargets ?? [],
     tagIds: input.tagIds,
@@ -71,6 +83,11 @@ export function buildEditorComparable(input: {
     seoDescription: input.seoDescription ?? "",
     seoCanonicalUrl: input.seoCanonicalUrl ?? "",
     noindex: input.noindex,
+    publicationType: input.publicationType ?? "ARTICLE",
+    featured: input.featured ?? false,
+    pinned: input.pinned ?? false,
+    expiresAtLocal: input.expiresAtLocal ?? "",
+    linkedItems: (input.linkedItems ?? []).map((item) => `${item.kind}:${item.id}`),
   });
 }
 
@@ -84,6 +101,9 @@ export function buildSavedComparable(snap: ArticleEditorSnapshot): string {
     authorLabel: snap.authorLabel,
     cityContext: snap.cityContext,
     categoryId: snap.categoryId,
+    occasionId: snap.occasionId,
+    seasonReviewRequested: false,
+    evergreenConfirmed: snap.evergreenConfirmed,
     additionalCategoryIds: snap.additionalCategoryIds,
     additionalGeographyTargets: snap.additionalGeographyTargets,
     tagIds: snap.tagIds,
@@ -98,5 +118,10 @@ export function buildSavedComparable(snap: ArticleEditorSnapshot): string {
     seoDescription: snap.seoDescription,
     seoCanonicalUrl: snap.seoCanonicalUrl,
     noindex: snap.noindex,
+    publicationType: snap.publicationType,
+    featured: snap.featured,
+    pinned: snap.pinned,
+    expiresAtLocal: toLocalDatetimeValue(snap.expiresAt),
+    linkedItems: snap.linkedItems,
   });
 }

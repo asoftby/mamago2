@@ -2,16 +2,19 @@
 
 import "@/styles/event-page.css";
 import { useEffect, useRef, useState } from "react";
-import { Heart, Phone, Share2 } from "lucide-react";
+import Link from "next/link";
+import { Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { BYN_SYMBOL, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
-import { BelarusianRubleIcon } from "@/components/icons/BelarusianRubleIcon";
+import { PublicationPriceDisplay } from "@/components/shared/PublicationPriceDisplay";
 import type { EventPageData } from "@/lib/event/eventPageTypes";
 import { EventBreadcrumbs } from "./EventBreadcrumbs";
 import { OwnerEditDropdown } from "./OwnerEditDropdown";
 import { PlaceInfoRow } from "@/components/shared/PlaceInfoRow";
+import { PUBLICATION_PRIMARY_ACTION_CLASS, PUBLICATION_BADGE_CLASS } from "@/components/publication-page/publicationStyles";
+import { PublicationTitle } from "@/components/publication-page/PublicationTitle";
 import { SidebarCard, SidebarCardTopSection } from "@/components/shared/SidebarCard";
 import { ShareModal } from "@/components/shared/ShareModal";
+import { PublicationSaveShare } from "@/components/shared/PublicationSaveShare";
 import { EventSimpleBookingModal } from "./EventSimpleBookingModal";
 import { CallActionButton } from "@/components/shared/CallActionButton";
 import { postAnalyticsEvent } from "@/lib/analytics/client";
@@ -30,9 +33,13 @@ type EventDecisionPanelProps = {
     | "factChips"
     | "priceLabel"
     | "venue"
+    | "media"
     | "cta"
     | "ownerEditHref"
   >;
+  isAuthenticated?: boolean;
+  onBooked?: (bookingId: string) => void;
+  initialSessionId?: string | null;
   sessionLine?: string;
   /** ISO date-time of next session — used for countdown. */
   sessionTargetDate?: string;
@@ -41,7 +48,12 @@ type EventDecisionPanelProps = {
   onBuy: () => void;
   onSave: () => void;
   isPlanned?: boolean;
+  saveStatusLabel?: string | null;
   planDate?: string | null;
+  /** Own active booking (private, client-fetched): replaces the «Записаться» button. */
+  bookedState?: { text: string; shortText: string; href: string } | null;
+  /** Book another slot while a booking already exists. */
+  onBookOther?: () => void;
   className?: string;
   previewRegionClassName?: Partial<
     Record<"hero" | "venue" | "schedule" | "pricing", string | undefined>
@@ -54,20 +66,6 @@ function splitTitle(title: string): { head: string; tail: string } {
   const idx = t.indexOf(" ");
   if (idx === -1) return { head: t, tail: "" };
   return { head: t.slice(0, idx), tail: t.slice(idx + 1) };
-}
-
-function renderPriceSuffix(
-  text: string,
-  iconSize: "default" | "sm" = "default",
-) {
-  if (!text) return null;
-  const parts = text.split(BYN_SYMBOL);
-
-  return parts.flatMap((part, index) => {
-    const chunk = part ? [<span key={`text-${index}`}>{part}</span>] : [];
-    if (index === parts.length - 1) return chunk;
-    return [...chunk, <BelarusianRubleIcon key={`byn-${index}`} size={iconSize} />];
-  });
 }
 
 /** Countdown hook — returns d/h/m/s refreshed every second. */
@@ -93,28 +91,12 @@ function useCountdown(targetIso?: string) {
   };
 }
 
-export function EventDecisionPanel({
-  data,
-  sessionLine,
-  sessionTargetDate,
-  venueShort,
-  onPlan,
-  onBuy,
-  onSave,
-  isPlanned = false,
-  planDate,
-  className,
-  previewRegionClassName: pr,
-}: EventDecisionPanelProps) {
+export function EventHeading({ data, className }: { data: EventPageData; className?: string }) {
   const revealRef = useRef<HTMLDivElement>(null);
-  const subtitleRef = useRef<HTMLDivElement>(null);
-  const cd = useCountdown(sessionTargetDate);
-  const [bookingOpen, setBookingOpen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
-
   /* Reveal animations */
   useEffect(() => {
-    const targets = [revealRef.current, subtitleRef.current].filter(Boolean) as Element[];
+    const target = revealRef.current;
+    if (!target) return;
     const io = new IntersectionObserver(
       (entries) =>
         entries.forEach((e) => {
@@ -125,18 +107,12 @@ export function EventDecisionPanel({
         }),
       { threshold: 0.1 },
     );
-    targets.forEach((t) => io.observe(t));
+    io.observe(target);
     return () => io.disconnect();
   }, []);
 
-  const { head, tail } = splitTitle(data.title);
-
-  const venueName = data.venue?.name ?? venueShort;
-  const venueAddress = data.venue?.address;
-  const venueMetro = data.venue?.metro;
-
   return (
-    <div className={cn("flex flex-col gap-5", className)}>
+    <div className="flex min-w-0 flex-col gap-5 [overflow-wrap:anywhere]">
       {/* Breadcrumbs */}
       <EventBreadcrumbs
         items={data.breadcrumbs}
@@ -148,11 +124,11 @@ export function EventDecisionPanel({
         ref={revealRef}
         className={cn(
           "ep-reveal flex flex-wrap items-center gap-2.5",
-          pr?.hero,
+          className,
         )}
       >
         {data.categoryLabel && (
-          <span className="inline-flex h-7 items-center rounded-full bg-[#FFE8DC] px-3 text-[12px] font-semibold text-[#E86A3A]">
+          <span className={PUBLICATION_BADGE_CLASS}>
             {data.categoryLabel}
           </span>
         )}
@@ -167,40 +143,51 @@ export function EventDecisionPanel({
             {data.factChips[0].label}
           </span>
         )}
-        {/* Desktop: «Сохранить» и «Поделиться» справа от категории (на мобильном — иконки в хедере). */}
-        <div className="ml-auto hidden items-center gap-5 lg:flex">
-          <button
-            type="button"
-            onClick={onPlan}
-            aria-pressed={isPlanned}
-            className="inline-flex items-center gap-2 text-[14px] font-medium text-[rgba(20,18,16,0.55)] transition-colors hover:text-[#141210]"
-          >
-            <Heart size={18} strokeWidth={1.75} className={isPlanned ? "fill-[#E86A3A] text-[#E86A3A]" : ""} aria-hidden />
-            {isPlanned ? "Сохранено" : "Сохранить"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShareOpen(true)}
-            className="inline-flex items-center gap-2 text-[14px] font-medium text-[rgba(20,18,16,0.55)] transition-colors hover:text-[#141210]"
-          >
-            <Share2 size={18} strokeWidth={1.75} aria-hidden />
-            Поделиться
-          </button>
-        </div>
+
       </div>
+      {/* Editorial display title */}
+      <PublicationTitle>{data.title}</PublicationTitle>
+    </div>
+  );
+}
+
+export function EventDecisionPanel({
+  data,
+  isAuthenticated = false,
+  onBooked,
+  initialSessionId,
+  sessionLine,
+  sessionTargetDate,
+  venueShort,
+  onPlan,
+  onBuy,
+  onSave,
+  isPlanned = false,
+  saveStatusLabel,
+  planDate,
+  bookedState,
+  onBookOther,
+  className,
+  previewRegionClassName: pr,
+}: EventDecisionPanelProps) {
+  const cd = useCountdown(sessionTargetDate);
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+
+  const { head, tail } = splitTitle(data.title);
+
+  const venueName = data.venue?.name ?? venueShort;
+  const venueAddress = data.venue?.address;
+  const venueMetro = data.venue?.metro;
+
+  return (
+    <div className={cn("flex flex-col gap-5", className)}>
       <ShareModal
         open={shareOpen}
         onOpenChange={setShareOpen}
         url={typeof window !== "undefined" ? window.location.href : ""}
         title={data.title}
       />
-
-      {/* Editorial display title */}
-      <h1
-        style={{ margin: 0, fontFamily: "var(--font-sans)", fontSize: 40, fontWeight: 600, lineHeight: 1.1, letterSpacing: "-0.025em", color: "#141210" }}
-      >
-        {data.title}
-      </h1>
 
       {/* Decision sticky card */}
       <SidebarCard sticky className="lg:sticky lg:top-6">
@@ -237,44 +224,8 @@ export function EventDecisionPanel({
             )}
           </div>
 
-          {/* Price */}
-          <div className={cn("text-right", pr?.pricing)}>
-            <div className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "Menlo, monospace" }}>
-              Стоимость
-            </div>
-            {(() => {
-              const priceStr = normalizeUiCurrencyText(data.priceLabel ?? "");
-              const spaceIdx = priceStr.lastIndexOf(" ");
-              const numPart = spaceIdx !== -1 ? priceStr.slice(0, spaceIdx) : priceStr;
-              const currencyPart = spaceIdx !== -1 ? priceStr.slice(spaceIdx + 1) : "";
-              const fromMatch = numPart.match(/^(от)\s+/i);
-              const fromPrefix = fromMatch?.[1] ?? "";
-              const amountPart = fromMatch ? numPart.slice(fromMatch[0].length) : numPart;
-              return (
-                <div>
-                  <div className="flex items-baseline justify-end gap-1">
-                    {fromPrefix && (
-                      <span className="font-pt-serif text-[20px] font-normal leading-tight tracking-[-0.5px] text-[#141210]">
-                        {fromPrefix}
-                      </span>
-                    )}
-                    <span className="font-pt-serif text-[40px] font-normal leading-tight tracking-[-1px] text-[#141210]">
-                      {amountPart}
-                    </span>
-                    {currencyPart && (
-                      <span
-                        className="inline-flex items-center text-[13px] text-[rgba(20,18,16,0.55)]"
-                        style={{ fontFamily: "Menlo, monospace" }}
-                      >
-                        {renderPriceSuffix(currencyPart, "sm")}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1.5 h-5" aria-hidden />
-                </div>
-              );
-            })()}
-          </div>
+          {/* Shared price presentation: canonical for events, classes and parties. */}
+          <PublicationPriceDisplay label={data.priceLabel} className={cn("ml-auto", pr?.pricing)} />
         </div>
 
         {/* Venue row */}
@@ -325,20 +276,30 @@ export function EventDecisionPanel({
               target="_blank"
               rel="noopener noreferrer"
               onClick={onBuy}
-              className="flex h-14 flex-1 items-center justify-center gap-2 rounded-full bg-[#E86A3A] text-[16px] font-semibold text-white transition-colors hover:bg-[#C24E22] active:translate-y-px"
+              className={PUBLICATION_PRIMARY_ACTION_CLASS}
             >
               {data.cta.buyLabel}
             </a>
           )}
 
-          {data.cta.simpleBooking && (
+          {data.cta.simpleBooking && !bookedState && (
             <button
               type="button"
               onClick={() => setBookingOpen(true)}
-              className="flex h-14 flex-1 items-center justify-center gap-2 rounded-full bg-[#E86A3A] text-[16px] font-semibold text-white transition-colors hover:bg-[#C24E22] active:translate-y-px"
+              className={PUBLICATION_PRIMARY_ACTION_CLASS}
             >
-              Записаться
+              {data.cta.simpleBooking.label ?? "Записаться"}
             </button>
+          )}
+
+          {data.cta.simpleBooking && bookedState && (
+            <Link
+              href={bookedState.href}
+              data-testid="event-booked-state"
+              className="flex min-h-14 flex-1 items-center justify-center rounded-[28px] border border-[#E86A3A] bg-[#FFE8DC] px-5 py-2 text-center text-[15px] font-semibold leading-snug text-[#141210]"
+            >
+              {bookedState.text}
+            </Link>
           )}
 
           {data.cta.phones && data.cta.phones.length > 0 && (
@@ -364,24 +325,48 @@ export function EventDecisionPanel({
         </div>
 
 
+        {data.cta.simpleBooking && bookedState && onBookOther && (
+          <button
+            type="button"
+            onClick={() => setBookingOpen(true)}
+            className="mt-3 text-[14px] font-medium text-[rgba(20,18,16,0.65)] underline underline-offset-4 hover:text-[#141210]"
+          >
+            Записаться на другое время
+          </button>
+        )}
+
         {data.cta.simpleBooking && (
           <EventSimpleBookingModal
             open={bookingOpen}
             onOpenChange={setBookingOpen}
             eventTitle={data.title}
+            eventImageUrl={data.media?.posterUrl}
+            eventVenue={data.venue?.name}
             eventCategory={data.categoryLabel}
             priceLabel={data.priceLabel}
             booking={data.cta.simpleBooking}
+            isAuthenticated={isAuthenticated}
+            onBooked={onBooked}
+            initialSessionId={initialSessionId}
           />
         )}
+
+        {/* Unified save/share UI; the existing plan and share handlers remain authoritative. */}
+        <PublicationSaveShare
+          className="mt-4"
+          actionsClassName="grid-cols-1 sm:grid-cols-2"
+          isSaved={isPlanned}
+          savedLabel={saveStatusLabel}
+          publicationKind="event"
+          publicationId={data.id}
+          onSave={onPlan}
+          onShare={() => setShareOpen(true)}
+        />
 
         {/* Owner edit */}
         {data.ownerEditHref && (
           <SidebarCardTopSection mt={20} pt={20}>
-            <OwnerEditDropdown
-              eventId={data.id}
-              className="h-14 rounded-full"
-            />
+            <OwnerEditDropdown eventId={data.id} />
           </SidebarCardTopSection>
         )}
       </SidebarCard>

@@ -1,10 +1,12 @@
+import { listEventLandingSitemapEntries } from "@/server/discovery/eventLandingSitemap";
 import type { MetadataRoute } from "next";
+import { archivedEventSeoWhere } from "@/server/services/events/eventSeoHistory";
 import prisma from "@/lib/prisma";
 import { isGlobalNoindexEnabled } from "@/lib/seo/globalNoindex";
 import { getBaseUrl, buildCityPublicPath } from "@/lib/routing/cityPaths";
 import {
   getPublicPublishedPlaceWhere,
-  getPublicPublishedOfferWhere,
+  getReleaseScopedPublicOfferWhere,
   getPublicActivityDetailWhere,
   getPublicListingActivityWhere,
   getPublicPublishedArticleWhere,
@@ -19,6 +21,11 @@ import { resolveEventCanonicalUrl } from "@/lib/seo/resolveEventCanonicalUrl";
 import { resolveCanonicalCitySlugForEvent } from "@/lib/business/eventPublicLink";
 import { DEFAULT_CITY_SLUG } from "@/lib/city/resolveCityContext";
 import { eventCategoryHubPath } from "@/lib/seo/eventCategoryHub";
+import { listDiscoveryClassChips } from "@/server/discovery/classChips";
+import { countPublicClassesCategory } from "@/server/discovery/classesCategoryCount";
+import { shouldIndexTagPage } from "@/lib/seo/discoveryTagIndexing";
+import { isPublicReleaseFeatureEnabled } from "@/lib/release/publicReleaseScope";
+import { releaseSectionSitemapEntries } from "@/lib/seo/releaseSectionSeo";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +42,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (isGlobalNoindexEnabled()) return [];
 
   const baseUrl = getBaseUrl("BY");
+  // AUDIT-XR-19: features outside the first public release are not advertised.
+  const classesPublic = isPublicReleaseFeatureEnabled("classes");
+  const placesCatalogPublic = isPublicReleaseFeatureEnabled("placesCatalog");
   const entries: MetadataRoute.Sitemap = [
     { url: `${baseUrl}/routes`, changeFrequency: "weekly", priority: 0.5 },
     { url: `${baseUrl}/blog`, changeFrequency: "daily", priority: 0.6 },
@@ -44,13 +54,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const [cities, tags, categories, articlesForHubs, categoryEvents] = await Promise.all([
       prisma.city.findMany({
         where: { isActive: true, isLegacyNonCity: false },
-        select: { id: true, slug: true, regionId: true, updatedAt: true },
+        select: { id: true, slug: true, regionId: true, updatedAt: true, country: { select: { isoCode: true } } },
         orderBy: { name: "asc" },
         take: 50,
       }),
       prisma.discoveryTag.findMany({
-        where: { isActive: true },
-        select: { id: true, slug: true, updatedAt: true },
+        where: { isActive: true, reviewStatus: "APPROVED" },
+        select: { id: true, slug: true, updatedAt: true, indexingMode: true },
         orderBy: { sortOrder: "asc" },
       }),
       prisma.eventCategory.findMany({
@@ -96,7 +106,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }),
     ]);
 
-    const populatedTagHubs = new Set<string>();
+    try {
+      const landingCities = cities.filter((city) => city.country.isoCode === "BY" && city.slug !== "belarus");
+      entries.push(...await listEventLandingSitemapEntries(landingCities, baseUrl));
+    } catch (error) {
+      console.warn("[sitemap] event landing query failed:", error);
+    }
+
+    const eligibleTagArticleCounts = new Map<string, number>();
     const populatedArticleCategoryHubs = new Set<string>();
     for (const article of articlesForHubs) {
       if (hasNoindexRobots(article.seoRobots)) continue;
@@ -111,7 +128,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
               (target.type === "REGION" && Boolean(city.regionId) && target.regionId === city.regionId),
           );
         if (!matchesCity) continue;
-        for (const tag of article.tags) populatedTagHubs.add(`${city.id}:${tag.id}`);
+        for (const tag of article.tags) {
+          const key = `${city.id}:${tag.id}`;
+          eligibleTagArticleCounts.set(key, (eligibleTagArticleCounts.get(key) ?? 0) + 1);
+        }
         if (article.categoryId) populatedArticleCategoryHubs.add(`${city.id}:${article.categoryId}`);
         for (const link of article.additionalCategoryLinks) {
           populatedArticleCategoryHubs.add(`${city.id}:${link.categoryId}`);
@@ -145,18 +165,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         changeFrequency: "daily",
         priority: 0.8,
       });
-      entries.push({
-        url: `${baseUrl}${buildCityPublicPath({ citySlug: city.slug, type: "programs" })}`,
-        lastModified: city.updatedAt,
-        changeFrequency: "weekly",
-        priority: 0.6,
-      });
-      entries.push({
-        url: `${baseUrl}${buildCityPublicPath({ citySlug: city.slug, type: "classes" })}`,
-        lastModified: city.updatedAt,
-        changeFrequency: "weekly",
-        priority: 0.5,
-      });
+      for (const section of releaseSectionSitemapEntries(city.slug)) {
+        entries.push({
+          url: `${baseUrl}${section.path}`,
+          lastModified: city.updatedAt,
+          changeFrequency: "weekly",
+          priority: section.priority,
+        });
+      }
       entries.push({
         url: `${baseUrl}${buildCityPublicPath({ citySlug: city.slug, type: "routes" })}`,
         lastModified: city.updatedAt,
@@ -196,7 +212,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }
 
       for (const tag of tags) {
-        if (!populatedTagHubs.has(`${city.id}:${tag.id}`)) continue;
+        if (!shouldIndexTagPage(tag.indexingMode, eligibleTagArticleCounts.get(`${city.id}:${tag.id}`) ?? 0)) continue;
         entries.push({
           url: `${baseUrl}${buildCityPublicPath({ citySlug: city.slug, type: "tag", slug: tag.slug })}`,
           lastModified: tag.updatedAt,
@@ -209,7 +225,47 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.warn("[sitemap] city/tag/category query failed, skipping city discovery hubs:", error);
   }
 
-  try {
+  // Only publish class category hubs with at least one visible offer.
+  if (classesPublic) try {
+    const [cities, chips] = await Promise.all([
+      prisma.city.findMany({
+        where: { isActive: true, isLegacyNonCity: false },
+        select: { id: true, slug: true, updatedAt: true },
+        take: 50,
+      }),
+      listDiscoveryClassChips(),
+    ]);
+    const candidates = cities.flatMap((city) =>
+      chips.filter((chip) => chip.isActive && chip.slug !== "all").map((chip) => ({ city, chip })),
+    );
+    // Bound the number of concurrent database queries during sitemap generation.
+    for (let offset = 0; offset < candidates.length; offset += 5) {
+      const batch = candidates.slice(offset, offset + 5);
+      const populated = await Promise.all(batch.map(async ({ city, chip }) => {
+        try {
+          return (await countPublicClassesCategory(city.id, city.slug, chip.slug)) > 0
+            ? { city, chip }
+            : null;
+        } catch (error) {
+          console.warn("[sitemap] class category count failed:", city.slug, chip.slug, error);
+          return null;
+        }
+      }));
+      for (const item of populated) {
+        if (!item) continue;
+        entries.push({
+          url: `${baseUrl}/${item.city.slug}/classes/${encodeURIComponent(item.chip.slug)}`,
+          lastModified: item.city.updatedAt,
+          changeFrequency: "weekly",
+          priority: 0.65,
+        });
+      }
+    }
+  } catch (error) {
+    console.warn("[sitemap] classes category sitemap failed:", error);
+  }
+
+  if (placesCatalogPublic) try {
     const places = await prisma.place.findMany({
       where: {
         AND: [getPublicPublishedPlaceWhere(), { OR: [{ cityId: null }, { city: { isActive: true } }] }],
@@ -239,7 +295,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const offers = await prisma.offer.findMany({
       where: {
         AND: [
-          getPublicPublishedOfferWhere(),
+          getReleaseScopedPublicOfferWhere(),
           { place: { OR: [{ cityId: null }, { city: { isActive: true } }] } },
         ],
       },
@@ -249,6 +305,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         seoCanonicalUrl: true,
         updatedAt: true,
         seoRobots: true,
+        kind: true,
+        campProgramType: true,
         place: { select: { city: { select: { slug: true } } } },
       },
     });
@@ -385,5 +443,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.warn("[sitemap] events query failed, skipping:", error);
   }
 
+  try {
+    const archived = await prisma.eventSeoArchive.findMany({
+      where: archivedEventSeoWhere(),
+      select: { citySlug: true, slug: true, seoRobots: true, archivedAt: true },
+    });
+    const archiveCities = await prisma.city.findMany({ where: { slug: { in: [...new Set(archived.map(event=>event.citySlug))] }, isActive: true, isLegacyNonCity: false, country: { isoCode: "BY" } }, select: { slug: true } });
+    const activeSlugs = new Set(archiveCities.map(city => city.slug));
+    const present = new Set(entries.map(entry => entry.url));
+    for (const event of archived) {
+      if (hasNoindexRobots(event.seoRobots) || !activeSlugs.has(event.citySlug)) continue;
+      const url = `${baseUrl}/${event.citySlug}/events/${event.slug}`;
+      if (present.has(url)) continue;
+      entries.push({ url, lastModified: event.archivedAt, changeFrequency: "monthly", priority: 0.3 });
+      present.add(url);
+    }
+  } catch (error) {
+    console.warn("[sitemap] archived event history query failed:", error);
+  }
   return entries;
 }

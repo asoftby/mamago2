@@ -18,6 +18,7 @@ interface StoryModalProps {
   seenGroupStart: number | null;
   onNext: () => void;
   onPrev: () => void;
+  hasPreviousTopic: boolean;
   onClose: () => void;
   onPause: () => void;
   onResume: () => void;
@@ -32,6 +33,7 @@ export function StoryModal({
   seenGroupStart,
   onNext,
   onPrev,
+  hasPreviousTopic,
   onClose,
   onPause,
   onResume,
@@ -131,6 +133,7 @@ export function StoryModal({
             paused={paused}
             onNext={onNext}
             onPrev={onPrev}
+            hasPreviousTopic={hasPreviousTopic}
             onPause={onPause}
             onResume={onResume}
             onTogglePause={handleTogglePause}

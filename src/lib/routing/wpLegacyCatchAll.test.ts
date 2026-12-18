@@ -1,86 +1,56 @@
-/**
- * Tests for the WP-legacy catch-all path classifier.
- * Run: pnpm test:wp-catch-all (tsx, assert-based — project convention).
- *
- * Главная проверка — KNOWN_ROOT_SEGMENTS не разъехался с реальным деревом
- * src/app: middleware работает на Edge (без fs), поэтому список статический,
- * и дрифт ловится только здесь.
- */
-
+/** Unmapped URLs reach route resolution; verified manifest redirects stay in next.config.ts. */
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { AsyncLocalStorage } from "node:async_hooks";
 
-import {
-  isWpLegacyCatchAllPath,
-  KNOWN_ROOT_SEGMENTS,
-  WP_LEGACY_CATCH_ALL_DESTINATION,
-} from "./wpLegacyCatchAll";
-
-// ─── 1. KNOWN_ROOT_SEGMENTS must mirror src/app ──────────────────────────────
-
-const appDir = join(process.cwd(), "src", "app");
-
-function listRouteDirs(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name);
-}
-
-const derived = new Set<string>();
-for (const name of listRouteDirs(appDir)) {
-  if (name.startsWith("[") || name.startsWith("_") || name.includes(".")) continue;
-  if (name.startsWith("(")) {
-    for (const child of listRouteDirs(join(appDir, name))) {
-      if (child.startsWith("[") || child.startsWith("_") || child.includes(".")) continue;
-      derived.add(child);
+const previous = { APP_ENV: process.env.APP_ENV, SITE_INDEXING_ENABLED: process.env.SITE_INDEXING_ENABLED };
+async function run() {
+  // Next's test utilities expect the Node runtime global installed by its server.
+  Object.assign(globalThis, { AsyncLocalStorage });
+  const { NextRequest } = await import("next/server");
+  const { proxy, config } = await import("../../proxy");
+  const { unstable_doesMiddlewareMatch } = await import("next/experimental/testing/server");
+  try {
+    for (const pathname of ["/routes/example", "/admin", "/business", "/me", "/minsk/events/"]) {
+      assert.equal(unstable_doesMiddlewareMatch({ config, url: `https://mamago.by${pathname}` }), true);
     }
-    continue;
+    for (const pathname of ["/api/health", "/_next/static/test.js", "/_next/image", "/robots.txt", "/sitemap.xml", "/images/test.png"]) {
+      assert.equal(unstable_doesMiddlewareMatch({ config, url: `https://mamago.by${pathname}` }), false);
+    }
+    process.env.APP_ENV = "production";
+    process.env.SITE_INDEXING_ENABLED = "true";
+    for (const path of [
+      "/seo-audit-nonexistent-20261022", "/unknown-city-seo/events", "/new-city/events",
+      "/minsk/events/missing", "/minsk", "/minsk/events", "/routes/marshrut-mogilev",
+      "/me", "/business", "/admin", "/api/health",
+    ]) {
+      const response = await proxy(new NextRequest(`https://mamago.by${path}`));
+      assert.equal(response.headers.get("location"), null, `${path} must not redirect to an unrelated hub`);
+      assert.equal(response.headers.get("x-middleware-next"), "1", `${path} must reach its route`);
+      if (["/me", "/business", "/admin"].includes(path)) {
+        assert.match(response.headers.get("x-robots-tag") ?? "", /noindex/, `${path} remains private`);
+        assert.equal(response.headers.get("x-middleware-request-x-mamago-pathname"), path);
+      }
+    }
+    const slash = await proxy(new NextRequest("https://mamago.by/minsk/events/"));
+    assert.equal(slash.status, 301);
+    assert.equal(slash.headers.get("location"), "https://mamago.by/minsk/events");
+    for (const [host, path, expected] of [
+      ["business.mamago.by", "/dashboard", "/business/dashboard"],
+      ["admin.mamago.by", "/ranking", "/admin/ranking"],
+    ]) {
+      const response = await proxy(new NextRequest(`https://${host}${path}`, { headers: { host } }));
+      assert.equal(response.headers.get("x-middleware-rewrite"), `https://${host}${expected}`);
+      assert.equal(response.headers.get("x-robots-tag"), "noindex, nofollow");
+    }
+    process.env.APP_ENV = "dev";
+    const dev = await proxy(new NextRequest("https://dev.mamago.by/minsk/events"));
+    assert.match(dev.headers.get("x-robots-tag") ?? "", /noindex/);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
-  derived.add(name);
+  console.log("Unmapped URL / private surfaces / DEV middleware regressions: OK");
 }
-
-const listed = new Set<string>(KNOWN_ROOT_SEGMENTS);
-const missingFromList = [...derived].filter((s) => !listed.has(s)).sort();
-const staleInList = [...listed].filter((s) => !derived.has(s)).sort();
-
-assert.deepEqual(
-  missingFromList,
-  [],
-  `KNOWN_ROOT_SEGMENTS misses real top-level routes (would 301 them to the hub): ${missingFromList.join(", ")}`,
-);
-assert.deepEqual(
-  staleInList,
-  [],
-  `KNOWN_ROOT_SEGMENTS lists segments with no route behind them: ${staleInList.join(", ")}`,
-);
-
-// ─── 2. Classification: WP long tail redirects ───────────────────────────────
-
-assert.equal(isWpLegacyCatchAllPath("/some-unknown-wp-article"), true);
-assert.equal(isWpLegacyCatchAllPath("/breakingnews/unknown-post"), true);
-assert.equal(isWpLegacyCatchAllPath("/detskie-mesta/kafe/kafe-s-animatorami"), true);
-assert.equal(isWpLegacyCatchAllPath("/age/18"), true);
-assert.equal(isWpLegacyCatchAllPath("/journal/some-post"), true);
-
-// ─── 3. Classification: real routes, cities, reserved, assets pass through ───
-
-assert.equal(isWpLegacyCatchAllPath("/"), false);
-assert.equal(isWpLegacyCatchAllPath("/minsk"), false);
-assert.equal(isWpLegacyCatchAllPath("/minsk/blog/some-post"), false);
-assert.equal(isWpLegacyCatchAllPath("/blog"), false);
-assert.equal(isWpLegacyCatchAllPath("/routes/marshrut-malinovka"), false);
-assert.equal(isWpLegacyCatchAllPath("/places/dino-park"), false);
-assert.equal(isWpLegacyCatchAllPath("/api/health"), false);
-assert.equal(isWpLegacyCatchAllPath("/admin/seo"), false);
-assert.equal(isWpLegacyCatchAllPath("/me/settings"), false);
-assert.equal(isWpLegacyCatchAllPath("/sitemap_index.xml"), false);
-assert.equal(isWpLegacyCatchAllPath("/wp-content/uploads/2024/x.jpg"), false);
-// upper-case first segment normalises like resolveRouteCitySlug does
-assert.equal(isWpLegacyCatchAllPath("/Minsk"), false);
-
-// ─── 4. Destination is the flagship hub ──────────────────────────────────────
-
-assert.equal(WP_LEGACY_CATCH_ALL_DESTINATION, "/minsk");
-
-console.log("wpLegacyCatchAll.test.ts: all assertions passed");
+void run().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -1,3 +1,5 @@
+import { listExternalParticipationStates } from "./planExternalParticipation.service";
+import { projectExternalParticipation } from "@/features/my-plan/lib/externalParticipation";
 import { prisma } from "@/lib/prisma";
 import { activePlanScopeFor } from "@/server/family/familyAccess";
 import { getPlanBookingStates } from "@/server/family/planBooking.service";
@@ -14,6 +16,7 @@ import {
   ManualPlanEntryError,
 } from "./manualPlanEntry.service";
 import type { PlanOwner } from "./planOwner";
+import { materializeRecurrencesForRange } from "./recurrenceMaterialization.service";
 
 export type FamilyCalendarRangePayload = {
   items: FamilyCalendarItemDto[];
@@ -31,6 +34,7 @@ export async function loadFamilyCalendarRange(input: {
   to: string;
 }): Promise<FamilyCalendarRangePayload> {
   const { from, to } = validateFamilyCalendarRange(input.from, input.to);
+  await materializeRecurrencesForRange(input.owner, from, to);
   const [items, scenarios, fingerprintRows] = await Promise.all([
     listFamilyCalendarItems({ owner: input.owner, from, to }),
     prisma.dayScenario.findMany({
@@ -45,6 +49,7 @@ export async function loadFamilyCalendarRange(input: {
       select: {
         id: true,
         activityId: true,
+        offerId: true,
         routeId: true,
         placeId: true,
         articleId: true,
@@ -56,14 +61,15 @@ export async function loadFamilyCalendarRange(input: {
     }),
   ]);
 
-  const [overrides, sessionsByActivityDate, bookingStates] = await Promise.all([
+  const [overrides, sessionsByActivityDate, bookingStates, externalStates] = await Promise.all([
     listScenarioItemOverridesForScenarios(scenarios.map((scenario) => scenario.id)),
     listActivitySessionsForPlanItems(
       items
-        .filter((item) => item.startsAt == null)
+        .filter((item) => item.startsAt == null || item.activity?.externalKind)
         .map((item) => ({ activityId: item.activityId, date: item.date })),
     ),
     getPlanBookingStates(input.owner.userId, items.map((item) => item.id)),
+    listExternalParticipationStates(items.filter(item => item.activity?.externalKind).map(item => item.id)),
   ]);
 
   type DatedFingerprintRow = (typeof fingerprintRows)[number] & { date: string };
@@ -99,7 +105,9 @@ export async function loadFamilyCalendarRange(input: {
         },
         overrides.get(item.id) ?? null,
       );
-      return { ...item, booking: bookingStates.get(item.id) ?? null, effectiveStartsAt: effectiveStartsAt?.toISOString() ?? null };
+      return { ...item, booking: bookingStates.get(item.id) ?? null, effectiveStartsAt: effectiveStartsAt?.toISOString() ?? null,
+        externalParticipation: projectExternalParticipation({ activityId: item.activityId, kind: item.activity?.externalKind ?? null, date: item.date,
+          selected: item.startsAt, sessions, requiresSession: item.activity?.externalRequiresSession, stored: externalStates.get(item.id) }) };
     }),
     scenarioStatusByDate,
   };

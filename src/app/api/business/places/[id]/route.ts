@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 /**
  * PATCH /api/business/places/[id] - Update Place (autosave-friendly)
  * GET /api/business/places/[id] - Get Place details
@@ -5,7 +6,8 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { AgePolicy } from "@prisma/client";
+import { AgePolicy, Prisma } from "@prisma/client";
+import { applyPlaceMediaSelection, PlaceMediaSelectionError } from "@/server/services/placeMediaSelection";
 import { normalizeAgePolicy } from "@/lib/age/agePolicy";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -21,6 +23,7 @@ import { syncPlaceMediaUsage } from "@/server/services/media/media-usage.service
 import { attachMediaToEntity } from "@/lib/media/mediaRegistry";
 import { ensureMediaAssetForStoredFileUrl } from "@/lib/media/ensureMediaAssetForStoredFileUrl";
 import { extractMediaRelativePathFromUrl } from "@/server/media/media-storage";
+import { deriveShortAddress, pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { normalizePlacePhoneFields } from "@/lib/place/placePhones";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import {
@@ -181,6 +184,8 @@ export async function PATCH(
         phone3: true,
         phone3Label: true,
         primaryCategoryId: true,
+        formattedAddr: true,
+        customAddress: true,
         ageTags: true,
         agePolicy: true,
         subcategories: {
@@ -273,7 +278,7 @@ export async function PATCH(
     if (body.shortDesc !== undefined) updateData.shortDesc = String(body.shortDesc);
     if (body.description !== undefined) updateData.description = body.description ? String(body.description) : null;
     if (normalizedFaqItems !== undefined) updateData.faqItems = normalizedFaqItems;
-    if (body.logoImageId !== undefined) {
+    if (body.logoImageId !== undefined && existing.status !== "PUBLISHED") {
       const v = body.logoImageId;
       if (v === null) {
         updateData.logoImageId = null;
@@ -377,6 +382,16 @@ export async function PATCH(
     if (body.googlePlaceId !== undefined) updateData.googlePlaceId = body.googlePlaceId;
     if (body.formattedAddr !== undefined) updateData.formattedAddr = body.formattedAddr;
     if (body.customAddress !== undefined) updateData.customAddress = body.customAddress;
+    if (body.locationSource === "MANUAL" || body.locationSource === "GOOGLE") {
+      updateData.locationSource = body.locationSource;
+    }
+    const nextFormattedAddr = body.formattedAddr !== undefined ? body.formattedAddr : existing.formattedAddr;
+    const nextCustomAddress = body.customAddress !== undefined ? body.customAddress : existing.customAddress;
+    if (nextFormattedAddr !== existing.formattedAddr || nextCustomAddress !== existing.customAddress) {
+      const address = pickReadableAddress(nextFormattedAddr, nextCustomAddress);
+      updateData.shortAddress = deriveShortAddress(address);
+      updateData.displayAddress = address;
+    }
     if (body.addressJson !== undefined) updateData.addressJson = body.addressJson;
     if (body.cityId !== undefined) updateData.cityId = body.cityId;
     if (body.districtAutoId !== undefined) updateData.districtAutoId = body.districtAutoId;
@@ -402,7 +417,7 @@ export async function PATCH(
     // Bulk-attach any TEMP media uploaded during this wizard session (gallery photos,
     // and logo if it wasn't already resolved above via a direct logoImageId tempMedia id).
     let attachedSessionMedia = false;
-    if (typeof body.wizardSessionId === "string" && body.wizardSessionId.trim()) {
+    if (existing.status !== "PUBLISHED" && typeof body.wizardSessionId === "string" && body.wizardSessionId.trim()) {
       const sessionId = body.wizardSessionId.trim();
       const tempMediaList = await prisma.tempMedia.findMany({
         where: { ownerUserId: user.id, wizardSessionId: sessionId, status: "TEMP" },
@@ -470,11 +485,39 @@ export async function PATCH(
       }
     }
 
-    await prisma.place.update({
-      where: { id },
-      data: updateData,
-      select: { id: true },
-    });
+    if (existing.status === "PUBLISHED" && body.mediaSelection !== undefined) {
+      await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM "Place" WHERE id = ${id} FOR UPDATE`;
+        const current = await tx.place.findUnique({ where: { id }, select: { status: true } });
+        if (current?.status !== "PUBLISHED") throw new PlaceMediaSelectionError("Статус места изменился. Обновите страницу.");
+        if (await tx.placeRevision.count({ where: { placeId: id, status: { in: ["DRAFT", "PENDING", "NEEDS_REVISION"] } } })) {
+          throw new PlaceMediaSelectionError("Сначала завершите активную ревизию места");
+        }
+        updateData.logoImageId = await applyPlaceMediaSelection(tx, { placeId: id }, body.mediaSelection, user.id,
+          typeof body.wizardSessionId === "string" ? body.wizardSessionId : undefined);
+        await tx.place.update({ where: { id }, data: updateData, select: { id: true } });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      attachedSessionMedia = true;
+    } else {
+      if (existing.status === "PUBLISHED" && body.logoImageId !== undefined) {
+        throw new PlaceMediaSelectionError("Обновите страницу перед изменением логотипа");
+      }
+      await prisma.place.update({ where: { id }, data: updateData, select: { id: true } });
+    }
+
+    // Replacing or removing a logo must not leave old LOGO PlaceImages behind.
+    // The FK is updated first, then only outdated associations are removed;
+    // the reusable MediaAsset binary stays in the owner's library.
+    if (existing.status !== "PUBLISHED" && Object.prototype.hasOwnProperty.call(updateData, "logoImageId")) {
+      const keepId = updateData.logoImageId;
+      await prisma.placeImage.deleteMany({
+        where: {
+          placeId: id,
+          kind: "LOGO",
+          ...(typeof keepId === "string" ? { id: { not: keepId } } : {}),
+        },
+      });
+    }
 
     // Update subcategories if provided — skip deleteMany/createMany when unchanged.
     // Position matters: subcategories are ordered, so comparison is ordered too.
@@ -523,6 +566,22 @@ export async function PATCH(
         status: true,
         slug: true,
         updatedAt: true,
+        // The edit wizard must replace TempMedia ids with persisted PlaceImage
+        // ids immediately after PATCH; otherwise "continue editing" deletes
+        // ATTACHED rows and reorders the wrong table.
+        logoImageId: true,
+        images: {
+          orderBy: [{ kind: "asc" }, { sortOrder: "asc" }],
+          select: {
+            id: true,
+            url: true,
+            kind: true,
+            sortOrder: true,
+            width: true,
+            height: true,
+            blurhash: true,
+          },
+        },
       },
     });
     perf.mark("response");
@@ -538,8 +597,10 @@ export async function PATCH(
 
     perf.log({ placeId: id, fields: Object.keys(updateData).length });
 
+    await recordBusinessContentActivity(user, "place", id);
     return NextResponse.json({ place });
   } catch (error) {
+    if (error instanceof PlaceMediaSelectionError) return NextResponse.json({ error: error.message }, { status: 409 });
     console.error("[place-patch] ❌ Error:", error);
     console.error("[place-patch] Stack:", error instanceof Error ? error.stack : "No stack");
     return NextResponse.json(

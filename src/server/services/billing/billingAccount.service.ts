@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { logAdminAudit } from "@/server/services/adminAuditLog.service";
 import {
   BillingAccountStatus,
   BillingReferenceType,
@@ -161,9 +162,11 @@ export async function checkSufficientBalance(
 
   const currentBalance = account.depositBalance.toNumber();
   const creditLimit = account.creditLimit.toNumber();
-  const availableBalance = currentBalance + creditLimit;
-  const sufficient = availableBalance >= amount;
-  const shortfall = sufficient ? 0 : amount - availableBalance;
+  const requested = normalizeFinancialAmount(amount);
+  const available = account.depositBalance.plus(account.creditLimit);
+  const availableBalance = available.toNumber();
+  const sufficient = available.gte(requested);
+  const shortfall = sufficient ? 0 : requested.minus(available).toNumber();
 
   return {
     sufficient,
@@ -248,10 +251,13 @@ export async function getBillingAccounts(filters?: {
  */
 export async function recalculateDepositBalance(accountId: string) {
   const result = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "BillingAccount" WHERE id = ${accountId} FOR UPDATE`;
+    const account = await tx.billingAccount.findUniqueOrThrow({ where: { id: accountId } });
     const transactions = await tx.billingTransaction.findMany({
       where: {
         billingAccountId: accountId,
         status: "SUCCEEDED",
+        affectsAdvertisingDeposit: true,
       },
       select: {
         amount: true,
@@ -259,18 +265,18 @@ export async function recalculateDepositBalance(accountId: string) {
     });
 
     const calculatedBalance = transactions.reduce((sum, txn) => {
-      return sum + txn.amount.toNumber();
-    }, 0);
+      return sum.plus(txn.amount);
+    }, new Prisma.Decimal(0));
 
-    const updatedAccount = await tx.billingAccount.update({
+    await tx.billingAccount.update({
       where: { id: accountId },
       data: { depositBalance: calculatedBalance },
     });
 
     return {
       accountId,
-      previousBalance: updatedAccount.depositBalance.toNumber(),
-      calculatedBalance,
+      previousBalance: account.depositBalance.toNumber(),
+      calculatedBalance: calculatedBalance.toNumber(),
       transactionCount: transactions.length,
     };
   });
@@ -295,7 +301,7 @@ async function findExistingTransactionByIdempotencyKey(
   });
 }
 
-async function creditBusinessDepositInTx(
+export async function creditBusinessDepositResultInTx(
   tx: BillingTxClient,
   params: CreditBusinessDepositParams,
 ) {
@@ -320,6 +326,7 @@ async function creditBusinessDepositInTx(
   });
   if (existingTransaction) {
     if (
+      !existingTransaction.affectsAdvertisingDeposit ||
       existingTransaction.type !== BillingTransactionType.DEPOSIT_TOPUP ||
       !existingTransaction.amount.equals(normalizedAmount) ||
       existingTransaction.referenceType !== referenceType ||
@@ -327,7 +334,8 @@ async function creditBusinessDepositInTx(
     ) {
       throw new BillingIdempotencyConflictError();
     }
-    return existingTransaction;
+    const account = await tx.billingAccount.findUniqueOrThrow({ where: { id: accountId }, select: { depositBalance: true } });
+    return { transaction: existingTransaction, idempotentReplay: true, balance: account.depositBalance };
   }
 
   const transaction = await tx.billingTransaction.create({
@@ -345,7 +353,8 @@ async function creditBusinessDepositInTx(
     },
   });
 
-  await tx.billingAccount.update({
+  const account = await tx.billingAccount.update({
+    select: { depositBalance: true },
     where: { id: accountId },
     data: {
       depositBalance: {
@@ -354,7 +363,11 @@ async function creditBusinessDepositInTx(
     },
   });
 
-  return transaction;
+  return { transaction, idempotentReplay: false, balance: account.depositBalance };
+}
+
+async function creditBusinessDepositInTx(tx: BillingTxClient, params: CreditBusinessDepositParams) {
+  return (await creditBusinessDepositResultInTx(tx, params)).transaction;
 }
 
 /**
@@ -367,15 +380,8 @@ export async function creditBusinessDeposit(params: CreditBusinessDepositParams)
 
 export async function creditBusinessDepositWithResult(params: CreditBusinessDepositParams) {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "BillingAccount" WHERE id = ${params.accountId} FOR UPDATE`;
-    const preExisting = await findExistingTransactionByIdempotencyKey(tx, params);
-    const transaction = await creditBusinessDepositInTx(tx, params);
-    const account = await tx.billingAccount.findUniqueOrThrow({ where: { id: params.accountId } });
-    return {
-      transaction,
-      idempotentReplay: Boolean(preExisting),
-      balance: account.depositBalance.toNumber(),
-    };
+    const result = await creditBusinessDepositResultInTx(tx, params);
+    return { ...result, balance: result.balance.toNumber() };
   });
 }
 
@@ -406,6 +412,7 @@ async function debitBusinessDepositInTx(
   });
   if (existingTransaction) {
     if (
+      !existingTransaction.affectsAdvertisingDeposit ||
       existingTransaction.type !== type ||
       !existingTransaction.amount.equals(normalizedAmount.negated()) ||
       existingTransaction.referenceType !== referenceType ||
@@ -426,17 +433,21 @@ async function debitBusinessDepositInTx(
 
   const currentBalance = account.depositBalance.toNumber();
   const creditLimit = account.creditLimit.toNumber();
-  const availableBalance = currentBalance + creditLimit;
+  const availableBalance = account.depositBalance.plus(account.creditLimit).toNumber();
   const requestedAmount = normalizedAmount.toNumber();
-  const newBalance = currentBalance - requestedAmount;
+  if (account.status !== BillingAccountStatus.ACTIVE && type !== BillingTransactionType.MANUAL_ADJUSTMENT) {
+    throw new Error("Billing account is not active");
+  }
 
-  if (!allowNegative && newBalance < -creditLimit) {
+  const newBalance = account.depositBalance.minus(normalizedAmount);
+
+  if (!allowNegative && newBalance.lt(account.creditLimit.negated())) {
     throw new BillingInsufficientFundsError({
       currentBalance,
       creditLimit,
       availableBalance,
       requestedAmount,
-      shortfall: Math.abs(newBalance + creditLimit),
+      shortfall: newBalance.plus(account.creditLimit).abs().toNumber(),
     });
   }
 
@@ -475,12 +486,27 @@ export async function debitBusinessDeposit(params: DebitBusinessDepositParams) {
   return prisma.$transaction(async (tx) => debitBusinessDepositInTx(tx, params));
 }
 
-export async function debitBusinessDepositWithResult(params: DebitBusinessDepositParams) {
+export async function debitBusinessDepositWithResult(
+  params: DebitBusinessDepositParams,
+  audit: { actorId: string; businessId: string; reason: string; note?: string },
+) {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "BillingAccount" WHERE id = ${params.accountId} FOR UPDATE`;
     const preExisting = await findExistingTransactionByIdempotencyKey(tx, params);
     const transaction = await debitBusinessDepositInTx(tx, params);
     const account = await tx.billingAccount.findUniqueOrThrow({ where: { id: params.accountId } });
+    if (account.businessId !== audit.businessId) throw new Error("Billing account mismatch");
+    if (!preExisting) await logAdminAudit({
+      actorId: audit.actorId, actorRole: "ADMIN", action: "BILLING_MANUAL_DEBIT",
+      entityType: "BILLING_TRANSACTION", entityId: transaction.id,
+      before: { balance: account.depositBalance.minus(transaction.amount).toNumber() },
+      after: {
+        balance: account.depositBalance.toNumber(), transactionAmount: transaction.amount.toNumber(),
+        allowNegative: params.allowNegative ?? false,
+      },
+      reason: audit.reason,
+      metadata: { note: audit.note || null, businessId: account.businessId, billingAccountId: account.id },
+    }, tx);
     return {
       transaction,
       idempotentReplay: Boolean(preExisting),

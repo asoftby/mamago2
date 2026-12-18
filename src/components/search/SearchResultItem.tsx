@@ -1,6 +1,8 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { cn } from "@/lib/utils";
+import { PlaceCategoryIcon } from "@/components/place/PlaceCategoryIcon";
 import type { SearchResultItem as SearchResultItemType } from "@/lib/search/types";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
@@ -50,11 +52,11 @@ export function SearchResultItem({
   active?: boolean;
   onNavigate: () => void;
 }) {
-  const isActivity = item.type === "activity";
-  const addressLine = isActivity ? item.summaryLine?.trim() || null : null;
+  const structured = ["activity", "offer", "place"].includes(item.type);
+  const addressLine = structured ? publicAddress(item.summaryLine) || null : null;
   const detailLine = item.metaLine?.trim() || null;
   const fallbackSummary =
-    !isActivity && item.summaryLine?.trim()
+    !structured && item.summaryLine?.trim()
       ? item.summaryLine.trim()
       : TYPE_LABELS[item.type];
 
@@ -63,12 +65,15 @@ export function SearchResultItem({
       type="button"
       onClick={onNavigate}
       className={cn(
-        "flex w-full cursor-pointer gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
+        "flex w-full min-h-[80px] cursor-pointer items-start gap-3 rounded-xl px-3 py-3 text-left transition-colors",
         "hover:bg-neutral-50",
         active && "bg-neutral-50",
       )}
     >
-      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-neutral-100">
+      {item.type === "place" && !item.imageUrl ? (
+        <PlaceCategoryIcon category={item.placeCategory} title={item.title} />
+      ) : (
+      <div className={cn("relative h-14 w-14 shrink-0 overflow-hidden bg-neutral-100", item.type === "place" ? "rounded-full" : "rounded-lg")}>
         {item.imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element -- динамические URL из каталога
           <img
@@ -82,14 +87,15 @@ export function SearchResultItem({
           </div>
         )}
       </div>
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="truncate text-sm font-semibold text-neutral-900">
+      )}
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="line-clamp-2 text-sm font-semibold leading-snug text-neutral-900">
           {highlightText(item.title, query)}
         </p>
-        {isActivity ? (
+        {structured ? (
           <>
             {addressLine ? (
-              <p className="truncate text-xs text-muted-foreground">{addressLine}</p>
+              <p className="truncate text-xs leading-snug text-muted-foreground">{addressLine}</p>
             ) : null}
             {detailLine ? <MetaLine text={detailLine} /> : null}
           </>

@@ -1,3 +1,6 @@
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
+import { pickConfirmedManualAddress, pickReadableAddress } from "@/lib/place/placeAddressLabel";
+
 /**
  * Place Location String Utilities
  * Formats location information for display on public pages
@@ -73,17 +76,18 @@ export function getPlaceLocationString(place: {
 }): string {
   const parts: string[] = [];
 
+  const shortAddress = pickReadableAddress(place.shortAddress);
   // Part 1: City + Address (remove city duplication, add "ул." prefix)
   if (place.city?.name) {
-    if (place.shortAddress) {
-      const cleanAddress = removeCityFromAddress(place.shortAddress, place.city.name);
+    if (shortAddress) {
+      const cleanAddress = removeCityFromAddress(shortAddress, place.city.name);
       const addressWithPrefix = addStreetPrefix(cleanAddress);
       parts.push(`${place.city.name}, ${addressWithPrefix}`);
     } else {
       parts.push(place.city.name);
     }
-  } else if (place.shortAddress) {
-    const addressWithPrefix = addStreetPrefix(place.shortAddress);
+  } else if (shortAddress) {
+    const addressWithPrefix = addStreetPrefix(shortAddress);
     parts.push(addressWithPrefix);
   }
 
@@ -191,19 +195,21 @@ function resolvePlaceStreetAndInterior(place: {
 }): { cityName: string; streetPart: string; interior: string | null } {
   const cityName = place.city?.name?.trim() || "";
 
-  let streetRaw = "";
-  let fromShortAddress = false;
-  if (place.shortAddress?.trim()) {
-    streetRaw = place.shortAddress.trim();
-    fromShortAddress = true;
-  } else if (place.customAddress?.trim()) {
-    streetRaw = place.customAddress.trim();
-  } else if (place.formattedAddr?.trim()) {
-    streetRaw = place.formattedAddr.trim();
-  }
+  const shortAddress = pickReadableAddress(place.shortAddress);
+  const formattedAddress = pickReadableAddress(place.formattedAddr);
+  let streetRaw = pickReadableAddress(shortAddress, place.customAddress, formattedAddress) ?? "";
+  const fromShortAddress = shortAddress !== null;
 
   if (streetRaw && cityName) {
     streetRaw = removeCityFromAddress(streetRaw, cityName);
+    // Some geocoders store the city at both ends:
+    // "г. Минск, ул. Ратомская 7, Минск". Remove the leading occurrence
+    // before the formatter prepends "г. Минск" once.
+    const escapedCity = cityName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    streetRaw = streetRaw.replace(
+      new RegExp(`^\\s*(?:г\\.?\\s*)?${escapedCity}\\s*,\\s*`, "i"),
+      "",
+    ).trim();
   }
 
   let streetPart = streetRaw
@@ -216,9 +222,9 @@ function resolvePlaceStreetAndInterior(place: {
     fromShortAddress &&
     streetPart &&
     lineLooksMissingHouseNumber(streetPart) &&
-    place.formattedAddr?.trim()
+    formattedAddress
   ) {
-    const fromFormatted = firstFormattedStreetSegment(place.formattedAddr, cityName);
+    const fromFormatted = firstFormattedStreetSegment(formattedAddress, cityName);
     if (fromFormatted && /\d/.test(fromFormatted)) {
       const seg = fromFormatted.trim();
       streetPart = hasExplicitStreetPrefix(seg)
@@ -251,6 +257,21 @@ export function formatMarketplaceHeroAddress(place: {
   unit?: string | null;
   unitLabel?: string | null;
 }): string {
+  return publicAddress(buildHeroAddress(place), place.city?.name);
+}
+
+function buildHeroAddress(place: Parameters<typeof formatMarketplaceHeroAddress>[0]): string {
+  const manualAddress = pickConfirmedManualAddress(place.customAddress, place.formattedAddr);
+  if (manualAddress) {
+    // The text was confirmed by the author. Do not treat a corpus number as
+    // a house number or turn a rural landmark into an invented street name.
+    const cityName = place.city?.name?.trim();
+    const escapedCity = cityName?.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const includesCity = escapedCity && new RegExp(`(?:^|[,\\s])(?:г\\.\\s*)?${escapedCity}(?=$|[,\\s])`, "i").test(manualAddress);
+    const line = cityName && !includesCity ? `г. ${cityName}, ${manualAddress}` : manualAddress;
+    const interior = formatInteriorPart({ floor: place.floor, unit: place.unit, unitLabel: place.unitLabel });
+    return interior ? `${line}, ${interior}` : line;
+  }
   const { cityName, streetPart: sp, interior } = resolvePlaceStreetAndInterior(place);
 
   if (!sp && !cityName) {

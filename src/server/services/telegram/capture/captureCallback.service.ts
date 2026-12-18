@@ -10,6 +10,8 @@ import type { DecodedCallback } from "./callbackCodec";
 import { CaptureDraftSchema } from "./captureDraft.schema";
 import type { ParsedCallback } from "./telegramUpdateParser";
 import type { CaptureCardPresenter } from "./captureCardPresenter";
+import { acceptsScheduleRevision, blocksScheduleConfirmation, SCHEDULE_REVISION_RULE } from "./schedulePilot";
+import { refreshPlanDuplicateRule } from "./planDuplicates";
 import {
   CAPTURE_REPLACE_TEXT_RULE,
   CAPTURE_TARGET_ALL_RULE,
@@ -73,6 +75,7 @@ export function createCaptureCallbackService(deps: {
     owner: PlanOwner,
     inboxItemId: string,
     target: { kind: "child"; childId: string } | { kind: "me" | "all" },
+    revision?: number,
   ): Promise<boolean> {
     if (target.kind === "child") {
       const child = await deps.db.child.findFirst({
@@ -86,7 +89,7 @@ export function createCaptureCallbackService(deps: {
       where: { id: inboxItemId, userId: owner.userId, status: "DRAFT_READY" },
       select: { draft: true, draftVersion: true, ruleCodes: true },
     });
-    if (!item) return false;
+    if (!item || blocksScheduleConfirmation(item.ruleCodes) || !acceptsScheduleRevision(item.ruleCodes, item.draftVersion, revision)) return false;
 
     const parsed = CaptureDraftSchema.safeParse(item.draft);
     if (!parsed.success || parsed.data.intent !== "CREATE" || parsed.data.entries.length === 0) return false;
@@ -101,6 +104,9 @@ export function createCaptureCallbackService(deps: {
     const targetCode = target.kind === "child"
       ? CAPTURE_TARGET_CHILD_RULE
       : target.kind === "me" ? CAPTURE_TARGET_ME_RULE : CAPTURE_TARGET_ALL_RULE;
+    const nextRules = [...item.ruleCodes.filter((code) => !CAPTURE_TARGET_RULES.includes(code as typeof CAPTURE_TARGET_RULES[number]) && code !== "CHILD_ASKED"), targetCode];
+    const ruleCodes = item.ruleCodes.includes(SCHEDULE_REVISION_RULE)
+      ? await refreshPlanDuplicateRule(deps.db, owner, draft, nextRules) : nextRules;
     const updated = await deps.db.inboxItem.updateMany({
       where: {
         id: inboxItemId,
@@ -111,7 +117,7 @@ export function createCaptureCallbackService(deps: {
       data: {
         draft: draft as unknown as Prisma.InputJsonValue,
         draftVersion: { increment: 1 },
-        ruleCodes: [...item.ruleCodes.filter((code) => !CAPTURE_TARGET_RULES.includes(code as typeof CAPTURE_TARGET_RULES[number]) && code !== "CHILD_ASKED"), targetCode],
+        ruleCodes,
       },
     });
     if (updated.count !== 1) return false;
@@ -134,7 +140,7 @@ export function createCaptureCallbackService(deps: {
       }
 
       if (decoded.kind === "inbox_child") {
-        const ok = await selectTarget(owner, decoded.inboxItemId, { kind: "child", childId: decoded.childId });
+        const ok = await selectTarget(owner, decoded.inboxItemId, { kind: "child", childId: decoded.childId }, decoded.revision);
         await answer(
           parsed.callbackQueryId,
           ok ? "Готово" : "Черновик уже недоступен",
@@ -144,7 +150,7 @@ export function createCaptureCallbackService(deps: {
       }
 
       if (decoded.kind === "inbox_target") {
-        const ok = await selectTarget(owner, decoded.inboxItemId, { kind: decoded.target });
+        const ok = await selectTarget(owner, decoded.inboxItemId, { kind: decoded.target }, decoded.revision);
         await answer(parsed.callbackQueryId, ok ? "Готово" : "Черновик уже недоступен", !ok);
         return;
       }
@@ -155,10 +161,17 @@ export function createCaptureCallbackService(deps: {
         try {
           const result = await createFromDraft(owner, inboxItemId, {
             allowDuplicate: action === "dup",
+            expectedRevision: decoded.revision,
           });
           if (result.status === "created") {
-            await answer(parsed.callbackQueryId, "Добавлено в план");
-            await editTerminal(parsed, "✅ Добавлено в план");
+            const skipped = result.skippedDuplicates ?? 0;
+            const message = skipped > 0
+              ? result.planItemIds.length > 0
+                ? `Добавлено: ${result.planItemIds.length}. Повторов пропущено: ${skipped}.`
+                : `Всё уже в плане. Повторов пропущено: ${skipped}.`
+              : "Добавлено в план";
+            await answer(parsed.callbackQueryId, message);
+            await editTerminal(parsed, "✅ " + message);
           } else {
             await answer(parsed.callbackQueryId, "Уже обработано");
           }
@@ -178,7 +191,7 @@ export function createCaptureCallbackService(deps: {
       }
 
       if (action === "no") {
-        const status = await discardInboxDraft(owner, inboxItemId);
+        const status = await discardInboxDraft(owner, inboxItemId, decoded.revision);
         await answer(
           parsed.callbackQueryId,
           status === "discarded" ? "Пропущено" : "Уже обработано",
@@ -201,7 +214,7 @@ export function createCaptureCallbackService(deps: {
         const until = new Date(now().getTime() + EDIT_WINDOW_MS);
         const nextRuleCodes = item?.ruleCodes.filter((code) => code !== CAPTURE_REPLACE_TEXT_RULE) ?? [];
         if (action === "replace") nextRuleCodes.push(CAPTURE_REPLACE_TEXT_RULE);
-        const updated = item
+        const updated = item && !blocksScheduleConfirmation(item.ruleCodes) && acceptsScheduleRevision(item.ruleCodes, item.draftVersion, decoded.revision)
           ? await deps.db.inboxItem.updateMany({
               where: {
                 id: inboxItemId,

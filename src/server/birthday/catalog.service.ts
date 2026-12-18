@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
-import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
+import { getPublicBirthdayOfferWhere } from "./birthdayOfferVisibility";
+import { packageAddonSelect, projectPackageAddons } from "./packageAddonCatalog";
 import { extractPartyDetails, publicPriceFrom, type BirthdayCatalogItem } from "@/features/birthday/builder/lib/realCatalog";
 
 // Bounded first page only: UI-specific age, guest, budget and location filters
@@ -8,30 +9,21 @@ import { extractPartyDetails, publicPriceFrom, type BirthdayCatalogItem } from "
 const BIRTHDAY_CATALOG_CAP = 500;
 
 /** Real published offers with approved birthday placement only. No mock results. */
-export async function getPublicBirthdayCatalog(citySlug: string): Promise<BirthdayCatalogItem[] | null> {
+export async function getPublicBirthdayCatalog(citySlug: string, limit = BIRTHDAY_CATALOG_CAP): Promise<BirthdayCatalogItem[] | null> {
   const city = await findCityBySlug(citySlug, { select: { id: true }, isActive: true });
   if (!city) return null;
   const offers = await prisma.offer.findMany({
-    where: { AND: [
-      getPublicPublishedOfferWhere(),
-      // Exclude rows that cannot become a catalog card before applying the cap.
-      { place: { cityId: city.id, ownerBusiness: { isNot: null } } },
-      { OR: [
-        { productType: "PARTY_PACKAGE" },
-        { productType: "PARTY_SERVICE", category: { not: null } },
-      ] },
-      { placements: { some: { key: "BIRTHDAY", status: "APPROVED" } } },
-    ] },
+    where: getPublicBirthdayOfferWhere(city.id),
     select: {
-      id: true, title: true, productType: true, category: true,
+      id: true, slug: true, title: true, productType: true, category: true,
       placeId: true, coverImage: true, priceFrom: true, priceMode: true, currency: true,
       ageMinMonths: true, ageMaxMonths: true, minChildren: true, maxChildren: true,
       partyLocationType: true, details: true,
-      components: { select: { category: true, isOptional: true } },
+      components: { where: { archivedAt: null }, orderBy: [{ position: "asc" }, { id: "asc" }], select: packageAddonSelect },
       place: { select: { title: true, ownerBusiness: { select: { id: true, name: true } } } },
     },
     orderBy: [{ publishedAt: "desc" }, { id: "asc" }],
-    take: BIRTHDAY_CATALOG_CAP,
+    take: Math.min(BIRTHDAY_CATALOG_CAP, Math.max(1, limit)),
   });
   if (offers.length === BIRTHDAY_CATALOG_CAP) {
     // A bounded result may have omitted later offers, even after stable DB filtering.
@@ -49,6 +41,7 @@ export async function getPublicBirthdayCatalog(citySlug: string): Promise<Birthd
     const commonDetails = extractPartyDetails(offer.details, []);
     return [{
       id: offer.id,
+      slug: offer.slug,
       title: offer.title,
       productType: offer.productType,
       category: offer.category,
@@ -63,6 +56,7 @@ export async function getPublicBirthdayCatalog(citySlug: string): Promise<Birthd
       minChildren: offer.minChildren, maxChildren: offer.maxChildren,
       locationType: offer.partyLocationType,
       includedCategories: details.includedCategories,
+      ...(offer.productType === "PARTY_PACKAGE" ? projectPackageAddons(offer.id, offer.currency, offer.components, offer.details) : {}),
       prepaymentTerms: commonDetails.prepaymentTerms,
       cancellationTerms: commonDetails.cancellationTerms,
     }];

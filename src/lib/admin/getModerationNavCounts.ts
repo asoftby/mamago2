@@ -1,4 +1,5 @@
 import prisma from "@/lib/prisma";
+import { MODERATION_PENDING_EVENT_WHERE } from "./queuePredicates";
 import type { ModerationNavCounts } from "@/lib/admin/moderationSidebarConfig";
 
 /**
@@ -10,7 +11,7 @@ export async function getModerationNavCounts(): Promise<ModerationNavCounts> {
     await Promise.all([
       prisma.place.count({ where: { status: "PENDING" } }),
       prisma.placeRevision.count({ where: { status: "PENDING" } }),
-      prisma.activity.count({ where: { status: "PENDING" } }),
+      prisma.activity.count({ where: MODERATION_PENDING_EVENT_WHERE }),
       prisma.offer.count({ where: { status: "PENDING" } }),
     ]);
 

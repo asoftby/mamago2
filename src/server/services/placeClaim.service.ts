@@ -7,6 +7,7 @@
 
 import prisma from "@/lib/prisma";
 import { PlaceClaimRequestStatus } from "@prisma/client";
+import { logAdminAudit } from "./adminAuditLog.service";
 
 /**
  * Get all pending claim requests
@@ -82,60 +83,50 @@ export async function getClaimRequest(claimId: string) {
   });
 }
 
-/**
- * Approve a place claim request
- * Sets place.ownerBusinessId to claim.businessId
- * 
- * @param claimId - Claim request ID
- * @param reviewedByUserId - Admin user ID
- * @param note - Optional admin note
- */
+/** Approve one pending claim for a place without a business owner. */
 export async function approvePlaceClaim(
   claimId: string,
-  reviewedByUserId: string,
-  note?: string
+  reviewer: { id: string; role: "ADMIN" | "MODERATOR" },
+  note?: string,
 ) {
-  const claim = await prisma.placeClaimRequest.findUnique({
-    where: { id: claimId },
-    select: {
-      id: true,
-      placeId: true,
-      businessId: true,
-      status: true,
-    },
-  });
-
-  if (!claim) {
-    throw new Error("Claim request not found");
-  }
-
-  if (claim.status !== PlaceClaimRequestStatus.PENDING) {
-    throw new Error(`Cannot approve claim with status: ${claim.status}`);
-  }
-
-  // Update place ownership and claim status in transaction
-  await prisma.$transaction([
-    // Set business as owner
-    prisma.place.update({
-      where: { id: claim.placeId },
-      data: {
-        ownerBusinessId: claim.businessId,
-      },
-    }),
-
-    // Update claim status
-    prisma.placeClaimRequest.update({
+  await prisma.$transaction(async tx => {
+    const claim = await tx.placeClaimRequest.findUnique({
       where: { id: claimId },
+      select: { placeId: true, businessId: true, status: true },
+    });
+
+    if (!claim || claim.status !== PlaceClaimRequestStatus.PENDING) {
+      throw new Error("Claim request is no longer pending");
+    }
+
+    const place = await tx.place.updateMany({
+      where: { id: claim.placeId, ownerBusinessId: null },
+      data: { ownerBusinessId: claim.businessId },
+    });
+    if (!place.count) throw new Error("Place already has a business owner");
+
+    const reviewed = await tx.placeClaimRequest.updateMany({
+      where: { id: claimId, status: PlaceClaimRequestStatus.PENDING },
       data: {
         status: PlaceClaimRequestStatus.APPROVED,
         reviewedAt: new Date(),
-        reviewedByUserId,
+        reviewedByUserId: reviewer.id,
         note: note || null,
       },
-    }),
-  ]);
+    });
+    if (!reviewed.count) throw new Error("Claim request is no longer pending");
 
-  console.log(`[CLAIM] Approved claim ${claimId} - Place ${claim.placeId} now owned by Business ${claim.businessId}`);
+    await logAdminAudit({
+      actorId: reviewer.id,
+      actorRole: reviewer.role,
+      action: "PLACE_CLAIM_APPROVED",
+      entityType: "PLACE",
+      entityId: claim.placeId,
+      before: { ownerBusinessId: null },
+      after: { ownerBusinessId: claim.businessId },
+      metadata: { claimId },
+    }, tx);
+  });
 }
 
 /**
@@ -155,24 +146,8 @@ export async function rejectPlaceClaim(
     throw new Error("Rejection note is required");
   }
 
-  const claim = await prisma.placeClaimRequest.findUnique({
-    where: { id: claimId },
-    select: {
-      id: true,
-      status: true,
-    },
-  });
-
-  if (!claim) {
-    throw new Error("Claim request not found");
-  }
-
-  if (claim.status !== PlaceClaimRequestStatus.PENDING) {
-    throw new Error(`Cannot reject claim with status: ${claim.status}`);
-  }
-
-  await prisma.placeClaimRequest.update({
-    where: { id: claimId },
+  const reviewed = await prisma.placeClaimRequest.updateMany({
+    where: { id: claimId, status: PlaceClaimRequestStatus.PENDING },
     data: {
       status: PlaceClaimRequestStatus.REJECTED,
       reviewedAt: new Date(),
@@ -180,50 +155,47 @@ export async function rejectPlaceClaim(
       note,
     },
   });
+  if (!reviewed.count) throw new Error("Claim request is no longer pending");
 
   console.log(`[CLAIM] Rejected claim ${claimId} - Reason: ${note}`);
 }
 
-/**
- * Manually assign a business as owner of a place
- * Admin only - direct assignment without claim request
- * 
- * @param placeId - Place ID
- * @param businessId - Business ID to assign as owner
- * @param assignedByUserId - Admin user ID
- */
-export async function manuallyAssignPlaceOwner(
-  placeId: string,
-  businessId: string,
-  assignedByUserId: string
-) {
-  // Verify place exists
-  const place = await prisma.place.findUnique({
-    where: { id: placeId },
-    select: { id: true, title: true, ownerBusinessId: true },
+/** Assign an unowned place, preserving any existing business ownership. */
+export async function manuallyAssignPlaceOwner(placeId: string, businessId: string, assignedByUserId: string) {
+  return prisma.$transaction(async (tx) => {
+    const actor = await tx.user.findFirst({
+      where: { id: assignedByUserId, role: "ADMIN", status: "ACTIVE", deletedAt: null },
+      select: { id: true },
+    });
+    if (!actor) return { ok: false, code: "FORBIDDEN" } as const;
+
+    const businesses = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Business"
+      WHERE id = ${businessId} AND "operationalStatus" = 'ACTIVE' AND "verificationStatus" = 'APPROVED'
+      FOR SHARE
+    `;
+    if (!businesses.length) return { ok: false, code: "BUSINESS_NOT_ELIGIBLE" } as const;
+
+    const assigned = await tx.place.updateMany({
+      where: { id: placeId, ownerBusinessId: null },
+      data: { ownerBusinessId: businessId },
+    });
+    if (!assigned.count) {
+      const current = await tx.place.findUnique({ where: { id: placeId }, select: { ownerBusinessId: true } });
+      if (!current) return { ok: false, code: "PLACE_NOT_FOUND" } as const;
+      if (current.ownerBusinessId === businessId) return { ok: true, changed: false } as const;
+      return { ok: false, code: "PLACE_ALREADY_OWNED" } as const;
+    }
+
+    await logAdminAudit({
+      actorId: actor.id,
+      actorRole: "ADMIN",
+      action: "PLACE_OWNER_ASSIGNED",
+      entityType: "PLACE",
+      entityId: placeId,
+      before: { ownerBusinessId: null },
+      after: { ownerBusinessId: businessId },
+    }, tx);
+    return { ok: true, changed: true } as const;
   });
-
-  if (!place) {
-    throw new Error("Place not found");
-  }
-
-  // Verify business exists
-  const business = await prisma.business.findUnique({
-    where: { id: businessId },
-    select: { id: true, name: true },
-  });
-
-  if (!business) {
-    throw new Error("Business not found");
-  }
-
-  // Update place ownership
-  await prisma.place.update({
-    where: { id: placeId },
-    data: {
-      ownerBusinessId: businessId,
-    },
-  });
-
-  console.log(`[CLAIM] Manual assignment - Place ${placeId} (${place.title}) assigned to Business ${businessId} (${business.name}) by admin ${assignedByUserId}`);
 }

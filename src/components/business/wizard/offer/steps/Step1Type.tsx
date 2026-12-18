@@ -16,6 +16,7 @@ import {
   OFFER_CREATION_CATEGORIES,
   getOfferCreationCategory,
   getOfferTypeSelection,
+  partyCategoryFromOfferCategorySlug,
   type OfferCreationCategory,
   type OfferCreationCategoryKey,
 } from "../offerTypeChoices";
@@ -54,8 +55,14 @@ export function Step1Type({ data, onChange, isEditable, showCategories = false }
     const selection = getOfferTypeSelection(productType);
     onChange((prev) => ({
       ...selection,
+      // Лагерь всегда принимает заявку внутри mamaGo; внешние CTA не предлагаем.
+      schedule: productType === "CAMP"
+        ? { ...prev.schedule, bookingMethod: "REQUEST_ONLY", legacyBookingMode: null, externalUrl: "" }
+        : prev.schedule,
       // Категории зависят от формата: при смене формата выбор сбрасывается.
       categoryIds: [],
+      // PartyCategory belongs to a specific single-service category, never a previous format.
+      partyCategory: null,
       serviceType: null,
       locationType: null,
       classFormat:
@@ -191,11 +198,26 @@ export function Step1Type({ data, onChange, isEditable, showCategories = false }
         </section>
       )}
 
-      {showCategories && data.productType && (
+      {showCategories && data.productType && data.productType !== "ONE_TIME_ACTIVITY" && data.productType !== "REGULAR_ACTIVITY" && (
         <OfferCategoryPicker
           productType={data.productType}
           value={data.categoryIds}
-          onChange={(categoryIds) => onChange({ categoryIds })}
+          maxSelected={data.productType === "PARTY_SERVICE" ? 1 : undefined}
+          onChange={(categoryIds, option) => {
+            if (data.productType !== "PARTY_SERVICE") {
+              onChange({ categoryIds });
+              return;
+            }
+            const selectedCategory = option && categoryIds.includes(option.id)
+              ? partyCategoryFromOfferCategorySlug(option.slug)
+              : null;
+            onChange({
+              categoryIds,
+              // First-step category is the authoritative type for a single party service.
+              // Preserve an existing value for unknown legacy category slugs.
+              partyCategory: categoryIds.length === 0 ? null : (selectedCategory ?? data.partyCategory),
+            });
+          }}
           isEditable={isEditable}
         />
       )}

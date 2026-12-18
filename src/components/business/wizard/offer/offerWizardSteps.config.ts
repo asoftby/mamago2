@@ -15,13 +15,16 @@ import type {
   OfferFormData,
   OfferProductType,
 } from "./types";
-import { validatePublicationAccess } from "@/features/publication-access";
+import { validatePublicationAccess } from "@/features/publication-access/validation";
 import { showCampLodgingFormFields } from "./campOfferModel";
 import { isOfferContactsComplete } from "./contacts";
 import { getScheduleMissingFields } from "@/lib/offers/offerSchedule";
+import { getClassScheduleMissingFields } from "@/lib/offers/offerClassSchedule";
+import { getCampShiftMissingFields } from "./campOfferModel";
 import {
   type OfferWizardStepDef,
   V2_STEPS,
+  getV2StepsForProductType,
   getV2StepMembers,
   isV2CompositeStepKey,
   v2StepDefWithoutKey,
@@ -91,8 +94,8 @@ export function getStepsForOfferType(
   productType?: OfferProductType | null,
   variant: OfferWizardVariant = "v1",
 ): OfferWizardStepDef[] {
+  if (variant === "v2") return getV2StepsForProductType(productType);
   if (!type) return [];
-  if (variant === "v2") return V2_STEPS;
 
   const priceStepTitle = type === "CAMP" ? "Участие" : "Цена";
   const priceStepDescription =
@@ -163,6 +166,7 @@ export function getStepsForOfferType(
     schedule: v2StepDefWithoutKey("schedule"),
     terms: v2StepDefWithoutKey("terms"),
     openingHours: v2StepDefWithoutKey("schedule"),
+    classSchedule: v2StepDefWithoutKey("schedule"),
     bookingMethod: v2StepDefWithoutKey("schedule"),
   };
 
@@ -315,7 +319,7 @@ export function isStepComplete(
       return (
         !!data.offerWizardType &&
         !!data.productType &&
-        (variant !== "v2" || data.categoryIds.length > 0)
+        (variant !== "v2" || (data.productType === "ONE_TIME_ACTIVITY" || data.productType === "REGULAR_ACTIVITY") || data.categoryIds.length > 0)
       );
 
     case "placements":
@@ -352,7 +356,8 @@ export function isStepComplete(
         data.title.trim().length >= 3 &&
         data.shortDescription.trim().length >= 10 &&
         data.shortDescription.length <= 120 &&
-        detailedDescriptionLength >= 20
+        detailedDescriptionLength >= 20 &&
+        (variant !== "v2" || !(data.productType === "ONE_TIME_ACTIVITY" || data.productType === "REGULAR_ACTIVITY") || data.categoryIds.length > 0)
       );
 
     case "photo":
@@ -364,7 +369,7 @@ export function isStepComplete(
         data.productType === "ONE_TIME_ACTIVITY" ||
         data.productType === "REGULAR_ACTIVITY"
       ) {
-        return !!(data.classDuration.trim() && data.classFormat);
+        return !!data.classDuration.trim();
       }
       // PARTY_SERVICE: included/program moved here from "placements" (Phase 3c relayout).
       if (data.productType === "PARTY_SERVICE") {
@@ -379,9 +384,12 @@ export function isStepComplete(
       if (data.offerWizardType === "CAMP") {
         const dated = data.campSessions.filter((s) => s.dateFrom && s.dateTo);
         if (dated.length === 0) return false;
-        return !dated.some(
-          (s) => s.dateFrom && s.dateTo && s.dateFrom > s.dateTo,
-        );
+        if (dated.some((s) => s.dateFrom && s.dateTo && s.dateFrom > s.dateTo)) return false;
+        // Новый мастер: у каждой смены есть название, даты и цена.
+        if (variant === "v2") {
+          return data.campSessions.every((session) => getCampShiftMissingFields(session).length === 0);
+        }
+        return true;
       }
       return true;
 
@@ -396,7 +404,9 @@ export function isStepComplete(
     case "price":
       {
         const hasValidPricing =
-          data.offerWizardType === "CAMP"
+          data.productType === "REGULAR_ACTIVITY"
+            ? data.schedule.classSchedule.groups.some((g) => (g.tariffs ?? []).some((t) => t.title.trim() && t.price.trim()))
+            : data.offerWizardType === "CAMP"
             ? true
             : !!data.pricingMode &&
               (data.pricingMode === "single"
@@ -408,6 +418,10 @@ export function isStepComplete(
 
         // Новый мастер: способ записи выбирается на шаге «Расписание».
         if (variant === "v2") return true;
+
+        if (data.offerWizardType === "CAMP" && (
+          data.ctaType !== "отправить_заявку" || data.publicationAccess?.method !== "prebooking"
+        )) return false;
 
         if (data.publicationAccess) {
           return validatePublicationAccess(data.publicationAccess).valid;
@@ -459,6 +473,9 @@ export function isStepComplete(
     case "openingHours":
       return !getScheduleMissingFields(data.schedule, data.productType).includes("Дни работы");
 
+    case "classSchedule":
+      return getClassScheduleMissingFields(data.schedule.classSchedule, data.productType, data.classDuration).length === 0;
+
     case "bookingMethod":
       return !getScheduleMissingFields(data.schedule, data.productType).some(
         (field) => field === "Способ записи" || field === "Ссылка для записи",
@@ -494,7 +511,7 @@ export function getMissingFieldsForStep(
   switch (stepKey) {
     case "type":
       if (!data.productType) missing.push("Формат предложения");
-      else if (variant === "v2" && data.categoryIds.length === 0) missing.push("Категория");
+      else if (variant === "v2" && !(data.productType === "ONE_TIME_ACTIVITY" || data.productType === "REGULAR_ACTIVITY") && data.categoryIds.length === 0) missing.push("Категория");
       break;
 
     case "placements":
@@ -523,6 +540,7 @@ export function getMissingFieldsForStep(
       break;
 
     case "details":
+      if (variant === "v2" && (data.productType === "ONE_TIME_ACTIVITY" || data.productType === "REGULAR_ACTIVITY") && data.categoryIds.length === 0) missing.push("Раздел занятий");
       if (!data.title || data.title.trim().length < 3) missing.push("Название");
       if (
         !data.shortDescription ||
@@ -546,7 +564,7 @@ export function getMissingFieldsForStep(
         data.productType === "REGULAR_ACTIVITY"
       ) {
         if (!data.classDuration.trim()) missing.push("Продолжительность занятия");
-        if (!data.classFormat) missing.push("Формат занятия");
+        // Trial, course and subscription are group tariffs, not exclusive class types.
       }
       // PARTY_SERVICE: included/program moved here from "placements" (Phase 3c relayout).
       if (
@@ -568,6 +586,11 @@ export function getMissingFieldsForStep(
         ) {
           missing.push("Корректный интервал дат смены");
         }
+        if (variant === "v2") {
+          data.campSessions.forEach((session, index) => {
+            for (const field of getCampShiftMissingFields(session)) missing.push(`Смена ${index + 1}: ${field}`);
+          });
+        }
       }
       break;
 
@@ -586,6 +609,12 @@ export function getMissingFieldsForStep(
       missing.push(...getScheduleMissingFields(data.schedule, data.productType).filter((field) => field === "Дни работы"));
       break;
 
+    case "classSchedule":
+      missing.push(
+        ...getClassScheduleMissingFields(data.schedule.classSchedule, data.productType, data.classDuration),
+      );
+      break;
+
     case "bookingMethod":
       missing.push(
         ...getScheduleMissingFields(data.schedule, data.productType).filter((field) => field !== "Дни работы"),
@@ -593,7 +622,9 @@ export function getMissingFieldsForStep(
       break;
 
     case "price":
-      if (data.offerWizardType !== "CAMP") {
+      if (data.productType === "REGULAR_ACTIVITY") {
+        if (!data.schedule.classSchedule.groups.some((g) => (g.tariffs ?? []).some((t) => t.title.trim() && t.price.trim()))) missing.push("Тариф группы");
+      } else if (data.offerWizardType !== "CAMP") {
         if (!data.pricingMode) {
           missing.push("Режим ценообразования");
         } else if (data.pricingMode === "single" && !data.singlePrice.trim()) {
@@ -604,6 +635,10 @@ export function getMissingFieldsForStep(
       }
       if (variant === "v2") {
         // способ записи — на шаге «Расписание»
+      } else if (data.offerWizardType === "CAMP" && (
+        data.ctaType !== "отправить_заявку" || data.publicationAccess?.method !== "prebooking"
+      )) {
+        missing.push("Для лагеря выберите «Отправить заявку»");
       } else if (data.publicationAccess) {
         const validation = validatePublicationAccess(data.publicationAccess);
         missing.push(...Object.values(validation.errors));

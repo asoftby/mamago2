@@ -14,6 +14,7 @@ import {
   createdAtLabel,
   dateBlock,
   timeLabel,
+  undatedLabel,
 } from "./bookingRecord";
 import { FeedbackWidget } from "../FeedbackWidget";
 import styles from "../bookings.module.css";
@@ -33,14 +34,18 @@ export function BookingRecordCard({ booking }: Props) {
   const isPending = status === BookingStatus.NEW;
   const isConfirmed = status === BookingStatus.CONFIRMED;
   const isCompleted = status === BookingStatus.COMPLETED;
+  const isExpired = status === BookingStatus.EXPIRED;
   const isCancelled =
-    status === BookingStatus.REJECTED || status === BookingStatus.CANCELLED;
+    status === BookingStatus.REJECTED || status === BookingStatus.CANCELLED || isExpired;
 
   const publicHref = booking.publicHref;
   const phoneHref = booking.organizerPhone
     ? `tel:${booking.organizerPhone.replace(/[^\d+]/g, "")}`
     : null;
   const messageHref = booking.organizerTelegramUrl ?? booking.organizerInstagramUrl;
+  const websiteHref = booking.organizerWebsite && /^https?:\/\//i.test(booking.organizerWebsite)
+    ? booking.organizerWebsite
+    : null;
   const routeHref = booking.mapUrl
     ? booking.mapUrl
     : booking.address
@@ -54,6 +59,9 @@ export function BookingRecordCard({ booking }: Props) {
       booking.address,
   );
 
+  const chatHref = booking.directThreadId ? `/me/direct/${booking.directThreadId}` : null;
+  // Expired request: let the customer write to the organizer themselves, if platform policy allows.
+  const canWriteOrganizer = isExpired && !chatHref && booking.directAvailable && booking.directPublicationType;
   const time = timeLabel(booking);
   const child = childLabel(booking);
   const venue = booking.businessName;
@@ -72,7 +80,7 @@ export function BookingRecordCard({ booking }: Props) {
 
         {/* Тело */}
         <div className={styles.recBody}>
-          <span className={styles.recKicker}>● {display.typeLabel}</span>
+          <span className={styles.recKicker}>{display.typeLabel} · Заявка № {booking.requestNumber}</span>
           {publicHref ? (
             <Link href={publicHref} className={styles.recTitle}>
               {display.title}
@@ -97,6 +105,9 @@ export function BookingRecordCard({ booking }: Props) {
               </span>
             ) : null}
           </div>
+          {undatedLabel(booking) ? (
+            <div className={styles.recCode}>{undatedLabel(booking)}</div>
+          ) : null}
           {createdAtLabel(booking.createdAt) ? (
             <div className={styles.recCode}>{createdAtLabel(booking.createdAt)}</div>
           ) : null}
@@ -105,7 +116,7 @@ export function BookingRecordCard({ booking }: Props) {
         {/* Правый рельс */}
         <div className={styles.recRail}>
           <span className={styles.statusPill} style={{ background: tone.bg, color: tone.color }}>
-            {tone.dot} {tone.label}
+            {tone.label}
           </span>
           {publicHref ? (
             <div className={styles.recActions}>
@@ -120,11 +131,48 @@ export function BookingRecordCard({ booking }: Props) {
       {/* Детали по статусу */}
       {isPending ? (
         <div className={styles.recDetails}>
-          <p className={styles.detailsNote}>Ожидаем подтверждения от организатора</p>
+          <p className={`${styles.detailsNote} ${styles.detailsNotePending}`}>
+            Ожидаем подтверждения от организатора
+          </p>
         </div>
       ) : null}
 
-      {isConfirmed ? (
+      {isExpired ? (
+        <div className={styles.recDetails}>
+          <p className={styles.detailsNote}>Организатор не ответил</p>
+          {phoneHref || messageHref || canWriteOrganizer ? (
+            <div className={styles.contactActions}>
+              {canWriteOrganizer ? (
+                <Link href={`/me/direct/start/${encodeURIComponent(booking.id)}`} className={styles.chip}>
+                  <MessageCircle size={15} /> Написать организатору
+                </Link>
+              ) : null}
+              {phoneHref ? (
+                <a href={phoneHref} className={styles.chip}>
+                  <Phone size={15} /> Позвонить
+                </a>
+              ) : null}
+              {messageHref ? (
+                <a href={messageHref} target="_blank" rel="noopener noreferrer" className={styles.chip}>
+                  <MessageCircle size={15} /> Написать
+                </a>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {chatHref ? (
+        <div className={styles.recDetails}>
+          <div className={styles.contactActions}>
+            <Link href={chatHref} className={styles.chip}>
+              <MessageCircle size={15} /> Чат с организатором
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {(isConfirmed || (isPending && Boolean(booking.campShiftId))) ? (
         <div className={styles.recDetails}>
           <div className={styles.contactCard}>
             <p className={styles.contactLabel}>Контакты для связи</p>
@@ -136,10 +184,16 @@ export function BookingRecordCard({ booking }: Props) {
             ) : null}
             {booking.address ? <p className={styles.contactRow}>{booking.address}</p> : null}
             {booking.organizerWebsite ? (
-              <p className={styles.contactRow}>{booking.organizerWebsite}</p>
+              <p className={styles.contactRow}>
+                {websiteHref ? (
+                  <a href={websiteHref} target="_blank" rel="noopener noreferrer">{booking.organizerWebsite}</a>
+                ) : booking.organizerWebsite}
+              </p>
             ) : null}
             <p className={styles.contactHint}>
-              Визит подтверждён организатором. Если планы изменились — свяжитесь с ним заранее.
+              {isPending
+                ? "Заявка отправлена, ожидаем ответа организатора. Контакты предложения доступны для уточнения деталей; запись пока не подтверждена."
+                : "Визит подтверждён организатором. Если планы изменились — свяжитесь с ним заранее."}
             </p>
             {hasContacts ? (
               <div className={styles.contactActions}>

@@ -2,7 +2,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { redirect } from "next/navigation";
 import { getOwnedBusinessProfile } from "@/server/business/getMyBusiness";
 import Link from "next/link";
-import { PrimaryButton } from "@/components/ui/PrimaryButton";
+import { Button } from "@/components/ui/button";
 import { VerificationPendingNextSteps } from "@/components/business/verification/VerificationPendingNextSteps";
 import { UnpVerificationNotice } from "@/components/business/verification/UnpVerificationNotice";
 import { getEffectiveVerificationStatus } from "@/server/services/businessStatusMap";
@@ -178,17 +178,17 @@ export default async function BusinessVerificationPage() {
               </p>
             </div>
 
-            <Link
-              href={buildSurfaceRedirectDestination({
-                targetSurface: "business",
-                targetPath: "/onboarding",
-                ...routing,
-              })}
-            >
-              <PrimaryButton className="w-full">
+            <Button variant="business" asChild className="h-auto w-full rounded-[16px] px-4 py-[14px] text-[16px] font-semibold">
+              <Link
+                href={buildSurfaceRedirectDestination({
+                  targetSurface: "business",
+                  targetPath: "/onboarding",
+                  ...routing,
+                })}
+              >
                 Исправить данные и отправить снова
-              </PrimaryButton>
-            </Link>
+              </Link>
+            </Button>
           </>
         )}
 
@@ -236,17 +236,17 @@ export default async function BusinessVerificationPage() {
               </p>
             </div>
 
-            <Link
-              href={buildSurfaceRedirectDestination({
-                targetSurface: "business",
-                targetPath: "/onboarding",
-                ...routing,
-              })}
-            >
-              <PrimaryButton className="w-full">
+            <Button variant="business" asChild className="h-auto w-full rounded-[16px] px-4 py-[14px] text-[16px] font-semibold">
+              <Link
+                href={buildSurfaceRedirectDestination({
+                  targetSurface: "business",
+                  targetPath: "/onboarding",
+                  ...routing,
+                })}
+              >
                 Исправить данные
-              </PrimaryButton>
-            </Link>
+              </Link>
+            </Button>
           </>
         )}
 
@@ -260,10 +260,10 @@ export default async function BusinessVerificationPage() {
               <span className="text-sm font-medium text-gray-700">Название:</span>{" "}
               <span className="text-sm text-gray-900">{business.name}</span>
             </div>
-            {business.legalName && (
+            {(business.legalName || business.registrationFullName) && (
               <div>
-                <span className="text-sm font-medium text-gray-700">Юридическое название:</span>{" "}
-                <span className="text-sm text-gray-900">{business.legalName}</span>
+                <span className="text-sm font-medium text-gray-700">Юридическое название / ФИО:</span>{" "}
+                <span className="text-sm text-gray-900">{business.registrationFullName || business.legalName}</span>
               </div>
             )}
             {business.unp && (
@@ -272,7 +272,7 @@ export default async function BusinessVerificationPage() {
                 <span className="text-sm text-gray-900">{business.unp}</span>
               </div>
             )}
-            {business.unp && <UnpVerificationNotice business={business} />}
+            {business.subjectType === "SELF_EMPLOYED_NPD" ? <p>Регистрацию НПД проверяет администратор в сервисе МНС. Результат: {business.npdCheckStatus}. Допустимость деятельности проверяется отдельно.</p> : business.unp && <UnpVerificationNotice business={business} />}
             {business.phone && (
               <div>
                 <span className="text-sm font-medium text-gray-700">Телефон:</span>{" "}

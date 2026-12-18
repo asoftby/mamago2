@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { buildAuthUrl } from "@/lib/auth/redirectTo";
 import { resolveNotificationClickthroughDestination } from "@/lib/notifications/notificationClickthroughDestination";
-import prisma from "@/lib/prisma";
-import { resolveNotificationPageUrl } from "@/server/notifications/notification-action-resolver";
+import { resolveNotificationActionById } from "@/server/services/notification.service";
 
 function redirectToRelativePath(path: string, status = 307): NextResponse {
   return new NextResponse(null, {
     status,
     headers: {
       Location: path,
+      "Cache-Control": "private, no-store",
     },
   });
 }
@@ -18,14 +18,18 @@ function redirectToRelativePath(path: string, status = 307): NextResponse {
  * GET /n/[id] — notification click-through resolver.
  *
  * Marks the notification as read/seen for the current user, then redirects to
- * the notification's destination (resolveNotificationPageUrl). Used as the
- * single href for clickable notification cards so the read-state side effect
- * and navigation happen server-side in one request.
+ * the notification's destination via the shared service. Used by external and
+ * modified-click links; ordinary in-app clicks use POST resolve-action.
  */
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // Never perform a read mutation for a speculative GET.
+  if (request.headers.has("next-router-prefetch") ||
+      /prefetch|prerender/i.test([request.headers.get("purpose"), request.headers.get("sec-purpose")].join(" "))) {
+    return new NextResponse(null, { status: 204, headers: { "Cache-Control": "private, no-store" } });
+  }
   const { id } = await params;
 
   const user = await getCurrentUser();
@@ -37,58 +41,16 @@ export async function GET(
     );
   }
 
-  const notification = await prisma.notification.findFirst({
-    where: { id, userId: user.id },
-    select: {
-      id: true,
-      type: true,
-      entityType: true,
-      entityId: true,
-      actionUrl: true,
-      readAt: true,
-      seenAt: true,
-    },
-  });
-
-  if (!notification) {
-    return redirectToRelativePath("/");
+  let destination: string | null;
+  try {
+    const action = await resolveNotificationActionById(user.id, id);
+    destination = action.actionUrl;
+  } catch (error) {
+    if (error instanceof Error && error.message === "Notification not found") {
+      return redirectToRelativePath("/");
+    }
+    throw error;
   }
-
-  if (notification.readAt === null) {
-    const now = new Date();
-    await prisma.notification.update({
-      where: { id: notification.id },
-      data: {
-        readAt: now,
-        seenAt: notification.seenAt ?? now,
-      },
-    });
-  }
-
-  const isPublishedPlaceNotification =
-    notification.entityType === "PLACE" &&
-    notification.entityId != null &&
-    (notification.type === "PLACE_APPROVED" ||
-      notification.type === "PLACE_UPDATE_APPROVED");
-
-  const publishedPlace = isPublishedPlaceNotification
-    ? await prisma.place.findUnique({
-        where: { id: notification.entityId! },
-        select: {
-          slug: true,
-          city: { select: { slug: true } },
-        },
-      })
-    : null;
-
-  const destination = resolveNotificationPageUrl({
-    type: notification.type,
-    entityType: notification.entityType,
-    entityId: notification.entityId,
-    actionUrl: notification.actionUrl,
-    placeSlug: publishedPlace?.slug ?? null,
-    citySlug: publishedPlace?.city?.slug ?? null,
-  });
 
   const resolvedDestination = resolveNotificationClickthroughDestination({
     destination,

@@ -275,6 +275,27 @@ async function main() {
     "CONTENT_DELETE_ARCHIVED_ADMIN_ONLY",
   );
 
+  const verifiedBusinessEvent = await canPerformContentLifecycleOperation({
+    contentType: "EVENT", contentId: "event-archived", operation: "deleteArchived",
+    actorRole: "USER", businessEventDeleteAuthorized: true, prisma: archivedActivityPrisma,
+  });
+  assert.equal(verifiedBusinessEvent.allowed, true);
+  const unverifiedBusinessEvent = await canPerformContentLifecycleOperation({
+    contentType: "EVENT", contentId: "event-archived", operation: "deleteArchived",
+    actorRole: "BUSINESS_OWNER", prisma: archivedActivityPrisma,
+  });
+  assert.equal(unverifiedBusinessEvent.statusCode, 403);
+  const moderatorCapability = await canPerformContentLifecycleOperation({
+    contentType: "EVENT", contentId: "event-archived", operation: "deleteArchived",
+    actorRole: "MODERATOR", businessEventDeleteAuthorized: true, prisma: archivedActivityPrisma,
+  });
+  assert.equal(moderatorCapability.statusCode, 403);
+  const offerCapability = await canPerformContentLifecycleOperation({
+    contentType: "OFFER", contentId: "offer-archived", operation: "deleteArchived",
+    actorRole: "USER", businessEventDeleteAuthorized: true, prisma: archivedActivityPrisma,
+  });
+  assert.equal(offerCapability.statusCode, 403);
+
   const archivedActivityModerator = await canPerformContentLifecycleOperation({
     contentType: "EVENT",
     contentId: "event-archived",

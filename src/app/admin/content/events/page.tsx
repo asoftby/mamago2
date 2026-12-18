@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { AdminPublicationStatisticsButton } from "@/components/admin/analytics/AdminPublicationStatisticsButton";
 import prisma from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { ActivityType, ContentStatus, ScheduleMode } from "@prisma/client";
@@ -383,7 +384,7 @@ function ActivitiesTable({
                   <td className="px-4 py-3 text-gray-600">
                     {formatDistanceToNow(activity.createdAt, { addSuffix: true, locale: ru })}
                   </td>
-                  <td className="px-4 py-3">{actionsMenu}</td>
+                  <td className="px-4 py-3"><AdminPublicationStatisticsButton entityType="EVENT" entityId={activity.id} title={activity.title} />{actionsMenu}</td>
                 </tr>
               ))}
             </tbody>
@@ -412,7 +413,7 @@ function ActivitiesTable({
                 })}
               />
             </DataCardBody>
-            <DataCardActions>{actionsMenu}</DataCardActions>
+            <DataCardActions><AdminPublicationStatisticsButton entityType="EVENT" entityId={activity.id} title={activity.title} />{actionsMenu}</DataCardActions>
           </DataCard>
         ))}
       </DataCardList>

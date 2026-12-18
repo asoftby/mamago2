@@ -3,20 +3,18 @@
  * Business logic for calculating opening hours status
  */
 
+import { fromZonedTime } from "date-fns-tz";
+import { calendarWindows, clockLabel, clockMinutes, shiftCalendarDate } from "@/domain/opening-hours/calendarWindows";
 import type { PrismaClient, Place, Offer } from "../../types";
 import {
   type OpeningHoursWithRelations,
   type OpeningHoursScheduleLike,
   type OpeningStatus,
   type TimeInterval,
-  JS_DAY_TO_DAY_OF_WEEK,
 } from "./openingHours.types";
 import {
   formatDateInTimezone,
   getTimeStringInTimezone,
-  getDayOfWeekInTimezone,
-  isTimeInInterval,
-  compareTime,
 } from "./openingHours.utils";
 
 /**
@@ -96,47 +94,8 @@ export function getTodayIntervals(
   openingHours: OpeningHoursScheduleLike,
   now: Date
 ): TimeInterval[] {
-  const timezone = openingHours.timezone;
-  const todayDate = formatDateInTimezone(now, timezone);
-  const dayOfWeek = getDayOfWeekInTimezone(now, timezone);
-  const dayOfWeekEnum = JS_DAY_TO_DAY_OF_WEEK[dayOfWeek as keyof typeof JS_DAY_TO_DAY_OF_WEEK];
-
-  // Check for exception on this date
-  const exception = openingHours.exceptions.find((ex: { date: string }) => ex.date === todayDate);
-
-  if (exception) {
-    // Exception overrides weekly rules
-    if (exception.isClosed) {
-      return []; // Closed for the day
-    }
-
-    if (exception.allDay) {
-      return [{ startTime: "00:00", endTime: "23:59" }];
-    }
-
-    // Return exception intervals
-    return exception.intervals.map((interval: { startTime: string; endTime: string }) => ({
-      startTime: interval.startTime,
-      endTime: interval.endTime,
-    }));
-  }
-
-  // No exception, use weekly rule
-  const rule = openingHours.rules.find((r: { dayOfWeek: string }) => r.dayOfWeek === dayOfWeekEnum);
-
-  if (!rule || !rule.isOpen) {
-    return []; // Closed for the day
-  }
-
-  if (rule.allDay) {
-    return [{ startTime: "00:00", endTime: "23:59" }];
-  }
-
-  // Return rule intervals
-  return rule.intervals.map((interval: { startTime: string; endTime: string }) => ({
-    startTime: interval.startTime,
-    endTime: interval.endTime,
-  }));
+  return calendarWindows(openingHours, formatDateInTimezone(now, openingHours.timezone))
+    .map(w => ({ startTime: clockLabel(w.startMin), endTime: w.startMin === 0 && w.endMin === 1440 ? "24:00" : clockLabel(w.endMin) }));
 }
 
 /**
@@ -161,20 +120,7 @@ export function isOpenNow(
     return false;
   }
 
-  // WEEKLY mode: check intervals
-  const intervals = getTodayIntervals(openingHours, now);
-
-  if (intervals.length === 0) {
-    return false; // No intervals = closed
-  }
-
-  const timezone = openingHours.timezone;
-  const currentTime = getTimeStringInTimezone(now, timezone);
-
-  // Check if current time falls in any interval
-  return intervals.some((interval) =>
-    isTimeInInterval(currentTime, interval.startTime, interval.endTime)
-  );
+  return currentWindow(openingHours, now) !== undefined;
 }
 
 /**
@@ -200,68 +146,32 @@ export function getNextOpeningTime(
     return null;
   }
 
-  const timezone = openingHours.timezone;
-  const currentTime = getTimeStringInTimezone(now, timezone);
-  const intervals = getTodayIntervals(openingHours, now);
-
-  // Check if there's a later interval today
-  for (const interval of intervals) {
-    const cmp = compareTime(currentTime, interval.startTime);
-    if (cmp !== null && cmp < 0) {
-      // Found an interval that starts later today
-      const [hours, minutes] = interval.startTime.split(":").map(Number);
-      const nextOpening = new Date(now);
-      nextOpening.setHours(hours, minutes, 0, 0);
-      return nextOpening;
-    }
-  }
-
-  // No more intervals today, check next 7 days
-  for (let daysAhead = 1; daysAhead <= 7; daysAhead++) {
-    const futureDate = new Date(now);
-    futureDate.setDate(futureDate.getDate() + daysAhead);
-
-    const futureIntervals = getTodayIntervals(openingHours, futureDate);
-
-    if (futureIntervals.length > 0) {
-      // Found a day with intervals
-      const firstInterval = futureIntervals[0];
-      const [hours, minutes] = firstInterval.startTime.split(":").map(Number);
-      const nextOpening = new Date(futureDate);
-      nextOpening.setHours(hours, minutes, 0, 0);
-      return nextOpening;
-    }
-  }
-
-  // No opening found in next 7 days
-  return null;
+  const next = findNextOpening(openingHours, now);
+  return next ? fromZonedTime(next.date + "T" + next.time + ":00", openingHours.timezone) : null;
 }
 
 const WEEKDAY_SHORT_RU = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"] as const;
 
-type NextOpening = { time: string; day: "today" | "tomorrow" | string };
+type NextOpening = { time: string; day: string; date: string };
 
-/**
- * Ближайшее открытие по времени заведения (без привязки к часовому поясу сервера):
- * `day` — «today», «tomorrow» или короткий день недели («пн»).
- */
+function currentWindow(openingHours: OpeningHoursScheduleLike, now: Date) {
+  const date = formatDateInTimezone(now, openingHours.timezone);
+  const minute = clockMinutes(getTimeStringInTimezone(now, openingHours.timezone));
+  if (minute === null) return undefined;
+  return calendarWindows(openingHours, date).find(w => minute >= w.startMin && minute < w.endMin);
+}
+
 function findNextOpening(openingHours: OpeningHoursScheduleLike, now: Date): NextOpening | null {
-  const timezone = openingHours.timezone;
-  const currentTime = getTimeStringInTimezone(now, timezone);
-  for (const interval of getTodayIntervals(openingHours, now)) {
-    const cmp = compareTime(currentTime, interval.startTime);
-    if (cmp !== null && cmp < 0) return { time: interval.startTime.slice(0, 5), day: "today" };
-  }
-  for (let daysAhead = 1; daysAhead <= 7; daysAhead++) {
-    const future = new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000);
-    const intervals = getTodayIntervals(openingHours, future);
-    if (intervals.length === 0) continue;
-    const time = intervals[0].startTime.slice(0, 5);
-    if (daysAhead === 1) return { time, day: "tomorrow" };
-    const weekday = new Intl.DateTimeFormat("ru-RU", { weekday: "short", timeZone: timezone })
-      .format(future)
-      .replace(".", "");
-    return { time, day: weekday || WEEKDAY_SHORT_RU[future.getDay()] };
+  const today = formatDateInTimezone(now, openingHours.timezone);
+  const minute = clockMinutes(getTimeStringInTimezone(now, openingHours.timezone));
+  if (minute === null) return null;
+  for (let daysAhead = 0; daysAhead <= 7; daysAhead++) {
+    const date = shiftCalendarDate(today, daysAhead);
+    const window = calendarWindows(openingHours, date).find(w => daysAhead > 0 || w.startMin > minute);
+    if (!window) continue;
+    const day = daysAhead === 0 ? "today" : daysAhead === 1 ? "tomorrow" :
+      WEEKDAY_SHORT_RU[new Date(date + "T00:00:00Z").getUTCDay()];
+    return { time: clockLabel(window.startMin), day, date };
   }
   return null;
 }
@@ -330,16 +240,11 @@ export function getOpeningStatus(
   const intervals = getTodayIntervals(openingHours, now);
 
   if (isOpen) {
-    // Find when closes
-    const currentTime = getTimeStringInTimezone(now, timezone);
-    let closingTime: string | null = null;
-
-    for (const interval of intervals) {
-      if (isTimeInInterval(currentTime, interval.startTime, interval.endTime)) {
-        closingTime = interval.endTime;
-        break;
-      }
+    const window = currentWindow(openingHours, now);
+    if (window && window.startMin === 0 && window.endMin === 1440) {
+      return { isOpen: true, status: "open", message: "Открыто круглосуточно", statusShort: "круглосуточно", todayIntervals: intervals };
     }
+    const closingTime = window ? clockLabel(window.endMin) : null;
 
     if (closingTime) {
       return {

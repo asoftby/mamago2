@@ -3,7 +3,7 @@ import { ArrowUpRight, Megaphone } from "lucide-react";
 import { BusinessSurfaceCard } from "@/components/business/ui/BusinessSurfaceCard";
 import { BusinessChip } from "@/components/business/ui/BusinessChip";
 import { BusinessEmptyState } from "@/components/business/ui/BusinessEmptyState";
-import { buildPromotionLaunchHref } from "@/lib/promotion/shared";
+import { BoostLauncher } from "@/components/business/promotion/BoostLauncher";
 
 type TopPublicationItem = {
   id: string;
@@ -89,7 +89,7 @@ export function TopPublicationList({
                 {item.title}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <BusinessChip>Просмотры: {item.metrics.views}</BusinessChip>
+                <BusinessChip>Показы: {item.metrics.views}</BusinessChip>
                 <BusinessChip>Сохранения: {item.metrics.saves}</BusinessChip>
                 <BusinessChip>В план: {item.metrics.planAdds}</BusinessChip>
                 <BusinessChip>Переходы: {item.metrics.ctaClicks}</BusinessChip>
@@ -104,16 +104,17 @@ export function TopPublicationList({
                 Редактировать
                 <ArrowUpRight className="h-4 w-4" />
               </Link>
-              <Link
-                href={item.type === "offer" ? `/business/offers/${item.id}/boost` : buildPromotionLaunchHref({
-                  publicationType: "EVENT",
-                  publicationId: item.id,
-                })}
+              <BoostLauncher
+                target={{
+                  id: item.id,
+                  publicationType: item.type === "event" ? "EVENT" : "OFFER",
+                  title: item.title,
+                }}
                 className="inline-flex items-center gap-2 rounded-2xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-stone-800"
               >
-                {item.type === "offer" ? "Купить Boost" : "Promotion выключен"}
+                Продвинуть
                 <Megaphone className="h-4 w-4" />
-              </Link>
+              </BoostLauncher>
             </div>
           </div>
         ))}

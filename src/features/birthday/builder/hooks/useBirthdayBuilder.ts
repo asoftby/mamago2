@@ -229,6 +229,11 @@ export function useBirthdayBuilder(init?: { ageGroup?: BirthdayAgeGroup | null }
         return {
           ...s,
           quiz: newQuiz,
+          // A newly chosen date range invalidates a date saved for the previous range.
+          partyPlanning: params.dateRangeFrom !== undefined &&
+            params.dateRangeFrom !== s.quiz.dateRangeFrom
+            ? { ...s.partyPlanning, dateIso: null }
+            : s.partyPlanning,
         };
       });
     },
@@ -354,6 +359,15 @@ export function useBirthdayBuilder(init?: { ageGroup?: BirthdayAgeGroup | null }
         },
       };
     });
+  }, []);
+
+  /** Deep link from an offer page: set the base and its format without toggling either off. */
+  const preselectBase = useCallback((offerId: string, placeType: PlaceType) => {
+    setState((s) => ({
+      ...s,
+      quiz: { ...s.quiz, placeType },
+      selection: { ...s.selection, selectedBaseId: offerId },
+    }));
   }, []);
 
   const replaceBase = useCallback((newOfferId: string) => {
@@ -571,6 +585,7 @@ export function useBirthdayBuilder(init?: { ageGroup?: BirthdayAgeGroup | null }
     // Selection actions
     pruneCatalogSelection,
     selectBase,
+    preselectBase,
     replaceBase,
     toggleAddon,
     pruneAddons,

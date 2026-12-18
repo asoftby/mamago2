@@ -5,12 +5,13 @@ export type ContentPerformanceEntityRow = {
   vertical: string | null;
   cityId: string | null;
   cityName: string | null;
+  /** «Показы в ленте» — только CARD_VIEW (PAGE_VIEW не считается) */
   views: number;
   opens: number;
   saves: number;
   planAdds: number;
   ctaClicks: number;
-  /** null when views (the denominator) is 0 — do not render as a fake 0%. */
+  /** CTR = открытия / показы в ленте; null, если показов нет. Может быть >100%: открытия идут и мимо ленты (поиск, прямая ссылка). */
   openRate: number | null;
   /** null when opens is 0 */
   saveRate: number | null;
@@ -20,24 +21,6 @@ export type ContentPerformanceEntityRow = {
   clickRateVsOpens: number | null;
   /** CTA / plan adds, null when planAdds is 0 */
   clickRateVsPlans: number | null;
-};
-
-export type ContentPerformanceTopItem = {
-  entityType: string;
-  entityId: string;
-  title: string;
-  vertical: string | null;
-  cityName: string | null;
-  primaryMetric: number;
-  saves: number;
-  planAdds: number;
-  opens: number;
-  ctaClicks: number;
-  views: number;
-};
-
-export type ContentPerformanceConverterRow = ContentPerformanceEntityRow & {
-  score?: number;
 };
 
 export type ContentPerformanceComparisonRow = {
@@ -55,23 +38,12 @@ export type ContentPerformanceComparisonRow = {
 
 export type AnalyticsContentPerformanceResult = {
   range: { start: string; end: string };
-  topViews: ContentPerformanceTopItem[];
-  topOpens: ContentPerformanceTopItem[];
-  topSaves: ContentPerformanceTopItem[];
-  topPlanAdds: ContentPerformanceTopItem[];
-  topClicks: ContentPerformanceTopItem[];
   performanceTable: ContentPerformanceEntityRow[];
   performanceTotal: number;
   page: number;
   pageSize: number;
   sortKey: string;
   sortDir: "asc" | "desc";
-  bestConverters: {
-    bySaveRate: ContentPerformanceConverterRow[];
-    byPlanRate: ContentPerformanceConverterRow[];
-    byClickRate: ContentPerformanceConverterRow[];
-  };
-  worstConverters: ContentPerformanceConverterRow[];
   entityTypeComparison: ContentPerformanceComparisonRow[];
   verticalComparison: ContentPerformanceComparisonRow[];
 };

@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 /**
  * API endpoint for Place Opening Hours
  * GET - Get opening hours for a place
@@ -149,6 +150,7 @@ export async function PUT(
         });
       }
 
+      await recordBusinessContentActivity(user, "place", placeId);
       return NextResponse.json({
         success: true,
         openingHours: null,
@@ -218,6 +220,7 @@ export async function PUT(
       });
     }
 
+    await recordBusinessContentActivity(user, "place", placeId);
     return NextResponse.json({
       success: true,
       openingHours,

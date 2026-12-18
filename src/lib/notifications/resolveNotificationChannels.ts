@@ -11,12 +11,13 @@
  */
 
 import prisma from "@/lib/prisma";
-import type { NotificationType } from "@prisma/client";
+import type { NotificationType, NotificationAudience } from "@prisma/client";
 import {
   getNotificationSurfaceDefaults,
   resolveNotificationSettingsSurfaceForType,
 } from "./settingsDomain";
 import { getActiveTelegramConnectionForCurrentEnvironment } from "@/server/services/telegram/telegramConnection.service";
+import { getActiveBusinessTelegramRecipient } from "@/server/services/telegram/businessTelegramDelivery.service";
 
 export type ResolvedChannels = {
   inApp: boolean;
@@ -41,6 +42,8 @@ const RECOMMENDATION_DELIVERY_ENABLED =
 export async function resolveNotificationChannels(
   user: UserForChannelResolution,
   notificationType: NotificationType,
+  /** A BUSINESS notice is delivered by the business bot whatever its type's settings surface is. */
+  audience?: NotificationAudience | null,
 ): Promise<ResolvedChannels> {
   // Product-level pause: legacy preferences cannot accidentally reactivate
   // recommendation delivery before quality/feedback gates are ready.
@@ -89,7 +92,9 @@ export async function resolveNotificationChannels(
   if (telegram) {
     const telegramLinked =
       user.telegramLinked ??
-      Boolean(await getActiveTelegramConnectionForCurrentEnvironment(user.id));
+      (Boolean(await getActiveTelegramConnectionForCurrentEnvironment(user.id)) ||
+        ((audience === "BUSINESS" || resolveNotificationSettingsSurfaceForType(notificationType) === "BUSINESS") &&
+          Boolean(await getActiveBusinessTelegramRecipient(user.id))));
 
     if (!telegramLinked) telegram = false;
   }

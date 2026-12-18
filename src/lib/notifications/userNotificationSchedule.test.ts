@@ -12,7 +12,7 @@ import {
   zonedLocalDateTimeToUtc,
 } from "./userNotificationSchedule";
 
-assert.equal(DEFAULT_PLAN_EVENING_TIME, "19:00");
+assert.equal(DEFAULT_PLAN_EVENING_TIME, "20:00");
 assert.equal(DEFAULT_PLAN_REMINDER_OFFSET_MINUTES, 120);
 assert.deepEqual(USER_PLAN_REMINDER_OFFSETS, [30, 60, 120, 180]);
 assert.deepEqual(ADMIN_PLAN_REMINDER_OFFSETS, [5, 30, 60, 120, 180]);

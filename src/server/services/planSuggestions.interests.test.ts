@@ -6,6 +6,8 @@ import {
   INTEREST_MATCH_WEIGHT,
   MAX_INTEREST_MATCHES,
   PLAN_SUGGESTION_ALGORITHM_VERSION,
+  confirmedPlanOccurrencesWhere,
+  planSuggestionCandidateTake,
 } from "./planSuggestions.service";
 
 const scienceEvent = { signals: { interests: ["science"] } };
@@ -47,4 +49,29 @@ const nonmatching = planSuggestionScore({ engagementScore: 7, profileInterestSlu
 assert.equal(nonmatching.score, 7, "nonmatching candidates remain rankable");
 assert.deepEqual(nonmatching.interestReasonCodes, []);
 
+// Dated recommendations must filter verified future sessions before the top-N
+// ranking cap; generic ALWAYS availability is not a booked time.
+const start = new Date("2026-11-03T00:00:00Z");
+const end = new Date("2026-11-04T00:00:00Z");
+const now = new Date("2026-11-03T12:00:00Z");
+const confirmed = confirmedPlanOccurrencesWhere({ start, end }, now);
+assert.deepEqual(confirmed, {
+  OR: [
+    { sessions: { some: { startsAt: { gte: now, lt: end }, withdrawnAt: null } } },
+    { AND: [
+      { sessions: { none: {} } },
+      { nextOccurrenceAt: { gte: now, lt: end } },
+    ] },
+  ],
+});
+
 console.log("planSuggestions.interests.test.ts: OK");
+
+// Regression: HOME with 30-day exhaustive ranking must not lose an eligible
+// future event merely because it occurs after the first 120 SQL rows.
+assert.equal(planSuggestionCandidateTake({ exhaustiveCandidatePool: true, homeGeoFallback: true, externalGeo: false, take: 10 }), undefined);
+assert.equal(planSuggestionCandidateTake({ exhaustiveCandidatePool: true, homeGeoFallback: false, externalGeo: false, take: 10 }), undefined);
+assert.equal(planSuggestionCandidateTake({ exhaustiveCandidatePool: true, homeGeoFallback: true, externalGeo: true, take: 10 }), 24);
+assert.equal(planSuggestionCandidateTake({ exhaustiveCandidatePool: false, homeGeoFallback: true, externalGeo: false, take: 10 }), 120);
+assert.equal(planSuggestionCandidateTake({ exhaustiveCandidatePool: false, homeGeoFallback: false, externalGeo: false, take: 3 }), 24);
+assert.equal(planSuggestionCandidateTake({ exhaustiveCandidatePool: false, homeGeoFallback: false, externalGeo: false, take: 30 }), 80);

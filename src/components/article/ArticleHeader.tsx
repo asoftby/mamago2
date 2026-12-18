@@ -55,7 +55,7 @@ export function ArticleHeader({
   const showDek = Boolean(subtitleHtml?.trim() || subtitle?.trim());
   const categoryLabel = category?.trim().toLocaleLowerCase("ru-RU") || null;
   const showMeta =
-    Boolean(journalHref || categoryLabel || formattedDate || readTime || editHref);
+    Boolean(journalHref || categoryLabel || formattedDate || editHref);
 
   const journalClassName =
     "inline-flex items-center text-primary font-medium uppercase tracking-wide text-xs leading-none transition-colors hover:text-primary/80";
@@ -72,7 +72,7 @@ export function ArticleHeader({
   ) : null;
 
   return (
-    <header className="mb-10 md:mb-14">
+    <header className="mb-5 md:mb-6">
       {/* Journal · [section] · date · read time · edit */}
       {showMeta ? (
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 mb-5 text-sm text-muted-foreground font-sans">
@@ -95,9 +95,6 @@ export function ArticleHeader({
           {formattedDate ? (
             <span className={metaPlainClassName}>{formattedDate}</span>
           ) : null}
-          {readTime ? (
-            <span className={metaPlainClassName}>{readTime} мин чтения</span>
-          ) : null}
           {editHref ? (
             <Link
               href={editHref}
@@ -114,7 +111,7 @@ export function ArticleHeader({
 
       {/* Title */}
       <h1
-        className="font-sans font-bold text-3xl md:text-4xl lg:text-5xl leading-tight tracking-tight text-foreground mb-4"
+        className="font-sans font-bold !text-[32px] leading-tight tracking-tight text-foreground mb-4"
       >
         {title}
       </h1>

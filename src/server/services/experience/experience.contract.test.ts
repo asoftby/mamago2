@@ -27,6 +27,12 @@ const ui = readFileSync(
   new URL("../../../app/(public)/me/plan/ExperienceCheckIn.tsx", import.meta.url),
   "utf8",
 );
+// Overlay card should submit the rating on face selection, allow dismissing a
+// pending prompt, and keep the visit history available after all prompts close.
+const planFeedbackCard = readFileSync(
+  new URL("../../../features/my-plan/components/v3/PlanFeedbackCard.tsx", import.meta.url),
+  "utf8",
+);
 const attendanceRoute = readFileSync(
   new URL("../../../app/api/plan/experiences/route.ts", import.meta.url),
   "utf8",
@@ -57,20 +63,19 @@ assert.doesNotMatch(service, /take:\s*Math\.max\(take \* 4, 12\)/);
 assert.match(service, /eventType:\s*"ATTENDED"/);
 assert.doesNotMatch(reminder, /experience|ATTENDED|EXPERIENCE_FEEDBACK/i);
 assert.doesNotMatch(digest, /experience|ATTENDED|EXPERIENCE_FEEDBACK/i);
-assert.match(ui, /Как прошло\?/);
-assert.match(ui, /Да, были/);
-assert.match(ui, /Не получилось/);
-assert.match(ui, /Как вам мероприятие\?/);
-assert.match(ui, /Позже/);
-assert.match(ui, /Отправить отзыв/);
-assert.match(ui, /EMOJI_RATING_OPTIONS/);
-assert.match(ui, /setSelectedSentiment/);
-assert.match(ui, /MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH/);
-assert.match(ui, /PhoneVerificationModal/);
-assert.match(ui, /onVerified/);
-assert.match(ui, /3000/);
-assert.match(ui, /min-h-11/);
+// Desktop /me/plan check-in reuses the overlay PlanFeedbackCard (no parallel light UI).
+assert.match(ui, /PlanFeedbackCard/);
+assert.match(ui, /MY_PLAN_V3_TOKENS/);
+assert.match(ui, /awaitingFeedback/);
+assert.match(ui, /feedbackV1Enabled/);
+assert.match(ui, /canCorrectAttendance/);
 assert.doesNotMatch(ui, /<dialog/i);
+assert.match(planFeedbackCard, /Как прошло\?/);
+assert.match(planFeedbackCard, /MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH/);
+assert.match(planFeedbackCard, /PhoneVerificationModal/);
+assert.match(planFeedbackCard, /onVerified/);
+assert.match(planFeedbackCard, /3000/);
+assert.match(planFeedbackCard, /min-h-11/);
 assert.match(attendanceRoute, /getCurrentUser/);
 assert.match(attendanceRoute, /planItemId/);
 assert.doesNotMatch(attendanceRoute, /entityId.*z\./);
@@ -78,8 +83,29 @@ assert.match(feedbackRoute, /z\.enum\(\["LIKE", "NEUTRAL", "DISLIKE"\]\)/);
 assert.match(feedbackRoute, /MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH/);
 assert.match(feedbackRoute, /PHONE_NOT_VERIFIED/);
 assert.match(feedbackRoute, /user\.phoneVerifiedAt/);
-assert.match(service, /feedbackComment: comment/);
+assert.match(service, /feedbackComment:\s*nextComment/);
+assert.match(service, /const nextComment = input\.allowEditing && !comment \? existing\.feedbackComment : comment/);
+assert.match(service, /allowEditing\?: boolean/);
+assert.match(service, /allowCommentCompletion\?: boolean/);
+assert.match(service, /canCompleteLegacyPlanComment\(/);
+assert.match(service, /const canEdit = input\.allowEditing \|\| canCompleteComment/);
 assert.match(schema, /feedbackComment\s+String\?/);
 assert.doesNotMatch(engagementWeights, /ATTENDED|EXPERIENCE_FEEDBACK/);
 
+assert.match(planFeedbackCard, /await persistRating\(experience\.id, sentiment, comment\.trim\(\)\)/);
+assert.match(planFeedbackCard, /await persistRating\(current\.experienceId, sentiment, comment\.trim\(\)\)/);
+assert.match(planFeedbackCard, /result === "phone"/);
+assert.match(planFeedbackCard, /onVerified=\{\(\) => \{/);
+assert.match(planFeedbackCard, /aria-label="Закрыть вопрос о посещении"/);
+assert.match(planFeedbackCard, /mamago:plan-feedback-snooze:/);
+assert.match(planFeedbackCard, /new Set\(\[card\.id, activeCardId\]\)/);
+assert.match(planFeedbackCard, /if \(activeCardId\.startsWith\("r:"\)\) onChanged\(\)/);
+assert.match(planFeedbackCard, /if \(cards\.length === 0\) return null/);
+assert.doesNotMatch(planFeedbackCard, /feedbackV1 && !comment\.trim\(\)/);
+
+
+const confirmation = service.slice(service.indexOf("export async function confirmPlanExperience("), service.indexOf("export async function correctUnratedExperienceAttendance("));
+assert.equal(confirmation.match(/planScopeFor\(/g)?.length, 1);
+assert.doesNotMatch(confirmation, /activePlanScopeFor\(/);
+assert.match(confirmation, /where: \{ id: input.planItemId, \.\.\.scope, \.\.\.NOT_CANCELLED \}/);
 console.log("experience.contract.test.ts: OK");

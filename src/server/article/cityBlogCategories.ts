@@ -1,16 +1,19 @@
 import { EventCategoryPublicationType, Prisma } from "@prisma/client";
-import prisma from "@/lib/prisma";
-import { buildArticleCityDiscoveryWhere } from "@/lib/article/articleGeographyTargets";
-import { getPublicPublishedArticleWhere } from "@/server/public/publicContentVisibility";
+import { unstable_cache } from "next/cache";
+import { PUBLIC_ARTICLE_LIST_CACHE_TAG, PUBLIC_ARTICLE_CATEGORY_DEPENDENCY_TAG } from "@/server/article/publicArticleCache";
 import { buildArticlePublicPath } from "@/lib/routing/cityPaths";
-import { BREAKING_NEWS_SUBTITLE } from "@/lib/publications/breakingNewsArticle";
-import { parseArticleContentJson } from "@/lib/publications/articleMvp";
-import type { CityHomeJournalArticle, JournalPage } from "@/server/article/listCityHomeArticles";
+import { buildPublicPath } from "@/lib/routing/surface";
+import prisma from "@/lib/prisma";
+import { getPublicPublishedArticleWhere } from "@/server/public/publicContentVisibility";
+import { queryCityHomeArticles, type JournalPage } from "@/server/article/listCityHomeArticles";
 
 export type CityBlogCategory = {
   id: string;
   slug: string;
   name: string;
+  thumbnailUrl: string | null;
+  hasNewArticle: boolean;
+  recentArticles?: Array<{ id: string; href: string; publishedAt: string }>;
 };
 
 type CityRef = {
@@ -21,43 +24,33 @@ type CityRef = {
 
 const PAGE_SIZE = 24;
 
-function estimateReadTimeMinutes(text: string): number {
-  const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean).length;
-  return Math.max(3, Math.ceil(words / 180));
-}
-
-function extractArticlePlainText(raw: unknown, excerpt: string | null): string {
-  const content = parseArticleContentJson(raw);
-  const blockText = content.blocks
-    .map((block) => {
-      switch (block.type) {
-        case "intro":
-        case "quote":
-        case "heading":
-        case "text":
-        case "callout":
-          return block.text;
-        default:
-          return "";
-      }
-    })
-    .filter(Boolean)
-    .join(" ");
-  return [excerpt ?? "", blockText].filter(Boolean).join(" ");
-}
-
 function indexableArticleWhere(city: CityRef): Prisma.ArticleWhereInput {
+  void city; // Geography is a relevance rank, not a barrier to discovery.
   return {
     ...getPublicPublishedArticleWhere(),
     noindex: false,
     slug: { not: null },
     publishedAt: { not: null },
-    NOT: { seoRobots: { contains: "noindex", mode: "insensitive" } },
-    ...buildArticleCityDiscoveryWhere(city, true),
+    // SQL NOT ILIKE excludes NULL too; an unset robots override is indexable.
+    // All published Belarusian articles remain discoverable in every city.
+    AND: [{ OR: [
+      { seoRobots: null },
+      { NOT: { seoRobots: { contains: "noindex", mode: "insensitive" } } },
+    ] }],
   };
 }
 
 export async function listPopulatedCityBlogCategories(city: CityRef): Promise<CityBlogCategory[]> {
+  // Isolated integration tests mutate Prisma directly without triggering Next cache invalidation.
+  if (process.env.SEO_ISOLATED_TEST_DB === "true") return loadPopulatedCityBlogCategories(city);
+  return unstable_cache(
+    () => loadPopulatedCityBlogCategories(city),
+    ["journal-nav-categories-v1", city.id, city.slug, city.regionId ?? ""],
+    { revalidate: 300, tags: [PUBLIC_ARTICLE_LIST_CACHE_TAG, PUBLIC_ARTICLE_CATEGORY_DEPENDENCY_TAG] },
+  )();
+}
+
+async function loadPopulatedCityBlogCategories(city: CityRef): Promise<CityBlogCategory[]> {
   const articleWhere = indexableArticleWhere(city);
   const categories = await prisma.eventCategory.findMany({
     where: {
@@ -73,32 +66,74 @@ export async function listPopulatedCityBlogCategories(city: CityRef): Promise<Ci
     orderBy: [{ sortOrder: "asc" }, { nameRu: "asc" }],
   });
 
-  return categories.map((category) => ({
-    id: category.id,
-    slug: category.slug,
-    name: category.nameRu,
+  // One latest visible publication per section: works for both primary and
+  // additional category assignments, independent of current journal pagination.
+  const freshnessCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  return Promise.all(categories.map(async (category) => {
+    const [latest, recentArticles] = await Promise.all([prisma.article.findFirst({
+      where: { AND: [articleWhere, categoryScopeWhere([category.id])] },
+      orderBy: [{ publishedAt: "desc" }, { updatedAt: "desc" }],
+      select: {
+        publishedAt: true,
+        heroImage: true,
+        coverImage: { select: { publicUrl: true } },
+      },
+    }),
+    prisma.article.findMany({
+      where: {
+        AND: [
+          articleWhere,
+          categoryScopeWhere([category.id]),
+          { publishedAt: { gte: freshnessCutoff } },
+        ],
+      },
+      select: { id: true, slug: true, publishedAt: true, geoScope: true, city: { select: { slug: true } } },
+      orderBy: { publishedAt: "desc" },
+      take: 200,
+    })]);
+    const recentCover = latest?.coverImage?.publicUrl ?? latest?.heroImage ?? null;
+    const illustrated = recentCover ? null : await prisma.article.findFirst({
+      where: {
+        AND: [articleWhere, categoryScopeWhere([category.id])],
+        OR: [
+          { coverImage: { isNot: null } },
+          { heroImage: { not: null } },
+        ],
+      },
+      orderBy: [{ publishedAt: "desc" }, { updatedAt: "desc" }],
+      select: { heroImage: true, coverImage: { select: { publicUrl: true } } },
+    });
+    return {
+      id: category.id,
+      slug: category.slug,
+      name: category.nameRu,
+      thumbnailUrl: recentCover ?? illustrated?.coverImage?.publicUrl ?? illustrated?.heroImage ?? null,
+      hasNewArticle: recentArticles.length > 0,
+      recentArticles: recentArticles.filter((item) => item.slug).map((item) => ({
+        id: item.id,
+        publishedAt: item.publishedAt!.toISOString(),
+        href: buildPublicPath(buildArticlePublicPath({ slug: item.slug!, geoScope: item.geoScope, citySlug: item.city?.slug })),
+      })),
+    };
   }));
 }
 
 export async function resolveCityBlogCategory(city: CityRef, slug: string) {
-  const articleWhere = indexableArticleWhere(city);
+  void city;
   return prisma.eventCategory.findFirst({
     where: {
       slug,
       publicationType: EventCategoryPublicationType.ARTICLE,
       isActive: true,
       archivedAt: null,
-      OR: [
-        { articles: { some: articleWhere } },
-        { articleAdditionalLinks: { some: { article: articleWhere } } },
-        // Корневая категория без собственных материалов, но с материалами в подкатегориях.
-        { children: { some: { articles: { some: articleWhere } } } },
-      ],
     },
     select: {
       id: true,
       slug: true,
       nameRu: true,
+      journalSeoTitle: true,
+      journalSeoDescription: true,
+      journalIntro: true,
       parentId: true,
       parent: { select: { slug: true, nameRu: true } },
     },
@@ -151,7 +186,7 @@ export async function listCityBlogCategoryFacets(
 
   return {
     root,
-    subcategories: children.map((child) => ({ id: child.id, slug: child.slug, name: child.nameRu })),
+    subcategories: children.map((child) => ({ id: child.id, slug: child.slug, name: child.nameRu, thumbnailUrl: null, hasNewArticle: false })),
     tags: tags.map((tag) => ({ id: tag.id, slug: tag.slug, name: tag.title })),
   };
 }
@@ -161,6 +196,29 @@ function categoryScopeWhere(categoryIds: string[]): Prisma.ArticleWhereInput {
     OR: [
       { categoryId: { in: categoryIds } },
       { additionalCategoryLinks: { some: { categoryId: { in: categoryIds } } } },
+    ],
+  };
+}
+
+/**
+ * Фильтр рубрики для блоков журнала: индексируемые материалы рубрики (включая
+ * подрубрики корня) и, опционально, тема. Используется всеми блоками страницы рубрики.
+ */
+export async function cityBlogCategoryScopeWhere(
+  city: CityRef,
+  categoryId: string,
+  options: { tagSlug?: string | null } = {},
+): Promise<Prisma.ArticleWhereInput> {
+  const childRows = await prisma.eventCategory.findMany({
+    where: { parentId: categoryId, isActive: true, archivedAt: null },
+    select: { id: true },
+  });
+  const scopeIds = [categoryId, ...childRows.map((child) => child.id)];
+  return {
+    AND: [
+      indexableArticleWhere(city),
+      categoryScopeWhere(scopeIds),
+      ...(options.tagSlug ? [{ tags: { some: { slug: options.tagSlug, isActive: true } } }] : []),
     ],
   };
 }
@@ -190,56 +248,13 @@ export async function listCityBlogCategoryArticles(
 
   const total = await prisma.article.count({ where });
   const totalPages = Math.max(1, Math.ceil(total / safePageSize));
-  const rows = safePage > totalPages
+  const articles = safePage > totalPages
     ? []
-    : await prisma.article.findMany({
-        where,
-        orderBy: [{ publishedAt: "desc" }, { updatedAt: "desc" }],
+    : await queryCityHomeArticles(city, {
         skip: (safePage - 1) * safePageSize,
         take: safePageSize,
-        select: {
-          id: true,
-          slug: true,
-          geoScope: true,
-          city: { select: { slug: true } },
-          title: true,
-          subtitle: true,
-          excerpt: true,
-          contentJson: true,
-          publishedAt: true,
-          heroImage: true,
-          coverImage: { select: { publicUrl: true } },
-          category: { select: { id: true, slug: true, nameRu: true } },
-          tags: {
-            where: { isActive: true },
-            orderBy: [{ sortOrder: "asc" }, { title: "asc" }],
-            select: { id: true, slug: true, title: true },
-          },
-        },
+        additionalWhere: where,
       });
-
-  const articles: CityHomeJournalArticle[] = rows
-    .filter((row): row is typeof row & { slug: string } => Boolean(row.slug))
-    .map((row) => ({
-      id: row.id,
-      slug: row.slug,
-      href: buildArticlePublicPath({
-        slug: row.slug,
-        geoScope: row.geoScope,
-        citySlug: row.city?.slug ?? city.slug,
-      }),
-      title: row.title,
-      subtitle: row.subtitle === BREAKING_NEWS_SUBTITLE ? null : row.subtitle,
-      contentType: row.subtitle === BREAKING_NEWS_SUBTITLE ? "NEWS" : "ARTICLE",
-      category: row.category
-        ? { id: row.category.id, slug: row.category.slug, name: row.category.nameRu }
-        : null,
-      tags: row.tags.map((tag) => ({ id: tag.id, slug: tag.slug, name: tag.title })),
-      readTime: estimateReadTimeMinutes(extractArticlePlainText(row.contentJson, row.excerpt)),
-      isBreakingNews: row.subtitle === BREAKING_NEWS_SUBTITLE,
-      publishedAt: row.publishedAt,
-      coverImageUrl: row.coverImage?.publicUrl ?? row.heroImage ?? null,
-    }));
 
   return { articles, page: safePage, pageSize: safePageSize, total, totalPages };
 }

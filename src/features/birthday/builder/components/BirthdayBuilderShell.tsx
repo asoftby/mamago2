@@ -1,7 +1,8 @@
 "use client";
 
+import { toast } from "@/lib/toast";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBirthdayBuilderWithGate } from "../hooks/useBirthdayBuilderWithGate";
 import { useBirthdayAgeSignals } from "../hooks/useBirthdayAgeSignals";
 import { BirthdayAgeSignalHydration } from "./BirthdayAgeSignalHydration";
@@ -17,11 +18,18 @@ import { useRealBirthdayCatalog } from "../hooks/useRealBirthdayCatalog";
 import { matchesBirthdayRequirements } from "../lib/realCatalog";
 import {
   catalogPriceSummary, compatibleCatalogSelection, eligibleAddons, hasValidCatalogAnchor,
-  isLocationCompatible, selectedCatalogOffers,
+  isLocationCompatible, placeTypeForBase, selectedCatalogOffers,
 } from "../lib/catalogSelection";
+import { ageMonthsOnDate, calendarDateKeyToIso } from "../lib/partyDate";
+import { budgetMaxByn } from "../lib/budgetRanges";
 import { BuilderProgressDots } from "./BuilderProgressDots";
 import { BuilderSummaryBar } from "./BuilderSummaryBar";
-import type { BuilderStep } from "../types/builder";
+import type { BuilderStep, PlaceType } from "../types/builder";
+import { partyRequest } from "../lib/partySubmitFlow";
+import {
+  builderStateFromDraft, partyReviewScope, partyReviewStorageKey, type RestorableDraft,
+} from "../lib/partyDraftRestore";
+import type { PartyFlowState } from "../lib/partySubmitFlow";
 
 const NEXT_LABELS: Partial<Record<BuilderStep, string>> = {
   when: "Далее — для кого",
@@ -53,6 +61,10 @@ function canProceedFromStep(
   }
 }
 
+function venueModeOf(placeType: PlaceType | null): "VENUE" | "PACKAGE" | "HOME" | "OUTDOOR" {
+  return placeType === "HOME" || placeType === "OUTDOOR" || placeType === "PACKAGE" ? placeType : "VENUE";
+}
+
 function CloseIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -67,11 +79,24 @@ interface Props {
 
 function BirthdayBuilderShellInner({ citySlug }: Props) {
   const router = useRouter();
-  const builder = useBirthdayBuilderWithGate();
+  const builder = useBirthdayBuilderWithGate(citySlug);
+  const { clearSessionDraft } = builder;
   const ageSignals = useBirthdayAgeSignals();
+  // Keep the draft ID and idempotency key alive across review-step unmount/remount.
+  const submissionFlowRef = useRef<PartyFlowState>({
+    draft: null, pending: null, key: null, submitted: false,
+  });
+  const [submissionBusy, setSubmissionBusy] = useState(false);
+  const [submissionSent, setSubmissionSent] = useState(false);
+  const [compositionSaved, setCompositionSaved] = useState(false);
+  const markSubmissionSent = useCallback(() => {
+    clearSessionDraft();
+    setSubmissionSent(true);
+  }, [clearSessionDraft]);
   const closeFallbackHref = `/${citySlug}/birthday`;
 
   const handleClose = () => {
+    if (submissionBusy) return;
     if (typeof window !== "undefined" && window.history.length > 1) {
       router.back();
       return;
@@ -87,35 +112,31 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
   });
 
   const catalog = useRealBirthdayCatalog(citySlug);
-  const maxBudget = state.quiz.budgetGroup === "up300" ? 300
-    : state.quiz.budgetGroup === "300-600" ? 600
-    : state.quiz.budgetGroup === "600-1000" ? 1000 : null;
+  // Soft budget: compared with the whole party in review, never used to hide single offers.
+  const maxBudget = budgetMaxByn(state.quiz.budgetGroup);
 
   const ageMonths = useMemo(() => {
-    const dob = state.quiz.partyForChild?.birthDateIso;
-    const partyDate = state.quiz.dateRangeFrom;
-    if (!dob || !partyDate) return null;
-    const birth = new Date(dob + "T00:00:00Z");
-    const party = new Date(partyDate + "T00:00:00Z");
-    if (Number.isNaN(birth.valueOf()) || Number.isNaN(party.valueOf())) return null;
-    const fullMonths = (party.getUTCFullYear() - birth.getUTCFullYear()) * 12 +
-      (party.getUTCMonth() - birth.getUTCMonth());
-    return Math.max(0, fullMonths - Number(party.getUTCDate() < birth.getUTCDate()));
-  }, [state.quiz.partyForChild?.birthDateIso, state.quiz.dateRangeFrom]);
+    const person = state.quiz.partyForChild;
+    if (person?.recipientType === "adult") return null;
+    if (person?.recipientType === "guest" && person.statedAgeYears != null) {
+      return person.statedAgeYears >= 18 ? null : person.statedAgeYears * 12;
+    }
+    return ageMonthsOnDate(person?.birthDateIso, calendarDateKeyToIso(state.quiz.dateRangeFrom));
+  }, [state.quiz.partyForChild, state.quiz.dateRangeFrom]);
 
   const guests = GUESTS_RANGE[state.quiz.guestsGroup ?? ""] ?? null;
 
   const visibleOffers = useMemo(() => catalog.offers.filter((offer) =>
     isLocationCompatible(offer, state.quiz.placeType) &&
     matchesBirthdayRequirements(offer, {
-      ageMonths, maxBudget: offer.currency === "BYN" ? maxBudget : null,
-      childrenMin: guests?.min, childrenMax: guests?.max,
+      ageMonths, childrenMin: guests?.min, childrenMax: guests?.max,
     })),
-    [catalog.offers, state.quiz.placeType, ageMonths, maxBudget, guests?.min, guests?.max]);
+    [catalog.offers, state.quiz.placeType, ageMonths, guests?.min, guests?.max]);
 
   const validBase = hasValidCatalogAnchor(
     visibleOffers, state.selection.selectedBaseId, state.quiz.placeType,
   );
+  const [categoryRequests, setCategoryRequests] = useState<Array<import("../lib/realCatalog").PartyCategoryKey>>([]);
   const selectedOffers = useMemo(() => {
     if (!validBase) return [];
     const allowedAddonIds = new Set(eligibleAddons(
@@ -127,10 +148,62 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
     );
   }, [visibleOffers, state.selection.selectedBaseId, state.selection.selectedAddonIds, state.quiz.placeType, validBase]);
 
+  // «Заказать праздник» on an offer page: preselect it as the base after the saved draft is restored.
+  const { requestedBaseId, clearRequestedBase, draftHydrated, preselectBase } = builder;
+  useEffect(() => {
+    if (!requestedBaseId || !draftHydrated || catalog.status !== "ready") return;
+    const offer = catalog.offers.find((item) => item.id === requestedBaseId);
+    const placeType = offer ? placeTypeForBase(offer) : null;
+    if (offer && placeType) preselectBase(offer.id, placeType);
+    clearRequestedBase();
+  }, [requestedBaseId, draftHydrated, catalog.status, catalog.offers, preselectBase, clearRequestedBase]);
+
+  // «Продолжить» on a saved draft: reopen it on the review step; the step restores the server draft.
+  const { requestedDraftId, clearRequestedDraft, replaceState, submissionOwnerId, isAuthenticated,
+    isAuthLoading, requestLoginToSubmit } = builder;
+  // The review step must not restore anything until the requested draft is the current one.
+  const openingDraft = Boolean(requestedDraftId) && (isAuthLoading || isAuthenticated);
+  const draftRequestRef = useRef<string | null>(null);
+  const draftLoginRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!requestedDraftId || isAuthLoading || draftRequestRef.current === requestedDraftId) return;
+    if (!isAuthenticated) {
+      if (draftLoginRef.current !== requestedDraftId) requestLoginToSubmit();
+      draftLoginRef.current = requestedDraftId;
+      return;
+    }
+    if (!draftHydrated || !submissionOwnerId) return;
+    draftRequestRef.current = requestedDraftId;
+    const ownerId = submissionOwnerId;
+    void (async () => {
+      try {
+        const draft = await partyRequest<RestorableDraft>("/api/parent/parties/" + encodeURIComponent(requestedDraftId), "GET");
+        const next = draft.citySlug === citySlug ? builderStateFromDraft(state, draft) : null;
+        if (!next || !next.selection.selectedBaseId || !next.quiz.placeType) {
+          toast.error("Этот черновик нельзя продолжить в конструкторе");
+          router.replace("/me/birthdays");
+          return;
+        }
+        try {
+          localStorage.setItem(partyReviewStorageKey(partyReviewScope(ownerId, citySlug,
+            venueModeOf(next.quiz.placeType), next.selection.selectedBaseId)), draft.id);
+        } catch { /* Storage is optional; the parent can save the composition again. */ }
+        // Another draft may share city, format and base: drop the one held in memory.
+        submissionFlowRef.current = { draft: null, pending: null, key: null, submitted: false };
+        replaceState(next);
+      } catch {
+        router.replace("/me/birthdays");
+        return;
+      }
+      clearRequestedDraft();
+    })();
+  }, [requestedDraftId, isAuthLoading, isAuthenticated, requestLoginToSubmit, draftHydrated, submissionOwnerId,
+    citySlug, state, replaceState, router, clearRequestedDraft]);
+
   // Persisted selections must be pruned when a party format or base changes.
   const { pruneCatalogSelection } = builder;
   useEffect(() => {
-    if (catalog.status !== "ready") return;
+    if (catalog.status !== "ready" || currentStep === "done") return;
     const compatible = compatibleCatalogSelection(
       visibleOffers, state.selection.selectedBaseId, state.quiz.placeType, state.selection.selectedAddonIds,
     );
@@ -138,11 +211,13 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
         compatible.selectedAddonIds.length !== state.selection.selectedAddonIds.length) {
       pruneCatalogSelection(visibleOffers, state.quiz.placeType);
     }
-  }, [catalog.status, visibleOffers, state.selection.selectedBaseId,
+  }, [catalog.status, currentStep, visibleOffers, state.selection.selectedBaseId,
     state.selection.selectedAddonIds, state.quiz.placeType, pruneCatalogSelection]);
 
+  const chosenBase = catalog.offers.find((offer) => offer.id === state.selection.selectedBaseId) ?? null;
   const prices = catalogPriceSummary(selectedOffers);
   const totalPrice = prices.minimumByn;
+  const reviewLocked = compositionSaved && validBase;
   const overBudget = maxBudget != null && totalPrice > maxBudget;
   const canNext = currentStep === "pick"
     ? catalog.status === "ready" && validBase
@@ -207,6 +282,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
             <button
               type="button"
               onClick={handleClose}
+              disabled={submissionBusy}
               aria-label="Закрыть"
               style={{
                 display: "inline-flex",
@@ -241,6 +317,11 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
             padding: "36px 28px 48px",
           }}
         >
+          {chosenBase && (currentStep === "when" || currentStep === "who" || currentStep === "format") && (
+            <p role="status" className="mb-6 rounded-2xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-stone-800">
+              Вы выбрали «{chosenBase.title}». Уточните дату, гостей и формат, и перейдём к оформлению заявки.
+            </p>
+          )}
           {currentStep === "when" && <StepWhen builder={builder} />}
           {currentStep === "who" && <StepWho builder={builder} ageSignals={ageSignals} />}
           {currentStep === "format" && <StepFormat builder={builder} />}
@@ -256,21 +337,61 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
               selectedBaseId={state.selection.selectedBaseId}
               selectedAddonIds={state.selection.selectedAddonIds}
               onSelectBase={builder.selectBase}
-              onToggleAddon={builder.toggleAddon}
+              onToggleAddon={(id) => {
+                const offer = visibleOffers.find(item => item.id === id);
+                if (offer?.category && !state.selection.selectedAddonIds.includes(id)) {
+                  setCategoryRequests(current => current.filter(category => category !== offer.category));
+                }
+                builder.toggleAddon(id);
+              }}
+              selectedCategoryKeys={categoryRequests}
+              onToggleCategory={(category) => setCategoryRequests(current => current.includes(category)
+                ? current.filter(value => value !== category) : [...current, category])}
             />
           )}
-          {currentStep === "done" && <StepReview offers={selectedOffers} />}
+          {currentStep === "done" && openingDraft && <p role="status" className="py-10 text-center">Открываем черновик…</p>}
+          {currentStep === "done" && !openingDraft && <StepReview
+            key={JSON.stringify([builder.submissionOwnerId, state.selection.selectedBaseId, state.selection.selectedAddonIds])}
+            offers={selectedOffers}
+            selectedBaseId={state.selection.selectedBaseId}
+            onCompositionSaved={setCompositionSaved}
+            replacementCatalog={visibleOffers}
+            candidates={eligibleAddons(visibleOffers, state.selection.selectedBaseId, state.quiz.placeType)}
+            ownerId={builder.submissionOwnerId}
+            restoredRecipient={builder.restoredRecipient}
+            addonCategories={categoryRequests.filter(category => !selectedOffers.slice(1).some(offer => offer.category === category))}
+            citySlug={citySlug}
+            dateIso={state.partyPlanning.dateIso}
+            quizDateKey={state.quiz.dateRangeFrom}
+            maxBudget={maxBudget}
+            childBirthDateIso={state.quiz.partyForChild?.birthDateIso ?? null}
+            statedAgeYears={state.quiz.partyForChild?.statedAgeYears ?? null}
+            guestsGroup={state.quiz.guestsGroup}
+            timeStart={state.partyPlanning.timeStart}
+            timeEnd={state.partyPlanning.timeEnd}
+            venueMode={venueModeOf(state.quiz.placeType)}
+            childName={state.quiz.partyForChild?.name ?? null}
+            authenticated={builder.isAuthenticated}
+            authLoading={builder.isAuthLoading}
+            requestLogin={builder.requestLoginToSubmit}
+            flowStateRef={submissionFlowRef}
+            busy={submissionBusy}
+            onBusyChange={setSubmissionBusy}
+            sent={submissionSent}
+            onSent={markSubmissionSent}
+          />}
         </main>
 
         {/* Summary sticky bar */}
         <BuilderSummaryBar
           state={state}
-          totalPrice={totalPrice}
+          totalPrice={currentStep === "done" ? 0 : totalPrice}
           overBudget={overBudget}
           currentStep={currentStep}
-          onBack={prevStep}
+          onBack={() => { if (!submissionBusy && !submissionSent && !reviewLocked) prevStep(); }}
+          backDisabled={submissionBusy || submissionSent || reviewLocked}
           onNext={nextStep}
-          canNext={canNext}
+          canNext={canNext && !submissionBusy}
           nextLabel={nextLabel}
           showDone={currentStep === "done"}
         />

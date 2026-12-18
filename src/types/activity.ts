@@ -20,6 +20,9 @@ export interface ActivityMock {
   title: string;
   description: string;
   image: string;
+  /** Stored pixel size of `image` (MediaAsset); null/undefined = unknown. */
+  imageWidth?: number | null;
+  imageHeight?: number | null;
   coverMediaId?: string | null;
   ageFrom: number;
   ageTo: number;
@@ -39,7 +42,14 @@ export interface ActivityMock {
   badge?: string;
   geoBadge?: string;
   ageHintBadge?: string;
+  isPromoted?: boolean;
+  crossRegionReason?: "PAID_BOOST" | "FAMILY_SIGNAL" | "EDITORIAL_OVERRIDE";
+  crossRegionFamilyCount?: number;
+  crossRegionOverrideId?: string;
+  exposureId?: string;
   engagementScore?: number;
   rating?: number;
   reviewsCount?: number;
+  /** Кнопка внизу карточки события («Записаться» / «Купить билет»); null — без кнопки. */
+  cta?: import("@/lib/event/eventCardCta").EventCardCta | null;
 }

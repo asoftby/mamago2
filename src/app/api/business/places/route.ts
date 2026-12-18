@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { checkBusinessToolPermission } from "@/server/permissions/business-permissions";
 /**
  * POST /api/business/places - Create new Place (DRAFT or PENDING)
@@ -16,12 +17,12 @@ import { Prisma } from "@prisma/client";
 import { AgePolicy, ContentStatus, PlaceKind, LocationSource, MediaEntityType } from "@prisma/client";
 import { normalizeAgePolicy } from "@/lib/age/agePolicy";
 import { updatePlaceLocation } from "@/services/place/placeLocation.service";
-import { extractStreetName } from "@/lib/slug/slugUtils";
 import { generatePlaceSlug } from "@/lib/slug/placeSlugService";
 import { attachMediaToEntity } from "@/lib/media/mediaRegistry";
 import { isMediaAssetCuid } from "@/lib/media/isMediaAssetCuid";
 import { ensureMediaAssetForStoredFileUrl } from "@/lib/media/ensureMediaAssetForStoredFileUrl";
 import { extractMediaRelativePathFromUrl } from "@/server/media/media-storage";
+import { deriveShortAddress } from "@/lib/place/placeAddressLabel";
 import { canPublishContentDirectly } from "@/lib/auth/businessContentAccess";
 import { getUserBusinessId } from "@/lib/auth/placeAccess";
 import {
@@ -213,7 +214,7 @@ export async function POST(request: NextRequest) {
     console.log("[places/POST] Creating place for user:", user.id, "title:", d.title, "status:", status);
 
     // Extract short address from formatted address
-    const shortAddress = extractStreetName(d.formattedAddr || "");
+    const shortAddress = deriveShortAddress(d.formattedAddr);
     console.log("[places/POST] Extracted shortAddress:", shortAddress);
 
     // Slug will be generated on publish, not on creation
@@ -246,8 +247,8 @@ export async function POST(request: NextRequest) {
         faqItems: faqItems as unknown as Prisma.InputJsonValue,
 
         // Step 2 fields
-        lat: d.lat || null,
-        lng: d.lng || null,
+        lat: d.lat ?? null,
+        lng: d.lng ?? null,
         googlePlaceId: d.googlePlaceId || null,
         formattedAddr: d.formattedAddr || null,
         addressJson: d.addressJson || null,
@@ -539,6 +540,7 @@ export async function POST(request: NextRequest) {
     timer.mark("response");
     timer.log({ status: place.status, created: 1 });
 
+    await recordBusinessContentActivity(user, "place", place.id);
     return NextResponse.json({ place });
   } catch (error) {
     timer.log({ error: 1 });

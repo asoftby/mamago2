@@ -1,3 +1,4 @@
+import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getActivityCityIdForAnalytics } from "@/lib/analytics/activityCity";
@@ -8,18 +9,22 @@ import {
 } from "@/server/services/analytics/AnalyticsEventService";
 import {
   addPlacePlanItem,
+  addOfferPlanItem,
   addPlanItem,
   addRoutePlanItem,
   removePlanItem,
 } from "@/server/services/plan.service";
 import { prisma } from "@/lib/prisma";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { resolvePlanActivityOccurrence } from "@/server/services/planOccurrence.service";
+import { validateFamilyCalendarRange } from "@/server/services/manualPlanEntry.service";
 import {
   buildSubjectsSnapshot,
   findMostRecentSubjectsSnapshot,
   recordPlanAudienceSnapshot,
 } from "@/lib/decision/subjects";
-import { readOptionalSafeOpaqueId } from "@/lib/decision/identifiers";
+import { saveHomeEventPlan } from "@/server/services/recommendations/familyPicks/homePlanAdd";
+import { parseSafeOpaqueId, readOptionalSafeOpaqueId } from "@/lib/decision/identifiers";
 import { planScopeFor } from "@/server/family/familyAccess";
 import { familyReadsEnabled } from "@/server/family/familyScope";
 import type { PlanVisibility } from "@prisma/client";
@@ -50,6 +55,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const {
       activityId,
+      offerId,
       routeId,
       planRouteSlug,
       placeId,
@@ -65,8 +71,10 @@ export async function POST(request: NextRequest) {
       anonymousId,
       recommendationExposureId,
       visibility: visibilityRaw,
+      keepExisting,
     } = body as {
       activityId?: string;
+      offerId?: string;
       routeId?: string;
       planRouteSlug?: string;
       placeId?: string;
@@ -88,6 +96,11 @@ export async function POST(request: NextRequest) {
       recommendationExposureId?: unknown;
       /** Family Core M4c: audience of a NEW item. Honored only with FAMILY_CORE_READS. */
       visibility?: unknown;
+      /**
+       * Automatic add (a tap on an outside ticket / registration link): add the
+       * event only when it is not in the plan yet; never move an existing item.
+       */
+      keepExisting?: unknown;
     };
 
     // Family Core M4c: "PRIVATE" | "FAMILY"; anything else (or flag off) = default.
@@ -96,8 +109,10 @@ export async function POST(request: NextRequest) {
         ? visibilityRaw
         : undefined;
 
-    const anonymousIdParsed = readOptionalSafeOpaqueId(anonymousId);
-    const exposureIdParsed = readOptionalSafeOpaqueId(recommendationExposureId);
+    const isHomePlanSource = planAddSource === "home-family-picks";
+    // Invalid Home attribution must never block saving the plan or fall back to another surface.
+    const anonymousIdParsed = isHomePlanSource ? { ok: true as const, value: null } : readOptionalSafeOpaqueId(anonymousId);
+    const exposureIdParsed = isHomePlanSource ? { ok: true as const, value: parseSafeOpaqueId(recommendationExposureId) } : readOptionalSafeOpaqueId(recommendationExposureId);
     if (!anonymousIdParsed.ok || !exposureIdParsed.ok) {
       return NextResponse.json({ error: "invalid_identifier" }, { status: 400 });
     }
@@ -118,11 +133,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "date is required" }, { status: 400 });
     }
 
-    if (!activityId && !routeId && !placeId) {
+    if (!activityId && !offerId && !routeId && !placeId) {
       return NextResponse.json(
-        { error: "activityId, routeId or placeId is required" },
+        { error: "activityId, offerId, routeId or placeId is required" },
         { status: 400 },
       );
+    }
+
+    // Offers must never create rows with an invalid calendar date.
+    // Leave the existing activity/place/route validation contracts unchanged.
+    if (offerId || isHomePlanSource) {
+      try {
+        validateFamilyCalendarRange(date, date);
+      } catch {
+        return NextResponse.json({ error: "invalid_date" }, { status: 400 });
+      }
     }
 
     const planDateMeta = planDateAnalyticsMeta(date);
@@ -138,8 +163,27 @@ export async function POST(request: NextRequest) {
         ? { subjects, decisionContextVersion: 1 as const, selectedPersonaIds: personaIds }
         : {};
     let planItem;
+    let homeAttributionStatus: "recorded" | "unattributed" | "unavailable" | "existing" | undefined;
 
-    if (placeId) {
+    if (offerId) {
+      const visibleOffer = await prisma.offer.findFirst({
+        where: {
+          id: offerId!,
+          ...getPublicPublishedOfferWhere(),
+        },
+        select: { id: true },
+      });
+      if (!visibleOffer) {
+        return NextResponse.json(
+          { error: "Not found" },
+          { status: 404 },
+        );
+      }
+    }
+
+    if (offerId) {
+      planItem = await addOfferPlanItem(user.id, offerId, date, { visibility });
+    } else if (placeId) {
       planItem = await addPlacePlanItem(user.id, placeId, date, planPlaceSlug ?? null, {
         title: title ?? null,
         coverImageUrl: coverImageUrl ?? null,
@@ -199,6 +243,17 @@ export async function POST(request: NextRequest) {
         },
       });
     } else if (activityId) {
+      if (keepExisting === true) {
+        try {
+          validateFamilyCalendarRange(date, date);
+        } catch {
+          return NextResponse.json({ error: "invalid_date" }, { status: 400 });
+        }
+        const occurrence = await resolvePlanActivityOccurrence({ userId: user.id, activityId, date });
+        if (occurrence.kind !== "create") {
+          return NextResponse.json({ success: true, kept: true, planItem: { id: occurrence.planItemId, created: false } });
+        }
+      }
       let resolvedStartsAt: Date | undefined = startsAt ? new Date(startsAt) : undefined;
 
       if (
@@ -219,59 +274,67 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      planItem = await addPlanItem(
-        user.id,
-        activityId,
-        date,
-        resolvedStartsAt,
-        title ?? undefined,
-        coverImageUrl ?? undefined,
-        visibility,
-      );
+      if (isHomePlanSource) {
+        const saved = await saveHomeEventPlan({ userId: user.id, activityId, date,
+          startsAt: resolvedStartsAt, title: title ?? undefined,
+          coverImageUrl: coverImageUrl ?? undefined, visibility,
+          exposureId: validRecommendationExposureId,
+          sessionId: await getSessionRowIdFromCookies(),
+          cityId: await getActivityCityIdForAnalytics(activityId),
+          dateMeta: planDateMeta, subjectsMeta });
+        planItem = saved.planItem;
+        homeAttributionStatus = saved.attributionStatus;
+      } else {
+        planItem = await addPlanItem(user.id, activityId, date, resolvedStartsAt,
+          title ?? undefined, coverImageUrl ?? undefined, visibility);
+      }
 
       if (planItem.created) {
-        const cityId = await getActivityCityIdForAnalytics(activityId);
-        const sessionRowId = await getSessionRowIdFromCookies();
-        const sourceTag =
-          planAddSource === "recommendation"
-            ? ("recommendation" as const)
-            : planAddSource === "idea"
-              ? ("plan" as const)
-              : ("detail" as const);
-        void trackUserEvent({
-          userId: user.id,
-          sessionId: sessionRowId,
-          anonymousId: validAnonymousId,
-          eventType: "PLAN_ADD",
-        planVisibility: visibility,
-          entityType: "EVENT",
-          entityId: activityId,
-          vertical: "CITY",
-          cityId,
-          meta: {
-            source: sourceTag,
-            section: "afisha",
-            targetAction: "plan",
-            planItemId: planItem.id,
-            ...planDateMeta,
-            ...(planAddSource === "recommendation" || planAddSource === "idea"
-              ? { planAddSource }
-              : {}),
-            ...(sourceTag === "recommendation" && validRecommendationExposureId
-              ? { recommendationExposureId: validRecommendationExposureId }
-              : {}),
-            ...subjectsMeta,
-          },
-        });
-        if (sourceTag === "recommendation") {
-          void trackFirstOccurrenceEvent({
+        if (!isHomePlanSource) {
+          const cityId = await getActivityCityIdForAnalytics(activityId);
+          const sessionRowId = await getSessionRowIdFromCookies();
+          const sourceTag =
+            planAddSource === "recommendation"
+              ? ("recommendation" as const)
+              : planAddSource === "idea"
+                ? ("plan" as const)
+                : ("detail" as const);
+          void trackUserEvent({
             userId: user.id,
             sessionId: sessionRowId,
-            eventType: "FIRST_PERSONALIZED_PLAN_ADD",
-            meta: { recommendationSurface: "my_plan" },
+            anonymousId: validAnonymousId,
+            eventType: "PLAN_ADD",
+            planVisibility: visibility,
+            entityType: "EVENT",
+            entityId: activityId,
+            vertical: "CITY",
+            cityId,
+            meta: {
+              source: sourceTag,
+              section: "afisha",
+              targetAction: "plan",
+              planItemId: planItem.id,
+              ...planDateMeta,
+              ...(planAddSource === "recommendation" || planAddSource === "idea"
+                ? { planAddSource }
+                : {}),
+              ...(sourceTag === "recommendation" && validRecommendationExposureId
+                ? { recommendationExposureId: validRecommendationExposureId }
+                : {}),
+              ...subjectsMeta,
+            },
           });
+          if (sourceTag === "recommendation") {
+            void trackFirstOccurrenceEvent({
+              userId: user.id,
+              sessionId: sessionRowId,
+              eventType: "FIRST_PERSONALIZED_PLAN_ADD",
+              meta: { recommendationSurface: "my_plan" },
+            });
+          }
         }
       } else {
+        if (isHomePlanSource) homeAttributionStatus = "existing";
         // Existing PlanItem re-saved (same date with a new audience, or moved
         // to another date): no new plan-add happened, but the CURRENT audience
         // must still be recorded so a later remove can never fall back to a
@@ -290,7 +353,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ success: true, planItem });
+    return NextResponse.json({ success: true, planItem, ...(homeAttributionStatus ? { homeAttributionStatus } : {}) });
   } catch (error) {
     console.error("Add plan item error:", error);
     return NextResponse.json(
@@ -319,7 +382,7 @@ export async function DELETE(request: NextRequest) {
 
     const existing = await prisma.planItem.findFirst({
       where: { id: planItemId, ...(await planScopeFor(user.id)) },
-      select: { activityId: true, placeId: true, routeId: true, date: true },
+      select: { activityId: true, offerId: true, placeId: true, routeId: true, date: true },
     });
 
     await removePlanItem(user.id, planItemId);

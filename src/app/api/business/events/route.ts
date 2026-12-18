@@ -1,4 +1,7 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { NextRequest, NextResponse } from "next/server";
+import { sanitizeScheduleJsonPriceDetails } from "@/lib/richtext/priceNotesHtml";
+import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
 import { AgePolicy, ContentStatus, ActivityType, ScheduleMode, Prisma } from "@prisma/client";
@@ -39,6 +42,7 @@ import {
 } from "@/lib/media/resolveMediaAssetReference";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { validateSchedulingCompleteness } from "@/lib/event/schedulingCompleteness";
+import { validateEventSeatConfiguration } from "@/lib/booking/eventSeatPolicy";
 import { normalizePublicationPrice } from "@/domain/pricing/normalizedPrice";
 
 function isPlatformContentStaff(role: string): boolean {
@@ -82,9 +86,10 @@ export async function POST(request: NextRequest) {
           ? body.venue.placeId
           : undefined;
 
+    // HTML «Подробнее о стоимости» санитайзится до записи (allowlist редактора).
     const scheduleJsonUnknown =
       (body.scheduleJson && typeof body.scheduleJson === "object")
-        ? (body.scheduleJson as Record<string, unknown>)
+        ? sanitizeScheduleJsonPriceDetails(body.scheduleJson as Record<string, unknown>)
         : {};
     const organizerResolution =
       body.organizerInput && typeof body.organizerInput === "object"
@@ -96,6 +101,10 @@ export async function POST(request: NextRequest) {
         ? { organizer: organizerResolution.organizerSnapshot }
         : {}),
     };
+    const seatPolicyError = validateEventSeatConfiguration(scheduleJsonWithOrganizer);
+    if (seatPolicyError) {
+      return NextResponse.json({ error: seatPolicyError, code: "INVALID_EVENT_SEAT_POLICY" }, { status: 400 });
+    }
     const normalizedPrice = normalizePublicationPrice({
       mode: scheduleJsonWithOrganizer.pricingMode as "free" | "fixed" | "from" | "on_request" | undefined,
       min: body.priceFrom,
@@ -190,12 +199,18 @@ export async function POST(request: NextRequest) {
     }
 
     const needsUserBusinessFallback =
-      !isPlatformContentStaff(user.role) &&
       placeOwnerBusinessId == null &&
       requestedBusinessId == null;
-    const userBusinessId = needsUserBusinessFallback
-      ? await getUserBusinessId(user.id)
-      : null;
+    // A platform editor can own an event without a Business. Only their own
+    // Business (if any), not an unrelated partner account, is a valid fallback.
+    const userBusinessId = !needsUserBusinessFallback
+      ? null
+      : isPlatformContentStaff(user.role)
+        ? (await prisma.business.findUnique({
+            where: { ownerUserId: user.id },
+            select: { id: true },
+          }))?.id ?? null
+        : await getUserBusinessId(user.id);
 
     const resolvedBusinessId = resolveActivityBusinessIdForCreate({
       placeOwnerBusinessId,
@@ -262,6 +277,12 @@ export async function POST(request: NextRequest) {
         scheduleMode: ScheduleMode.MULTI_DATE,
         schedulingKind: requestedSchedulingKind,
         scheduleJson: scheduleJsonWithOrganizer as Prisma.InputJsonValue,
+        ...(deriveEventRequestBookingColumns({
+          participationMode: scheduleJsonWithOrganizer.participationMode,
+          scheduleJson: scheduleJsonWithOrganizer,
+          current: { bookingEnabled: false, bookingMode: null },
+          hasBusiness: Boolean(resolvedBusinessId),
+        }) ?? {}),
         
         // Event category (leaf: subcategory if selected, otherwise root)
         eventCategoryId:
@@ -311,10 +332,9 @@ export async function POST(request: NextRequest) {
     });
     perf.mark("write");
 
-    await replaceActivitySessionsFromScheduleJson({
-      prisma,
-      activityId: event.id,
-      scheduleJson: event.scheduleJson,
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${event.id} FOR UPDATE`;
+      await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: event.id, scheduleJson: event.scheduleJson });
     });
     perf.mark("schedule-sync");
     await syncActivityNextOccurrenceAt({ prisma, activityId: event.id });
@@ -362,6 +382,7 @@ export async function POST(request: NextRequest) {
       console.error(`Failed to sync media usage for activity ${event.id}:`, error);
     }
 
+    await recordBusinessContentActivity(user, "event", event.id);
     perf.mark("response");
     perf.log({ eventId: event.id, status: event.status });
 

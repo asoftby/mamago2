@@ -8,7 +8,7 @@ import { syncEventHomeStories } from "@/server/stories/homeStoryItems";
  */
 export async function restoreActivityToDraftById(id: string): Promise<void> {
   const affected = await prisma.$executeRaw(
-    Prisma.sql`UPDATE "Activity" SET status = 'DRAFT'::"ContentStatus" WHERE id = ${id}`,
+    Prisma.sql`UPDATE "Activity" SET status = 'DRAFT'::"ContentStatus" WHERE id = ${id} AND status = 'ARCHIVED'::"ContentStatus"`,
   );
   const n = typeof affected === "bigint" ? Number(affected) : Number(affected);
   if (n !== 1) {

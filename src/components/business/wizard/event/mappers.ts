@@ -7,6 +7,7 @@ import { AgePolicy } from "@prisma/client";
 import type { Activity, ActivityFormat } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { getDefaultFormData } from "./defaults";
+import { getEventSeatPolicy } from "@/lib/booking/eventSeatPolicy";
 import {
   mapEventFormatsToSignals,
   resolveEventFormatsFromScheduleJson,
@@ -19,13 +20,17 @@ import { createDefaultScheduleItem, createDefaultSocialLink } from "./defaults";
 import { computeEventShortDesc } from "@/lib/business/eventShortDesc";
 import { detectAgeBuckets } from "@/lib/age/ageMapping";
 import { AGE_OPTIONS, formatAgeKeys, getCombinedAgeRange, sortAgeKeys } from "@/lib/config/ages";
+import { getUnrestrictedEventAgeRangeIds } from "./unrestrictedAgeRangeIds";
 import type { EventOrganizerInput } from "@/lib/business/eventOrganizer";
 import { DEFAULT_ACTIVITY_FORMAT, normalizeActivityFormat } from "@/domain/activities/activity-format";
 import { normalizeRichTextEditorValue } from "@/lib/richtext/utils";
 import { expandScheduleItemDates } from "@/lib/event/expandScheduleItemDates";
-import { normalizeRichTextCurrency, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
-import { parsePriceData } from "@/lib/priceItems";
+import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
+import { emptyPriceData } from "@/lib/priceItems";
+import { minLegacyPrice, priceNotesHtmlForEditor } from "@/lib/richtext/priceNotesHtml";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
+import { hydrateLegacySessionTicketLinks } from "@/lib/event/hydrateLegacySessionTicketLinks";
+import { resolveEventContacts } from "./contactsSource";
 
 /** Extracts the first numeric value from a price string (e.g. "от 48.00 руб." → 48). */
 function parseNumericPrice(s: string): number | undefined {
@@ -51,6 +56,7 @@ export type ActivityWithRelations = Activity & {
   priceText: string | null;
   eventCategory?: { id: string; parentId: string | null; slug: string; nameRu: string } | null;
   images?: Array<{ url?: string; imageId?: string }>;
+  sessions?: Array<{ startsAt: Date | string; source?: string | null; buyUrl?: string | null; withdrawnAt?: Date | string | null }>;
   venue?: {
     kind: "MANUAL" | "PLACE" | "MOBILE" | "TBD" | null;
     placeId?: string | null;
@@ -180,9 +186,19 @@ export function mapEventToFormData(event: ActivityWithRelations): EventFormData 
   const resolvedAgeBuckets =
     persistedAgeRangeIds.length > 0 ? persistedAgeRangeIds : derivedSavedAgeBuckets;
 
-  formData.ageRangeIds = resolvedAgeBuckets;
-  formData.ageTags = resolvedAgeBuckets;
   formData.agePolicy = event.agePolicy;
+  if (event.agePolicy === AgePolicy.UNRESTRICTED) {
+    // Keep ageTags empty (canonical unrestricted write); expand chips for the editor UI.
+    formData.ageTags = [];
+    formData.ageRangeIds =
+      resolvedAgeBuckets.length > 0 ? resolvedAgeBuckets : getUnrestrictedEventAgeRangeIds();
+  } else if (event.agePolicy === AgePolicy.ADULT_ONLY) {
+    formData.ageTags = [];
+    formData.ageRangeIds = [];
+  } else {
+    formData.ageRangeIds = resolvedAgeBuckets;
+    formData.ageTags = resolvedAgeBuckets;
+  }
 
   formData.eventFormats = resolveEventFormatsFromScheduleJson(scheduleJson);
   // Optional multi-select «Интересы» (за пределами eventFormats).
@@ -436,6 +452,7 @@ export function mapEventToFormData(event: ActivityWithRelations): EventFormData 
             isCollapsed: false,
           }))
         : [createDefaultScheduleItem()];
+  formData.scheduleItems = hydrateLegacySessionTicketLinks(formData.scheduleItems, event.sessions);
 
   // Step 5: Pricing & Participation
   const priceTextRaw =
@@ -461,11 +478,23 @@ export function mapEventToFormData(event: ActivityWithRelations): EventFormData 
           ? priceTextRaw
           : "";
   }
-  formData.priceDetails =
-    typeof scheduleJson.priceDetails === "string"
-      ? normalizeRichTextEditorValue(normalizeRichTextCurrency(scheduleJson.priceDetails))
-      : "";
-  formData.priceItems = parsePriceData((event as { priceItems?: unknown }).priceItems);
+  // Одно поле «Подробнее о стоимости»: старые строки «Детализации цен» и
+  // заметка переносятся в HTML редактора (таблица + мелкий текст) и при
+  // сохранении уходят вместе с ним; priceItems очищается.
+  const rawPriceItems = (event as { priceItems?: unknown }).priceItems;
+  formData.priceDetails = priceNotesHtmlForEditor(
+    typeof scheduleJson.priceDetails === "string" ? scheduleJson.priceDetails : "",
+    rawPriceItems,
+  );
+  formData.priceItems = emptyPriceData();
+  if (
+    (formData.pricingMode === "fixed" || formData.pricingMode === "from") &&
+    !formData.price.trim()
+  ) {
+    // Раньше «Цена от» могла выводиться из строк priceItems; не теряем её.
+    const legacyMin = minLegacyPrice(rawPriceItems);
+    if (legacyMin != null) formData.price = String(legacyMin);
+  }
   formData.faqItems = normalizeFaqItems((event as { faqItems?: unknown }).faqItems);
   formData.ctaStepDraft =
     scheduleJson.ctaStepDraft &&
@@ -476,7 +505,7 @@ export function mapEventToFormData(event: ActivityWithRelations): EventFormData 
 
   formData.participationMode = normalizeParticipationMode(scheduleJson.participationMode);
   formData.prebookMethod =
-    scheduleJson.prebookMethod === "phone" || scheduleJson.prebookMethod === "link"
+    scheduleJson.prebookMethod === "internal" || scheduleJson.prebookMethod === "phone" || scheduleJson.prebookMethod === "link"
       ? scheduleJson.prebookMethod
       : null;
   formData.prebookPhone =
@@ -496,6 +525,10 @@ export function mapEventToFormData(event: ActivityWithRelations): EventFormData 
     typeof scheduleJson.simpleBookingCapacity === "number"
       ? scheduleJson.simpleBookingCapacity
       : null;
+  const seatPolicy = getEventSeatPolicy(scheduleJson);
+  formData.eventSeatMode = seatPolicy.mode;
+  formData.adultSeatCapacity = seatPolicy.adultsCapacity;
+  formData.childSeatCapacity = seatPolicy.childrenCapacity;
 
   const timeSlotsRaw = scheduleJson.timeSlots;
   formData.timeSlots =
@@ -567,6 +600,13 @@ export function mapEventToFormData(event: ActivityWithRelations): EventFormData 
       : event.venue?.placeId || event.placeId
         ? "inherit"
         : "override";
+  // Сохранённые события не переключаются на новый источник автоматически.
+  formData.contactSource =
+    contacts?.source === "organizer" || contacts?.source === "place" || contacts?.source === "custom"
+      ? contacts.source
+      : formData.contactMode === "inherit"
+        ? "place"
+        : "custom";
   formData.phone = normalizePhoneToE164(
     event.phone ?? (typeof contacts?.phone === "string" ? contacts.phone : ""),
   );
@@ -698,6 +738,7 @@ export function buildEventPayload(data: EventFormData): EventPayload {
   const normalizedDates = expandScheduleItemDates(normalizedScheduleItems);
 
   const categoryIds = data.categoryId ? [data.categoryId] : [];
+  const contacts = resolveEventContacts(data);
 
   const subcategoryIdsByCategoryId: Record<string, string[]> = {};
   if (data.categoryId) {
@@ -825,16 +866,17 @@ export function buildEventPayload(data: EventFormData): EventPayload {
       simpleBookingDate: data.simpleBookingDate,
       simpleBookingTime: data.simpleBookingTime,
       simpleBookingCapacity: data.simpleBookingCapacity,
+      eventSeatMode: data.eventSeatMode,
+      adultSeatCapacity: data.adultSeatCapacity,
+      childSeatCapacity: data.childSeatCapacity,
       timeSlots: data.timeSlots,
 
       contacts: {
-        mode:
-          data.venueKind === "PLACE" && data.placeId && data.contactMode !== "override"
-            ? "inherit"
-            : "override",
-        phone: normalizePhoneToE164(data.phone),
-        website: data.website,
-        socialLinks: data.socialLinks.filter((l) => l.url.trim().length > 0),
+        mode: contacts.mode,
+        source: contacts.source,
+        phone: normalizePhoneToE164(contacts.phone),
+        website: contacts.website,
+        socialLinks: contacts.socialLinks.filter((l) => l.url.trim().length > 0),
       },
 
       organizer: {
@@ -869,12 +911,12 @@ export function buildEventPayload(data: EventFormData): EventPayload {
     priceItems: data.priceItems,
     faqItems: normalizeFaqItems(data.faqItems),
     currency: "BYN",
-    phone: normalizePhoneToE164(data.phone) || null,
-    phoneLabel: data.phoneLabel,
-    phone2: data.phone2,
-    phone2Label: data.phone2Label,
-    phone3: data.phone3,
-    phone3Label: data.phone3Label,
+    phone: normalizePhoneToE164(contacts.phone) || null,
+    phoneLabel: contacts.phoneLabel,
+    phone2: contacts.phone2,
+    phone2Label: contacts.phone2Label,
+    phone3: contacts.phone3,
+    phone3Label: contacts.phone3Label,
 
     coverImageId: data.coverImage,
     galleryMediaIds: Array.isArray(data.gallery) ? data.gallery.filter(Boolean) : [],
@@ -973,7 +1015,10 @@ export function extractChanges(current: EventFormData, original: EventFormData):
     current.allDay !== original.allDay ||
     current.startTime !== original.startTime ||
     current.endTime !== original.endTime ||
-    current.repeatEnabled !== original.repeatEnabled
+    current.repeatEnabled !== original.repeatEnabled ||
+    current.eventSeatMode !== original.eventSeatMode ||
+    current.adultSeatCapacity !== original.adultSeatCapacity ||
+    current.childSeatCapacity !== original.childSeatCapacity
   ) {
     changes.scheduleJson = buildEventPayload(current).scheduleJson as Record<string, unknown> | undefined;
   }

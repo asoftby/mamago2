@@ -3,7 +3,8 @@
 import { useRef, RefObject, useEffect, useMemo, useState } from "react";
 import { MapPin, Calendar, Users, X } from "lucide-react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { useCity } from "@/contexts/CityContext";
+import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import type { DiscoveryFilters } from "@/features/filters/discovery/filters.store";
 import { useDiscoveryFilters } from "@/features/filters/discovery/filters.store";
@@ -91,7 +92,8 @@ function CityHubDesktopSearchControl({
   renderPanels = true,
   embeddedInHeader = false,
 }: CityHubDesktopSearchControlProps) {
-  const router = useRouter();
+  const { setCity } = useCity();
+  const pathname = usePathname();
   const locationRef = useRef<HTMLButtonElement>(null);
   const { applied, actions } = useDiscoveryFilters();
   const headerGeoFilters = useOptionalHeaderDiscoveryFilters();
@@ -275,8 +277,13 @@ function CityHubDesktopSearchControl({
                 if (slug === citySlug) return;
                 actions.setDraft({ nearby: false, metro: null, district: null });
                 const target =
-                  currentIntent === "journal" ? `/${slug}/blog` : `/${slug}`;
-                router.push(target, { scroll: false });
+                  currentIntent === "journal"
+                    ? (() => {
+                        const match = pathname.match(/^\/[a-z0-9-]+\/blog\/category\/([^/]+)\/?$/i);
+                        return match ? `/${slug}/blog/category/${match[1]}` : `/${slug}/blog`;
+                      })()
+                    : `/${slug}`;
+                setCity(slug, target);
                 onPanelClose();
                 actions.close();
               }}
@@ -377,7 +384,7 @@ function DiscoveryDesktopSearchControl({
   embeddedInHeader = false,
   hideSecondaryFilters = false,
 }: DiscoveryDesktopSearchControlProps) {
-  const router = useRouter();
+  const { setCity } = useCity();
   /** Вторичная панель «Фильтры» рендерится после mount, чтобы SSR и первый CSR были идентичны. */
   const [secondaryFiltersMounted, setSecondaryFiltersMounted] = useState(false);
   const [pendingCitySlug, setPendingCitySlug] = useState(citySlug);
@@ -463,7 +470,7 @@ function DiscoveryDesktopSearchControl({
   });
 
   const whoPrimaryLine = useMemo(() => {
-    if (ageMode === "free" && showChildrenPreset) {
+    if (ageMode === "free" && showChildrenPreset && formDisplayFilters.age.length === 0) {
       return "Свободный поиск";
     }
     return formatWhoHeaderSummary({
@@ -523,51 +530,30 @@ function DiscoveryDesktopSearchControl({
         to: nextCitySlug,
       });
     }
-    router.push(buildCityDiscoveryHref(nextCitySlug), { scroll: false });
+    setCity(nextCitySlug, buildCityDiscoveryHref(nextCitySlug));
   };
 
   /**
-   * Toggle persona selection - same logic as in My Plan
+   * FamilyPersonaContext owns the person selection. Copy its derived age
+   * facet into the kuda session synchronously, before any route navigation:
+   * setDraft's URL write is debounced and the home route has no kuda scope.
    */
   const togglePersona = (personaId: string) => {
-    if (!family?.setSelectedPersonaIds) return;
-    
-    const isSelected = family.selectedPersonaIds.includes(personaId);
-    
-    if (isSelected) {
-      // Deselect persona
-      const newIds = family.selectedPersonaIds.filter((id) => id !== personaId);
-      family.setSelectedPersonaIds(newIds);
-      
-      // If no personas left, clear age filters (enters free search mode)
-      if (newIds.length === 0) {
-        actions.setDraft({ age: [] });
-      } else {
-        // Sync age filters based on remaining personas
-        const newAudience = mapPlanParticipantsToAudience(newIds, family.personas ?? []);
-        actions.setDraft({ age: newAudience });
-      }
-    } else {
-      // Select persona (exits free search mode automatically)
-      const newIds = [...family.selectedPersonaIds, personaId];
-      family.setSelectedPersonaIds(newIds);
-      
-      // Sync age filters based on new personas
-      const newAudience = mapPlanParticipantsToAudience(newIds, family.personas ?? []);
-      actions.setDraft({ age: newAudience });
-    }
+    if (!family?.setSelectedPersonaIds || family.loading) return;
+    const newIds = family.selectedPersonaIds.includes(personaId)
+      ? family.selectedPersonaIds.filter(id => id !== personaId)
+      : [...family.selectedPersonaIds, personaId];
+    family.setSelectedPersonaIds(newIds);
+    const age = mapPlanParticipantsToAudience(newIds, family.personas);
+    actions.persistPersonaAudience(age);
+    actions.setDraft({ age, profile: null });
   };
 
-  /**
-   * Toggle free search mode - clears all persona selections
-   */
   const handleSelectFreeMode = () => {
-    if (!family?.setSelectedPersonaIds) return;
-    
-    // Switch to free mode: clear all selections via FamilyPersonaContext
+    if (!family?.setSelectedPersonaIds || family.loading) return;
     family.setSelectedPersonaIds([]);
-    // Clear age filters
-    actions.setDraft({ age: [] });
+    actions.persistPersonaAudience([]);
+    actions.setDraft({ age: [], profile: null });
   };
 
   const toggleChild = (childId: string) => {
@@ -586,7 +572,7 @@ function DiscoveryDesktopSearchControl({
           if (ageMode === "derived") {
             return;
           }
-          actions.setDraft({ age: patch.age });
+          actions.setDraft({ age: patch.age, profile: null });
           return;
         }
         actions.setDraft(patch);
@@ -694,14 +680,14 @@ function DiscoveryDesktopSearchControl({
 
   const handleClearAge = () => {
     if (ageMode === "free" && showChildrenPreset) {
-      actions.setDraft({ age: [] });
+      actions.setDraft({ age: [], profile: null });
       return;
     }
     if (family?.primaryAdultPersonaId && showChildrenPreset) {
       family.setSelectedPersonaIds([]);
-      actions.setDraft({ age: [] });
+      actions.setDraft({ age: [], profile: null });
     } else {
-      actions.setDraft({ age: [] });
+      actions.setDraft({ age: [], profile: null });
       childrenScope.setSelectedChildrenIds([]);
     }
   };

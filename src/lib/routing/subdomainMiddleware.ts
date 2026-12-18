@@ -128,6 +128,11 @@ function buildSameHostLocation(params: {
   return `${params.protocol}//${params.host}${params.pathname}${params.search}`;
 }
 
+/** The logout flag must survive the `/` hop: the client clears account storage on it. */
+function rootRedirectSearch(search: string): string {
+  return new URLSearchParams(search).get("loggedOut") === "1" ? "?loggedOut=1" : "";
+}
+
 export function resolveSubdomainMiddlewareDecision(params: {
   host: string;
   protocol: string;
@@ -148,7 +153,18 @@ export function resolveSubdomainMiddlewareDecision(params: {
   const isLocalhost = isDevLocalHost(hostname);
 
   if (isLocalhost) {
-    // Dev LAN / localhost fallback: keep path as-is and treat as public surface.
+    // Public surface as-is, except the single-city default for `/`.
+    if (pathname === "/") {
+      return {
+        kind: "redirect",
+        location: buildSameHostLocation({
+          protocol,
+          host,
+          pathname: "/minsk",
+          search: rootRedirectSearch(search),
+        }),
+      };
+    }
     return { kind: "next" };
   }
 
@@ -246,6 +262,23 @@ export function resolveSubdomainMiddlewareDecision(params: {
   }
 
   if (isBusinessHost) {
+    // Personal conversations must stay on the public surface, but /direct
+    // now belongs to the business cabinet. On the business subdomain,
+    // /direct and /direct/[id] fall through to the /business/* rewrite below.
+    const isPersonalDirect = pathname === "/me/direct" || pathname.startsWith("/me/direct/");
+    if (isPersonalDirect) {
+      return {
+        kind: "redirect",
+        location: buildPublicLocation({
+          host,
+          protocol,
+          pathname,
+          search: adminSafeSearch,
+          // Preserve DEV/PROD host even if NEXT_PUBLIC_APP_URL differs.
+        }),
+      };
+    }
+
     if (isAuthRoute(pathname)) {
       return {
         kind: "redirect",
@@ -292,7 +325,7 @@ export function resolveSubdomainMiddlewareDecision(params: {
         protocol,
         host,
         pathname: "/minsk",
-        search: "",
+        search: rootRedirectSearch(search),
       }),
     };
   }

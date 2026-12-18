@@ -1,12 +1,17 @@
+import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
+import { loadPublicReviews } from "@/server/services/feedback/publicEventReviews.service";
+import { selectPlaceRatingSummary } from "@/lib/place/placeRatingPolicy";
+import { getPublicPublishedPlaceWhere } from "@/server/public/publicContentVisibility";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import { notFound, permanentRedirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { Metadata } from "next";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { getPlaceDisplayTitle } from "@/lib/placeDisplayTitle";
-import { findPlaceBySlug, findPlaceBySlugInCity } from "@/lib/slug/placeSlugService";
+import { findPlaceBySlug, findPlaceBySlugInCity, getPublicPlaceRedirectPath } from "@/lib/slug/placeSlugService";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { formatMarketplaceHeroAddress } from "@/lib/placeLocationString";
+import { formatAgeTagsCompact } from "@/lib/config/ages";
 import { isPlacePubliclyVisible } from "@/lib/plan/publicVisibility";
 import { buildBreadcrumbJsonLd } from "@/lib/seo/schema/buildBreadcrumbJsonLd";
 import { buildFaqJsonLd } from "@/lib/seo/schema/buildFaqJsonLd";
@@ -26,8 +31,6 @@ import { resolvePlaceLogoImage } from "@/lib/place/resolvePlaceLogoImage";
 import { resolvePlaceLogoUrlFromDb } from "@/lib/place/resolvePlaceLogoUrlFromDb";
 import { mapPlacePageMedia } from "@/lib/media/mapPlacePageMedia";
 import { fetchReelsThumbnail } from "@/lib/instagram/fetchReelsThumbnail";
-import { tryResolvePublicationForCta } from "@/server/services/direct/directThread.service";
-import { PublicationType } from "@prisma/client";
 import { parsePriceData } from "@/lib/priceItems";
 import { getNormalizedPlacePhones } from "@/lib/place/placePhones";
 import {
@@ -42,6 +45,7 @@ import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import type { StoredGoogleReview } from "@/types/google-places";
 import { resolveCanonicalCta } from "@/lib/cta-platform";
 import { createPlaceDetailPerf } from "@/server/place/placeDetailPerf";
+import { loadLiveGooglePlaceReputation } from "@/server/services/feedback/googlePlaceReputation.service";
 
 /**
  * `/{city}/places/{slug}` — the canonical Place detail page.
@@ -125,6 +129,11 @@ export async function generateMetadata({ params }: PlacePageProps): Promise<Meta
     const slugResult = await findPlaceBySlugInCity(city.id, slug);
     if (!slugResult) {
       notFound();
+    }
+    // Same redirect as the page body: metadata must not name the old city.
+    if (slugResult.isRedirect) {
+      const target = await getPublicPlaceRedirectPath(slugResult.placeId);
+      if (target) permanentRedirect(target);
     }
     place = await prisma.place.findUnique({
       where: { id: slugResult.placeId },
@@ -220,8 +229,8 @@ export default async function PlacePage({ params }: PlacePageProps) {
   if (isLegacyId) {
     // Legacy ID - find by id and redirect to the canonical slug URL, under
     // the place's own city (never assume it matches the URL's city).
-    const legacyPlace = await prisma.place.findUnique({
-      where: { id: slug },
+    const legacyPlace = await prisma.place.findFirst({
+      where: { id: slug, ...getPublicPublishedPlaceWhere() },
       select: { id: true, slug: true, cityId: true, city: { select: { slug: true } } },
     });
 
@@ -242,9 +251,9 @@ export default async function PlacePage({ params }: PlacePageProps) {
     if (slugResult) {
       placeId = slugResult.placeId;
       if (slugResult.isRedirect) {
-        const currentPlace = await prisma.place.findUnique({ where: { id: placeId }, select: { slug: true } });
-        if (!currentPlace?.slug) notFound();
-        permanentRedirect(buildCityPublicPath({ citySlug: city.slug, type: "place", slug: currentPlace.slug }));
+        const target = await getPublicPlaceRedirectPath(placeId);
+        if (!target) notFound();
+        permanentRedirect(target);
       }
     } else {
       // Not found under this city — check whether the slug belongs to a
@@ -253,12 +262,9 @@ export default async function PlacePage({ params }: PlacePageProps) {
       // only ever a redirect or a genuine not-found.
       const globalResult = await findPlaceBySlug(slug);
       if (!globalResult) notFound();
-      const otherPlace = await prisma.place.findUnique({
-        where: { id: globalResult.placeId },
-        select: { slug: true, city: { select: { slug: true } } },
-      });
-      if (!otherPlace?.slug || !otherPlace.city?.slug) notFound();
-      permanentRedirect(buildCityPublicPath({ citySlug: otherPlace.city.slug, type: "place", slug: otherPlace.slug }));
+      const target = await getPublicPlaceRedirectPath(globalResult.placeId);
+      if (!target) notFound();
+      permanentRedirect(target);
     }
   }
   perf.mark("resolve");
@@ -521,6 +527,7 @@ export default async function PlacePage({ params }: PlacePageProps) {
     where: {
       placeId: place.id,
       status: "PUBLISHED",
+      ...(!googleReviewsEnabled ? { source: "MAMAGO" as const } : {}),
     },
     select: {
       id: true,
@@ -544,6 +551,7 @@ export default async function PlacePage({ params }: PlacePageProps) {
     where: {
       placeId: place.id,
       status: "PUBLISHED",
+      source: "MAMAGO",
     },
     _avg: {
       rating: true,
@@ -552,31 +560,34 @@ export default async function PlacePage({ params }: PlacePageProps) {
   });
   perf.mark("reviews");
 
+  const publicStars = await loadPublicReviews("PLACE", place.id);
+  const nativeCount = reviewStats._count + publicStars.count;
+  const nativeAverage = nativeCount ? ((reviewStats._avg.rating ?? 0) * reviewStats._count + publicStars.sum) / nativeCount : null;
+  const nativeReviews = publicStars.reviews.map(review => ({
+    id: review.id, source: "MAMAGO" as const, isPublicReview: true, authorName: "Пользователь mamaGo", authorAvatarUrl: null,
+    rating: review.rating, text: review.text, publishedAt: new Date(review.date), relativeTimeDescription: null,
+    ownerReplyText: review.businessReply, ownerReplyAuthorName: null, ownerReplyCreatedAt: null,
+  }));
   const hasPersistedGoogleReviews = placeReviews.some((review) => review.source === "GOOGLE");
   const fallbackGoogleReviews = !hasPersistedGoogleReviews && googleReviewsEnabled
     ? mapStoredGoogleReviewsToPublicReviews(googleReviewsPayload?.reviews)
     : [];
 
-  const combinedReviews = [...placeReviews, ...fallbackGoogleReviews].sort(
+  const combinedReviews = [...nativeReviews, ...placeReviews, ...fallbackGoogleReviews].sort(
     (left, right) =>
       new Date(right.publishedAt).getTime() - new Date(left.publishedAt).getTime(),
   );
 
-  const fallbackGoogleStats = getFallbackGoogleStats({
-    placeGoogleRating: place.googleRating,
-    placeGoogleUserRatingsTotal: place.googleUserRatingsTotal,
-    googleReviews: fallbackGoogleReviews,
+  // Preserve the explicit live-Google quota gate; never infer Google stars from text samples.
+  const liveGoogle = googleReviewsEnabled && process.env.FEEDBACK_PLACE_REPUTATION_ENABLED === "1" && process.env.FEEDBACK_GOOGLE_LIVE_ENABLED === "1" && place.googlePlaceId
+    ? await loadLiveGooglePlaceReputation(place.googlePlaceId).catch(() => null) : null;
+  const googleRating = googleReviewsEnabled ? liveGoogle?.rating ?? place.googleRating : null;
+  const googleReviewCount = googleReviewsEnabled ? liveGoogle?.count ?? place.googleUserRatingsTotal : null;
+  const ratingSummary = selectPlaceRatingSummary({
+    mamagoAverage: nativeAverage, mamagoCount: nativeCount,
+    googleRating, googleUserRatingsTotal: googleReviewCount,
   });
 
-  const averageRating = fallbackGoogleStats
-    ? combineAverageRatings({
-        primaryAverage: reviewStats._avg.rating,
-        primaryCount: reviewStats._count,
-        secondaryAverage: fallbackGoogleStats.averageRating,
-        secondaryCount: fallbackGoogleStats.reviewCount,
-      })
-    : reviewStats._avg.rating || undefined;
-  const totalReviewCount = reviewStats._count + (fallbackGoogleStats?.reviewCount ?? 0);
 
   const currentUser = await getCurrentUser();
   const canShowPlaceEditor =
@@ -602,7 +613,9 @@ export default async function PlacePage({ params }: PlacePageProps) {
     currentUserId: currentUser?.id ?? null,
   });
 
+  const offerRatings = await loadRatingSummaries("OFFER", activeOffers.map(offer => offer.id));
   const formattedOffers = activeOffers.map((offer) => ({
+    ...offerRatings.get(offer.id),
     id: offer.id,
     title: offer.title,
     slug: offer.slug || offer.id,
@@ -681,7 +694,9 @@ export default async function PlacePage({ params }: PlacePageProps) {
       hoursStatusShort = openingStatus.statusShort;
     }
     if (openingStatus.todayIntervals && openingStatus.todayIntervals.length > 0) {
-      todayHoursText = openingStatus.todayIntervals
+      todayHoursText = openingStatus.todayIntervals.length === 1 && openingStatus.todayIntervals[0].startTime === "00:00" && openingStatus.todayIntervals[0].endTime === "24:00"
+        ? "Круглосуточно"
+        : openingStatus.todayIntervals
         .map((i) => `${i.startTime.slice(0, 5)} — ${i.endTime.slice(0, 5)}`)
         .join(", ");
     }
@@ -709,8 +724,9 @@ export default async function PlacePage({ params }: PlacePageProps) {
           phone: place.phone,
           website: place.website,
           instagramUrl: resolvedInstagramUrl,
-          rating: averageRating,
-          reviewCount: totalReviewCount,
+          rating: ratingSummary?.source === "MAMAGO" ? ratingSummary.value : undefined,
+          reviewCount: ratingSummary?.source === "MAMAGO" ? ratingSummary.count : undefined,
+
           publicBaseUrl: publicBase,
         });
   const breadcrumbJsonLd = buildBreadcrumbJsonLd(
@@ -732,8 +748,16 @@ export default async function PlacePage({ params }: PlacePageProps) {
     shortDesc: place.shortDesc,
     description: place.description || place.shortDesc,
     logoUrl: logoUrl ?? logoImage?.url,
-    rating: averageRating,
-    reviewCount: totalReviewCount,
+    rating: ratingSummary?.value,
+    reviewCount: ratingSummary?.count,
+    ratingSource: ratingSummary?.source,
+    mamagoRating: nativeCount >= 5 ? nativeAverage : null,
+    mamagoReviewCount: nativeCount,
+    googleRating,
+    googleReviewCount,
+    googleMapsReviewsUrl: googleReviewsEnabled && place.googlePlaceId
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(displayTitle)}&query_place_id=${encodeURIComponent(place.googlePlaceId)}`
+      : null,
 
     // Contact
     phones: placePhones,
@@ -749,6 +773,7 @@ export default async function PlacePage({ params }: PlacePageProps) {
     latitude: place.lat || undefined,
     longitude: place.lng || undefined,
     categoryLabel,
+    ageRange: formatAgeTagsCompact(place.ageTags),
 
     breadcrumbItems,
     mapsOpenUrl,
@@ -779,19 +804,6 @@ export default async function PlacePage({ params }: PlacePageProps) {
     }),
   };
 
-  // Direct CTA — omitted when the place has no owning Business (rule 5).
-  const directPublication = await tryResolvePublicationForCta({
-    publicationType: PublicationType.PLACE,
-    placeId: place.id,
-  });
-  const directCta = directPublication
-    ? {
-        placeId: place.id,
-        publicationTitle: place.title,
-        brandName: place.title,
-      }
-    : undefined;
-  perf.mark("directCta");
   perf.log({
     citySlug: placeCitySlug,
     legacy: isLegacyId,
@@ -821,9 +833,9 @@ export default async function PlacePage({ params }: PlacePageProps) {
         citySlug={placeCitySlug}
         offers={formattedOffers}
         reviews={combinedReviews}
+        allowReviewSubmission
         ownerEditPlaceId={canShowPlaceEditor ? place.id : undefined}
         relatedPlaces={relatedPlaces}
-        direct={directCta}
       />
     </>
   );
@@ -849,51 +861,6 @@ function mapStoredGoogleReviewsToPublicReviews(
     ownerReplyAuthorName: null,
     ownerReplyCreatedAt: null,
   }));
-}
-
-function getFallbackGoogleStats(input: {
-  placeGoogleRating: number | null;
-  placeGoogleUserRatingsTotal: number | null;
-  googleReviews: Array<{ rating: number }> | undefined;
-}): { averageRating: number; reviewCount: number } | null {
-  if (
-    input.placeGoogleRating != null &&
-    input.placeGoogleUserRatingsTotal != null &&
-    input.placeGoogleUserRatingsTotal > 0
-  ) {
-    return {
-      averageRating: input.placeGoogleRating,
-      reviewCount: input.placeGoogleUserRatingsTotal,
-    };
-  }
-
-  if (!input.googleReviews || input.googleReviews.length === 0) {
-    return null;
-  }
-
-  const reviewCount = input.googleReviews.length;
-  const averageRating =
-    input.googleReviews.reduce((sum, review) => sum + review.rating, 0) / reviewCount;
-
-  return { averageRating, reviewCount };
-}
-
-function combineAverageRatings(input: {
-  primaryAverage: number | null;
-  primaryCount: number;
-  secondaryAverage: number;
-  secondaryCount: number;
-}): number | undefined {
-  const weightedPrimary = input.primaryAverage != null
-    ? input.primaryAverage * input.primaryCount
-    : 0;
-  const totalCount = input.primaryCount + input.secondaryCount;
-
-  if (totalCount === 0) {
-    return undefined;
-  }
-
-  return (weightedPrimary + input.secondaryAverage * input.secondaryCount) / totalCount;
 }
 
 function buildGoogleMapsPlaceUrl(

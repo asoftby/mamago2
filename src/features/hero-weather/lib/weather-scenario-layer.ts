@@ -36,12 +36,12 @@ const WEATHER_COPY_POOL: Record<HomeWeatherScenario, Record<TimeOfDay, WeatherCo
     day: [
       { condition: "солнечно", advice: "отличный день для прогулки" },
       { condition: "солнечно", advice: "комфортная погода для улицы" },
-      { condition: "солнечно", advice: "можно смело выбирать outdoor" },
+      { condition: "солнечно", advice: "можно смело планировать прогулку" },
       { condition: "солнечно", advice: "самое время для прогулки" },
     ],
     evening: [
       { condition: "солнечно", advice: "вечер подойдёт для прогулки" },
-      { condition: "ясно", advice: "можно спокойно выбрать outdoor" },
+      { condition: "ясно", advice: "можно спокойно выбрать прогулку" },
       { condition: "солнечно", advice: "вечером будет приятно пройтись" },
       { condition: "ясно", advice: "хорошее время для прогулки" },
     ],
@@ -56,46 +56,46 @@ const WEATHER_COPY_POOL: Record<HomeWeatherScenario, Record<TimeOfDay, WeatherCo
     morning: [
       { condition: "дождливо", advice: "лучше начать день в помещении" },
       { condition: "дождливо", advice: "уютные места будут особенно кстати" },
-      { condition: "сыро", advice: "лучше выбирать indoor-варианты" },
+      { condition: "сыро", advice: "лучше выбирать места под крышей" },
       { condition: "дождливо", advice: "хорошее утро для тёплых мест" },
     ],
     day: [
       { condition: "дождливо", advice: "лучше выбрать что-то в помещении" },
       { condition: "дождливо", advice: "уютные места будут особенно кстати" },
       { condition: "сыро", advice: "комфортнее будет под крышей" },
-      { condition: "дождливо", advice: "самое время для indoor-планов" },
+      { condition: "дождливо", advice: "самое время для планов под крышей" },
     ],
     evening: [
       { condition: "дождливо", advice: "уютные места будут кстати" },
       { condition: "дождливо", advice: "вечером комфортнее будет в помещении" },
-      { condition: "сыро", advice: "лучше выбрать спокойные indoor-варианты" },
+      { condition: "сыро", advice: "лучше выбрать спокойные места под крышей" },
       { condition: "дождливо", advice: "хорошее время для тёплых мест" },
     ],
     night: [
       { condition: "дождливо", advice: "вечер лучше провести в помещении" },
       { condition: "сыро", advice: "уютные места будут особенно кстати" },
       { condition: "дождливо", advice: "комфортнее будет под крышей" },
-      { condition: "дождливо", advice: "лучше выбрать indoor-варианты" },
+      { condition: "дождливо", advice: "лучше выбрать что-то под крышей" },
     ],
   },
   windy_caution: {
     morning: [
       { condition: "ветрено", advice: "лучше начать день в помещении" },
       { condition: "ветрено", advice: "хорошее время для уютных мест" },
-      { condition: "ветрено и прохладно", advice: "лучше выбрать indoor-варианты" },
+      { condition: "ветрено и прохладно", advice: "лучше выбрать что-то под крышей" },
       { condition: "на улице ветер", advice: "утро комфортнее провести в помещении" },
     ],
     day: [
       { condition: "ветрено", advice: "лучше выбрать что-то в помещении" },
       { condition: "на улице ветер", advice: "хорошее время для уютных мест" },
-      { condition: "ветрено и прохладно", advice: "давайте смотреть indoor-варианты" },
+      { condition: "ветрено и прохладно", advice: "давайте смотреть места под крышей" },
       { condition: "ветрено", advice: "комфортнее будет в помещении" },
     ],
     evening: [
       { condition: "ветрено", advice: "хорошее время для спокойных мест" },
       { condition: "ветрено", advice: "вечером лучше выбирать что-то под крышей" },
       { condition: "на улице ветер", advice: "уютные места будут особенно кстати" },
-      { condition: "ветрено и прохладно", advice: "лучше выбрать indoor-варианты" },
+      { condition: "ветрено и прохладно", advice: "лучше выбрать что-то под крышей" },
     ],
     night: [
       { condition: "ветрено", advice: "вечером комфортнее будет в помещении" },
@@ -109,7 +109,7 @@ const WEATHER_COPY_POOL: Record<HomeWeatherScenario, Record<TimeOfDay, WeatherCo
       { condition: "прохладно", advice: "одевайтесь теплее" },
       { condition: "холодно", advice: "лучше начать день в тёплом месте" },
       { condition: "прохладно", advice: "уютные варианты будут особенно кстати" },
-      { condition: "холодно", advice: "утром комфортнее выбирать indoor" },
+      { condition: "холодно", advice: "утром комфортнее выбрать что-то под крышей" },
     ],
     day: [
       { condition: "холодно", advice: "одевайтесь теплее" },
@@ -135,7 +135,7 @@ const WEATHER_COPY_POOL: Record<HomeWeatherScenario, Record<TimeOfDay, WeatherCo
       { condition: "тепло", advice: "лучше планировать короткие выходы" },
       { condition: "становится жарко", advice: "чередуйте улицу и прохладу" },
       { condition: "жарковато", advice: "лучше выбирать места с тенью" },
-      { condition: "тепло", advice: "утром удобно комбинировать улицу и indoor" },
+      { condition: "тепло", advice: "утром удобно совместить прогулку и тёплое место" },
     ],
     day: [
       { condition: "жарко", advice: "лучше чередовать улицу и прохладу" },
@@ -144,14 +144,14 @@ const WEATHER_COPY_POOL: Record<HomeWeatherScenario, Record<TimeOfDay, WeatherCo
       { condition: "тепло", advice: "подойдут места с водой или тенью" },
     ],
     evening: [
-      { condition: "тепло", advice: "вечером комфортно комбинировать улицу и indoor" },
+      { condition: "тепло", advice: "вечером удобно совместить прогулку и место под крышей" },
       { condition: "жарковато", advice: "лучше выбирать места с тенью" },
       { condition: "тепло", advice: "можно чередовать прогулку и прохладу" },
       { condition: "ещё тепло", advice: "прохладные места будут кстати" },
     ],
     night: [
       { condition: "тепло", advice: "вечером подойдут спокойные места с прохладой" },
-      { condition: "ещё тепло", advice: "лучше чередовать улицу и indoor" },
+      { condition: "ещё тепло", advice: "лучше чередовать прогулку и тёплые места" },
       { condition: "жарковато", advice: "комфортнее будет в прохладных местах" },
       { condition: "тепло", advice: "подойдут места с водой или тенью" },
     ],
@@ -160,18 +160,18 @@ const WEATHER_COPY_POOL: Record<HomeWeatherScenario, Record<TimeOfDay, WeatherCo
     morning: [
       { condition: "облачно", advice: "комфортно начать день на улице" },
       { condition: "облачно", advice: "можно спокойно планировать прогулку" },
-      { condition: "пасмурно", advice: "подходит и для улицы, и для indoor" },
+      { condition: "пасмурно", advice: "подходит и для улицы, и для мест под крышей" },
       { condition: "облачно", advice: "хорошая погода для спокойных планов" },
     ],
     day: [
       { condition: "облачно", advice: "комфортная погода для прогулки" },
       { condition: "облачно", advice: "можно спокойно планировать прогулку" },
-      { condition: "пасмурно", advice: "подойдут и улица, и indoor" },
+      { condition: "пасмурно", advice: "подойдут и улица, и места под крышей" },
       { condition: "облачно", advice: "комфортная погода для улицы" },
     ],
     evening: [
       { condition: "облачно", advice: "вечером комфортно для прогулки" },
-      { condition: "пасмурно", advice: "можно выбрать и улицу, и indoor" },
+      { condition: "пасмурно", advice: "подойдёт и прогулка, и место под крышей" },
       { condition: "облачно", advice: "хорошая погода для спокойных мест" },
       { condition: "облачно", advice: "подойдут любые спокойные планы" },
     ],
@@ -203,7 +203,7 @@ const WEATHER_COPY_POOL: Record<HomeWeatherScenario, Record<TimeOfDay, WeatherCo
     ],
     night: [
       { condition: "снежно", advice: "вечером комфортнее будет в тёплых местах" },
-      { condition: "идёт снег", advice: "лучше выбирать indoor-варианты" },
+      { condition: "идёт снег", advice: "лучше выбирать места под крышей" },
       { condition: "снежно", advice: "уютные места будут особенно кстати" },
       { condition: "снежно", advice: "стоит одеться теплее" },
     ],
@@ -212,7 +212,7 @@ const WEATHER_COPY_POOL: Record<HomeWeatherScenario, Record<TimeOfDay, WeatherCo
     morning: [
       { condition: "неспокойно на улице", advice: "лучше начать день в помещении" },
       { condition: "ветрено и сыро", advice: "уютные места будут особенно кстати" },
-      { condition: "погода резко меняется", advice: "лучше выбрать indoor-варианты" },
+      { condition: "погода резко меняется", advice: "лучше выбрать что-то под крышей" },
       { condition: "на улице неспокойно", advice: "лучше не планировать долгие прогулки" },
     ],
     day: [
@@ -224,13 +224,13 @@ const WEATHER_COPY_POOL: Record<HomeWeatherScenario, Record<TimeOfDay, WeatherCo
     evening: [
       { condition: "ветрено и сыро", advice: "к вечеру лучше выбирать спокойные места" },
       { condition: "на улице неспокойно", advice: "уютные места будут кстати" },
-      { condition: "погода резко меняется", advice: "лучше выбрать indoor-варианты" },
+      { condition: "погода резко меняется", advice: "лучше выбрать что-то под крышей" },
       { condition: "неспокойно на улице", advice: "лучше не планировать прогулку" },
     ],
     night: [
       { condition: "на улице неспокойно", advice: "вечером лучше оставаться в помещении" },
       { condition: "ветрено и сыро", advice: "уютные места будут особенно кстати" },
-      { condition: "погода резко меняется", advice: "лучше выбирать indoor-варианты" },
+      { condition: "погода резко меняется", advice: "лучше выбирать места под крышей" },
       { condition: "неспокойно на улице", advice: "лучше не затягивать прогулку" },
     ],
   },
@@ -399,6 +399,11 @@ export function getWeatherCopy(input: WeatherCopyInput): string {
   const temp = formatSignedTemperature(input.maxTemperatureC);
   const tempPart = temp ? `, до ${temp}` : "";
   return `${input.emoji} ${prefix} ${variant.condition}${tempPart}.`;
+}
+
+/** Short parent-facing advice for the weather story (same deterministic variant as {@link getWeatherCopy}). */
+export function getWeatherAdvice(input: Omit<WeatherCopyInput, "emoji">): string {
+  return weatherCopyVariant(input.scenario, input.timeOfDay, input.maxTemperatureC).advice;
 }
 
 export function getWeatherIconName(input: {

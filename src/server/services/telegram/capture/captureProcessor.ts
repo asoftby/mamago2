@@ -1,23 +1,36 @@
-import type { InboxItem, InboxItemPart, Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, type InboxItem, type InboxItemPart, type PrismaClient } from "@prisma/client";
+import { isSavedScheduleCommand, parseSavedScheduleCommand, SAVED_SCHEDULE_HELP, SAVED_SCHEDULE_RULE } from "./savedScheduleCommand";
+import { prepareSavedScheduleMutation } from "./savedScheduleMutation.service";
 import {
   captureDraftJsonSchema,
   parseCaptureDraft,
+  parseSchedulePilotDraft,
   type CaptureDraft,
 } from "./captureDraft.schema";
 import {
   type CaptureModelConfig,
   type OpenRouterClient,
-  type OpenRouterErrorCode,
   type OpenRouterResponseFormat,
 } from "@/lib/ai/openrouterClient";
+import {
+  createExtractionCall,
+  createTelegramFileImageSource,
+  imageToDataUrl,
+  type ExtractionUsage,
+} from "@/server/ai/extraction";
 import { CAPTURE_LIMITS } from "./captureLimits";
 import { loadCaptureContext, type CaptureContextDeps } from "./captureContext";
-import { buildCaptureUserParts, CAPTURE_SYSTEM_PROMPT } from "./capturePrompt";
-import { applyPostLlmRules, detectEscalationReason, RULE_CODES, type RuleResult } from "./captureRules";
+import { buildCaptureUserParts, buildSchedulePilotPrompt, CAPTURE_SYSTEM_PROMPT } from "./capturePrompt";
+import { applyPostLlmRules, detectEscalationReason, prepareSchedulePilotPreview, RULE_CODES, type RuleResult } from "./captureRules";
 import type { InboxProcessor } from "./inboxProcessor";
 import { findPlanDuplicates, type DuplicateMatch } from "./planDuplicates";
 import type { TelegramCaptureClient } from "./telegramCaptureClient.core";
 import { CAPTURE_PROCESSING_FAILED_TEXT } from "./captureReplies";
+import {
+  SCHEDULE_JOINED_RULE, SCHEDULE_REVISION_RULE, SCHEDULE_CLARIFICATION_USED,
+  SCHEDULE_CLARIFICATION_UNRESOLVED, clarificationRule, pendingClarification, isPlanCommand,
+  type ClarificationKind,
+} from "./schedulePilot";
 
 /**
  * The capture parsing pipeline (forward-to-plan spec v1.3, PR3):
@@ -33,7 +46,8 @@ export type CaptureFailureCode =
   | "OPENROUTER_FAILED"
   | "INVALID_MODEL_OUTPUT"
   | "TELEGRAM_FILE_FAILED"
-  | "PROCESSOR_ERROR";
+  | "PROCESSOR_ERROR"
+  | "CAPTURE_PILOT_DISABLED";
 
 export type CaptureProcessorDeps = {
   db: PrismaClient;
@@ -47,6 +61,7 @@ export type CaptureProcessorDeps = {
     failed?(chatId: number, messageId: number | null, text: string): Promise<void>;
   };
   now?: () => Date;
+  schedulePilotForUser?: (userId: string) => boolean;
 };
 
 export type CaptureRunResult =
@@ -63,25 +78,7 @@ export type CaptureRunResult =
     }
   | { ok: false; code: CaptureFailureCode; escalated: boolean; model: string | null; tokensIn: number | null; tokensOut: number | null };
 
-type Usage = { tokensIn: number | null; tokensOut: number | null; model: string | null };
-
-type Attempt =
-  | { kind: "parsed"; draft: CaptureDraft }
-  | { kind: "invalid" }
-  | { kind: "infra"; code: OpenRouterErrorCode; notConfigured: boolean; retryable: boolean };
-
-function addUsage(total: Usage, tokensIn: number | null, tokensOut: number | null, model: string): void {
-  if (tokensIn !== null) total.tokensIn = (total.tokensIn ?? 0) + tokensIn;
-  if (tokensOut !== null) total.tokensOut = (total.tokensOut ?? 0) + tokensOut;
-  total.model = model;
-}
-
-function imageMime(filePath: string): string {
-  const lower = filePath.toLowerCase();
-  if (lower.endsWith(".png")) return "image/png";
-  if (lower.endsWith(".webp")) return "image/webp";
-  return "image/jpeg";
-}
+type Usage = ExtractionUsage;
 
 function sourceText(parts: Pick<InboxItemPart, "text">[]): string {
   return parts
@@ -94,15 +91,15 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
   const { db } = deps;
   const now = deps.now ?? (() => new Date());
 
+  const imageSource = createTelegramFileImageSource(deps.telegram, { maxBytes: CAPTURE_LIMITS.maxPhotoBytes });
+
   async function loadImages(parts: InboxItemPart[]): Promise<string[] | null> {
     const urls: string[] = [];
     for (const part of parts) {
       if (part.kind !== "PHOTO" || !part.telegramFileId) continue;
-      const file = await deps.telegram.getFile(part.telegramFileId);
-      if (!file.ok) return null;
-      const bytes = await deps.telegram.downloadFile(file.value.filePath, { maxBytes: CAPTURE_LIMITS.maxPhotoBytes });
-      if (!bytes.ok) return null;
-      urls.push(`data:${imageMime(file.value.filePath)};base64,${Buffer.from(bytes.value).toString("base64")}`);
+      const image = await imageSource.load(part.telegramFileId);
+      if (!image.ok) return null;
+      urls.push(imageToDataUrl(image.value));
     }
     return urls;
   }
@@ -122,7 +119,21 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
     const models = deps.models();
     if (!models.fast) return fail("CAPTURE_MODEL_NOT_CONFIGURED");
 
-    const text = sourceText(item.parts);
+    const schedulePilot = deps.schedulePilotForUser?.(item.userId) === true;
+    const joined = item.ruleCodes.includes(SCHEDULE_JOINED_RULE);
+    const clarified = item.ruleCodes.includes(SCHEDULE_CLARIFICATION_USED);
+    if ((joined || clarified) && !schedulePilot) return fail("CAPTURE_PILOT_DISABLED");
+    // Intake appends exactly one separate TEXT command, with a higher
+    // Telegram message ID than the source. Album captions remain PHOTO parts.
+    const textParts = item.parts.filter((part) => part.kind === "TEXT").sort((a, b) => b.telegramMessageId - a.telegramMessageId);
+    const answerPart = clarified ? textParts.shift() : undefined;
+    const instructionPart = joined ? textParts.shift() : undefined;
+    if ((joined && !instructionPart?.text) || (clarified && !answerPart?.text)) return fail("PROCESSOR_ERROR");
+    const parentRequest = instructionPart?.text ?? undefined;
+    const clarificationAnswer = answerPart?.text ?? undefined;
+    const text = sourceText(item.parts.filter((part) => part.id !== instructionPart?.id && part.id !== answerPart?.id));
+    const contextText = [text, parentRequest, clarificationAnswer].filter(Boolean).join("\n\n");
+    const requestText = parentRequest ?? (item.sourceKind === "FORWARD" ? "" : text);
     const imageDataUrls = await loadImages(item.parts);
     if (imageDataUrls === null) return fail("TELEGRAM_FILE_FAILED");
     if (!text && imageDataUrls.length === 0) return fail("PROCESSOR_ERROR");
@@ -131,87 +142,75 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
     const context = await loadCaptureContext(deps.context, owner, {
       anchorAt: item.anchorAt,
       anchorIsForward: item.anchorIsForward,
-      text,
+      text: contextText,
     });
-    const userParts = buildCaptureUserParts({ context, text, imageDataUrls, now: now() });
+    const userParts = buildCaptureUserParts({ context, text, imageDataUrls, now: now(), includeCurrentTime: schedulePilot, parentRequest, clarificationAnswer, clarificationKind: clarified ? pendingClarification(item.ruleCodes) : undefined });
     const responseFormat: OpenRouterResponseFormat =
       models.responseFormat === "json_schema"
-        ? { type: "json_schema", name: "capture_draft", schema: captureDraftJsonSchema() }
+        ? { type: "json_schema", name: "capture_draft", schema: captureDraftJsonSchema(schedulePilot) }
         : { type: "json_object" };
 
-    const attempt = async (model: string): Promise<Attempt> => {
-      const response = await deps.openrouter.chat({
-        model,
-        systemPrompt: CAPTURE_SYSTEM_PROMPT,
-        userParts,
-        responseFormat,
-      });
-      if (!response.ok) {
-        // A non-retryable failure (not configured, auth/4xx) is final; retryable ones are retried once.
-        return {
-          kind: "infra",
-          code: response.code,
-          notConfigured: response.code === "OPENROUTER_NOT_CONFIGURED",
-          retryable: response.retryable,
-        };
-      }
-      addUsage(usage, response.tokensIn, response.tokensOut, response.model);
-      const parsed = parseCaptureDraft(response.content);
-      return parsed.ok ? { kind: "parsed", draft: parsed.draft } : { kind: "invalid" };
-    };
+    const call = createExtractionCall<{ draft: CaptureDraft; clarification: ClarificationKind | null }>({
+      openrouter: deps.openrouter,
+      systemPrompt: schedulePilot ? buildSchedulePilotPrompt(item.sourceKind, joined) : CAPTURE_SYSTEM_PROMPT,
+      userParts,
+      responseFormat,
+      parse: (content) => {
+        if (schedulePilot) {
+          const parsed = parseSchedulePilotDraft(content);
+          return parsed.ok ? { ok: true, value: { draft: parsed.draft, clarification: parsed.clarification } } : { ok: false };
+        }
+        const parsed = parseCaptureDraft(content);
+        return parsed.ok ? { ok: true, value: { draft: parsed.draft, clarification: null } } : { ok: false };
+      },
+      usage,
+    });
 
-    // Normal model, one retry.
-    let first = await attempt(models.fast);
-    if (first.kind === "infra" && first.notConfigured) return fail("CAPTURE_MODEL_NOT_CONFIGURED");
-    if (first.kind === "invalid" || (first.kind === "infra" && first.retryable)) first = await attempt(models.fast);
+    // Fast model, one retry, then the strong model once (escalation 1 / bad response).
+    const outcome = await call.runWithRetry({ fast: models.fast, strong: models.strong });
     const escalationCodes: string[] = [];
-    let current: CaptureDraft | null = null;
-
-    if (first.kind === "infra") {
-      if (first.notConfigured) return fail("CAPTURE_MODEL_NOT_CONFIGURED");
-      // A structurally bad provider response is model-specific rather than a
-      // transport outage. After the fast-model retry is exhausted, give the
-      // configured strong model one chance before failing the item.
-      if (first.code === "OPENROUTER_BAD_RESPONSE" && models.strong) {
-        escalated = true;
-        escalationCodes.push(RULE_CODES.escalateBadResponse);
-        const strong = await attempt(models.strong);
-        if (strong.kind === "infra") return fail("OPENROUTER_FAILED");
-        if (strong.kind === "invalid") return fail("INVALID_MODEL_OUTPUT");
-        current = strong.draft;
-      } else {
-        return fail("OPENROUTER_FAILED");
-      }
-    } else if (first.kind === "invalid") {
-
-      // Escalation 1: invalid JSON / schema after the retry. Strong model, once.
-      if (!models.strong) return fail("INVALID_MODEL_OUTPUT");
-      escalated = true;
-      escalationCodes.push(RULE_CODES.escalateInvalidJson);
-      const strong = await attempt(models.strong);
-      if (strong.kind === "infra") return fail("OPENROUTER_FAILED");
-      if (strong.kind === "invalid") return fail("INVALID_MODEL_OUTPUT");
-      current = strong.draft;
-    } else if (first.kind === "parsed") {
-      current = first.draft;
+    if (outcome.escalation === "BAD_RESPONSE") escalationCodes.push(RULE_CODES.escalateBadResponse);
+    if (outcome.escalation === "INVALID_JSON") escalationCodes.push(RULE_CODES.escalateInvalidJson);
+    if (!outcome.ok) {
+      escalated = outcome.escalated;
+      if (outcome.reason === "NOT_CONFIGURED") return fail("CAPTURE_MODEL_NOT_CONFIGURED");
+      return fail(outcome.reason === "INFRA" ? "OPENROUTER_FAILED" : "INVALID_MODEL_OUTPUT");
     }
-
-    if (!current) return fail("PROCESSOR_ERROR");
-    let rules: RuleResult = applyPostLlmRules(current, context);
+    escalated = outcome.escalation !== null;
+    let clarification = outcome.value.clarification;
+    let rules: RuleResult = applyPostLlmRules(outcome.value.draft, context);
 
     // Escalations 2 and 3, only if the strong model has not been used yet.
-    if (!escalated && models.strong) {
-      const reason = detectEscalationReason(rules, context, text);
+    if (!clarification && !escalated && models.strong) {
+      const reason = detectEscalationReason(rules, context, contextText);
       if (reason) {
         escalated = true;
         escalationCodes.push(reason === "ESCALATE_EVENT_DATE" ? RULE_CODES.escalateEventDate : RULE_CODES.escalateMatch);
-        const strong = await attempt(models.strong);
+        const strong = await call.attempt(models.strong);
         // If the strong call fails, the already valid first result stands.
-        if (strong.kind === "parsed") rules = applyPostLlmRules(strong.draft, context);
+        if (strong.kind === "parsed") {
+          rules = applyPostLlmRules(strong.value.draft, context);
+          clarification = strong.value.clarification;
+        }
       }
     }
 
-    const ruleCodes = [...escalationCodes, ...rules.ruleCodes];
+    if (schedulePilot && clarification) {
+      // A question is not a proposal. Discard any model-supplied entries even
+      // if the provider contradicted the question contract.
+      const blockedDraft: CaptureDraft = { intent: "NONE", entries: [], match: { candidatePlanItemId: null, changes: [] } };
+      const canAsk = !clarified && isPlanCommand(requestText);
+      return {
+        ok: true, draft: blockedDraft, matchedPlanItemId: null,
+        ruleCodes: [...escalationCodes, SCHEDULE_REVISION_RULE, canAsk ? clarificationRule(clarification) : SCHEDULE_CLARIFICATION_UNRESOLVED],
+        escalated, model: usage.model, tokensIn: usage.tokensIn, tokensOut: usage.tokensOut, duplicates: [],
+      };
+    }
+    if (schedulePilot) rules = prepareSchedulePilotPreview(rules, {
+      text: [requestText, clarificationAnswer].filter(Boolean).join("\n"),
+      sourceKind: joined ? "TEXT" : item.sourceKind, children: context.children,
+    });
+    const ruleCodes = [...escalationCodes, ...rules.ruleCodes, ...(schedulePilot ? [SCHEDULE_REVISION_RULE] : [])];
 
     let duplicates: DuplicateMatch[] = [];
     if (rules.draft.intent === "CREATE") {
@@ -242,78 +241,137 @@ export function createCaptureInboxProcessor(deps: CaptureProcessorDeps): InboxPr
     );
   }
 
+  function sumTokens(...counts: Array<number | null | undefined>): number | null {
+    return counts.every((count) => count == null) ? null : counts.reduce<number>((total, count) => total + (count ?? 0), 0);
+  }
+
   return {
     async process(inboxItemId) {
-      const startedAt = now().getTime();
-      const item = await db.inboxItem.findUnique({
-        where: { id: inboxItemId },
-        include: { parts: { orderBy: [{ position: "asc" }, { telegramMessageId: "asc" }] } },
-      });
-      if (!item || item.status !== "PROCESSING") return;
-
-      let result: CaptureRunResult;
-      try {
-        result = await run(item);
-      } catch {
-        result = { ok: false, code: "PROCESSOR_ERROR", escalated: false, model: null, tokensIn: null, tokensOut: null };
-      }
-
-      const usageData = {
-        model: result.model,
-        tokensIn: result.tokensIn,
-        tokensOut: result.tokensOut,
-        escalated: result.escalated,
-        processedAt: now(),
-      };
-
-      // Only a row that is still PROCESSING is updated: terminal states are never overwritten.
-      if (result.ok) {
-        const updated = await db.inboxItem.updateMany({
-          where: { id: item.id, status: "PROCESSING" },
-          data: {
-            ...usageData,
-            status: "DRAFT_READY",
-            intent: result.draft.intent,
-            draft: result.draft as unknown as Prisma.InputJsonValue,
-            draftVersion: { increment: 1 },
-            matchedPlanItemId: result.matchedPlanItemId,
-            ruleCodes: { push: result.ruleCodes },
-            error: null,
-          },
+      // One followup maximum. A command arriving during the first model
+      // request supersedes that interpretation; re-read the combined source.
+      let superseded: CaptureRunResult | undefined;
+      let previousVersion: number | undefined;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const startedAt = now().getTime();
+        const item = await db.inboxItem.findUnique({
+          where: { id: inboxItemId },
+          include: { parts: { orderBy: [{ position: "asc" }, { telegramMessageId: "asc" }] } },
         });
-        logResult(item, "DRAFT_READY", null, result, startedAt);
-        if (updated.count === 1 && deps.presenter) {
+        if (!item || item.status !== "PROCESSING") return;
+        if (attempt > 0 && (!item.ruleCodes.includes(SCHEDULE_JOINED_RULE) || item.draftVersion === previousVersion)) return;
+
+        // The same rate-limited intake/receipt pipeline serves direct saved-record commands.
+        // Forwarded text, model output and clarification answers must never create a mutation preview.
+        const directText = item.sourceKind === "TEXT" && item.parts.length === 1 && item.parts[0]?.kind === "TEXT" ? item.parts[0].text : null;
+        if (deps.schedulePilotForUser?.(item.userId) === true && directText && isSavedScheduleCommand(directText)) {
+          const command = parseSavedScheduleCommand(directText);
+          const prepared = command ? await prepareSavedScheduleMutation(db, { userId: item.userId }, command, now()) : { ok: false as const, message: SAVED_SCHEDULE_HELP };
+          const where = { id: item.id, status: "PROCESSING" as const, draftVersion: item.draftVersion };
+          if (prepared.ok) {
+            const updated = await db.inboxItem.updateMany({ where, data: {
+              status: "DRAFT_READY", intent: prepared.preview.kind === "move" ? "UPDATE" : "CANCEL",
+              draft: prepared.preview as unknown as Prisma.InputJsonValue, draftVersion: { increment: 1 },
+              matchedPlanItemId: prepared.preview.itemId, processedAt: now(),
+              ruleCodes: { push: [SAVED_SCHEDULE_RULE, SCHEDULE_REVISION_RULE] },
+            } });
+            if (updated.count === 1 && deps.presenter) {
+              try { await deps.presenter.present(item.id); } catch { console.error("[capture-processor] code=SAVED_PREVIEW_SEND_FAILED"); }
+            }
+          } else {
+            const updated = await db.$transaction(async tx => {
+              const result = await tx.inboxItem.updateMany({ where, data: { status: "DISCARDED", intent: "NONE", draft: Prisma.DbNull, processedAt: now() } });
+              if (result.count === 1) await tx.inboxItemPart.updateMany({ where: { inboxItemId: item.id }, data: { text: null } });
+              return result;
+            });
+            if (updated.count === 1 && deps.notifier) {
+              if (deps.notifier.failed) await deps.notifier.failed(Number(item.telegramChatId), item.cardMessageId && item.cardMessageId > 0 ? item.cardMessageId : null, prepared.message);
+              else await deps.notifier.reply(Number(item.telegramChatId), prepared.message);
+            }
+          }
+          return;
+        }
+
+        let result: CaptureRunResult;
+        try {
+          result = await run(item);
+        } catch {
+          result = { ok: false, code: "PROCESSOR_ERROR", escalated: false, model: null, tokensIn: null, tokensOut: null };
+        }
+
+        const accumulate = item.ruleCodes.includes(SCHEDULE_JOINED_RULE) || item.ruleCodes.includes(SCHEDULE_CLARIFICATION_USED);
+        const usageData = {
+          model: result.model,
+          tokensIn: accumulate ? sumTokens(result.tokensIn, item.tokensIn, superseded?.tokensIn) : result.tokensIn,
+          tokensOut: accumulate ? sumTokens(result.tokensOut, item.tokensOut, superseded?.tokensOut) : result.tokensOut,
+          escalated: result.escalated || (accumulate && (item.escalated || Boolean(superseded?.escalated))),
+          processedAt: now(),
+        };
+
+        // The version fences a command arriving during model processing.
+        const current = { id: item.id, status: "PROCESSING" as const, draftVersion: item.draftVersion };
+        if (result.ok) {
+          const updated = await db.inboxItem.updateMany({
+            where: current,
+            data: {
+              ...usageData,
+              status: "DRAFT_READY",
+              intent: result.draft.intent,
+              draft: result.draft as unknown as Prisma.InputJsonValue,
+              draftVersion: { increment: 1 },
+              matchedPlanItemId: result.matchedPlanItemId,
+              // Keep original receipt markers, but never leave a consumed
+              // question active after the answer has been interpreted.
+              ruleCodes: item.ruleCodes.includes(SCHEDULE_CLARIFICATION_USED)
+                ? [...new Set([...item.ruleCodes.filter((code) => !code.startsWith("CAPTURE_SCHEDULE_ASK_")), ...result.ruleCodes])]
+                : { push: result.ruleCodes },
+              error: null,
+            },
+          });
+          logResult(item, updated.count === 1 ? "DRAFT_READY" : "SUPERSEDED", null, result, startedAt);
+          if (updated.count === 0 && attempt === 0 && deps.schedulePilotForUser?.(item.userId) === true && !item.ruleCodes.includes(SCHEDULE_JOINED_RULE)) {
+            superseded = result;
+            previousVersion = item.draftVersion;
+            continue;
+          }
+          if (updated.count === 1 && deps.presenter) {
+            try {
+              await deps.presenter.present(item.id);
+            } catch {
+              console.error(`[capture-processor] inboxItemId=${item.id} code=CARD_SEND_FAILED`);
+            }
+          }
+          return;
+        }
+
+        const failed = await db.inboxItem.updateMany({
+          where: current,
+          data: { ...usageData, status: "FAILED", error: result.code },
+        });
+        logResult(item, failed.count === 1 ? "FAILED" : "SUPERSEDED", result.code, result, startedAt);
+        if (failed.count === 0 && attempt === 0 && deps.schedulePilotForUser?.(item.userId) === true && !item.ruleCodes.includes(SCHEDULE_JOINED_RULE)) {
+          superseded = result;
+          previousVersion = item.draftVersion;
+          continue;
+        }
+        if (failed.count === 1 && deps.notifier) {
           try {
-            await deps.presenter.present(item.id);
+            const progressMessageId = item.cardMessageId !== null && item.cardMessageId > 0
+              ? item.cardMessageId
+              : null;
+            if (deps.notifier.failed) {
+              await deps.notifier.failed(
+                Number(item.telegramChatId),
+                progressMessageId,
+                CAPTURE_PROCESSING_FAILED_TEXT,
+              );
+            } else {
+              await deps.notifier.reply(Number(item.telegramChatId), CAPTURE_PROCESSING_FAILED_TEXT);
+            }
           } catch {
-            console.error(`[capture-processor] inboxItemId=${item.id} code=CARD_SEND_FAILED`);
+            console.error(`[capture-processor] inboxItemId=${item.id} code=FAILURE_REPLY_FAILED`);
           }
         }
         return;
-      }
-
-      const failed = await db.inboxItem.updateMany({
-        where: { id: item.id, status: "PROCESSING" },
-        data: { ...usageData, status: "FAILED", error: result.code },
-      });
-      logResult(item, "FAILED", result.code, result, startedAt);
-      if (failed.count === 1 && deps.notifier) {
-        try {
-          const progressMessageId = item.cardMessageId !== null && item.cardMessageId > 0
-            ? item.cardMessageId
-            : null;
-          if (deps.notifier.failed) {
-            await deps.notifier.failed(
-              Number(item.telegramChatId),
-              progressMessageId,
-              CAPTURE_PROCESSING_FAILED_TEXT,
-            );
-          } else {
-            await deps.notifier.reply(Number(item.telegramChatId), CAPTURE_PROCESSING_FAILED_TEXT);
-          }
-        } catch {
-          console.error(`[capture-processor] inboxItemId=${item.id} code=FAILURE_REPLY_FAILED`);
-        }
       }
     },
   };

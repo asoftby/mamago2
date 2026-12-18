@@ -1,4 +1,6 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import { offerIsClass, timeToMinutes, type ClassScheduleInput } from "@/lib/offers/offerClassSchedule";
+import { dateKeyInZone, isoWeekday, localMinuteKey, localMinuteToUtc } from "./slotTime";
 import { mapToCreatePayload, mapToUpdatePayload, validateOpeningHours } from "@/lib/openingHours";
 import type { OpeningHoursData } from "@/components/openingHours/openingHours.types";
 import {
@@ -62,6 +64,8 @@ export interface ApplyOfferScheduleParams {
   input: OfferScheduleInput | undefined;
   /** Опубликованный оффер, который правит не сотрудник: ссылку менять напрямую нельзя. */
   externalUrlNeedsModeration: boolean;
+  /** Тип опубликованного оффера остаётся живым до одобрения ревизии. */
+  typeChangeRequiresModeration?: boolean;
 }
 
 /**
@@ -71,8 +75,22 @@ export interface ApplyOfferScheduleParams {
  */
 export async function applyOfferSchedule(params: ApplyOfferScheduleParams): Promise<void> {
   const { db, offerId, input } = params;
-  if (!input) return;
+  if (!input) {
+    // A status-only submit of a draft must not skip the seat check.
+    await assertOnlineBookingHasSeats(db, offerId, true);
+    return;
+  }
+  if (params.typeChangeRequiresModeration && Object.keys(input).length > 0) {
+    throw new OfferScheduleValidationError("Сначала отправьте смену типа предложения на модерацию без изменения расписания. Расписание нового типа можно настроить после одобрения.");
+  }
   assertScheduleValid(input);
+
+  if (input.bookingMethod === "USE_PUBLICATION_SLOTS") {
+    const offer = await db.offer.findUniqueOrThrow({ where: { id: offerId }, select: { productType: true } });
+    if (!offerIsClass(offer.productType)) {
+      throw new OfferScheduleValidationError("Онлайн-запись на время доступна только для занятий");
+    }
+  }
 
   if (input.bookingMethod) {
     const existing = await db.offerBooking.findUnique({
@@ -92,6 +110,14 @@ export async function applyOfferSchedule(params: ApplyOfferScheduleParams): Prom
       });
     }
     // NONE / REQUEST_ONLY: ссылку не стираем — вернувшись к «Своей ссылке», партнёр найдёт прежнюю.
+  }
+
+  if (input.classSchedule) {
+    await applyClassSchedule(db, offerId, input.classSchedule);
+  }
+
+  if (input.bookingMethod === "USE_PUBLICATION_SLOTS" || input.classSchedule) {
+    await assertOnlineBookingHasSeats(db, offerId);
   }
 
   if (input.hours?.source === "own") {
@@ -128,6 +154,32 @@ export async function applyOfferSchedule(params: ApplyOfferScheduleParams): Prom
   }
 }
 
+/**
+ * Онлайн-запись держит конкретные места, поэтому без вместимости не работает: слот с пустым
+ * числом мест родителю не показывается. Колонки `Offer` к этому моменту уже записаны роутом.
+ */
+async function assertOnlineBookingHasSeats(db: Db, offerId: string, onlyWhenPending = false): Promise<void> {
+  const offer = await db.offer.findUniqueOrThrow({
+    where: { id: offerId },
+    select: {
+      status: true,
+      productType: true,
+      bookingMode: true,
+      offerBooking: { select: { scheduleKind: true, capacity: true, rules: { select: { capacity: true } } } },
+      sessions: { where: { isCancelled: false }, select: { capacity: true } },
+    },
+  });
+  // A draft may stay unfinished. Submitting it writes the new status first, so the
+  // check still runs on the way to moderation.
+  if (offer.status === "DRAFT" || (onlyWhenPending && offer.status !== "PENDING")) return;
+  if (offer.bookingMode !== "USE_PUBLICATION_SLOTS" || !offerIsClass(offer.productType)) return;
+  const booking = offer.offerBooking;
+  const seats = !booking ? [] : booking.scheduleKind === "RECURRING_SESSIONS" ? booking.rules : offer.sessions;
+  if (seats.length === 0 || seats.some((item) => (item.capacity ?? booking?.capacity) == null)) {
+    throw new OfferScheduleValidationError("Для онлайн-записи укажите расписание и количество мест");
+  }
+}
+
 /** Срез расписания для журнала операционных правок (до/после). */
 export async function snapshotOfferSchedule(db: Db, offerId: string): Promise<Prisma.InputJsonValue> {
   const offer = await db.offer.findUniqueOrThrow({
@@ -136,7 +188,17 @@ export async function snapshotOfferSchedule(db: Db, offerId: string): Promise<Pr
       bookingEnabled: true,
       bookingMode: true,
       inheritPlaceOpeningHours: true,
-      offerBooking: { select: { externalKind: true, externalUrl: true } },
+      offerBooking: {
+        select: {
+          externalKind: true,
+          externalUrl: true,
+          scheduleKind: true,
+          durationMin: true,
+          rules: { select: { weekday: true, startMinutes: true, capacity: true, validFrom: true, validTo: true } },
+          exceptions: { select: { date: true } },
+        },
+      },
+      sessions: { where: { isCancelled: false }, select: { startAt: true, capacity: true } },
       openingHours: {
         select: {
           mode: true,
@@ -147,4 +209,209 @@ export async function snapshotOfferSchedule(db: Db, offerId: string): Promise<Pr
     },
   });
   return JSON.parse(JSON.stringify(offer)) as Prisma.InputJsonValue;
+}
+
+const dateOnly = (key: string) => new Date(`${key}T00:00:00.000Z`);
+
+/**
+ * Расписание занятий: правила/сессии заменяются целиком по данным формы, но сессии, на которые уже есть
+ * заявки, не удаляются (их отменяют флагом), чтобы не оборвать `BookingRequest.offerSessionId`.
+ * Способ записи не трогаем: слоты онлайн-записи в фазе 1 скрыты.
+ */
+async function applyClassSchedule(db: Db, offerId: string, schedule: ClassScheduleInput): Promise<void> {
+  // Once active resource-linked extras exist, silently switching to a
+  // capacity/session schedule would make INCLUDED extras block every booking.
+  // Require the business to unlink or disable them before changing kinds.
+  const resourceExtras = await db.offerBookingOption.count({
+    where: { offerBooking: { offerId }, active: true,
+      mode: { in: ["INCLUDED", "OPTIONAL"] }, bookingUnitId: { not: null } },
+  });
+  if (resourceExtras > 0) {
+    throw new OfferScheduleValidationError(
+      "Перед изменением расписания отключите допуслуги с отдельными ресурсами",
+    );
+  }
+  const scheduleKind = schedule.kind === "recurring" ? "RECURRING_SESSIONS" : "DATED_SESSIONS";
+  const booking = await db.offerBooking.upsert({
+    where: { offerId },
+    create: { offerId, scheduleKind, durationMin: schedule.durationMin },
+    update: { scheduleKind, durationMin: schedule.durationMin },
+    select: { id: true, timezone: true },
+  });
+
+  // Закрытые дни занятий — OfferScheduleException (решение 8 фазы 0).
+  await db.offerScheduleException.deleteMany({ where: { offerBookingId: booking.id } });
+  if (schedule.closedDates.length > 0) {
+    await db.offerScheduleException.createMany({
+      data: [...new Set(schedule.closedDates)].map((date) => ({ offerBookingId: booking.id, date: dateOnly(date) })),
+    });
+  }
+
+  if (schedule.kind === "recurring") {
+    const groupIds = new Set<string>();
+    const tariffIds = new Set<string>();
+    for (const group of schedule.groups) {
+      if (groupIds.has(group.id)) throw new OfferScheduleValidationError("Повторяющийся ID группы");
+      groupIds.add(group.id);
+      for (const tariff of group.tariffs) {
+        if (tariffIds.has(tariff.id)) throw new OfferScheduleValidationError("Повторяющийся ID тарифа");
+        tariffIds.add(tariff.id);
+      }
+    }
+    // Preserve stable wizard IDs; never remove groups referenced by historical bookings.
+    const existingGroups = await db.offerClassGroup.findMany({
+      where: { offerId }, select: { id: true },
+    });
+    const wantedIds = new Set(schedule.groups.map((group) => group.id));
+    for (const [position, group] of schedule.groups.entries()) {
+      const existingById = existingGroups.some((item) => item.id === group.id);
+      if (!existingById) {
+        const ownedElsewhere = await db.offerClassGroup.findUnique({ where: { id: group.id }, select: { offerId: true } });
+        if (ownedElsewhere) throw new OfferScheduleValidationError("Идентификатор группы принадлежит другому предложению");
+      }
+      await db.offerClassGroup.upsert({
+        where: { id: group.id },
+        create: { id: group.id, offerId, title: group.title?.trim() || `Группа ${position + 1}`, position },
+        update: { title: group.title?.trim() || `Группа ${position + 1}`, position, active: true },
+      });
+      const tariffs = group.tariffs ?? [];
+      for (const [tariffPosition, tariff] of tariffs.entries()) {
+        const old = await db.offerClassTariff.findUnique({ where: { id: tariff.id }, select: { groupId: true } });
+        if (old && old.groupId !== group.id) throw new OfferScheduleValidationError("Тариф относится к другой группе");
+        await db.offerClassTariff.upsert({
+          where: { id: tariff.id },
+          create: { id: tariff.id, groupId: group.id, title: tariff.title, price: tariff.price,
+            unit: tariff.unit, periodDays: tariff.periodDays ?? null, visitsCount: tariff.visitsCount ?? null, position: tariffPosition },
+          update: { title: tariff.title, price: tariff.price, unit: tariff.unit,
+            periodDays: tariff.periodDays ?? null, visitsCount: tariff.visitsCount ?? null, position: tariffPosition, active: true },
+        });
+      }
+      await db.offerClassTariff.updateMany({
+        where: { groupId: group.id, id: { notIn: tariffs.map((tariff) => tariff.id) } },
+        data: { active: false },
+      });
+    }
+    await db.offerClassGroup.updateMany({
+      where: { offerId, id: { in: existingGroups.filter((group) => !wantedIds.has(group.id)).map((group) => group.id) } },
+      data: { active: false },
+    });
+    await db.offerScheduleRule.deleteMany({ where: { offerBookingId: booking.id } });
+
+    const rows = schedule.groups.flatMap((group) => {
+      const period = group.period === undefined ? schedule.period : group.period;
+      const validFrom = period?.from ? dateOnly(period.from) : null;
+      const validTo = period?.to ? dateOnly(period.to) : null;
+      const start = timeToMinutes(group.time);
+      if (start === null) return [];
+      return [...new Set(group.days)].map((weekday) => ({
+        offerBookingId: booking.id,
+        classGroupId: group.id,
+        weekday,
+        startMinutes: start,
+        endMinutes: start + schedule.durationMin,
+        validFrom,
+        validTo,
+        capacity: group.seats,
+      }));
+    });
+    // Group-specific rules are separate even when their weekday/time overlap.
+    const unique = rows;
+    if (unique.length > 0) await db.offerScheduleRule.createMany({ data: unique });
+    await reconcileRecurringSessions(db, {
+      offerId,
+      timezone: booking.timezone,
+      durationMin: schedule.durationMin,
+      rules: unique,
+      closedDates: new Set(schedule.closedDates),
+    });
+    return;
+  }
+
+  // Regular groups no longer available when switching to dated sessions; preserve IDs for history.
+  await db.offerClassGroup.updateMany({ where: { offerId, active: true }, data: { active: false } });
+  // Удаляем прежнее регулярное представление при переходе к разовым датам.
+  await db.offerScheduleRule.deleteMany({ where: { offerBookingId: booking.id } });
+  // Разовые занятия — OfferSession по датам.
+  const wanted = new Map<number, { startAt: Date; endAt: Date; capacity: number | null }>();
+  for (const item of schedule.dates) {
+    const start = timeToMinutes(item.time);
+    if (start === null) continue;
+    const startAt = localMinuteToUtc(item.date, start, booking.timezone);
+    const endAt = localMinuteToUtc(item.date, start + schedule.durationMin, booking.timezone);
+    if (!startAt || !endAt) throw new OfferScheduleValidationError("Некорректное время занятия");
+    wanted.set(startAt.getTime(), { startAt, endAt, capacity: item.seats });
+  }
+  for (const row of wanted.values()) {
+    await db.offerSession.upsert({
+      where: { offerId_startAt: { offerId, startAt: row.startAt } },
+      create: { offerId, ...row },
+      update: { endAt: row.endAt, capacity: row.capacity, isCancelled: false },
+    });
+  }
+  const existing = await db.offerSession.findMany({
+    where: { offerId },
+    select: { id: true, startAt: true, _count: { select: { bookingRequests: true } } },
+  });
+  const stale = existing.filter((row) => !wanted.has(row.startAt.getTime()));
+  const removable = stale.filter((row) => row._count.bookingRequests === 0).map((row) => row.id);
+  const booked = stale.filter((row) => row._count.bookingRequests > 0).map((row) => row.id);
+  if (removable.length > 0) await db.offerSession.deleteMany({ where: { id: { in: removable } } });
+  if (booked.length > 0) {
+    await db.offerSession.updateMany({ where: { id: { in: booked } }, data: { isCancelled: true } });
+  }
+}
+
+/**
+ * Сессии регулярного расписания материализуются при первой записи. Пустые можно удалить: слот
+ * снова посчитается из правил. Сессии с заявками сохраняются и остаются активными, пока их время
+ * есть в расписании; отменённая сессия навсегда закрывает слот и не даёт подтвердить заявку.
+ */
+async function reconcileRecurringSessions(db: Db, params: {
+  offerId: string;
+  timezone: string;
+  durationMin: number;
+  rules: Array<{ weekday: number; startMinutes: number; validFrom: Date | null; validTo: Date | null; capacity: number | null }>;
+  closedDates: Set<string>;
+}): Promise<void> {
+  const { offerId } = params;
+  // Ждём параллельную запись на эти сессии, чтобы не удалить только что занятую.
+  await db.$queryRaw`SELECT "id" FROM "OfferSession" WHERE "offerId" = ${offerId} FOR UPDATE`;
+  await db.offerSession.deleteMany({
+    where: { offerId, bookingRequests: { none: {} }, allocations: { none: {} } },
+  });
+  // Only rows that actually change are written, in one statement per distinct quota,
+  // so a long booking history does not turn every save into a row-by-row rewrite.
+  const kept = await db.offerSession.findMany({
+    where: { offerId },
+    select: { id: true, startAt: true, endAt: true, capacity: true, isCancelled: true },
+  });
+  const cancelled: string[] = [];
+  const changed = new Map<number | null, string[]>();
+  for (const session of kept) {
+    const date = dateKeyInZone(session.startAt, params.timezone);
+    const local = localMinuteKey(session.startAt, params.timezone);
+    const minute = Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16));
+    const rule = params.closedDates.has(date) ? undefined : params.rules.find((rule) =>
+      rule.weekday === isoWeekday(date) && rule.startMinutes === minute &&
+      (!rule.validFrom || rule.validFrom.toISOString().slice(0, 10) <= date) &&
+      (!rule.validTo || rule.validTo.toISOString().slice(0, 10) >= date));
+    if (!rule) {
+      if (!session.isCancelled) cancelled.push(session.id);
+      continue;
+    }
+    // Group quotas come from the rules; the shared value serves schedules without groups.
+    const endAt = session.startAt.getTime() + params.durationMin * 60_000;
+    if (session.isCancelled || session.endAt.getTime() !== endAt || session.capacity !== rule.capacity) {
+      changed.set(rule.capacity, [...(changed.get(rule.capacity) ?? []), session.id]);
+    }
+  }
+  if (cancelled.length > 0) {
+    await db.offerSession.updateMany({ where: { id: { in: cancelled } }, data: { isCancelled: true } });
+  }
+  for (const [capacity, ids] of changed) {
+    await db.$executeRaw`UPDATE "OfferSession"
+      SET "isCancelled" = false, "capacity" = ${capacity}::int,
+          "endAt" = "startAt" + make_interval(mins => ${params.durationMin}::int)
+      WHERE "id" IN (${Prisma.join(ids)})`;
+  }
 }

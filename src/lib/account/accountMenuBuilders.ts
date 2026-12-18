@@ -87,8 +87,10 @@ export function buildPublicSiteAccountModel(input: {
       {
         key: "account",
         type: "button",
-        label: "Личный аккаунт",
+        label: "Моя семья",
         icon: UserCircle,
+        activeHref: "/me",
+        activeExact: true,
         onClick: () => {
           onGoToPersonalAccount();
         },
@@ -96,8 +98,9 @@ export function buildPublicSiteAccountModel(input: {
       {
         key: "ideas",
         type: "button",
-        label: "Мои идеи",
+        label: "Мои идеи и коллекции",
         icon: Lightbulb,
+        activeHref: "/me/ideas",
         onClick: () => {
           onGoToPersonalIdeas();
         },
@@ -107,6 +110,7 @@ export function buildPublicSiteAccountModel(input: {
         type: "button",
         label: "Мой план",
         icon: CalendarDays,
+        activeHref: "/me/plan",
         onClick: () => {
           onGoToPersonalPlan();
         },
@@ -116,6 +120,7 @@ export function buildPublicSiteAccountModel(input: {
         type: "button",
         label: "Мои записи",
         icon: CalendarCheck,
+        activeHref: "/me/bookings",
         onClick: () => {
           onGoToPersonalBookings();
         },
@@ -125,6 +130,7 @@ export function buildPublicSiteAccountModel(input: {
         type: "button",
         label: "Мои сообщения",
         icon: MessageCircle,
+        activeHref: "/me/direct",
         onClick: () => {
           onGoToPersonalDirect();
         },
@@ -135,6 +141,7 @@ export function buildPublicSiteAccountModel(input: {
         type: "button",
         label: "Настройки",
         icon: Settings,
+        activeHref: "/me/settings",
         onClick: () => {
           onGoToSettings();
         },
@@ -190,7 +197,20 @@ export function buildPublicSiteAccountModel(input: {
   return {
     sheetTitle: "Бизнес-аккаунт",
     header,
-    mainItems: [],
+    // Настройки бизнеса (/business/settings) отдельны от личных (/me/settings):
+    // onGoToSettings в режиме business ведёт на поверхность business.
+    mainItems: [
+      {
+        key: "settings",
+        type: "button",
+        label: "Настройки",
+        icon: Settings,
+        activeHref: "/settings",
+        onClick: () => {
+          onGoToSettings();
+        },
+      },
+    ],
     contextItems: isAdminRole(user.role)
       ? [
           {
@@ -213,6 +233,8 @@ export function buildPublicSiteAccountModel(input: {
     onTopUpBalance: () => {
       onGoToBusinessBilling();
     },
+    // Тот же флаг, что скрывает раздел «Финансы»: без него пополнение недоработано.
+    topUpDisabled: typeof businessBalanceBYN !== "number",
     onLogout,
     logoutMode: "fetch",
     loggingOut,

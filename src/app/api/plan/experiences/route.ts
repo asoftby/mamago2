@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
       attendance: parsed.data.attendance,
       sessionId: await getSessionRowIdFromCookies(),
     });
-    return NextResponse.json({ experience: serializeExperience(experience) });
+    return NextResponse.json({ experience: { ...serializeExperience(experience, user.id), canCorrectAttendance: experience.userId === user.id } });
   } catch (error) {
     if (error instanceof ExperienceDomainError) return domainResponse(error);
     console.error("[experience] attendance confirmation failed", error);
@@ -58,6 +58,7 @@ export async function GET() {
       listRecentExperienceSummaries({ userId: user.id, take: 3 }),
       listAttendedExperienceVisits({ userId: user.id }),
     ]);
+    const feedbackV1Enabled = process.env.FEEDBACK_V1_WRITE_ENABLED === "1";
     return NextResponse.json({
       pending: pending.map((item) => ({
         ...item,
@@ -66,6 +67,7 @@ export async function GET() {
       awaitingFeedback,
       visits,
       phoneVerified: Boolean(user.phoneE164 && user.phoneVerifiedAt),
+      feedbackV1Enabled,
     });
   } catch (error) {
     console.error("[experience] feed failed", error);

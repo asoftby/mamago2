@@ -17,6 +17,15 @@ export interface DatePickerProps {
   showAge?: boolean; // New prop to show age calculation
 }
 
+/** Future-only pickers look ahead (a date next January must be reachable); birth dates look back. */
+export function datePickerYears(currentYear: number, disablePast: boolean, selectedYear?: number): number[] {
+  const years = disablePast
+    ? [currentYear, currentYear + 1, currentYear + 2]
+    : Array.from({ length: 26 }, (_, index) => currentYear - index);
+  if (selectedYear === undefined || years.includes(selectedYear)) return years;
+  return [...years, selectedYear].sort((a, b) => (disablePast ? a - b : b - a));
+}
+
 export function DatePicker({
   value,
   onDateChange,
@@ -59,9 +68,8 @@ export function DatePicker({
   );
   const hasDateRestriction = allowedDateSet.size > 0;
 
-  // Generate year options:
-  // - default legacy behavior (birth-date-like range)
-  // - if restricted dates are provided, derive years from them.
+  // Years come from the restricted dates when they are provided.
+  const selectedYear = value?.getFullYear();
   const yearOptions = React.useMemo(() => {
     if (hasDateRestriction) {
       const years = new Set<number>();
@@ -74,29 +82,23 @@ export function DatePicker({
       if (sorted.length === 0) return [now.getFullYear()];
       return sorted;
     }
-    const currentYear = now.getFullYear();
-    const years = [];
-    // For children, typically 0-18 years old, but allow up to 25 years back
-    for (let y = currentYear; y >= currentYear - 25; y--) {
-      years.push(y);
-    }
-    return years;
-  }, [allowedDateSet, hasDateRestriction, now]);
+    return datePickerYears(now.getFullYear(), disablePast, selectedYear);
+  }, [allowedDateSet, hasDateRestriction, now, disablePast, selectedYear]);
 
   const firstDay = new Date(year, month, 1);
   const startOffset = (firstDay.getDay() === 0 ? 7 : firstDay.getDay()) - 1;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
-  const isPastDate = (day: number): boolean => {
+  const isPastDate = (day: number, inMonth = month, inYear = year): boolean => {
     if (!disablePast) return false;
-    const date = new Date(year, month, day);
+    const date = new Date(inYear, inMonth, day);
     date.setHours(0, 0, 0, 0);
     return date < todayStart;
   };
 
-  const isBlockedByRestriction = (day: number): boolean => {
+  const isBlockedByRestriction = (day: number, inMonth = month, inYear = year): boolean => {
     if (!hasDateRestriction) return false;
-    const key = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    const key = `${inYear}-${String(inMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     return !allowedDateSet.has(key);
   };
 
@@ -106,32 +108,25 @@ export function DatePicker({
     onDateChange?.(newDate);
   };
 
+  // Keeps the selected day when the month or year changes, but never moves the
+  // selection onto a date the calendar itself would refuse.
+  const moveSelection = (newMonth: number, newYear: number) => {
+    if (!value) return;
+    const day = Math.min(value.getDate(), new Date(newYear, newMonth + 1, 0).getDate());
+    if (isPastDate(day, newMonth, newYear) || isBlockedByRestriction(day, newMonth, newYear)) return;
+    onDateChange?.(new Date(newYear, newMonth, day));
+  };
+
   const handleYearSelect = (v: string) => {
     const newYear = parseInt(v, 10);
     setYear(newYear);
-    
-    // If there's a selected date, maintain the day in the new year/month
-    if (value) {
-      const currentDay = value.getDate();
-      const daysInNewMonth = new Date(newYear, month + 1, 0).getDate();
-      const dayToSelect = Math.min(currentDay, daysInNewMonth);
-      const newDate = new Date(newYear, month, dayToSelect);
-      onDateChange?.(newDate);
-    }
+    moveSelection(month, newYear);
   };
 
   const handleMonthSelect = (v: string) => {
     const newMonth = parseInt(v, 10);
     setMonth(newMonth);
-    
-    // If there's a selected date, maintain the day in the new month/year
-    if (value) {
-      const currentDay = value.getDate();
-      const daysInNewMonth = new Date(year, newMonth + 1, 0).getDate();
-      const dayToSelect = Math.min(currentDay, daysInNewMonth);
-      const newDate = new Date(year, newMonth, dayToSelect);
-      onDateChange?.(newDate);
-    }
+    moveSelection(newMonth, year);
   };
 
   // Generate month options

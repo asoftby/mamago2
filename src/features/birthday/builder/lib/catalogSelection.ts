@@ -7,8 +7,10 @@ export function selectedCatalogOffers(
   baseId: string | null,
   addonIds: readonly string[],
 ): BirthdayCatalogItem[] {
-  const ids = new Set([baseId, ...addonIds].filter((id): id is string => Boolean(id)));
-  return offers.filter((offer) => ids.has(offer.id));
+  const base = offers.find((offer) => offer.id === baseId);
+  if (!base) return [];
+  const addons = new Set(addonIds.filter((id) => id !== baseId));
+  return [base, ...offers.filter((offer) => addons.has(offer.id))];
 }
 
 export function isVenueOffer(offer: BirthdayCatalogItem): boolean {
@@ -21,9 +23,13 @@ export function isVenueOffer(offer: BirthdayCatalogItem): boolean {
  * the stricter rule for unverified off-site packages.
  */
 export function isLocationCompatible(
-  offer: Pick<BirthdayCatalogItem, "locationType">,
+  offer: Pick<BirthdayCatalogItem, "locationType"> & Partial<Pick<BirthdayCatalogItem, "productType" | "category">>,
   placeType: PlaceType | null,
 ): boolean {
+  // Cake/catering fulfilment is pickup/delivery, not the celebration venue.
+  // Do not drop these add-ons when the family changes between home and venue.
+  if (offer.productType === "PARTY_SERVICE" &&
+    (offer.category === "CAKE" || offer.category === "FOOD")) return true;
   if (placeType == null || offer.locationType == null) return true;
   if (offer.locationType === "BOTH") return true;
   const onSite = placeType === "VENUE" || placeType === "PACKAGE";
@@ -39,8 +45,19 @@ export function isAllowedBase(offer: BirthdayCatalogItem, placeType: PlaceType |
   if (offer.productType === "PARTY_PACKAGE") {
     return offer.locationType === "OFF_SITE" || offer.locationType === "BOTH";
   }
-  return !isVenueOffer(offer);
+  // Same rule as the server (partySelection.partyAnchorProblem): at home or
+  // outdoors the base is the main entertainment. A cake, decor or photographer
+  // is an add-on, otherwise saving the draft fails with 422.
+  return offer.category != null && PRIMARY_ENTERTAINMENT_CATEGORY_KEYS.includes(offer.category);
 }
+
+/**
+ * Categories that can be the base of a home/outdoor party. Mirrors
+ * PRIMARY_ENTERTAINMENT_CATEGORIES in src/server/birthday/partySelection.ts;
+ * the parity is pinned by realCatalog.test.ts.
+ */
+export const PRIMARY_ENTERTAINMENT_CATEGORY_KEYS: readonly PartyCategoryKey[] =
+  ["ANIMATOR", "SHOW", "PROGRAM", "MASTER_CLASS"];
 
 export function hasValidCatalogAnchor(
   offers: readonly BirthdayCatalogItem[],
@@ -99,10 +116,28 @@ export function catalogPriceSummary(offers: readonly BirthdayCatalogItem[]) {
   };
 }
 
+/**
+ * Soft budget: compares the whole party's known minimum with the chosen budget.
+ * It only informs the parent; submission is never blocked.
+ */
+export function partyBudgetWarning(
+  prices: { minimumByn: number; hasUnknownPrices: boolean }, maxBudget: number | null,
+  exact = false,
+): string | null {
+  if (maxBudget == null || prices.minimumByn <= maxBudget) return null;
+  const byn = (value: number) => value.toLocaleString("ru-RU") + " BYN";
+  const total = exact
+    ? "Стоимость праздника — " + byn(prices.minimumByn)
+    : "Предварительная стоимость праздника — от " + byn(prices.minimumByn);
+  return total +
+    ". Это выше выбранного бюджета на " + byn(prices.minimumByn - maxBudget) +
+    ". Вы можете изменить состав праздника или продолжить оформление.";
+}
+
 /** Price text that respects how the business declared the price. Unknown never reads as zero. */
 export function catalogPriceLabel(offer: Pick<BirthdayCatalogItem, "priceFrom" | "priceMode" | "currency">): string {
   if (offer.priceMode === "FREE") return "Бесплатно";
-  if (offer.priceFrom == null) return "Цена по запросу";
+  if (offer.priceFrom == null || offer.priceMode === "ON_REQUEST") return "Цена по запросу";
   const amount = offer.priceFrom.toLocaleString("ru-RU") + " " + offer.currency;
   return offer.priceMode === "EXACT" ? amount : "От " + amount;
 }
@@ -116,4 +151,14 @@ export function compatibleAddonIds(
 ): string[] {
   const allowed = new Set(eligibleAddons(offers, baseId, placeType).map((offer) => offer.id));
   return selectedAddonIds.filter((id) => allowed.has(id));
+}
+
+/**
+ * Format for a base chosen on its offer page: the first format in which the offer
+ * may anchor the party, or null when it cannot be a base at all.
+ */
+export function placeTypeForBase(offer: BirthdayCatalogItem): PlaceType | null {
+  const order: PlaceType[] = offer.locationType === "OFF_SITE"
+    ? ["HOME", "OUTDOOR"] : ["VENUE", "HOME", "OUTDOOR"];
+  return order.find((placeType) => isAllowedBase(offer, placeType)) ?? null;
 }

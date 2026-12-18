@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Portal } from "@/components/ui/portal";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
@@ -9,8 +9,7 @@ import { SecondaryFiltersForm } from "@/components/discovery/SecondaryFiltersFor
 import type { Intent } from "@/lib/intent";
 import type { SecondaryValues } from "@/lib/discovery/secondaryFiltersUrl";
 import { EventAdvancedFilters } from "@/components/discovery/EventAdvancedFilters";
-import { useOptionalCity } from "@/contexts/CityContext";
-import { DEFAULT_CITY_SLUG } from "@/lib/city/resolveCityContext";
+import { useEventListingCitySlug } from "@/lib/city/useEventListingCitySlug";
 
 /** @deprecated Используйте SecondaryValues из secondaryFiltersUrl */
 export type FilterState = SecondaryValues;
@@ -22,22 +21,33 @@ export type FilterState = SecondaryValues;
 export function RefinementFiltersModal() {
   const { isOpen, setIsOpen, currentIntent } = useRefinementFilters();
   const [isVisible, setIsVisible] = useState(() => isOpen);
-  const citySlug = useOptionalCity()?.citySlug ?? DEFAULT_CITY_SLUG;
-  const prevIsOpenRef = useRef(isOpen);
+  const [isEntered, setIsEntered] = useState(false);
+  const citySlug = useEventListingCitySlug();
 
-  // Sync visibility with animation delay
+  // Keep the sheet mounted while closing, but mount it below the viewport when opening.
   useEffect(() => {
-    if (prevIsOpenRef.current === isOpen) return;
-    prevIsOpenRef.current = isOpen;
-    
     if (isOpen) {
-      const timer = setTimeout(() => setIsVisible(true), 0);
-      return () => clearTimeout(timer);
-    } else {
-      const timer = setTimeout(() => setIsVisible(false), 300);
-      return () => clearTimeout(timer);
+      setIsVisible(true);
+      return;
     }
+    setIsEntered(false);
+    const timer = window.setTimeout(() => setIsVisible(false), 300);
+    return () => window.clearTimeout(timer);
   }, [isOpen]);
+
+  // Two paints ensure the browser sees translate-y-full before transitioning to 0.
+  // Without this the sheet mounts already open and appears abruptly on mobile Safari.
+  useEffect(() => {
+    if (!isVisible || !isOpen) return;
+    let secondFrame: number | null = null;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => setIsEntered(true));
+    });
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame != null) window.cancelAnimationFrame(secondFrame);
+    };
+  }, [isVisible, isOpen]);
 
   // Keyed on isVisible (DOM-presence window), not isOpen, so the lock stays
   // held through the 300ms close animation instead of releasing early while
@@ -69,6 +79,7 @@ export function RefinementFiltersModal() {
     const closeForDesktop = () => {
       if (!mq.matches) return;
       setIsOpen(false);
+      setIsEntered(false);
       setIsVisible(false);
     };
     closeForDesktop();
@@ -81,12 +92,13 @@ export function RefinementFiltersModal() {
   const intent = currentIntent as Intent;
 
   const stickyHeader = (
-    <div className="flex items-center justify-between border-b border-gray-200 bg-white pb-3">
-      <h2 className="text-lg font-semibold text-gray-900">Фильтры</h2>
+    <div className="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-200/90 bg-white px-4 py-3 sm:px-5">
+      <h2 className="text-lg font-semibold text-neutral-900">Фильтры</h2>
       <ModalCloseButton
         type="button"
         onClick={() => setIsOpen(false)}
-        className="h-11 w-11 bg-gray-50 text-gray-600 shadow-none hover:bg-gray-100"
+        size="touch"
+        className="shrink-0"
       />
     </div>
   );
@@ -96,8 +108,8 @@ export function RefinementFiltersModal() {
       <div className="fixed inset-0 z-[9999] lg:hidden">
         <div
           className={cn(
-            "fixed inset-0 bg-black/50 transition-opacity duration-300 ease-out",
-            isOpen ? "opacity-100" : "opacity-0",
+            "fixed inset-0 bg-black/50 transition-opacity duration-300 ease-out motion-reduce:transition-none",
+            isEntered ? "opacity-100" : "opacity-0",
           )}
           onClick={() => setIsOpen(false)}
           aria-hidden="true"
@@ -107,18 +119,13 @@ export function RefinementFiltersModal() {
 
         <div
           className={cn(
-            "fixed bottom-0 left-0 right-0 flex h-[88dvh] max-h-[calc(100dvh-0.75rem)] flex-col overflow-hidden rounded-t-3xl bg-white transition-transform duration-300 ease-out",
-            isOpen ? "translate-y-0" : "translate-y-full",
+            "fixed bottom-0 left-0 right-0 flex h-[88dvh] max-h-[calc(100dvh-0.75rem)] flex-col overflow-hidden rounded-t-3xl bg-white transition-transform duration-300 ease-out motion-reduce:transition-none",
+            isEntered ? "translate-y-0" : "translate-y-full",
           )}
         >
-          <div className="flex-shrink-0 px-4 pb-0 pt-3 sm:px-6 sm:pt-5">
-            <div className="mb-2 flex justify-center" aria-hidden>
-              <span className="h-1.5 w-12 rounded-full bg-neutral-300" />
-            </div>
-            {stickyHeader}
-          </div>
+          <div className="flex-shrink-0">{stickyHeader}</div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 sm:px-6">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 sm:px-6 pb-32 lg:pb-0">
             {intent === "kuda" ? (
               <EventAdvancedFilters citySlug={citySlug} onApply={() => setIsOpen(false)} />
             ) : (

@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import type { AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewTypes";
+import type { FilterSelectOption } from "@/components/ui/filter-select";
+import type { AnalyticsProductKpis, AnalyticsOverviewFilters } from "@/lib/analytics/adminOverviewTypes";
 import { AdminAnalyticsFilters } from "./AdminAnalyticsFilters";
 import { AdminAnalyticsTabs } from "./AdminAnalyticsTabs";
+import { AdminAnalyticsTrackingFixNotice } from "./AdminAnalyticsTrackingFixNotice";
 
 const DEFAULT_FILTERS: AnalyticsOverviewFilters = {
   dateRange: "30d",
@@ -14,14 +16,15 @@ const DEFAULT_FILTERS: AnalyticsOverviewFilters = {
   childAgeBand: "",
 };
 
-export function AdminAnalyticsPageContent() {
+export function AdminAnalyticsPageContent({ cityOptions, productKpis }: { cityOptions: FilterSelectOption[]; productKpis: AnalyticsProductKpis }) {
   const [filters, setFilters] =
     useState<AnalyticsOverviewFilters>(DEFAULT_FILTERS);
 
   return (
     <div className="space-y-6">
-      <AdminAnalyticsFilters value={filters} onChange={setFilters} />
-      <AdminAnalyticsTabs analyticsFilters={filters} />
+      <AdminAnalyticsFilters value={filters} onChange={setFilters} cityOptions={cityOptions} />
+      <AdminAnalyticsTrackingFixNotice dateRange={filters.dateRange} />
+      <AdminAnalyticsTabs analyticsFilters={filters} productKpis={productKpis} />
     </div>
   );
 }

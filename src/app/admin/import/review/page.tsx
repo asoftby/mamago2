@@ -19,6 +19,8 @@ import type {
   Prisma,
 } from "@prisma/client";
 import { prismaBase } from "@/lib/prisma";
+import { IMPORT_PENDING_REVIEW_WHERE, WAITING_FOR_NORMALIZATION } from "@/lib/admin/queuePredicates";
+export { WAITING_FOR_NORMALIZATION } from "@/lib/admin/queuePredicates";
 import { ReviewQueueTableClient } from "./_components/ReviewQueueTableClient";
 import { ImportReviewFilters } from "./_components/ImportReviewFilters";
 import {
@@ -109,7 +111,7 @@ export function parsePage(raw: string | undefined): number {
 
 function buildStageWhere(stage?: QueueStageFilter) {
   if (stage === "PENDING") {
-    return { reviewStatus: "PENDING" as ImportReviewStatus };
+    return IMPORT_PENDING_REVIEW_WHERE;
   }
 
   if (stage === "IN_PROGRESS") {
@@ -166,13 +168,15 @@ export function buildReviewHref(next: {
   return query ? `/admin/import/review?${query}` : "/admin/import/review";
 }
 
-function buildImportedObjectsWhere(filters: {
+export function buildImportedObjectsWhere(filters: {
   stage?: QueueStageFilter;
   sourceId?: string;
   entityType?: ImportEntityType;
 }) {
+  const inProgress = filters.stage === "IN_PROGRESS";
   return {
     ...(buildStageWhere(filters.stage) ?? {}),
+    ...(inProgress ? { NOT: WAITING_FOR_NORMALIZATION } : {}),
     ...(filters.sourceId ? { sourceId: filters.sourceId } : {}),
     ...(filters.entityType ? { entityTypeHint: filters.entityType } : {}),
   };
@@ -220,13 +224,14 @@ async function getQueueStats() {
 
   const [total, pending, inProgress, completed, linked] = await Promise.all([
     db.importedRecord.count({ where: {} }),
-    db.importedRecord.count({ where: { reviewStatus: "PENDING" } }),
+    db.importedRecord.count({ where: IMPORT_PENDING_REVIEW_WHERE }),
     db.importedRecord.count({
       where: {
         OR: [
           { reviewStatus: "IN_REVIEW" },
           { reviewTask: { is: { status: "IN_PROGRESS" } } },
         ],
+        NOT: WAITING_FOR_NORMALIZATION,
       },
     }),
     db.importedRecord.count({
@@ -252,6 +257,13 @@ async function getQueueStats() {
   ]);
 
   return { total, pending, inProgress, completed, linked };
+}
+
+/** Сколько постов каналов сохранено, но ещё не нормализовано. */
+async function getWaitingForNormalizationCount() {
+  const db = getImportAdminDb();
+  if (!db.importedRecord) return 0;
+  return db.importedRecord.count({ where: WAITING_FOR_NORMALIZATION });
 }
 
 async function getSources() {
@@ -286,7 +298,7 @@ export default async function ImportReviewPage({
   const effectiveStage =
     requestedStage ?? (sp.status === "ALL" ? undefined : hasAnyImportedObjects ? "PENDING" : undefined);
 
-  const [{ records, totalCount }, sources] = await Promise.all([
+  const [{ records, totalCount }, sources, waitingForNormalization] = await Promise.all([
     getImportedObjects({
       stage: effectiveStage,
       sourceId: requestedSourceId,
@@ -294,6 +306,7 @@ export default async function ImportReviewPage({
       page: requestedPage,
     }),
     getSources(),
+    getWaitingForNormalizationCount(),
   ]);
   const totalPages = Math.max(1, Math.ceil(totalCount / QUEUE_PAGE_SIZE));
   const currentPage = Math.min(requestedPage, totalPages);
@@ -535,6 +548,17 @@ export default async function ImportReviewPage({
                     : "Для текущего среза объектов нет — попробуйте сменить фильтр или открыть весь список."}
                 </p>
               </div>
+              {waitingForNormalization > 0 && (
+                <div
+                  role="status"
+                  data-testid="waiting-for-normalization"
+                  className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+                >
+                  <strong>Ожидают AI-обработки: {waitingForNormalization}</strong>. Эти посты сохранены, но ещё не готовы к модерации и не входят в счётчик очереди.
+                  Если модель не настроена, задайте <code>OPENROUTER_API_KEY</code> и <code>OPENROUTER_CAPTURE_MODEL</code> на сервере и
+                  запустите импорт ещё раз: сохранённые посты обработаются, скачивать заново ничего не нужно. Список виден в «Все объекты».
+                </div>
+              )}
               <ImportReviewFilters
                 sources={sources}
                 currentStage={

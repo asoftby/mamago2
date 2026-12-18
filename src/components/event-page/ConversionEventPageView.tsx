@@ -17,7 +17,6 @@ import type { SaveToPlanResult } from "@/components/activity/SaveToPlanModal";
 import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
 import { PublicationStatsPanel } from "@/components/publication-stats";
 import { postAnalyticsEvent } from "@/lib/analytics/client";
-import { extractPlainTextLinesFromHtml } from "@/lib/richtext/utils";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { toastAddedToPlan } from "@/lib/my-plan/toastAddedToPlan";
 import { useUpcomingSessions } from "./useUpcomingSessions";
@@ -27,13 +26,13 @@ import { formatHHMM } from "@/lib/formatters/date";
 import { EventHighlights } from "./EventHighlights";
 import { EventProgram } from "./EventProgram";
 import { EventAudience } from "./EventAudience";
-import { EventIncludes } from "./EventIncludes";
+import { EventPriceDetails } from "./EventPriceDetails";
 import { EventLocation } from "./EventLocation";
 import { EventRichDescription } from "./EventRichDescription";
 import { EventStickyActionBar } from "./EventStickyActionBar";
+import { resolveSessionPurchaseUrl } from "@/lib/event/resolveSessionPurchaseUrl";
 import { EventSessionSelector } from "./EventSessionSelector";
-import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
-import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
+import { SimilarEventsSection } from "./SimilarEventsSection";
 import { shouldFetchOwnSaveStatus, shouldRefetchAfterFlowClose } from "@/features/save/saveStatusFetchGuard";
 
 /**
@@ -93,6 +92,7 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
     [sessions, selectedId]
   );
 
+  const selectedPurchaseUrl = resolveSessionPurchaseUrl(selectedSession, data.cta.purchaseUrl);
   const sessionLineSticky = selectedSession
     ? new Date(selectedSession.startsAt).toLocaleDateString("ru-RU", {
         day: "numeric",
@@ -222,6 +222,7 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
             body: JSON.stringify({
               activityId: data.id,
               date: result.dateISO,
+              ...(result.selectedPersonaIds ? { selectedPersonaIds: result.selectedPersonaIds } : {}),
               activitySessionId: result.timeSlotId ?? null,
               title: data.title,
               coverImageUrl: data.media.posterUrl,
@@ -313,20 +314,6 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
       duration: undefined,
     }));
   }, [data.about.highlights]);
-
-  const includesItems = useMemo(() => {
-    // TODO: в будущем это будет отдельное поле в данных
-    // Пока используем priceDetails или bookingNotes
-    if (data.priceDetails) {
-      // Рич-текст-канал хранит валюту как текст "BYN" (или легаси `U+E901`/В/₽/Br).
-      // На этом контролируемом JSX-рендере приводим BYN → иконку тем же путём,
-      // что прайс-чипы: normalizeUiCurrencyText (→ `U+E901`) + renderCurrencyText.
-      return extractPlainTextLinesFromHtml(data.priceDetails).map((line) =>
-        renderCurrencyText(normalizeUiCurrencyText(line), { iconSize: "sm" }),
-      );
-    }
-    return [];
-  }, [data.priceDetails]);
 
   return (
     <div className="min-h-screen bg-background pb-[calc(6.5rem+env(safe-area-inset-bottom))] lg:pb-28">
@@ -466,6 +453,7 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
                   isPlanned={saveStatus.inPlan}
                   purchaseUrl={data.cta.purchaseUrl}
                   buyLabel={data.cta.buyLabel}
+                  onBuy={handleBuy}
                 />
               </div>
             )}
@@ -479,8 +467,8 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
             {/* Для кого это */}
             <EventAudience items={data.goodFit} />
 
-            {/* Что включено */}
-            {includesItems.length > 0 && <EventIncludes items={includesItems} />}
+            {/* Детали стоимости из редактора события */}
+            <EventPriceDetails html={data.priceDetails} />
 
             {/* Где проходит */}
             {data.venue && <EventLocation venue={data.venue} />}
@@ -492,46 +480,16 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
           </div>
         </div>
 
-        {/* Похожие события на всю ширину */}
         {data.similar.length > 0 && (
           <div className="mt-16 border-t border-border/40 pt-10">
-            <h2 className="mb-8 font-headline text-2xl font-bold text-foreground">
-              Похожие события
-            </h2>
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {data.similar.map((item) => (
-                <a
-                  key={item.id}
-                  href={item.href}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-border/40 bg-background transition-all hover:border-border hover:shadow-lg"
-                >
-                  {/* Изображение */}
-                  <div className="relative aspect-[4/3] overflow-hidden bg-neutral-100">
-                    <img
-                      src={item.imageUrl}
-                      alt={item.title}
-                      className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                    />
-                  </div>
-                  {/* Информация */}
-                  <div className="flex flex-1 flex-col gap-2 p-4">
-                    <h3 className="line-clamp-2 text-[15px] font-semibold leading-snug text-foreground">
-                      {item.title}
-                    </h3>
-                    {item.dateLabel && (
-                      <p className="text-[13px] text-muted-foreground">
-                        {item.dateLabel}
-                      </p>
-                    )}
-                    {item.priceLabel && (
-                      <p className="mt-auto text-[14px] font-semibold text-foreground">
-                        {renderCurrencyText(normalizeUiCurrencyText(item.priceLabel), { iconSize: "sm" })}
-                      </p>
-                    )}
-                  </div>
-                </a>
-              ))}
-            </div>
+            <SimilarEventsSection
+              items={data.similar}
+              allHref={
+                data.categorySlug
+                  ? `/${data.citySlug}/events/category/${data.categorySlug}`
+                  : `/${data.citySlug}/events`
+              }
+            />
           </div>
         )}
       </div>
@@ -549,13 +507,13 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
         sessionLine={sessionLineSticky}
         priceLabel={data.priceLabel}
         primaryLabel={data.cta.buyLabel}
-        primaryHref={data.cta.purchaseUrl}
+        primaryHref={selectedPurchaseUrl}
         isPlanned={saveStatus.inPlan}
         isPrimaryLoading={isPrimaryLoading}
         isPlanLoading={isSecondaryLoading}
         onPrimary={handleBuy}
         onPlan={handlePlan}
-        hasPurchaseUrl={Boolean(data.cta.purchaseUrl)}
+        hasPurchaseUrl={Boolean(selectedPurchaseUrl)}
       />
 
       {/* Модалы */}
@@ -563,6 +521,7 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
         open={saveModalOpen}
         onOpenChange={setSaveModalOpen}
         isAuthenticated={isAuthenticated}
+        collectionTarget={{ activityId: data.id }}
         scenario={saveQuickdateScenario}
         onPersist={handleSaveToPlanConfirm}
         isIdea={saveStatus.isIdea}

@@ -23,9 +23,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { WizardProgress } from "@/components/ui/wizard-progress";
+import { MobileWizardProgress } from "@/components/ui/mobile-wizard-progress";
 import { getBusinessFormActionLabels, businessFormCopy } from "../businessFormLabels";
 import { canPublishContentDirectly } from "@/lib/auth/businessContentAccess";
+import { canFreelyNavigateWizard } from "../shared/canFreelyNavigateWizard";
+import { formatWizardStepIssues } from "../shared/formatStepIssues";
+import { formShellContentWidthClass } from "@/components/form-shell/FormWizardHeader";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { useWizardSession } from "@/hooks/useWizardSession";
 import { useWizardDraft } from "@/hooks/useWizardDraft";
 import { useUnsavedChangesNavigationGuard } from "@/hooks/use-unsaved-changes-navigation-guard";
@@ -54,6 +58,8 @@ import {
 
 import { Step8Review } from "./steps/Step8Review";
 import { StepOpeningHours } from "./steps/StepOpeningHours";
+import { offerIsClass } from "@/lib/offers/offerClassSchedule";
+import { StepClassSchedule } from "./steps/StepClassSchedule";
 import { StepBookingMethod } from "./steps/StepBookingMethod";
 import { Step4CampSchedule } from "./steps/Step4CampSchedule";
 import { Step5Accommodation } from "./steps/Step5Accommodation";
@@ -77,12 +83,22 @@ import { Step2Information } from "./steps/Step2Information";
 import { Step3Media } from "./steps/Step3Media";
 import { Step4Conditions } from "./steps/Step4Conditions";
 import { Step5Pricing } from "./steps/Step5Pricing";
+import { BookingServicesEditor } from "./components/BookingServicesEditor";
+import { PartyResourceSchedule } from "./components/PartyResourceSchedule";
 import { Step6Contacts } from "./steps/Step6Contacts";
 import { FaqStep } from "../shared/FaqStep";
+
+// Central, unconditional V2 selection. Return the union type to preserve
+// compatibility of legacy branches until the old flow can be deleted.
+function activeOfferWizardVariant(): OfferWizardVariant {
+  return "v2";
+}
 
 interface OfferWizardProps {
   mode: OfferWizardMode;
   offer?: Offer & {
+    components?: Parameters<typeof mapOfferToFormData>[0]["components"];
+    packageComponentsBaseline?: Parameters<typeof mapOfferToFormData>[0]["packageComponentsBaseline"];
     place?: {
       id: string;
       title: string;
@@ -103,14 +119,13 @@ interface OfferWizardProps {
   };
   onComplete?: (offerId: string) => void;
   defaultPlaceId?: string | null;
+  creationIntent?: "place" | "classes" | "parties" | "camps";
   editorSurface?: ContentEditorSurface;
   contentEditorNav?: Partial<ContentEditorNav>;
   returnTo?: string;
   /** 1-based шаг в мастере (из query `?step=`). Только для `mode="edit"`. */
   initialStepNumber?: number;
   ctaStepEnabled?: boolean;
-  /** Новый мастер из 6 шагов (Business.features.newOfferWizard). */
-  newWizard?: boolean;
   /** Колонки ожидающей ревизии опубликованного оффера (правки автора ждут модерации). */
   pendingRevisionFields?: string[];
   /** Версия операционных данных оффера на момент загрузки редактора (защита от записи устаревшего снимка). */
@@ -273,16 +288,17 @@ export function OfferWizard({
   userRole,
   onComplete,
   defaultPlaceId,
+  creationIntent,
   editorSurface,
   contentEditorNav,
   returnTo,
   initialStepNumber,
   ctaStepEnabled,
-  newWizard = false,
   pendingRevisionFields,
   operationalVersion: initialOperationalVersion,
 }: OfferWizardProps) {
-  const variant: OfferWizardVariant = newWizard ? "v2" : "v1";
+  // V2 is the only active editor flow for every offer and every user role.
+  const variant: OfferWizardVariant = activeOfferWizardVariant();
   const router = useRouter();
   const surface: ContentEditorSurface = editorSurface ?? "business";
   const nav: ContentEditorNav = {
@@ -291,6 +307,7 @@ export function OfferWizard({
   };
   const afterSubmitDestination = returnTo ?? nav.afterSubmitListPath;
   const isPublishedEditMode = mode === "edit" && offer?.status === "PUBLISHED";
+  const freeStepNavigation = canFreelyNavigateWizard(userRole);
   const [successModalOpen, setSuccessModalOpen] = useState(false);
   const [successState, setSuccessState] = useState<ResolvedContentSuccessState | null>(null);
   
@@ -298,20 +315,26 @@ export function OfferWizard({
     if (mode === "edit" && offer) {
       return mapOfferToFormData(offer);
     }
-    return getDefaultFormData(defaultPlaceId ?? null);
+    const defaults = getDefaultFormData(defaultPlaceId ?? null);
+    const selectedType = creationIntent === "place" ? "PLACE_VISIT" : creationIntent === "classes" ? "REGULAR_ACTIVITY" : creationIntent === "parties" ? "PARTY_SERVICE" : creationIntent === "camps" ? "CAMP" : null;
+    if (!selectedType) return defaults;
+    return { ...defaults, ...getOfferTypeSelection(selectedType), ...(selectedType === "CAMP" ? { schedule: { ...defaults.schedule, bookingMethod: "REQUEST_ONLY" as const, legacyBookingMode: null, externalUrl: "" } } : {}) };
   });
   
-  // Get steps based on current offer type
-  const steps = getStepsForOfferType(formData.offerWizardType, formData.productType, variant);
+  // Staff may browse the default step sequence before selecting a format.
+  // This fallback affects navigation only, never the submitted formData.
+  const navigationOfferType = formData.offerWizardType ?? (freeStepNavigation ? "SINGLE" : null);
+  const steps = getStepsForOfferType(navigationOfferType, formData.productType, variant);
   const totalSteps = steps.length;
   
   // Current step key (not number)
   const [currentStepKey, setCurrentStepKey] = useState<OfferWizardStepKey>(() => {
     if (mode !== "edit" || !offer || initialStepNumber == null || initialStepNumber < 1) {
+      // Menu intents preselect a category, but users still confirm it on step 1.
       return "type";
     }
     const fd = mapOfferToFormData(offer);
-    const initialSteps = getStepsForOfferType(fd.offerWizardType, fd.productType, variant);
+    const initialSteps = getStepsForOfferType(fd.offerWizardType ?? (freeStepNavigation ? "SINGLE" : null), fd.productType, variant);
     const idx = Math.min(initialStepNumber, initialSteps.length) - 1;
     return initialSteps[idx]?.key ?? "type";
   });
@@ -355,11 +378,11 @@ export function OfferWizard({
 
   // Normalize current step if offer type changes
   useEffect(() => {
-    const currentStepNum = getStepNumber(formData.offerWizardType, currentStepKey, formData.productType, variant);
+    const currentStepNum = getStepNumber(navigationOfferType, currentStepKey, formData.productType, variant);
     if (currentStepNum === null) {
       setCurrentStepKey("type");
     }
-  }, [formData.offerWizardType, formData.productType, currentStepKey, variant]);
+  }, [navigationOfferType, formData.productType, currentStepKey, variant]);
   
   // Дочистка черновика старого формата (до useWizardDraft): не восстанавливаем,
   // формат и ключ несовместимы
@@ -384,6 +407,13 @@ export function OfferWizard({
   );
   const [isSaving, setIsSaving] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Expensive business-only editors load only after the author asks for them.
+  const [advancedServicesOpen, setAdvancedServicesOpen] = useState(false);
+  /** Шаг, на котором «Далее» не прошло: подсказка остаётся у кнопки, пока шаг не заполнен. */
+  const [nextAttemptedStepKey, setNextAttemptedStepKey] = useState<OfferWizardStepKey | null>(null);
+  const lastContinueAtRef = useRef<number | null>(null);
+  const hydrated = useHydrated();
+  const [partyScheduleOpen, setPartyScheduleOpen] = useState(false);
 
   const { wizardSessionId } = useWizardSession({
     userId,
@@ -406,7 +436,10 @@ export function OfferWizard({
   // The original schedule is tracked separately from the overall form dirty flag.
   const scheduleChanged = mode !== "edit" ||
     JSON.stringify(formData.schedule) !==
-    JSON.stringify((JSON.parse(baselineFormJson) as OfferFormData).schedule);
+    JSON.stringify((JSON.parse(baselineFormJson) as OfferFormData).schedule) ||
+    // Длительность занятия пересчитывает окончания занятий в расписании.
+    (offerIsClass(formData.productType) &&
+      formData.classDuration !== (JSON.parse(baselineFormJson) as OfferFormData).classDuration);
 
   /** Версия операционных данных, на которой построена форма; обновляется из ответа каждого PATCH. */
   const [operationalVersion, setOperationalVersion] = useState<string | undefined>(initialOperationalVersion);
@@ -463,7 +496,7 @@ export function OfferWizard({
     }
     setFormData(nextFormData);
     setCompletedSteps(normalizeWizardCompletedSteps(restored.completedSteps));
-    const nextSteps = getStepsForOfferType(nextFormData.offerWizardType, nextFormData.productType, variant);
+    const nextSteps = getStepsForOfferType(nextFormData.offerWizardType ?? (freeStepNavigation ? "SINGLE" : null), nextFormData.productType, variant);
     setCurrentStepKey(
       nextSteps.some((s) => s.key === restored.currentStep)
         ? restored.currentStep
@@ -539,25 +572,28 @@ export function OfferWizard({
 
   // Navigation by step key
   const handleNext = () => {
-    // Шаг помечается completed только здесь — после успешной валидации по «Далее»
-    if (!isStepComplete(currentStepKey, formData, variant)) {
-      const missing = getMissingFieldsForStep(currentStepKey, formData, variant);
-      toast.error(
-        missing.length > 0
-          ? `Заполните: ${missing.join(", ")}`
-          : "Заполните обязательные поля шага",
-      );
+    const complete = isStepComplete(currentStepKey, formData, variant);
+    if (!complete && !freeStepNavigation) {
+      // The reason stays next to «Далее» (as in EventWizard), not in a disappearing notification.
+      // Checked before the double-tap guard: a blocked tap must always show why.
+      setNextAttemptedStepKey(currentStepKey);
       return;
     }
-    markStepCompleted(currentStepKey);
-    const nextKey = getNextStepKey(formData.offerWizardType, currentStepKey, formData.productType, variant);
+    // A double tap on mobile must not skip the next step.
+    const now = performance.now();
+    if (lastContinueAtRef.current !== null && now - lastContinueAtRef.current < 350) return;
+    lastContinueAtRef.current = now;
+    setNextAttemptedStepKey(null);
+    // Skipped incomplete steps are never marked complete.
+    if (complete) markStepCompleted(currentStepKey);
+    const nextKey = getNextStepKey(navigationOfferType, currentStepKey, formData.productType, variant);
     if (nextKey) {
       setCurrentStepKey(nextKey);
     }
   };
 
   const handlePrev = () => {
-    const prevKey = getPreviousStepKey(formData.offerWizardType, currentStepKey, formData.productType, variant);
+    const prevKey = getPreviousStepKey(navigationOfferType, currentStepKey, formData.productType, variant);
     if (prevKey) {
       setCurrentStepKey(prevKey);
     } else {
@@ -574,7 +610,7 @@ export function OfferWizard({
   };
 
   // Save as draft
-  const handleSaveDraft = async () => {
+  const handleSaveDraft = async (continueOnCurrentStep = false) => {
     if (isSaving || isSubmitting) return;
     setIsSaving(true);
     
@@ -589,10 +625,15 @@ export function OfferWizard({
 
       if (offerId) {
         const payload = buildOfferUpdatePayload(formData, {
-          ...(mode === "edit" && canDirectPublish ? { status: "PUBLISHED" as const } : {}),
+          // Saving a DRAFT must never publish it, including for ADMIN/MODERATOR.
+          // Existing published offers retain their direct-edit behavior.
+          ...(mode === "edit" && canDirectPublish && offer?.status !== "DRAFT"
+            ? { status: "PUBLISHED" as const } : {}),
           wizardCompletedSteps: completedSteps,
           includeSchedule: variant === "v2" && scheduleChanged,
+          preserveClassPricingDraft: offer?.status === "DRAFT",
           previousSchedule: (JSON.parse(baselineFormJson) as OfferFormData).schedule,
+          previousClassDuration: (JSON.parse(baselineFormJson) as OfferFormData).classDuration,
         });
         const response = await fetch(`/api/business/offers/${offerId}`, {
           method: "PATCH",
@@ -604,6 +645,7 @@ export function OfferWizard({
         const saved = await parseOfferMutationResponse<{
           updatedAt?: string;
           operationalVersion?: string;
+          packageComponentsState?: { rows: import("./types").PackageComponentFormRow[]; baseline: import("./types").PackageComponentFormRow[] };
           moderationNotice?: { message: string };
         }>(response, {
           fallbackMessage: "Failed to update draft",
@@ -617,7 +659,12 @@ export function OfferWizard({
         // Контентные правки опубликованного предложения сервер сохранил как ревизию (ждёт модерации),
         // операционные применил сразу — форма считается сохранённой.
         if (saved?.moderationNotice?.message) toast.info(saved.moderationNotice.message);
-        setBaselineFormJson(JSON.stringify(formData));
+        const savedForm = saved?.packageComponentsState ? {
+          ...formData, packageComponents: saved.packageComponentsState.rows,
+          packageComponentsBaseline: saved.packageComponentsState.baseline,
+        } : formData;
+        if (savedForm !== formData) setFormData(savedForm);
+        setBaselineFormJson(JSON.stringify(savedForm));
         draft.markClean();
       } else {
         if (!placeId) {
@@ -647,6 +694,13 @@ export function OfferWizard({
         });
         setOfferId(data.id);
         draft.markClean();
+
+        if (continueOnCurrentStep) {
+          // The saved offer ID is required by the existing booking and resource APIs.
+          // Resume on the exact step, using server-loaded data and edit permissions.
+          router.replace(`${editorOfferEditHref(data.id)}?step=${currentStepNum}`);
+          return;
+        }
 
         if (onComplete) {
           onComplete(data.id);
@@ -756,6 +810,7 @@ export function OfferWizard({
         wizardCompletedSteps: completedSteps,
         includeSchedule: variant === "v2" && scheduleChanged,
         previousSchedule: (JSON.parse(baselineFormJson) as OfferFormData).schedule,
+        previousClassDuration: (JSON.parse(baselineFormJson) as OfferFormData).classDuration,
       });
       const response = await fetch(`/api/business/offers/${offerId}`, {
         method: "PATCH",
@@ -764,6 +819,7 @@ export function OfferWizard({
       });
 
       const submitted = await parseOfferMutationResponse<{
+        packageComponentsState?: { rows: import("./types").PackageComponentFormRow[]; baseline: import("./types").PackageComponentFormRow[] };
         updatedAt?: string;
         operationalVersion?: string;
         moderationNotice?: { message: string };
@@ -778,7 +834,12 @@ export function OfferWizard({
       if (submitted?.operationalVersion) setOperationalVersion(submitted.operationalVersion);
       if (submitted?.moderationNotice?.message) toast.info(submitted.moderationNotice.message);
       const revisionSentToModeration = Boolean(submitted?.moderationNotice);
-      setBaselineFormJson(JSON.stringify(formData));
+      const submittedForm = submitted?.packageComponentsState ? {
+        ...formData, packageComponents: submitted.packageComponentsState.rows,
+        packageComponentsBaseline: submitted.packageComponentsState.baseline,
+      } : formData;
+      if (submittedForm !== formData) setFormData(submittedForm);
+      setBaselineFormJson(JSON.stringify(submittedForm));
       draft.markClean();
       showSuccessModal({
         kind: "offer",
@@ -822,6 +883,7 @@ export function OfferWizard({
           onGoToStep={handleGoToStep}
           validation={submitValidation}
           variant={variant}
+          navigationType={navigationOfferType}
         />
       );
     }
@@ -838,21 +900,64 @@ export function OfferWizard({
         case "type":
           return <Step1Type {...commonProps} showCategories={variant === "v2"} />;
         case "placements":
-          return <Step2Placements {...commonProps} showAdditionalPlacements={variant !== "v2"} />;
+          return <Step2Placements {...commonProps} showAdditionalPlacements={false} v2 />;
         case "details":
-          return <Step2Information {...commonProps} v2={variant === "v2"} />;
+          return <Step2Information {...commonProps} v2 />;
         case "photo":
           return <Step3Media {...commonProps} wizardSessionId={wizardSessionId} />;
         case "conditions":
           return <Step4Conditions {...commonProps} />;
         case "campSchedule":
-          return <Step4CampSchedule {...commonProps} />;
+          return <Step4CampSchedule {...commonProps} v2={variant === "v2"} />;
         case "accommodation":
           return <Step5Accommodation {...commonProps} />;
         case "price":
-          return <Step5Pricing {...commonProps} hideCta={variant === "v2"} />;
+          return (
+            <div className="space-y-6">
+              <Step5Pricing {...commonProps} hideCta={variant === "v2"} />
+              {variant === "v2" && formData.productType !== "CAMP" && (
+                <div className="space-y-3 rounded-2xl border border-border/70 p-4">
+                  {!advancedServicesOpen ? (
+                    <>
+                      <p className="text-sm text-muted-foreground">
+                        Если у вас одна цена без допуслуг, можно сразу продолжить.
+                      </p>
+                      <Button type="button" variant="outline" className="h-auto min-h-11 max-w-full whitespace-normal" onClick={() => setAdvancedServicesOpen(true)}>
+                        Настроить дополнительные услуги и цены (необязательно)
+                      </Button>
+                    </>
+                  ) : !offerId ? (
+                    <div className="space-y-3">
+                      <p className="text-sm">
+                        Чтобы добавить допуслуги, сначала сохраните предложение как черновик.
+                        После сохранения вы вернётесь к этому шагу.
+                      </p>
+                      {formData.placeId ? (
+                        <Button variant="business" type="button" disabled={isSaving || isSubmitting} onClick={() => void handleSaveDraft(true)}>
+                          {isSaving ? "Сохраняем…" : "Сохранить черновик и продолжить"}
+                        </Button>
+                      ) : (
+                        <>
+                          <p className="text-sm text-muted-foreground">
+                            Для первого сохранения пока нужно выбрать место в разделе «Условия и контакты».
+                          </p>
+                          <Button type="button" variant="outline" onClick={() => setCurrentStepKey("terms")}>
+                            Указать место и контакты
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <BookingServicesEditor offerId={offerId} />
+                  )}
+                </div>
+              )}
+            </div>
+          );
         case "openingHours":
           return <StepOpeningHours {...commonProps} />;
+        case "classSchedule":
+          return <StepClassSchedule {...commonProps} showTariffs={variant !== "v2"} />;
         case "bookingMethod":
           return (
             <StepBookingMethod
@@ -898,6 +1003,38 @@ export function OfferWizard({
           {blocks.map((key) => (
             <div key={key}>{renderBlock(key)}</div>
           ))}
+          {currentStepKey === "schedule" &&
+            (formData.productType === "PARTY_SERVICE" || formData.productType === "PARTY_PACKAGE") && (
+              <div className="space-y-3 rounded-2xl border border-border/70 p-4">
+                {!partyScheduleOpen ? (
+                  <>
+                    <p className="text-sm text-muted-foreground">
+                      Если вы принимаете заявки и подтверждаете время самостоятельно, этот блок не нужен.
+                    </p>
+                    <Button type="button" variant="outline" onClick={() => setPartyScheduleOpen(true)}>
+                      Настроить свободные интервалы для бронирования (необязательно)
+                    </Button>
+                  </>
+                ) : !offerId ? (
+                  <div className="space-y-3">
+                    <p className="text-sm">
+                      Чтобы настроить свободное время, сохраните черновик. Вы вернётесь к расписанию.
+                    </p>
+                    {formData.placeId ? (
+                      <Button variant="business" type="button" disabled={isSaving || isSubmitting} onClick={() => void handleSaveDraft(true)}>
+                        {isSaving ? "Сохраняем…" : "Сохранить черновик и продолжить"}
+                      </Button>
+                    ) : (
+                      <Button type="button" variant="outline" onClick={() => setCurrentStepKey("terms")}>
+                        Сначала указать место и контакты
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <PartyResourceSchedule offerId={offerId} />
+                )}
+              </div>
+            )}
         </div>
       );
     }
@@ -905,7 +1042,7 @@ export function OfferWizard({
     return renderBlock(currentStepKey);
   };
 
-  const currentStepNum = getStepNumber(formData.offerWizardType, currentStepKey, formData.productType, variant) || 1;
+  const currentStepNum = getStepNumber(navigationOfferType, currentStepKey, formData.productType, variant) || 1;
   const canNext = currentStepKey !== "review" && currentStepNum < totalSteps;
   const canPrev = true;
   const isReviewStep = currentStepKey === "review";
@@ -939,12 +1076,28 @@ export function OfferWizard({
       isComplete: effective[idx],
       // Кликабельны: completed-шаги, текущий и первый незавершённый
       isDisabled:
+        !freeStepNavigation &&
         !isPublishedEditMode &&
         !effective[idx] && idx + 1 !== currentStepNum && idx !== firstIncompleteIdx,
     }));
-  }, [completedSteps, currentStepNum, formData, isPublishedEditMode, steps, variant]);
+  }, [completedSteps, currentStepNum, formData, freeStepNavigation, isPublishedEditMode, steps, variant]);
 
-  const phase = formWizardPhaseFromFlags({ isSaving, isSubmitting });
+  // Server-rendered markup has no handlers yet: do not offer an actionable «Далее» before hydration.
+  const phase = hydrated ? formWizardPhaseFromFlags({ isSaving, isSubmitting }) : "loading";
+  const continueHint =
+    nextAttemptedStepKey === currentStepKey && !freeStepNavigation && !isStepComplete(currentStepKey, formData, variant)
+      ? (() => {
+          const missing = formatWizardStepIssues(getMissingFieldsForStep(currentStepKey, formData, variant));
+          return missing ? `Заполните: ${missing}` : "Заполните обязательные поля этого шага";
+        })()
+      : undefined;
+  const busyHint = isSubmitting
+    ? isPublishedEditMode
+      ? "Сохраняем изменения… Это может занять несколько секунд."
+      : "Отправляем предложение… Это может занять несколько секунд."
+    : isSaving
+      ? "Сохраняем черновик… Это может занять несколько секунд."
+      : undefined;
   const actionLabels = useMemo(() => {
     const base = getBusinessFormActionLabels(userRole);
     if (mode === "edit") {
@@ -956,6 +1109,7 @@ export function OfferWizard({
     }
     return base;
   }, [userRole, mode]);
+  const readyActionLabels = hydrated ? actionLabels : { ...actionLabels, next: "Загрузка…" };
   const showSaveDraftInBar = mode === "edit" || isReviewStep;
 
   const currentStepDef = steps.find(s => s.key === currentStepKey);
@@ -986,8 +1140,8 @@ export function OfferWizard({
           />
         }
       >
-        {!isChoosingOfferType ? (
-          <WizardProgress
+        {(!isChoosingOfferType || freeStepNavigation) ? (
+          <MobileWizardProgress
             steps={progressSteps}
             currentStep={currentStepNum}
             onStepChange={handleGoToStep}
@@ -996,7 +1150,7 @@ export function OfferWizard({
       </FormWizardHeader>
 
       {draft.hasDraft && (
-        <div className="mx-auto w-full max-w-4xl px-4 pt-4 sm:px-6">
+        <div className={`${formShellContentWidthClass} px-4 pt-4 sm:px-6 lg:px-8`}>
           <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-amber-900">
               {draftConflictsWithEntity ? (
@@ -1027,7 +1181,7 @@ export function OfferWizard({
                   ? "Взять актуальную версию"
                   : "Начать заново"}
               </Button>
-              <Button size="sm" onClick={handleRestoreDraft}>
+              <Button variant="business" size="sm" onClick={handleRestoreDraft}>
                 {draftConflictsWithEntity ? "Применить черновик" : "Продолжить"}
               </Button>
             </div>
@@ -1036,27 +1190,32 @@ export function OfferWizard({
       )}
 
       {pendingRevisionFields && pendingRevisionFields.length > 0 ? (
-        <p
-          role="status"
-          className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-        >
-          Правки ждут модерации: {describeContentColumns(pendingRevisionFields)}. На сайте пока прежняя версия;
-          здесь показаны ваши предложенные значения.
-        </p>
+        <div className={`${formShellContentWidthClass} px-4 pt-4 sm:px-6 lg:px-8`}>
+          <p
+            role="status"
+            className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            Правки ждут модерации: {describeContentColumns(pendingRevisionFields)}. На сайте пока прежняя версия;
+            здесь показаны ваши предложенные значения.
+          </p>
+        </div>
       ) : null}
       <FormPrimaryContentCard>{renderStep()}</FormPrimaryContentCard>
 
       <FormStickyActionBar
         phase={phase}
-        labels={actionLabels}
+        labels={readyActionLabels}
         showBack={canPrev}
         onBack={handlePrev}
         showSaveDraft={showSaveDraftInBar}
-        onSaveDraft={showSaveDraftInBar ? handleSaveDraft : undefined}
+        onSaveDraft={showSaveDraftInBar ? () => { void handleSaveDraft(); } : undefined}
         saveDraftDisabled={isSaving || isSubmitting}
         isReviewStep={isReviewStep}
         onContinue={!isReviewStep ? handleNext : undefined}
         continueDisabled={!canNext || isSaving || isSubmitting}
+        preserveContinueFocus
+        continueHint={continueHint}
+        busyHint={busyHint}
         onSubmit={isReviewStep ? handleSubmit : undefined}
         submitDisabled={
           isSubmitting || isSaving || !submitValidation.isComplete

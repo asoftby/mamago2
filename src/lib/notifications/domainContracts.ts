@@ -43,6 +43,8 @@ export type PlanEventReminderContext = {
   activityId?: string | null;
   eventTitle: string;
   startsAt: Date;
+  /** Exact instant the reminder is due; changes when start time or lead time changes. */
+  reminderDueAt?: Date;
   placeName?: string | null;
   cityName?: string | null;
   timeZone?: string;
@@ -53,8 +55,12 @@ export type PlanTomorrowDigestItem = {
   activityId?: string | null;
   eventTitle: string;
   startsAt?: Date | null;
+  endsAt?: Date | null;
+  participantName?: string | null;
   placeName?: string | null;
+  address?: string | null;
   cityName?: string | null;
+  eventPath?: string | null;
 };
 
 export type PlanTomorrowDigestContext = {

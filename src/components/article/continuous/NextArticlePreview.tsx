@@ -52,17 +52,12 @@ export function NextArticlePreview({
           <p className="text-xs font-medium uppercase tracking-wide text-primary mb-1.5">
             {sectionName}
           </p>
-          <p className="font-serif text-lg sm:text-xl font-semibold text-foreground leading-snug group-hover:underline underline-offset-2 decoration-foreground/25">
+          <p className="font-heading text-lg sm:text-xl font-semibold text-foreground leading-snug group-hover:underline underline-offset-2 decoration-foreground/25">
             {title}
           </p>
           {excerpt?.trim() ? (
             <p className="mt-1.5 text-sm text-muted-foreground line-clamp-2 leading-relaxed">
               {excerpt.trim()}
-            </p>
-          ) : null}
-          {typeof readTimeMinutes === "number" ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              {readTimeMinutes} мин чтения
             </p>
           ) : null}
         </div>

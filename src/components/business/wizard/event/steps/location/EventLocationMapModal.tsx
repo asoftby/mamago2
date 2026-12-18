@@ -37,14 +37,23 @@ function initialPinFromProps(
     typeof initialLat !== "number" ||
     typeof initialLng !== "number" ||
     !Number.isFinite(initialLat) ||
-    !Number.isFinite(initialLng)
+    !Number.isFinite(initialLng) ||
+    Math.abs(initialLat) > 90 || Math.abs(initialLng) > 180
   ) {
     return null;
   }
   return { lat: initialLat, lng: initialLng };
 }
 
-export function EventLocationMapModal({
+export function EventLocationMapModal(props: EventLocationMapModalProps) {
+  if (!props.isOpen) return null;
+  // A fresh mounted editor receives the current persisted coordinates.
+  // Reopening (or replacing initial coordinates) discards the previous draft.
+  const pinKey = `${props.initialLat ?? "none"}:${props.initialLng ?? "none"}`;
+  return <EventLocationMapModalOpen key={pinKey} {...props} />;
+}
+
+function EventLocationMapModalOpen({
   isOpen,
   onClose,
   initialLat,
@@ -69,11 +78,6 @@ export function EventLocationMapModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setTempPin(initialPinFromProps(initialLat, initialLng));
-  }, [isOpen, initialLat, initialLng]);
-
-  useEffect(() => {
-    if (!isOpen) return;
 
     const handleMessage = (event: MessageEvent<EventLocationMapMessage>) => {
       if (event.source !== iframeRef.current?.contentWindow) return;
@@ -82,7 +86,8 @@ export function EventLocationMapModal({
         typeof event.data.lat !== "number" ||
         typeof event.data.lng !== "number" ||
         !Number.isFinite(event.data.lat) ||
-        !Number.isFinite(event.data.lng)
+        !Number.isFinite(event.data.lng) ||
+        Math.abs(event.data.lat) > 90 || Math.abs(event.data.lng) > 180
       ) {
         return;
       }
@@ -155,12 +160,12 @@ export function EventLocationMapModal({
               ? `${tempPin.lat.toFixed(6)}, ${tempPin.lng.toFixed(6)}`
               : "Точка ещё не выбрана"}
           </p>
-          <Button
+          <Button variant="business"
             type="button"
             onClick={handleConfirm}
             disabled={!tempPin}
             size="default"
-            className="shrink-0 shadow-sm"
+            className="min-h-11 shrink-0 shadow-sm"
             style={{ backgroundColor: "#EF8759" }}
           >
             Подтвердить точку
@@ -193,12 +198,12 @@ export function EventLocationMapModal({
       </div>
 
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 z-[100] flex justify-center p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <Button
+        <Button variant="business"
           type="button"
           onClick={handleConfirm}
           disabled={!tempPin}
           size="lg"
-          className="pointer-events-auto shadow-xl"
+          className="pointer-events-auto min-h-11 shadow-xl"
           style={{ backgroundColor: "#EF8759" }}
         >
           Подтвердить точку

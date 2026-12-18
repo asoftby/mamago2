@@ -15,6 +15,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prismaToHttpResponse } from "@/lib/admin/prismaHttpErrors";
 import { getCurrentUser } from "@/lib/auth/server";
+import { reconcileRecentAdminBookingAlerts } from "@/server/services/booking/adminBookingAlerts.service";
 import { shouldShowTelegramPrompt } from "@/lib/user/shouldShowTelegramPrompt";
 import type { NotificationStreamFilter } from "@/server/services/notification.service";
 import { getTelegramLinkStatus } from "@/server/services/telegramLink.service";
@@ -46,6 +47,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    // Idempotently surface recent pending bookings missed before this feature.
+    if (user.role === "ADMIN") {
+      await reconcileRecentAdminBookingAlerts(user.id).catch((error) => {
+        console.error("[admin-booking-alerts] feed reconciliation failed", error);
+      });
+    }
+
     const telegramStatus = await getTelegramLinkStatus({ userId: user.id });
 
     const { searchParams } = new URL(req.url);
@@ -59,15 +67,25 @@ export async function GET(req: NextRequest) {
     const offset = Math.max(0, parseInt(searchParams.get("offset") || "0", 10));
     const cursor = searchParams.get("cursor");
     const stream = parseStream(searchParams.get("stream"));
+    const requestedAudience = searchParams.get("audience");
+    if (requestedAudience !== null && !["USER", "BUSINESS", "ADMIN"].includes(requestedAudience)) {
+      return NextResponse.json({ error: "Invalid audience" }, { status: 400 });
+    }
 
     const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 100) : 15;
 
     const audienceUser = await resolveNotificationAudienceUser(user);
     const accessibleSurfaces = getAccessibleSurfacesForUser(audienceUser);
+    if (requestedAudience && !accessibleSurfaces.includes(requestedAudience as "USER" | "BUSINESS" | "ADMIN")) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    if (requestedAudience === "ADMIN" && stream === "business") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const queryOpts = { 
       telegramConnected: telegramStatus.linked,
-      accessibleSurfaces,
+      accessibleSurfaces: requestedAudience ? [requestedAudience as "USER" | "BUSINESS" | "ADMIN"] : accessibleSurfaces,
     };
 
     const resolutionState = await reconcileResolvedActionRequiredNotifications(user.id);
@@ -107,7 +125,9 @@ export async function GET(req: NextRequest) {
     const total =
       tab === "archive"
         ? await countUserArchived(user.id, { stream, options: queryOpts })
-        : await countUnifiedNotifications(user.id, stream, queryOpts);
+        : tab === "unread"
+          ? unreadCount
+          : await countUnifiedNotifications(user.id, stream, queryOpts);
     const hasMore = cursorMode
       ? nextCursor != null
       : offset + notifications.length < total;
@@ -119,6 +139,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       notifications: enrichedNotifications,
+      accessibleAudiences: accessibleSurfaces,
       unreadCount,
       total,
       hasMore,

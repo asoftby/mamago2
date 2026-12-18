@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import {
   normalizeBusinessContactVerificationPurpose,
+  BUSINESS_PHONE_ALREADY_LINKED_MESSAGE,
 } from "@/lib/phone-verification/businessContactVerification.shared";
 import {
   loadBusinessContactOtpClientState,
   sendBusinessContactVerificationCode,
 } from "@/lib/phone-verification/businessContactVerification";
-import { isBusinessContactOtpEscalationError } from "@/lib/phone-verification/businessContactOtpErrors";
+import { isBusinessContactOtpEscalationError, isBusinessContactSmsRateLimitError } from "@/lib/phone-verification/businessContactOtpErrors";
+import { SmsByDeliveryError } from "@/lib/sms/smsByResponse";
 
 export const runtime = "nodejs";
 
@@ -51,6 +53,13 @@ export async function POST(request: NextRequest) {
     } catch (error) {
       const otpState = await loadBusinessContactOtpClientState(user.id);
 
+      if (isBusinessContactSmsRateLimitError(error)) {
+        return NextResponse.json(
+          { ok: false, code: error.code, error: error.message, otpState },
+          { status: 429 },
+        );
+      }
+
       if (isBusinessContactOtpEscalationError(error)) {
         const status = error.code === "OTP_SUPPORT" ? 403 : 429;
         return NextResponse.json(
@@ -66,11 +75,29 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      if (error instanceof SmsByDeliveryError) {
+        const deliveryUnknown = ["NETWORK_ERROR", "INVALID_RESPONSE", "HTTP_ERROR"].includes(error.reason);
+        return NextResponse.json(
+          {
+            ok: false,
+            error: deliveryUnknown
+              ? "Не удалось подтвердить отправку SMS. Код ещё может прийти — введите его, если получите."
+              : error.message,
+            code: deliveryUnknown ? "SMS_DELIVERY_UNKNOWN" : "SMS_DELIVERY_FAILED",
+            resendAfterSec: 60,
+            otpState,
+          },
+          { status: 503 },
+        );
+      }
+
       const errorMessage =
         error instanceof Error ? error.message : "Не удалось отправить SMS";
-      const status = errorMessage.includes("Повторная отправка через")
-        ? 429
-        : 400;
+      const status = errorMessage === BUSINESS_PHONE_ALREADY_LINKED_MESSAGE
+        ? 409
+        : errorMessage.includes("Повторная отправка через")
+          ? 429
+          : 400;
       return NextResponse.json(
         { ok: false, error: errorMessage, otpState },
         { status }

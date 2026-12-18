@@ -15,20 +15,13 @@
  * would itself confirm/deny existence of a foreign entity).
  */
 import { NextRequest, NextResponse } from "next/server";
+import { getPublicationReport, type ReportEntityType } from "@/server/services/analytics/publicationReport.service";
 import { AnalyticsEntityType } from "@prisma/client";
+import { resolveBusinessStatsRange } from "@/lib/business/publicationAnalyticsRange";
+import { getPublicationPromotionPeriods, parsePromotionHistoryCursor } from "@/server/services/promotion/boostPerformance.service";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { businessOwnsPublication } from "@/server/services/business/businessAnalyticsAccess";
-import type { AnalyticsOverviewDateRange } from "@/lib/analytics/adminOverviewTypes";
-import { getPublicationAnalyticsDetail } from "@/server/services/analytics/analyticsContentPerformance.service";
-
-const DATE_RANGES: AnalyticsOverviewDateRange[] = [
-  "today",
-  "7d",
-  "30d",
-  "90d",
-  "1y",
-];
 
 // Business Analytics MVP only covers publication types a business can own.
 const BUSINESS_ENTITY_TYPES = new Set(["EVENT", "OFFER", "PLACE"]);
@@ -65,18 +58,25 @@ export async function GET(
       return NextResponse.json({ error: "Publication not found" }, { status: 404 });
     }
 
-    const sp = request.nextUrl.searchParams;
-    const dr = sp.get("dateRange") ?? "30d";
-    const dateRange = DATE_RANGES.includes(dr as AnalyticsOverviewDateRange)
-      ? (dr as AnalyticsOverviewDateRange)
-      : "30d";
+    // History is independent of the selected statistics period and fetched only on demand.
+    if (request.nextUrl.searchParams.get("section") === "boost") {
+      if (entityType !== "EVENT" && entityType !== "OFFER") {
+        return NextResponse.json({ error: "invalid_entity" }, { status: 400 });
+      }
+      const rawCursor = request.nextUrl.searchParams.get("cursor");
+      const cursor = rawCursor === null ? undefined : parsePromotionHistoryCursor(rawCursor);
+      if (cursor === null) return NextResponse.json({ error: "Некорректная страница" }, { status: 400 });
+      const history = await getPublicationPromotionPeriods({ entityType, entityId, businessId: business.id, cursor });
+      return NextResponse.json(history, { headers: { "Cache-Control": "private, no-store" } });
+    }
 
-    const data = await getPublicationAnalyticsDetail({
-      entityType: entityType as AnalyticsEntityType,
-      entityId,
-      filters: { dateRange, city: "" },
-    });
-    return NextResponse.json(data);
+    const range = resolveBusinessStatsRange(request.nextUrl.searchParams);
+    if (!range) {
+      return NextResponse.json({ error: "Проверьте даты (не более 366 дней)" }, { status: 400 });
+    }
+
+    const data = await getPublicationReport({ entityType: entityType as ReportEntityType, entityId, businessId: business.id, range });
+    return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     console.error(
       "[GET /api/business/analytics/publications/[entityType]/[entityId]]",

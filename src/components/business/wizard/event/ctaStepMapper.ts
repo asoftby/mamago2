@@ -32,7 +32,7 @@ export interface EventLegacyCtaFields {
   id: string;
   participationMode: EventLegacyParticipationMode;
   ticketLink: string;
-  prebookMethod: "phone" | "link" | null;
+  prebookMethod: "internal" | "phone" | "link" | null;
   prebookPhone: string;
   prebookUrl: string;
   timeSlots: EventFormData["timeSlots"];
@@ -133,7 +133,7 @@ function buildEventTimeSlotsFromPublicationAccess(
       id: slot.id,
       startTime: slot.startTime,
       endTime: slot.endTime ?? slot.startTime,
-      capacity: slot.capacity ?? 1,
+      capacity: slot.capacity ?? null,
     };
 
     if (existing) {
@@ -174,14 +174,14 @@ function buildLegacyTimeSlotsFromCtaStep(
                 id: slot.id,
                 startTime: trim(slot.startTime),
                 endTime: trim(slot.endTime) || trim(slot.startTime),
-                capacity: slot.capacity ?? 1,
+                capacity: slot.capacity ?? null,
               }))
         : [
               {
                 id: `${day.id}-date-only`,
                 startTime: "",
                 endTime: "",
-                capacity: day.capacity ?? 1,
+                capacity: day.capacity ?? null,
               },
             ];
 
@@ -218,7 +218,9 @@ function resolveRequestCompatibilityMode(
   if (value.requestMode === "CALENDAR") {
     if (value.legacyOrigin === "BOOKING") {
       return {
-        participationMode: null,
+        // Keep participationMode in sync with the booking columns. Falling
+        // back to "walk-in" in the form patch hides the public signup CTA.
+        participationMode: "time-slots",
         prebookMethod: null,
         prebookPhone: "",
         prebookUrl: "",
@@ -250,6 +252,22 @@ function resolveRequestCompatibilityMode(
     };
   }
 
+  if (value.nativePrebooking && value.requestLabelKind === "BOOK") {
+    return {
+      participationMode: "prebook",
+      prebookMethod: "internal",
+      prebookPhone: "",
+      prebookUrl: "",
+      bookingEnabled: true,
+      bookingMode: "REQUEST_ONLY",
+      bookingPhone: phone,
+      timeSlots: { dates: [] },
+      simpleBookingDate: null,
+      simpleBookingTime: null,
+      simpleBookingCapacity: null,
+    };
+  }
+
   if (value.legacyOrigin === "BOOKING") {
     if (value.requestLabelKind === "BOOK") {
       return {
@@ -268,7 +286,7 @@ function resolveRequestCompatibilityMode(
     }
 
     return {
-      participationMode: null,
+      participationMode: "request",
       prebookMethod: null,
       prebookPhone: "",
       prebookUrl: "",
@@ -394,6 +412,7 @@ function buildPublicationAccessFromCtaStepValue(
     if (value.requestLabelKind === "BOOK") {
       return {
         method: "prebooking",
+        prebookingChannel: value.nativePrebooking ? "internal" : website ? "link" : "phone",
         phone,
         externalUrl: website,
         instructions,
@@ -461,6 +480,7 @@ function mapPublicationAccessToStepValue(access: PublicationAccess): CtaStepForm
       formValue.requestLabelKind = "BOOK";
       formValue.fallback.website = trim(access.externalUrl);
       formValue.legacyOrigin = "BOOKING";
+      formValue.nativePrebooking = access.prebookingChannel === "internal";
       return formValue;
     case "details":
     default:
@@ -502,6 +522,7 @@ export function mapEventLegacyCtaToStepValue(
       formValue.requestMode = "SIMPLE";
       formValue.requestLabelKind = "BOOK";
       formValue.legacyOrigin = "BOOKING";
+      formValue.nativePrebooking = input.prebookMethod === "internal";
       formValue.fallback.phone = trim(input.prebookPhone || input.bookingPhone);
       formValue.fallback.website =
         input.prebookMethod === "link" ? trim(input.prebookUrl) : "";
@@ -509,7 +530,9 @@ export function mapEventLegacyCtaToStepValue(
     case "time-slots":
       formValue.actionChoice = "REQUEST";
       formValue.requestMode = "CALENDAR";
-      formValue.calendarMode = "DATE_AND_TIME";
+      formValue.calendarMode = input.timeSlots.dates.length > 0 &&
+        input.timeSlots.dates.every((day) => day.slots.length > 0 && day.slots.every((slot) => !trim(slot.startTime)))
+        ? "DATE_ONLY" : "DATE_AND_TIME";
       formValue.legacyOrigin = "CTA";
       formValue.calendarDays = buildCalendarDaysFromEventTimeSlots(input.timeSlots);
       formValue.fallback.phone = trim(input.bookingPhone);
@@ -520,6 +543,20 @@ export function mapEventLegacyCtaToStepValue(
       formValue.requestLabelKind = "BOOK";
       formValue.legacyOrigin = "CTA";
       formValue.fallback.phone = trim(input.bookingPhone);
+      if (input.simpleBookingDate) {
+        const [startTime = "", endTime = ""] = (input.simpleBookingTime ?? "").split(/[-–]/);
+        formValue.calendarDays = [{
+          id: `${input.id}-simple-day`,
+          date: input.simpleBookingDate,
+          capacity: input.simpleBookingCapacity,
+          slots: [{
+            id: `${input.id}-simple-slot`,
+            startTime,
+            endTime,
+            capacity: input.simpleBookingCapacity,
+          }],
+        }];
+      }
       break;
     case "request":
       formValue.actionChoice = "DISCOVER";
@@ -654,7 +691,9 @@ export function mapCtaStepValueToEventFormPatch(
   const participationMode =
     legacy.participationMode === "external-link" ||
     legacy.participationMode === "time-slots" ||
-    legacy.participationMode === "prebook"
+    legacy.participationMode === "prebook" ||
+    legacy.participationMode === "request" ||
+    legacy.participationMode === "simple-booking"
       ? legacy.participationMode
       : "walk-in";
 

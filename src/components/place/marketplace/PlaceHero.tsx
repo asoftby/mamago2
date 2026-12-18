@@ -1,6 +1,6 @@
 "use client";
 
-import { Instagram, Link2, Phone, Share2 } from "lucide-react";
+import { Instagram, Link2, Phone, Star } from "lucide-react";
 import { useState } from "react";
 import { ShareModal } from "@/components/shared/ShareModal";
 import { PlaceSaveHeart } from "@/features/save/PlaceSaveHeart";
@@ -26,6 +26,7 @@ interface PlaceHeroProps {
   title: string;
   shortDesc: string;
   categoryLabel?: string;
+  ageRange?: string;
   city?: string;
   district?: string;
   address?: string;
@@ -36,6 +37,12 @@ interface PlaceHeroProps {
   logoUrl?: string | null;
   rating?: number;
   reviewCount?: number;
+  ratingSource?: "MAMAGO" | "GOOGLE";
+  reputationSummary?: {
+    mamaGoSignals: number;
+    googleRating?: number;
+    googleCount?: number;
+  };
   workingHoursSummary?: string;
   isOpenNow?: boolean;
   todayHoursText?: string;
@@ -51,8 +58,6 @@ interface PlaceHeroProps {
     posterAlt: string;
     galleryItems: MediaGalleryItem[];
   };
-  /** Optional "Отправить заявку" CTA (Direct) — additive, rendered after the existing buttons. */
-  directSlot?: React.ReactNode;
 }
 
 export function PlaceHero({
@@ -62,6 +67,7 @@ export function PlaceHero({
   title,
   shortDesc,
   categoryLabel,
+  ageRange,
   district,
   address,
   metro,
@@ -71,11 +77,12 @@ export function PlaceHero({
   logoUrl,
   rating,
   reviewCount,
+  ratingSource,
+  reputationSummary,
   isOpenNow,
   hoursStatusDetail,
   hoursStatusShort,
   breadcrumbItems,
-  directSlot,
   onShareClick,
   ownerEditPlaceId,
   media,
@@ -109,6 +116,14 @@ export function PlaceHero({
       meta: { source: "detail", targetAction },
     });
   };
+
+  const hasRating =
+    (reputationSummary?.googleRating != null && (reputationSummary.googleCount ?? 0) > 0) ||
+    (rating != null && (reviewCount ?? 0) > 0);
+
+  const useGoogleReputation = reputationSummary?.googleRating != null && (reputationSummary.googleCount ?? 0) > 0;
+  const heroRating = useGoogleReputation ? reputationSummary?.googleRating : rating;
+  const heroCount = useGoogleReputation ? reputationSummary?.googleCount : reviewCount;
 
   return (
     <section
@@ -161,56 +176,52 @@ export function PlaceHero({
             }}
           >
             {categoryLabel && (
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  height: 28,
-                  padding: "0 12px",
-                  borderRadius: 999,
-                  background: "#FFE8DC",
-                  color: "#E86A3A",
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
-                {categoryLabel}
-              </span>
+              // On phones the category has its own line: otherwise a late web font
+              // re-wraps this row and shifts the whole page (#1409).
+              <div className="basis-full sm:basis-auto">
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    height: 28,
+                    padding: "0 12px",
+                    borderRadius: 999,
+                    background: "#FFE8DC",
+                    color: "#E86A3A",
+                    fontSize: 12,
+                    fontWeight: 600,
+                  }}
+                >
+                  {categoryLabel}
+                </span>
+              </div>
             )}
-            {district && (
-              <span
-                style={{
-                  fontFamily: "var(--font-mono, monospace)",
-                  textTransform: "uppercase",
-                  fontSize: 11,
-                  letterSpacing: ".14em",
-                  color: "rgba(20,18,16,.55)",
-                }}
-              >
-                {district}
-              </span>
+            {hasRating ? (
+              <div className="inline-flex items-center gap-2 text-[14px] sm:text-[16px]">
+                <Star className="h-4 w-4 shrink-0 fill-primary text-primary" aria-hidden />
+                <span className="font-semibold text-foreground">
+                  {heroRating?.toFixed(1)}
+                </span>
+                <a
+                  href={useGoogleReputation ? "#place-reputation" : "#reviews"}
+                  className="text-muted-foreground underline decoration-dashed underline-offset-4 transition-colors hover:text-foreground"
+                >
+                  {heroCount?.toLocaleString("ru-RU")} {(() => { const count = heroCount ?? 0; return count % 100 >= 11 && count % 100 <= 14 ? "отзывов" : count % 10 === 1 ? "отзыв" : count % 10 >= 2 && count % 10 <= 4 ? "отзыва" : "отзывов"; })()} · {useGoogleReputation || ratingSource === "GOOGLE" ? "Google Maps" : "mamaGo"}
+                </a>
+              </div>
+            ) : null}
+            {ageRange?.trim() && (
+              <>
+                <span
+                  className={`text-muted-foreground/50 ${hasRating ? "" : "hidden sm:inline"}`}
+                  aria-hidden
+                >
+                  ·
+                </span>
+                <span className="text-[14px] font-semibold text-foreground sm:text-[16px]">{ageRange}</span>
+              </>
             )}
-            {/* Desktop: «Сохранить» и «Поделиться» справа в строке категории; на мобильном — иконки в хедере. */}
-            <div className="ml-auto hidden items-center gap-5 lg:flex">
-              <PlaceSaveHeart
-                variant="text"
-                registerInHeader
-                placeId={placeId}
-                placeSlug={placeSlug}
-                placeTitle={title}
-                coverImageUrl={logoUrl}
-                source="place-detail"
-              />
-              <button
-                type="button"
-                onClick={() => setShareOpen(true)}
-                className="inline-flex items-center gap-2 text-[14px] font-medium text-[rgba(20,18,16,0.55)] transition-colors hover:text-[#141210]"
-              >
-                <Share2 size={18} strokeWidth={1.75} aria-hidden />
-                Поделиться
-              </button>
-            </div>
           </div>
           <ShareModal
             open={shareOpen}
@@ -326,7 +337,6 @@ export function PlaceHero({
                   </PlacePhoneActionButton>
                 )}
               </div>
-              {directSlot && <div className="mt-3">{directSlot}</div>}
             </SidebarCardTopSection>
 
             {/* Owner edit */}
@@ -336,13 +346,38 @@ export function PlaceHero({
               </SidebarCardTopSection>
             )}
 
-            {/* Rating */}
-            {rating != null && reviewCount != null && reviewCount > 0 ? (
+            {/* Public detail actions; the existing save chooser remains authoritative. */}
+            <SidebarCardTopSection mt={20} pt={20}>
+              <PlaceSaveHeart
+                variant="detail-bar"
+                registerInHeader
+                placeId={placeId}
+                placeSlug={placeSlug}
+                placeTitle={title}
+                coverImageUrl={logoUrl}
+                source="place-detail"
+                onShare={() => setShareOpen(true)}
+              />
+            </SidebarCardTopSection>
+
+            {/* Source-separated reputation link, no blended star average. */}
+            {reputationSummary ? (
+              <SidebarCardTopSection mt={20} pt={20}>
+                <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+                  <a href="#place-reputation" className="font-semibold text-foreground underline decoration-dashed underline-offset-4">
+                    mamaGo · {reputationSummary.mamaGoSignals.toLocaleString("ru-RU")} оценок и впечатлений
+                  </a>
+                  {reputationSummary.googleRating != null && reputationSummary.googleCount != null ? (
+                    <span translate="no">Google Maps · ★ {reputationSummary.googleRating.toFixed(1)} · {reputationSummary.googleCount.toLocaleString("ru-RU")} оценок</span>
+                  ) : null}
+                </div>
+              </SidebarCardTopSection>
+            ) : rating != null && reviewCount != null && reviewCount > 0 ? (
               <SidebarCardTopSection mt={20} pt={20}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-[13px] text-[rgba(20,18,16,0.55)]">
-                      <span className="text-[16px] text-[#E86A3A]">★</span> {rating.toFixed(1)}
+                      <span className="text-[16px] text-[#E86A3A]">★</span> {rating.toFixed(1)} · {ratingSource === "GOOGLE" ? "Google Maps" : "mamaGo"}
                     </span>
                     <span className="font-mono text-[13px] text-[rgba(20,18,16,0.55)]">· </span>
                     <a

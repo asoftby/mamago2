@@ -1,11 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import type { SerializedPlanItem } from "./PlanPageClient";
 import { PlanItemCard, type VisibilityChange } from "./PlanItemCard";
 import type { FamilyView } from "@/features/my-plan/lib/planVisibilityView";
-import { dayOfMonth, monthGenitive, weekdayFull } from "@/lib/date/dateKey";
+import { addDays, dayOfMonth, monthGenitive, todayKey, weekdayFull } from "@/lib/date/dateKey";
 import { resolveScenarioCtaState, resolveScenarioCtaLabel } from "@/features/my-plan/lib/canOpenDayScenario";
 
 function formatDayLabel(dateStr: string): { weekday: string; day: number; month: string } {
@@ -16,12 +16,15 @@ function formatDayLabel(dateStr: string): { weekday: string; day: number; month:
 type Props = {
   date: string;
   items: SerializedPlanItem[];
+  focusItemId?: string | null;
+  participantNameById: ReadonlyMap<string, string>;
   onRemove: (id: string) => void;
   familyView?: FamilyView | null;
   onVisibilityChange?: VisibilityChange;
-  onAddManual: () => void;
   onEditManual: (item: SerializedPlanItem) => void;
   conflictIds: ReadonlySet<string>;
+  /** «Для всех» / «Для меня» / «Для Степана» / «Для выбранных». */
+  audienceLabel: string;
   /** undefined = no Scenario yet for this date. */
   scenarioStatus?: "ready" | "changed";
 };
@@ -62,8 +65,14 @@ function ScenarioCta({
   );
 }
 
-export function PlanDayList({ date, items, onRemove, familyView, onVisibilityChange, onAddManual, onEditManual, conflictIds, scenarioStatus }: Props) {
+export function PlanDayList({ date, items, focusItemId, participantNameById, onRemove, familyView, onVisibilityChange, onEditManual, conflictIds, audienceLabel, scenarioStatus }: Props) {
   const { weekday, day, month } = formatDayLabel(date);
+  const today = todayKey();
+  const focusedRef = useRef<HTMLDivElement>(null);
+  const hasFocusedItem = items.some((item) => item.id === focusItemId);
+  useEffect(() => {
+    if (hasFocusedItem) focusedRef.current?.scrollIntoView({ block: "nearest" });
+  }, [focusItemId, hasFocusedItem, date]);
 
   return (
     <div>
@@ -78,38 +87,15 @@ export function PlanDayList({ date, items, onRemove, familyView, onVisibilityCha
             gap: 14,
           }}
         >
-          <h2
-            className="font-sans"
-            style={{
-              margin: 0,
-              fontSize: "clamp(32px, 4vw, 52px)",
-              lineHeight: 1,
-              letterSpacing: "-.025em",
-              color: "#141210",
-            }}
-          >
-            {weekday},{" "}
-            <span className="font-display-italic" style={{ color: "var(--primary)" }}>
-              {day} {month}
-            </span>
+          <h2 className="m-0 text-[30px] font-bold leading-[1.15] tracking-[-0.025em] text-[#141210]">
+            <span className="capitalize">{weekday}</span>, {day} {month}
           </h2>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {items.length > 0 && (
-              <span
-                className="font-mono uppercase"
-                style={{ fontSize: 11, letterSpacing: ".12em", color: "rgba(20,18,16,.55)" }}
-              >
-                {items.length} {items.length % 10 === 1 && items.length % 100 !== 11 ? "запись" : [2, 3, 4].includes(items.length % 10) && (items.length % 100 < 12 || items.length % 100 > 14) ? "записи" : "записей"}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={onAddManual}
-              className="min-h-11 rounded-full bg-primary px-4 text-sm font-semibold text-white"
-            >
-              + Добавить
-            </button>
-          </div>
+          <span
+            style={{ fontFamily: "Menlo, ui-monospace, SFMono-Regular, Monaco, Consolas, monospace" }}
+            className="min-w-0 truncate text-right text-[12px] text-[var(--text-muted)]"
+          >
+            {audienceLabel}
+          </span>
         </div>
         <ScenarioCta date={date} itemCount={items.length} scenarioStatus={scenarioStatus} />
       </div>
@@ -118,73 +104,27 @@ export function PlanDayList({ date, items, onRemove, familyView, onVisibilityCha
       {items.length > 0 ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {items.map((item) => (
+            <div key={item.id} ref={item.id === focusItemId ? focusedRef : undefined}
+              className={item.id === focusItemId ? "rounded-[22px] ring-2 ring-blue-400 ring-offset-2" : undefined}>
             <PlanItemCard
-              key={item.id}
               item={item}
+              participantName={item.childId ? participantNameById.get(`child:${item.childId}`) : item.assigneeUserId ? participantNameById.get(`adult:${item.assigneeUserId}`) : undefined}
               onRemove={onRemove}
               onEdit={onEditManual}
               hasConflict={conflictIds.has(item.id)}
               familyView={familyView}
               onVisibilityChange={onVisibilityChange}
             />
+            </div>
           ))}
         </div>
       ) : (
-        <div
-          style={{
-            padding: "40px 32px",
-            background: "#FAF7F1",
-            border: "1px dashed rgba(20,18,16,.18)",
-            borderRadius: 18,
-            textAlign: "center",
-          }}
+        <p
+          role="status"
+          className="m-0 flex min-h-[76px] items-center justify-center rounded-[22px] border border-[#d6e4f3] bg-[#eaf2fb] px-4 py-3 text-center text-[15px] font-normal leading-[1.5] text-[var(--text-muted)]"
         >
-          <h3
-            className="font-sans"
-            style={{
-              margin: 0,
-              fontSize: 32,
-              lineHeight: 1,
-              letterSpacing: "-.02em",
-              color: "#141210",
-            }}
-          >
-            На этот день{" "}
-            <span className="font-display-italic" style={{ color: "var(--primary)" }}>
-              пока пусто
-            </span>
-          </h3>
-          <p
-            style={{
-              marginTop: 10,
-              marginBottom: 24,
-              fontSize: 15,
-              color: "rgba(20,18,16,.55)",
-              lineHeight: 1.5,
-              maxWidth: 420,
-              marginLeft: "auto",
-              marginRight: "auto",
-            }}
-          >
-            Посмотрите, куда можно пойти в этот день.
-          </p>
-          <div style={{ display: "inline-flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
-            <Link
-              href="/minsk"
-              style={{
-                display: "inline-flex", alignItems: "center", gap: 8,
-                height: 50, padding: "0 22px", borderRadius: 999,
-                fontWeight: 600, fontSize: 14,
-                background: "var(--primary)", color: "#fff",
-                border: "1px solid transparent",
-                transition: "background .18s",
-                textDecoration: "none",
-              }}
-            >
-              Куда пойти →
-            </Link>
-          </div>
-        </div>
+          На {date === today ? "сегодня" : date === addDays(today, 1) ? "завтра" : "этот день"} планов нет.
+        </p>
       )}
     </div>
   );

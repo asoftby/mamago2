@@ -56,6 +56,12 @@ export function getBookingTypeLabel(sourceType: BookingSourceType): string {
 // ─── Display builder ──────────────────────────────────────────────────────────
 
 export interface BookingDisplayInput {
+  classGroupId?: string | null;
+  classGroupTitle?: string | null;
+  classTariffId?: string | null;
+  classTariffTitle?: string | null;
+  classTariffPrice?: string | null;
+  classTariffUnit?: string | null;
   campShiftId: string | null;
   campShiftTitle: string | null;
   campShiftDateFrom: string | null;
@@ -128,7 +134,11 @@ function buildCampShiftDisplay(input: BookingDisplayInput): BookingDisplay {
 
 function buildOfferDisplay(input: BookingDisplayInput): BookingDisplay {
   const title = input.offer?.title ?? "Предложение";
-  const subtitle = buildDateTimeMeta(input.requestedDate, input.requestedTime);
+  const dateTime = input.session
+    ? fmtEventDateTime(input.session.startsAt)
+    : buildDateTimeMeta(input.requestedDate, input.requestedTime);
+  const tariff = input.classTariffTitle?.trim();
+  const subtitle = [tariff, dateTime].filter(Boolean).join(" · ") || null;
   const meta = buildChildMeta(input.childName, input.childAge);
 
   return {
@@ -190,17 +200,14 @@ function buildDateTimeMeta(
   return time ? `${datePart}, ${time}` : datePart;
 }
 
+/** Slot times are Minsk wall-clock times; the server itself may run in UTC. */
 function fmtEventDateTime(iso: string): string {
-  try {
-    const d = new Date(iso);
-    const day = d.getDate();
-    const month = MONTHS_SHORT_RU[d.getMonth()];
-    const hh = String(d.getHours()).padStart(2, "0");
-    const mm = String(d.getMinutes()).padStart(2, "0");
-    return `${day} ${month}, ${hh}:${mm}`;
-  } catch {
-    return iso;
-  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Minsk", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(date).map((part) => [part.type, part.value]));
+  return `${parts.day} ${MONTHS_SHORT_RU[Number(parts.month) - 1]}, ${parts.hour}:${parts.minute}`;
 }
 
 // ─── Notification body builder ────────────────────────────────────────────────

@@ -7,11 +7,13 @@ import { toast } from "@/lib/toast";
 import { SaveActivityFlowAdaptive } from "@/components/activity/SaveActivityFlowAdaptive";
 import type { SaveToPlanResult } from "@/components/activity/SaveToPlanModal";
 import type { ActivityTicketSource } from "@/components/activity/ActivityTicketCard";
+import type { HomePlanAttribution } from "./planAttribution";
 import { persistActivitySave } from "@/features/save/persistActivitySave";
 import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { formatPlanTargetDateRu } from "@/lib/date/formatPlanTargetDateRu";
-import { shouldFetchOwnSaveStatus, shouldRefetchAfterFlowClose } from "@/features/save/saveStatusFetchGuard";
+import { shouldFetchOwnSaveStatus, shouldRefetchAfterFlowClose, shouldFetchEventPlanDates } from "@/features/save/saveStatusFetchGuard";
+import { getEventSaveStatusLabel } from "@/lib/event/eventSaveStatusLabel";
 
 type SaveHeartProps = {
   activityId: string;
@@ -26,9 +28,15 @@ type SaveHeartProps = {
   /** Если активность длительная, используем конец диапазона для state-aware модалки. */
   eventPlanDateEndISO?: string | null;
   source?: string;
+  planAttribution?: HomePlanAttribution;
   className?: string;
   iconClassName?: string;
   onSaveChange?: (isSaved: boolean) => void;
+  /**
+   * Текстовая кнопка вместо сердечка (например «В мой план»): тот же поток сохранения,
+   * но подписанная кнопка с зоной нажатия ≥ 44px.
+   */
+  triggerLabel?: string;
 };
 
 function normalizePlanDateISO(value?: string | null): string | undefined {
@@ -48,9 +56,11 @@ export function SaveHeart({
   eventPlanDateISO,
   eventPlanDateEndISO,
   source,
+  planAttribution,
   className,
   iconClassName,
   onSaveChange,
+  triggerLabel,
 }: SaveHeartProps) {
   const { isAuthenticated } = useAuthMe();
   const [flowOpen, setFlowOpen] = useState(false);
@@ -62,12 +72,14 @@ export function SaveHeart({
   const [saveStatus, setSaveStatus] = useState({
     isIdea: false,
     inPlan: false,
+    inBirthday: false,
     planDate: null as string | null,
     planStartsAt: null as string | null,
     planItemId: null as string | null,
   });
 
-  const isSaved = saveStatus.isIdea || saveStatus.inPlan;
+  const isSaved = saveStatus.isIdea || saveStatus.inPlan || saveStatus.inBirthday;
+  const specificSavedLabel = offerId ? null : getEventSaveStatusLabel(saveStatus);
   const normalizedEventPlanDateISO = normalizePlanDateISO(eventPlanDateISO);
 
   const checkSaveStatus = useCallback(async () => {
@@ -75,6 +87,7 @@ export function SaveHeart({
       setSaveStatus({
         isIdea: false,
         inPlan: false,
+        inBirthday: false,
         planDate: null,
         planStartsAt: null,
         planItemId: null,
@@ -92,6 +105,7 @@ export function SaveHeart({
       setSaveStatus({
         isIdea: Boolean(data.isIdea),
         inPlan: Boolean(data.inPlan),
+        inBirthday: Boolean(data.inBirthday),
         planDate: data.planDate ?? null,
         planStartsAt: data.planStartsAt ?? null,
         planItemId: data.planItemId ?? null,
@@ -117,6 +131,9 @@ export function SaveHeart({
   }, [flowOpen, checkSaveStatus]);
 
   useEffect(() => {
+    // Offers are not Activities: this endpoint only handles event session dates.
+    // Avoid a useless API/DB request for every offer card (including guests).
+    if (!shouldFetchEventPlanDates(offerId)) return;
     let cancelled = false;
     const loadPlanDates = async () => {
       try {
@@ -135,7 +152,7 @@ export function SaveHeart({
     return () => {
       cancelled = true;
     };
-  }, [activityId]);
+  }, [activityId, offerId]);
 
   const handlePersist = useCallback(
     async (result: SaveToPlanResult) => {
@@ -144,6 +161,7 @@ export function SaveHeart({
         await persistActivitySave(result, {
           activityId,
           offerId,
+          planAttribution,
           title: activityTitle,
           coverImageUrl,
         });
@@ -175,7 +193,7 @@ export function SaveHeart({
         setIsLoading(false);
       }
     },
-    [activityId, offerId, activityTitle, coverImageUrl, onSaveChange],
+    [activityId, offerId, activityTitle, coverImageUrl, onSaveChange, planAttribution],
   );
 
   const triggerAnimation = () => {
@@ -191,6 +209,23 @@ export function SaveHeart({
 
   return (
     <>
+      {triggerLabel ? (
+        <button
+          type="button"
+          onClick={handleHeartClick}
+          disabled={isLoading}
+          aria-haspopup="dialog"
+          className={cn(
+            "inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-white px-4 text-[13px] font-semibold text-foreground transition-colors hover:border-primary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            isSaved && "border-primary text-primary",
+            isLoading && "cursor-not-allowed opacity-50",
+            className,
+          )}
+        >
+          {triggerLabel === "Сохранить" ? <Heart aria-hidden="true" className={cn("h-5 w-5 shrink-0", isSaved && "fill-current")} /> : null}
+          {saveStatus.inPlan || (isSaved && triggerLabel === "Сохранить") ? (specificSavedLabel ?? "Сохранено") : triggerLabel}
+        </button>
+      ) : (
       <button
         type="button"
         onClick={handleHeartClick}
@@ -213,11 +248,14 @@ export function SaveHeart({
           )}
         />
       </button>
+      )}
 
       <SaveActivityFlowAdaptive
         open={flowOpen}
         onOpenChange={setFlowOpen}
         isAuthenticated={isAuthenticated}
+        collectionTarget={offerId ? { offerId } : { activityId }}
+        birthdayOfferId={offerId}
         scenario={{
           kind: "quickdate",
           title: activityTitle,
@@ -238,6 +276,7 @@ export function SaveHeart({
           eventPlanDateOptions: eventPlanDateOptions,
         }}
         source={source}
+        planAttribution={planAttribution}
         onPersist={handlePersist}
         showVisibilityToggle
         isIdea={saveStatus.isIdea}

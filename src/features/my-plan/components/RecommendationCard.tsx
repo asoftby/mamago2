@@ -13,12 +13,15 @@ import type { PlanItemWithActivity } from "../types/event";
 import { useOptionalCity } from "@/contexts/CityContext";
 import { DEFAULT_CITY_SLUG } from "@/lib/city/resolveCityContext";
 import { AnalyticsCardViewTracker } from "@/components/analytics/AnalyticsCardViewTracker";
+import { IMPRESSION_DWELL_MS, IMPRESSION_VISIBLE_RATIO } from "@/lib/analytics/impressionGate";
 import { postProductTelemetryEvent } from "@/lib/analytics/client";
 
 interface RecommendationCardProps {
   item: PlanItemWithActivity;
   isInPlan?: boolean;
   isRecommendation?: boolean;
+  /** This is an anonymous local draft, not a saved account PlanItem. */
+  guestDraft?: boolean;
   onAddToPlan?: () => void;
   onRemoveFromPlan?: () => void;
   onShowMore?: () => void;
@@ -40,6 +43,7 @@ type RecommendationActivityTrace = {
 export function RecommendationCard({
   item,
   isInPlan = false,
+  guestDraft = false,
   onAddToPlan,
   onRemoveFromPlan,
   onShowMore,
@@ -77,9 +81,9 @@ export function RecommendationCard({
     ? new Date(item.startsAt).toLocaleTimeString("ru-RU", {
         hour: "2-digit",
         minute: "2-digit",
+        timeZone: "Europe/Minsk",
       })
     : null;
-  void timeStr;
 
   const agePart = item.activity?.ageLabel ?? null;
   const categoryLabel = item.activity?.eventCategory?.nameRu?.trim() || null;
@@ -89,7 +93,7 @@ export function RecommendationCard({
     if (!src) return null;
     const d = src instanceof Date ? src : new Date(src);
     if (Number.isNaN(d.getTime())) return null;
-    return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+    return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: guestDraft ? "Europe/Minsk" : undefined });
   })();
 
   const priceLabel = (() => {
@@ -104,7 +108,7 @@ export function RecommendationCard({
     return null;
   })();
 
-  const metaLine = [agePart, datePart, priceLabel].filter(Boolean).join(" • ");
+  const metaLine = [agePart, datePart, guestDraft ? timeStr : null, priceLabel].filter(Boolean).join(" • ");
   const totalVariants = variantTotal ?? alternativesCount ?? 0;
   const currentVariant = variantPosition ?? 1;
   const showVariantControls = !isInPlan && totalVariants > 1;
@@ -172,15 +176,15 @@ export function RecommendationCard({
         <div className="inline-flex w-fit max-w-full shrink-0 items-center rounded-full bg-[var(--mp-ac-soft)] px-3 py-1.5">
           <Sparkles className="mr-1.5 h-3.5 w-3.5 shrink-0 text-[var(--mp-ac)]" />
           <p className="text-[11px] font-semibold leading-none tracking-wide text-[var(--mp-ac-dark)]">
-            Рекомендовано <span className="font-bold text-[var(--mp-tx)]">mamaGo</span>
+            {guestDraft && timeStr ? `Сеанс в ${timeStr}` : <>Рекомендовано <span className="font-bold text-[var(--mp-tx)]">mamaGo</span></>}
           </p>
         </div>
       ) : (
         <div className="flex w-full items-center justify-between">
-          <div className="inline-flex shrink-0 items-center rounded-full bg-[#E6F0EA] px-3 py-1.5">
-            <Check className="mr-1.5 h-3.5 w-3.5 text-[#2B6448]" />
-            <p className="text-[11px] font-medium leading-none tracking-wide text-[#2B6448]">
-              Добавлено
+          <div className="inline-flex shrink-0 items-center rounded-full bg-[var(--success-soft)] px-3 py-1.5">
+            <Check className="mr-1.5 h-3.5 w-3.5 text-[var(--success-hover)]" />
+            <p className="text-[11px] font-medium leading-none tracking-wide text-[var(--success-hover)]">
+              {guestDraft ? "Выбрано" : "Добавлено"}
             </p>
           </div>
           <Button
@@ -317,6 +321,8 @@ export function RecommendationCard({
         vertical="CITY"
         citySlug={city}
         meta={recommendationMeta}
+        threshold={IMPRESSION_VISIBLE_RATIO}
+        dwellMs={IMPRESSION_DWELL_MS}
       >
         {card}
       </AnalyticsCardViewTracker>

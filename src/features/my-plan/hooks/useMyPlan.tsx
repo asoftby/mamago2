@@ -37,6 +37,7 @@ function addDaysIso(dateISO: string, days: number): string {
 import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
 import type { PlanItemWithActivity } from "../types/event";
 import { normalizePlanItemsFromApi } from "../lib/normalizePlanItemFromApi";
+import { removePlanEntry } from "../lib/removePlanEntry";
 import { sortPlanItemsForDay } from "../lib/sortPlanItemsForDay";
 import {
   MAX_PLAN_ITEMS_PER_SLOT,
@@ -92,6 +93,8 @@ export interface MyPlanIdea {
 interface PlanSummary {
   todayCount: number;
   weekItemsCount: number;
+  currentWeekItemsCount: number;
+  currentWeekItems: PlanItemWithActivity[];
   nextPlanItem: { date: string; item: { title: string | null } } | null;
   countsByDate: Record<string, number>;
   nearestDate: string | null;
@@ -165,6 +168,8 @@ function useMyPlanStore() {
   planItemsByDateMapRef.current = planItemsByDateMap;
   const [ideas, setIdeas] = useState<MyPlanIdea[]>([]);
   const [ideasLoading, setIdeasLoading] = useState(false);
+  /** Все сохранённые идеи (включая статьи, места, маршруты) для чипа «Мои идеи · N»; null пока не загружено. */
+  const [ideasCount, setIdeasCount] = useState<number | null>(null);
   /** События из каталога для блока «Рекомендации» (не путать с сохранёнными идеями). */
   const [planSuggestions, setPlanSuggestions] = useState<
     NonNullable<MyPlanIdea["activity"]>[]
@@ -276,6 +281,23 @@ function useMyPlanStore() {
 
   useEffect(() => {
     if (!isAuthenticated || authLoading) {
+      setIdeasCount(null);
+      return;
+    }
+    let cancelled = false;
+    void fetch("/api/save/ideas/count", { credentials: "include" })
+      .then((res) => (res.ok ? (res.json() as Promise<{ count?: number }>) : null))
+      .then((data) => {
+        if (!cancelled && typeof data?.count === "number") setIdeasCount(data.count);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, authLoading]);
+
+  useEffect(() => {
+    if (!isAuthenticated || authLoading) {
       setIdeas([]);
       return;
     }
@@ -383,6 +405,10 @@ function useMyPlanStore() {
       const normalized: PlanSummary = {
         todayCount: Number.isFinite(data?.todayCount) ? data.todayCount : 0,
         weekItemsCount: Number.isFinite(data?.weekItemsCount) ? data.weekItemsCount : 0,
+        currentWeekItemsCount: Number.isFinite(data?.currentWeekItemsCount) ? data.currentWeekItemsCount : 0,
+        currentWeekItems: Array.isArray(data?.currentWeekItems)
+          ? normalizePlanItemsFromApi(data.currentWeekItems)
+          : [],
         nextPlanItem:
           data?.nextPlanItem && typeof data.nextPlanItem.date === "string"
             ? {
@@ -646,10 +672,9 @@ function useMyPlanStore() {
   const removePlanItemFromDay = useCallback(
     async (planItemId: string): Promise<boolean> => {
       try {
-        const res = await fetch(
-          `/api/save/plan?planItemId=${encodeURIComponent(planItemId)}`,
-          { method: "DELETE", credentials: "include" },
-        );
+        const stored = Object.values(planItemsByDateMap).flat().find((item) => item.id === planItemId);
+        if (!stored) return false;
+        const res = await removePlanEntry(stored);
         if (!res.ok) return false;
         removePlanItemLocal(planItemId);
         void refetchPlanForDate(selectedPlanDate);
@@ -660,7 +685,7 @@ function useMyPlanStore() {
         return false;
       }
     },
-    [removePlanItemLocal, refetchPlanForDate, refetchPlanSummary, selectedPlanDate],
+    [planItemsByDateMap, removePlanItemLocal, refetchPlanForDate, refetchPlanSummary, selectedPlanDate],
   );
 
   const removeIdea = useCallback(async (activityId: string): Promise<boolean> => {
@@ -840,6 +865,7 @@ function useMyPlanStore() {
     openSlotSuggestion: () => {},
     ideas,
     ideasLoading,
+    ideasCount,
     refetchIdeas,
     removeIdea,
     addIdeaToPlan: async (idea: MyPlanIdea): Promise<{ ok: boolean }> => {

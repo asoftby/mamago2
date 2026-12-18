@@ -3435,6 +3435,17 @@ P3 — cleanup / polish / optional
   Actions "CI" workflow (`.github/workflows/ci.yml`, `typecheck` job
   only) run ESLint at all — only `pnpm check`/`pnpm lint` do, and those
   are not part of any automated gate today.
+- Update 2026-10-22 (#705): `pnpm exec eslint src --quiet` reports 26 errors
+  in 17 files at base `79ef8b72ccb122c1b7755c5c95e1757e7d700403`. All error
+  files are byte-identical to that base; GSC task files pass targeted ESLint.
+  Additional findings include React hook purity/rules and prefer-const.
+  Deferred under this existing debt item; unrelated fixes are outside #705.
+
+- Update 2026-10-29 (#795 / PR #935): full `pnpm exec eslint src --quiet`
+  reports 12 errors in five files at verified base `b8f91c1c3543`:
+  search/page.tsx, EventCrossRegionOverrides.tsx, RefinementFiltersModal.tsx,
+  BreakingNewsSection.tsx (set-state-in-effect), syncLegacyGeo.test.ts (8 any).
+  All five files are unchanged from origin/dev; fixes remain outside #795.
 - Dependencies: none.
 - Acceptance criteria: fix all 14 pre-existing findings (or their
   root causes) so `pnpm lint` is repo-wide green; then add an ESLint
@@ -5347,3 +5358,999 @@ distributor_company_id=550) и хотели бы уточнить несколь
 - Added: 2026-10-13
 - Reason deferred: у агента нет учётных данных DEV; локально сценарий закрыт скриптами `scripts/dev/smoke-offer-types.ts` и `scripts/dev/smoke-offer-published-edit.ts` (только локальная БД).
 - Next: прогнать чек-лист вручную на DEV (создание каждого типа, правка опубликованного: цена сразу / описание в ревизию, решение админа «было/стало», публичная карточка) и записать результат.
+
+## [BACKLOG-191] Существующие worktree с symlink на node_modules
+
+- Status: OPEN
+- Priority: P2
+- Area: Engineering / workflow
+- Added: 2026-10-14
+- Reason deferred: чужие активные worktree нельзя менять автоматически; новое правило (own node_modules + Prisma Client) действует для новых worktree и проверяется push-gate.
+- Next: владельцы пересоздают: `rm node_modules && sh scripts/git/worktree-deps.sh install` в каждом worktree; список — `sh scripts/git/worktree-deps.sh list-symlinks`.
+
+## [BACKLOG-192] task-workflow.test.sh падает на проверке пути с апострофом
+
+- Status: DONE
+- Priority: P3
+- Area: Engineering / workflow
+- Added: 2026-10-14
+- Reason deferred: падение pre-existing (воспроизводится на чистом `origin/dev` a6f9256f на macOS), не связано с worktree-deps; последний кейс теста (`install-shell-shortcuts.sh` + путь с `'`) не проходит локально.
+- Resolved: 2026-10-16. Тест нормализует временный корень через `pwd -P`: Git на macOS возвращает `/private/var`, тогда как TMPDIR может использовать `/var`. Установщик сохраняет путь корректно; регрессии с апострофом, изоляцией зависимостей и отпечатками содержимого проходят локально.
+
+## [BACKLOG-193] Repository governance and preserved PR reconciliation
+
+- Status: OPEN
+- Priority: P2
+- Area: Engineering / GitHub
+- Added: 2026-10-22
+- Reason deferred: access/governance decisions, conflicting historical PRs and production/DEV acceptance require separate reviewed work; no automatic risky merges or bulk archival.
+- Context: [Repository audit](repository-audit-2026-10-22.md) and [exact PR heads](repository-audit-2026-10-22.json), initial base `f174879ab39a345f8f4870177dddede849cb43cc`, reconciled base `1dbb4f654b8f5302cdcf3ccaa9e45b3a4882fda2`.
+- Current state: existing Protect dev ruleset lacks required status checks; templates exist; README/error-dump cleanup is already owned by #685. Unique source branches are preserved. See #653/#661 and branch-retirement inventory #657; do not duplicate these trackers.
+- Dependencies: owner-reviewed ruleset policy, current-base CI, per-PR review threads, external worktree/automation checks for branch retirement. P0/P1 release/security work stays in its existing Issues and is not downgraded by this P2 entry.
+- Acceptance criteria: agree/enforce required CI and review policy in a separate settings change; reconcile all retained PRs against fresh dev with exact-SHA evidence; archive reports only with per-file proof/link repair; retire only proven unused branches. Record outcomes in #653/#661.
+- Source: #653, #661, #657; audit 2026-10-22.
+
+## [BACKLOG-194] SEO recovery follow-up: guarded redirects and historical regression data
+
+- Status: OPEN
+- Priority: P1
+- Area: SEO / migration
+- Added: 2026-10-22
+- Reason deferred: true HTTP redirects for the 13 Route→Article cutovers must preserve the DB-ready guard; static replacements bypass publication/archive checks. Actual Google canonical and historical content parity need GSC/approved source evidence. No automatic data writes or production changes are authorized here.
+- Dependencies: #249 GSC access (Windsor currently returns plan-limit placeholders), #253 exact cutover acceptance; existing frozen geography and owner-review decisions.
+- Acceptance criteria: one-hop HTTP 301/308 for the approved 13 only, target content/indexability/canonical/sitemap parity; Mogilev excluded. Reconcile the two existing failing SEO recovery tests (CITY/global target and 37/36 blocked rows) with approved evidence, not weaker assertions. Assess listing lastmod and category filter duplicates separately (P2).
+- Additional HTTP proof: Phase2A event positions 25–28 still redirect to missing/noindex targets; current equivalent or historical restoration requires approved content/inventory, not guessed hub mappings.
+- Source: [SEO audit](../seo/seo-recovery-audit-2026-10-22.md), [action plan](../seo/seo-recovery-action-plan.md); base `8f564a489a9766f9ad5ac09b4c23415ef71a2898`.
+
+## [BACKLOG-195] Business Telegram Bot — delivery, booking callbacks and rollout
+
+- Status: OPEN
+- Priority: P1
+- Area: Business / Telegram / Booking
+- Added: 2026-10-22
+- Reason deferred: business bot connection foundation must be reviewed and deployed before altering legacy notification delivery and payment-sensitive bookings. A separate bot token must not silently steal family subscriptions.
+- Next: route business-only notification scenarios to the business bot with explicit recipient and active membership check, delivery retry/idempotency, opt-in preferences and tests; add booking confirmation/change callbacks through existing booking state machine and PartyOutbox; configure DEV BotFather token/webhook and run smoke tests before enabling PROD.
+- Safety: legacy Info Bot and its connection remain unchanged; do not enable business callbacks or production delivery without confirmed migration and environment configuration.
+
+## [BACKLOG-196] Public Offer 404 UX and already-published Offers on non-public Places
+
+- Status: OPEN
+- Priority: P2
+- Area: Offers / Public pages / Data integrity
+- Added: 2026-10-22
+- Reason deferred: #706 fixes the code path (visibility parity + approve guard). Offers approved before the guard may still sit PUBLISHED on a Place that is not PUBLISHED; they stay hidden (404) until the Place is approved. Finding them needs read-only DB access that is not authorized here.
+- Next: (1) run the read-only check from the #706 PR on DEV/PROD and decide per row whether to approve the Place or return the Offer to moderation (owner decision, no automatic writes); (2) there is no `not-found.tsx` under `src/app`, so `notFound()` after the `loading.tsx` skeleton shows the generic Next 404 — add a branded public 404.
+- Source: #706, #702, #699.
+
+
+## [BACKLOG-197] Activate owner-controlled GSC DEV secret staging
+
+- Status: BLOCKED
+- Priority: P2
+- Area: Infrastructure / DEV / GSC
+- Added: 2026-10-22
+- Context: owner saved `GSC_SERVICE_ACCOUNT_JSON_DEV` in GitHub. Manual staging
+  workflow, restricted receiver, DEV-only Compose override and synthetic-key tests
+  are prepared in commit `7bdd1a2f0d9cbf5782a3214ad310f5051876b929`, based on
+  fresh dev `625bcd83db04aaa52df7daf5778111bd60b19f7e`. No workflow dispatched,
+  real secret read, server setting changed, migration applied or deploy executed.
+- Reason deferred: owner authorization is limited to preparing the PR. Receiver
+  installation, restricted SSH-key provisioning, pinned host trust, default-main
+  workflow registration and Compose adoption are separate infrastructure actions.
+- Acceptance criteria: narrow reviewed workflow registration in default branch;
+  forced-command SSH access configured; owner stages disabled configuration,
+  verifies deployed GSC code/migration, adopts DEV override through normal release
+  process and completes the Google/DEV smoke. No broad dev-to-main merge.
+- Update 2026-10-23: live preflight confirms SSH user `user`, no `ubuntu`
+  account, and no passwordless sudo for installing the root-owned receiver.
+  Correct SSH destination in the same PR; privileged installation remains an
+  owner action. No permission workaround through Docker/systemctl is allowed.
+- Source: #705, #702; `docs/engineering/gsc-dev-github-secrets.md`.
+
+## [BACKLOG-198] Territory rollout: remove dead legacy geo service in the contract PR
+- Status: OPEN
+- Context: `src/server/geo/geoEntityService.ts` (Google Place → Country/Region/City
+  auto-create) has no callers. PR 2 of the Territory rollout deliberately does not
+  give it dual write; it must not be wired in again before the contract phase.
+- Reason deferred: it is deleted together with the legacy Country/Region/City tables
+  in PR 6 (contract), which needs explicit owner confirmation and a DB backup.
+- Acceptance criteria: delete `geoEntityService.ts` (and `city-resolver` auto-create
+  helpers only it used) in PR 6; any new city creation path writes Territory directly
+  (admin city creation is decided in PR 3).
+- Source: Territory rollout PR 2 (`feat/territory-core-dual-write-20261026`).
+
+## [BACKLOG-200] Журнал: продажа мест в редакционных подборках (B2B)
+- Status: OPEN
+- Priority: P2
+- Area: Journal / B2B billing
+- Added: 2026-10-27
+- Context: PR 1 ТЗ «Журнал» добавил `ArticleLinkedItem` с редакторским `position` для
+  публикаций типа `COLLECTION`. Платные места (исторически 400/300 BYN за год) в коде
+  не реализованы: `PromotionPublicationType` знает только `EVENT/OFFER`.
+- Reason deferred: ТЗ явно исключает «продажу мест через баланс»; нужна модель
+  оплаченного слота (срок, позиция, связь с балансом бизнеса).
+- Acceptance criteria: оплаченный слот привязан к `ArticleLinkedItem` (или его позиции),
+  списание с баланса, метка «Реклама»/«Партнёр» на элементе, срок действия; органический
+  порядок не меняется без оплаты.
+- Source: аудит #787.
+
+## [BACKLOG-199] Карточка события: перенос цены и лайка с постера в текстовый блок
+
+- Status: OPEN
+- Priority: P2
+- Area: Events / Design system
+- Added: 2026-10-27
+- Reason deferred: владелец отложил раздел 5 ТЗ «Кладка постеров в афише» («пока»); в PR 2–3 оверлеи (сердце сверху справа, цена/«Бесплатно» снизу) остаются на постере во всех местах.
+- Context: целевая вёрстка — на постере ни одного оверлея; сверху вниз: постер; строка «категория слева, лайк справа» (та же `SaveHeart`, зона ≥ 44×44px); название до 2 строк; мета «возраст · дата · цена» (`Бесплатно` / `от 30 BYN`). Затрагивает `src/components/events/EventCard.tsx`, `src/app/(public)/me/ideas/components/IdeaPosterCard.tsx`; журнал (`ArticlePlaceEmbed`) визуально не меняется (вариант через prop), карусели — по решению. Аудит: `docs/engineering/poster-masonry-audit.md`.
+- Current state: PR 2 добавил только правило пропорций; на низких кадрах (< 3:4) цена переезжает в левый нижний угол, чтобы не наслаиваться на сердце (`posterPriceBadgeSide`).
+- Dependencies: решение владельца по возврату к задаче.
+- Acceptance criteria: на постере нет оверлеев во всех листингах событий и в избранном; кладка (`OrderedMasonryGrid`) корректно учитывает новую высоту текстового блока; журнал и карусель на главной не меняются визуально.
+- Source: ТЗ «Кладка постеров в афише», ответ владельца на вопросы PR #786.
+
+## [BACKLOG-201] Кладка афиши: замер CLS/LCP на DEV и нативный CSS masonry
+
+- Status: OPEN
+- Priority: P2
+- Area: Events / Performance
+- Added: 2026-10-27
+- Reason deferred: в окружении агента нет браузера и БД — целевые метрики ТЗ (мобильный CLS < 0.05, LCP не хуже текущего) не измерены; нативный CSS masonry (`display: grid-lanes`/`masonry`) не включён — ТЗ допускает его только как прогрессивное улучшение.
+- Context: PR 3 «кладка постеров» (`feat/poster-masonry-feed-20261027`): `OrderedMasonryGrid` («самая короткая колонка», 2/3/4), пагинация афиши по 24 (`?page=N` + догрузка), восстановление позиции из sessionStorage. На ≥640px до гидрации рендерится сетка в порядке выдачи, после гидрации — кладка (возможен сдвиг на планшете/десктопе; на мобильном SSR = клиент).
+- Current state: unit-тесты раскладки/пагинации есть; Lighthouse/Web Vitals не сняты.
+- Dependencies: деплой PR 1–3 на DEV, бэкфилл размеров (`pnpm media:backfill-dimensions`).
+- Acceptance criteria: Lighthouse mobile (Slow 4G, 4x CPU, 5 прогонов) на `/minsk/events` и `/minsk/events?page=2`: CLS < 0.05, LCP ≤ текущего `dev`; ручная проверка возврата с карточки события (позиция и колонки), поворота экрана, подгрузки; при необходимости — SSR-кладка по `Sec-CH-Viewport-Width`/UA для планшетов.
+- Source: ТЗ «Кладка постеров в афише», PR 3.
+
+## [BACKLOG-202] Удалить legacy-демо компоненты карточки праздника в ЛК
+
+- Status: OPEN
+- Priority: P3
+- Area: Birthday / Parent cabinet
+- Added: 2026-10-27
+- Reason deferred: вне scope исправлений P0 из аудита #818; удаление не влияет на поведение.
+- Context: `/me/birthdays/[id]` рендерит `PartyOrderStatusScreen` из `readPartyOrder` (с проверкой `ownerUserId`). Заглушка `getUserBirthdayPartyDetail` удалена в рамках #818; компоненты `BirthdayPartyDetailView`, `ScenarioFinalPage`, `BookingStatusPage` (`src/features/me/components/`) и демо-поля типа `UserBirthdayPartyDetail` больше нигде не импортируются.
+- Current state: мёртвый код, сборку не ломает.
+- Dependencies: нет.
+- Acceptance criteria: файлы и неиспользуемые типы удалены; `tsc`, lint и `test:birthday-catalog` зелёные.
+- Source: аудит #818.
+
+## [BACKLOG-203] Новость с publicationType из полной формы рендерится шаблоном статьи
+
+- Status: OPEN
+- Priority: P2
+- Area: Journal / Public article pages
+- Added: 2026-10-27
+- Reason deferred: вне scope PR журнала (#834); найдено при исправлении Stories.
+- Context: страницы `src/app/(public)/[city]/blog/[slug]/page.tsx` и `src/app/(public)/blog/[slug]/page.tsx` выбирают шаблон новости (`BreakingNewsView`), `isNews` для JSON-LD и `editHref` только по `subtitle === BREAKING_NEWS_SUBTITLE`. Новость, у которой `publicationType = BREAKING_NEWS` выставлен в полной форме, но legacy-маркера в `subtitle` нет, открывается шаблоном статьи.
+- Current state: Stories, ленты журнала и публичные фильтры уже учитывают `publicationType`; страницы деталей — нет. Также `loadRelatedBreakingNews` ищет по маркеру.
+- Dependencies: нет.
+- Acceptance criteria: шаблон новости, `isNews` и ссылка редактирования определяются по `publicationType = BREAKING_NEWS` (с поддержкой legacy-маркера); `loadRelatedBreakingNews` тоже; тест на выбор шаблона.
+- Source: ревью PR #792/#834 (Codex P2), координатор.
+
+## [BACKLOG-204] Автоназначение категории и интересов событиям из импортов 24afisha и family.by
+
+- Status: OPEN
+- Priority: P1
+- Area: Events import / Recommendations
+- Added: 2026-10-27
+- Reason deferred: решение владельца при снятии стоп-правила ТЗ «Для вашей семьи» — алгоритм строится при низком покрытии, улучшение данных — отдельной задачей.
+- Context: фильтры и баллы подбора «Для вашей семьи» (интересы 25, возраст 25) опираются на категорию и интересы события; у импортированных событий (24afisha, family.by) они часто пустые, из-за чего события выпадают из подбора или получают UNKNOWN.
+- Current state: импорт сохраняет события без автоматического назначения категории и интересов.
+- Dependencies: схема импортов 24afisha (BACKLOG-147), SYSTEM_INTERESTS.
+- Acceptance criteria: при импорте событию автоматически назначаются категория и интересы (правила по жанру/ключевым словам источника, с флагом «авто» для ручной правки); покрытие измеряется SQL из аудита (#794) до/после; ручные значения не перетираются.
+- Source: ТЗ «Для вашей семьи», решение владельца.
+
+## [BACKLOG-205] «Для вашей семьи»: предложения (Offer) как кандидаты подбора
+
+- Status: OPEN
+- Priority: P2
+- Area: Recommendations / Offers
+- Added: 2026-10-27
+- Reason deferred: общий движок `rankPlanSuggestionsForCity` работает только с событиями (EVENT); PR 2 ТЗ «Для вашей семьи» не расширял его на `Offer`, чтобы не форкать ранжирование.
+- Context: чистый слой `familyPicks/select.ts` уже поддерживает `entityType: "OFFER"` (возраст, интересы, окно, разнообразие); не хватает загрузчика офферов (публичный `getPublicPublishedOfferWhere`, возраст `ageMinMonths/ageMaxMonths/agePolicy`, `interestSlugs`, бизнес `Place.ownerBusinessId`, ссылка `getOfferPublicPath`) и расчёта популярности/истории для офферов.
+- Current state: в подбор попадают только события.
+- Dependencies: решение по общему engagement-скорингу офферов.
+- Acceptance criteria: офферы участвуют в `loadFamilyPicks` теми же фильтрами и весами; unit-тесты слоя расширены; экспозиции пишутся с `entityType = OFFER`.
+- Source: ТЗ «Для вашей семьи», PR 2.
+
+## [BACKLOG-210] Кабинет бизнеса и отчёты по бусту: перевести на новые определения аналитики
+
+- Status: OPEN
+- Priority: P2
+- Area: Analytics / Business cabinet / Promotion
+- Added: 2026-10-27
+- Reason deferred: решение 1 ТЗ «Аналитика админки и русификация» — кабинет
+  бизнеса и отчёты по бусту не входят в это ТЗ. ТЗ обязывает только сохранить
+  поступление DETAIL_OPEN для них (PR 1 сохранил пропсы `AnalyticsDetailBeacon`
+  и `meta.source="detail"`; событие идёт через `trackUserEvent`, так что
+  промо-действия и профиль поведения работают как раньше).
+- Context: `businessWorkspace.service.ts`, `boostPerformance.service.ts`,
+  `dailyFreeBoost.service.ts` считают «просмотры» как `PAGE_VIEW + CARD_VIEW`,
+  не исключают внутренний трафик (ADMIN/MODERATOR, tainted-сессии) и используют
+  сутки по UTC сервера. После PR 1 DETAIL_OPEN приходят только от браузеров
+  (боты отсекаются), поэтому «открытия» в кабинете бизнеса упадут относительно
+  периода до релиза — без пометки в кабинете.
+- Current state: не начато.
+- Dependencies: PR 1–2 ТЗ (клиентский DETAIL_OPEN, `metricDefinitions.ts`,
+  исключение внутреннего трафика).
+- Acceptance criteria: кабинет бизнеса и отчёты по бусту используют
+  `metricDefinitions.ts` (показы в ленте ≠ просмотры страниц), исключают
+  внутренний трафик, считают по минским суткам, показывают пометку для
+  периодов до исправления трекинга; тесты буста/кабинета обновлены.
+- Source: ТЗ «Аналитика админки и русификация», решение 1; PR 1.
+
+## [BACKLOG-211] Настоящие 30-минутные сессии в продуктовой аналитике
+
+- Status: OPEN
+- Priority: P3
+- Area: Analytics
+- Added: 2026-10-27
+- Reason deferred: решение 2 ТЗ «Аналитика админки и русификация» — метрика
+  «Sessions» переименована в «Устройства», настоящие сессии в этом ТЗ не
+  вводятся.
+- Context: `UserEvent.sessionId` с клиента — `mg_analytics_sid` из
+  localStorage, вечный id браузера (не истекает), с сервера — id auth-сессии.
+  Поэтому DISTINCT sessionId — это устройства/браузеры, а не визиты. В
+  Analytics это «Устройства» (`computeCanonicalAudience().devices`,
+  `metricDefinitions.ts`).
+- Current state: не начато.
+- Dependencies: решение по определению сессии (30 минут неактивности,
+  разрыв на полуночи по Минску или нет, смена UTM).
+- Acceptance criteria: клиент выдаёт отдельный id визита с таймаутом
+  неактивности (или он вычисляется в отчётах по разрывам между событиями
+  устройства); метрика «Сессии» в Analytics и словаре метрик с формулой;
+  «Устройства» остаются отдельной метрикой.
+- Source: ТЗ «Аналитика админки и русификация», решение 2; PR 2.
+
+## [BACKLOG-212] Align Kuda completeness guard with page-card hydration
+
+- Status: OPEN
+- Priority: P3
+- Area: Discovery / regression tests
+- Added: 2026-10-29
+- Reason deferred: pre-existing static-test mismatch, outside Territory PR #784.
+- Context: `src/server/discovery/kudaListingCompleteness.contract.test.ts`
+  expects `withImageDimensions(page.items, ...)`, but `kudaListingPage.ts`
+  hydrates full cards into `hydrated` before loading image dimensions.
+  Reproduced against unchanged `origin/dev` at
+  `223992efef57652b7bcdedef6d66f19a6a98fc45` (2 pass, 1 fail).
+- Acceptance criteria: verify bounded full-card/media hydration and global
+  ordering with a behavioral regression; keep all completeness guarantees.
+- Source: PR #784 reconciliation, supplementary Discovery regressions.
+
+## [BACKLOG-213] Family reads gate does not cover the transactional offer save
+
+- Status: DONE
+- Priority: P1
+- Area: Family / push gate regression
+- Added: 2026-10-29
+- Resolution: approved by the user in PR #784 on 2026-10-29; contracts updated without changing family business logic.
+- Context: `familyCoreReads.contract.test.ts:31` expects four `planItem.create`
+  calls. `plan.service.ts` now has four direct creates plus one transactional
+  offer create using a previously resolved `familyId`.
+  Reproduced on unchanged `origin/dev` at
+  `223992efef57652b7bcdedef6d66f19a6a98fc45` (actual 5, expected 4).
+- Acceptance criteria: retain coverage of all ownership/active-plan guarantees,
+  validate familyId for all five create paths, and pass `test:family-core-reads`
+  plus the full push gate. Do not bypass the hook or weaken ownership checks.
+- Source: PR #784 reconciliation; full `task-check.sh` stopped at this contract.
+- Verification: all five named writes validate caller-derived familyId and active
+  dedup scope; all five foreign-family/user mutations are rejected. Full
+  `test:family-core-reads`, SQL aggregation regression and PostgreSQL Offer
+  PRIVATE/FAMILY, cross-family ACL and concurrency integration pass.
+  Related stale analytics/visibility contracts now follow the existing SQL
+  aggregation and Offer visibility path. Full push gate/CI is checked before
+  PR #784 is declared ready.
+
+## [BACKLOG-215] Telegram-группы как источник событий (Bot API)
+
+- Status: OPEN
+- Priority: P2
+- Area: Import / Telegram
+- Added: 2026-10-29
+- Reason deferred: решено вести этап 3 только после пилота импорта публичных
+  каналов (`docs/engineering/telegram-channels-import-spec.md`); в текущий
+  релиз группы не входят.
+- Context: Capture принимает только личные чаты (`NOT_PRIVATE_CHAT` в
+  `telegramUpdateParser.ts`). Для групп нужен отдельный маршрут webhook, Bot
+  API без чтения истории до подключения бота, идемпотентность по
+  `chatId/messageId`, сборка альбомов, отдельный `ImportSource` на группу.
+  Только группы организаторов с согласия администраторов; сообщения частных
+  лиц — персональные данные (Закон № 99-З), нужен отдельный юридический
+  разбор.
+- Acceptance criteria: пилот на 1–2 группах организаторов; результат идёт
+  через общий мультимодальный модуль и существующую очередь ревью без новых
+  параллельных сущностей; лимиты Capture на группы не переносятся.
+- Source: ТЗ автосбора событий из Telegram-каналов, 2026-10-29.
+
+## [BACKLOG-214] Вишлист подарков: PR 2–6 (публичная страница, превью, уведомления, интеграции, аналитика)
+
+- Status: PARTIAL
+- Priority: P1
+- Area: Wishlist / Family Core / Party constructor / Notifications
+- Added: 2026-10-29
+- Reason deferred: ТЗ «Вишлист подарков» режется на шесть PR; PR 1 (модели,
+  сервис автора, API, редактор, вход из профиля) уже в работе, остальное
+  идёт отдельными PR после него, чтобы каждый ревьюился и откатывался отдельно.
+- Context: модель `Wishlist` / `WishlistItem` / `WishlistReservation`,
+  флаг `WISHLIST_ENABLED` (DEV включён, PROD включает Алексей). Публичная
+  ссылка `/w/{token}` и гостевые брони без регистрации (claim-токен в cookie,
+  в БД только хеш) — PR 2. ТЗ: документ «ТЗ: Вишлист подарков mamaGo» и
+  отчёт аудита dev @ 90648d3.
+- Current state: весь стек в `dev` (PR 1 #943, PR 2 #955, PR 3 #970,
+  PR 4 #972, PR 5 #979, PR 6 #981); включение на DEV — `WISHLIST_ENABLED=1`,
+  на PROD — только по команде Алексея. Не сделано сознательно (follow-ups):
+  1. события аналитики `WISHLIST_*` — нужна миграция enum `UserEventType` и
+     продуктовое решение по таксономии событий;
+  2. ручная запись «День рождения» в «Моём плане» — продуктовое решение
+     Алексея (в PR 5 вход идёт через конструктор и профиль);
+  3. параметр `intent` для возврата к действию после входа — только отдельной
+     задачей (см. CLAUDE.md, «Auth callbackUrl / redirectTo»);
+  4. cron `wishlist-archive` зарегистрирован в `run-prod-notification-jobs.sh`;
+     на PROD включается вместе с `WISHLIST_ENABLED`;
+  5. отдельные типы уведомлений вишлиста (миграция перечня типов + записи в
+     `NOTIFICATION_REGISTRY`): сейчас используется `SYSTEM`, у которого
+     Telegram-кнопка ведёт на `/settings` («Настройки»), а не на список;
+  6. тот же класс дефекта вне вишлиста: уведомление «присоединился к семье»
+     использует незарегистрированный `SYSTEM_INFO` и по умолчанию молчит
+     (проверить и вынести отдельной задачей);
+  7. гостевой баннер `PublicNotice` может показывать текущее название
+     подарка, а не то, что гость бронировал (снимок названия на брони);
+  8. заголовок баннера `PublicNotice` для случаев «спасибо» / «снято автором»
+     не различается.
+- Dependencies: решения A–D из отчёта аудита приняты (конструктор: блок
+  «Подарки» вместо приглашений; «Мой план»: ручная запись ДР; уведомления
+  гостям отдельным модулем; фича-флаг).
+- Acceptance criteria: PR 2 — `/w/[token]` (noindex, rate limit), бронь по
+  имени, снятие/«Куплено» только владельцем claim-токена/автором/владельцем
+  брони, атомарная проверка остатка, привязка гостевых броней к аккаунту;
+  PR 3 — превью ссылок через существующий safe fetch с ручным fallback; PR 4 —
+  сценарии `WISHLIST_*` автору, модуль уведомлений гостям (Telegram
+  `/start wl_…`, email), баннер при повторном визите; PR 5 — блок «Подарки» в
+  конструкторе, кнопка в «Моём плане», оффер из каталога как позиция; PR 6 —
+  события аналитики, автоархив через 7 дней после даты, «Спасибо» гостям,
+  копирование на следующий год.
+- Source: ТЗ «Вишлист подарков mamaGo», решения от 2026-10-29.
+
+## [BACKLOG-216] Строгая политика матчера для записей без времени
+
+- Status: OPEN
+- Priority: P3
+- Area: Import / Matching
+- Added: 2026-10-30
+- Reason deferred: решение владельца: записи без времени (family.by присылает
+  только дату) остаются по-старому, чтобы не сломать существующие импорты.
+- Context: ТЗ (`telegram-channels-import-spec.md`, «Дедупликация») требовало,
+  чтобы без времени в записи «сильное совпадение» (`UPDATE_EXISTING`) было
+  невозможно. В PR 2 (#951) сигнал `startTimeDeltaMinutes` для таких записей
+  `null`, и решение принимается по прежним порогам. Строгая версия
+  переведёт часть family.by-совпадений из `MATCHED` в `AMBIGUOUS`.
+- Acceptance criteria: на данных family.by и ABWS измерена доля совпадений,
+  которые изменятся; политика включается осознанно, с обновлёнными тестами
+  `event-match-sessions.test.ts`.
+- Source: решения Алексея по PR 2, 2026-10-30.
+
+## [BACKLOG-217] Показ дублей среди ожидающих записей в очереди ревью
+
+- Status: DONE (2026-10-30, PR feat/import-review-telegram-20261030: дубли
+  сохраняются в `qualityFlags.pendingDuplicates` только у записей Telegram
+  и показываются в списке бейджем «Возможный дубль» и в карточке ссылками на
+  другие записи; для ABWS и family.by флаги не меняются. Действие «Это одно
+  событие» (связать записи) не сделано: BACKLOG-223)
+- Priority: P3
+- Area: Import / Review
+- Added: 2026-10-30
+- Reason deferred: в PR 2 (#951) дубли среди ожидающих записей других
+  источников считаются в матчинге (`findPendingRecordDuplicates`), но не
+  сохраняются в БД и не показываются: карточка ревью ждёт только `Activity`
+  в `matchCandidates`, а `qualityFlags` не должен получать лишние ключи у
+  источников, где он сейчас `null`.
+- Context: показ и хранение делаются в PR 6 (блок дублей в карточке ревью,
+  действие «Это одно событие»). Нужно решить место хранения без новых
+  таблиц и без поломки статистики по `qualityFlags`.
+- Acceptance criteria: запись канала и ожидающая запись ABWS о том же
+  событии видят друг друга в карточке ревью; ничего не сливается без
+  действия редактора.
+- Source: решения Алексея по PR 2, 2026-10-30.
+
+## [BACKLOG-218] Приоритет источников по полям при слиянии (перенос в PR 4)
+
+- Status: OPEN
+- Priority: P3
+- Area: Import / Publish
+- Added: 2026-10-30
+- Reason deferred: перенесён из PR 2 в PR 4: приоритету нужен флаг
+  `ImportSource.isOrganizerSource`, которого нет в схеме до миграции PR 4.
+- Context: правила — в ТЗ, «Дедупликация», п. 6 (`event-field-mapper.ts`,
+  режим `UPDATE_EXISTING`): цена, сеансы, ссылка покупки — ABWS >
+  организатор > family.by > Telegram-агрегатор; описание, возраст,
+  регистрация, контакты — организатор > ABWS > family.by > агрегатор;
+  `minsk_kids` — агрегатор (`isOrganizerSource = false`). Поля под
+  `ImportFieldOverride` не трогает никто.
+- Acceptance criteria: при слиянии цена, сеансы и ссылка покупки ABWS не
+  перезаписываются данными канала; источник с меньшим приоритетом только
+  заполняет пустые поля.
+- Source: решения Алексея по PR 2, 2026-10-30.
+
+## [BACKLOG-219] Ручной вход в афишу: пересылка поста боту → ImportedRecord
+
+- Status: OPEN
+- Priority: P3
+- Area: Import / Telegram
+- Added: 2026-10-30
+- Reason deferred: сначала качество автосбора каналов; решение по ручному
+  входу — по итогам пилота `minsk_kids`.
+- Context: надстройка над Import Pipeline, не отдельный бот и не новые
+  таблицы: редактор пересылает пост, система создаёт `ImportedRecord` в
+  отдельном `ImportSource`, дальше тот же нормализатор постов, матчер и
+  очередь ревью. Токен, список разрешённых редакторов и квота вызовов модели
+  решаются при постановке задачи.
+- Acceptance criteria: пересланный пост попадает в `/admin/import/review`
+  с теми же проверками дублей, что и пост канала; без автопубликации.
+- Source: решения Алексея, 2026-10-30.
+
+## [BACKLOG-220] Замер качества нормализатора постов Telegram на реальной модели
+
+- Status: OPEN
+- Priority: P2
+- Area: Import / Telegram
+- Added: 2026-10-30
+- Reason deferred: в сессии разработки PR 5 не было ключа OpenRouter, поэтому
+  метрики из ТЗ (доля верной классификации EVENT / FESTIVAL / DIGEST /
+  NOT_EVENT, верность даты, времени, места, цены, расход токенов на 100
+  постов) не измерены. Они нужны до пилота и до включения расписания.
+- Context: готов скрипт `scripts/eval-telegram-post-normalizer.ts` и черновая
+  разметка 45 постов `minsk_kids`
+  (`src/server/modules/import/parsers/__fixtures__/telegram-minsk-kids/labels.json`).
+  Разметку составил агент по тексту постов; перед замером её нужно
+  проверить владельцу. Запуск:
+  `OPENROUTER_API_KEY=... OPENROUTER_CAPTURE_MODEL=... pnpm tsx
+  scripts/eval-telegram-post-normalizer.ts --out report.json`. Картинки
+  скачиваются с CDN Telegram (адреса из фикстур могли устареть; тогда
+  замер идёт по тексту, `--no-images`).
+- Acceptance criteria: отчёт с метриками приложен к PR или записан сюда;
+  решение по модели (быстрая / сильная) и порогам принято по числам.
+- Source: решения Алексея по тестированию PR 5, 2026-10-30.
+
+## [BACKLOG-221] Повторная публикация изменённого поста для уже опубликованного события
+
+- Status: OPEN
+- Priority: P3
+- Area: Import / Review
+- Added: 2026-10-30
+- Reason deferred: PR 5 только помечает изменение (`qualityFlags.sourceChanged`
+  с перечнем полей) и переоткрывает задачу ревью. Вход «применить изменения
+  источника к уже опубликованному событию» отсутствует: публикация намеренно
+  отказывается работать с уже связанной записью.
+- Context: карточка ревью и действие для такого случая делаются в PR 6
+  (блок изменений источника: дата, место, цена; кнопка «Обновить событие»).
+  Для событий, где сеансы принадлежат другому источнику (ABWS), сеансы
+  канала не применяются автоматически: так и должно остаться.
+- Acceptance criteria: редактор видит, какие поля поменялись в посте, и
+  одним действием обновляет событие по правилам приоритета источников.
+- Source: ТЗ автосбора из Telegram-каналов, 2026-10-30.
+
+## [BACKLOG-222] Пакетные действия и ежедневная сводка для очереди ревью каналов
+
+- Status: DONE (2026-10-30, PR feat/import-review-bulk-digest-20261030:
+  «Опубликовать» (только безопасные «создать новое») и «Отклонить» в
+  нижней панели очереди; суточная сводка админам через тип уведомления
+  `IMPORT_CHANNELS_DIGEST` (в приложении и в Telegram), cron-роут
+  `/api/cron/import-channels-digest` в общем раннере
+  `scripts/deploy/run-prod-notification-jobs.sh`; расход модели по
+  источникам входит в сводку. На сервере раннер уже запускается планировщиком
+  уведомлений, новых cron-записей не нужно, но раннер надо выкатить вместе с
+  релизом. Отчёт по расходу за период кроме сводки не делался)
+- Priority: P3
+- Area: Import / Review
+- Added: 2026-10-30
+- Reason deferred: решение сократить PR 6 до того, что нужно для пилота
+  одного канала (разбор вручную одной очереди).
+- Context: по ТЗ в очереди ревью нужны пакетные «Опубликовать» (только
+  `CREATE_NEW` с заполненными обязательными полями) и «Отклонить»; сейчас
+  пакетно есть только удаление. Там же ежедневная сводка в админский
+  Telegram в 09:00 по Минску («пришло, дубли, ждёт решения») и отчёт о
+  расходе модели по источникам по счётчикам `ImportRun`.
+- Acceptance criteria: пакетные действия работают по выбранным записям и не
+  публикуют ничего вне `CREATE_NEW`; сводка уходит раз в день; расход модели
+  виден по источникам.
+- Source: решения Алексея, 2026-10-30.
+
+## [BACKLOG-223] Действия «Это одно событие» и «Обновить событие» в карточке ревью
+
+- Status: DONE (2026-10-30, PR feat/import-same-event-source-change-20261030:
+  «Это одно событие» сделано без нового вида решения: после публикации записи
+  связанные ожидающие записи других источников автоматически проходят матчинг
+  заново и получают опубликованное событие кандидатом, дальше обычные
+  «Обновить» и «Объединить» (`rematchRelatedPendingRecords`). Для изменённого
+  поста добавлено «Отметить просмотренным» (снимает `sourceChanged`, закрывает
+  задачу) и ссылка на редактор события. Автоматическое применение изменений к
+  событию вынесено в BACKLOG-224)
+- Priority: P3
+- Area: Import / Review
+- Added: 2026-10-30
+- Reason deferred: PR 6 показывает дубли и изменение источника, но не даёт
+  действий над ними; публикация намеренно отказывается работать с уже
+  связанной записью.
+- Context: «Это одно событие» связывает запись канала с ожидающей записью
+  другого источника (одинаковый `publishedActivityId` после публикации любой
+  из них, вторая закрывается как `APPROVED_MERGE`); «Обновить событие»
+  применяет изменения изменённого поста к уже опубликованному событию по
+  правилам приоритета источников (см. BACKLOG-218, BACKLOG-221). Сеансы
+  канала не затирают сеансы другого источника.
+- Acceptance criteria: оба действия доступны редактору из карточки,
+  результат виден в `applyResult`, автоматического слияния нет.
+- Source: ТЗ автосбора из Telegram-каналов, 2026-10-30.
+
+## [BACKLOG-224] Применять изменения изменённого поста к опубликованному событию
+
+- Status: OPEN
+- Priority: P3
+- Area: Import / Review
+- Added: 2026-10-30
+- Reason deferred: действие «Обновить событие» по смыслу ТЗ сводится к
+  существующей политике «не затирать» (обновление заполняет только пустые поля),
+  поэтому изменённая дата, место или цена автоматически не применяются. В PR
+  по «одному событию» сделан безопасный минимум: оповещение, ссылка на
+  редактор и «просмотрено».
+- Context: если владельцу понадобится одним действием переносить в событие
+  новые даты и цену из изменённого поста, нужна отдельная политика: что можно
+  менять (сеансы канала, если они принадлежат ему; поля под `ImportFieldOverride`
+  не трогать), что требует подтверждения, как не затереть правки редактора и
+  данные ABWS (см. BACKLOG-218).
+- Acceptance criteria: редактор видит diff «было / стало» по датам, месту и
+  цене и применяет выбранное одним действием; чужие сеансы и ручные правки не
+  затираются.
+- Source: решения Алексея, 2026-10-30.
+
+## [BACKLOG-225] Диагностика AI: живая проверка ключа и модели
+
+- Status: OPEN
+- Priority: P3
+- Area: Import / AI
+- Added: 2026-10-30
+- Reason deferred: блок «Конфигурация AI» на странице запусков импорта
+  (`getAiConfigStatus`) показывает только «задано / не задано» и имена
+  моделей. Он не знает, что ключ действителен, лимит не исчерпан, а модель
+  существует у провайдера: для этого нужен реальный вызов, который стоит
+  денег и не должен выполняться при каждом открытии страницы.
+- Context: полезна кнопка «Проверить подключение» (один минимальный запрос с
+  коротким ответом, только для админа, с ограничением частоты), которая
+  различает «ключ неверный», «модель не найдена», «лимит» и «сеть». Заодно
+  модель по умолчанию `openai/gpt-4o-mini` продублирована литералом в
+  `enrichEvent.ts`, `detectEventCategory.ts` и `ai/rewrite/route.ts`
+  (`DEFAULT_OPENROUTER_MODEL` в `aiConfigStatus.ts` сверяется с ними тестом):
+  стоит свести чтение `OPENROUTER_MODEL` в один модуль.
+- Acceptance criteria: админ видит результат реальной проверки по каждому
+  параметру; значения ключей по-прежнему нигде не показываются и не
+  логируются.
+- Source: решения Алексея, 2026-10-30.
+
+## [BACKLOG-226] Вернуть управление редакционной межрегиональной географией в отдельный интерфейс админки
+
+- Status: OPEN
+- Priority: P3
+- Area: Админка / События / География выдачи
+- Added: 2026-11-01
+- Reason deferred: редакционное исключение — редкий служебный сценарий, не относящийся к заполнению события. Владелец решил убрать блок из визарда и вернуться к выбору подходящего интерфейса позже.
+- Context: прежде `EventCrossRegionOverrides` показывался под `EventWizard` на `/editor/event/[id]/edit` (админская поверхность, ADMIN/MODERATOR), с областью, причиной и сроком действия. Это ручной `EDITORIAL_OVERRIDE` для значимых межрегиональных мероприятий, отдельно от автоматического порога 50 семей и Boost (Issue #795).
+- Current state: визуальный блок скрыт удалением его включения в `src/app/(content-editor)/editor/event/[id]/edit/page.tsx`. Компонент `src/components/admin/events/EventCrossRegionOverrides.tsx`, защищённый API `/api/admin/discovery/cross-region-overrides`, модель и серверная логика `readCrossRegionEligibility` сохранены. Существующие исключения продолжают действовать до истечения срока.
+- Dependencies: согласовать UX и расположение в админке (например, отдельная настройка «Охват и продвижение» на странице события); сделать аудит полномочий и отображения активных исключений.
+- Acceptance criteria: администратор/модератор может просматривать, создавать и отзывать исключения для выбранного события из отдельного интерфейса, не в визарде; обязательны регион, причина, срок, атрибуция автора. Бизнес-пользователи не видят управление; строгие геофильтры и обычный/Boost-охват не меняются; CI и DEV-проверка.
+- Source: решение владельца mamaGo, 2026-11-01; Issue #795.
+
+
+## [BACKLOG-227] Запрет прямого push в dev/main на уровне локального hook и проверка branch protection
+
+- Status: OPEN
+- Priority: P1
+- Area: Git / Security gates
+- Added: 2026-11-04
+- Reason deferred: аудит инструкций ограничен документированием инвариантов; изменение hook и тестов требует отдельного PR.
+- Context: `CLAUDE.md` запрещает прямые коммиты/push в `dev`. Но `.husky/pre-push` для `origin/dev` проверяет только «не отстаёт ли локальный HEAD» и разрешает push, если он актуален; GitHub API не выполняет локальный hook.
+- Current state: документированный запрет существует; локальный механизм не реализует полный запрет. Состояние серверных GitHub branch protections отдельно не подтверждено.
+- Dependencies: аудит branch protections и тесты безопасного PR-only процесса.
+- Acceptance criteria: прямые обычные pushes в `dev`/`main` блокируются для любых имен remote по ref назначения, unit/contract тесты доказывают это, правила GitHub branch protection проверены; PR/merge сохраняет работоспособность.
+- Source: agent-instruction audit, PR #1100.
+
+## [BACKLOG-228] Устранить опасные Prisma reset/development scripts из package.json
+
+- Status: OPEN
+- Priority: P1
+- Area: Database / Safety tooling
+- Added: 2026-11-04
+- Reason deferred: удаление/замена CLI-команд может повлиять на исторические сценарии и требует отдельного тестируемого изменения.
+- Context: `db:migrate`, `db:migrate:dev`, `db:migrate:safe` вызывают запрещённый `prisma migrate dev`, а `db:reset:dev` и `db:reset:safe` — `prisma migrate reset` (включая `--force`). Название `safe` создаёт неверное ощущение безопасности. В инструкции добавлен явный запрет.
+- Current state: scripts присутствуют; доказательств их безопасного использования на реальной базе нет.
+- Dependencies: проверить фактические consumers scripts и предусмотреть недеструктивные alternatives с `prisma migrate deploy` по release runbook.
+- Acceptance criteria: никакой обычный pnpm script не может случайно вызвать destructive reset/migrate-dev; негативные smoke tests и документированные инструкции для миграций проходят; production data не используется в проверках.
+- Source: agent-instruction audit, PR #1100.
+
+## [BACKLOG-229] Единая и идемпотентная orchestration полного gate и очереди сборок
+
+- Status: OPEN
+- Priority: P2
+- Area: Developer workflow / CI
+- Added: 2026-11-04
+- Reason deferred: корректный SHA-bound gate proof, build lock и защита от interruption требуют самостоятельной реализации и регрессионных тестов; в текущем аудите только согласованы инструкции.
+- Context: `task-check.sh` запускает `pnpm check:push` напрямую (без изолирующей обёртки `run-push-gate.sh`), а `task-finish.sh` запускает полный gate заново через pre-push; `run-push-gate.sh` временно восстанавливает конфиги без trap на сигнал/прерывание. Параллельные Next.js builds на одном host конкурируют за память.
+- Current state: кеширование подтверждённого gate отсутствует; стандартный путь без `task-check` не повторяет gate до финальной отправки.
+- Dependencies: определить точный fingerprint (SHA, dirty state, deps/Prisma, environment/toolchain, gate definition), сериализовать builds и добавить тесты инвалидации и interrupted cleanup.
+- Acceptance criteria: один проверенный полный gate для неизменённого candidate, повтор только при валидной инвалидации; запрет bypass; контент и конфиги остаются нетронутыми при crash; CI на текущем PR SHA обязателен; регрессии Git workflow зелёные.
+- Source: agent-instruction audit, PR #1100.
+
+## [BACKLOG-230] Единый «Сценарий дня» в виджете «Мой план» (PR 1a → 1 → 2–4)
+
+- Status: IN PROGRESS
+- Priority: P2
+- Area: Мой план / подбор дня
+- Added: 2026-11-07
+- Reason deferred: «Мой план» вне scope RC1 (#1103). 2026-11-07 владелец снял блокировку PR 1 при условиях: всё за фичефлагом (по умолчанию выключен на всех окружениях), без изменений в зоне RC1, мердж в `dev` только после зелёного CI.
+- Context: три отдельных автоподбора (гостевой виджет, «Подборка для вас», admin-страница «Ваш выходной») и редактор Task 7 заменяются одним сценарием в виджете; движок на `DayScenario`/`/api/plan/scenario`/`scenarioTravel.ts`, UI по макету «Сценарий дня — просто». Полный аудит и решения: `docs/audits/day-scenario-unification-audit-2026-11-07.md`.
+- Current state: аудит, baseline DEV (раздел 6.1), PR 1a (#1160) и PR 1 (#1164) смерджены; PR 1b (#1166, места-заполнители) и PR #1168 (мок-каталог DEV + матрица) смерджены; PR 2a (#1172, виртуальные сеансы повторов) смерджен; PR 2 (экран черновика «Собрать день»), превью и замена как экраны стека (#1181) смерджены; PR 3 разбит на 3a (миграция + `POST /api/plan/day-scenario/save` + кнопка «Сохранить в план» для участника; аудит — `docs/audits/day-scenario-save-audit-2026-11-08.md`), 3b-1 (✦ в ленте дат из кэша маркеров; меню ⋯ у заголовка дня вместо отдельной плашки — ссылка на парный день, «Удалить этот день» / «Удалить выходные», `DELETE /api/plan/day-scenario/saved`), 3b-2 («Изменить день»: сохранённые точки → черновик с закреплёнными точками → пересохранение; `GET /api/plan/day-scenario/saved`, флаг `editScenario` у запроса черновика), 3b-3 (режим передвижения в профиле семьи: `Family.travelMode` — аддитивная миграция; режим из запроса не обязателен: без него черновик берёт сохранённый режим семьи, иначе машину; `PUT /api/plan/day-scenario/travel-mode`). Карточки плана (аудит 2026-11-09): тип карточки по ссылке на сущность каталога, один компонент превью `CatalogPreviewScreen`, ✦ у точек сценария — в этом PR; «Перенести» для мест/офферов/маршрутов (нужен endpoint смены даты и учёт даты в `scenarioId`-выборках) — следующий PR и 3c («Поделиться», гость: перенос черновика и квота), 3c-1 («Поделиться»: `DayScenarioShare`, `/d/[token]` — read-only, noindex, отзываемая ссылка; пункты меню «Поделиться» / «Закрыть ссылку»), PR 4 (удаление старых реализаций; решение владельца 2026-11-09: одна реализация, старый подбор в новый прод не переносим): 4a — админская «Ваш выходной» удалена (страница, `/api/admin/weekend`, `weekendPlanner.service`, `features/weekend`), 4b-1 — гостевой подбор удалён (`GuestMyPlanPanel`, `/api/plan/generate`, `/api/plan/guest-draft`, гостевое хранилище черновика и его миграция после входа, `guestPlanAvailability*`; при выключенном флаге гость видит приглашение войти), 4b-2 — подборка участника (`PlanPicksScreen`, цепочка подборов в `PlanMainContent`/`useMyPlan`, `/api/plan/suggestions` после проверки потребителей). Хвост: параметры `anonymousId`/`recommendationExposureId` в `/api/save/plan` и таблица `RecommendationRun` остались от гостевых подборов — решить отдельно, 4c — редактор Task 7. Флаг `DAY_SCENARIO_ENGINE_ENABLED` остаётся аварийным выключателем: без него вход «Собрать день» скрыт, возврата к старому коду нет. Раньше: PR 1 в работе (гео-аудит → `geoCell6`/`geoCell5` + `TravelEstimate` + `buildDayScenario` + кэш пула, за флагом).
+- Dependencies: RC1 GO (#1103); PR 1a (вынос компонентов `SaveToPlanModal`) → PR 1 (`buildDayScenario` + `TravelEstimate` + in-memory кэш пула, за флагом) → PR 2–4. **Обязательное условие перед PR 1:** baseline на DEV с реальным каталогом по HTTP (`/api/plan/generate` и `/api/plan/suggestions`, с персонами и без), число БД-запросов и p95. Выполнено 2026-11-07 на `dev-1192` (раздел 6.1 аудита: `generate` p95 234 мс, `suggestions` p95 332–410 мс; число БД-запросов по HTTP не измеримо; каталог DEV на дату тонкий — 1 подборка, при необходимости повторить на дате с большим выбором). Тестовый пользователь DEV для замеров: id `cmw6fwcd20050jw01yla3klc7`.
+- Decisions (2026-11-07): «Выходные» = два `DayScenario` (Сб, Вс); действие «Сохранить выходные» создаёт оба в одной транзакции (всё или ничего); «Поделиться» для выходных — одна ссылка на оба дня. Виджет остаётся однодневным; два `DayScenario` связываются nullable `groupId` (закладка под диапазон до 3 дней). Черновик: табы Сб/Вс и одна кнопка «Сохранить выходные». После сохранения: ✦ в ленте дат, плашка «Выходные от mamaGo · суббота» со ссылкой на парный день (тап переключает дату виджета). Меню ⋯: «Изменить выходные», «Поделиться выходными» (одна ссылка, read-only страница с обоими днями), «Удалить этот день», «Удалить выходные» (оба, с подтверждением). Подробности: раздел 5, п. 12 аудита.
+- Acceptance criteria: см. раздел 6–7 аудита (0 чтений пула из БД в пределах TTL, 0 внешних запросов для времени в пути, существующие записи плана не меняются, старые реализации удалены; сохранение выходных атомарно — при сбое не остаётся ни одного из двух сценариев).
+- Source: аудит PR 0, 2026-11-07.
+- Clustering and travel modes (2026-11-07): перед реализацией в начале PR 1 — короткий гео-аудит `Place`/`Activity` (координаты, адрес, `Territory`, связь `Activity`→место, существующие geohash/расчёты расстояний; переиспользуем, не дублируем). Административные районы НЕ используем (в Минске — радиальные клинья, плохо отражают близость); кластеры только на geohash, без новых сущностей и связи `Place`→`District`: `geoCell6` (geohash-6, ≈1,2×0,6 км) + соседние ячейки — «рядом», основной для «Пешком»; `geoCell5` (geohash-5, ≈5 км) — крупный кластер для «Машина» (предпочтение той же/соседней ячейки-5, максимум один переход между ячейками-5 за день = «дальний переезд»). Оба значения хранятся у `Place` и считаются при записи (создание/правка координат/импорт) + одноразовый бэкфилл (аддитивная ручная миграция); `Activity` берёт их через `placeId`, собственных координат/колонок у `Activity` нет. `Activity` без `placeId`: в «Пешком» исключается; в «Машина» допускается с координатами станции метро как приближение, с пометкой «примерное место». `Place` без координат — вне пешего режима. Пул в кэше индексируется по `geoCell6`/`geoCell5`, соседние ячейки — вычислением, без БД. Сборка: якорь → штраф за удалённость от якоря и предыдущей точки, сила зависит от режима. «Пешком» (жёстко): та же/соседние ячейки-6, переход ≤ 15 мин (~1,2 км), за день ≤ 3 км (с ребёнком 0–3 — ≤ 2 км), без возвратов; нехватка кандидатов → «Рядом мало вариантов — переключиться на машину?». «Машина» (гибко): весь город, переход ≤ 25 мин предпочтительно, > 40 мин → «Далеко — заменить?», штраф растёт с суммарным временем, без петель. «Транспорт» — промежуточные коэффициенты, в UI скрыт. Переключатель «Пешком / Машина» возвращается в UI (в черновике, хранится в профиле семьи, дефолт — машина) — осознанное отклонение от макета «просто». Время в пути — haversine + кэш `TravelEstimate`, без внешних API. Подробности: раздел 8 аудита.
+
+## [BACKLOG-231] Унификация цветов `SaveToPlanModal` / `save-flow` с глобальными переменными
+
+- Status: OPEN
+- Priority: P3
+- Area: Дизайн-система / модалка «Сохранить»
+- Added: 2026-11-07
+- Reason deferred: визуальная задача, не влияет на RC1 (#1103); PR 1a (#1160) намеренно сохранил внешний вид без изменений.
+- Context: токены `C` в `src/components/save-flow/tokens.ts` остались hex-значениями и расходятся с глобальными CSS-переменными / `myPlanV3Tokens`: ink `#141210` vs `--text-main` `#1A1410`, accentDeep `#C24E22` vs `--brand-active` `#C85F35`. Общими с v3 остаются только `peach`/`peachLine` (проверяется `saveFlow.test.tsx`).
+- Current state: решение владельца — не делаем сейчас; перевод изменит внешний вид модалки и всех потребителей `save-flow`.
+- Dependencies: визуальное согласование с владельцем; делать после PR 2 «Сценария дня» (BACKLOG-230), чтобы не менять токены дважды.
+- Acceptance criteria: единый источник цветов для `save-flow` и виджета «Мой план»; скриншоты до/после на десктопе и 375px согласованы владельцем; контрактный тест токенов обновлён осознанно.
+- Source: решение по PR #1160, 2026-11-07.
+
+## [BACKLOG-232] Районы и подписи «во Фрунзенском» в «Сценарии дня»
+
+- Status: OPEN
+- Priority: P3
+- Area: Мой план / сценарий дня / гео
+- Added: 2026-11-07
+- Reason deferred: решение владельца — не в MVP; кластеры сценария строятся только на `geoCell6`/`geoCell5` (BACKLOG-230), административные районы плохо отражают близость (в Минске — радиальные клинья).
+- Context: в UI сценария нет подписей района («во Фрунзенском»); связи `Place` → `District` нет, в `Territory` нет уровня «район».
+- Current state: не начато; движок работает без районов.
+- Dependencies: PR 3 «Сценария дня» (BACKLOG-230); нужен продуктовый ответ, зачем родителю подпись района, и источник данных (связь `Place`→`District` или обратное геокодирование по координатам).
+- Acceptance criteria: решение владельца о нужности подписей; при GO — источник района для `Place` без влияния на кластеризацию и расчёт маршрута.
+- Source: решение владельца по BACKLOG-230, 2026-11-07.
+
+## [BACKLOG-233] Персистентный `TravelEstimate` (таблица Postgres) для сценария дня
+
+- Status: OPEN
+- Priority: P3
+- Area: Мой план / сценарий дня / гео
+- Added: 2026-11-07
+- Reason deferred: на haversine таблица не даёт выигрыша (расчёт пары — микросекунды, чтение из БД — миллисекунды; значения производны от координат и устаревают при переносе `Place`). PR 1 реализует `TravelEstimator` как in-memory кэш пар `(from, to, mode)` на время жизни пула.
+- Context: решение владельца предполагало таблицу `TravelEstimate (fromPlaceId, toPlaceId, mode)`; уточнено в гео-аудите (`docs/audits/day-scenario-geo-audit-2026-11-07.md`, п. 4.3).
+- Current state: интерфейс оценки стабилен; подмена на таблицу не потребует изменений в `buildDayScenario`.
+- Dependencies: подключение реального роутинга (внешний провайдер) или появление DB-запроса по радиусу; тогда же добавить индексы на `Place.geoCell6/geoCell5`.
+- Acceptance criteria: таблица с уникальным индексом `(fromPlaceId, toPlaceId, mode)`, инвалидация при изменении координат `Place`, замер до/после.
+- Source: гео-аудит PR 1, 2026-11-07.
+
+## [BACKLOG-234] Данные каталога для сценария дня: категории мест, часы работы, координаты событий
+
+- Status: OPEN
+- Priority: P0
+- Area: Каталог / данные / сценарий дня
+- Added: 2026-11-07
+- Reason deferred: чистое наполнение данных, не код; нужно до PR сценария, который использует места как заполнители. Покрытие измерено read-only SQL (аудит, раздел 6.3).
+- Context: PROD (Минск и область): 120 опубликованных мест, 114 с координатами, 54–78 пригодных по часам работы, но 47 из 54 пригодных без основной категории; в лучший день (2026-11-14) 3 события, у 2 нет локации. DEV: 0 мест с часами работы, по 1 событию в день.
+- Current state: измерения сделаны. Приоритет P0 (владелец, 2026-11-07). План разметки категорий: read-only выгрузка опубликованных мест без основной категории (`scripts/sql/readonly/places-without-category-export.sql`, справочник — `place-categories-list.sql`) → черновик категорий из существующего справочника (slug) → CSV `id, название, категория, уверенность` на проверку владельцу → после подтверждения отдельный скрипт применения. В БД ничего не пишется до подтверждения. Правило «не больше одного места без категории на сценарий» остаётся до разметки.
+- Dependencies: решение владельца, кто и как заполняет (редакция/бизнес/миграция); для DEV — синхронизация демо-данных с PROD или сидирование (запись в БД DEV, отдельное решение).
+- Acceptance criteria: на PROD ≥ 80 % мест с координатами имеют основную категорию и часы работы (включая режим); у публичных событий есть `placeId` с координатами или координаты площадки; повторный read-only замер (`catalog-coverage.sql`) подтверждает; DEV пригоден для проверки заполнителей.
+- Source: замер каталога DEV/PROD, 2026-11-07.
+
+## [BACKLOG-235] Два устаревших теста `PlanMainContent.*.test.ts` падают на чистом `dev`
+
+- Status: OPEN
+- Priority: P3
+- Area: Мой план / тесты
+- Added: 2026-11-08
+- Reason deferred: замечены при работе над PR 2 «Сценария дня»; не относятся к нему, владелец (2026-11-08) велел только завести запись, не чинить.
+- Context: `src/features/my-plan/components/PlanMainContent.decisionForkPredicate.test.ts` ждёт в исходнике `PlanMainContent.tsx` текст `Идеи на {isTodaySelected ? "сегодня" : "этот день"}`, а `PlanMainContent.audiencePicker.test.ts` — выражение `personas.length < 2 ? null`; ни того, ни другого в исходнике больше нет (тесты — построчные проверки исходника, а разметку и логику выбора аудитории уже переработали). Оба падают с `AssertionError` на чистом `dev` (`f335511cc`), ни один не подключён к `package.json` / `check:push` / CI, поэтому красными ворота не становятся.
+- Current state: не чинились. Причина падения установлена (устаревшие ожидания), не предположена.
+- Dependencies: нет; удобно сделать вместе с PR 4 «Сценария дня» (удаление старых реализаций), когда экран выбора и подборки окончательно меняется.
+- Acceptance criteria: тесты либо обновлены под текущую разметку и подключены в `check:push`, либо удалены с обоснованием; ни один упавший тест не остаётся вне ворот.
+- Source: проверка на чистом `dev` при PR 2 «Сценария дня», 2026-11-08.
+
+## [BACKLOG-236] `googleMapsConfigContract.test.ts` падает на чистом `dev`: `EventLocationMapModal.tsx` не читает `NEXT_PUBLIC_GOOGLE_MAP_ID`
+
+- Status: OPEN
+- Priority: P3
+- Area: Google Maps / тесты
+- Added: 2026-11-08
+- Reason deferred: замечен при работе над общим полем адреса (мобильный ввод); к нему не относится, чинить в том PR не стали.
+- Context: `src/services/googleMaps/googleMapsConfigContract.test.ts` проверяет, что каждый файл из `MAP_ID_FILES` содержит `NEXT_PUBLIC_GOOGLE_MAP_ID`; `src/components/business/wizard/event/steps/location/EventLocationMapModal.tsx` не содержит. Тест падает с `AssertionError` на чистом `dev` (`e8c435a67`); скрипт `test:google-maps-config` не входит ни в `check:push:steps`, ни в CI, поэтому ворота остаются зелёными.
+- Current state: не чинился; причина установлена (ожидание теста не совпадает с исходником), не предположена. Остальные проверки этого теста (запрет legacy Places API) продублированы в `addressSuggestInput.wiringContract.test.ts`.
+- Dependencies: нет.
+- Acceptance criteria: либо `EventLocationMapModal.tsx` читает canonical `NEXT_PUBLIC_GOOGLE_MAP_ID`, либо тест обновлён под фактический код; `test:google-maps-config` подключён в `check:push:steps`.
+- Source: запуск теста на чистом `dev` при исправлении поля адреса, 2026-11-08.
+
+## [BACKLOG-237] Условия Google Maps Platform: координаты из Places показываются на карте Leaflet/OSM и хранятся бессрочно
+
+- Status: OPEN
+- Priority: P1 (лицензионный риск; решение владельца)
+- Area: Google Maps / адреса / карты
+- Added: 2026-11-08
+- Reason deferred: обнаружено при проверке нового общего поля адреса (`AddressSuggestInput`); архитектурное решение (какие карты и источники адресов использовать) меняет продуктовое поведение и выходит за рамки мобильного исправления. Юридическую оценку делает владелец, не агент.
+- Context:
+  - Service Specific Terms, раздел Places API, в архивной редакции от 22.05.2024 (п. 5.3): «Customer must not use Google Maps Content from the Places API in conjunction with a non-Google map». Текущая редакция (14.2 по сведениям из поиска) подтверждена только пересказом: страница условий не открывается инструментом чтения, дословный текст нужно сверить на https://cloud.google.com/maps-platform/terms/maps-service-terms. Для Places UI Kit (виджет `PlaceAutocompleteElement`) условия, по тем же сведениям, прямо разрешают использование с любой картой (15.1): то есть замена виджета на собственный список по Places API (New) переводит поле адреса из разрешённого продукта в ограниченный, если связка с негугловской картой считается использованием Places-контента.
+  - Где координаты из Places попадают на Leaflet/OSM: `EventLocationMapModal` (стартовая точка = выбранный адрес), `EventLocationMapPreview` (мастер события), `shared/LocationBlock` (публичный блок адреса места/оффера: `PlaceHero`, `PlaceAddressSection`, `OfferPlace`; координаты места могли прийти из Places). Карту Google используют только `PlaceMapPreview`, `PlaceMapModal`, `RouteMapHero`.
+  - Кэширование: п. 5.4 разрешает хранить `lat/lng` из Places не дольше 30 дней, `place_id` — бессрочно; `Place.lat/lng` хранятся бессрочно.
+  - Проблема существовала и до замены виджета (координаты так же уходили из виджета на Leaflet); в этом PR ничего из перечисленного не менялось.
+- Current state: зафиксировано, код не менялся.
+- Варианты (от минимального):
+  1. Сверить дословный текст текущих условий и при необходимости письменно уточнить у Google, покрывается ли связка «Autocomplete (New) + собственный список + Leaflet».
+  2. Показывать координаты, пришедшие из Places (`source = "google"`), только на карте Google (`PlaceMapPreview`/`PlaceMapModal` уже есть), а Leaflet оставить для точек, поставленных пользователем вручную (`source = "map"`).
+  3. Для потоков с Leaflet использовать негугловский источник адресов, допускающий OSM (с учётом лимитов и качества по Беларуси).
+  Хранение `lat/lng` из Places дольше 30 дней решается отдельно (хранить `place_id`, обновлять координаты, либо уточнить условия).
+- Dependencies: решение владельца; для варианта 2 нужен признак источника координат в карточках и публичных блоках.
+- Acceptance criteria: принято решение по вариантам; Google-координаты не показываются на негугловской карте и не хранятся дольше разрешённого срока (или есть письменное подтверждение допустимости).
+- Source: проверка условий Google при PR «собственный список подсказок адреса», 2026-11-08.
+
+---
+
+## [BACKLOG-238] `cookieConsentShellContract.test.ts` падает на чистом `dev`: `consent-manager.ts` больше не использует `requestAnimationFrame`
+
+- Status: OPEN
+- Priority: P3
+- Area: Cookie consent / тесты
+- Added: 2026-11-15
+- Reason deferred: замечено при PR «вернуть в баннер cookies раскрытие про Google Analytics до согласия»; к нему не относится.
+- Context: `src/components/providers/cookieConsentShellContract.test.ts` (построчная проверка исходника) ждёт в `src/lib/cookies/consent-manager.ts` `showPreferences();…requestAnimationFrame` и проверку класса `show--preferences`; `openCookiePreferencesFromShell` теперь ждёт официальное событие `cc:onModalShow`. Тест падает с `AssertionError` на чистом `dev` (`16b03d8e9`), не подключён к CI / `check:push`.
+- Current state: не чинился. Причина падения установлена (устаревшие ожидания).
+- Dependencies: нет.
+- Acceptance criteria: ожидания обновлены под `cc:onModalShow` и тест подключён в CI, либо устаревшие проверки удалены с обоснованием.
+- Source: прогон теста на чистом `dev` при PR раскрытия GA в баннере, 2026-11-15.
+
+---
+
+## [BACKLOG-239] `pnpm audit --prod` на `dev`: 4 открытых advisory (2 low, 2 moderate): 3 в транзитивных зависимостях, 1 в прямой
+
+- Status: OPEN
+- Priority: P2
+- Area: Зависимости / безопасность
+- Added: 2026-11-16
+- Reason deferred: найдено при сверке `main` и `dev` перед финальной сборкой; к дрейфу `main` не относится (override'ы из `main` эти пакеты не закрывают), уровень low/moderate, release-blocker не определён.
+- Context: `pnpm audit --prod --audit-level=low` на `dev` (`0d18696cb`) показал 4 advisory:
+  - `deepmerge` 4.3.1 (low, `GHSA-gcqx-w48m-w2h4`) — путь `@react-email/render > html-to-text > deepmerge`; патч-версии в advisory не указано (`fix <0.0.0`);
+  - `glob` 13.0.6 (moderate, `GHSA-3g3m-2fjr-6pw4`, исправлено в `>=14.0.2`) — путь `@sentry/nextjs > @sentry/bundler-plugins > glob`;
+  - `minimatch` 10.2.3 (moderate, `GHSA-g3hv-75wg-m249`, исправлено в `>=11.0.1`) — путь `@sentry/nextjs > @sentry/bundler-plugins > glob > minimatch`;
+  - `fast-xml-parser` 5.11.0 (low, `GHSA-474x-hrwr-fgx4`, исправлено в `>=5.12.0`) — прямая зависимость.
+  Проверки зависимостей в CI нет: job `audit` в PR-проверках — это тест эвристик дизайн-системы (`.github/workflows/design-system-inventory.yml`), а не `pnpm audit`, поэтому зелёный CI ничего не говорит об этих advisory. При будущем `dev` → `main` учесть, что в `pnpm-lock.yaml` `main` разрешён `@tiptap/*` 3.32.0, а в `dev` 3.31.3 (диапазон `^3.31.3` допускает обновление). GitHub Dependabot показывает 20 открытых уязвимостей (5 critical, 3 high, 8 moderate, 4 low) на default-ветке `main`; сопоставление с `dev` не проводилось.
+- Current state: не чинилось. `fast-xml-parser` — прямая зависимость (путь `.>fast-xml-parser`), остальные три транзитивные; выбор между обновлением `@sentry/nextjs`, `@react-email/render` и `pnpm.overrides` не сделан, совместимость патч-версий не проверялась.
+- Dependencies: нет. При обновлении `@sentry/nextjs` учесть, что это затрагивает сборку (source maps, bundler plugin).
+- Acceptance criteria: решено, нужен ли `pnpm audit` как проверка в CI (сейчас её нет); `pnpm audit --prod --audit-level=low` на `dev` без находок либо оставшиеся находки зафиксированы здесь с обоснованием (нет патча / недостижимый путь); `pnpm build` и CI зелёные; после обновления `main` перепроверить список Dependabot и закрыть/обновить запись.
+- Source: сверка `main` и `dev`, `pnpm audit` 2026-11-16; PR сверки `main` — [asoftby/mamago2#1276](https://github.com/asoftby/mamago2/pull/1276).
+
+## [BACKLOG-240] Direct: масштабируемость и точность админ-реестра «Коммуникации → Прямые сообщения → Диалоги»
+
+- Status: OPEN
+- Priority: P2
+- Area: Direct / Admin / Performance
+- Added: 2026-11-17
+- Reason deferred: найдено при аудите единой системы сообщений (локальный seed 23 диалога); вне фокуса RC1 (#1103), на текущих объёмах не блокирует. Владелец просил не делать редизайн до ревью.
+- Context: `getAdminDialogs()` в `src/server/services/direct/directAdmin.service.ts`:
+  - грузит **все** `DirectThread` без `take`/пагинации + все `DirectComplaint` и все скрытые сообщения платформы;
+  - `prisma.directMessage.count` вызывается **в цикле на каждую пару** бизнес–клиент (N+1); тот же паттерн в `directConversation.service.ts` (`unreadCountFor` на группу) для «Мои сообщения» и бизнес-списка;
+  - поиск и фильтры работают в памяти после полной выборки; нет фильтров по бизнесу и по дате;
+  - колонка непрочитанного суммирует непрочитанное **обеих** сторон (не видно, кто не прочитал);
+  - просмотр переписки администратором не пишется в `AdminAuditLog` (аудитируются только действия: hide/block/complete/system-message).
+- Current state: страница работает и корректна функционально (admin-view не меняет `readAt` — проверено локально 2026-11-17).
+- Dependencies: нет.
+- Acceptance criteria: пагинация + фильтры (бизнес, период) на уровне SQL; непрочитанное одним `groupBy` по `threadId` и `senderType`, раздельно «не прочитано клиентом / бизнесом»; число SQL-запросов на открытие списка не растёт с числом диалогов (замер до/после); решение владельца, нужен ли audit-log просмотра.
+- Source: аудит Direct, ветка `feat/admin-dialogs-audit-20261117`.
+
+## [BACKLOG-241] Direct: UX-неточности статусов и мобильного композера
+
+- Status: OPEN
+- Priority: P3
+- Area: Direct / UX
+- Added: 2026-11-17
+- Reason deferred: косметика/копирайт, требует продуктового решения; владелец просил не менять дизайн до ревью.
+- Context:
+  - статус «Ждём ответа» ставится по правилу «последнее сообщение от клиента», даже если это «Спасибо!» — у бизнеса закрытые по смыслу диалоги висят в «Ждут ответа»; в бизнес-кабинете формулировка «Ждём ответа» читается как «ждём клиента», хотя ждут бизнес;
+  - на mobile (390 px) поле ввода в `/me/direct/[id]` перекрыто beta-баннером и плавающей кнопкой «Мой план»;
+  - пустое состояние «Мои сообщения» дублирует одну фразу в заголовке и подзаголовке;
+  - открытая переписка опрашивает сервер раз в 45 с, но отмечает прочитанным только при открытии — сообщение, пришедшее в открытый диалог, остаётся «непрочитанным» до повторного входа; списки не обновляются без перезагрузки.
+- Current state: не менялось.
+- Dependencies: решение владельца по формулировкам статусов.
+- Acceptance criteria: согласованные формулировки статусов для обеих сторон; композер на 390 px не перекрыт; новые сообщения в открытом диалоге помечаются прочитанными.
+- Source: аудит Direct 2026-11-17, ветка `feat/admin-dialogs-audit-20261117`.
+
+## [BACKLOG-242] Шифрование телефона пользователя: blind index (HMAC) + AES-GCM вместо `User.phoneE164` в открытом виде
+
+- Status: READY
+- Priority: P1
+- Area: Приватность / персональные данные
+- Added: 2026-11-17
+- Reason deferred: согласованный этап 2 после хранения данных идентификации (feat/identity-archive-retention); затрагивает вход по OTP и около 60 файлов, требует переноса живых данных, поэтому отдельный PR и отдельный rollback.
+- Context: `User.phoneE164`, `User.businessContactVerifiedPhoneE164`, `PhoneOtp.phoneE164`, `CommercialCounterparty.phoneE164` хранятся открытым текстом. Решение владельца: колонки `phoneHash` (HMAC-SHA256 отдельным ключом, `UNIQUE`, поиск и дубликаты по № 850 «один номер — один аккаунт») + `phoneEncrypted` (AES-256-GCM, ключ в env); единый слой доступа вместо прямых обращений; нормализация E.164 до хэширования.
+- Current state: не начато. Ключи шифрования/HMAC должны храниться отдельно от БД и бэкапиться: потеря ключа = невозможность ответить на законный запрос.
+- Dependencies: нет.
+- Acceptance criteria: в БД нет телефонов открытым текстом (проверка SQL-сканом); вход по OTP, смена телефона, бизнес-онбординг, админка, экспорт работают; перенос данных идемпотентен; открытая колонка удаляется отдельной миграцией после проверки.
+- Source: обсуждение с владельцем 2026-11-17.
+
+## [BACKLOG-243] Телефоны клиентов в бронированиях: доступ только своему бизнесу, скрытие через 30 дней после события, шифрование
+
+- Status: OPEN
+- Priority: P1
+- Area: Приватность / бронирования
+- Added: 2026-11-17
+- Reason deferred: этап 3, после BACKLOG-242 (переиспользует его крипто-слой).
+- Context: `BookingRequest.customerPhone`/`customerEmail` открытым текстом и видны бизнесу бессрочно — у каждого исполнителя копится база клиентов. Решение владельца: через **30 дней** после события номер скрывается/удаляется из бронирования; кабинет бизнеса расшифровывает номер при показе; аудит `phone-click` сохраняется.
+- Current state: не начато. Права доступа (номер видит только бизнес бронирования) не перепроверялись.
+- Dependencies: BACKLOG-242.
+- Acceptance criteria: тесты ACL (чужой бизнес не видит номер); cron скрывает номер после события + 30 дней; в БД шифротекст.
+- Source: обсуждение с владельцем 2026-11-17.
+
+## [BACKLOG-244] Шифрование email пользователя (blind index + AES-GCM)
+
+- Status: OPEN
+- Priority: P2
+- Area: Приватность / персональные данные
+- Added: 2026-11-17
+- Reason deferred: около 217 файлов (вход, письма подтверждения/сброса, уведомления, рассылки) — высокий риск сломать вход перед RC1. Риск ниже, чем у телефона. Вариант «хранить скрытым, открывать при подписке на рассылку» отклонён: транзакционные письма уходят всем, подписка — это флаг согласия `marketingEmailsEnabled`, а не способ хранения.
+- Context: та же схема, что в BACKLOG-242; расшифровка в момент отправки письма.
+- Current state: не начато; до этого — маскировка email в админке и логах (BACKLOG-246).
+- Dependencies: BACKLOG-242, после RC1.
+- Acceptance criteria: в БД нет email открытым текстом; вход, регистрация, подтверждение, сброс пароля, рассылки и отписка работают.
+- Source: обсуждение с владельцем 2026-11-17.
+
+## [BACKLOG-245] Юридическая и инфраструктурная проверка по постановлению № 850 и Закону № 99-З
+
+- Status: OPEN
+- Priority: P1
+- Area: Законность / инфраструктура
+- Added: 2026-11-17
+- Reason deferred: проверки вне кода, требуют владельца/юриста/хостинга.
+- Context: (1) подтвердить, что PROD-база **и бэкапы** физически размещены на серверах в РБ; (2) сверить действующую редакцию постановления № 850 (состав сведений, сроки) с реализацией в `docs/privacy/identity-retention.md`; (3) проверить текст согласия в форме бронирования на передачу телефона клиента бизнесу (Закон № 99-З); (4) сгенерировать и сохранить офлайн ключи `IDENTITY_RETENTION_*` для DEV и PROD. (5) решить, нужно ли хранить прежний номер при отвязке/смене телефона у действующего аккаунта (`DELETE /api/settings/phone`, смена через OTP сейчас перезаписывают номер без истории) — если да, отдельная задача на историю идентификаторов.
+- Current state: не проверялось.
+- Dependencies: нет; пункт (4) блокирует деплой feat/identity-archive-retention.
+- Acceptance criteria: письменное подтверждение размещения; сверка редакции; формулировка согласия согласована; ключи заданы в env DEV и PROD.
+- Source: обсуждение с владельцем 2026-11-17.
+
+## [BACKLOG-246] Гигиена персональных данных: полный номер в dev-логе SMS, маскировка email в списках админки
+
+- Status: READY
+- Priority: P2
+- Area: Приватность / логи / админка
+- Added: 2026-11-17
+- Reason deferred: согласовано владельцем как отдельный небольшой PR после хранения данных идентификации (одна задача — один PR).
+- Context: `src/lib/sms/smsByQuick.ts` в dev-режиме логирует полный номер; списки админки показывают email целиком.
+- Current state: не начато.
+- Dependencies: нет.
+- Acceptance criteria: в логах номер маскирован; в списках админки email маскирован, полностью — только в карточке пользователя; проверка, что email/телефон не уходят в Sentry и аналитику.
+- Source: обсуждение с владельцем 2026-11-17.
+
+
+## [BACKLOG-247] Предложить запись повторно через mamaGo
+
+- Status: OPEN
+- Priority: P2
+- Area: Бронирования / бизнес-кабинет / согласие пользователя
+- Added: 2026-11-25
+- Reason deferred: владелец явно исключил функциональность из PR #1325, текущий scope завершает обработку существующих заявок.
+- Context: после освобождения места бизнес может предложить запись ранее отклонённому пользователю через mamaGo. Пользователь самостоятельно принимает или отклоняет предложение.
+- Current state: будущий сценарий зафиксирован, реализация в #1325 отсутствует.
+- Dependencies: единая обработка заявок и проверки доступности из #1325, fresh audit перед реализацией.
+- Acceptance criteria: предложение доставляется через mamaGo, пользователь явно подтверждает новую запись, вместимость и ресурсы повторно проверяются транзакционно. Отменённые и отклонённые заявки не восстанавливаются автоматически. Доступ к контактам ограничен отдельной заявкой и её операционным сроком.
+- Source: задание владельца «управление заявками бизнеса и Telegram Mini App», 2026-11-25, PR #1325.
+
+## [BACKLOG-248] normalizeRichTextCurrency портит HTML: `<br>` → `<BYN>`, «тур.» → «туBYN»
+
+- Status: OPEN
+- Priority: P2
+- Area: Rich text / валюта / формы публикаций
+- Added: 2026-12-08
+- Reason deferred: найдено при переводе поля стоимости события на единый редактор; в этой задаче исправлен только путь «Подробнее о стоимости» (валюта меняется только в текстовых узлах, `priceNotesHtmlForEditor`). Остальные вызовы вне scope.
+- Context: `normalizeRichTextCurrency` (src/lib/formatters/format-price.ts) применяет `UI_CURRENCY_RE` (`\bBr\b`/`р\.` с флагом `i`) ко всей HTML-строке, поэтому тег `<br>` становится `<BYN>` (TipTap его выбрасывает — теряются переносы), а слова на «-р.» теряют букву.
+- Current state: воспроизведено `normalizeRichTextCurrency("<p>a<br>b тур.</p>")` → `<p>a<BYN>b туBYN</p>`.
+- Dependencies: нет.
+- Acceptance criteria: нормализация валюты в HTML затрагивает только текстовые узлы; регрессионный тест на `<br>` и слова на «-р.»; проверены все вызовы (офферы, места, поиск).
+- Source: задача «Единый редактор стоимости события», 2026-12-08.
+
+## [BACKLOG-249] Колонка Activity.priceDetails перекрывает поле формы события
+
+- Status: OPEN
+- Priority: P3
+- Area: События / стоимость
+- Added: 2026-12-08
+- Reason deferred: не часть единого редактора стоимости; нужно проверить, кто пишет колонку (импорт), до изменения приоритета.
+- Context: публичная страница берёт `activity.priceDetails` раньше `scheduleJson.priceDetails` (src/lib/event/buildEventPageDataFromPrisma.ts), а форма события читает и пишет только `scheduleJson.priceDetails`. Если колонка заполнена, правка в форме не видна посетителю.
+- Current state: в коде визарда и API колонка не пишется; источник данных не проверен.
+- Dependencies: fresh audit данных DEV/PROD (read-only).
+- Acceptance criteria: один источник правды для поля стоимости; форма показывает то, что видит посетитель.
+- Source: задача «Единый редактор стоимости события», 2026-12-08.
+
+## [BACKLOG-250] Индивидуальная продажа билетов и связь семейного плана с сеансом
+
+- Status: OPEN
+- Priority: P1
+- Area: Event wizard / ActivitySession / Public event page / My Plan
+- Added: 2026-12-08
+- Reason deferred: отдельные проверяемые этапы после редактора групп сеансов; не включать миграцию и билетный рефакторинг в обязательный релизный гейт перед презентацией 2.0.
+- Context: согласовано с владельцем 2026-12-08: один день — несколько сеансов, общая настройка покупки и индивидуальное переопределение, с перспективой собственной билетной интеграции без усложнения визарда.
+- Current state: ActivitySession хранит ID, startsAt, buyUrl, цены, статус продажи и связи с бронированиями; действующая синхронизация сохраняет ID/метаданные неизменённых сеансов. EventPageSession пока не проецирует buyUrl, публичный селектор получает общий purchaseUrl. PlanItem хранит activityId и время, но не FK на ActivitySession. Импортные сеансы защищены от ручного перезаписывания.
+- Dependencies: завершить и принять редактор групп сеансов; fresh audit владельцев CTA, autosave/draft/revision/import, public selectors, booking и Plan ACL. Не вводить отдельный движок расписания.
+- Acceptance criteria: общий способ покупки остаётся в существующем шаге визарда; индивидуальный URL необязателен и имеет приоритет над общим при выборе конкретного сеанса; пустое переопределение наследует общий способ; ссылку валидировать безопасным HTTP(S) контрактом. Повторяющиеся сеансы допускают исключения по конкретному экземпляру, не теряя чужие импортные метаданные. Публичная страница и запись выбирают канонический session ID; My Plan при необходимости получает аддитивную связь с сеансом с сохранением старых записей, ACL и поведения при отмене/переносе. Никаких новых обязательных полей для организатора и новых платёжных функций на этом этапе. Проверить существующие общие CTA, индивидуальные ссылки, отсутствующие ссылки, импорт, повторения, стабильность ID и планы.
+- Source: согласованное продуктовое решение владельца от 2026-12-08; аудит origin/dev b24fe3f1b3899efaa77fc76329147c5469f2d95d.
+
+## [BACKLOG-251] Активация тарифного ограничения онлайн-записи событий
+
+- Status: BLOCKED
+- Priority: P1
+- Area: B2B / тарифы / бронирования
+- Added: 2026-12-08
+- Reason deferred: страница тарифа использует EMPTY_BILLING_STATE; бизнесу пока недоступен рабочий сценарий подключения платной подписки.
+- Context: одно активное событие с нативной записью по датам/слотам бесплатно на организацию, платная подписка снимает лимит. Обычные заявки и внешние способы записи не ограничиваются. Существующие активные события сохраняются при истечении подписки.
+- Current state: реализация под флагом ENABLE_EVENT_BOOKING_QUOTA (по умолчанию false). Текущие платные коды business_basic, business_pro, business_pro_yearly, business_premium используются как исходная матрица доступа; цены не меняются.
+- Dependencies: рабочее подключение и продление подписки, актуальная матрица тарифов, проверка маршрутов активации и UAT на DEV.
+- Acceptance criteria: бизнес может подключить тариф и сразу снять лимит; проверены истечение подписки, сохранение существующих записей, отказ при второй бесплатной активации и работа бесплатных способов записи. Только после UAT и согласования владельца включить флаг на PROD.
+- Source: согласованное решение владельца об одном активном событии с онлайн-записью на бесплатном тарифе, 2026-12-08.
+
+## [BACKLOG-252] SEO overrides для системных страниц в существующем редакторе
+
+- Status: BLOCKED
+- Priority: P2
+- Area: Admin SEO / публичные посадочные
+- Added: 2026-12-11
+- Reason deferred: #270 определяет маршруты, индексируемые варианты и defaults сезонных посадочных. Ветка `feat/event-seo-landings-270-20261211` содержит незакоммиченную реализацию, базовый HEAD `b308003dfa7e9cb06f8a0f994c70141d7b1b987e`.
+- Current state: городские главная и афиша используют кодовые metadata builders, журнал определяет данные в своих маршрутах. Корень `/` перенаправляет на `/minsk`. Модель `Page` хранит SEO для `/page` и `/legal` с глобальным slug. `SeoLlmsTxt` хранит содержимое отдельного файла. Системные страницы не читают эти модели.
+- Dependencies: принять контракт #270 по canonical, noindex и ключам today/tomorrow/weekend/new-year. Сверить публичные H1 и metadata главной, афиши и журнала.
+- Acceptance criteria: системные страницы доступны через существующий список, provider registry и EntitySeoEditor. Ключ определяется стабильным маршрутом и географией. H1, title и description поддерживают явный сброс к defaults. Slug и canonical определяет публичный маршрут. Публичная страница и предпросмотр используют одну проекцию SEO. Обосновать хранение overrides и проверить изоляцию по городу, invalidation и число чтений. Приёмка #270 идёт независимо.
+- Source: [#1492](https://github.com/asoftby/mamago2/issues/1492), [#270](https://github.com/asoftby/mamago2/issues/270), база `95640a9a055ff49da22f81a3c1edf690d905546a`.
+
+## [BACKLOG-253] SEO admin — атомарная смена slug и ограничение затрат на обзор
+
+- Status: OPEN
+- Priority: P2
+- Area: Admin SEO / slug services / производительность
+- Added: 2026-12-11
+- Progress: 2026-12-13 — атомарная смена slug сделана (`test:slug-atomicity-integration`). Открыты компактные агрегаты обзора.
+- Reason deferred: общая транзакция для Event, Place, Offer и Route затрагивает доменные slug-сервисы. Запросы агрегации требуют сопоставить правила географии и реальный план SQL.
+- Current state: Article объединяет критические записи в транзакции. У других провайдеров SEO PATCH вызывает slug-сервис перед отдельной записью метаданных. Обзор загружает пять полных списков сущностей и фильтрует рынок в памяти. Event в «Страницах» проходит по любому из трёх городов, а URL использует приоритет Activity → Place → Venue.
+- Dependencies: сверить slug/history и резервирование адресов после #270, просмотр с синтетической PostgreSQL. Внешние проверки индексации остаются в [#249](https://github.com/asoftby/mamago2/issues/249) и [#689](https://github.com/asoftby/mamago2/issues/689).
+- Acceptance criteria: параллельные смены slug, конфликт и сбой последующей записи сохраняют согласованность slug, redirect history и canonical. Обзор получает точные счётчики рынка компактными агрегатами, использует те же правила географии, что фильтры, и сохраняет текущие показатели. Для новых агрегатов сверить число запросов, размер результата и `EXPLAIN` на репрезентативной тестовой базе.
+- Source: [#1492](https://github.com/asoftby/mamago2/issues/1492), база `95640a9a055ff49da22f81a3c1edf690d905546a`.
+
+## [BACKLOG-254] Повторная проверка напоминания непосредственно перед отправкой
+
+- Status: OPEN
+- Priority: P2
+- Area: My Plan / notification worker
+- Added: 2026-12-16
+- Reason deferred: общая гонка планировщика существовала до Telegram-пилота; исправление затрагивает общий notification pipeline и требует отдельной проверки отправки и идемпотентности.
+- Current state: `plan.service.ts` исключает CANCELLED при первоначальной выборке, но `run-plan-event-reminders-core.ts` может уже держать кандидата, когда другой запрос отменит запись. Отмена Telegram-пилота переводит её в CANCELLED, очищая reminderAt, поэтому будущие выборки исключают запись.
+- Acceptance criteria: синтетический конкурентный тест «выбрать кандидата → отменить/перенести → отправить»; повторная проверка актуального статуса и времени перед постановкой/отправкой без дублирования доставки или чрезмерной нагрузки; задокументировать пределы атомарности с внешним провайдером.
+- Source: независимое ревью PR #1556, SHA `940caff77753c7c39568bca25c04b20bd4d03b71`.
+
+## [BACKLOG-255] Дополнительные услуги пакета в StepReview
+
+- Status: OPEN
+- Priority: P2
+- Area: Праздники / конструктор пакетов
+- Added: 2026-12-15
+- Progress: 2026-12-16: D2.1, S-5 and S-6 implemented in PR #1503; final gate, independent review and visual acceptance pending.
+- Context: addonOfferIds обозначает отдельные предложения каталога. packageChange меняет включённые компоненты.
+- Current state: PackageAddonList is wired into StepReview. The approved add-on catalogue and base duration form the revision; the draft stores selection and calculation separately from independent offers. Stale selections can be cleared even after publication withdrawal.
+- Dependencies: PARTY_CONFIRMATION_ENABLED remains required. Enabling the birthday section in PROD is outside this PR.
+- Acceptance criteria: Проверить восстановление выбора, смену пакета, нулевую и неизвестную цену, сумму с количеством и совместимость старых пакетов. Сервер проверяет ревизию, уникальность и целые количества в пределах лимита, пересчитывает цену без доверия клиенту. Проверить отправку и повторное открытие в браузере.
+- Source: #1503
+
+## [BACKLOG-256] Двойной учёт отзывов о месте: перенесённые и новые
+
+- Status: OPEN
+- Priority: P2
+- Area: Отзывы / рейтинг мест
+- Added: 2026-12-17
+- Context: независимое ревью #1454 перед слиянием в dev.
+- Current state: перенесённые из WP отзывы (`PlaceReview`, `source: MAMAGO`) не связаны с пользователем. Тот же человек может оставить новый отзыв со звёздами, и место посчитает оба.
+- Dependencies: связь legacy-отзывов с пользователями требует миграции.
+- Acceptance criteria: один автор не учитывается дважды в среднем и в пороге пяти оценок, тёзки по-прежнему могут оставить отзыв.
+- Source: #1454

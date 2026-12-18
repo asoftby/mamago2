@@ -65,7 +65,7 @@ export function StepWhen({ builder }: Props) {
         }}
       >
         Когда{" "}
-        <span style={{ fontFamily: "var(--font-editorial)", fontStyle: "italic", fontWeight: 400, color: "#E86A3A" }}>планируете</span>
+        планируете
         <br />
         праздник?
       </h1>
@@ -79,8 +79,8 @@ export function StepWhen({ builder }: Props) {
           color: "#3A332B",
         }}
       >
-        Выберите удобный диапазон дат — под него мы покажем только свободных
-        исполнителей и площадки.
+        Выберите удобный диапазон дат. Точную дату и время уточним при оформлении,
+        а свободно ли время, подтвердит исполнитель.
       </p>
 
       <div style={{ marginTop: 28, display: "flex", flexDirection: "column", gap: 18, maxWidth: 560 }}>

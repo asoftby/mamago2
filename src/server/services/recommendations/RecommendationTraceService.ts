@@ -216,6 +216,9 @@ export type RecommendationAttributionVerifyInput = {
   userId?: string | null;
   sessionId?: string | null;
   anonymousId?: string | null;
+  /** Optional strict scope for surface-specific write paths; legacy callers unchanged. */
+  surface?: RecommendationSurface;
+  maxAgeMinutes?: number;
 };
 
 /**
@@ -227,6 +230,7 @@ export type RecommendationAttributionVerifyInput = {
  */
 export async function verifyRecommendationAttribution(
   input: RecommendationAttributionVerifyInput,
+  db: Pick<Prisma.TransactionClient, "recommendationExposure"> = prisma,
 ): Promise<{ exposureId: string; runId: string } | null> {
   try {
     if (!input.exposureId) return null;
@@ -237,12 +241,13 @@ export async function verifyRecommendationAttribution(
     if (input.anonymousId) ownershipOr.push({ anonymousId: input.anonymousId });
     if (ownershipOr.length === 0) return null;
 
-    const exposure = await prisma.recommendationExposure.findFirst({
+    const exposure = await db.recommendationExposure.findFirst({
       where: {
         id: input.exposureId,
         entityType: input.entityType,
         entityId: input.entityId,
-        run: { OR: ownershipOr },
+        ...(input.maxAgeMinutes != null ? { exposedAt: { gte: new Date(Date.now() - Math.min(1440, Math.max(1, input.maxAgeMinutes)) * 60_000) } } : {}),
+        run: { OR: ownershipOr, ...(input.surface ? { surface: input.surface } : {}) },
       },
       select: { id: true, runId: true },
     });
@@ -259,6 +264,10 @@ export type RecommendationOutcomeLinkInput = {
   entityId: string;
   userEventId: string;
   eventType: UserEventType;
+  /** Квалифицированный показ (meta.impression: ≥50% ≥1 с). Только он ставит deliveredAt. */
+  impression?: boolean;
+  surface?: RecommendationSurface;
+  maxAgeMinutes?: number;
   userId?: string | null;
   sessionId?: string | null;
   anonymousId?: string | null;
@@ -272,14 +281,24 @@ export type RecommendationOutcomeLinkInput = {
  */
 export async function linkRecommendationOutcome(
   input: RecommendationOutcomeLinkInput,
+  db: Pick<Prisma.TransactionClient, "recommendationExposure" | "recommendationOutcome"> = prisma,
 ): Promise<boolean> {
   try {
     if (!input.exposureId || !input.userEventId) return false;
 
-    const verified = await verifyRecommendationAttribution(input);
+    const verified = await verifyRecommendationAttribution(input, db);
     if (!verified) return false;
 
-    await prisma.recommendationOutcome.upsert({
+    // Квалифицированный показ (CARD_VIEW с meta.impression, ≥50% ≥1 с на клиенте):
+    // фиксируем первый момент доставки, повторные показы его не перетирают.
+    if (input.eventType === "CARD_VIEW" && input.impression === true) {
+      await db.recommendationExposure.updateMany({
+        where: { id: verified.exposureId, deliveredAt: null },
+        data: { deliveredAt: new Date() },
+      });
+    }
+
+    await db.recommendationOutcome.upsert({
       where: { userEventId: input.userEventId },
       create: {
         exposureId: verified.exposureId,
@@ -383,4 +402,22 @@ export async function narrowRunExposuresToShown(
     await tx.recommendationRun.update({ where: { id: run.id }, data: { selectedCount: kept } });
     return { ok: true as const, kept, removed: removed.count };
   });
+}
+
+/** Reuse the existing trace for server-verified discovery eligibility, without family identities. */
+export async function recordDiscoveryExposures(cards: import("@/types/activity").ActivityMock[], cityId: string, citySlug: string, intent: "kuda" | "classes", userId: string | null = null, positionOffset = 0) {
+  if (!cards.length) return;
+  const trace = await recordRecommendationRun({
+    surface: "DISCOVERY", cityId, citySlug, userId,
+    algorithmVersion: "discovery-existing-ranking-region-policy-v1",
+    candidateCount: cards.length,
+    decisionContext: { intent: intent === "kuda" ? "discovery_kuda" : "discovery_classes", subjects: [], actor: { kind: userId ? "user" : "guest", id: userId } },
+    items: cards.map((card, index) => ({
+      entityType: card.analyticsEntityType ?? "EVENT", entityId: card.id, position: positionOffset + index + 1,
+      score: card.engagementScore,
+      reasonCodes: card.crossRegionReason ? [card.crossRegionReason] : [],
+      scoreBreakdown: { isPromoted: card.isPromoted ?? false, familyCount: card.crossRegionFamilyCount ?? null, overrideId: card.crossRegionOverrideId ?? null },
+    })),
+  });
+  for (const card of cards) card.exposureId = trace?.exposureIdByEntityKey.get(`${card.analyticsEntityType ?? "EVENT"}:${card.id}`);
 }

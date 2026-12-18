@@ -12,7 +12,7 @@ import {
   SaveIndicator,
   formatRelativeTimeRu,
 } from "@/components/form-shell";
-import { WizardProgress } from "@/components/ui/wizard-progress";
+import { MobileWizardProgress } from "@/components/ui/mobile-wizard-progress";
 import { getBusinessFormActionLabels, businessFormCopy } from "../businessFormLabels";
 import { canPublishContentDirectly } from "@/lib/auth/businessContentAccess";
 import { useWizardSession } from "@/hooks/useWizardSession";
@@ -44,7 +44,10 @@ import { getDefaultFormData, hasMeaningfulContent } from "./defaults";
 import { canEditPlaceInWizard } from "./canEditPlaceInWizard";
 import { resolvePlaceWizardSubmitAction } from "./resolvePlaceWizardSubmitAction";
 import { canNavigateToPlaceWizardStep } from "./canNavigateToPlaceWizardStep";
+import { canFreelyNavigateWizard } from "../shared/canFreelyNavigateWizard";
 import { mapPlaceToFormData, buildPlacePayload, extractChanges } from "./mappers";
+import { reconcileSavedPlaceMedia, type SavedPlaceMedia } from "./reconcileSavedPlaceMedia";
+import { createPlaceWizardOperationGate } from "./placeWizardOperationGate";
 import { validateStep, validateForSubmit, canGoToNextStep, canGoToPrevStep } from "./validation";
 
 import { Step1Profile } from "./steps/Step1Profile";
@@ -150,6 +153,7 @@ export function PlaceWizard({
   ctaStepEnabled = false,
 }: PlaceWizardProps) {
   const router = useRouter();
+  const freeStepNavigation = canFreelyNavigateWizard(userRole);
   const surface: ContentEditorSurface = editorSurface ?? "business";
   const wizardSteps = useMemo(
     () => getPlaceWizardSteps(ctaStepEnabled),
@@ -184,20 +188,21 @@ export function PlaceWizard({
     }
     return getDefaultFormData();
   });
-  /**
-   * Максимальный посещённый шаг. При создании нового места часть шагов
-   * (CTA, FAQ) валидна на пустой форме — непосещённые шаги не должны
-   * показываться в степпере выполненными. В edit-режиме данные пришли
-   * с сервера, поэтому все шаги считаются посещёнными.
-   */
-  const [maxVisitedStep, setMaxVisitedStep] = useState(() =>
-    mode === "edit" ? totalSteps : firstStepNumber
+  // A direct staff jump must not mark unvisited CTA/FAQ steps as completed.
+  const [visitedSteps, setVisitedSteps] = useState<Set<number>>(() =>
+    new Set(mode === "edit" ? wizardSteps.map((step) => step.id) : [firstStepNumber])
   );
   useEffect(() => {
-    setMaxVisitedStep((prev) => Math.max(prev, currentStep));
+    setVisitedSteps((prev) =>
+      prev.has(currentStep) ? prev : new Set([...prev, currentStep])
+    );
   }, [currentStep]);
   const [isSaving, setIsSaving] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
+  const [operationGate] = useState(() => createPlaceWizardOperationGate(setMediaBusy));
+  const explicitWriteBusy = isSaving || isSubmitting;
+  const actionsBusy = explicitWriteBusy || mediaBusy;
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [autosaveError, setAutosaveError] = useState(false);
   const [selectedRelatedPlaceIds, setSelectedRelatedPlaceIds] = useState<string[]>([]);
@@ -257,12 +262,13 @@ export function PlaceWizard({
     draft.draftEntityUpdatedAt.toISOString() !== entityUpdatedAtIso;
 
   const handleRestoreDraft = useCallback(() => {
+    if (operationGate.isBusy()) return;
     const restored = draft.restoreDraft();
     if (!restored) return;
 
     setFormData(restored.formData);
     setCurrentStep(normalizeRestoredPlaceWizardStep(restored, totalSteps, ctaStepEnabled));
-  }, [draft, totalSteps, ctaStepEnabled]);
+  }, [draft, totalSteps, ctaStepEnabled, operationGate]);
 
   // Wizard session for temp media
   const { wizardSessionId } = useWizardSession({
@@ -309,7 +315,7 @@ export function PlaceWizard({
 
   // Auto-save for edit mode
   const handleAutoSave = useCallback(async (changes: Record<string, unknown>) => {
-    if (!place?.id || autosaveInFlightRef.current || isSaving || isSubmitting) return;
+    if (!place?.id || autosaveInFlightRef.current || operationGate.isBusy()) return;
 
     pendingAutosaveChangesRef.current = changes;
     try {
@@ -338,7 +344,7 @@ export function PlaceWizard({
     } finally {
       autosaveInFlightRef.current = false;
     }
-  }, [place?.id, isSaving, isSubmitting]);
+  }, [place?.id, operationGate]);
 
   // Autosave effect
   useEffect(() => {
@@ -352,11 +358,17 @@ export function PlaceWizard({
       const isAdmin = userRole === "ADMIN";
       if (isPublished && !isAdmin) return;
 
-      if (isSaving || isSubmitting || autosaveInFlightRef.current) {
+      // Never auto-attach a partly selected TempMedia batch while the user is
+      // still editing the gallery. Explicit draft save receives the persisted
+      // PlaceImage ids and reconciles the editor state before editing continues.
+      if (formData.tempLogoMediaId || formData.tempGalleryMediaIds?.length) return;
+
+      if (actionsBusy || autosaveInFlightRef.current) {
         return;
       }
       const timer = setTimeout(() => {
         const changes = extractChanges(formData, originalData);
+        if (changes.mediaSelection) return;
         if (Object.keys(changes).length > 0) {
           handleAutoSave(changes);
         }
@@ -364,7 +376,7 @@ export function PlaceWizard({
 
       return () => clearTimeout(timer);
     }
-  }, [formData, mode, originalData, isSaving, isSubmitting, place?.status, userRole, handleAutoSave]);
+  }, [formData, mode, originalData, actionsBusy, place?.status, userRole, handleAutoSave]);
 
   // Update form data
   const handleChange = useCallback(
@@ -398,15 +410,17 @@ export function PlaceWizard({
 
   // Navigation
   const handleNext = () => {
+    if (operationGate.isBusy()) return;
     if (
       currentStep < totalSteps &&
-      canGoToNextStep(currentStep, formData, ctaStepEnabled)
+      (freeStepNavigation || canGoToNextStep(currentStep, formData, ctaStepEnabled))
     ) {
       setCurrentStep(prev => prev + 1);
     }
   };
 
   const handlePrev = () => {
+    if (operationGate.isBusy()) return;
     // On first step, go back to where user came from
     if (currentStep === firstStepNumber) {
       requestLeave(afterSubmitDestination);
@@ -419,9 +433,11 @@ export function PlaceWizard({
   };
 
   const handleGoToStep = (step: number) => {
+    if (operationGate.isBusy()) return;
     if (
       canNavigateToPlaceWizardStep({
         mode,
+        role: userRole,
         currentStep,
         targetStep: step,
         firstStep: firstStepNumber,
@@ -432,9 +448,17 @@ export function PlaceWizard({
     }
   };
 
+  const beginExplicitWrite = () => {
+    if (autosaveInFlightRef.current) {
+      toast.message("Дождитесь завершения автосохранения");
+      return false;
+    }
+    return operationGate.beginSave();
+  };
+
   // Save as draft
   const handleSaveDraft = async () => {
-    if (isSaving || isSubmitting) return;
+    if (!beginExplicitWrite()) return;
     setIsSaving(true);
 
     try {
@@ -491,27 +515,71 @@ export function PlaceWizard({
           return;
         }
         const changes = extractChanges(formData, originalData);
-        if (Object.keys(changes).length === 0) {
+        const openingHoursChanged = formData.openingHoursData !== null &&
+          JSON.stringify(formData.openingHoursData) !== JSON.stringify(originalData?.openingHoursData);
+        if (Object.keys(changes).length === 0 && !wizardSessionId && !openingHoursChanged) {
           toast.success("Изменения уже сохранены");
           return;
         }
-        const perf = createClientSavePerf("save-place:client", {
-          endpoint: `/api/business/places/${place.id}`,
-          payload: changes,
-        });
 
-        const response = await fetch(`/api/business/places/${place.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(changes),
-        });
-        perf.log({ status: response.status, mode: "save-draft" });
+        // A business may save a draft revision, but must never mutate an
+        // already-published Place just by pressing "Save draft".
+        if (place.status === "PUBLISHED" && userRole !== "ADMIN") {
+          const revisionResponse = await fetch(`/api/business/places/${place.id}/revision`);
+          if (!revisionResponse.ok) throw new Error("Не удалось создать ревизию");
+          const { revision } = await revisionResponse.json();
+          const saveResponse = await fetch(`/api/business/places/${place.id}/revision`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              revisionId: revision.id,
+              data: { ...changes, wizardSessionId: changes.mediaSelection ? wizardSessionId : undefined },
+            }),
+          });
+          if (!saveResponse.ok) throw new Error("Не удалось сохранить черновик ревизии");
+          const saved = await saveResponse.json() as { revision?: SavedPlaceMedia | null };
+          if (!saved.revision || !Array.isArray(saved.revision.images)) {
+            throw new Error("Изображения ревизии не синхронизированы. Обновите страницу.");
+          }
+          const reconciled = reconcileSavedPlaceMedia(formData, saved.revision);
+          setFormData(prev => reconcileSavedPlaceMedia(prev, saved.revision!));
+          setOriginalData(reconcileSavedPlaceMedia({ ...formData, openingHoursData: originalData.openingHoursData }, saved.revision));
+          if (openingHoursChanged) {
+            const hoursResponse = await fetch(`/api/business/places/${place.id}/revision/opening-hours`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ revisionId: revision.id, data: formData.openingHoursData }),
+            });
+            if (!hoursResponse.ok) throw new Error("Не удалось сохранить режим работы в ревизии");
+          }
+          setOriginalData(reconciled);
+        } else {
+          const payload = { ...changes, wizardSessionId };
+          const perf = createClientSavePerf("save-place:client", {
+            endpoint: `/api/business/places/${place.id}`,
+            payload,
+          });
 
-        if (!response.ok) {
-          throw new Error("Failed to save");
+          const response = await fetch(`/api/business/places/${place.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          perf.log({ status: response.status, mode: "save-draft" });
+
+          if (!response.ok) {
+            throw new Error("Failed to save");
+          }
+
+          const saved = (await response.json()) as { place?: SavedPlaceMedia | null };
+          if (!saved.place || !Array.isArray(saved.place.images)) {
+            throw new Error("Изменения сохранены, но изображения не синхронизированы. Обновите страницу.");
+          }
+          const reconciled = reconcileSavedPlaceMedia(formData, saved.place);
+          setFormData(prev => reconcileSavedPlaceMedia(prev, saved.place!));
+          setOriginalData(reconciled);
         }
 
-        setOriginalData(formData);
         showSuccessModal({
           kind: "place",
           outcome: "draft_saved",
@@ -523,6 +591,7 @@ export function PlaceWizard({
       console.error("Save draft error:", error);
       toast.error(error instanceof Error ? error.message : "Ошибка сохранения");
     } finally {
+      operationGate.endSave();
       setIsSaving(false);
     }
   };
@@ -533,7 +602,7 @@ export function PlaceWizard({
       toast.error("Ошибка: данные места отсутствуют");
       return;
     }
-    if (isSaving || isSubmitting) return;
+    if (!beginExplicitWrite()) return;
 
     setIsSaving(true);
 
@@ -574,7 +643,7 @@ export function PlaceWizard({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               revisionId: revision.id,
-              data: { ...changes, wizardSessionId },
+              data: { ...changes, wizardSessionId: changes.mediaSelection ? wizardSessionId : undefined },
             }),
           });
 
@@ -582,6 +651,10 @@ export function PlaceWizard({
             const errorData = parseJsonErrorPayload(await saveResponse.text());
             throw new Error(errorData.message || errorData.error || "Failed to save revision");
           }
+          const saved = await saveResponse.json() as { revision?: SavedPlaceMedia | null };
+          if (!saved.revision || !Array.isArray(saved.revision.images)) throw new Error("Обновите страницу: изображения ревизии не синхронизированы");
+          setFormData(prev => reconcileSavedPlaceMedia(prev, saved.revision!));
+          setOriginalData(reconcileSavedPlaceMedia(originalData, saved.revision));
         }
 
         // 3. Сохранить изменения режима работы в ревизию
@@ -610,7 +683,7 @@ export function PlaceWizard({
           throw new Error(errorData.message || errorData.error || "Failed to submit revision");
         }
 
-        setOriginalData(formData);
+        setOriginalData(prev => ({ ...formData, images: prev.images, logoImageId: prev.logoImageId, logoUrl: prev.logoUrl, tempLogoMediaId: null, tempGalleryMediaIds: [] }));
         showSuccessModal({
           kind: "place",
           outcome: "submitted",
@@ -621,6 +694,7 @@ export function PlaceWizard({
         });
       } else {
         // Для черновиков или ADMIN - прямое сохранение (+ attach фото/лого из wizardSessionId)
+        let persistedForm = formData;
         if (Object.keys(changes).length > 0 || wizardSessionId) {
           const response = await fetch(`/api/business/places/${place.id}`, {
             method: "PATCH",
@@ -632,6 +706,11 @@ export function PlaceWizard({
             const errorData = parseJsonErrorPayload(await response.text());
             throw new Error(errorData.message || errorData.error || "Failed to save");
           }
+          const saved = await response.json() as { place?: SavedPlaceMedia | null };
+          if (!saved.place || !Array.isArray(saved.place.images)) throw new Error("Обновите страницу: изображения не синхронизированы");
+          persistedForm = reconcileSavedPlaceMedia(formData, saved.place);
+          setFormData(prev => reconcileSavedPlaceMedia(prev, saved.place!));
+          setOriginalData(reconcileSavedPlaceMedia(originalData, saved.place));
         }
 
         // Save opening hours if changed
@@ -647,7 +726,7 @@ export function PlaceWizard({
           }
         }
 
-        setOriginalData(formData);
+        setOriginalData(persistedForm);
         showSuccessModal({
           kind: "place",
           outcome: formData.status === "PUBLISHED" ? "changes_published" : "draft_saved",
@@ -662,13 +741,14 @@ export function PlaceWizard({
       const errorMessage = error instanceof Error ? error.message : "Не удалось сохранить изменения";
       toast.error(errorMessage);
     } finally {
+      operationGate.endSave();
       setIsSaving(false);
     }
   };
 
   // Submit for moderation
   const handleSubmit = async () => {
-    if (isSubmitting) return;
+    if (operationGate.isBusy()) return;
     // Validate
     const validation = validateForSubmit(formData);
     if (!validation.isValid) {
@@ -684,6 +764,7 @@ export function PlaceWizard({
       return;
     }
 
+    if (!beginExplicitWrite()) return;
     setIsSubmitting(true);
 
     try {
@@ -813,6 +894,7 @@ export function PlaceWizard({
         } else if (submitAction === "SAVE_PUBLISHED_DIRECT") {
           // Admin: save directly without revision (+ attach фото/лого из wizardSessionId)
           const changes = extractChanges(formData, originalData);
+          let persistedForm = formData;
 
           if (Object.keys(changes).length > 0 || wizardSessionId) {
             const response = await fetch(`/api/business/places/${place.id}`, {
@@ -824,6 +906,11 @@ export function PlaceWizard({
               const error = await response.json();
               throw new Error(error.message || error.error || "Failed to save");
             }
+            const saved = await response.json() as { place?: SavedPlaceMedia | null };
+            if (!saved.place || !Array.isArray(saved.place.images)) throw new Error("Обновите страницу: изображения не синхронизированы");
+            persistedForm = reconcileSavedPlaceMedia(formData, saved.place);
+            setFormData(prev => reconcileSavedPlaceMedia(prev, saved.place!));
+            setOriginalData(reconcileSavedPlaceMedia(originalData, saved.place));
           }
 
           if (formData.openingHoursData !== null) {
@@ -838,7 +925,7 @@ export function PlaceWizard({
             }
           }
 
-          setOriginalData(formData);
+          setOriginalData(persistedForm);
           showSuccessModal({
             kind: "place",
             outcome: "changes_published",
@@ -868,13 +955,17 @@ export function PlaceWizard({
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 revisionId: revision.id,
-                data: { ...changes, wizardSessionId },
+                data: { ...changes, wizardSessionId: changes.mediaSelection ? wizardSessionId : undefined },
               }),
             });
             if (!saveResponse.ok) {
               const errorData = await saveResponse.json().catch(() => ({}));
               throw new Error(errorData.message || errorData.error || "Failed to save revision");
             }
+            const saved = await saveResponse.json() as { revision?: SavedPlaceMedia | null };
+            if (!saved.revision || !Array.isArray(saved.revision.images)) throw new Error("Обновите страницу: изображения ревизии не синхронизированы");
+            setFormData(prev => reconcileSavedPlaceMedia(prev, saved.revision!));
+            setOriginalData(reconcileSavedPlaceMedia(originalData, saved.revision));
           }
 
           // 3. Сохранить режим работы в ревизию
@@ -904,7 +995,7 @@ export function PlaceWizard({
             throw new Error(errorData.message || errorData.error || "Failed to submit revision");
           }
 
-          setOriginalData(formData);
+          setOriginalData(prev => ({ ...formData, images: prev.images, logoImageId: prev.logoImageId, logoUrl: prev.logoUrl, tempLogoMediaId: null, tempGalleryMediaIds: [] }));
           showSuccessModal({
             kind: "place",
             outcome: "submitted",
@@ -916,6 +1007,20 @@ export function PlaceWizard({
         } else {
           // SUBMIT_EXISTING: DRAFT/REJECTED/NEEDS_REVISION → PENDING (or
           // PUBLISHED directly, if the role allows direct publish).
+          // Temporary media pauses autosave; persist pending field edits before
+          // /submit validates the stored draft and attaches the wizard session.
+          const changes = extractChanges(formData, originalData);
+          if (Object.keys(changes).length > 0) {
+            const saveResponse = await fetch(`/api/business/places/${place.id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(changes),
+            });
+            if (!saveResponse.ok) {
+              const error = await saveResponse.json().catch(() => ({}));
+              throw new Error(error.message || error.error || "Не удалось сохранить изменения перед отправкой");
+            }
+          }
           const response = await fetch(`/api/business/places/${place.id}/submit`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -995,12 +1100,13 @@ export function PlaceWizard({
       console.error("Submit error:", error);
       toast.error(error instanceof Error ? error.message : "Ошибка отправки");
     } finally {
+      operationGate.endSave();
       setIsSubmitting(false);
     }
   };
 
   // Determine if editable — single source of truth, never re-derive per step.
-  const isEditable = canEditPlaceInWizard({ mode, status: place?.status, userRole });
+  const isEditable = !explicitWriteBusy && canEditPlaceInWizard({ mode, status: place?.status, userRole });
 
   // Render current step
   const renderStep = () => {
@@ -1018,7 +1124,12 @@ export function PlaceWizard({
       case "contacts":
         return <Step3Contacts {...commonProps} />;
       case "photos":
-        return <Step4Photos {...commonProps} wizardSessionId={wizardSessionId} />;
+        return <>
+          {place?.status === "PUBLISHED" && activeRevision && (userRole === "ADMIN" || activeRevision.status === "PENDING") && (
+            <p className="text-sm text-muted-foreground">Сначала завершите активную ревизию места, чтобы изменить фотографии.</p>
+          )}
+          <Step4Photos {...commonProps} isEditable={isEditable && !(place?.status === "PUBLISHED" && activeRevision && (userRole === "ADMIN" || activeRevision.status === "PENDING"))} wizardSessionId={wizardSessionId} mediaBusy={mediaBusy} beginMediaOperation={operationGate.beginMedia} />
+        </>;
       case "openingHours":
         return <Step5OpeningHours {...commonProps} />;
       case "cta":
@@ -1056,12 +1167,12 @@ export function PlaceWizard({
       label: s.label,
       isComplete:
         validateStep(s.id, formData, ctaStepEnabled).isComplete &&
-        s.id <= maxVisitedStep,
+        visitedSteps.has(s.id),
     })),
-    [ctaStepEnabled, formData, maxVisitedStep, wizardSteps]
+    [ctaStepEnabled, formData, visitedSteps, wizardSteps]
   );
 
-  const phase = formWizardPhaseFromFlags({ isSaving, isSubmitting });
+  const phase = mediaBusy ? "loading" : formWizardPhaseFromFlags({ isSaving, isSubmitting });
 
   const actionLabels = useMemo(
     () => getBusinessFormActionLabels(userRole),
@@ -1075,7 +1186,7 @@ export function PlaceWizard({
 
   const currentStepKey = getStepKey(currentStep, ctaStepEnabled);
   const showBusinessRelatedPlaces =
-    surface === "business" && currentStepKey === "profile";
+    surface === "business" && currentStepKey === "location";
   const showAdminRelatedPlaces =
     surface === "admin" &&
     mode === "edit" &&
@@ -1126,7 +1237,7 @@ export function PlaceWizard({
         }
       >
         <div className="space-y-3">
-          <WizardProgress
+          <MobileWizardProgress
             steps={progressSteps}
             currentStep={currentStep}
             onStepChange={handleGoToStep}
@@ -1161,10 +1272,10 @@ export function PlaceWizard({
               )}
             </p>
             <div className="flex shrink-0 gap-2">
-              <Button variant="outline" size="sm" onClick={() => draft.discardDraft()}>
+              <Button variant="outline" size="sm" disabled={actionsBusy} onClick={() => { if (!operationGate.isBusy()) draft.discardDraft(); }}>
                 {draftConflictsWithEntity ? "Взять актуальную версию" : "Начать заново"}
               </Button>
-              <Button size="sm" onClick={handleRestoreDraft}>
+              <Button variant="business" size="sm" disabled={actionsBusy} onClick={handleRestoreDraft}>
                 {draftConflictsWithEntity ? "Применить черновик" : "Продолжить"}
               </Button>
             </div>
@@ -1173,7 +1284,8 @@ export function PlaceWizard({
       )}
 
       <FormPrimaryContentCard>
-        <div className="space-y-6">
+        {explicitWriteBusy && <p role="status" className="mb-3 text-sm text-muted-foreground">Сохраняем изменения…</p>}
+        <div className="space-y-6" inert={explicitWriteBusy} aria-busy={explicitWriteBusy}>
           {renderStep()}
 
           {showBusinessRelatedPlaces ? (
@@ -1207,26 +1319,26 @@ export function PlaceWizard({
 
       <FormStickyActionBar
         phase={phase}
+        busyHint={mediaBusy ? "Дождитесь завершения операции с изображениями" : undefined}
         labels={actionLabels}
         showBack={canPrev}
         onBack={handlePrev}
         showSaveDraft={isReviewStep}
         onSaveDraft={isReviewStep ? handleSaveDraft : undefined}
-        saveDraftDisabled={isSaving || isSubmitting}
+        saveDraftDisabled={actionsBusy}
         showSaveAndClose={mode === "edit" && !isReviewStep}
         onSaveAndClose={mode === "edit" ? handleSaveAndClose : undefined}
-        saveAndCloseDisabled={isSaving || isSubmitting}
+        saveAndCloseDisabled={actionsBusy}
         isReviewStep={isReviewStep}
         onContinue={!isReviewStep ? handleNext : undefined}
         continueDisabled={
           !canNext ||
-          isSaving ||
-          isSubmitting ||
-          !canGoToNextStep(currentStep, formData, ctaStepEnabled)
+          actionsBusy ||
+          (!freeStepNavigation && !canGoToNextStep(currentStep, formData, ctaStepEnabled))
         }
         onSubmit={isReviewStep ? handleSubmit : undefined}
         submitDisabled={
-          !stepValidation.isValid || isSubmitting || isSaving
+          !stepValidation.isValid || actionsBusy
         }
       />
 

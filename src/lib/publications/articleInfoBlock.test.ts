@@ -68,4 +68,23 @@ function info(data: Extract<ArticleBlockMvp, { type: "info" }>["data"]): Article
   }
 }
 
+{
+  const overnight = {
+    ...weekly,
+    rules: [{ dayOfWeek: "FRI" as const, isOpen: true, allDay: false, intervals: [{ startTime: "18:00", endTime: "02:00" }, { startTime: "10:00", endTime: "12:00" }] }],
+    exceptions: [{ date: "2026-12-31", isClosed: false, allDay: false, intervals: [{ startTime: "10:00", endTime: "00:00" }] }],
+  };
+  const payload = { version: 1 as const, blocks: [
+    info({ locations: [], phones: [], socials: [], openingHours: overnight }),
+    { id: "hours", type: "openingHours" as const, data: overnight },
+  ] };
+  const prepared = prepareArticleContentForSave(payload);
+  const reopened = ArticleContentPayloadSchema.parse(JSON.parse(JSON.stringify(prepared)));
+  const first = reopened.blocks[0];
+  const second = reopened.blocks[1];
+  assert.ok(first.type === "info" && second.type === "openingHours");
+  assert.deepEqual(first.data.openingHours, overnight);
+  assert.deepEqual(second.data, overnight);
+}
+
 console.log("articleInfoBlock.test.ts: OK");

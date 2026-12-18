@@ -5,6 +5,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { draft, entry } from "./telegram/capture/captureDraft.testkit";
 import {
   createFromDraft,
+  discardInboxDraft,
   PlanEntryError,
 } from "./planEntry.service";
 
@@ -18,13 +19,15 @@ async function seedInbox(over: {
   id: string;
   duplicate?: boolean;
   target?: "child" | "me" | "all" | null;
+  pilot?: boolean;
+  entries?: ReturnType<typeof entry>[];
 }) {
   const target = over.target === undefined ? "child" : over.target;
   const targetCode = target === "me" ? "CAPTURE_TARGET_ME"
     : target === "all" ? "CAPTURE_TARGET_ALL"
     : target === "child" ? "CAPTURE_TARGET_CHILD" : null;
   const value = draft({
-    entries: [
+    entries: over.entries ?? [
       entry({
         child: target === "child"
           ? { childId, raw: "Тая", state: "stated" }
@@ -73,7 +76,7 @@ async function seedInbox(over: {
       intent: "CREATE",
       draft: value as unknown as Prisma.InputJsonValue,
       draftVersion: 1,
-      ruleCodes: [...(over.duplicate ? ["DUPLICATE_FOUND"] : []), ...(targetCode ? [targetCode] : [])],
+      ruleCodes: [...(over.duplicate ? ["DUPLICATE_FOUND"] : []), ...(targetCode ? [targetCode] : []), ...(over.pilot ? ["CAPTURE_SCHEDULE_REVISION"] : [])],
       purgeAfter: new Date("2026-10-13T12:00:00.000Z"),
       parts: {
         create: {
@@ -203,4 +206,103 @@ test("Telegram draft cannot be added before choosing a family member", async () 
     (error: unknown) => error instanceof PlanEntryError && error.code === "TARGET_NOT_SELECTED",
   );
   assert.equal((await db.inboxItem.findUniqueOrThrow({ where: { id: unselected } })).status, "DRAFT_READY");
+});
+
+test("pilot preview rejects old and unversioned confirmation or cancellation; current revision saves once", async () => {
+  const id = `pr4-${run}-revision`;
+  await seedInbox({ id });
+  await db.inboxItem.update({ where: { id }, data: { draftVersion: 3, ruleCodes: ["CAPTURE_TARGET_CHILD", "CAPTURE_SCHEDULE_REVISION"] } });
+  assert.equal((await createFromDraft({ userId }, id)).status, "already_handled");
+  assert.equal((await createFromDraft({ userId }, id, { expectedRevision: 1 })).status, "already_handled");
+  assert.equal(await discardInboxDraft({ userId }, id), "already_handled");
+  assert.equal(await discardInboxDraft({ userId }, id, 1), "already_handled");
+  assert.equal(await db.planItem.count({ where: { inboxItemId: id } }), 0);
+  assert.equal((await createFromDraft({ userId }, id, { expectedRevision: 3 })).status, "created");
+  assert.equal((await createFromDraft({ userId }, id, { expectedRevision: 3 })).status, "already_handled");
+});
+
+
+test("server blocks confirmation of a pilot question even with a valid-looking draft and current revision", async () => {
+  const id = `pr4-${run}-question`;
+  await seedInbox({ id });
+  await db.inboxItem.update({ where: { id }, data: { ruleCodes: ["CAPTURE_TARGET_CHILD", "CAPTURE_SCHEDULE_REVISION", "CAPTURE_SCHEDULE_ASK_GROUP"] } });
+  await assert.rejects(createFromDraft({ userId }, id, { expectedRevision: 1 }), (error: unknown) =>
+    error instanceof PlanEntryError && error.code === "INVALID_DRAFT");
+  assert.equal(await db.planItem.count({ where: { inboxItemId: id } }), 0);
+});
+
+
+function training(time: string, title = "Хоккей, лёд", location = "Притыцкого") {
+  return entry({
+    entryType: "ACTIVITY",
+    title: { value: title, state: "stated" },
+    child: { childId, raw: "Тая", state: "stated" },
+    startsAt: { value: time, state: "stated", basis: null },
+    location: { value: location, placeId: null, state: "stated" },
+  });
+}
+
+test("pilot skips exact repetitions inside a batch and across drafts, while adding new sessions", async () => {
+  const first = `pr4-${run}-schedule-first`;
+  const second = `pr4-${run}-schedule-second`;
+  const third = `pr4-${run}-schedule-third`;
+  const tuesday = training("2026-12-15T16:45:00+03:00");
+  const thursday = training("2026-12-17T16:45:00+03:00", "Гимнастика", "Сапёров 5");
+  const friday = training("2026-12-18T17:00:00+03:00");
+  await seedInbox({ id: first, pilot: true, entries: [tuesday, tuesday, thursday] });
+  const a = await createFromDraft({ userId }, first, { expectedRevision: 1 });
+  assert.equal(a.status, "created");
+  if (a.status !== "created") throw new Error("not created");
+  assert.equal(a.planItemIds.length, 2);
+  assert.equal(a.skippedDuplicates, 1);
+
+  await seedInbox({ id: second, pilot: true, duplicate: true, entries: [
+    training("2026-12-15T13:45:00Z", "  ХОККЕЙ,   ЛЁД ", "притыцкого"),
+    thursday, friday,
+  ] });
+  const b = await createFromDraft({ userId }, second, { expectedRevision: 1, allowDuplicate: true });
+  assert.equal(b.status, "created");
+  if (b.status !== "created") throw new Error("not created");
+  assert.equal(b.planItemIds.length, 1);
+  assert.equal(b.skippedDuplicates, 2);
+  assert.equal(await db.planItem.count({ where: { inboxItemId: first } }), 2);
+  assert.equal(await db.planItem.count({ where: { inboxItemId: second } }), 1);
+
+  await seedInbox({ id: third, pilot: true, duplicate: true, entries: [friday] });
+  const all = await createFromDraft({ userId }, third, { expectedRevision: 1, allowDuplicate: true });
+  assert.deepEqual(all, { status: "created", planItemIds: [], skippedDuplicates: 1 });
+  const done = await db.inboxItem.findUniqueOrThrow({ where: { id: third }, include: { parts: true } });
+  assert.equal(done.status, "CONFIRMED");
+  assert.ok(done.parts.every(p => p.text === null));
+});
+
+test("concurrent confirmation of two pilot schedule drafts creates each session only once", async () => {
+  const ids = [`pr4-${run}-race-a`, `pr4-${run}-race-b`];
+  const sessions = [training("2027-01-11T10:00:00+03:00"), training("2027-01-12T10:00:00+03:00")];
+  for (const id of ids) await seedInbox({ id, pilot: true, entries: sessions });
+  const results = await Promise.all(ids.map(id => createFromDraft({ userId }, id, { expectedRevision: 1 })));
+  assert.ok(results.every(r => r.status === "created"));
+  assert.equal(results.reduce((sum, r) => sum + r.planItemIds.length, 0), 2);
+  assert.equal(await db.planItem.count({ where: { inboxItemId: { in: ids } } }), 2);
+});
+
+test("different times, venues and recipients are not silently deduplicated; cancelled entries can be added again", async () => {
+  const first = `pr4-${run}-distinct-first`;
+  const second = `pr4-${run}-distinct-second`;
+  const adult = `pr4-${run}-distinct-adult`;
+  const original = training("2027-02-01T10:00:00+03:00", "Лёд");
+  await seedInbox({ id: first, pilot: true, entries: [original] });
+  const a = await createFromDraft({ userId }, first, { expectedRevision: 1 });
+  assert.equal(a.planItemIds.length, 1);
+  await db.planItem.update({ where: { id: a.planItemIds[0]! }, data: { status: "CANCELLED" } });
+  await seedInbox({ id: second, pilot: true, entries: [
+    original,
+    training("2027-02-01T10:30:00+03:00", "Лёд"),
+    training("2027-02-01T10:00:00+03:00", "Лёд", "Другая площадка"),
+  ] });
+  const b = await createFromDraft({ userId }, second, { expectedRevision: 1 });
+  assert.equal(b.planItemIds.length, 3);
+  await seedInbox({ id: adult, pilot: true, target: "me", entries: [original] });
+  const d = await createFromDraft({ userId }, adult, { expectedRevision: 1 });
+  assert.equal(d.planItemIds.length, 1);
 });

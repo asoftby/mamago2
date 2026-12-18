@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ContentStatus, type GeoScope } from "@prisma/client";
+import { ContentStatus, type ArticlePublicationType, type GeoScope } from "@prisma/client";
 import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
 import { Loader2 } from "lucide-react";
@@ -14,6 +14,7 @@ import { CardMultiSelect } from "@/components/ui/card-multiselect";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -22,7 +23,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import type { ArticleEditorSnapshot } from "@/lib/article/articleAdminTypes";
+import type { ArticleEditorSnapshot, ArticleLinkedItemSnapshot } from "@/lib/article/articleAdminTypes";
+import { ArticleLinkedItemsEditor } from "@/components/admin/articles/ArticleLinkedItemsEditor";
+import {
+  COLLECTION_MIN_ITEMS,
+} from "@/lib/journal/publicationType";
 import { geographyTargetKey, type ArticleGeographyTargetInput } from "@/lib/article/articleGeographyTargets";
 import {
   deriveArticleExcerptFromContent,
@@ -52,6 +57,7 @@ import { usePublicationSlugField } from "@/hooks/usePublicationSlugField";
 import { PublicationSlugField } from "@/components/admin/publications/PublicationSlugField";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useUnsavedChangesNavigationGuard } from "@/hooks/use-unsaved-changes-navigation-guard";
+import { UnsavedPublicationChangesDialog } from "@/components/admin/publications/UnsavedPublicationChangesDialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -73,6 +79,7 @@ import {
   toLocalDatetimeValue,
 } from "@/lib/article/articleEditorComparable";
 import { detachLegacyArticleMainGallery } from "@/lib/article/articleMainGallery";
+import { ARTICLE_SEASON_KIND_LABELS, articlePlainText, type ArticleSeasonSuggestion } from "@/lib/article/articleSeasonSuggestion";
 
 function applySnapshot(setters: {
   setTitle: (v: string) => void;
@@ -82,6 +89,10 @@ function applySnapshot(setters: {
   setAuthorLabel: (v: string) => void;
   setCityContext: (v: string) => void;
   setCategoryId: (v: string | null) => void;
+  setOccasionId: (v: string | null) => void;
+  setReviewedSeasonStart: (v: string | null) => void;
+  setSeasonReviewRequested: (v: boolean) => void;
+  setEvergreenConfirmed: (v: boolean) => void;
   setAdditionalCategoryIds: (v: string[]) => void;
   setAdditionalGeographyTargets: (v: ArticleGeographyTargetInput[]) => void;
   setTagIds: (v: string[]) => void;
@@ -97,6 +108,11 @@ function applySnapshot(setters: {
   setSeoCanonicalUrl: (v: string) => void;
   setNoindex: (v: boolean) => void;
   setViews: (v: number) => void;
+  setPublicationType: (v: ArticlePublicationType) => void;
+  setFeatured: (v: boolean) => void;
+  setPinned: (v: boolean) => void;
+  setExpiresAtLocal: (v: string) => void;
+  setLinkedItems: (v: ArticleLinkedItemSnapshot[]) => void;
 }, snap: ArticleEditorSnapshot) {
   setters.setTitle(snap.title);
   setters.setSlug(snap.slug ?? "");
@@ -105,6 +121,10 @@ function applySnapshot(setters: {
   setters.setAuthorLabel(snap.authorLabel ?? "");
   setters.setCityContext(snap.cityContext ?? "");
   setters.setCategoryId(snap.categoryId ?? null);
+  setters.setOccasionId(snap.occasionId ?? null);
+  setters.setReviewedSeasonStart(snap.seasonReviewedForStart ?? null);
+  setters.setSeasonReviewRequested(false);
+  setters.setEvergreenConfirmed(snap.evergreenConfirmed ?? false);
   setters.setAdditionalCategoryIds(snap.additionalCategoryIds ?? []);
   setters.setAdditionalGeographyTargets(snap.additionalGeographyTargets ?? []);
   setters.setTagIds(snap.tagIds);
@@ -120,7 +140,17 @@ function applySnapshot(setters: {
   setters.setSeoCanonicalUrl(snap.seoCanonicalUrl ?? "");
   setters.setNoindex(snap.noindex);
   setters.setViews(snap.views);
+  setters.setPublicationType(snap.publicationType);
+  setters.setFeatured(snap.featured);
+  setters.setPinned(snap.pinned);
+  setters.setExpiresAtLocal(toLocalDatetimeValue(snap.expiresAt));
+  setters.setLinkedItems(snap.linkedItems);
 }
+
+const PUBLICATION_TYPE_OPTIONS: Array<{ value: ArticlePublicationType; label: string; hint: string }> = [
+  { value: "ARTICLE", label: "Статья", hint: "Обычный материал журнала, без бейджа." },
+  { value: "COLLECTION", label: "Подборка", hint: `Бейдж «Подборка», блок «Подборки mamaGo». Минимум ${COLLECTION_MIN_ITEMS} элемента.` },
+];
 
 export function ArticleEditorClient({
   initial,
@@ -156,10 +186,17 @@ export function ArticleEditorClient({
   const [pinnedSlug, setPinnedSlug] = useState<string | null>(initial.slug?.trim() || null);
   const [coverImageId, setCoverImageId] = useState(initialArticleMedia.coverImageId ?? "");
   const [coverImagePreviewUrl, setCoverImagePreviewUrl] = useState(initial.coverImageUrl ?? "");
+  const [coverCaption, setCoverCaption] = useState(initial.content.coverCaption ?? "");
   const [authorUserId, setAuthorUserId] = useState<string | null>(initial.authorUserId ?? null);
   const [authorLabel, setAuthorLabel] = useState(initial.authorLabel ?? "");
   const [cityContext, setCityContext] = useState(initial.cityContext ?? "");
   const [categoryId, setCategoryId] = useState<string | null>(initial.categoryId ?? null);
+  const [occasionId, setOccasionId] = useState<string | null>(initial.occasionId ?? null);
+  const [reviewedSeasonStart, setReviewedSeasonStart] = useState<string | null>(initial.seasonReviewedForStart ?? null);
+  const [seasonReviewRequested, setSeasonReviewRequested] = useState(false);
+  const [evergreenConfirmed, setEvergreenConfirmed] = useState(initial.evergreenConfirmed ?? false);
+  const [seasonSuggestion, setSeasonSuggestion] = useState<ArticleSeasonSuggestion | null>(null);
+  const [seasonSuggesting, setSeasonSuggesting] = useState(false);
   const [additionalCategoryIds, setAdditionalCategoryIds] = useState<string[]>(initial.additionalCategoryIds ?? []);
   const [additionalGeographyTargets, setAdditionalGeographyTargets] = useState<ArticleGeographyTargetInput[]>(initial.additionalGeographyTargets ?? []);
   const [tagIds, setTagIds] = useState<string[]>(initial.tagIds);
@@ -169,9 +206,14 @@ export function ArticleEditorClient({
   const [cities, setCities] = useState<{ id: string; name: string; slug: string }[]>([]);
   const [regions, setRegions] = useState<{ id: string; name: string; slug: string }[]>([]);
   const [categories, setCategories] = useState<{ id: string; label: string; slug: string }[]>([]);
+  const [occasions, setOccasions] = useState<Array<{
+    id: string; label: string; isActive: boolean; startsAt: string | null; endsAt: string | null;
+  }>>([]);
   const [discoveryTags, setDiscoveryTags] = useState<
-    { id: string; title: string; description: string | null; isActive: boolean }[]
+    { id: string; title: string; description: string | null; isActive: boolean; reviewStatus?: "APPROVED" | "PENDING" }[]
   >([]);
+  const [newTagTitle, setNewTagTitle] = useState("");
+  const [creatingTag, setCreatingTag] = useState(false);
   const [geoScopeError, setGeoScopeError] = useState<string | null>(null);
   const [content, setContent] = useState<ArticleContentPayload>(initialArticleMedia.content);
   const [status, setStatus] = useState<ContentStatus>(initial.status);
@@ -181,6 +223,11 @@ export function ArticleEditorClient({
   const [seoDescription, setSeoDescription] = useState(initial.seoDescription ?? "");
   const [seoCanonicalUrl, setSeoCanonicalUrl] = useState(initial.seoCanonicalUrl ?? "");
   const [noindex, setNoindex] = useState(initial.noindex);
+  const [publicationType, setPublicationType] = useState<ArticlePublicationType>(initial.publicationType);
+  const [featured, setFeatured] = useState(initial.featured);
+  const [pinned, setPinned] = useState(initial.pinned);
+  const [expiresAtLocal, setExpiresAtLocal] = useState(toLocalDatetimeValue(initial.expiresAt));
+  const [linkedItems, setLinkedItems] = useState<ArticleLinkedItemSnapshot[]>(initial.linkedItems);
 
   const hydrated = useHydrated();
 
@@ -216,6 +263,9 @@ export function ArticleEditorClient({
         authorLabel,
         cityContext,
         categoryId,
+        occasionId,
+        seasonReviewRequested,
+        evergreenConfirmed,
         additionalCategoryIds,
         additionalGeographyTargets,
         tagIds,
@@ -230,6 +280,11 @@ export function ArticleEditorClient({
         seoDescription,
         seoCanonicalUrl,
         noindex,
+        publicationType,
+        featured,
+        pinned,
+        expiresAtLocal,
+        linkedItems,
       }),
     [
       title,
@@ -239,6 +294,9 @@ export function ArticleEditorClient({
       authorLabel,
       cityContext,
       categoryId,
+      occasionId,
+      seasonReviewRequested,
+      evergreenConfirmed,
       additionalCategoryIds,
       additionalGeographyTargets,
       tagIds,
@@ -253,6 +311,11 @@ export function ArticleEditorClient({
       seoDescription,
       seoCanonicalUrl,
       noindex,
+      publicationType,
+      featured,
+      pinned,
+      expiresAtLocal,
+      linkedItems,
     ],
   );
 
@@ -283,18 +346,20 @@ export function ArticleEditorClient({
       const selectedCategoryIds = [initial.categoryId, ...(initial.additionalCategoryIds ?? [])].filter(Boolean).join(",");
       const selectedCityIds = [initial.cityId, ...(initial.additionalGeographyTargets ?? []).filter((target) => target.type === "CITY").map((target) => target.cityId)].filter(Boolean).join(",");
       const selectedRegionIds = (initial.additionalGeographyTargets ?? []).filter((target) => target.type === "REGION").map((target) => target.regionId).join(",");
-      const res = await fetch(`/api/admin/articles/editor-options?selectedCategoryIds=${encodeURIComponent(selectedCategoryIds)}&selectedCityIds=${encodeURIComponent(selectedCityIds)}&selectedRegionIds=${encodeURIComponent(selectedRegionIds)}`);
+      const res = await fetch(`/api/admin/articles/editor-options?selectedCategoryIds=${encodeURIComponent(selectedCategoryIds)}&selectedCityIds=${encodeURIComponent(selectedCityIds)}&selectedRegionIds=${encodeURIComponent(selectedRegionIds)}&selectedOccasionId=${encodeURIComponent(initial.occasionId ?? "")}`);
       if (!res.ok || cancelled) return;
       const data = (await res.json().catch(() => null)) as {
         cities?: { id: string; name: string; slug: string }[];
         regions?: { id: string; name: string; slug: string }[];
         authors?: { id: string; label: string; email: string }[];
         categories?: { id: string; label: string; slug: string }[];
+        occasions?: { id: string; label: string; isActive: boolean; startsAt: string | null; endsAt: string | null }[];
       } | null;
       if (!data || cancelled) return;
       setCities(data.cities ?? []);
       setRegions(data.regions ?? []);
       setCategories(data.categories ?? []);
+      setOccasions(data.occasions ?? []);
 
       const selectedIds = initial.tagIds.join(",");
       const tagsUrl = selectedIds
@@ -303,7 +368,7 @@ export function ArticleEditorClient({
       const tagsRes = await fetch(tagsUrl);
       if (!tagsRes.ok || cancelled) return;
       const tagsData = (await tagsRes.json().catch(() => null)) as
-        | { id: string; title: string; description: string | null; isActive: boolean }[]
+        | { id: string; title: string; description: string | null; isActive: boolean; reviewStatus?: "APPROVED" | "PENDING" }[]
         | null;
       if (!tagsData || cancelled) return;
       setDiscoveryTags(tagsData);
@@ -311,7 +376,7 @@ export function ArticleEditorClient({
     return () => {
       cancelled = true;
     };
-  }, [initial.categoryId, initial.additionalCategoryIds, initial.additionalGeographyTargets, initial.cityId, initial.tagIds]);
+  }, [initial.categoryId, initial.additionalCategoryIds, initial.additionalGeographyTargets, initial.cityId, initial.tagIds, initial.occasionId]);
 
   const {
     previewSlug,
@@ -328,6 +393,42 @@ export function ArticleEditorClient({
     emptyFallback: "article",
     slugHistorySupported: true,
   });
+
+  const trimmedNewTagTitle = newTagTitle.trim();
+  const tagSearchResults = trimmedNewTagTitle
+    ? discoveryTags.filter((tag) => tag.title.toLocaleLowerCase("ru").includes(trimmedNewTagTitle.toLocaleLowerCase("ru"))).slice(0, 5)
+    : [];
+  const matchingTag = trimmedNewTagTitle
+    ? discoveryTags.find((tag) => tag.title.toLocaleLowerCase("ru") === trimmedNewTagTitle.toLocaleLowerCase("ru"))
+    : undefined;
+
+  const createTagInline = async () => {
+    if (!trimmedNewTagTitle || matchingTag || creatingTag) return;
+    setCreatingTag(true);
+    try {
+      const response = await fetch("/api/admin/discovery-tags", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: trimmedNewTagTitle }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !result?.id) {
+        toast.error(response.status === 409 ? "Такой тег уже есть в справочнике" : result?.error ?? "Не удалось создать тег");
+        return;
+      }
+      const created = result as { id: string; title: string; description: string | null; isActive: boolean; reviewStatus: "APPROVED" | "PENDING" };
+      setDiscoveryTags((current) => [...current, created]);
+      setTagIds((current) => current.includes(created.id) ? current : [...current, created.id]);
+      setNewTagTitle("");
+      toast.success(created.reviewStatus === "PENDING"
+        ? "Тег добавлен в черновик и отправлен на одобрение"
+        : "Тег создан и выбран");
+    } catch {
+      toast.error("Не удалось создать тег");
+    } finally {
+      setCreatingTag(false);
+    }
+  };
 
   const selectedCity = cities.find((c) => c.id === cityId) ?? null;
   const previewSeg = previewSlug;
@@ -359,6 +460,10 @@ export function ArticleEditorClient({
       setAuthorLabel,
       setCityContext,
       setCategoryId,
+      setOccasionId,
+      setReviewedSeasonStart,
+      setSeasonReviewRequested,
+      setEvergreenConfirmed,
       setAdditionalCategoryIds,
       setAdditionalGeographyTargets,
       setTagIds,
@@ -374,6 +479,11 @@ export function ArticleEditorClient({
       setSeoCanonicalUrl,
       setNoindex,
       setViews,
+      setPublicationType,
+      setFeatured,
+      setPinned,
+      setExpiresAtLocal,
+      setLinkedItems,
     }),
     [],
   );
@@ -430,18 +540,43 @@ export function ArticleEditorClient({
     return true;
   }, [geoScope, cityId, regionId]);
 
+  const suggestedOccasion = occasions.find((occasion) => occasion.id === seasonSuggestion?.occasionId) ?? null;
+
+  async function requestSeasonSuggestion() {
+    setSeasonSuggesting(true);
+    setSeasonSuggestion(null);
+    try {
+      const response = await fetch("/api/admin/articles/suggest-season", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: title.trim(), text: articlePlainText(content) }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.suggestion) throw new Error(data?.error ?? "Не удалось получить подсказку");
+      setSeasonSuggestion(data.suggestion);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Не удалось получить подсказку");
+    } finally {
+      setSeasonSuggesting(false);
+    }
+  }
+
   const payload = useMemo(
     () => ({
       title,
       slug: slug.trim() || null,
       subtitle: null as string | null,
       excerpt: deriveArticleExcerptFromContent(content),
-      content: prepareArticleContentForSave(content),
+      content: { ...prepareArticleContentForSave(content), coverCaption: coverCaption.trim() || undefined },
       coverImageId: coverImageId.trim() || null,
       authorLabel: authorLabel.trim() || null,
       authorUserId: authorUserId || null,
       cityContext: cityContext.trim() || null,
       categoryId,
+      occasionId,
+      seasonReviewRequested,
+      evergreenConfirmed: occasionId === null && evergreenConfirmed,
+      seasonReviewStartsAt: occasions.find((occasion) => occasion.id === occasionId)?.startsAt ?? null,
       additionalCategoryIds,
       additionalGeographyTargets,
       tagIds,
@@ -458,16 +593,26 @@ export function ArticleEditorClient({
       seoOgDescription: null as string | null,
       seoRobots: null as string | null,
       noindex,
+      publicationType,
+      featured,
+      pinned,
+      expiresAt: publicationType === "BREAKING_NEWS" ? fromLocalDatetimeValue(expiresAtLocal) : null,
+      linkedItems: linkedItems.map(({ kind, id }) => ({ kind, id })),
     }),
     [
       title,
       slug,
       content,
       coverImageId,
+      coverCaption,
       authorLabel,
       authorUserId,
       cityContext,
       categoryId,
+      occasionId,
+      seasonReviewRequested,
+      evergreenConfirmed,
+      occasions,
       additionalCategoryIds,
       additionalGeographyTargets,
       tagIds,
@@ -481,6 +626,11 @@ export function ArticleEditorClient({
       seoDescription,
       seoCanonicalUrl,
       noindex,
+      publicationType,
+      featured,
+      pinned,
+      expiresAtLocal,
+      linkedItems,
     ],
   );
 
@@ -535,6 +685,16 @@ export function ArticleEditorClient({
         return false;
       }
       setHasContentValidationError(false);
+      const journalError = publicationType === "COLLECTION" && linkedItems.length < COLLECTION_MIN_ITEMS
+        ? `В подборке должно быть минимум ${COLLECTION_MIN_ITEMS} элемента`
+        : publicationType === "BREAKING_NEWS" && !expiresAtLocal.trim()
+          ? "Для новости укажите «Актуально до»"
+          : null;
+      if (journalError) {
+        setError(journalError);
+        toast.error(journalError);
+        return false;
+      }
       const requestPayload = { ...payload, content: contentResult.data };
       if (!opts?.skipLoading) setSaving(true);
       setError(null);
@@ -611,10 +771,13 @@ export function ArticleEditorClient({
     },
     [
       applyEditorSnapshot,
+      expiresAtLocal,
       hasPersistedId,
       initial.id,
+      linkedItems.length,
       payload,
       persistComparableFromSnapshot,
+      publicationType,
       router,
       showArticleSuccess,
       status,
@@ -686,6 +849,7 @@ export function ArticleEditorClient({
         toast.error(msg);
         return;
       }
+      const submitBody = (await res.json().catch(() => null)) as { status?: string } | null;
       const next = await fetchSnapshot(articleId);
       if (next) {
         applyEditorSnapshot(next);
@@ -693,7 +857,18 @@ export function ArticleEditorClient({
         const updated = Date.parse(next.updatedAt);
         if (!Number.isNaN(updated)) setLastSavedAt(updated);
       }
-      showArticleSuccess("submitted", articleId, next, Boolean(initial.id.trim()));
+      // Исход — по статусу сервера (снапшот или тело ответа /submit), а не по нажатой кнопке.
+      const confirmedStatus = next?.status ?? submitBody?.status;
+      if (confirmedStatus !== "PUBLISHED" && confirmedStatus !== "PENDING") {
+        toast.error("Сервер не подтвердил публикацию или отправку на модерацию. Обновите страницу и проверьте статус.");
+        return;
+      }
+      showArticleSuccess(
+        confirmedStatus === "PUBLISHED" ? "published" : "submitted",
+        articleId,
+        next,
+        Boolean(initial.id.trim()),
+      );
       router.replace(`/admin/content/articles/${articleId}/edit`);
       router.refresh();
     } catch (e) {
@@ -860,7 +1035,9 @@ export function ArticleEditorClient({
     <div className={cn("w-full max-w-4xl space-y-6 px-4 py-4 sm:space-y-8 sm:px-6 sm:py-6", everDirty && "pb-[calc(8rem+env(safe-area-inset-bottom))] md:pb-24")}>
       <div className="flex flex-wrap items-start justify-between gap-3 gap-y-2">
         <div className="min-w-0 flex-1 pr-2">
-          <p className="text-xs font-medium text-muted-foreground mb-1">Статья</p>
+          <p className="text-xs font-medium text-muted-foreground mb-1">
+            {PUBLICATION_TYPE_OPTIONS.find((option) => option.value === publicationType)?.label ?? "Статья"}
+          </p>
           <h1 className="text-2xl md:text-xl font-bold text-gray-900 line-clamp-3 break-words">
             {displayTitle}
           </h1>
@@ -941,6 +1118,7 @@ export function ArticleEditorClient({
               <CardMultiSelect
                 placeholder="Выберите дополнительные категории"
                 values={additionalCategoryIds}
+                maxSelected={2}
                 onChange={(ids) => setAdditionalCategoryIds(ids.filter((id) => id !== categoryId))}
                 options={categories
                   .filter((category) => category.id !== categoryId)
@@ -950,21 +1128,157 @@ export function ArticleEditorClient({
             </div>
           </div>
           <div className="space-y-2">
+            <Label htmlFor="article-occasion">Повод (необязательно)</Label>
+            <p className="text-xs text-muted-foreground">
+              Сезонные статьи используют даты повода из админки. После окончания сезона
+              они остаются доступны по URL, но опускаются ниже актуальных материалов.
+              Если статья не зависит от сезона, оставьте «Без повода» и включите «Постоянный материал».
+            </p>
+            {hydrated ? (
+              <Select
+                value={occasionId ?? "__none__"}
+                onValueChange={(value) => {
+                  setOccasionId(value === "__none__" ? null : value);
+                  setSeasonReviewRequested(false);
+                  setEvergreenConfirmed(false);
+                }}
+              >
+                <SelectTrigger id="article-occasion" className="w-full">
+                  <SelectValue placeholder="Без повода" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">Без повода</SelectItem>
+                  {occasions.map((occasion) => (
+                    <SelectItem key={occasion.id} value={occasion.id}>
+                      {occasion.label}{!occasion.isActive ? " (неактивен)" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : <div className="h-9 w-full animate-pulse rounded-md bg-muted/40" aria-hidden />}
+            {(() => {
+              const selected = occasions.find((occasion) => occasion.id === occasionId);
+              if (!selected) return null;
+              const needsReview = occasionId === initial.occasionId
+                && selected.startsAt !== null && selected.startsAt !== reviewedSeasonStart;
+              return (
+                <div className="space-y-2 text-xs text-muted-foreground">
+                  <p>Период: {selected.startsAt?.slice(0, 10) ?? "—"} — {selected.endsAt?.slice(0, 10) ?? "—"}</p>
+                  {needsReview ? (
+                    <div className="space-y-2">
+                      <p>Для текущего периода требуется редакционная проверка.</p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={seasonReviewRequested ? "secondary" : "outline"}
+                        disabled={!selected.isActive}
+                        onClick={() => setSeasonReviewRequested(true)}
+                      >
+                        {seasonReviewRequested ? "Актуальность подтверждена (сохраните)" : "Подтвердить актуальность для сезона"}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })()}
+            {occasionId === null && publicationType !== "BREAKING_NEWS" ? (
+              <label className="flex min-h-11 items-start gap-3 rounded-lg border border-gray-200 px-3 py-2.5">
+                <Switch checked={evergreenConfirmed} onCheckedChange={setEvergreenConfirmed} aria-label="Постоянный материал" className="mt-0.5" />
+                <span>
+                  <span className="block text-sm font-semibold text-gray-900">Постоянный материал</span>
+                  <span className="block text-xs text-muted-foreground">Проверено: статья не зависит от сезона. Уходит из списка «Требуют внимания».</span>
+                </span>
+              </label>
+            ) : null}
+            {publicationType !== "BREAKING_NEWS" ? (
+              <Button type="button" size="sm" variant="outline" disabled={seasonSuggesting || title.trim().length < 3} onClick={() => void requestSeasonSuggestion()}>
+                {seasonSuggesting ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : null}
+                Подсказать повод
+              </Button>
+            ) : null}
+            {seasonSuggestion ? (
+              <div className="space-y-2 text-xs text-muted-foreground" role="status">
+                <p>
+                  {ARTICLE_SEASON_KIND_LABELS[seasonSuggestion.kind]}
+                  {suggestedOccasion ? `: ${suggestedOccasion.label}` : ""}
+                  {`, уверенность ${Math.round(seasonSuggestion.confidence * 100)}%. ${seasonSuggestion.reason}`}
+                </p>
+                {suggestedOccasion || seasonSuggestion.kind === "EVERGREEN" ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setOccasionId(suggestedOccasion?.id ?? null);
+                      setEvergreenConfirmed(!suggestedOccasion);
+                      setSeasonReviewRequested(false);
+                      setSeasonSuggestion(null);
+                    }}
+                  >
+                    Применить
+                  </Button>
+                ) : <p>Подходящего повода в календаре нет. Решение за редактором.</p>}
+              </div>
+            ) : null}
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="article-discovery-tags">Теги</Label>
             <p className="text-xs text-muted-foreground">
               Теги управляют подборками и SEO-страницами, но не зависят от города публикации.
             </p>
-            <div id="article-discovery-tags">
-              <CardMultiSelect
-                placeholder="Выберите теги"
-                values={tagIds}
-                onChange={setTagIds}
-                options={discoveryTags.map((tag) => ({
-                  value: tag.id,
-                  label: tag.isActive ? tag.title : `${tag.title} (выключен)`,
-                }))}
-                allowClear
+            <div className="space-y-2">
+              <Input
+                aria-label="Найти или создать тег"
+                placeholder="Найти или создать тег…"
+                value={newTagTitle}
+                maxLength={80}
+                onChange={(event) => setNewTagTitle(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && trimmedNewTagTitle && !matchingTag) {
+                    event.preventDefault();
+                    void createTagInline();
+                  }
+                }}
               />
+              {trimmedNewTagTitle ? (
+                <div className="rounded-xl border border-border p-2 space-y-1" aria-label="Результаты поиска тегов">
+                  {tagSearchResults.map((tag) => (
+                    <Button
+                      key={tag.id}
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="w-full justify-start"
+                      onClick={() => {
+                        setTagIds((current) => current.includes(tag.id) ? current : [...current, tag.id]);
+                        setNewTagTitle("");
+                      }}
+                    >
+                      {tag.title}{tag.reviewStatus === "PENDING" ? " (ожидает одобрения)" : ""}
+                    </Button>
+                  ))}
+                  {!matchingTag ? (
+                    <Button type="button" size="sm" variant="outline" disabled={creatingTag} onClick={() => void createTagInline()}>
+                      {creatingTag ? "Создаём…" : `+ Создать «${trimmedNewTagTitle}»`}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+              <div id="article-discovery-tags">
+                <CardMultiSelect
+                  placeholder="Выберите теги"
+                  values={tagIds}
+                  onChange={setTagIds}
+                  options={discoveryTags.map((tag) => ({
+                    value: tag.id,
+                    label: tag.reviewStatus === "PENDING" ? `${tag.title} (ожидает одобрения)` : tag.isActive ? tag.title : `${tag.title} (выключен)`,
+                  }))}
+                  allowClear
+                />
+              </div>
+              {tagIds.length > 0 ? (
+                <p className="text-xs text-muted-foreground">Выбрано тегов: {tagIds.length}. Обычно достаточно 2–5 релевантных тем.</p>
+              ) : null}
             </div>
           </div>
           <PublicationSlugField
@@ -981,7 +1295,7 @@ export function ArticleEditorClient({
             value={coverImageId}
             initialPreviewUrl={initial.coverImageUrl}
             label="Обложка статьи"
-            description="Используется только как обложка статьи и не выводится в тексте."
+            description="Показывается в карточках журнала и после заголовка статьи."
             authorUserId={authorUserId}
             articleId={hasPersistedId ? initial.id : null}
             onChange={(id, previewUrl) => {
@@ -990,6 +1304,12 @@ export function ArticleEditorClient({
             }}
             articleMediaSource={articleMediaSource}
           />
+
+          <div className="space-y-2">
+            <Label htmlFor="article-cover-caption">Подпись к обложке</Label>
+            <Input id="article-cover-caption" value={coverCaption} maxLength={500} onChange={(event) => setCoverCaption(event.target.value)} placeholder="Например: Фото: автор, источник" />
+            <p className="text-xs text-muted-foreground">Необязательно. Отображается под обложкой на странице статьи.</p>
+          </div>
 
           <div className="grid gap-5 sm:grid-cols-2">
             <div className="space-y-2 sm:col-span-2">
@@ -1146,6 +1466,85 @@ export function ArticleEditorClient({
         </CardContent>
       </Card>
 
+      {/* Тип публикации журнала */}
+      <Card className="border-gray-200 shadow-sm">
+        <CardHeader className="px-4 sm:px-6">
+          <CardTitle className="text-lg">Тип публикации</CardTitle>
+          <CardDescription>
+            Формат материала в журнале. Не зависит от рубрики (раздела) и не меняет адрес страницы.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5 px-4 sm:px-6">
+          <div
+            role="radiogroup"
+            aria-label="Тип публикации"
+            className="grid gap-2 sm:grid-cols-2"
+          >
+            {PUBLICATION_TYPE_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={publicationType === option.value}
+                onClick={() => setPublicationType(option.value)}
+                className={cn(
+                  "min-h-11 rounded-lg border px-3 py-2.5 text-left transition-colors",
+                  publicationType === option.value
+                    ? "border-primary bg-primary/5 ring-1 ring-primary"
+                    : "border-gray-200 bg-white hover:border-gray-300",
+                )}
+              >
+                <span className="block text-sm font-semibold text-gray-900">{option.label}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{option.hint}</span>
+              </button>
+            ))}
+          </div>
+
+          {publicationType === "BREAKING_NEWS" ? (
+            <div className="space-y-2">
+              <Label htmlFor="article-expires-at">Актуально до</Label>
+              <Input
+                id="article-expires-at"
+                type="datetime-local"
+                required
+                value={expiresAtLocal}
+                onChange={(e) => setExpiresAtLocal(e.target.value)}
+                className="sm:max-w-xs"
+              />
+              <p className="text-xs text-muted-foreground">
+                Обязательно. После этой даты новость исчезает из блоков и ленты журнала (страница остаётся по прежнему адресу).
+              </p>
+            </div>
+          ) : null}
+
+          {publicationType === "COLLECTION" || linkedItems.length > 0 ? (
+            <ArticleLinkedItemsEditor
+              items={linkedItems}
+              onChange={setLinkedItems}
+              articleId={hasPersistedId ? initial.id : null}
+              required={publicationType === "COLLECTION"}
+            />
+          ) : null}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex min-h-11 items-start gap-3 rounded-lg border border-gray-200 px-3 py-2.5">
+              <Switch checked={featured} onCheckedChange={setFeatured} aria-label="Главное" className="mt-0.5" />
+              <span>
+                <span className="block text-sm font-semibold text-gray-900">Главное</span>
+                <span className="block text-xs text-muted-foreground">Кандидат в большую карточку «★ Главное» — показывается самый свежий.</span>
+              </span>
+            </label>
+            <label className="flex min-h-11 items-start gap-3 rounded-lg border border-gray-200 px-3 py-2.5">
+              <Switch checked={pinned} onCheckedChange={setPinned} aria-label="Закрепить" className="mt-0.5" />
+              <span>
+                <span className="block text-sm font-semibold text-gray-900">Закрепить</span>
+                <span className="block text-xs text-muted-foreground">В начале ленты «Свежие материалы».</span>
+              </span>
+            </label>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Контент */}
       <Card className="border-gray-200 shadow-sm">
         <CardHeader className="px-4 sm:px-6">
@@ -1227,22 +1626,12 @@ export function ArticleEditorClient({
         </div>
       ) : null}
 
-      <AlertDialog open={leaveDialogOpen} onOpenChange={onLeaveDialogOpenChange}>
-        <AlertDialogContent className="max-h-[92dvh] max-w-[calc(100%-1rem)] overflow-y-auto p-4 sm:max-w-lg sm:p-6">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Несохранённые изменения</AlertDialogTitle>
-            <AlertDialogDescription>
-              Вы изменили статью. Уйти без сохранения? Несохранённые правки будут потеряны.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="gap-2 [&_button]:min-h-11 sm:gap-0 sm:[&_button]:min-h-9">
-            <AlertDialogCancel type="button">Остаться</AlertDialogCancel>
-            <AlertDialogAction type="button" onClick={confirmLeave}>
-              Уйти без сохранения
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <UnsavedPublicationChangesDialog
+        open={leaveDialogOpen}
+        onOpenChange={onLeaveDialogOpenChange}
+        onConfirmLeave={confirmLeave}
+        publicationName="статью"
+      />
 
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent className="max-h-[92dvh] max-w-[calc(100%-1rem)] overflow-y-auto p-4 sm:max-w-lg sm:p-6">

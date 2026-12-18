@@ -12,8 +12,16 @@
 import { z } from "zod";
 import type { DayOfWeek } from "@prisma/client";
 import type { OpeningHoursData } from "@/components/openingHours/openingHours.types";
+import {
+  buildClassScheduleInput,
+  classScheduleInputSchema,
+  defaultClassSchedule,
+  offerIsClass,
+  type ClassScheduleForm,
+} from "./offerClassSchedule";
 
-export const OFFER_BOOKING_METHODS = ["NONE", "REQUEST_ONLY", "EXTERNAL"] as const;
+/** `USE_PUBLICATION_SLOTS` — онлайн-запись на время с удержанием места; только для занятий. */
+export const OFFER_BOOKING_METHODS = ["NONE", "REQUEST_ONLY", "EXTERNAL", "USE_PUBLICATION_SLOTS"] as const;
 export type OfferBookingMethod = (typeof OFFER_BOOKING_METHODS)[number];
 
 export const OFFER_EXTERNAL_KINDS = ["WEBSITE", "TICKETS"] as const;
@@ -35,8 +43,10 @@ export interface OfferScheduleForm {
   /** `place` — берём график места; `own` — свой график оффера (нужен для закрытых дней). */
   hoursSource: "place" | "own";
   hours: OpeningHoursData;
-  /** Закрытые целиком даты, `YYYY-MM-DD`. */
+  /** Закрытые целиком даты, `YYYY-MM-DD`. У занятий хранятся в `OfferScheduleException`, у остальных — в `OpeningHoursException`. */
   closedDates: string[];
+  /** Расписание занятий (дни + время + мест или список дат). */
+  classSchedule: ClassScheduleForm;
 }
 
 export function defaultOfferHours(timezone = "Europe/Minsk"): OpeningHoursData {
@@ -61,6 +71,7 @@ export function defaultOfferSchedule(): OfferScheduleForm {
     hoursSource: "place",
     hours: defaultOfferHours(),
     closedDates: [],
+    classSchedule: defaultClassSchedule(),
   };
 }
 
@@ -80,16 +91,20 @@ export function bookingColumnsForMethod(method: OfferBookingMethod): {
   bookingEnabled: boolean;
   bookingMode: OfferBookingMethod;
 } {
-  // Только REQUEST_ONLY включает `bookingEnabled`: по нему booking.service создаёт BookingRequest.
+  // `bookingEnabled` включают режимы, создающие BookingRequest: заявка и онлайн-запись.
   // NONE и EXTERNAL заявок не создают.
-  return { bookingEnabled: method === "REQUEST_ONLY", bookingMode: method };
+  return { bookingEnabled: method === "REQUEST_ONLY" || method === "USE_PUBLICATION_SLOTS", bookingMode: method };
 }
 
 export function bookingMethodFromColumns(offer: {
   bookingEnabled?: boolean | null;
   bookingMode?: string | null;
+  productType?: string | null;
 }): { method: OfferBookingMethod | null; legacy: OfferLegacyBookingMode | null } {
   const mode = offer.bookingMode ?? null;
+  if (mode === "USE_PUBLICATION_SLOTS" && offer.bookingEnabled && offerIsClass(offer.productType)) {
+    return { method: mode, legacy: null };
+  }
   if (mode === "USE_PUBLICATION_DATES" || mode === "USE_PUBLICATION_SLOTS") {
     return { method: null, legacy: mode };
   }
@@ -196,6 +211,8 @@ export const offerScheduleInputSchema = z
         }),
       ])
       .optional(),
+    /** Занятия: регулярные группы или список дат + закрытые дни (OfferScheduleRule/Session/Exception). */
+    classSchedule: classScheduleInputSchema.optional(),
   })
   .superRefine((value, ctx) => {
     if (value.bookingMethod === "EXTERNAL") {
@@ -225,28 +242,36 @@ export function validateExternalUrl(raw: string): string | null {
 export function buildScheduleInput(
   form: OfferScheduleForm,
   productType: string | null | undefined,
+  classDuration?: string | null,
 ): OfferScheduleInput {
   const input: OfferScheduleInput = {};
 
-  if (form.bookingMethod) {
-    input.bookingMethod = form.bookingMethod;
+  // A camp always accepts applications on mamaGo, even for old drafts with
+  // NONE/EXTERNAL/null. Never persist a competing booking method or URL.
+  const method = productType === "CAMP" ? "REQUEST_ONLY" : form.bookingMethod;
+  if (method) {
+    input.bookingMethod = method;
     input.external =
-      form.bookingMethod === "EXTERNAL"
+      method === "EXTERNAL"
         ? { kind: form.externalKind, url: form.externalUrl.trim() }
         : null;
   }
 
-  if (offerUsesClosedDays(productType) || offerUsesOpeningHours(productType)) {
-    // Закрытые дни живут в собственном `OpeningHours` оффера: график места не трогаем.
-    const wantsOwn =
-      form.hoursSource === "own" || (form.closedDates.length > 0 && !offerUsesOpeningHours(productType));
-    if (wantsOwn) {
+  if (offerIsClass(productType)) {
+    // Занятия: расписание и закрытые дни — в OfferScheduleRule/Session/Exception, не в OpeningHours.
+    const classSchedule = buildClassScheduleInput(form.classSchedule, form.closedDates, productType, classDuration);
+    if (classSchedule) input.classSchedule = classSchedule;
+    return input;
+  }
+
+  if (offerUsesOpeningHours(productType)) {
+    if (form.hoursSource === "own") {
       input.hours = {
         source: "own",
         data: form.hours,
         closedDates: normalizeClosedDates(form.closedDates),
       };
-    } else if (offerUsesOpeningHours(productType)) {
+    } else {
       input.hours = { source: "place" };
     }
   }
@@ -260,9 +285,12 @@ export function buildChangedScheduleInput(
   current: OfferScheduleForm,
   previous: OfferScheduleForm,
   productType: string | null | undefined,
+  classDuration?: string | null,
+  previousClassDuration?: string | null,
 ): OfferScheduleInput | undefined {
-  const full = buildScheduleInput(current, productType);
-  const bookingChanged = current.bookingMethod !== previous.bookingMethod ||
+  const full = buildScheduleInput(current, productType, classDuration);
+  const bookingChanged = (productType === "CAMP" && previous.bookingMethod !== "REQUEST_ONLY") ||
+    current.bookingMethod !== previous.bookingMethod ||
     (current.bookingMethod === "EXTERNAL" &&
       (current.externalKind !== previous.externalKind ||
         current.externalUrl.trim() !== previous.externalUrl.trim()));
@@ -275,12 +303,13 @@ export function buildChangedScheduleInput(
     patch.bookingMethod = full.bookingMethod;
     patch.external = full.external;
   }
-  if (hoursChanged) {
-    if (full.hours) patch.hours = full.hours;
-    else if (offerUsesClosedDays(productType) && previous.closedDates.length > 0) {
-      // Clearing the last closed date must remove previously saved exceptions.
-      patch.hours = { source: "own", data: current.hours, closedDates: [] };
+  if (offerIsClass(productType)) {
+    const before = buildClassScheduleInput(previous.classSchedule, previous.closedDates, productType, previousClassDuration);
+    if (full.classSchedule && JSON.stringify(full.classSchedule) !== JSON.stringify(before)) {
+      patch.classSchedule = full.classSchedule;
     }
+  } else if (hoursChanged) {
+    if (full.hours) patch.hours = full.hours;
   }
   return Object.keys(patch).length ? patch : undefined;
 }
@@ -292,9 +321,22 @@ export function getScheduleMissingFields(
   productType: string | null | undefined,
 ): string[] {
   const missing: string[] = [];
-  if (!form.bookingMethod && !form.legacyBookingMode) missing.push("Способ записи");
-  if (form.bookingMethod === "EXTERNAL" && validateExternalUrl(form.externalUrl)) {
+  // Camps always use REQUEST_ONLY, normalized before persistence; no choice required.
+  if (productType !== "CAMP" && !form.bookingMethod && !form.legacyBookingMode) {
+    missing.push("Способ записи");
+  }
+  if (productType !== "CAMP" && form.bookingMethod === "EXTERNAL" && validateExternalUrl(form.externalUrl)) {
     missing.push("Ссылка для записи");
+  }
+  if (form.bookingMethod === "USE_PUBLICATION_SLOTS" && productType !== "CAMP") {
+    if (!offerIsClass(productType)) {
+      missing.push("Способ записи");
+    } else {
+      const sessions = productType === "REGULAR_ACTIVITY" ? form.classSchedule.groups : form.classSchedule.dates;
+      if (sessions.length === 0 || sessions.some((session) => !session.seats.trim())) {
+        missing.push("Количество мест для онлайн-записи");
+      }
+    }
   }
   if (offerUsesOpeningHours(productType) && form.hoursSource === "own") {
     const hasOpenDay = form.hours.mode !== "WEEKLY" || form.hours.rules.some((rule) => rule.isOpen);

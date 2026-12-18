@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
+  DialogClose,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -17,8 +19,7 @@ import { useSecondaryFiltersFromUrl } from "@/features/filters/discovery/useSeco
 import { useBudgetFilter } from "@/features/filters/discovery/useBudgetFilter";
 import { useOptionalDiscoveryBudgetConfig } from "@/features/filters/discovery/discoveryBudgetContext";
 import { useDiscoveryFilters } from "@/features/filters/discovery/filters.store";
-import { useOptionalCity } from "@/contexts/CityContext";
-import { DEFAULT_CITY_SLUG } from "@/lib/city/resolveCityContext";
+import { useEventListingCitySlug } from "@/lib/city/useEventListingCitySlug";
 import { EventAdvancedFilters, getEventRefinementCount } from "@/components/discovery/EventAdvancedFilters";
 
 interface RefinementFiltersButtonCompactProps {
@@ -38,7 +39,7 @@ export function RefinementFiltersButtonCompact({
   const budgetConfig = budgetCtx?.budgetConfig ?? null;
   const { budget } = useBudgetFilter();
   const { applied } = useDiscoveryFilters();
-  const citySlug = useOptionalCity()?.citySlug ?? DEFAULT_CITY_SLUG;
+  const citySlug = useEventListingCitySlug();
   const budgetActive =
     Boolean(budgetConfig) &&
     budget !== null &&
@@ -79,26 +80,28 @@ export function RefinementFiltersButtonCompact({
             )}
             aria-hidden={activeCount === 0}
           >
-            <span className="text-gray-400 mx-1">·</span>
-            <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-gray-900 px-2 text-xs font-bold text-white">
-              {activeCount > 0 ? activeCount : "\u00a0"}
-            </span>
+            <span className="h-[5px] w-[5px] rounded-full bg-red-500" />
           </span>
         </button>
       </DialogTrigger>
 
       <DialogContent
-        showCloseButton
-        className="max-h-[min(90vh,800px)] max-w-[calc(100%-2rem)] gap-0 overflow-hidden p-0 sm:max-w-lg"
+        showCloseButton={false}
+        className="flex max-h-[min(90vh,800px)] max-w-[calc(100%-2rem)] min-w-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        <DialogHeader className="border-b border-border/60 px-6 py-4 text-left">
-          <DialogTitle className="text-lg font-semibold">Фильтры</DialogTitle>
-          <DialogDescription className="sr-only">
-            Дополнительные фильтры для уточнения подборки событий.
-          </DialogDescription>
+        <DialogHeader className="flex !flex-row shrink-0 items-center justify-between gap-3 border-b border-neutral-200/90 px-4 py-3 text-left sm:px-5">
+          <div>
+            <DialogTitle className="text-lg font-semibold text-neutral-900">Фильтры</DialogTitle>
+            <DialogDescription className="sr-only">
+              Дополнительные фильтры для уточнения подборки событий.
+            </DialogDescription>
+          </div>
+          <DialogClose asChild>
+            <ModalCloseButton aria-label="Закрыть фильтры" />
+          </DialogClose>
         </DialogHeader>
-        <div className="max-h-[min(70vh,640px)] overflow-y-auto px-6 py-4">
+        <div className={cn("min-h-0 min-w-0 w-full flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 sm:px-5", safeIntent === "kuda" ? "pb-0" : "pb-4")}>
           {safeIntent === "kuda" ? (
             <EventAdvancedFilters citySlug={citySlug} onApply={() => setOpen(false)} />
           ) : (

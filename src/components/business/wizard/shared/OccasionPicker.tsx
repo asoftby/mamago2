@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { Check } from "lucide-react";
 
 type OccasionOption = {
   id: string;
@@ -78,7 +79,8 @@ export function OccasionPicker({
   // Don't render anything while loading or if no active occasions
   if (loading || visibleOccasions.length === 0) return null;
 
-  const limitReached = value.length >= MAX_SELECTED_OCCASIONS;
+  const visibleIds = new Set(visibleOccasions.map((occasion) => occasion.id));
+  const limitReached = value.filter((id) => visibleIds.has(id)).length >= MAX_SELECTED_OCCASIONS;
 
   const toggle = (id: string) => {
     if (disabled) return;
@@ -102,6 +104,7 @@ export function OccasionPicker({
               key={o.id}
               type="button"
               disabled={chipDisabled}
+              aria-pressed={selected}
               onClick={() => toggle(o.id)}
               className={cn(
                 "inline-flex items-center rounded-full border px-3 py-1 text-sm transition-colors",
@@ -112,6 +115,7 @@ export function OccasionPicker({
                 chipDisabled && "cursor-not-allowed opacity-50",
               )}
             >
+              {selected ? <Check className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> : null}
               {o.name}
             </button>
           );

@@ -23,6 +23,11 @@ const classify = (changes: Partial<BookingBucketInput>) =>
 assert.deepEqual(classify({}).bucket, "ACTION_REQUIRED");
 assert.equal(classify({}).urgency, "CUSTOMER_WAITING");
 assert.equal(classify({ serviceEndsAt: days(2) }).deadline?.getTime(), days(2).getTime(), "date of service orders undated STANDARD responses");
+assert.equal(
+  classify({ serviceEndsAt: days(2), responseDueAt: days(1) }).deadline?.getTime(), days(1).getTime(),
+  "response deadline wins over end of service day for STANDARD NEW",
+);
+assert.equal(classify({ status: BookingStatus.EXPIRED, responseDueAt: days(-1) }).bucket, "ARCHIVE", "expired STANDARD goes to archive");
 assert.equal(classify({ status: BookingStatus.CONFIRMED, hasServiceDate: true, serviceEndsAt: days(1) }).bucket, "UPCOMING");
 assert.deepEqual(
   { b: classify({ status: BookingStatus.CONFIRMED, hasServiceDate: true, serviceEndsAt: days(-1) }).bucket,
@@ -51,6 +56,18 @@ assert.equal(classify({ ...party, partyStage: PartyRequestStage.QUOTED,
   quoteStatus: QuoteStatus.ACTIVE, quoteValidUntil: days(-1), serviceEndsAt: days(-1) }).bucket, "ARCHIVE");
 assert.equal(classify({ ...party, partyStage: PartyRequestStage.CONFIRMED,
   status: BookingStatus.CONFIRMED, hasServiceDate: true, serviceEndsAt: days(2) }).bucket, "UPCOMING");
+// An elapsed confirmed party has no supported STANDARD CLOSE_VISIT operation.
+const elapsedParty = classify({ ...party, partyStage: PartyRequestStage.CONFIRMED,
+  status: BookingStatus.CONFIRMED, hasServiceDate: true, serviceEndsAt: days(-1) });
+assert.equal(elapsedParty.bucket, "ARCHIVE");
+assert.equal(elapsedParty.action, "VIEW_ARCHIVE");
+assert.equal(elapsedParty.urgency, null);
+const undatedConfirmedParty = classify({ ...party, partyStage: PartyRequestStage.CONFIRMED,
+  status: BookingStatus.CONFIRMED, createdAt: days(-40), hasServiceDate: false, serviceEndsAt: null });
+assert.equal(undatedConfirmedParty.bucket, "UPCOMING");
+assert.equal(undatedConfirmedParty.action, "VIEW_UPCOMING");
+// Read-only archive does not alter the actual CONFIRMED party status.
+assert.doesNotThrow(() => assertPartyStatusPair(PartyRequestStage.CONFIRMED, BookingStatus.CONFIRMED));
 
 const terminal: [PartyRequestStageType, BookingStatusType][] = [
   [PartyRequestStage.DECLINED, BookingStatus.REJECTED],
@@ -92,12 +109,16 @@ assert.ok(compareBookingDecisions(
 
 // API and privacy wiring must stay unified.
 const inbox = readFileSync("src/server/services/booking/businessInbox.service.ts", "utf8");
+const scan = readFileSync("src/server/services/booking/businessInboxScan.ts", "utf8");
 const route = readFileSync("src/app/api/business/bookings/inbox/route.ts", "utf8");
 const outcome = readFileSync("src/server/services/booking/bookingOutcome.service.ts", "utf8");
 const resolution = readFileSync("src/server/birthday/partyQuoteResolution.service.ts", "utf8");
 assert.ok(inbox.includes("bookingBucket("));
-assert.ok(inbox.includes("menuBadge: customerWaiting"));
-assert.ok(inbox.includes("totals[decision.bucket]++"));
+assert.ok(inbox.includes("menuBadge: result.menuBadge"));
+assert.ok(scan.includes("menuBadge: customerWaiting"));
+assert.ok(scan.includes("totals[decision.bucket]++"));
+assert.ok(scan.includes("counts[decision.bucket]++"));
+assert.ok(inbox.includes("scanBusinessInboxPages("));
 assert.ok(!inbox.includes("customerPhone: true") && !inbox.includes("contactPhone: true"));
 assert.ok(route.includes("getMyBusiness"));
 assert.ok(outcome.includes("BookingStatus.CANCELLED") && outcome.includes('reason: "BUSINESS_CANCELLED"') === false);

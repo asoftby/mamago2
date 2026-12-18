@@ -8,15 +8,26 @@ import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { DEFAULT_TZ } from "@/server/geo/geoConstants";
 import {
   getPublicListingActivityWhere,
-  getPublicPublishedOfferWhere,
 } from "@/server/public/publicContentVisibility";
+import {
+  getBoostablePublishedOfferWhere,
+  isOfferBoostSurfacePublic,
+  OFFER_BOOST_SURFACE_UNAVAILABLE_REASON,
+} from "@/server/services/promotion/boostEligibility";
+import { isBoostableOfferProductType } from "@/lib/promotion/boostableOfferTypes";
 
 export type FreeBoostPublicationType = "EVENT" | "OFFER";
 
 export type FreeBoostCandidate = {
   id: string;
   title: string;
+  coverImageUrl: string | null;
   publicationType: FreeBoostPublicationType;
+  activeBoostUntil: string | null;
+  /** Active FREE Boost on this specific publication, not a business-wide quota. */
+  activeFreeBoostUntil: string | null;
+  eligible: boolean;
+  reason: string | null;
 };
 
 export class DailyFreeBoostUnavailableError extends Error {
@@ -36,57 +47,129 @@ function isDailyUniqueConflict(error: unknown): boolean {
   );
 }
 
+/**
+ * Show all publications owned by this Business, not only Boost-eligible ones.
+ * The public discovery predicates remain authoritative for eligibility;
+ * ineligible rows carry a reason instead of silently disappearing.
+ */
 export async function getFreeBoostCandidates(params: {
   businessId: string;
   userId: string;
   now?: Date;
 }): Promise<FreeBoostCandidate[]> {
   const now = params.now ?? new Date();
-  const [events, offers] = await Promise.all([
+  // Do not include publications reassigned to a different Business:
+  // creator rights alone do not authorize spending this Business's free quota.
+  const eventOwnerWhere: Prisma.ActivityWhereInput = {
+    OR: [
+      { businessId: params.businessId },
+      { ownerUserId: params.userId, businessId: null },
+    ],
+  };
+  const offerOwnerWhere: Prisma.OfferWhereInput = {
+    place: {
+      OR: [
+        { ownerBusinessId: params.businessId },
+        { createdByUserId: params.userId, ownerBusinessId: null },
+      ],
+    },
+  };
+  const [events, offers, visibleEvents, visibleOffers] = await Promise.all([
     prisma.activity.findMany({
-      where: {
-        AND: [
-          getPublicListingActivityWhere(now),
-          { type: "EVENT" },
-          {
-            OR: [
-              { businessId: params.businessId },
-              { ownerUserId: params.userId },
-            ],
-          },
-        ],
+      where: { type: "EVENT", AND: [eventOwnerWhere] },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        updatedAt: true,
+        coverImage: { select: { publicUrl: true } },
+        boosts: {
+          where: { startAt: { lte: now }, endAt: { gt: now } },
+          orderBy: { endAt: "desc" },
+          take: 1,
+          select: { endAt: true, isFreeDaily: true, businessId: true },
+        },
       },
-      select: { id: true, title: true },
       orderBy: { updatedAt: "desc" },
     }),
     prisma.offer.findMany({
-      where: {
-        AND: [
-          getPublicPublishedOfferWhere(now),
-          {
-            place: {
-              OR: [
-                { ownerBusinessId: params.businessId },
-                { createdByUserId: params.userId },
-              ],
-            },
-          },
-        ],
+      where: offerOwnerWhere,
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        coverImage: true,
+        kind: true,
+        productType: true,
+        archivedAt: true,
+        updatedAt: true,
+        place: { select: { status: true, archivedAt: true } },
+        boosts: {
+          where: { startAt: { lte: now }, endAt: { gt: now } },
+          orderBy: { endAt: "desc" },
+          take: 1,
+          select: { endAt: true, isFreeDaily: true, businessId: true },
+        },
       },
-      select: { id: true, title: true },
       orderBy: { updatedAt: "desc" },
     }),
+    prisma.activity.findMany({
+      where: {
+        type: "EVENT",
+        AND: [eventOwnerWhere, getPublicListingActivityWhere(now)],
+      },
+      select: { id: true },
+    }),
+    prisma.offer.findMany({
+      where: { AND: [offerOwnerWhere, getBoostablePublishedOfferWhere(now)] },
+      select: { id: true },
+    }),
   ]);
-
+  const visibleEventIds = new Set(visibleEvents.map((row) => row.id));
+  const visibleOfferIds = new Set(visibleOffers.map((row) => row.id));
   return [
-    ...events.map((event) => ({
-      ...event,
-      publicationType: "EVENT" as const,
-    })),
-    ...offers.map((offer) => ({
-      ...offer,
-      publicationType: "OFFER" as const,
-    })),
+    ...events.map((event) => {
+      const eligible = visibleEventIds.has(event.id);
+      return {
+        id: event.id,
+        title: event.title,
+        publicationType: "EVENT" as const,
+        coverImageUrl: event.coverImage?.publicUrl ?? null,
+        activeBoostUntil: event.boosts[0]?.endAt.toISOString() ?? null,
+        activeFreeBoostUntil: event.boosts[0]?.isFreeDaily && event.boosts[0]?.businessId === params.businessId
+          ? event.boosts[0].endAt.toISOString() : null,
+        eligible,
+        reason: eligible
+          ? null
+          : !["PUBLISHED", "PENDING_UPDATE", "SCHEDULED"].includes(event.status)
+            ? "Событие не опубликовано"
+            : "Событие уже прошло, не имеет будущих дат или скрыто из афиши",
+      };
+    }),
+    ...offers.map((offer) => {
+      const eligible = visibleOfferIds.has(offer.id);
+      return {
+        id: offer.id,
+        title: offer.title,
+        publicationType: "OFFER" as const,
+        coverImageUrl: offer.coverImage ?? null,
+        activeBoostUntil: offer.boosts[0]?.endAt.toISOString() ?? null,
+        activeFreeBoostUntil: offer.boosts[0]?.isFreeDaily && offer.boosts[0]?.businessId === params.businessId
+          ? offer.boosts[0].endAt.toISOString() : null,
+        eligible,
+        reason: eligible
+          ? null
+          : !isOfferBoostSurfacePublic()
+            ? OFFER_BOOST_SURFACE_UNAVAILABLE_REASON
+          : offer.status !== "PUBLISHED" || offer.archivedAt
+            ? "Предложение не опубликовано или находится в архиве"
+            : !isBoostableOfferProductType(offer.kind, offer.productType)
+              ? "Для этого типа предложения Boost пока недоступен"
+              : offer.place?.status !== "PUBLISHED" || offer.place?.archivedAt
+                ? "Связанное место не опубликовано"
+                : "Предложение не отображается в публичном каталоге",
+      };
+    }),
   ];
 }
 
@@ -101,7 +184,8 @@ async function resolveEligibleTarget(params: {
   return candidates.find(
     (candidate) =>
       candidate.id === params.publicationId &&
-      candidate.publicationType === params.publicationType,
+      candidate.publicationType === params.publicationType &&
+      candidate.eligible,
   ) ?? null;
 }
 
@@ -113,6 +197,7 @@ export async function createDailyFreeBoost(params: {
   now?: Date;
 }) {
   const now = params.now ?? new Date();
+  // Preserve the legacy calendar-day index, but enforce a rolling 24h quota.
   const dateKey = getLocalDateKey(now, DEFAULT_TZ);
   const target = await resolveEligibleTarget({ ...params, now });
   if (!target) {
@@ -123,18 +208,58 @@ export async function createDailyFreeBoost(params: {
 
   try {
     return await prisma.$transaction(async (tx) => {
-      const alreadyUsed = await tx.boost.findUnique({
-        where: {
-          businessId_freeDailyDateKey: {
-            businessId: params.businessId,
-            freeDailyDateKey: dateKey,
+      // Serialize free quota on Business. Then lock the target as paid Boost
+      // does: free and paid must not activate concurrently on one publication.
+      await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${params.businessId} FOR UPDATE`;
+      if (params.publicationType === "EVENT") {
+        await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${params.publicationId} FOR UPDATE`;
+        const event = await tx.activity.findFirst({
+          where: {
+            id: params.publicationId,
+            AND: [
+              getPublicListingActivityWhere(now),
+              { type: "EVENT" },
+              { OR: [
+                { businessId: params.businessId },
+                { ownerUserId: params.userId, businessId: null },
+              ] },
+            ],
           },
-        },
-        select: { id: true },
+          select: { id: true },
+        });
+        if (!event) {
+          throw new DailyFreeBoostTargetError("Событие недоступно для продвижения.");
+        }
+      } else {
+        await tx.$queryRaw`SELECT id FROM "Offer" WHERE id = ${params.publicationId} FOR UPDATE`;
+        const offer = await tx.offer.findFirst({
+          where: {
+            id: params.publicationId,
+            AND: [
+              getBoostablePublishedOfferWhere(now),
+              { place: { OR: [
+                { ownerBusinessId: params.businessId },
+                { createdByUserId: params.userId, ownerBusinessId: null },
+              ] } },
+            ],
+          },
+          select: { id: true },
+        });
+        if (!offer) {
+          throw new DailyFreeBoostTargetError("Предложение недоступно для продвижения.");
+        }
+      }
+      const mostRecentFree = await tx.boost.findFirst({
+        where: { businessId: params.businessId, isFreeDaily: true },
+        orderBy: [{ startAt: "desc" }, { createdAt: "desc" }],
+        select: { startAt: true },
       });
-      if (alreadyUsed) {
+      if (
+        mostRecentFree &&
+        now.getTime() - mostRecentFree.startAt.getTime() < BOOST_DURATION_MS
+      ) {
         throw new DailyFreeBoostUnavailableError(
-          "Сегодня бесплатное поднятие уже использовано.",
+          "Бесплатное поднятие доступно через 24 часа после предыдущего.",
         );
       }
 
@@ -174,11 +299,36 @@ export async function createDailyFreeBoost(params: {
   } catch (error) {
     if (isDailyUniqueConflict(error)) {
       throw new DailyFreeBoostUnavailableError(
-        "Сегодня бесплатное поднятие уже использовано.",
+        "Бесплатное поднятие уже использовано за последние 24 часа.",
       );
     }
     throw error;
   }
+}
+
+/** Lightweight, fresh snapshot for the inline Boost confirmation dialog. */
+export async function getFreeBoostDialogState(params: {
+  businessId: string;
+  userId: string;
+  now?: Date;
+}) {
+  const now = params.now ?? new Date();
+  const [candidates, latestFreeBoost] = await Promise.all([
+    getFreeBoostCandidates({ ...params, now }),
+    prisma.boost.findFirst({
+      where: { businessId: params.businessId, isFreeDaily: true },
+      orderBy: [{ startAt: "desc" }, { createdAt: "desc" }],
+      select: { startAt: true },
+    }),
+  ]);
+  const nextFreeAt = latestFreeBoost
+    ? new Date(latestFreeBoost.startAt.getTime() + BOOST_DURATION_MS)
+    : null;
+  return {
+    candidates,
+    availableToday: !nextFreeAt || now >= nextFreeAt,
+    nextFreeAt: nextFreeAt && now < nextFreeAt ? nextFreeAt.toISOString() : null,
+  };
 }
 
 export async function getDailyFreeBoostDashboardData(params: {
@@ -187,16 +337,11 @@ export async function getDailyFreeBoostDashboardData(params: {
   now?: Date;
 }) {
   const now = params.now ?? new Date();
-  const dateKey = getLocalDateKey(now, DEFAULT_TZ);
-  const [candidates, boost] = await Promise.all([
+  const [candidates, latestFreeBoost] = await Promise.all([
     getFreeBoostCandidates({ ...params, now }),
-    prisma.boost.findUnique({
-      where: {
-        businessId_freeDailyDateKey: {
-          businessId: params.businessId,
-          freeDailyDateKey: dateKey,
-        },
-      },
+    prisma.boost.findFirst({
+      where: { businessId: params.businessId, isFreeDaily: true },
+      orderBy: [{ startAt: "desc" }, { createdAt: "desc" }],
       include: {
         offer: { select: { title: true } },
         activity: { select: { title: true } },
@@ -204,9 +349,13 @@ export async function getDailyFreeBoostDashboardData(params: {
     }),
   ]);
 
-  if (!boost) {
-    return { availableToday: true, candidates, boost: null };
+  const nextFreeAt = latestFreeBoost
+    ? new Date(latestFreeBoost.startAt.getTime() + BOOST_DURATION_MS)
+    : null;
+  if (!latestFreeBoost || !nextFreeAt || now >= nextFreeAt) {
+    return { availableToday: true, nextFreeAt: null, candidates, boost: null };
   }
+  const boost = latestFreeBoost;
 
   const publicationType = boost.activityId
     ? ("EVENT" as const)
@@ -226,7 +375,6 @@ export async function getDailyFreeBoostDashboardData(params: {
       },
       eventType: {
         in: [
-          UserEventType.PAGE_VIEW,
           UserEventType.CARD_VIEW,
           UserEventType.SAVE,
           UserEventType.PLAN_ADD,
@@ -243,6 +391,7 @@ export async function getDailyFreeBoostDashboardData(params: {
 
   return {
     availableToday: false,
+    nextFreeAt,
     candidates,
     boost: {
       id: boost.id,
@@ -252,8 +401,9 @@ export async function getDailyFreeBoostDashboardData(params: {
       startAt: boost.startAt,
       endAt: boost.endAt,
       metrics: {
-        views: count([UserEventType.PAGE_VIEW, UserEventType.CARD_VIEW]),
-        saves: count([UserEventType.SAVE, UserEventType.PLAN_ADD]),
+        views: count([UserEventType.CARD_VIEW]),
+        saves: count([UserEventType.SAVE]),
+        planAdds: count([UserEventType.PLAN_ADD]),
         ctaClicks: count([UserEventType.CTA_CLICK]),
       },
     },

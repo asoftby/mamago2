@@ -13,11 +13,15 @@ import {
   type ReactNode,
 } from "react";
 import { ChevronDown } from "lucide-react";
+import { eventListingFilterHref } from "@/lib/discovery/eventLandings";
+import { citySwitchFilters } from "@/lib/city/selectCatalogCity";
+import { useCity } from "@/contexts/CityContext";
 import { useRouter } from "next/navigation";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import {
+  serializeAppliedToSearchParams,
   useDiscoveryFilters,
   mergeDiscoveryPatch,
   defaultFilters,
@@ -40,8 +44,10 @@ import {
   resolveFamilyAgeMode,
 } from "@/lib/family/familyAgeMode";
 import { MAX_ACTIVE_FAMILY_PERSONAS } from "@/lib/family/wholeFamilyPreset";
+import { mapPlanParticipantsToAudience } from "@/lib/family/audienceSyncMapper";
 import { MobileSearch } from "@/components/mobile/MobileSearch";
 import { MobileOverlayResetAction } from "@/components/mobile/MobileOverlayResetAction";
+import { MobileOverlayPrimaryAction } from "@/components/mobile/MobileOverlayPrimaryAction";
 import type { SearchResultItem } from "@/lib/search/types";
 import { buildPublicPath } from "@/lib/routing/surface";
 
@@ -173,6 +179,7 @@ export function MobileSearchSheet({
   cityHubOnly = false,
 }: MobileSearchSheetProps) {
   const router = useRouter();
+  const { setCity } = useCity();
   const { applied, actions } = useDiscoveryFilters();
   const headerGeoFilters = useOptionalHeaderDiscoveryFilters();
   const loadHeaderGeoFilters = headerGeoFilters?.loadGeoFilters;
@@ -197,7 +204,6 @@ export function MobileSearchSheet({
   >({});
 
   const [sheetDraft, setSheetDraft] = useState<DiscoveryFilters>(defaultFilters);
-  const [pendingCitySlug, setPendingCitySlug] = useState(citySlug);
   const [sheetBaseline, setSheetBaseline] = useState<{
     filters: DiscoveryFilters;
     city: string;
@@ -230,6 +236,14 @@ export function MobileSearchSheet({
     [router, handleSheetClose],
   );
 
+  const handleRecentResultNavigate = useCallback(
+    (url: string) => {
+      router.push(url);
+      handleSheetClose();
+    },
+    [router, handleSheetClose],
+  );
+
   const sheetActions = useMemo(
     () => ({
       ...actions,
@@ -238,7 +252,7 @@ export function MobileSearchSheet({
     [actions, patchSheetDraft],
   );
 
-  const { options: apiOptions } = useDiscoveryFilterOptions(pendingCitySlug, {
+  const { options: apiOptions } = useDiscoveryFilterOptions(citySlug, {
     defer: true,
   });
   const safeApiOptions = useMemo(
@@ -258,8 +272,8 @@ export function MobileSearchSheet({
     if (!isOpen || !loadHeaderGeoFilters) {
       return;
     }
-    void loadHeaderGeoFilters(pendingCitySlug);
-  }, [isOpen, loadHeaderGeoFilters, pendingCitySlug]);
+    void loadHeaderGeoFilters(citySlug);
+  }, [isOpen, loadHeaderGeoFilters, citySlug]);
 
   const profileChildren = useMemo(
     () =>
@@ -294,7 +308,7 @@ export function MobileSearchSheet({
   );
 
   const childrenScope = useChildrenScope({
-    citySlug: pendingCitySlug,
+    citySlug,
     availableChildren: profileChildren,
     appliedAgeRanges: sheetDraft.age ?? [],
     setAppliedAgeRanges: setSheetAgeRanges,
@@ -343,6 +357,9 @@ export function MobileSearchSheet({
         // Deselect persona
         const newIds = family.selectedPersonaIds.filter((id) => id !== personaId);
         family.setSelectedPersonaIds(newIds);
+        const ages = mapPlanParticipantsToAudience(newIds, family.personas ?? []);
+        actions.persistPersonaAudience(ages);
+        setSheetDraft(prev => ({ ...prev, age: ages, profile: null }));
         
         // If no personas left, clear age filters (enters free search mode)
         if (newIds.length === 0) {
@@ -352,9 +369,12 @@ export function MobileSearchSheet({
         // Select persona (exits free search mode automatically)
         const newIds = [...family.selectedPersonaIds, personaId];
         family.setSelectedPersonaIds(newIds);
+        const ages = mapPlanParticipantsToAudience(newIds, family.personas ?? []);
+        actions.persistPersonaAudience(ages);
+        setSheetDraft(prev => ({ ...prev, age: ages, profile: null }));
       }
     },
-    [family],
+    [family, actions],
   );
 
   /**
@@ -365,9 +385,10 @@ export function MobileSearchSheet({
     
     // Switch to free mode: clear all selections via FamilyPersonaContext
     family.setSelectedPersonaIds([]);
-    // Clear age filters
-    setSheetDraft((prev) => ({ ...prev, age: [] }));
-  }, [family]);
+    // Persist before navigating: the mobile sheet draft is not yet committed.
+    actions.persistPersonaAudience([]);
+    setSheetDraft((prev) => ({ ...prev, age: [], profile: null }));
+  }, [family, actions]);
 
   const toggleChild = useCallback(
     (childId: string) => {
@@ -409,14 +430,14 @@ export function MobileSearchSheet({
     () => ({
       setDraft: (patch: Partial<DiscoveryFilters>) => {
         if (Array.isArray(patch.age)) {
-          if (ageMode === "derived") return;
+          // Explicit manual age chips always remain editable.
           patchSheetDraft({ age: patch.age });
           return;
         }
         patchSheetDraft(patch);
       },
     }),
-    [ageMode, patchSheetDraft],
+    [patchSheetDraft],
   );
 
   const isHubPickMode =
@@ -441,7 +462,6 @@ export function MobileSearchSheet({
         !(cityHubOnly && currentIntent == null) && emptySnapshot && flowUsed;
       setBypassFlowUsed(bypassForOpen);
       setSheetDraft(nextDraft);
-      setPendingCitySlug(citySlug);
       setSearchText("");
       if (cityHubOnly && currentIntent == null) {
         setSelectedIntent(null);
@@ -504,10 +524,10 @@ export function MobileSearchSheet({
     const effectiveIntent = selectedIntent ?? null;
     return (
       !filtersSnapshotEqual(sheetDraft, sheetBaseline.filters) ||
-      pendingCitySlug !== sheetBaseline.city ||
+      citySlug !== sheetBaseline.city ||
       effectiveIntent !== baselineIntent
     );
-  }, [sheetDraft, pendingCitySlug, selectedIntent, sheetBaseline]);
+  }, [sheetDraft, citySlug, selectedIntent, sheetBaseline]);
 
   const searchFlowMode = useMemo((): "wizard" | "refine" => {
     const intent = selectedIntent ?? currentIntent ?? null;
@@ -566,7 +586,6 @@ export function MobileSearchSheet({
     const path = buildDiscoveryPath(citySlug, intentForPath);
     actions.commitFilters(defaultFilters, path);
     setSheetDraft(cloneFilters(defaultFilters));
-    setPendingCitySlug(citySlug);
     setFlowUsedGlobal(false);
     writeFlowUsedGlobal(false);
     setBypassFlowUsed(false);
@@ -595,7 +614,6 @@ export function MobileSearchSheet({
         const cleared = cloneFilters(defaultFilters);
         setSelectedIntent("journal");
         setSheetDraft(cleared);
-        setPendingCitySlug(citySlug);
         setSearchText("");
         setSheetBaseline({
           filters: cloneFilters(defaultFilters),
@@ -609,7 +627,6 @@ export function MobileSearchSheet({
       setSelectedIntent(intentId);
       const cleared = cloneFilters(defaultFilters);
       setSheetDraft(cleared);
-      setPendingCitySlug(citySlug);
       setSearchText("");
       setSheetBaseline({
         filters: cloneFilters(defaultFilters),
@@ -656,7 +673,7 @@ export function MobileSearchSheet({
   );
 
   const getLocationText = useCallback(() => {
-    const cityPhrase = getCityLocativePhrase(pendingCitySlug);
+    const cityPhrase = getCityLocativePhrase(citySlug);
     const nearbyPart = sheetDraft.nearby ? "Поблизости" : null;
     
     let metroOrDistrictPart: string | null = null;
@@ -675,7 +692,7 @@ export function MobileSearchSheet({
     
     const items = [cityPhrase, nearbyPart, metroOrDistrictPart].filter((p): p is string => p != null);
     return items.join(" • ");
-  }, [pendingCitySlug, sheetDraft, safeApiOptions]);
+  }, [citySlug, sheetDraft, safeApiOptions]);
 
   const getDateText = useCallback(() => {
     if (sheetDraft.whenPreset === "TODAY") return "Сегодня";
@@ -736,13 +753,13 @@ export function MobileSearchSheet({
       sheetDraft.nearby ||
       sheetDraft.metro ||
       sheetDraft.district ||
-      (sheetBaseline != null && pendingCitySlug !== sheetBaseline.city)
+      (sheetBaseline != null && citySlug !== sheetBaseline.city)
     );
   }, [
     sheetDraft.nearby,
     sheetDraft.metro,
     sheetDraft.district,
-    pendingCitySlug,
+    citySlug,
     sheetBaseline,
   ]);
 
@@ -769,9 +786,23 @@ export function MobileSearchSheet({
           : "Далее"
       : "Показать";
 
+  const handleCityPick = (slug: string) => {
+    const target = selectedIntent === "journal"
+      ? buildPublicPath(`/${slug}/blog`)
+      : buildDiscoveryPath(slug, selectedIntent);
+    actions.cancelPendingWrite();
+    const href = selectedIntent && selectedIntent !== "journal"
+      ? eventListingFilterHref(target, serializeAppliedToSearchParams(
+          new URLSearchParams(), citySwitchFilters(sheetDraft, slug !== citySlug),
+        ))
+      : target;
+    setCity(slug, href);
+    handleSheetClose();
+  };
+
   const handleBottomPrimaryClick = useCallback(() => {
     if (selectedIntent === "journal") {
-      router.push(buildPublicPath(`/${pendingCitySlug}/blog`));
+      router.push(buildPublicPath(`/${citySlug}/blog`));
       handleSheetClose();
       return;
     }
@@ -781,7 +812,7 @@ export function MobileSearchSheet({
           handleSheetClose();
           return;
         }
-        const targetPath = buildDiscoveryPath(pendingCitySlug, selectedIntent);
+        const targetPath = buildDiscoveryPath(citySlug, selectedIntent);
         actions.commitFilters(sheetDraft, targetPath);
         handleSheetClose();
         return;
@@ -799,7 +830,7 @@ export function MobileSearchSheet({
       handleSheetClose();
       return;
     }
-    const targetPath = buildDiscoveryPath(pendingCitySlug, selectedIntent);
+    const targetPath = buildDiscoveryPath(citySlug, selectedIntent);
     actions.commitFilters(sheetDraft, targetPath);
     handleSheetClose();
   }, [
@@ -811,7 +842,7 @@ export function MobileSearchSheet({
     dirty,
     selectedIntent,
     actions,
-    pendingCitySlug,
+    citySlug,
     sheetDraft,
     handleSheetClose,
   ]);
@@ -906,7 +937,7 @@ export function MobileSearchSheet({
 
   return (
     <div className="fixed inset-0 z-[9999] flex min-h-0 flex-col bg-white">
-      <div className="sticky top-0 z-10 shrink-0 border-b border-gray-100 bg-white px-4 py-3">
+      <div className="sticky top-0 z-30 shrink-0 border-b border-gray-100 bg-white px-4 py-3">
         <div className="flex items-center justify-between">
           <div className="w-10" />
           <h2 className="text-lg font-semibold text-gray-900">Поиск</h2>
@@ -936,8 +967,8 @@ export function MobileSearchSheet({
             <MobileLocationPanel
               variant="cityHub"
               citySlug={citySlug}
-              selectedCitySlug={pendingCitySlug}
-              onCityPick={(slug) => setPendingCitySlug(slug)}
+              selectedCitySlug={citySlug}
+              onCityPick={handleCityPick}
               searchText={searchText}
               onSearchTextChange={setSearchText}
               onClose={() => {}}
@@ -954,8 +985,9 @@ export function MobileSearchSheet({
           selectedIntent={selectedIntent}
           onIntentSelect={handleIntentSelect}
           onResultNavigate={handleSearchResultNavigate}
-          citySlug={pendingCitySlug}
-          autoFocusInput
+          onRecentNavigate={handleRecentResultNavigate}
+          onNavigateAway={handleSheetClose}
+          citySlug={citySlug}
           filtersSection={
             <>
               {renderAccordion(
@@ -969,9 +1001,9 @@ export function MobileSearchSheet({
                         ? "cityHub"
                         : "default"
                     }
-                    citySlug={pendingCitySlug}
-                    selectedCitySlug={pendingCitySlug}
-                    onCityPick={(slug) => setPendingCitySlug(slug)}
+                    citySlug={citySlug}
+                    selectedCitySlug={citySlug}
+                    onCityPick={handleCityPick}
                     searchText={searchText}
                     onSearchTextChange={setSearchText}
                     onClose={() => {}}
@@ -1024,7 +1056,7 @@ export function MobileSearchSheet({
                         }
                         adultSelected={adultSelected}
                         onToggleAdult={family ? toggleAdult : undefined}
-                        ageMode={ageMode}
+                        ageMode="manual"
                         autoAgeValues={childrenScope.autoAgeValues}
                         personaPickAtLimit={
                           !!family &&
@@ -1068,13 +1100,9 @@ export function MobileSearchSheet({
             <div className="w-[5.5rem] shrink-0" aria-hidden />
           )}
           <div className="min-w-0 flex-1" />
-          <button
-            type="button"
-            onClick={handleBottomPrimaryClick}
-            className="min-w-[10rem] shrink-0 rounded-xl bg-[#EF8759] px-5 py-3.5 text-[15px] font-semibold text-white transition-colors hover:bg-primary-hover active:scale-[0.98]"
-          >
+          <MobileOverlayPrimaryAction onClick={handleBottomPrimaryClick}>
             {bottomPrimaryLabel}
-          </button>
+          </MobileOverlayPrimaryAction>
         </div>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 /**
  * API endpoint for Place Revision Opening Hours
  * PUT - Update opening hours for a place revision
@@ -75,7 +76,7 @@ export async function PUT(
       },
     });
 
-    if (!revision) {
+    if (!revision || revision.placeId !== placeId) {
       return NextResponse.json({ error: "Revision not found" }, { status: 404 });
     }
 
@@ -106,6 +107,7 @@ export async function PUT(
         });
       }
 
+      await recordBusinessContentActivity(user, "place", placeId);
       return NextResponse.json({
         success: true,
         openingHours: null,
@@ -179,6 +181,7 @@ export async function PUT(
       });
     }
 
+    await recordBusinessContentActivity(user, "place", placeId);
     return NextResponse.json({
       success: true,
       openingHours,

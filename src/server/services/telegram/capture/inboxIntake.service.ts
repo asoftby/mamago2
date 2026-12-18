@@ -5,6 +5,10 @@ import { CAPTURE_PROCESSING_FAILED_TEXT, CAPTURE_REPLIES } from "./captureReplie
 import { numberInboxParts } from "./inboxParts";
 import type { InboxProcessor } from "./inboxProcessor";
 import type { ParsedCapture } from "./telegramUpdateParser";
+import {
+  isScheduleFollowup, isScheduleSource, SCHEDULE_SOURCE_RULE, SCHEDULE_JOINED_RULE, SCHEDULE_SOURCE_WAIT_MS, SCHEDULE_SOURCE_TTL_MS,
+  pendingClarification, isClarificationAnswer, SCHEDULE_CLARIFICATION_USED, SCHEDULE_CLARIFICATION_TTL_MS, SCHEDULE_REVISION_RULE,
+} from "./schedulePilot";
 
 /**
  * Intake of forwarded messages / screenshots into InboxItem + InboxItemPart
@@ -32,12 +36,15 @@ export type InboxIntakeDeps = {
   sleep?: (ms: number) => Promise<void>;
   /** Random extra delay before claiming, in ms. */
   jitter?: () => number;
+  /** Optional test-only override; production always uses CAPTURE_LIMITS. */
+  globalItemsPer24hLimit?: number;
+  schedulePilotForUser?: (userId: string) => boolean;
 };
 
-export type RejectReason = "RATE_LIMITED" | "TEXT_TOO_LONG" | "PHOTO_TOO_LARGE" | "UNSUPPORTED";
+export type RejectReason = "RATE_LIMITED" | "GLOBAL_RATE_LIMITED" | "PHOTO_RATE_LIMITED" | "TEXT_TOO_LONG" | "PHOTO_TOO_LARGE" | "UNSUPPORTED" | "SCHEDULE_SOURCE_AMBIGUOUS" | "SCHEDULE_SOURCE_MISSING" | "SCHEDULE_SOURCE_JOINED" | "CLARIFICATION_EXPIRED" | "CLARIFICATION_ALREADY_RECEIVED";
 
 export type IntakeOutcome =
-  | { status: "stored"; inboxItemId: string; debounceUntil: Date; isAlbumPart: boolean }
+  | { status: "stored"; inboxItemId: string; debounceUntil: Date; isAlbumPart: boolean; joinedSource?: boolean; alreadyProcessing?: boolean; clarificationAnswered?: boolean }
   | { status: "truncated"; inboxItemId: string }
   | { status: "duplicate" }
   | { status: "rejected"; reason: RejectReason };
@@ -52,9 +59,16 @@ type StoreResult = IntakeOutcome;
 
 const REJECT_REPLY: Record<RejectReason, string> = {
   RATE_LIMITED: CAPTURE_REPLIES.rateLimited,
+  GLOBAL_RATE_LIMITED: CAPTURE_REPLIES.globalRateLimited,
+  PHOTO_RATE_LIMITED: CAPTURE_REPLIES.photoRateLimited,
   TEXT_TOO_LONG: CAPTURE_REPLIES.textTooLong,
   PHOTO_TOO_LARGE: CAPTURE_REPLIES.photoTooLarge,
   UNSUPPORTED: CAPTURE_REPLIES.unsupported,
+  SCHEDULE_SOURCE_AMBIGUOUS: "К какому сообщению относится расписание? Ответьте на нужное сообщение этим поручением.",
+  SCHEDULE_SOURCE_MISSING: "Пришлите само расписание или ответьте на сообщение с ним, чтобы я мог его разобрать.",
+  SCHEDULE_SOURCE_JOINED: "Поручение уже связано с расписанием. Проверьте карточку; для дальнейших правок используйте «Изменить».",
+  CLARIFICATION_EXPIRED: "Срок ответа истёк. Пришлите расписание и поручение заново.",
+  CLARIFICATION_ALREADY_RECEIVED: "Ответ уже принят. Проверьте обновлённое расписание.",
 };
 
 function logCode(code: string, userId: string): void {
@@ -84,9 +98,18 @@ async function lockUserIntake(
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${owner.userId}:${environment}`}))`;
 }
 
+/** Lock order for all writes: user -> global environment -> album. */
+async function lockGlobalIntake(tx: Prisma.TransactionClient, environment: TelegramEnvironment): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`telegram:capture:global:${environment}`}))`;
+}
+
 export function createInboxIntake(deps: InboxIntakeDeps) {
   const { db, notifier, processor } = deps;
   const now = deps.now ?? (() => new Date());
+  const globalItemsPer24hLimit = deps.globalItemsPer24hLimit ?? CAPTURE_LIMITS.maxItemsAcrossUsersPer24h;
+  if (!Number.isSafeInteger(globalItemsPer24hLimit) || globalItemsPer24hLimit < 1) {
+    throw new Error("invalid_global_capture_limit");
+  }
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const jitter = deps.jitter ?? (() => Math.floor(Math.random() * CAPTURE_LIMITS.claimJitterMaxMs));
 
@@ -101,6 +124,18 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
     const since = new Date(now().getTime() - CAPTURE_LIMITS.rateWindowMs);
     const count = await client.inboxItem.count({ where: { userId, createdAt: { gte: since } } });
     return count >= CAPTURE_LIMITS.maxItemsPer24h;
+  }
+
+  async function isGlobalRateLimited(client: Pick<PrismaClient, "inboxItem">, environment: TelegramEnvironment): Promise<boolean> {
+    const since = new Date(now().getTime() - CAPTURE_LIMITS.rateWindowMs);
+    return (await client.inboxItem.count({ where: { environment, createdAt: { gte: since } } })) >= globalItemsPer24hLimit;
+  }
+
+  async function isPhotoRateLimited(client: Pick<PrismaClient, "inboxItemPart">, userId: string, environment: TelegramEnvironment): Promise<boolean> {
+    const since = new Date(now().getTime() - CAPTURE_LIMITS.rateWindowMs);
+    return (await client.inboxItemPart.count({
+      where: { environment, kind: "PHOTO", inboxItem: { userId, createdAt: { gte: since } } },
+    })) >= CAPTURE_LIMITS.maxPhotosPer24h;
   }
 
   function partData(capture: ParsedCapture, environment: TelegramEnvironment, position: number) {
@@ -138,6 +173,135 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
     };
   }
 
+  function pilotSource(owner: PlanOwner, capture: ParsedCapture): boolean {
+    return deps.schedulePilotForUser?.(owner.userId) === true && isScheduleSource(capture);
+  }
+
+  /** Under the existing per-user intake lock. One followup maximum per source.
+   * RECEIVED is coalesced before a model call; PROCESSING is superseded by
+   * version CAS and re-read by its worker; DRAFT_READY is reopened safely.
+   */
+  async function joinScheduleSource(
+    tx: Prisma.TransactionClient,
+    owner: PlanOwner,
+    environment: TelegramEnvironment,
+    capture: ParsedCapture,
+  ): Promise<StoreResult | null> {
+    if (deps.schedulePilotForUser?.(owner.userId) !== true || !isScheduleFollowup(capture)) return null;
+    const replyTo = capture.replyToMessageId;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const candidates = await tx.inboxItem.findMany({
+        where: {
+          userId: owner.userId,
+          environment,
+          telegramChatId: BigInt(capture.chatId),
+          createdAt: { gte: new Date(now().getTime() - SCHEDULE_SOURCE_TTL_MS) },
+          ...(replyTo === undefined ? {} : { OR: [
+            { cardMessageId: replyTo },
+            { parts: { some: { telegramMessageId: replyTo } } },
+          ] }),
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        // Inspect every recent receipt within the existing per-user daily bound:
+        // a non-source between two candidates must not hide an ambiguous source.
+        take: replyTo === undefined ? CAPTURE_LIMITS.maxItemsPer24h + 1 : 2,
+        select: {
+          id: true, status: true, draftVersion: true, ruleCodes: true, mediaGroupId: true,
+          awaitingEditUntil: true, editCount: true,
+          parts: { orderBy: { telegramMessageId: "desc" }, take: 1, select: { telegramMessageId: true } },
+        },
+      });
+      const eligible = (item: typeof candidates[number]) =>
+        item.ruleCodes.includes(SCHEDULE_SOURCE_RULE) &&
+        !item.ruleCodes.includes(SCHEDULE_JOINED_RULE) &&
+        (item.status === "RECEIVED" || item.status === "PROCESSING" || item.status === "DRAFT_READY") &&
+        item.editCount === 0 && item.draftVersion <= 1 && item.awaitingEditUntil === null &&
+        (item.parts[0]?.telegramMessageId ?? Number.MAX_SAFE_INTEGER) < capture.messageId;
+      if (replyTo === undefined && candidates.length > CAPTURE_LIMITS.maxItemsPer24h) return { status: "rejected", reason: "SCHEDULE_SOURCE_AMBIGUOUS" };
+      const latest = candidates[0];
+      if (latest?.ruleCodes.includes(SCHEDULE_JOINED_RULE)) {
+        return { status: "rejected", reason: "SCHEDULE_SOURCE_JOINED" };
+      }
+      if (!latest || !eligible(latest)) return { status: "rejected", reason: "SCHEDULE_SOURCE_MISSING" };
+      if (candidates.slice(1).some(eligible)) return { status: "rejected", reason: "SCHEDULE_SOURCE_AMBIGUOUS" };
+
+      const alreadyProcessing = latest.status === "PROCESSING";
+      const debounceUntil = new Date(now().getTime() + (latest.mediaGroupId && !alreadyProcessing ? CAPTURE_LIMITS.albumDebounceMs : 0));
+      const updated = await tx.inboxItem.updateMany({
+        where: { id: latest.id, userId: owner.userId, environment, telegramChatId: BigInt(capture.chatId),
+          status: latest.status, draftVersion: latest.draftVersion, awaitingEditUntil: null },
+        data: {
+          status: alreadyProcessing ? "PROCESSING" : "RECEIVED",
+          draftVersion: { increment: 1 },
+          debounceUntil,
+          awaitingEditUntil: null,
+          ...(latest.status === "DRAFT_READY" ? {
+            draft: Prisma.DbNull, intent: null, matchedPlanItemId: null,
+            ruleCodes: [...latest.ruleCodes.filter((code) => code === SCHEDULE_SOURCE_RULE || code.startsWith("ALBUM_") || code === "RECOVER_ATTEMPT"), SCHEDULE_JOINED_RULE],
+          } : { ruleCodes: { push: SCHEDULE_JOINED_RULE } }),
+        },
+      });
+      // One bounded retry if processing completed while we were selecting.
+      if (updated.count !== 1) continue;
+      const position = await tx.inboxItemPart.count({ where: { inboxItemId: latest.id } });
+      await tx.inboxItemPart.create({ data: { inboxItemId: latest.id, ...partData(capture, environment, position) } });
+      return { status: "stored", inboxItemId: latest.id, debounceUntil, isAlbumPart: Boolean(latest.mediaGroupId), joinedSource: true, alreadyProcessing };
+    }
+    return { status: "rejected", reason: "SCHEDULE_SOURCE_MISSING" };
+  }
+
+  /** Reuse the same inbox, source anchor and receipt deduplication for one answer. */
+  async function answerScheduleClarification(
+    tx: Prisma.TransactionClient,
+    owner: PlanOwner,
+    environment: TelegramEnvironment,
+    capture: ParsedCapture,
+  ): Promise<StoreResult | null> {
+    if (deps.schedulePilotForUser?.(owner.userId) !== true || capture.sourceKind !== "TEXT" || !capture.text) return null;
+    const latest = await tx.inboxItem.findFirst({
+      where: {
+        userId: owner.userId, environment, telegramChatId: BigInt(capture.chatId),
+        ...(capture.replyToMessageId === undefined ? {} : { cardMessageId: capture.replyToMessageId }),
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: {
+        id: true, status: true, ruleCodes: true, draftVersion: true, processedAt: true, purgeAfter: true,
+        parts: { orderBy: { telegramMessageId: "desc" }, take: 1, select: { telegramMessageId: true } },
+      },
+    });
+    if (!latest) return null;
+    const kind = pendingClarification(latest.ruleCodes);
+    if (!kind || !isClarificationAnswer(kind, capture)) return null;
+    if (latest.ruleCodes.includes(SCHEDULE_CLARIFICATION_USED)) {
+      return { status: "rejected", reason: "CLARIFICATION_ALREADY_RECEIVED" };
+    }
+    if (latest.status !== "DRAFT_READY" || !latest.processedAt ||
+        now().getTime() - latest.processedAt.getTime() >= SCHEDULE_CLARIFICATION_TTL_MS ||
+        latest.purgeAfter <= now() ||
+        (latest.parts[0]?.telegramMessageId ?? Number.MAX_SAFE_INTEGER) >= capture.messageId) {
+      return { status: "rejected", reason: "CLARIFICATION_EXPIRED" };
+    }
+    const debounceUntil = now();
+    const updated = await tx.inboxItem.updateMany({
+      where: { id: latest.id, userId: owner.userId, environment, telegramChatId: BigInt(capture.chatId),
+        status: "DRAFT_READY", draftVersion: latest.draftVersion },
+      data: {
+        status: "RECEIVED", draftVersion: { increment: 1 }, debounceUntil,
+        draft: Prisma.DbNull, intent: null, matchedPlanItemId: null, awaitingEditUntil: null,
+        // Retain original source/command markers and the question kind for the
+        // next model call; drop obsolete target/duplicate decisions.
+        ruleCodes: [...new Set([...latest.ruleCodes.filter(code =>
+          code === SCHEDULE_SOURCE_RULE || code === SCHEDULE_JOINED_RULE || code === SCHEDULE_REVISION_RULE ||
+          code.startsWith("CAPTURE_SCHEDULE_ASK_") || code.startsWith("ALBUM_") || code === "RECOVER_ATTEMPT"),
+          SCHEDULE_CLARIFICATION_USED])],
+      },
+    });
+    if (updated.count !== 1) return { status: "rejected", reason: "CLARIFICATION_ALREADY_RECEIVED" };
+    const position = await tx.inboxItemPart.count({ where: { inboxItemId: latest.id } });
+    await tx.inboxItemPart.create({ data: { inboxItemId: latest.id, ...partData(capture, environment, position) } });
+    return { status: "stored", inboxItemId: latest.id, debounceUntil, isAlbumPart: false, clarificationAnswered: true };
+  }
+
   async function storeSingle(
     owner: PlanOwner,
     environment: TelegramEnvironment,
@@ -156,20 +320,30 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
     try {
       return await db.$transaction(async (tx) => {
         await lockUserIntake(tx, owner, environment);
+        await lockGlobalIntake(tx, environment);
 
         // Re-check under the lock (a concurrent delivery may have committed);
         // the unique index stays the final guard.
         if (await tx.inboxItemPart.findUnique({ where: receiptKey, select: { id: true } })) {
           return { status: "duplicate" } as const;
         }
+        const clarified = await answerScheduleClarification(tx, owner, environment, capture);
+        if (clarified) return clarified;
+        const joined = await joinScheduleSource(tx, owner, environment, capture);
+        if (joined) return joined;
         if (await isRateLimited(tx, owner.userId)) return { status: "rejected", reason: "RATE_LIMITED" } as const;
+        if (await isGlobalRateLimited(tx, environment)) return { status: "rejected", reason: "GLOBAL_RATE_LIMITED" } as const;
+        if (capture.partKind === "PHOTO" && await isPhotoRateLimited(tx, owner.userId, environment)) {
+          return { status: "rejected", reason: "PHOTO_RATE_LIMITED" } as const;
+        }
 
-        const debounceUntil = now();
+        const waitsForCommand = pilotSource(owner, capture);
+        const debounceUntil = new Date(now().getTime() + (waitsForCommand ? SCHEDULE_SOURCE_WAIT_MS : 0));
         // Nested create in the same transaction: a duplicate update id rolls
         // everything back, so no orphaned InboxItem can remain.
         const item = await tx.inboxItem.create({
           data: {
-            ...itemData(owner, environment, capture, debounceUntil, []),
+            ...itemData(owner, environment, capture, debounceUntil, waitsForCommand ? [SCHEDULE_SOURCE_RULE] : []),
             parts: { create: partData(capture, environment, 0) },
           },
           select: { id: true },
@@ -191,6 +365,7 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
     try {
       return await db.$transaction(async (tx) => {
         await lockUserIntake(tx, owner, environment);
+        await lockGlobalIntake(tx, environment);
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${owner.userId}:${environment}:${mediaGroupId}`}))`;
 
         const already = await tx.inboxItemPart.findUnique({
@@ -201,15 +376,18 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
         });
         if (already) return { status: "duplicate" } as const;
 
-        const debounceUntil = new Date(now().getTime() + CAPTURE_LIMITS.albumDebounceMs);
+        let debounceUntil = new Date(now().getTime() + CAPTURE_LIMITS.albumDebounceMs);
 
         const open = await tx.inboxItem.findFirst({
           where: { userId: owner.userId, environment, mediaGroupId, status: "RECEIVED" },
           orderBy: { createdAt: "desc" },
-          select: { id: true, ruleCodes: true },
+          select: { id: true, ruleCodes: true, debounceUntil: true },
         });
 
         if (open) {
+          if (open.ruleCodes.includes(SCHEDULE_SOURCE_RULE)) {
+            debounceUntil = new Date(Math.max(debounceUntil.getTime(), open.debounceUntil.getTime()));
+          }
           if (capture.partKind === "PHOTO") {
             const photos = await tx.inboxItemPart.count({ where: { inboxItemId: open.id, kind: "PHOTO" } });
             if (photos >= CAPTURE_LIMITS.maxPhotosPerItem) {
@@ -221,6 +399,10 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
               }
               return { status: "truncated", inboxItemId: open.id } as const;
             }
+          }
+
+          if (capture.partKind === "PHOTO" && await isPhotoRateLimited(tx, owner.userId, environment)) {
+            return { status: "rejected", reason: "PHOTO_RATE_LIMITED" } as const;
           }
 
           // Conditional extend: if a claim won the race in between, the
@@ -239,14 +421,20 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
         }
 
         if (await isRateLimited(tx, owner.userId)) return { status: "rejected", reason: "RATE_LIMITED" } as const;
+        if (await isGlobalRateLimited(tx, environment)) return { status: "rejected", reason: "GLOBAL_RATE_LIMITED" } as const;
+        if (capture.partKind === "PHOTO" && await isPhotoRateLimited(tx, owner.userId, environment)) {
+          return { status: "rejected", reason: "PHOTO_RATE_LIMITED" } as const;
+        }
 
         const earlier = await tx.inboxItem.findFirst({
           where: { userId: owner.userId, environment, mediaGroupId },
           select: { id: true },
         });
+        const waitsForCommand = pilotSource(owner, capture);
+        if (waitsForCommand) debounceUntil = new Date(now().getTime() + SCHEDULE_SOURCE_WAIT_MS);
         const item = await tx.inboxItem.create({
           data: {
-            ...itemData(owner, environment, capture, debounceUntil, earlier ? ["ALBUM_LATE_PART"] : []),
+            ...itemData(owner, environment, capture, debounceUntil, [...(earlier ? ["ALBUM_LATE_PART"] : []), ...(waitsForCommand ? [SCHEDULE_SOURCE_RULE] : [])]),
             parts: { create: partData(capture, environment, 0) },
           },
           select: { id: true },
@@ -312,7 +500,7 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
   async function claim(inboxItemId: string): Promise<boolean> {
     const result = await db.inboxItem.updateMany({
       where: { id: inboxItemId, status: "RECEIVED", debounceUntil: { lte: now() } },
-      data: { status: "PROCESSING" },
+      data: { status: "PROCESSING", debounceUntil: now() },
     });
     return result.count === 1;
   }
@@ -329,7 +517,7 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
       } catch {
         console.error("[inbox-intake] code=PROGRESS_UPDATE_FAILED");
       }
-      if (stored.isAlbumPart) {
+      if (stored.isAlbumPart || stored.debounceUntil.getTime() > now().getTime()) {
         const wait = Math.max(0, stored.debounceUntil.getTime() - now().getTime()) + jitter();
         await sleep(wait);
       }
@@ -385,7 +573,14 @@ export function createInboxIntake(deps: InboxIntakeDeps) {
 
       // Acknowledge immediately, before the HTTP response and before LLM work.
       // The card later edits this same Telegram message; the CAS prevents album duplicates.
-      await announceProgress(outcome.inboxItemId, capture);
+      if (outcome.clarificationAnswered) {
+        await notifier.reply(capture.chatId, "Уточнение принято. Обновляю расписание.");
+      } else if (outcome.joinedSource) {
+        await notifier.reply(capture.chatId, "Поручение принято. Разбираю расписание с учётом ваших указаний.");
+        if (outcome.alreadyProcessing) return { outcome, afterResponse: null };
+      } else {
+        await announceProgress(outcome.inboxItemId, capture);
+      }
       return { outcome, afterResponse: () => processWhenReady(owner, capture, outcome) };
     },
 

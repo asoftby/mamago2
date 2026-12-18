@@ -1,8 +1,10 @@
 import { getCurrentUser } from "@/lib/auth/server";
+import prisma from "@/lib/prisma";
+import Link from "next/link";
 import { getOperationsView } from "@/server/ops/read/getOperationsView";
 import type { OperationsSyntheticSignal, OperationsView } from "@/server/ops/read/getOperationsView";
 import type { OperationalSignal } from "@prisma/client";
-import { deriveWorkload } from "@/lib/admin/dashboardViewModels";
+import { deriveDataQuality, deriveWorkload } from "@/lib/admin/dashboardViewModels";
 import { deriveGrowthOverview, deriveOrganicRecovery } from "@/lib/admin/growthDashboardViewModel";
 import { AdminDashboardShell } from "./_components/AdminDashboardShell";
 import type { DashboardSignal } from "./_components/OperationsBlock";
@@ -27,7 +29,7 @@ function toDashboardSignal(signal: OperationalSignal, view: OperationsView): Das
 
 function staleSyntheticTitle(synthetic: OperationsSyntheticSignal[]): string | null {
   const stale = synthetic.find((s) => s.type === "OPERATIONS_DATA_STALE");
-  return stale ? "Данные Operations Center устарели" : null;
+  return stale ? "Данные мониторинга устарели" : null;
 }
 
 export default async function AdminDashboardPage() {
@@ -46,14 +48,47 @@ export default async function AdminDashboardPage() {
     return <OperationsLoadErrorState />;
   }
 
+  // A real provider refusal must be visible to the founder on the main admin
+  // dashboard, not only in Docker logs. Read only the current admin's alert.
+  let smsFailureAt: Date | null = null;
+  if (user.role === "ADMIN") {
+    try {
+      const smsFailure = await prisma.notification.findFirst({
+        where: {
+          userId: user.id,
+          type: "SYSTEM",
+          audience: "ADMIN",
+          title: "Сбой отправки SMS",
+          createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+        },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      });
+      smsFailureAt = smsFailure?.createdAt ?? null;
+    } catch {
+      console.error("[admin] Unable to read SMS delivery incident");
+    }
+  }
+
   const now = new Date();
   const signals = view.signals.map((signal) => toDashboardSignal(signal, view));
   const organic = deriveOrganicRecovery(view.kpis);
   const growth = deriveGrowthOverview(view.kpis);
   const workload = deriveWorkload(view.queues, view.kpis);
+  const dataQuality = deriveDataQuality(view.stale, view.kpis);
 
   return (
-    <AdminDashboardShell
+    <>
+      {smsFailureAt && (
+        <div role="alert" className="mx-4 mt-4 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 sm:mx-6">
+          <strong>За последние 24 часа зафиксирован сбой отправки SMS.</strong>
+          {" "}Последний случай: {smsFailureAt.toLocaleString("ru-RU")}.
+          {" "}<Link className="font-medium underline" href="/admin/system/notifications">
+            Открыть диагностику
+          </Link>
+        </div>
+      )}
+      <AdminDashboardShell
       stale={view.stale}
       generatedAt={view.generatedAt}
       nodes={view.nodes}
@@ -66,6 +101,8 @@ export default async function AdminDashboardPage() {
       organic={organic}
       growth={growth}
       workload={workload}
-    />
+      dataQuality={dataQuality}
+      />
+    </>
   );
 }

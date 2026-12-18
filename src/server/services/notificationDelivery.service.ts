@@ -38,11 +38,15 @@ import type { Notification, NotificationType, NotificationDelivery } from "@pris
 import { sendEmail } from "@/lib/email/emailAdapter";
 import { buildNotificationEmailTemplate } from "@/lib/email/notificationEmailTemplates";
 import { resolveNotificationChannels } from "@/lib/notifications/resolveNotificationChannels";
+import { buildDeliveryDedupeKey } from "./notificationDeliveryDedupeKey";
 import type { UserForChannelResolution } from "@/lib/notifications/resolveNotificationChannels";
 import { getActiveTelegramConnectionForCurrentEnvironment } from "@/server/services/telegram/telegramConnection.service";
+import { getActiveBusinessTelegramRecipient, sendBusinessTelegramMessage } from "@/server/services/telegram/businessTelegramDelivery.service";
+import { mayUseFamilyTelegramBot } from "@/lib/notifications/telegramAudienceRouting";
+import { buildPartyConfirmationTelegramKeyboard } from "@/server/birthday/partyTelegramKeyboard.service";
 import { TelegramChannel, type TelegramParseMode, type TelegramReplyMarkup } from "@/server/services/telegram/TelegramChannel";
 import { renderNotificationTelegramMessage } from "@/server/services/telegram/TelegramTemplateRenderer";
-import { isOneTimeNotificationType } from "./notificationDedup.service";
+import { businessBookingDeliveryProjection } from "./booking/businessBookingNotificationPrivacy";
 import {
   buildLegacyTemplatePayload,
   renderNotification as renderNotificationTemplate,
@@ -60,11 +64,12 @@ async function buildTelegramMessageForNotification(notification: Notification): 
   replyMarkup?: TelegramReplyMarkup;
   parseMode?: TelegramParseMode;
 }> {
-  const fallback = renderNotificationTelegramMessage(notification);
+  const safe = businessBookingDeliveryProjection(notification);
+  const fallback = renderNotificationTelegramMessage(safe);
   const templated = await renderNotificationTemplate(
-    notification.type,
+    safe.type,
     "TELEGRAM",
-    buildLegacyTemplatePayload(notification),
+    buildLegacyTemplatePayload(safe),
   );
 
   if (!templated) return fallback;
@@ -74,27 +79,6 @@ async function buildTelegramMessageForNotification(notification: Notification): 
     replyMarkup: fallback.replyMarkup,
     parseMode: "HTML",
   };
-}
-
-function buildDeliveryDedupeKey(
-  notification: Notification,
-  channel: "EMAIL" | "TELEGRAM",
-): string | null {
-  if (
-    !notification.entityType ||
-    !notification.entityId ||
-    !isOneTimeNotificationType(notification.type as NotificationType)
-  ) {
-    return null;
-  }
-
-  return [
-    notification.userId,
-    notification.type,
-    notification.entityType,
-    notification.entityId,
-    channel,
-  ].join(":");
 }
 
 async function shouldSuppressDuplicateDelivery(
@@ -131,6 +115,7 @@ export async function dispatchDelivery(
   const channels = await resolveNotificationChannels(
     user,
     notification.type as NotificationType,
+    notification.audience,
   );
 
   await Promise.allSettled([
@@ -219,19 +204,20 @@ async function handleEmail(
     return;
   }
 
-  // Build and send: шаблонный рендер (override → дефолт), null → текущий текст
+  // The delivery boundary also redacts previously stored PII-filled notices.
+  const safe = businessBookingDeliveryProjection(notification);
   const templated = await renderNotificationTemplate(
-    notification.type,
+    safe.type,
     "EMAIL",
-    buildLegacyTemplatePayload(notification),
+    buildLegacyTemplatePayload(safe),
   );
 
   const template = buildNotificationEmailTemplate(
-    notification.type as NotificationType,
-    templated?.subject ?? notification.title,
-    templated ? toPlainText(templated.body, 4000) : notification.body,
-    notification.entityId,
-    notification.ctaAction,
+    safe.type as NotificationType,
+    templated?.subject ?? safe.title,
+    templated ? toPlainText(templated.body, 4000) : safe.body,
+    safe.entityId,
+    safe.ctaAction,
     templated?.body ?? null,
   );
 
@@ -337,8 +323,48 @@ async function handleTelegram(notificationId: string, enabled: boolean): Promise
   }
 
   try {
-    const connection = await getActiveTelegramConnectionForCurrentEnvironment(notification.userId);
-    if (!connection?.isActive) {
+    // Route only BUSINESS audience through the separate bot, and only for
+    // explicitly connected, currently authorized recipients. Never route
+    // USER or ADMIN messages through the business bot.
+    // Booking notices must be tied to the business of the persisted order,
+    // not merely to whichever business bot this user connected last.
+    const bookingBusiness = notification.audience === "BUSINESS" &&
+      notification.entityType === "BOOKING" && notification.entityId
+      ? await prisma.bookingRequest.findUnique({
+          where: { id: notification.entityId },
+          select: { businessId: true },
+        })
+      : null;
+    if (notification.audience === "BUSINESS" &&
+        notification.entityType === "BOOKING" && !bookingBusiness?.businessId) {
+      await prisma.notificationDelivery.update({
+        where: { id: deliveryId },
+        data: { status: "SKIPPED", errorMessage: "BOOKING_BUSINESS_NOT_FOUND" },
+      });
+      return;
+    }
+    const assistantBusinessId = notification.type === "BUSINESS_CONTENT_ASSISTANT"
+      && notification.audience === "BUSINESS" && notification.entityType === "BUSINESS"
+      ? notification.entityId : null;
+    if (notification.type === "BUSINESS_CONTENT_ASSISTANT" && !assistantBusinessId) {
+      await prisma.notificationDelivery.update({
+        where: { id: deliveryId },
+        data: { status: "SKIPPED", errorMessage: "ASSISTANT_BUSINESS_NOT_FOUND" },
+      });
+      return;
+    }
+    const businessRecipient = notification.audience === "BUSINESS"
+      ? await getActiveBusinessTelegramRecipient(
+          notification.userId,
+          bookingBusiness?.businessId ?? assistantBusinessId ?? undefined,
+        )
+      : null;
+    // BUSINESS is isolated even when its dedicated bot is unconfigured,
+    // disabled, or disconnected. Never leak a business notice to Info Bot.
+    const connection = mayUseFamilyTelegramBot(notification.audience)
+      ? await getActiveTelegramConnectionForCurrentEnvironment(notification.userId)
+      : null;
+    if (!businessRecipient && !connection?.isActive) {
       console.warn(
         "[delivery:telegram] skipped: TELEGRAM_NOT_CONNECTED",
         { userId: notification.userId, notificationId, type: notification.type }
@@ -351,13 +377,27 @@ async function handleTelegram(notificationId: string, enabled: boolean): Promise
     }
 
     const rendered = await buildTelegramMessageForNotification(notification);
-    const channel = new TelegramChannel();
-    await channel.sendMessage({
-      chatId: connection.telegramChatId,
-      text: rendered.text,
-      replyMarkup: rendered.replyMarkup,
-      parseMode: rendered.parseMode,
-    });
+    if (businessRecipient) {
+      // Party actions are generated only for an accepted live quote, after
+      // re-checking resource ambiguity and binding the token to this chat.
+      // Other business notifications preserve their normal keyboard.
+      const partyMarkup = await buildPartyConfirmationTelegramKeyboard(
+        notification, businessRecipient,
+      );
+      await sendBusinessTelegramMessage({
+        chatId: businessRecipient.chatId,
+        text: rendered.text,
+        replyMarkup: partyMarkup ?? rendered.replyMarkup,
+        parseMode: rendered.parseMode,
+      });
+    } else if (connection) {
+      await new TelegramChannel().sendMessage({
+        chatId: connection.telegramChatId,
+        text: rendered.text,
+        replyMarkup: rendered.replyMarkup,
+        parseMode: rendered.parseMode,
+      });
+    }
 
     await prisma.notificationDelivery.update({
       where: { id: deliveryId },
@@ -454,6 +494,9 @@ export async function retryFailedDelivery(
     return false;
   }
 
+  // Optional reminders must be recomputed by the scheduler, never retried stale.
+  if (delivery.notification.type === "BUSINESS_CONTENT_ASSISTANT") return false;
+
   // Only retry FAILED deliveries
   if (delivery.status !== "FAILED") {
     console.warn("[delivery:retry] Delivery not in FAILED status:", deliveryId, delivery.status);
@@ -493,18 +536,19 @@ export async function retryFailedDelivery(
         return false;
       }
 
+      const safe = businessBookingDeliveryProjection(delivery.notification);
       const templated = await renderNotificationTemplate(
-        delivery.notification.type,
+        safe.type,
         "EMAIL",
-        buildLegacyTemplatePayload(delivery.notification),
+        buildLegacyTemplatePayload(safe),
       );
 
       const template = buildNotificationEmailTemplate(
-        delivery.notification.type as NotificationType,
-        templated?.subject ?? delivery.notification.title,
-        templated ? toPlainText(templated.body, 4000) : delivery.notification.body,
-        delivery.notification.entityId,
-        delivery.notification.ctaAction,
+        safe.type as NotificationType,
+        templated?.subject ?? safe.title,
+        templated ? toPlainText(templated.body, 4000) : safe.body,
+        safe.entityId,
+        safe.ctaAction,
         templated?.body ?? null,
       );
 
@@ -524,8 +568,33 @@ export async function retryFailedDelivery(
         return false;
       }
     } else if (delivery.channel === "TELEGRAM") {
-      const connection = await getActiveTelegramConnectionForCurrentEnvironment(delivery.userId);
-      if (!connection?.isActive) {
+      const retryBusiness = delivery.notification.audience === "BUSINESS" &&
+        delivery.notification.entityType === "BOOKING" && delivery.notification.entityId
+        ? await prisma.bookingRequest.findUnique({
+            where: { id: delivery.notification.entityId },
+            select: { businessId: true },
+          })
+        : null;
+      if (delivery.notification.audience === "BUSINESS" &&
+          delivery.notification.entityType === "BOOKING" && !retryBusiness?.businessId) {
+        await prisma.notificationDelivery.update({
+          where: { id: deliveryId },
+          data: { status: "SKIPPED", errorMessage: "BOOKING_BUSINESS_NOT_FOUND" },
+        });
+        return false;
+      }
+      const businessRecipient = delivery.notification.audience === "BUSINESS"
+        ? await getActiveBusinessTelegramRecipient(
+            delivery.userId, retryBusiness?.businessId ?? undefined,
+          )
+        : null;
+      // Retry must preserve audience isolation: BUSINESS messages must never
+      // fall back to the family Telegram bot, even when its business bot is
+      // disabled, disconnected, or temporarily unavailable.
+      const connection = mayUseFamilyTelegramBot(delivery.notification.audience)
+        ? await getActiveTelegramConnectionForCurrentEnvironment(delivery.userId)
+        : null;
+      if (!businessRecipient && !connection?.isActive) {
         await prisma.notificationDelivery.update({
           where: { id: deliveryId },
           data: { status: "SKIPPED", errorMessage: "TELEGRAM_NOT_CONNECTED" },
@@ -534,13 +603,24 @@ export async function retryFailedDelivery(
       }
 
       const rendered = await buildTelegramMessageForNotification(delivery.notification);
-      const channel = new TelegramChannel();
-      await channel.sendMessage({
-        chatId: connection.telegramChatId,
-        text: rendered.text,
-        replyMarkup: rendered.replyMarkup,
-        parseMode: rendered.parseMode,
-      });
+      if (businessRecipient) {
+        const partyMarkup = await buildPartyConfirmationTelegramKeyboard(
+          delivery.notification, businessRecipient,
+        );
+        await sendBusinessTelegramMessage({
+          chatId: businessRecipient.chatId,
+          text: rendered.text,
+          replyMarkup: partyMarkup ?? rendered.replyMarkup,
+          parseMode: rendered.parseMode,
+        });
+      } else if (connection) {
+        await new TelegramChannel().sendMessage({
+          chatId: connection.telegramChatId,
+          text: rendered.text,
+          replyMarkup: rendered.replyMarkup,
+          parseMode: rendered.parseMode,
+        });
+      }
 
       await prisma.notificationDelivery.update({
         where: { id: deliveryId },
@@ -601,12 +681,15 @@ export async function resendNotificationDelivery(
         return false;
       }
 
+      // Manual admin resend must enforce the same privacy boundary as
+      // automatic delivery and retries for legacy persisted notices.
+      const safe = businessBookingDeliveryProjection(delivery.notification);
       const template = buildNotificationEmailTemplate(
-        delivery.notification.type as NotificationType,
-        delivery.notification.title,
-        delivery.notification.body,
-        delivery.notification.entityId,
-        delivery.notification.ctaAction,
+        safe.type as NotificationType,
+        safe.title,
+        safe.body,
+        safe.entityId,
+        safe.ctaAction,
       );
 
       const result = await sendEmail({ to: user.email, ...template });

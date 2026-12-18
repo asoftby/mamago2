@@ -15,6 +15,9 @@
 import prisma from "@/lib/prisma";
 import { GlobalLock } from "@/server/ops/lock/GlobalLock";
 import { computeContentHash } from "../utils/content-hash";
+import { buildParserRunContext } from "./parser-run-context";
+import { refreshUnchangedRecordPayload } from "./import-record-refresh";
+import { describePostponed, summarizeNormalization } from "./normalization-notes";
 import { getParser } from "../parsers/registry";
 import { normalizeRunRecords } from "./import-normalization.service";
 import { matchRunRecords } from "./import-matching.service";
@@ -54,9 +57,12 @@ export interface RunImportResult {
   totalCreated: number;
   totalSkipped: number;
   totalErrors: number;
-  normalizeResults: { success: number; failed: number };
+  /** `postponed`: сохранено, но нормализация ждёт (нет модели или лимит запуска); это не ошибка. */
+  normalizeResults: { success: number; failed: number; postponed?: number };
   matchResults: { matched: number; noMatch: number; ambiguous: number; failed: number; reviewTasksCreated: number };
   error?: string;
+  /** Не ошибки, но то, что администратор должен увидеть сразу. */
+  warnings?: string[];
 }
 
 /**
@@ -158,7 +164,7 @@ export async function runImportForSource(
 
   try {
     // 2-3. Парсинг
-    const parserResult = await parser.parse(source);
+    const parserResult = await parser.parse(source, buildParserRunContext(source.id));
     totalFetched = parserResult.totalFound;
 
     if (parserResult.error) {
@@ -168,7 +174,7 @@ export async function runImportForSource(
     // 4. Сохранить сырые записи
     for (const raw of parserResult.records) {
       try {
-        const contentHash = computeContentHash(raw.rawPayload);
+        const contentHash = computeContentHash(raw.hashInput ?? raw.rawPayload);
 
         if (raw.externalId) {
           // Non-authoritative fast path: only decides whether to skip an
@@ -185,7 +191,10 @@ export async function runImportForSource(
           });
 
           if (existing && existing.contentHash === contentHash) {
-            // Контент не изменился — пропускаем без записи
+            // Контент не изменился — пропускаем без записи. Исключение: источники
+            // с hashInput хранят в rawPayload данные вне хэша (адреса картинок),
+            // их актуализируем, не трогая статусы и ревью.
+            if (raw.hashInput) await refreshUnchangedRecordPayload(existing.id, raw.rawPayload);
             totalSkipped++;
             continue;
           }
@@ -262,8 +271,11 @@ export async function runImportForSource(
 
     // 5. Нормализация
     const normalizeResults = await normalizeRunRecords(run.id);
-    const normalizeSuccess = normalizeResults.filter((r) => r.success).length;
-    const normalizeFailed = normalizeResults.filter((r) => !r.success).length;
+    const normalization = summarizeNormalization(normalizeResults);
+    const normalizeSuccess = normalization.success;
+    const normalizeFailed = normalization.failed;
+    const postponedNote = describePostponed(normalization, source.aiCallBudgetPerRun);
+    if (postponedNote) console.warn(`[import-pipeline] sourceId=${sourceId} runId=${run.id} ${postponedNote}`);
 
     // 6. Matching + гарантия ImportReviewTask на каждой нормализованной PLACE/EVENT записи
     const { results: matchResults, orphanTasksCreated } = await matchRunRecords(run.id);
@@ -314,9 +326,10 @@ export async function runImportForSource(
       totalCreated,
       totalSkipped,
       totalErrors,
-      normalizeResults: { success: normalizeSuccess, failed: normalizeFailed },
+      normalizeResults: { success: normalizeSuccess, failed: normalizeFailed, postponed: normalization.postponed },
       matchResults: matchStats,
       error: runError,
+      ...(postponedNote ? { warnings: [postponedNote] } : {}),
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -405,7 +418,7 @@ export async function previewImportForSource(
     throw new Error(`No parser registered for key: "${source.parserKey}"`);
   }
 
-  const parserResult = await parser.parse(source);
+  const parserResult = await parser.parse(source, buildParserRunContext(source.id));
   const toProcess = parserResult.records.slice(0, limit);
 
   let totalParsed = 0;

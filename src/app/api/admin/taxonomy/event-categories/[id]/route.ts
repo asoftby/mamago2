@@ -77,6 +77,7 @@ export async function PATCH(req: Request, { params }: RouteParams) {
         data: { sortOrder: a.sortOrder },
       }),
     ]);
+    revalidateTag(EVENT_STEP1_CATEGORIES_TAG, { expire: 0 });
     return NextResponse.json({ ok: true });
   }
 
@@ -96,6 +97,9 @@ export async function PATCH(req: Request, { params }: RouteParams) {
     parentId?: string | null;
     nameRu?: string;
     nameEn?: string;
+    journalSeoTitle?: string | null;
+    journalSeoDescription?: string | null;
+    journalIntro?: string | null;
     slug?: string;
     icon?: string | null;
     sortOrder?: number;
@@ -188,6 +192,18 @@ export async function PATCH(req: Request, { params }: RouteParams) {
     data.nameRu = v;
     data.nameEn = v;
   }
+  if (current.publicationType === "ARTICLE") {
+    for (const field of ["journalSeoTitle", "journalSeoDescription", "journalIntro"] as const) {
+      if (body[field] === undefined) continue;
+      if (body[field] !== null && typeof body[field] !== "string") {
+        return NextResponse.json({ error: `Invalid ${field}` }, { status: 400 });
+      }
+      const value = typeof body[field] === "string" ? body[field].trim() : "";
+      const max = field === "journalSeoTitle" ? 140 : field === "journalSeoDescription" ? 320 : 2500;
+      if (value.length > max) return NextResponse.json({ error: `${field} too long` }, { status: 400 });
+      data[field] = value || null;
+    }
+  }
   if (body.slug !== undefined) {
     const existingForSlug = await prisma.eventCategory.findUnique({
       where: { id },
@@ -235,7 +251,7 @@ export async function PATCH(req: Request, { params }: RouteParams) {
         _count: { select: { activities: true, children: true } },
       },
     });
-    revalidateTag(EVENT_STEP1_CATEGORIES_TAG, "max");
+    revalidateTag(EVENT_STEP1_CATEGORIES_TAG, { expire: 0 });
     return NextResponse.json(mapCategoryWithParent(updated));
   } catch {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -259,7 +275,7 @@ export async function DELETE(_req: Request, { params }: RouteParams) {
 
   try {
     await prisma.eventCategory.delete({ where: { id } });
-    revalidateTag(EVENT_STEP1_CATEGORIES_TAG, "max");
+    revalidateTag(EVENT_STEP1_CATEGORIES_TAG, { expire: 0 });
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Not found" }, { status: 404 });

@@ -9,7 +9,8 @@ const good = {
   includes: "Аренда зала на 2 часа", prepaymentTerms: "Предоплата 50 BYN",
 };
 assert.equal(partyBusinessReplySchema.safeParse(good).success, true);
-assert.equal(partyBusinessReplySchema.safeParse({ ...good, priceByn: 0 }).success, false);
+assert.equal(partyBusinessReplySchema.safeParse({ ...good, priceByn: 350.001 }).success, false);
+assert.equal(partyBusinessReplySchema.safeParse({ ...good, priceByn: 0 }).success, true);
 assert.equal(partyBusinessReplySchema.safeParse({ ...good, priceByn: -1 }).success, false);
 assert.equal(partyBusinessReplySchema.safeParse({ ...good, priceByn: 350, customerPhone: "+375291234567" }).success, false);
 assert.equal(partyBusinessReplySchema.safeParse({ ...good, expectedStage: "QUOTED" }).success, false);
@@ -36,11 +37,17 @@ for (const required of [
   "partyStage: input.expectedStage", "tx.partyQuote.create",
   "tx.bookingActivity.create", "tx.partyOutbox.create",
   "responseDueAt: { gt: now }", "firstResponseAt: now",
-  "status: declined ? PartyItemStatus.DECLINED : PartyItemStatus.NEEDS_DECISION",
+  'partyOrderItemId: item.id, status: "QUEUED"',
+  "queuedAlternatives > 0 || otherActiveRequests > 0",
+  "PartyItemStatus.REQUESTED : PartyItemStatus.DECLINED",
+  "PartyItemStatus.NEEDS_DECISION",
+  'bookingRequestId: requestId, status: "SENT"',
+  'status: declined ? "DECLINED" : autoConfirm ? "CONFIRMED" : "QUOTED"',
 ]) assert.ok(service.includes(required), "Missing transactional invariant: " + required);
+assert.ok(service.includes('status: { in: ["ACTIVE", "ACCEPTED"] }'), "A revised offer must supersede previously accepted terms");
 assert.ok(route.includes("getMyBusiness"), "Business membership must be verified");
 assert.ok(route.includes("Idempotency-Key"), "Idempotency header is required");
 assert.ok(!service.includes("customerPhone: true"), "Parent contacts must remain private");
 assert.ok(!service.includes("contactPhone: true"), "Party order contacts must remain private");
-assert.ok(!service.includes("status: BookingStatus.CONFIRMED"), "Reply must not confirm booking");
+assert.ok(service.includes('autoConfirm ? "ACCEPTED" : "ACTIVE"'), "Only the fixed-price rule may auto-confirm a reply");
 console.log("partyBusiness.contract.test.ts: OK");

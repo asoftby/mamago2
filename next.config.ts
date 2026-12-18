@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 import { join } from "node:path";
+import { parseEventLandingPath } from "./src/lib/discovery/eventLandings";
 import {
   deriveAllowedSectionsFromAppDir,
   loadRedirectManifest,
@@ -68,11 +69,21 @@ function loadManifestRedirects(): Array<{ source: string; destination: string; p
   return effectiveRules;
 }
 
+const manifestRedirects = loadManifestRedirects();
 const nextConfig: NextConfig = {
+  env: {
+    EVENT_LANDING_REDIRECT_PATHS: JSON.stringify(manifestRedirects
+      .flatMap(({ source, destination }) => [source, destination])
+      .map((path) => path.toLowerCase().replace(/\/$/, ""))
+      .filter((path) => parseEventLandingPath(path))),
+  },
   /* config options here */
   // No-trailing-slash policy: canonical URLs never end with `/`.
   // Incoming requests with a trailing slash are redirected (301) by middleware.
   trailingSlash: false,
+  // Let exact manifest rules match legacy URLs before middleware normalises
+  // slashes; Next's default 308 otherwise adds an unnecessary redirect hop.
+  skipTrailingSlashRedirect: true,
   // Изолированная папка сборки (pre-push gate): сборка не трогает кэш работающего `next dev`.
   distDir: process.env.NEXT_DIST_DIR || ".next",
 
@@ -84,7 +95,6 @@ const nextConfig: NextConfig = {
   output: "standalone",
 
   async redirects() {
-    const manifestRedirects = loadManifestRedirects();
     // permanent: true → Next.js responds with 308 (not 301). Deliberate:
     // Google treats 308 as a permanent redirect, click equity transfers.
     return [
@@ -103,6 +113,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['sharp'],
 
   images: {
+    qualities: [75, 85],
     // The card rails are 44vw on phones. Including the supported 390px viewport
     // lets Next emit a 256px candidate instead of starting their srcset at 384px.
     deviceSizes: [390, 640, 750, 828, 1080, 1200, 1920, 2048, 3840],

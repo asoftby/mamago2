@@ -1,4 +1,5 @@
 import type { GeoScope } from "@prisma/client";
+import type { EditorialSeasonStatus } from "@/lib/journal/editorialSeasonStatus";
 
 /**
  * Доменные типы публикаций (mamaGo 2.0).
@@ -50,8 +51,18 @@ export type PublicationListRow = {
   hasCover: boolean;
   hasSlug: boolean;
   hasBlocks: boolean;
+  missingJournalCategory?: boolean;
+  editorialSeasonStatus?: EditorialSeasonStatus | null;
+  editorialOccasionName?: string | null;
+  /** Названия прошедших или снятых материалов, на которые ссылается статья. */
+  staleReferences?: string[];
   geoScope?: GeoScope | null;
   citySlug?: string | null;
+  /** Отметки журнала. */
+  featured?: boolean;
+  pinned?: boolean;
+  /** Создано в коротком редакторе Breaking news (маркер subtitle) — открывать там же. */
+  usesNewsEditor?: boolean;
 };
 
 /** Блоки статьи — расширяемый union */

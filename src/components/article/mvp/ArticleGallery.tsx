@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isAppMediaUrl } from "@/lib/media/isAppMediaUrl";
+import { isOptimizableLocalImage } from "@/lib/media/responsiveMediaImg";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { ArticleGalleryPresentation } from "@/lib/publications/articleMvp";
 
@@ -48,6 +49,23 @@ export function mergeGalleryWarmIndexes(
   }
   return sorted;
 }
+/** Five-dot moving viewport, independent of the total number of gallery images. */
+function MobileGalleryDots({ index, total }: { index: number; total: number }) {
+  if (total <= 1) return null;
+  const visible = Math.min(5, total);
+  const start = Math.max(0, Math.min(index - 2, total - visible));
+  return (
+    <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/35 px-3 py-2" aria-label={`Фото ${index + 1} из ${total}`} role="status">
+      {Array.from({ length: visible }, (_, offset) => {
+        const photoIndex = start + offset;
+        const distance = Math.abs(photoIndex - index);
+        const edge = total > visible && (offset === 0 && start > 0 || offset === visible - 1 && start + visible < total);
+        return <span key={photoIndex} aria-hidden="true" className={cn("rounded-full transition-all duration-200", photoIndex === index ? "h-2 w-2 bg-white" : edge ? "h-1 w-1 bg-white/40" : distance > 1 ? "h-1.5 w-1.5 bg-white/50" : "h-[7px] w-[7px] bg-white/60")} />;
+      })}
+    </div>
+  );
+}
+
 /** Article body width used elsewhere in this renderer to calibrate `sizes`. */
 const ARTICLE_WIDTH_PX = 720;
 
@@ -127,11 +145,13 @@ function GalleryImg({
   sizes,
   className,
   loading,
+  optimize = false,
 }: {
   image: ArticleGalleryImage;
   sizes: string;
   className?: string;
   loading?: "eager" | "lazy";
+  optimize?: boolean;
 }) {
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const loaded = Boolean(image.url && loadedUrl === image.url);
@@ -156,7 +176,7 @@ function GalleryImg({
         sizes={sizes}
         className={cn("object-cover transition-opacity duration-300", loaded ? "opacity-100" : "opacity-0", className)}
         style={RESET_ARTICLE_BODY_IMG_STYLE}
-        unoptimized={isAppMediaUrl(image.url)}
+        unoptimized={!(optimize && isOptimizableLocalImage(image.url)) && isAppMediaUrl(image.url)}
         loading={loading}
         onLoad={() => setLoadedUrl(image.url)}
       />
@@ -228,14 +248,18 @@ function ArticleGalleryLightbox({
     return () => cancelAnimationFrame(frame);
   }, [transition]);
 
+  const finishLightboxSlide = useCallback(() => {
+    if (!transition?.moving || transition.settling) return;
+    onIndexChange(transition.to);
+    setTransition((value) => value ? { ...value, settling: true } : null);
+  }, [onIndexChange, transition]);
+
   useEffect(() => {
     if (!transition?.moving || transition.settling) return;
-    const timer = window.setTimeout(() => {
-      onIndexChange(transition.to);
-      setTransition((value) => (value ? { ...value, settling: true } : null));
-    }, 260);
+    // transitionend is authoritative; this fallback covers interrupted CSS transitions.
+    const timer = window.setTimeout(finishLightboxSlide, 380);
     return () => window.clearTimeout(timer);
-  }, [onIndexChange, transition]);
+  }, [finishLightboxSlide, transition]);
 
   useEffect(() => {
     if (!transition?.settling) return;
@@ -389,12 +413,17 @@ function ArticleGalleryLightbox({
         className="relative flex h-[90dvh] w-[94vw] items-center justify-center overflow-hidden sm:w-[92vw]"
         data-article-lightbox-slide-viewport
       >
-        <div
-          className="absolute inset-0 flex items-center justify-center"
-          data-article-lightbox-slide="current"
-        >
-          {renderSlide(current)}
-        </div>
+        {/* One slide occupies each track position during motion. The committed
+            frame is only restored underneath the incoming slide while settling;
+            rendering it throughout the transition creates a ghost/stack effect. */}
+        {(!transition || transition.settling) ? (
+          <div
+            className="absolute inset-0 flex items-center justify-center"
+            data-article-lightbox-slide="current"
+          >
+            {renderSlide(current)}
+          </div>
+        ) : null}
 
         {transition ? (
           <>
@@ -411,6 +440,9 @@ function ArticleGalleryLightbox({
             </div>
             <div
               data-article-lightbox-slide="incoming"
+              onTransitionEnd={(event) => {
+                if (event.target === event.currentTarget && event.propertyName === "transform") finishLightboxSlide();
+              }}
               className="absolute inset-0 z-10 flex items-center justify-center transition-transform duration-[260ms] ease-out motion-reduce:transition-none"
               style={{
                 transform: transition.moving
@@ -430,11 +462,13 @@ function ArticleGalleryLightbox({
 export function ArticleGallery({
   images,
   caption,
+  optimizeImages = false,
 }: {
   images: ArticleGalleryImage[];
   /** @deprecated Storage-only — kept for prop compatibility, no longer changes rendering. */
   presentation?: ArticleGalleryPresentation;
   caption?: string;
+  optimizeImages?: boolean;
 }) {
   const total = images.length;
   // Gates which breakpoint's <Image> actually mounts (and fetches) — the CSS `hidden md:block` /
@@ -451,6 +485,11 @@ export function ArticleGallery({
   const [mobileWarmIndexes, setMobileWarmIndexes] = useState<number[]>(() =>
     total > 0 ? [0] : [],
   );
+  const rememberMobileNeighbors = useCallback((index: number) => {
+    setMobileWarmIndexes((current) =>
+      mergeGalleryWarmIndexes(current, [index - 1, index, index + 1], total),
+    );
+  }, [total]);
   const [mobileTransition, setMobileTransition] = useState<{
     from: number;
     to: number;
@@ -471,6 +510,7 @@ export function ArticleGallery({
     lastTriggerRef.current = trigger;
     setLightboxIndex(index);
     setMobileIndex(index);
+    if (mobilePreloadReady) rememberMobileNeighbors(index);
   };
   const closeLightbox = () => {
     setLightboxIndex(null);
@@ -480,6 +520,7 @@ export function ArticleGallery({
     setLightboxIndex(index);
     setMobileTransition(null);
     setMobileIndex(index);
+    if (mobilePreloadReady) rememberMobileNeighbors(index);
   };
 
   const navigateMobile = useCallback(
@@ -487,6 +528,7 @@ export function ArticleGallery({
       if (mobileTransition) return;
       const to = Math.max(0, Math.min(mobileIndex + direction, total - 1));
       if (to === mobileIndex) return;
+      if (mobilePreloadReady) rememberMobileNeighbors(to);
 
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         setMobileIndex(to);
@@ -495,7 +537,7 @@ export function ArticleGallery({
 
       setMobileTransition({ from: mobileIndex, to, direction, moving: false });
     },
-    [mobileIndex, mobileTransition, total],
+    [mobileIndex, mobileTransition, mobilePreloadReady, rememberMobileNeighbors, total],
   );
   const goMobilePrev = useCallback(() => navigateMobile(-1), [navigateMobile]);
   const goMobileNext = useCallback(() => navigateMobile(1), [navigateMobile]);
@@ -526,6 +568,7 @@ export function ArticleGallery({
         (entries) => {
           if (!entries.some((entry) => entry.isIntersecting)) return;
           setMobilePreloadReady(true);
+          rememberMobileNeighbors(mobileIndex);
           stopObserver();
         },
         { rootMargin: "320px 0px", threshold: 0.01 },
@@ -539,18 +582,7 @@ export function ArticleGallery({
       query.removeEventListener("change", syncPreloadMode);
       stopObserver();
     };
-  }, []);
-
-  useEffect(() => {
-    if (!mobilePreloadReady) return;
-    setMobileWarmIndexes((current) =>
-      mergeGalleryWarmIndexes(
-        current,
-        [mobileIndex - 1, mobileIndex, mobileIndex + 1],
-        total,
-      ),
-    );
-  }, [mobileIndex, mobilePreloadReady, total]);
+  }, [mobileIndex, rememberMobileNeighbors]);
 
   useEffect(() => {
     if (!mobileTransition || mobileTransition.moving) return;
@@ -560,17 +592,21 @@ export function ArticleGallery({
     return () => cancelAnimationFrame(frame);
   }, [mobileTransition]);
 
+  const finishMobileSlide = useCallback(() => {
+    if (!mobileTransition?.moving) return;
+    setMobileIndex(mobileTransition.to);
+    setMobileTransition(null);
+  }, [mobileTransition]);
+
   useEffect(() => {
     if (!mobileTransition?.moving) return;
-    const timer = window.setTimeout(() => {
-      setMobileIndex(mobileTransition.to);
-      setMobileTransition(null);
-    }, 260);
+    const timer = window.setTimeout(finishMobileSlide, 380);
     return () => window.clearTimeout(timer);
-  }, [mobileTransition]);
+  }, [finishMobileSlide, mobileTransition]);
 
   function handleMobileTouchStart(e: React.TouchEvent) {
     setMobilePreloadReady(true);
+    rememberMobileNeighbors(mobileIndex);
     touchStartXRef.current = e.touches[0].clientX;
     touchStartYRef.current = e.touches[0].clientY;
   }
@@ -628,6 +664,7 @@ export function ArticleGallery({
     >
       {!isDesktop ? (
         <GalleryImg
+          optimize={optimizeImages}
           image={image}
           sizes="100vw"
           loading={
@@ -663,7 +700,7 @@ export function ArticleGallery({
                 className="relative aspect-[9/12] w-full overflow-hidden rounded-xl border border-border/60 bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {isDesktop ? (
-                  <GalleryImg image={image} sizes={`(max-width: 767px) 100vw, ${desktopImageWidthPx}px`} />
+                  <GalleryImg optimize={optimizeImages} image={image} sizes={`(max-width: 767px) 100vw, ${desktopImageWidthPx}px`} />
                 ) : null}
               </button>
             );
@@ -695,7 +732,7 @@ export function ArticleGallery({
                   )}
                   style={{ aspectRatio: "9 / 12" }}
                 >
-                  {isDesktop ? <GalleryImg image={image} sizes="64px" /> : null}
+                  {isDesktop ? <GalleryImg optimize={optimizeImages} image={image} sizes="64px" /> : null}
                 </button>
               );
             })}
@@ -729,8 +766,16 @@ export function ArticleGallery({
                 <div
                   key={images[index].id}
                   data-article-mobile-gallery-slide={state}
+                  onTransitionEnd={(event) => {
+                    if (event.target === event.currentTarget && event.propertyName === "transform" && index === mobileTransition?.to) finishMobileSlide();
+                  }}
                   aria-hidden={index !== mobileIndex}
-                  className="absolute inset-0 transition-transform duration-[260ms] ease-out motion-reduce:transition-none"
+                  className={cn(
+                    "absolute inset-0",
+                    // Transition the shared horizontal track only while moving.
+                    // Rebase it without animation after the active index commits.
+                    mobileTransition?.moving && "transition-transform duration-[260ms] ease-out motion-reduce:transition-none",
+                  )}
                   style={{ transform: `translateX(${offset}%)` }}
                 >
                   {renderMobileSlide(images[index], index, index === mobileIndex)}
@@ -760,11 +805,7 @@ export function ArticleGallery({
               </button>
             ) : null}
 
-            {total > 1 ? (
-              <div className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/45 px-2.5 py-1 text-xs text-white">
-                {(mobileTransition?.to ?? mobileIndex) + 1} / {total}
-              </div>
-            ) : null}
+            <MobileGalleryDots index={mobileTransition?.to ?? mobileIndex} total={total} />
           </div>
         </div>
       ) : null}

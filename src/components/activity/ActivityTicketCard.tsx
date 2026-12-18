@@ -1,6 +1,8 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import * as React from "react";
+import { MapPin, Building2 } from "lucide-react";
 import { BYN_SYMBOL } from "@/lib/formatters/format-price";
 import { BelarusianRubleIcon } from "@/components/icons/BelarusianRubleIcon";
 
@@ -30,6 +32,16 @@ function clean(value?: string | null): string | null {
   return normalized || null;
 }
 
+/**
+ * Short, readable ticket address. Google Places may return street first with
+ * region and postcode, or city first with the building number separated.
+ * Only normalize addresses where both street and city can be identified;
+ * preserve unknown / free-form addresses instead of losing information.
+ */
+export function formatTicketAddress(value?: string | null): string | null {
+  return publicAddress(value) || null;
+}
+
 function numericPrice(value?: number | string | null): string | null {
   if (typeof value === "number") return Number.isFinite(value) && value > 0 ? String(value) : null;
   const match = value?.match(/\d[\d\s\u00a0\u202f]*(?:[.,]\d+)?/);
@@ -46,7 +58,7 @@ export function adaptActivityTicket(source: ActivityTicketSource): ActivityTicke
       title: source.title,
       imageUrl: clean(source.imageUrl),
       venue: clean(source.venue),
-      address: clean(source.address),
+      address: formatTicketAddress(source.address),
       price: { kind: "free", label: "Бесплатно" },
     };
   }
@@ -71,20 +83,19 @@ export function adaptActivityTicket(source: ActivityTicketSource): ActivityTicke
     title: source.title,
     imageUrl: clean(source.imageUrl),
     venue: clean(source.venue),
-    address: clean(source.address),
+    address: formatTicketAddress(source.address),
     price,
   };
 }
 
-export function ActivityTicketCard({ source }: { source: ActivityTicketSource }) {
+export function ActivityTicketCard({ source, plain = false }: { source: ActivityTicketSource; plain?: boolean }) {
   const ticket = adaptActivityTicket(source);
   return (
     <article
       aria-label={`Информация: ${ticket.title}`}
       className="relative isolate flex min-h-[112px] w-full min-w-0 overflow-hidden rounded-[20px] bg-[#726d65] text-white shadow-[0_12px_30px_rgba(20,18,16,0.18)]"
-      // A real alpha mask cuts the paper notches out of the entire ticket (image and overlay),
-      // so the surrounding modal remains visible instead of covering the image with white circles.
-      style={{
+      // The save dialog uses a clean poster surface, not the perforated ticket variant.
+      style={plain ? undefined : {
         maskImage: "radial-gradient(circle 10px at left center, transparent 9.5px, black 10.5px), radial-gradient(circle 10px at right center, transparent 9.5px, black 10.5px)",
         maskComposite: "intersect",
       }}
@@ -116,18 +127,22 @@ export function ActivityTicketCard({ source }: { source: ActivityTicketSource })
           {ticket.title}
         </h3>
         {ticket.venue ? (
-          <p className="mt-1.5 truncate text-[11px] font-medium leading-[1.2] text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,.35)] sm:text-[12px]">
-            {ticket.venue}
+          <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] font-medium leading-[1.2] text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,.35)] sm:text-[12px]">
+            {!plain && <Building2 size={13} className="shrink-0" aria-hidden="true" />}
+            <span className="truncate">{ticket.venue}</span>
           </p>
         ) : null}
         {ticket.address ? (
-          <p className="mt-1 min-w-0 text-[10px] leading-[1.2] text-white/75 drop-shadow-[0_1px_2px_rgba(0,0,0,.4)] sm:text-[11px]">
-            <span className="block truncate">{ticket.address}</span>
+          <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[10px] leading-[1.2] text-white/75 drop-shadow-[0_1px_2px_rgba(0,0,0,.4)] sm:text-[11px]">
+            {!plain && <MapPin size={13} className="shrink-0" aria-hidden="true" />}
+            <span className="truncate">{ticket.address}</span>
           </p>
         ) : null}
       </div>
 
-      <div className="relative flex w-[68px] shrink-0 items-center justify-center border-l border-dashed border-white/80 bg-black/10 sm:w-[78px]">
+      <div className={plain
+        ? "relative flex w-[68px] shrink-0 items-center justify-center bg-black/10 sm:w-[78px]"
+        : "relative flex w-[68px] shrink-0 items-center justify-center border-l border-dashed border-white/80 bg-black/10 sm:w-[78px]"}>
         {ticket.price?.kind === "free" ? (
           <span className="rotate-180 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.12em] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.5)] [writing-mode:vertical-rl]">
             Бесплатно
@@ -139,9 +154,9 @@ export function ActivityTicketCard({ source }: { source: ActivityTicketSource })
             ) : null}
             <span className="inline-flex items-end justify-center gap-[3px] whitespace-nowrap leading-none">
               <span className={
-                ticket.price.amount.length <= 2 ? "text-[26px] font-semibold tracking-tight" :
-                ticket.price.amount.length <= 4 ? "text-[20px] font-semibold tracking-tight" :
-                "text-[14px] font-semibold tracking-tight"
+                ticket.price.amount.length <= 2 ? "font-pt-serif text-[26px] font-normal tracking-tight" :
+                ticket.price.amount.length <= 4 ? "font-pt-serif text-[20px] font-normal tracking-tight" :
+                "font-pt-serif text-[14px] font-normal tracking-tight"
               }>{ticket.price.amount}</span>
               <span className="mb-[2px] text-[12px] leading-none">
                 <BelarusianRubleIcon size="default" />

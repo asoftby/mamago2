@@ -21,7 +21,7 @@ import { toast } from "@/lib/toast";
 import { Badge } from "@/components/ui/badge";
 import { getPlaceSearchAddressMetaLine } from "@/lib/placeLocationString";
 import { calculateUrgency } from "@/lib/improvementRequest/urgency";
-import { CONTENT_STATUS_META } from "@/lib/content-status-meta";
+import { PublicationStatusChip } from "@/components/business/shared/PublicationStatusChip";
 import { cn } from "@/lib/utils";
 import { resolvePlaceLogoImage } from "@/lib/place/resolvePlaceLogoImage";
 import { getAbsolutePlacePublicUrl } from "@/lib/placePublicUrl";
@@ -33,6 +33,8 @@ import {
   BUSINESS_PUBLICATION_ACTION_DANGER_ICON,
   BUSINESS_PUBLICATION_ACTION_ICON,
   BUSINESS_PUBLICATION_ACTION_NEUTRAL,
+  BUSINESS_PUBLICATION_ACTIONS_ICON_ROW,
+  BUSINESS_PUBLICATION_ACTIONS_PRIMARY_ROW,
 } from "@/components/business/shared/BusinessPublicationCard";
 import { formatUpdatedAgo } from "@/lib/date/formatUpdatedAgo";
 
@@ -92,7 +94,6 @@ export function PlaceCardHorizontal({ place, onDelete, onArchive, onUnarchive }:
   const [isArchiving, setIsArchiving] = useState(false);
   const [statisticsOpen, setStatisticsOpen] = useState(false);
 
-  const statusConfig = CONTENT_STATUS_META[place.status];
   
   // Determine effective status (revision takes precedence for display)
   const hasActiveRevision = place.activeRevision && 
@@ -214,31 +215,10 @@ export function PlaceCardHorizontal({ place, onDelete, onArchive, onUnarchive }:
   const updatedLine = formatUpdatedAgo(place.updatedAt, place.createdAt);
   const createdLine = `Создано: ${format(new Date(place.createdAt), "d MMMM yyyy", { locale: ru })}`;
 
-  const statusRow =
-    !place.archivedAt ? (
+  const statusRow = (
       <>
-        <span
-          className={`inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-medium ${
-            place.status === "DRAFT"
-              ? "border-stone-200 bg-stone-50 text-stone-600"
-              : place.status === "PENDING"
-                ? "border-amber-200 bg-amber-50 text-amber-800"
-                : place.status === "PENDING_UPDATE"
-                  ? "border-amber-200 bg-amber-50 text-amber-800"
-                  : place.status === "PUBLISHED"
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : place.status === "NEEDS_REVISION"
-                      ? "border-amber-200 bg-amber-50 text-amber-800"
-                      : place.status === "SCHEDULED"
-                        ? "border-blue-200 bg-blue-50 text-blue-900"
-                        : place.status === "ARCHIVED"
-                          ? "border-stone-200 bg-stone-50 text-stone-600"
-                          : "border-red-200 bg-red-50 text-red-700"
-          }`}
-        >
-          {statusConfig.label}
-        </span>
-        {hasActiveImprovementRequest && mostUrgentUrgency ? (
+        <PublicationStatusChip status={place.status} archivedAt={place.archivedAt} />
+        {!place.archivedAt && hasActiveImprovementRequest && mostUrgentUrgency ? (
           <Badge
             variant="outline"
             className={`rounded-full px-3 py-1.5 text-xs ${
@@ -258,7 +238,7 @@ export function PlaceCardHorizontal({ place, onDelete, onArchive, onUnarchive }:
           </Badge>
         ) : null}
       </>
-    ) : undefined;
+    );
 
   const revisionFootnote =
     daysSinceRevision !== null ? (
@@ -273,12 +253,6 @@ export function PlaceCardHorizontal({ place, onDelete, onArchive, onUnarchive }:
       </p>
     ) : undefined;
 
-  const placeMetrics = {
-    views: 0,
-    saves: 0,
-    planAdds: 0,
-    ctaClicks: 0,
-  };
 
   return (
     <>
@@ -298,82 +272,86 @@ export function PlaceCardHorizontal({ place, onDelete, onArchive, onUnarchive }:
         footnote={revisionFootnote}
         actions={
           <>
-            {place.archivedAt ? (
-              <span className="inline-flex h-10 shrink-0 items-center rounded-2xl bg-stone-100 px-3 text-xs font-medium text-stone-500">
-                Архив
-              </span>
-            ) : null}
+            <div className={BUSINESS_PUBLICATION_ACTIONS_PRIMARY_ROW}>
+              {place.archivedAt ? (
+                <span className="inline-flex h-10 shrink-0 items-center rounded-2xl bg-stone-100 px-3 text-xs font-medium text-stone-500">
+                  Архив
+                </span>
+              ) : null}
 
-            <button
-              type="button"
-              onClick={() => setStatisticsOpen(true)}
-              className={cn(
-                BUSINESS_PUBLICATION_ACTION_BUTTON,
-                BUSINESS_PUBLICATION_ACTION_NEUTRAL,
-              )}
-            >
-              <BarChart3 className="h-4 w-4 shrink-0" />
-              Статистика
-            </button>
+              <button
+                type="button"
+                onClick={() => setStatisticsOpen(true)}
+                className={cn(
+                  BUSINESS_PUBLICATION_ACTION_BUTTON,
+                  BUSINESS_PUBLICATION_ACTION_NEUTRAL,
+                )}
+              >
+                <BarChart3 className="h-4 w-4 shrink-0" />
+                Статистика
+              </button>
+            </div>
 
-            <Link
-              href={viewPlaceHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={BUSINESS_PUBLICATION_ACTION_ICON}
-              title="Просмотр"
-              aria-label="Просмотр"
-            >
-              <Eye className="h-4 w-4" />
-            </Link>
-
-            {!place.archivedAt && displayStatus !== "PENDING" ? (
+            <div className={BUSINESS_PUBLICATION_ACTIONS_ICON_ROW}>
               <Link
-                href={`/business/places/${place.id}/edit`}
+                href={viewPlaceHref}
+                target="_blank"
+                rel="noopener noreferrer"
                 className={BUSINESS_PUBLICATION_ACTION_ICON}
-                title="Редактировать"
-                aria-label="Редактировать"
+                title="Просмотр"
+                aria-label="Просмотр"
               >
-                <Pencil className="h-4 w-4" />
+                <Eye className="h-4 w-4" />
               </Link>
-            ) : null}
 
-            {place.archivedAt && onUnarchive ? (
-              <Button
-                variant="ghost"
-                onClick={handleUnarchive}
-                disabled={isArchiving}
-                className={BUSINESS_PUBLICATION_ACTION_ICON}
-                title="Восстановить"
-                aria-label="Восстановить"
-              >
-                <ArchiveRestore className="h-4 w-4" />
-              </Button>
-            ) : null}
+              {!place.archivedAt && displayStatus !== "PENDING" ? (
+                <Link
+                  href={`/business/places/${place.id}/edit`}
+                  className={BUSINESS_PUBLICATION_ACTION_ICON}
+                  title="Редактировать"
+                  aria-label="Редактировать"
+                >
+                  <Pencil className="h-4 w-4" />
+                </Link>
+              ) : null}
 
-            {!place.archivedAt && onArchive && place.status !== "DRAFT" ? (
-              <Button
-                variant="ghost"
-                onClick={() => setShowArchiveDialog(true)}
-                className={BUSINESS_PUBLICATION_ACTION_ICON}
-                title="В архив"
-                aria-label="В архив"
-              >
-                <Archive className="h-4 w-4" />
-              </Button>
-            ) : null}
+              {place.archivedAt && onUnarchive ? (
+                <Button
+                  variant="ghost"
+                  onClick={handleUnarchive}
+                  disabled={isArchiving}
+                  className={BUSINESS_PUBLICATION_ACTION_ICON}
+                  title="Восстановить"
+                  aria-label="Восстановить"
+                >
+                  <ArchiveRestore className="h-4 w-4" />
+                </Button>
+              ) : null}
 
-            {place.status === "DRAFT" && onDelete && !place.archivedAt ? (
-              <Button
-                variant="ghost"
-                onClick={() => onDelete(place.id)}
-                className={BUSINESS_PUBLICATION_ACTION_DANGER_ICON}
-                title="Удалить черновик"
-                aria-label="Удалить черновик"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            ) : null}
+              {!place.archivedAt && onArchive && place.status !== "DRAFT" ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => setShowArchiveDialog(true)}
+                  className={BUSINESS_PUBLICATION_ACTION_ICON}
+                  title="В архив"
+                  aria-label="В архив"
+                >
+                  <Archive className="h-4 w-4" />
+                </Button>
+              ) : null}
+
+              {place.status === "DRAFT" && onDelete && !place.archivedAt ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => onDelete(place.id)}
+                  className={BUSINESS_PUBLICATION_ACTION_DANGER_ICON}
+                  title="Удалить черновик"
+                  aria-label="Удалить черновик"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              ) : null}
+            </div>
           </>
         }
       />
@@ -382,8 +360,8 @@ export function PlaceCardHorizontal({ place, onDelete, onArchive, onUnarchive }:
         open={statisticsOpen}
         onOpenChange={setStatisticsOpen}
         title={displayTitle}
-        entityLabel="места"
-        metrics={placeMetrics}
+        entityType="PLACE"
+        entityId={place.id}
       />
 
       {/* Archive Confirmation Dialog */}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import {
   CalendarDays,
   ExternalLink,
@@ -25,6 +25,10 @@ type CtaStepProps = {
   source: CtaStepSourceContext;
   disabled?: boolean;
   onChange: (value: CtaStepFormValue) => void;
+  /** Event-only occupancy controls rendered inside the selected calendar booking. */
+  calendarSettings?: ReactNode;
+  /** Event ticket links can fully cover the schedule without a general URL. */
+  sessionTicketLinksComplete?: boolean;
 };
 
 function patchValue(
@@ -40,11 +44,16 @@ export function CtaStep({
   source,
   disabled,
   onChange,
+  calendarSettings,
+  sessionTicketLinksComplete = false,
 }: CtaStepProps) {
   const derived = useMemo(
     () => deriveCtaStepState(source, value),
     [source, value],
   );
+
+  const usesSessionTickets = source.sourceEntityType === "EVENT" && sessionTicketLinksComplete &&
+    value.actionChoice === "EXTERNAL" && value.legacyOrigin !== "BOOKING" && !value.externalUrl.trim();
 
   return (
     <div className="space-y-8">
@@ -131,17 +140,21 @@ export function CtaStep({
                   />
 
                   {value.requestMode === "CALENDAR" ? (
-                    <CtaCalendarEditor
-                      days={value.calendarDays}
-                      mode={value.calendarMode ?? "DATE_ONLY"}
-                      disabled={disabled}
-                      onModeChange={(calendarMode) =>
-                        patchValue(value, onChange, { calendarMode })
-                      }
-                      onChange={(calendarDays) =>
-                        patchValue(value, onChange, { calendarDays })
-                      }
-                    />
+                    <>
+                      {calendarSettings}
+                      <CtaCalendarEditor
+                        days={value.calendarDays}
+                        mode={value.calendarMode ?? "DATE_ONLY"}
+                        requireCapacity={source.sourceEntityType === "EVENT"}
+                        disabled={disabled}
+                        onModeChange={(calendarMode) =>
+                          patchValue(value, onChange, { calendarMode })
+                        }
+                        onChange={(calendarDays) =>
+                          patchValue(value, onChange, { calendarDays })
+                        }
+                      />
+                    </>
                   ) : null}
                 </section>
               );
@@ -202,7 +215,7 @@ export function CtaStep({
                       id="cta-step-external-url-hint"
                       className="text-xs text-muted-foreground"
                     >
-                      Пользователь будет сразу перенаправлен по этой ссылке.
+                      {usesSessionTickets ? "Ссылки на все сеансы уже указаны в расписании. Общая ссылка необязательна." : "Пользователь будет сразу перенаправлен по этой ссылке."}
                     </p>
                   </div>
                 </section>
@@ -283,8 +296,8 @@ export function CtaStep({
 
       <CtaStepPreview
         canonicalCta={derived.canonicalCta}
-        summary={derived.userFacingSummary}
-        issues={derived.issues}
+        summary={usesSessionTickets ? "Пользователь перейдёт по ссылке выбранного сеанса." : derived.userFacingSummary}
+        issues={usesSessionTickets ? derived.issues.filter((issue) => issue !== "Добавьте корректную ссылку на внешний сервис.") : derived.issues}
       />
     </div>
   );

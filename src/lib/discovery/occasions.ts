@@ -10,6 +10,7 @@
 import { prismaBase as prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import type { Occasion } from "@prisma/client";
+import { activeOccasionWhere, publicDiscoveryOccasionWhere } from "./occasionUtils";
 
 // ─── Type helpers ────────────────────────────────────────────────────────────
 
@@ -52,6 +53,19 @@ async function hasOccasionBoostScoreColumn(): Promise<boolean> {
 
 // ─── DB queries ───────────────────────────────────────────────────────────────
 
+export type PublicOccasionOption = { slug: string; name: string };
+
+/** Public occasion chips and API validation use the same admin date range and calendar types. */
+export function getActivePublicOccasions(now?: Date): Promise<PublicOccasionOption[]>;
+export function getActivePublicOccasions(now: Date, withWindows: true): Promise<Array<PublicOccasionOption & Pick<Occasion, "startsAt" | "endsAt">>>;
+export async function getActivePublicOccasions(now = new Date(), withWindows = false) {
+  return prisma.occasion.findMany({
+    where: publicDiscoveryOccasionWhere(now),
+    select: { slug: true, name: true, startsAt: withWindows, endsAt: withWindows },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+  });
+}
+
 /**
  * Returns occasions that should be suggested to editors right now.
  * Ordered by: sortOrder asc, boostScore desc, name asc.
@@ -64,10 +78,9 @@ export async function getActiveOccasionsForEditor(
   if (hasBoostScore) {
     return prisma.occasion.findMany({
       where: {
-        isActive: true,
+        ...activeOccasionWhere(now),
         autoSuggest: true,
-        startsAt: { lte: now },
-        endsAt: { gte: now },
+        editorialOnly: false,
       },
       select: {
         id: true,
@@ -84,10 +97,9 @@ export async function getActiveOccasionsForEditor(
 
   const fallback = await prisma.occasion.findMany({
     where: {
-      isActive: true,
+      ...activeOccasionWhere(now),
       autoSuggest: true,
-      startsAt: { lte: now },
-      endsAt: { gte: now },
+      editorialOnly: false,
     },
     select: {
       id: true,
@@ -118,9 +130,8 @@ export async function getOccasionBoostMap(
 
   const active = await prisma.occasion.findMany({
     where: {
-      isActive: true,
-      startsAt: { lte: now },
-      endsAt: { gte: now },
+      ...activeOccasionWhere(now),
+      editorialOnly: false,
     },
     select: { id: true, boostScore: true },
   });
@@ -150,9 +161,8 @@ export async function getActivityOccasionBoosts(
 
   const occasions = await prisma.occasion.findMany({
     where: {
-      isActive: true,
-      startsAt: { lte: now },
-      endsAt: { gte: now },
+      ...activeOccasionWhere(now),
+      editorialOnly: false,
       activityLinks: {
         some: {
           activityId: { in: activityIds },

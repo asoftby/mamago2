@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * Booking Service
  * Единый command-layer для создания заявок на запись (BookingRequest).
@@ -9,7 +10,42 @@
  * - Заявки на места (placeId)
  */
 
+import { resolveStandardSlotStart, standardResponseDeadline } from "@/lib/booking/standardResponseDeadline";
 import prisma from "@/lib/prisma";
+import { addDaysLocal, getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
+import { isRequestOnlyFreeDateAllowed, requestOnlyAllowsFreeDate } from "@/lib/event/requestOnlyBookingDates";
+import { getEventSeatPolicy, calculateEventSeatAvailability, getEventSeatError } from "@/lib/booking/eventSeatPolicy";
+import { eventBookingSlotKey, getEventBookingSchedule } from "@/lib/event/eventBookingSchedule";
+import { formatHHMM } from "@/lib/formatters/date";
+import { reserveSlot, SlotReservationError } from "@/server/offers/reserveSlot";
+import {
+  isNewRequestPausedForProductType,
+  isNewRequestSectionPaused,
+  NEW_REQUESTS_PAUSED_MESSAGE,
+} from "@/lib/release/newRequestPause";
+import {
+  assertGuestSeatLimit,
+  classHoldMinutes,
+  consumeGuestClassHoldQuota,
+} from "./guestClassHoldPolicy";
+import { isResourceWindowAvailable } from "@/server/offers/slotAvailability";
+import {
+  expireBookingUnitHolds, isAllocationOverlapError, lockBookingUnits,
+} from "@/server/services/booking/resourceAllocation";
+import { childScopeFor } from "@/server/family/familyAccess";
+import { businessNotificationRecipients } from "./businessNotificationRecipients";
+import { notifyAdminsBookingCreated } from "./adminBookingAlerts.service";
+import {
+  BookingParticipantsError,
+  BOOKING_MAX_ADULTS,
+  BOOKING_MAX_CHILDREN,
+  requestedProfileChildIds,
+  resolveParticipants,
+  type BookingChildInput,
+  type ResolvedParticipants,
+  type StoredBookingChild,
+  parseStoredChildren,
+} from "@/lib/booking/bookingParticipants";
 import { logAdminAudit } from "@/server/services/adminAuditLog.service";
 import {
   BookingMode,
@@ -17,10 +53,11 @@ import {
   Prisma,
   PublicationType,
 } from "@prisma/client";
-import { notifyBookingCreated } from "@/server/services/notification.service";
-import { resolveBookingPlanItem } from "@/server/family/planBooking.service";
+import { notifyBookingCreated, notifyUserBookingSubmitted } from "@/server/services/notification.service";
+import { ensureEventBookingPlanItem, lockPlanItemForBooking, resolveBookingPlanItem } from "@/server/family/planBooking.service";
 import { trackBookingCreated } from "@/server/analytics/trackBookingEvent";
 import {
+  getActivityNotExpiredForPublicWhere,
   getPublicActivityDetailWhere,
   getPublicPublishedOfferWhere,
   getPublicPublishedPlaceWhere,
@@ -53,6 +90,8 @@ export interface CreateCampShiftBookingInput {
 }
 
 export interface CreatePublicBookingInput {
+  /** Internal consent workflow only; never trust it without transactional ownership checks. */
+  reofferId?: string;
   publicationType: PublicationType;
   publicationId: string;
   selectedSessionId?: string | null;
@@ -64,6 +103,8 @@ export interface CreatePublicBookingInput {
   customerComment?: string | null;
   adultsCount?: number;
   childrenCount?: number;
+  /** Состав группы (только EVENT): при наличии `childrenCount` и дети берутся отсюда. */
+  children?: BookingChildInput[];
   userId?: string | null;
   /** Family Core M6: plan item the booking is made for (must be visible to the user). */
   planItemId?: string | null;
@@ -83,6 +124,7 @@ interface BookingSideEffectsContext {
   entityTitle: string | null;
   cityId: string | null;
   ownerUserId: string | null;
+  businessId: string | null;
   customerName: string;
   childName?: string | null;
   childAge?: number | null;
@@ -150,43 +192,85 @@ function validateBookingCustomer(input: {
   return { customerName, customerPhone };
 }
 
+/**
+ * Профильные дети читаются только под ACL семьи (`childScopeFor`) и только если в запросе
+ * есть `childId`; гостю профиль недоступен. Один запрос в БД на заявку.
+ */
+async function resolvePublicParticipants(params: {
+  adultsCount: number;
+  children: BookingChildInput[];
+  userId: string | null;
+}): Promise<ResolvedParticipants> {
+  const ids = requestedProfileChildIds(params.children);
+  if (ids.length > 0 && !params.userId) {
+    throw new BookingValidationError("children", "Профиль доступен только после входа");
+  }
+  const profileChildren = ids.length > 0 && params.userId
+    ? await prisma.child.findMany({
+        where: { AND: [await childScopeFor(params.userId), { id: { in: ids } }] },
+        select: { id: true, name: true, birthDate: true },
+      })
+    : [];
+  try {
+    return resolveParticipants({ adultsCount: params.adultsCount, children: params.children, profileChildren });
+  } catch (error) {
+    if (error instanceof BookingParticipantsError) throw new BookingValidationError(error.field, error.message);
+    throw error;
+  }
+}
+
+/** Deadline already passed at creation (last-minute request) → no auto-cancel. */
+function initialResponseDeadline(
+  now: Date, data: Prisma.BookingRequestUncheckedCreateInput,
+): Date | undefined {
+  const start = resolveStandardSlotStart({
+    startsAt: data.startsAt instanceof Date ? data.startsAt : null,
+    requestedDate: data.requestedDate instanceof Date ? data.requestedDate : null,
+    requestedTime: data.requestedTime ?? null,
+  });
+  const due = standardResponseDeadline(now, start);
+  return due && due.getTime() > now.getTime() ? due : undefined;
+}
+
 async function createBookingWithInitialActivity(
   data: Prisma.BookingRequestUncheckedCreateInput,
+  transaction?: Prisma.TransactionClient,
+  actorId?: string,
 ): Promise<CreateBookingResult> {
   const now = new Date();
-
-  const booking = await prisma.$transaction(async (tx) => {
-    const created = await tx.bookingRequest.create({
-      data: {
-        ...data,
-        lastActivityAt: now,
-      },
-      select: {
-        id: true,
-        status: true,
-      },
+  // STANDARD NEW requests from clients get an auto-expiry deadline. Manual
+  // (business-entered) and already-decided requests never expire by timer.
+  const responseDueAt = data.responseDueAt !== undefined ? data.responseDueAt
+    : (data.status ?? BookingStatus.NEW) === BookingStatus.NEW && data.source !== "MANUAL" &&
+      (data.kind ?? "STANDARD") === "STANDARD"
+      ? initialResponseDeadline(now, data)
+      : undefined;
+  async function create(tx: Prisma.TransactionClient) {
+    // EVENT links are already locked by ensureEventBookingPlanItem. Other
+    // standard publication bookings must not race deletion of the linked item.
+    if (data.planItemId && data.publicationType !== PublicationType.EVENT && !await lockPlanItemForBooking(tx, data.planItemId)) {
+      throw new BookingValidationError("planItemId", "Запись плана недоступна");
+    }
+    const booking = await tx.bookingRequest.create({
+      data: { ...data, ...(responseDueAt ? { responseDueAt } : {}), lastActivityAt: now },
+      select: { id: true, status: true },
     });
-
     await tx.bookingActivity.create({
       data: {
-        bookingId: created.id,
+        bookingId: booking.id,
         type: "CREATED",
-        actorType: "SYSTEM",
+        actorType: actorId ? "BUSINESS" : "SYSTEM",
+        actorId,
         payload: Prisma.JsonNull,
         createdAt: now,
       },
     });
-
-    return created;
-  });
-
-  return {
-    bookingId: booking.id,
-    status: booking.status,
-  };
+    return { bookingId: booking.id, status: booking.status };
+  }
+  return transaction ? create(transaction) : prisma.$transaction(create);
 }
 
-function triggerBookingCreatedSideEffects(context: BookingSideEffectsContext): void {
+async function triggerBookingCreatedSideEffects(context: BookingSideEffectsContext): Promise<void> {
   void trackBookingCreated({
     userId: context.userId,
     bookingId: context.bookingId,
@@ -203,15 +287,35 @@ function triggerBookingCreatedSideEffects(context: BookingSideEffectsContext): v
       // Family Core M6: lets the "make private" rule see another adult's booking.
       ...(context.planItemId ? { planItemId: context.planItemId } : {}),
     },
-  });
+  }).catch((err) => console.error("[booking.service] analytics failed:", err));
 
-  if (!context.ownerUserId) {
-    return;
+  const promises: Promise<unknown>[] = [];
+  // Authorized staff may have connected the Business Bot instead of the owner.
+  // Notify active OWNER/MANAGER members too, with per-user dedup by bookingId.
+  const members = context.businessId ? await prisma.businessMember.findMany({
+    where: {
+      businessId: context.businessId,
+      isActive: true,
+      role: { in: ["OWNER", "MANAGER"] },
+      business: { operationalStatus: "ACTIVE" },
+    },
+    select: { userId: true },
+  }).catch((error) => {
+    console.error("[booking.service] business recipients lookup failed:", {
+      bookingId: context.bookingId, error,
+    });
+    return [] as Array<{ userId: string }>;
+  }) : [];
+  const recipients = businessNotificationRecipients(context.ownerUserId, members);
+  if (recipients.length === 0) {
+    console.error("[booking.service] no business notification recipient:", {
+      bookingId: context.bookingId, businessId: context.businessId,
+    });
   }
-
-  notifyBookingCreated({
-    ownerUserId: context.ownerUserId,
+  for (const recipientUserId of recipients) promises.push(notifyBookingCreated({
+    ownerUserId: recipientUserId,
     bookingId: context.bookingId,
+    waitForDelivery: true,
     offerId: context.offerId ?? null,
     offerTitle: context.offerTitle ?? null,
     activityId: context.activityId ?? null,
@@ -225,9 +329,28 @@ function triggerBookingCreatedSideEffects(context: BookingSideEffectsContext): v
     customerName: context.customerName,
     childName: context.childName ?? null,
     childAge: context.childAge ?? null,
-  }).catch((err) =>
-    console.error("[booking.service] notifyBookingCreated failed:", err),
-  );
+  }).catch((err) => {
+    console.error("[booking.service] notifyBookingCreated failed:", { bookingId: context.bookingId, error: err });
+  }));
+
+  // Platform staff monitors all client bookings, irrespective of business access.
+  // An admin alert is in-app only and never changes the booking's status.
+  if (context.businessId) promises.push(notifyAdminsBookingCreated({
+    bookingId: context.bookingId,
+    businessId: context.businessId,
+    publicationTitle: context.entityTitle,
+  }).catch((error) => {
+    console.error("[booking.service] admin booking alert failed:", { bookingId: context.bookingId, error });
+  }));
+
+  if (context.userId) promises.push(notifyUserBookingSubmitted({
+    userId: context.userId,
+    bookingId: context.bookingId,
+    publicationTitle: context.entityTitle,
+  }).catch((err) => {
+    console.error("[booking.service] notifyUserBookingSubmitted failed:", { bookingId: context.bookingId, error: err });
+  }));
+  await Promise.all(promises);
 }
 
 async function logBookingCreatedAudit(params: {
@@ -257,12 +380,158 @@ async function logBookingCreatedAudit(params: {
       entityType: params.entityType,
       entityId: params.entityId,
       businessId: params.businessId,
-      customerName: params.customerName,
-      customerPhone: params.customerPhone,
-      customerEmail: params.customerEmail ?? null,
+      // BookingRequest is the access-controlled source of truth for
+      // customer contact. Audit must not duplicate PII into JSON history.
     },
     metadata: params.metadata ?? null,
   });
+}
+
+/**
+ * Reserve an actual class session through the transactional slot engine.
+ * Keeps the same audit/notifications/family link as regular public bookings.
+ */
+export async function createPublicClassSlotBooking(input: {
+  offerId: string;
+  classGroupId?: string | null;
+  classTariffId?: string | null;
+  selectedOptionIds?: string[];
+  idempotencyKey?: string;
+  startsAt: Date;
+  endsAt: Date;
+  seats: number;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string | null;
+  customerComment?: string | null;
+  userId?: string | null;
+  planItemId?: string | null;
+  childId?: string | null;
+  /** Trusted client IP (getTrustedClientIp) for guest hold quotas; never stored. */
+  trustedIp?: string | null;
+}): Promise<{ bookingId: string; requestNumber: number; holdUntil: Date; status: BookingStatus }> {
+  if (isNewRequestSectionPaused("classes")) throw new NewRequestsPausedError();
+  const { customerName, customerPhone } = validateBookingCustomer(input);
+  const isGuest = !input.userId;
+  assertGuestSeatLimit(isGuest, input.seats);
+  const offer = await prisma.offer.findFirst({
+    where: {
+      id: input.offerId,
+      ...getPublicPublishedOfferWhere(),
+      productType: { in: ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] },
+      bookingEnabled: true,
+      bookingMode: { in: ["USE_PUBLICATION_DATES", "USE_PUBLICATION_SLOTS"] },
+    },
+    select: {
+      id: true,
+      title: true,
+      place: { select: {
+        cityId: true,
+        ownerBusinessId: true,
+        ownerBusiness: { select: { ownerUserId: true } },
+      } },
+    },
+  });
+  if (!offer?.place?.ownerBusinessId) {
+    throw new BookingNotFoundError("Занятие недоступно для записи");
+  }
+  if (input.childId && (!input.userId || input.seats !== 1)) {
+    throw new BookingValidationError("childId", "Выберите одного ребёнка для одного места");
+  }
+  const child = input.childId
+    ? await prisma.child.findFirst({
+        where: { id: input.childId, ...(await childScopeFor(input.userId!)) },
+        select: { name: true, birthDate: true },
+      })
+    : null;
+  if (input.childId && !child) {
+    throw new BookingValidationError("childId", "Ребёнок недоступен");
+  }
+  const classDate = input.startsAt;
+  const childAge = child?.birthDate ? (() => {
+    let age = classDate.getUTCFullYear() - child.birthDate.getUTCFullYear();
+    const month = classDate.getUTCMonth() - child.birthDate.getUTCMonth();
+    if (month < 0 || (month === 0 && classDate.getUTCDate() < child.birthDate.getUTCDate())) age--;
+    return age >= 0 && age <= 18 ? age : null;
+  })() : null;
+  const planLink = await resolveBookingPlanItem({
+    userId: input.userId,
+    planItemId: input.planItemId,
+    publicationType: "OFFER",
+    publicationId: offer.id,
+    requestedDate: input.startsAt,
+  });
+  if (planLink.invalid) {
+    throw new BookingValidationError("planItemId", "Запись плана недоступна");
+  }
+
+  if (isGuest) {
+    // A network retry of the same submission is a replay, not a new hold.
+    const replay = input.idempotencyKey
+      ? await prisma.bookingRequest.findFirst({
+          where: { slotIdempotencyKey: input.idempotencyKey, offerId: offer.id },
+          select: { id: true },
+        })
+      : null;
+    if (!replay) {
+      await consumeGuestClassHoldQuota({ phone: customerPhone, trustedIp: input.trustedIp ?? null });
+    }
+  }
+
+  const result = await reserveSlot({
+    offerId: offer.id,
+    classGroupId: input.classGroupId,
+    classTariffId: input.classTariffId,
+    selectedOptionIds: input.selectedOptionIds,
+    idempotencyKey: input.idempotencyKey,
+    childId: input.childId,
+    startsAt: input.startsAt,
+    endsAt: input.endsAt,
+    seats: input.seats,
+    customerName,
+    customerPhone,
+    customerEmail: input.customerEmail,
+    customerComment: input.customerComment,
+    userId: input.userId,
+    planItemId: planLink.planItemId,
+    holdMinutes: classHoldMinutes(isGuest),
+    childName: child?.name?.trim() || null,
+    childAge,
+  });
+
+  if (!result.replayed) {
+    await triggerBookingCreatedSideEffects({
+    planItemId: planLink.planItemId,
+    bookingId: result.bookingId,
+    userId: input.userId ?? null,
+    entityType: "OFFER",
+    entityId: offer.id,
+    entityTitle: offer.title,
+    cityId: offer.place.cityId ?? null,
+    ownerUserId: offer.place.ownerBusiness?.ownerUserId ?? null,
+    businessId: offer.place.ownerBusinessId,
+    customerName,
+    childName: child?.name?.trim() || null,
+    childAge,
+    offerId: offer.id,
+    offerTitle: offer.title,
+  });
+  await logBookingCreatedAudit({
+    bookingId: result.bookingId,
+    status: BookingStatus.NEW,
+    actorId: input.userId ?? null,
+    actorRole: input.userId ? "USER" : "ANONYMOUS",
+    publicationType: PublicationType.OFFER,
+    entityType: "OFFER",
+    entityId: offer.id,
+    businessId: offer.place.ownerBusinessId,
+    customerName,
+    customerPhone,
+    customerEmail: normalizeOptionalString(input.customerEmail),
+    metadata: { source: "public_class_slot", startsAt: input.startsAt.toISOString(), seats: input.seats },
+  });
+  }
+  return { bookingId: result.bookingId, requestNumber: result.requestNumber, holdUntil: result.holdUntil, status: result.status };
 }
 
 // ─── Generic public booking ──────────────────────────────────────────────────
@@ -271,16 +540,199 @@ async function logBookingCreatedAudit(params: {
  * Создаёт публичную заявку для EVENT / OFFER / PLACE.
  * Все публичные write-paths должны идти через этот command-layer.
  */
-export async function createPublicBooking(
-  input: CreatePublicBookingInput,
+export function createPublicBooking(input: CreatePublicBookingInput): Promise<CreateBookingResult> {
+  return createPublicationBooking(input);
+}
+
+export const manualRequestOfferWhere = {
+  bookingMode: "REQUEST_ONLY", offerBooking: null, classGroups: { none: {} }, campProgramType: null,
+} satisfies Prisma.OfferWhereInput;
+
+export const manualScheduledOfferWhere = {
+  bookingEnabled: true,
+  bookingMode: { in: ["USE_PUBLICATION_DATES", "USE_PUBLICATION_SLOTS"] },
+  productType: { in: ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] },
+  offerBooking: { isNot: null },
+} satisfies Prisma.OfferWhereInput;
+
+type ManualBookingInput = Omit<CreatePublicBookingInput, "userId" | "planItemId"> & {
+  status: "NEW" | "CONFIRMED";
+  offerSlot?: { startsAt: string; endsAt: string; groupId?: string; tariffId?: string; unitId?: string };
+  /** Only for an explicitly confirmed individual PLACE appointment, not a group session. */
+  resourceReservation?: { bookingUnitId: string; startsAt: string; endsAt: string };
+};
+
+export async function createManualBooking(
+  input: ManualBookingInput,
+  context: { businessId: string; actorId: string; requestKey: string },
 ): Promise<CreateBookingResult> {
+  const hash = createHash("sha256").update(JSON.stringify(input)).digest("hex");
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${context.businessId + ":" + context.requestKey}, 0))`;
+    const previous = await tx.bookingRequest.findUnique({
+      where: { businessId_manualRequestKey: { businessId: context.businessId, manualRequestKey: context.requestKey } },
+      select: { id: true, status: true, manualRequestHash: true },
+    });
+    if (previous) {
+      if (previous.manualRequestHash !== hash) throw new BookingValidationError("requestKey", "Ключ уже использован для другой записи");
+      return { bookingId: previous.id, status: previous.status };
+    }
+    if (input.resourceReservation) {
+      // Group EVENT / OFFER sessions are session-owned, not one EXCLUSIVE
+      // reservation for each attendee. Restrict this phase to individual PLACE
+      // appointments with an explicit unit and a full agreed time interval.
+      if (input.publicationType !== PublicationType.PLACE || input.offerSlot ||
+          input.status !== BookingStatus.CONFIRMED) {
+        throw new BookingValidationError("resourceReservation", "Ресурс можно занять только для подтверждённой индивидуальной записи на место");
+      }
+      const { bookingUnitId, startsAt, endsAt } = input.resourceReservation;
+      const start = new Date(startsAt);
+      const end = new Date(endsAt);
+      const checkedAt = new Date();
+      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) ||
+          start <= checkedAt || end <= start || end.getTime() - start.getTime() > 86_400_000) {
+        throw new BookingValidationError("resourceReservation", "Укажите будущий интервал не длиннее суток");
+      }
+
+      // Preserve the globally ordered row-lock protocol also used by
+      // reserveSlot, party confirmations and manual CalendarBlock writes.
+      if (!await lockBookingUnits(tx, context.businessId, [bookingUnitId])) {
+        throw new BookingValidationError("resourceReservation", "Ресурс не принадлежит вашему бизнесу");
+      }
+      await expireBookingUnitHolds(tx, [bookingUnitId]);
+      // All existing resource editors enforce prep/cleanup <= 240 minutes.
+      // Query only windows that can overlap this booking's occupied interval.
+      // BookingUnit, CalendarBlock and BookingAllocation have matching indexes;
+      // loading a unit's entire historical occupancy would grow unbounded.
+      const occupancyFrom = new Date(start.getTime() - 240 * 60_000);
+      const occupancyTo = new Date(end.getTime() + 240 * 60_000);
+      const exceptionFrom = new Date(Date.UTC(
+        start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate() - 2,
+      ));
+      const exceptionTo = new Date(Date.UTC(
+        end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate() + 2,
+      ));
+      const unit = await tx.bookingUnit.findFirst({
+        where: {
+          id: bookingUnitId, businessId: context.businessId,
+          status: "ACTIVE", type: "EXCLUSIVE",
+        },
+        include: {
+          rules: true,
+          exceptions: { where: { date: { gte: exceptionFrom, lte: exceptionTo } } },
+          blocks: {
+            where: { blockStart: { lt: occupancyTo }, blockEnd: { gt: occupancyFrom } },
+          },
+          allocations: {
+            where: {
+              status: { in: ["HELD", "CONFIRMED"] },
+              blockStart: { lt: occupancyTo }, blockEnd: { gt: occupancyFrom },
+            },
+          },
+        },
+      });
+      if (!unit || (unit.placeId !== null && unit.placeId !== input.publicationId)) {
+        throw new BookingValidationError("resourceReservation", "Ресурс недоступен для выбранного места");
+      }
+      const date = getLocalDateKey(start, unit.timezone);
+      const time = formatHHMM(start, unit.timezone);
+      if ((input.requestedDate && getLocalDateKey(normalizeRequestedDate(input.requestedDate)!, unit.timezone) !== date) ||
+          (input.requestedTime && input.requestedTime !== time)) {
+        throw new BookingValidationError("resourceReservation", "Дата и время записи не соответствуют выбранному интервалу");
+      }
+      const availabilityUnit = {
+        id: unit.id, timezone: unit.timezone,
+        prepMinutes: unit.prepMinutes, cleanupMinutes: unit.cleanupMinutes,
+        stepMinutes: unit.stepMinutes, minDurationMinutes: unit.minDurationMinutes,
+        rules: unit.rules.map(({ weekday, startMinutes, endMinutes }) => ({ weekday, startMinutes, endMinutes })),
+        exceptions: unit.exceptions.map(({ date, kind, startMinutes, endMinutes }) => ({
+          date: date.toISOString().slice(0, 10), kind, startMinutes, endMinutes,
+        })),
+        blocks: unit.blocks.map(({ blockStart, blockEnd }) => ({ blockStart, blockEnd })),
+        allocations: unit.allocations.map(({ blockStart, blockEnd, status, expiresAt }) => ({
+          blockStart, blockEnd, status: status as "HELD" | "CONFIRMED", expiresAt,
+        })),
+      };
+      if (!isResourceWindowAvailable(availabilityUnit, start, end, new Date())) {
+        throw new SlotReservationError("SLOT_UNAVAILABLE", "Ресурс занят или недоступен в выбранное время");
+      }
+
+      // The request, explicit physical window and allocation commit or roll
+      // back together. Never use CalendarBlock to impersonate a client booking.
+      const result = await createPublicationBooking({
+        ...input, requestedDate: date, requestedTime: time,
+      }, { ...context, tx, hash, status: input.status });
+      await tx.bookingRequest.update({
+        where: { id: result.bookingId }, data: { startsAt: start, endsAt: end },
+      });
+      try {
+        await tx.bookingAllocation.create({
+          data: {
+            bookingRequestId: result.bookingId, bookingUnitId: unit.id,
+            blockStart: new Date(start.getTime() - unit.prepMinutes * 60_000),
+            blockEnd: new Date(end.getTime() + unit.cleanupMinutes * 60_000),
+            status: "CONFIRMED",
+          },
+        });
+      } catch (error) {
+        if (isAllocationOverlapError(error)) {
+          throw new SlotReservationError("SLOT_UNAVAILABLE", "Время уже занято другим заказом");
+        }
+        throw error;
+      }
+      return result;
+    }
+    if (input.offerSlot && input.publicationType === PublicationType.OFFER) {
+      const offer = await tx.offer.findFirst({
+        where: { ...getPublicPublishedOfferWhere(), ...manualScheduledOfferWhere, id: input.publicationId, place: { ownerBusinessId: context.businessId } },
+        select: { id: true },
+      });
+      if (!offer) throw new BookingNotFoundError("Предложение недоступно для записи");
+      const { customerName, customerPhone } = validateBookingCustomer(input);
+      const adultsCount = input.adultsCount ?? 1;
+      const childrenCount = input.childrenCount ?? 0;
+      const slot = input.offerSlot;
+      const result = await reserveSlot({
+        offerId: offer.id, startsAt: new Date(slot.startsAt), endsAt: new Date(slot.endsAt),
+        classGroupId: slot.groupId, classTariffId: slot.tariffId, unitId: slot.unitId,
+        seats: adultsCount + childrenCount, customerName, customerPhone,
+        customerEmail: input.customerEmail, customerComment: input.customerComment,
+      }, { ...context, tx, hash, status: input.status, adultsCount, childrenCount });
+      return { bookingId: result.bookingId, status: result.status };
+    }
+    return createPublicationBooking(input, { ...context, hash, status: input.status, tx });
+  }, { timeout: 30_000 });
+}
+
+async function createPublicationBooking(
+  input: CreatePublicBookingInput,
+  manual?: { businessId: string; actorId: string; requestKey: string; hash: string; status: "NEW" | "CONFIRMED"; tx: Prisma.TransactionClient },
+): Promise<CreateBookingResult> {
+  const db = manual?.tx ?? prisma;
+  const source = manual ? { source: "MANUAL" as const, manualRequestKey: manual.requestKey, manualRequestHash: manual.hash } : {};
+  const status = manual?.status ?? BookingStatus.NEW;
   const { customerName, customerPhone } = validateBookingCustomer(input);
   const customerEmail = normalizeOptionalString(input.customerEmail);
   const customerComment = normalizeOptionalString(input.customerComment);
   const requestedDate = normalizeRequestedDate(input.requestedDate);
   const requestedTime = normalizeOptionalString(input.requestedTime);
-  const adultsCount = input.adultsCount ?? 1;
-  const childrenCount = input.childrenCount ?? 0;
+  let adultsCount = input.adultsCount ?? 1;
+  let childrenCount = input.childrenCount ?? 0;
+  let participantChildren: StoredBookingChild[] | null = null;
+
+  if (input.children !== undefined) {
+    if (manual || input.publicationType !== PublicationType.EVENT) {
+      throw new BookingValidationError("children", "Состав группы доступен только для событий");
+    }
+    const resolved = await resolvePublicParticipants({
+      adultsCount,
+      children: input.children,
+      userId: input.userId ?? null,
+    });
+    adultsCount = resolved.adultsCount;
+    childrenCount = resolved.childrenCount;
+    participantChildren = resolved.children;
+  }
 
   if (adultsCount < 0) {
     throw new BookingValidationError("adultsCount", "Количество взрослых не может быть отрицательным");
@@ -291,8 +743,23 @@ export async function createPublicBooking(
   if (adultsCount + childrenCount < 1) {
     throw new BookingValidationError("adultsCount", "Нужно указать хотя бы одного участника");
   }
+  // Public EVENT bookings always obey the family-size limit, including the
+  // legacy count-only API payload. Manual bookings retain business controls.
+  if (!manual && input.publicationType === PublicationType.EVENT) {
+    if (!Number.isSafeInteger(adultsCount) || adultsCount > BOOKING_MAX_ADULTS) {
+      throw new BookingValidationError("adultsCount", `Не больше ${BOOKING_MAX_ADULTS} взрослых в одной заявке`);
+    }
+    if (!Number.isSafeInteger(childrenCount) || childrenCount > BOOKING_MAX_CHILDREN) {
+      throw new BookingValidationError("childrenCount", `Не больше ${BOOKING_MAX_CHILDREN} детей в одной заявке`);
+    }
+  }
 
-  const planLink = await resolveBookingPlanItem({
+  // Event occurrences are auto-linked only after locking the Activity and
+  // resolving the persisted session date/time. An early day-only match would
+  // bypass ensureEventBookingPlanItem and preserve a stale saved time.
+  const planLink = manual || (input.publicationType === PublicationType.EVENT && !input.planItemId)
+    ? { planItemId: null, invalid: false }
+    : await resolveBookingPlanItem({
     userId: input.userId,
     planItemId: input.planItemId,
     publicationType: input.publicationType,
@@ -303,6 +770,10 @@ export async function createPublicBooking(
     throw new BookingValidationError("planItemId", "Запись плана недоступна");
   }
 
+  if (input.reofferId && (manual || input.publicationType !== PublicationType.EVENT || !input.userId)) {
+    throw new BookingValidationError("reofferId", "Повторное предложение недоступно");
+  }
+
   if (input.selectedSessionId && input.publicationType !== PublicationType.EVENT) {
     throw new BookingValidationError(
       "selectedSessionId",
@@ -311,75 +782,267 @@ export async function createPublicBooking(
   }
 
   if (input.publicationType === PublicationType.EVENT) {
-    const activity = await prisma.activity.findFirst({
-      where: {
-        id: input.publicationId,
-        ...getPublicActivityDetailWhere(),
-      },
-      select: {
-        id: true,
-        title: true,
-        cityId: true,
-        placeId: true,
-        bookingEnabled: true,
-        bookingMode: true,
-        businessId: true,
-        business: {
-          select: {
-            ownerUserId: true,
-          },
+    async function createEvent(tx: Prisma.TransactionClient) {
+      // Serialize capacity and duplicate checks for the same event. Read the
+      // booking configuration after obtaining the lock used by event edits.
+      await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${input.publicationId}
+        ${manual ? Prisma.sql`AND "businessId" = ${manual.businessId}` : Prisma.empty} FOR UPDATE`;
+      const activity = await tx.activity.findFirst({
+        where: {
+          AND: [
+            getPublicActivityDetailWhere(),
+            // Public requests only for events that still happen: a session from today on (day-level
+            // bookings for today stay open) or an ongoing schedule. Undated events keep accepting requests.
+            ...(manual ? [] : [{ OR: [
+              getActivityNotExpiredForPublicWhere(localWallClockToUtc(getLocalDateKey(), "00:00")),
+              { sessions: { none: {} } },
+            ] }]),
+          ],
+          id: input.publicationId,
+          type: "EVENT",
+          ...(manual ? { businessId: manual.businessId } : {}),
         },
-      },
-    });
-
-    if (!activity) {
-      throw new BookingNotFoundError("Событие недоступно для записи");
-    }
-    if (!activity.bookingEnabled) {
-      throw new BookingValidationError("publicationId", "Запись недоступна для этого события");
-    }
-    if (!activity.businessId) {
-      throw new BookingValidationError("publicationId", "Бизнес-аккаунт не найден для этого события");
-    }
-    if (activity.bookingMode === BookingMode.USE_PUBLICATION_SLOTS && !input.selectedSessionId) {
-      throw new BookingValidationError("selectedSessionId", "Нужно выбрать слот");
-    }
-    if (activity.bookingMode === BookingMode.USE_PUBLICATION_DATES && !requestedDate) {
-      throw new BookingValidationError("requestedDate", "Нужно выбрать дату");
-    }
-
-    if (input.selectedSessionId) {
-      const session = await prisma.activitySession.findUnique({
-        where: { id: input.selectedSessionId },
-        select: { activityId: true },
+        select: {
+          id: true,
+          title: true,
+          coverImageUrl: true,
+          cityId: true,
+          placeId: true,
+          bookingEnabled: true,
+          bookingMode: true,
+          bookingCapacityPerSlot: true,
+          scheduleJson: true,
+          scheduleMode: true,
+          businessId: true,
+          business: { select: { ownerUserId: true } },
+        },
       });
 
-      if (!session || session.activityId !== activity.id) {
-        throw new BookingValidationError("selectedSessionId", "Некорректный слот");
+      if (!activity) {
+        // Only on the failure path: tell a visitor that the event is over instead of "unavailable".
+        const past = manual ? null : await tx.activity.findFirst({
+          where: { ...getPublicActivityDetailWhere(), id: input.publicationId, type: "EVENT" },
+          select: { id: true },
+        });
+        if (past) throw new BookingValidationError("publicationId", "Это событие уже прошло");
+        throw new BookingNotFoundError("Событие недоступно для записи");
       }
+      // The event is locked first; reoffer is locked second. This preserves the
+      // same lock order as capacity changes and makes consent+creation atomic.
+      if (input.reofferId) {
+        await tx.$queryRaw`SELECT "id" FROM "BookingReoffer" WHERE "id" = ${input.reofferId} FOR UPDATE`;
+        const invitation = await tx.bookingReoffer.findUnique({
+          where: { id: input.reofferId },
+          include: { originalBooking: true },
+        });
+        const original = invitation?.originalBooking;
+        if (!invitation || !original || invitation.status !== "OFFERED" ||
+            invitation.expiresAt <= new Date() || invitation.customerUserId !== input.userId ||
+            invitation.activityId !== activity.id || invitation.businessId !== activity.businessId ||
+            original.status !== BookingStatus.REJECTED || original.userId !== input.userId ||
+            original.businessId !== activity.businessId || original.activityId !== activity.id ||
+            original.customerName !== customerName || original.customerPhone !== customerPhone ||
+            original.adultsCount !== adultsCount || original.childrenCount !== childrenCount ||
+            original.selectedSessionId !== (input.selectedSessionId ?? null) ||
+            (original.requestedDate?.toISOString().slice(0, 10) ?? null) !== (requestedDate?.toISOString().slice(0, 10) ?? null) ||
+            (original.requestedTime ?? null) !== (requestedTime ?? null)) {
+          throw new BookingValidationError("reofferId", "Предложение истекло или недоступно");
+        }
+        participantChildren = parseStoredChildren(original.participantChildren);
+      }
+      if (!activity.bookingEnabled || !activity.businessId) {
+        throw new BookingValidationError("publicationId", "Запись недоступна для этого события");
+      }
+      if (activity.bookingMode === BookingMode.USE_PUBLICATION_SLOTS && !input.selectedSessionId) {
+        throw new BookingValidationError("selectedSessionId", "Нужно выбрать слот");
+      }
+      if (activity.bookingMode === BookingMode.USE_PUBLICATION_DATES && !requestedDate) {
+        throw new BookingValidationError("requestedDate", "Нужно выбрать дату");
+      }
+
+      if (manual && activity.bookingMode === BookingMode.REQUEST_ONLY && (requestedDate || requestedTime || input.selectedSessionId)) {
+        throw new BookingValidationError("requestedDate", "Для заявки дата и время не указываются");
+      }
+      // A public request always names a date (decision 2026-12-08): one of the
+      // upcoming sessions, or, for an open-ended schedule without sessions, a
+      // day within the request horizon. The event page offers exactly these.
+      let requestOnlyFreeDate = false;
+      if (!manual && activity.bookingMode === BookingMode.REQUEST_ONLY && !input.selectedSessionId) {
+        const upcomingSessions = await tx.activitySession.count({
+          where: { activityId: activity.id, withdrawnAt: null, startsAt: { gt: new Date() }, OR: [{ isSaleOpen: true }, { isSaleOpen: null }] },
+        });
+        const dateKey = requestedDate?.toISOString().slice(0, 10) ?? "";
+        if (!requestOnlyAllowsFreeDate(activity.scheduleMode, upcomingSessions)) {
+          throw new BookingValidationError(
+            upcomingSessions > 0 ? "selectedSessionId" : "requestedDate",
+            upcomingSessions > 0 ? "Выберите дату и время" : "Нет доступных дат для записи",
+          );
+        }
+        if (!dateKey) throw new BookingValidationError("requestedDate", "Выберите дату");
+        if (!isRequestOnlyFreeDateAllowed(dateKey, getLocalDateKey())) {
+          throw new BookingValidationError("requestedDate", "Дата недоступна для записи");
+        }
+        requestOnlyFreeDate = true;
+      }
+      let date = requestedDate;
+      let time = requestOnlyFreeDate ? null : requestedTime;
+      let capacity: number | undefined;
+      let slotStart: Date | undefined;
+      const schedule = activity.scheduleJson as Record<string, unknown> | null;
+      const configuredCalendar = getEventBookingSchedule(schedule, activity.bookingMode);
+      // The public CTA and the write path must validate the same stored
+      // slots, including legacy booking calendars with no participationMode.
+      // A REQUEST_ONLY simple-booking event has no separate calendar: its public
+      // dates are the event's own sessions, validated by session ID above.
+      const wizardCalendar = schedule?.participationMode === "time-slots" ||
+        (schedule?.participationMode === "simple-booking" && activity.bookingMode !== BookingMode.REQUEST_ONLY) ||
+        (activity.bookingMode !== BookingMode.REQUEST_ONLY && configuredCalendar.size > 0);
+      if (wizardCalendar && activity.bookingMode === BookingMode.USE_PUBLICATION_DATES) {
+        const dateKey = date?.toISOString().slice(0, 10) ?? "";
+        const day = configuredCalendar.get(eventBookingSlotKey(dateKey, ""));
+        if (!day || dateKey < getLocalDateKey() || input.selectedSessionId || time) {
+          throw new BookingValidationError("requestedDate", "Дата недоступна для записи");
+        }
+        date = new Date(dateKey);
+        capacity = day.capacity ?? activity.bookingCapacityPerSlot ?? undefined;
+      } else if (manual && activity.bookingMode === BookingMode.USE_PUBLICATION_DATES) {
+        const dateKey = date?.toISOString().slice(0, 10) ?? "";
+        if (!dateKey || dateKey < getLocalDateKey() || input.selectedSessionId || time) {
+          throw new BookingValidationError("requestedDate", "Дата недоступна для записи");
+        }
+        const session = await tx.activitySession.findFirst({
+          where: {
+            activityId: activity.id, withdrawnAt: null, OR: [{ isSaleOpen: null }, { isSaleOpen: true }],
+            startsAt: { gte: localWallClockToUtc(dateKey, "00:00"), lt: localWallClockToUtc(addDaysLocal(dateKey, 1), "00:00"), gt: new Date() },
+          },
+          select: { id: true },
+        });
+        if (!session) throw new BookingValidationError("requestedDate", "Дата недоступна для записи");
+        capacity = activity.bookingCapacityPerSlot ?? undefined;
+      } else if (input.selectedSessionId) {
+        const session = await tx.activitySession.findFirst({
+          where: {
+            id: input.selectedSessionId,
+            activityId: activity.id,
+            withdrawnAt: null,
+            startsAt: { gt: new Date() },
+            OR: [{ isSaleOpen: null }, { isSaleOpen: true }],
+          },
+          select: { startsAt: true },
+        });
+        if (!session) throw new BookingValidationError("selectedSessionId", "Слот недоступен");
+        const localDate = getLocalDateKey(session.startsAt);
+        const localTime = formatHHMM(session.startsAt);
+        const slot = configuredCalendar.get(eventBookingSlotKey(localDate, localTime));
+        if (wizardCalendar && !slot) {
+          throw new BookingValidationError("selectedSessionId", "Слот недоступен для записи");
+        }
+        if ((date && date.toISOString().slice(0, 10) !== localDate) || (time && time !== localTime)) {
+          throw new BookingValidationError("selectedSessionId", "Дата или время не соответствуют слоту");
+        }
+        date = new Date(localDate);
+        time = localTime;
+        slotStart = localWallClockToUtc(localDate, localTime);
+        capacity = slot?.capacity ?? activity.bookingCapacityPerSlot ?? undefined;
+      }
+
+      const active: Prisma.BookingRequestWhereInput = {
+        activityId: activity.id,
+        publicationType: PublicationType.EVENT,
+        status: { in: [BookingStatus.NEW, BookingStatus.CONFIRMED] },
+        ...(slotStart ? {
+          OR: [
+            { session: { startsAt: { gte: slotStart, lt: new Date(slotStart.getTime() + 60_000) } } },
+            { requestedDate: date, requestedTime: time },
+          ],
+        } : { selectedSessionId: null, requestedDate: date, requestedTime: time }),
+      };
+      const duplicate = await tx.bookingRequest.findFirst({
+        where: { ...active, customerPhone },
+        select: { id: true },
+      });
+      if (duplicate) {
+        throw new BookingValidationError("customerPhone", "Заявка на эту запись уже существует");
+      }
+      const seatPolicy = getEventSeatPolicy(activity.scheduleJson);
+      // Reoffers promise an existing, measurable event slot. The ordinary
+      // command also supports unlimited/undated enquiries, so constrain this
+      // consent path using the configuration already read under Activity lock.
+      if (input.reofferId && (
+        (activity.bookingMode !== BookingMode.USE_PUBLICATION_DATES && activity.bookingMode !== BookingMode.USE_PUBLICATION_SLOTS) ||
+        (capacity == null && seatPolicy.mode !== "SEPARATE")
+      )) {
+        throw new BookingValidationError("reofferId", "Для повторной записи больше нельзя проверить свободное место");
+      }
+
+      if (capacity !== undefined || seatPolicy.mode === "SEPARATE") {
+        const { _sum } = await tx.bookingRequest.aggregate({
+          where: active,
+          _sum: { adultsCount: true, childrenCount: true },
+        });
+        const availability = calculateEventSeatAvailability({
+          policy: seatPolicy, capacity,
+          usedAdults: _sum.adultsCount ?? 0,
+          usedChildren: _sum.childrenCount ?? 0,
+        });
+        const error = getEventSeatError(availability, adultsCount, childrenCount, seatPolicy.mode);
+        if (error) throw new BookingValidationError("participants", error);
+      } else {
+        const error = getEventSeatError(null, adultsCount, childrenCount, seatPolicy.mode);
+        if (error) throw new BookingValidationError("participants", error);
+      }
+
+      const linkedPlanItemId = manual ? null : await ensureEventBookingPlanItem(tx, {
+        userId: input.userId,
+        activityId: activity.id,
+        // Every public request now names a date, so it lands in the plan too.
+        date,
+        startsAt: slotStart ?? null,
+        title: activity.title,
+        coverImageUrl: activity.coverImageUrl,
+        linkedPlanItemId: planLink.planItemId,
+      });
+      if (planLink.planItemId && !linkedPlanItemId) {
+        throw new BookingValidationError("planItemId", "Запись плана недоступна");
+      }
+      const result = await createBookingWithInitialActivity({
+        planItemId: linkedPlanItemId ?? undefined,
+        businessId: activity.businessId,
+        userId: input.userId ?? undefined,
+        publicationType: PublicationType.EVENT,
+        activityId: activity.id,
+        placeId: activity.placeId ?? undefined,
+        selectedSessionId: input.selectedSessionId ?? undefined,
+        requestedDate: date ?? undefined,
+        requestedTime: time ?? undefined,
+        customerName,
+        customerPhone,
+        customerEmail: customerEmail ?? undefined,
+        customerComment: customerComment ?? undefined,
+        adultsCount,
+        childrenCount,
+        // Совместимость: одиночные поля заполняем первым ребёнком.
+        ...(participantChildren && participantChildren.length > 0 ? {
+          participantChildren,
+          childName: participantChildren[0]!.name ?? undefined,
+          childAge: participantChildren[0]!.age ?? undefined,
+        } : {}),
+        status,
+        ...source,
+      }, tx, manual?.actorId);
+      if (input.reofferId) {
+        await tx.bookingReoffer.update({
+          where: { id: input.reofferId },
+          data: { status: "ACCEPTED", acceptedAt: new Date(), newBookingId: result.bookingId },
+        });
+      }
+      return { activity: { ...activity, businessId: activity.businessId }, result, linkedPlanItemId };
     }
+    const { activity, result, linkedPlanItemId } = manual ? await createEvent(manual.tx) : await prisma.$transaction(createEvent);
+    if (manual) return result;
 
-    const result = await createBookingWithInitialActivity({
-      planItemId: planLink.planItemId ?? undefined,
-      businessId: activity.businessId,
-      userId: input.userId ?? undefined,
-      publicationType: PublicationType.EVENT,
-      activityId: activity.id,
-      placeId: activity.placeId ?? undefined,
-      selectedSessionId: input.selectedSessionId ?? undefined,
-      requestedDate: requestedDate ?? undefined,
-      requestedTime: requestedTime ?? undefined,
-      customerName,
-      customerPhone,
-      customerEmail: customerEmail ?? undefined,
-      customerComment: customerComment ?? undefined,
-      adultsCount,
-      childrenCount,
-      status: BookingStatus.NEW,
-    });
-
-    triggerBookingCreatedSideEffects({
-      planItemId: planLink.planItemId,
+    await triggerBookingCreatedSideEffects({
+      planItemId: linkedPlanItemId,
       bookingId: result.bookingId,
       userId: input.userId ?? null,
       entityType: "EVENT",
@@ -387,6 +1050,7 @@ export async function createPublicBooking(
       entityTitle: activity.title,
       cityId: activity.cityId ?? null,
       ownerUserId: activity.business?.ownerUserId ?? null,
+      businessId: activity.businessId,
       customerName,
       activityId: activity.id,
       activityTitle: activity.title,
@@ -414,14 +1078,21 @@ export async function createPublicBooking(
   }
 
   if (input.publicationType === PublicationType.OFFER) {
-    const offer = await prisma.offer.findFirst({
+    const offer = await db.offer.findFirst({
       where: {
         id: input.publicationId,
-        ...getPublicPublishedOfferWhere(),
+        ...(manual
+          ? getPublicPublishedOfferWhere()
+          : getPublicPublishedOfferWhere()),
+        ...(manual ? {
+          place: { ownerBusinessId: manual.businessId },
+          ...manualRequestOfferWhere,
+        } : {}),
       },
       select: {
         id: true,
         title: true,
+        productType: true,
         bookingEnabled: true,
         bookingMode: true,
         placeId: true,
@@ -441,6 +1112,10 @@ export async function createPublicBooking(
 
     if (!offer) {
       throw new BookingNotFoundError("Предложение недоступно для записи");
+    }
+    // Manual entries by the business are not new public requests.
+    if (!manual && isNewRequestPausedForProductType(offer.productType)) {
+      throw new NewRequestsPausedError();
     }
     if (!offer.bookingEnabled) {
       throw new BookingValidationError("publicationId", "Запись недоступна для этого предложения");
@@ -475,10 +1150,12 @@ export async function createPublicBooking(
       customerComment: customerComment ?? undefined,
       adultsCount,
       childrenCount,
-      status: BookingStatus.NEW,
-    });
+      status,
+      ...source,
+    }, manual?.tx, manual?.actorId);
+    if (manual) return result;
 
-    triggerBookingCreatedSideEffects({
+    await triggerBookingCreatedSideEffects({
       planItemId: planLink.planItemId,
       bookingId: result.bookingId,
       userId: input.userId ?? null,
@@ -487,6 +1164,7 @@ export async function createPublicBooking(
       entityTitle: offer.title,
       cityId: offer.place.cityId ?? null,
       ownerUserId: offer.place.ownerBusiness?.ownerUserId ?? null,
+      businessId: offer.place.ownerBusinessId,
       customerName,
       offerId: offer.id,
       offerTitle: offer.title,
@@ -512,10 +1190,11 @@ export async function createPublicBooking(
     return result;
   }
 
-  const place = await prisma.place.findFirst({
+  const place = await db.place.findFirst({
     where: {
       id: input.publicationId,
       ...getPublicPublishedPlaceWhere(),
+      ...(manual ? { ownerBusinessId: manual.businessId } : {}),
     },
     select: {
       id: true,
@@ -561,10 +1240,12 @@ export async function createPublicBooking(
     customerComment: customerComment ?? undefined,
     adultsCount,
     childrenCount,
-    status: BookingStatus.NEW,
-  });
+    status,
+    ...source,
+  }, manual?.tx, manual?.actorId);
+  if (manual) return result;
 
-  triggerBookingCreatedSideEffects({
+  await triggerBookingCreatedSideEffects({
     planItemId: planLink.planItemId,
     bookingId: result.bookingId,
     userId: input.userId ?? null,
@@ -573,6 +1254,7 @@ export async function createPublicBooking(
     entityTitle: place.title,
     cityId: place.cityId ?? null,
     ownerUserId: place.ownerBusiness?.ownerUserId ?? null,
+    businessId: place.ownerBusinessId,
     customerName,
     placeId: place.id,
     placeTitle: place.title,
@@ -614,6 +1296,8 @@ export async function createPublicBooking(
 export async function createCampShiftBooking(
   input: CreateCampShiftBookingInput,
 ): Promise<CreateBookingResult> {
+  // Camps: own release flag, the «Занятия» kill switch (owner decision: enabled together).
+  if (isNewRequestSectionPaused("camps")) throw new NewRequestsPausedError();
   const { customerName, customerPhone } = validateBookingCustomer(input);
 
   if (!input.campShift.id) {
@@ -691,7 +1375,7 @@ export async function createCampShiftBooking(
     status: BookingStatus.NEW,
   });
 
-  triggerBookingCreatedSideEffects({
+  await triggerBookingCreatedSideEffects({
     bookingId: result.bookingId,
     userId: input.userId ?? null,
     entityType: "OFFER",
@@ -699,6 +1383,7 @@ export async function createCampShiftBooking(
     entityTitle: offer.title ?? null,
     cityId: offer.place?.cityId ?? null,
     ownerUserId: offer.place?.ownerBusiness?.ownerUserId ?? null,
+    businessId: offer.place?.ownerBusinessId ?? null,
     customerName,
     childName: normalizeOptionalString(input.childName),
     childAge: input.childAge ?? null,
@@ -740,6 +1425,14 @@ export class BookingValidationError extends Error {
   ) {
     super(message);
     this.name = "BookingValidationError";
+  }
+}
+
+/** New public requests in this section are paused by the server switch. */
+export class NewRequestsPausedError extends BookingValidationError {
+  constructor() {
+    super("publicationId", NEW_REQUESTS_PAUSED_MESSAGE);
+    this.name = "NewRequestsPausedError";
   }
 }
 

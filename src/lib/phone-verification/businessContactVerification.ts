@@ -4,14 +4,18 @@ import prisma from "@/lib/prisma";
 import { normalizePhoneToE164 } from "@/lib/phone/phoneNormalize";
 import { genCode4, hashCode, safeEq } from "@/lib/otp/otp";
 import { sendQuickSms } from "@/lib/sms/smsBy";
+import { SmsByDeliveryError } from "@/lib/sms/smsByResponse";
+import { checkActivationRateLimit } from "@/server/auth/activationRateLimit";
 import {
   type BusinessContactOtpClientState,
   BUSINESS_CONTACT_VERIFICATION_CODE_LENGTH,
   BUSINESS_CONTACT_VERIFICATION_PURPOSE,
   isE164Phone,
+  BUSINESS_PHONE_ALREADY_LINKED_MESSAGE,
 } from "./businessContactVerification.shared";
 import {
   BusinessContactOtpEscalationError,
+  BusinessContactSmsRateLimitError,
 } from "./businessContactOtpErrors";
 import {
   buildBusinessContactOtpClientState,
@@ -25,6 +29,14 @@ import {
 
 const OTP_EXPIRY_MS = 10 * 60 * 1000;
 const RESEND_COOLDOWN_SEC = 60;
+const SMS_SENDS_PER_HOUR = 12;
+const SMS_SEND_WINDOW_MS = 60 * 60 * 1000;
+/** Code comparisons allowed per issued code (claimed atomically before comparing). */
+export const BUSINESS_CONTACT_OTP_CHECKS_PER_CODE = 3;
+/** Verification requests per user, shared by every route that verifies a code. */
+export const BUSINESS_CONTACT_VERIFY_REQUESTS_PER_WINDOW = 10;
+const VERIFY_REQUEST_WINDOW_MS = 10 * 60 * 1000;
+const STALE_OTP_MESSAGE = "Код больше не действует. Запросите новый";
 
 const USER_OTP_ESCALATION_SELECT = {
   businessContactOtpFailedAttempts: true,
@@ -116,6 +128,34 @@ export async function sendBusinessContactVerificationCode(params: {
 
   assertCanSendBusinessContactOtp(escalationUser, now);
 
+  // Consume the *shared* per-user budget before OTP writes/provider calls.
+  // Both onboarding and account-settings routes call this service; enforcing
+  // the limit in just one HTTP handler permits cross-route quota bypass.
+  // Charge attempts even when provider delivery later fails or numbers change.
+  // Paid SMS must fail CLOSED on a limiter/DB statement failure. The generic
+  // checkRateLimit is intentionally fail-open for login, and is unsafe here.
+  const budget = await checkActivationRateLimit({
+    key: `business-contact-sms:user:${params.userId}`,
+    limit: SMS_SENDS_PER_HOUR,
+    windowMs: SMS_SEND_WINDOW_MS,
+  });
+  if (!budget.allowed) throw new BusinessContactSmsRateLimitError();
+
+  // A verified contact must not be associated with another user's account.
+  const otherOwner = await prisma.user.findFirst({
+    where: {
+      id: { not: params.userId },
+      OR: [
+        { phoneE164 },
+        { businessContactVerifiedPhoneE164: phoneE164 },
+      ],
+    },
+    select: { id: true },
+  });
+  if (otherOwner) {
+    throw new Error(BUSINESS_PHONE_ALREADY_LINKED_MESSAGE);
+  }
+
   const existing = await prisma.phoneOtp.findUnique({
     where: {
       userId_phoneE164_purpose: {
@@ -178,13 +218,24 @@ export async function sendBusinessContactVerificationCode(params: {
       `[OTP dev] ${phoneE164} [${BUSINESS_CONTACT_VERIFICATION_PURPOSE}] -> ${code}`
     );
   } else {
-    const smsResult = await sendQuickSms({
-      phoneDigits,
-      message: `Ваш код: ${code}`,
-    });
-    console.log(
-      `[OTP sms] sent to ${phoneE164} [${BUSINESS_CONTACT_VERIFICATION_PURPOSE}] -> sms_id=${smsResult.sms_id} status=${smsResult.status}`
-    );
+    try {
+      const smsResult = await sendQuickSms({
+        phoneDigits,
+        message: `Ваш код: ${code}`,
+      });
+      // Provider accepted the message; actual handset delivery is not yet confirmed.
+      console.info("[business-contact-otp] SMS queued", { status: smsResult.status ?? null });
+    } catch (error) {
+      // Do not erase the OTP/cooldown on provider errors. HTTP 5xx, malformed
+      // responses and timeouts are ambiguous: the provider may still deliver
+      // the code. Even an explicit refusal must not refund the send budget
+      // (otherwise a caller can hammer the provider during an outage).
+      // The existing 60-second cooldown and 10-minute expiry remain enforced.
+      console.warn("[business-contact-otp] SMS not confirmed", {
+        reason: error instanceof SmsByDeliveryError ? error.reason : "UNKNOWN",
+      });
+      throw error;
+    }
   }
 
   const fresh = await prisma.user.findUnique({
@@ -212,6 +263,7 @@ export async function verifyBusinessContactVerificationCode(params: {
   userId: string;
   phone: string;
   code: string;
+  target: "business" | "account";
 }): Promise<{
   phoneE164: string;
   verifiedAt: string;
@@ -252,6 +304,20 @@ export async function verifyBusinessContactVerificationCode(params: {
     );
   }
 
+  // One request budget per user across every verification route. Fails
+  // CLOSED: a limiter failure must not open unlimited verification attempts.
+  const requestBudget = await checkActivationRateLimit({
+    key: `business-contact-verify:user:${params.userId}`,
+    limit: BUSINESS_CONTACT_VERIFY_REQUESTS_PER_WINDOW,
+    windowMs: VERIFY_REQUEST_WINDOW_MS,
+  });
+  if (!requestBudget.allowed) {
+    throw new BusinessContactOtpEscalationError(
+      "Слишком много попыток. Попробуйте позже.",
+      "OTP_LOCKED",
+    );
+  }
+
   const otpRecord = await prisma.phoneOtp.findUnique({
     where: {
       userId_phoneE164_purpose: {
@@ -267,8 +333,24 @@ export async function verifyBusinessContactVerificationCode(params: {
   }
 
   if (otpRecord.expiresAt < now) {
-    await prisma.phoneOtp.delete({ where: { id: otpRecord.id } });
+    await prisma.phoneOtp.deleteMany({ where: { id: otpRecord.id, codeHash: otpRecord.codeHash } });
     throw new Error("Код истёк. Запросите новый");
+  }
+
+  // Claim one comparison on this exact code before comparing (compare-and-swap).
+  // Parallel requests cannot read the lock state first and then all compare:
+  // at most BUSINESS_CONTACT_OTP_CHECKS_PER_CODE comparisons exist per code.
+  const claimed = await prisma.phoneOtp.updateMany({
+    where: {
+      id: otpRecord.id,
+      codeHash: otpRecord.codeHash,
+      attempts: { lt: BUSINESS_CONTACT_OTP_CHECKS_PER_CODE },
+      expiresAt: { gt: now },
+    },
+    data: { attempts: { increment: 1 } },
+  });
+  if (claimed.count !== 1) {
+    throw new Error(STALE_OTP_MESSAGE);
   }
 
   const inputHash = hashCode(code);
@@ -332,11 +414,30 @@ export async function verifyBusinessContactVerificationCode(params: {
   }
 
   await prisma.$transaction(async (tx) => {
+    // Repeat the ownership check when consuming OTP, not only when sending it.
+    const conflictingOwner = await tx.user.findFirst({
+      where: {
+        id: { not: params.userId },
+        OR: [
+          { phoneE164 },
+          { businessContactVerifiedPhoneE164: phoneE164 },
+        ],
+      },
+      select: { id: true },
+    });
+    if (conflictingOwner) {
+      throw new Error(BUSINESS_PHONE_ALREADY_LINKED_MESSAGE);
+    }
+
     await tx.user.update({
       where: { id: params.userId },
       data: {
-        phoneE164,
-        phoneVerifiedAt: now,
+        ...(params.target === "business"
+          ? {
+              businessContactVerifiedPhoneE164: phoneE164,
+              businessContactPhoneVerifiedAt: now,
+            }
+          : { phoneE164, phoneVerifiedAt: now }),
         businessContactOtpFailedAttempts: 0,
         businessContactOtpLockTier: 0,
         businessContactOtpLockedUntil: null,
@@ -344,7 +445,13 @@ export async function verifyBusinessContactVerificationCode(params: {
       },
     });
 
-    await tx.phoneOtp.delete({ where: { id: otpRecord.id } });
+    // Consume exactly the code that was compared; a concurrent resend wins.
+    const consumed = await tx.phoneOtp.deleteMany({
+      where: { id: otpRecord.id, codeHash: otpRecord.codeHash },
+    });
+    if (consumed.count !== 1) {
+      throw new Error(STALE_OTP_MESSAGE);
+    }
   });
 
   const fresh = await prisma.user.findUnique({

@@ -13,9 +13,8 @@ import { CONSENT_COOKIE_NAME } from "./consent-cookie-format";
 type RunConfig = Parameters<typeof import("vanilla-cookieconsent").run>[0];
 
 export const BANNER = {
-  title: "Cookies и данные",
-  description:
-    "Для работы сайта нужны необходимые cookies и базовые данные сервиса. Google Analytics до вашего согласия работает без аналитических и рекламных cookies; Яндекс.Метрика и рекламные технологии подключаются только с согласия.",
+  title: "Мы используем cookies",
+  description: "Чтобы сайт работал и становился удобнее для вас.",
   acceptAll: "Принять все",
   necessaryOnly: "Только необходимые",
   customize: "Настроить",
@@ -36,7 +35,7 @@ const PREFERENCES = {
     analytics: {
       title: "Внешняя веб-аналитика",
       description:
-        "Разрешает Google Analytics 4 использовать аналитические cookies и подключает Яндекс.Метрику. До согласия Google получает только измерения без аналитических и рекламных cookies, а Метрика не загружается. Это не отключает учёт действий внутри mamaGo на наших серверах.",
+        "Подключает Google Analytics 4 и Яндекс.Метрику. Без согласия они не загружаются и ничего не получают. Это не отключает учёт действий внутри mamaGo на наших серверах.",
     },
     marketing: {
       title: "Маркетинг и реклама",

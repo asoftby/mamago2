@@ -3,15 +3,18 @@ import {
   BarChart3,
   Bell,
   CalendarDays,
+  CalendarRange,
   CircleHelp,
   ClipboardList,
   LayoutDashboard,
   Megaphone,
   MessageSquareText,
+  Settings,
   Users,
   Wallet,
 } from "lucide-react";
 import { buildBusinessPath } from "@/lib/routing/surface";
+import { BUSINESS_OFFERS_ENABLED } from "@/lib/business/publicationAvailability";
 
 export type BusinessNavLink = {
   label: string;
@@ -45,6 +48,8 @@ export const BUSINESS_PUBLICATIONS_PLACES_HREF = businessRoute("/publications/pl
 export const BUSINESS_PUBLICATIONS_OFFERS_HREF = businessRoute("/publications/offers");
 export const BUSINESS_EVENTS_HREF = businessRoute("/events");
 export const BUSINESS_BOOKINGS_HREF = businessRoute("/bookings");
+export const BUSINESS_DIRECT_HREF = businessRoute("/direct");
+export const BUSINESS_BOOKING_UNITS_HREF = businessRoute("/booking-units");
 export const BUSINESS_NOTIFICATIONS_HREF = businessRoute("/notifications");
 export const BUSINESS_REVIEWS_HREF = businessRoute("/reviews");
 export const BUSINESS_TEAM_HREF = businessRoute("/team");
@@ -54,7 +59,7 @@ export const BUSINESS_BILLING_HREF = businessRoute("/billing"); // Balance (defa
 export const BUSINESS_BILLING_BALANCE_HREF = businessRoute("/billing");
 export const BUSINESS_BILLING_PLAN_HREF = businessRoute("/billing/plan");
 export const BUSINESS_BILLING_DOCUMENTS_HREF = businessRoute("/billing/documents");
-export const BUSINESS_BILLING_REQUISITES_HREF = businessRoute("/billing/requisites");
+export const BUSINESS_BILLING_REQUISITES_HREF = businessRoute("/settings/company");
 export const BUSINESS_BILLING_HISTORY_HREF = businessRoute("/billing/history");
 // Legacy routes (deprecated, keep for backwards compatibility)
 export const BUSINESS_BILLING_TRANSACTIONS_HREF = businessRoute("/billing/history");
@@ -71,6 +76,7 @@ export const businessNavigation: BusinessNavItem[] = [
     icon: LayoutDashboard,
     match: [businessRoute("/dashboard")],
   },
+  { type: "item", label: "Сообщения", href: BUSINESS_DIRECT_HREF, icon: MessageSquareText, match: [businessRoute("/direct")] },
   {
     type: "group",
     label: "Публикации",
@@ -84,16 +90,15 @@ export const businessNavigation: BusinessNavItem[] = [
         label: "Места",
         href: BUSINESS_PUBLICATIONS_PLACES_HREF,
       },
-      {
-        label: "Предложения",
-        href: BUSINESS_PUBLICATIONS_OFFERS_HREF,
-      },
+      ...(BUSINESS_OFFERS_ENABLED
+        ? [{ label: "Предложения", href: BUSINESS_PUBLICATIONS_OFFERS_HREF }]
+        : []),
     ],
     match: [
       businessRoute("/publications"),
       businessRoute("/publications/events"),
       businessRoute("/publications/places"),
-      businessRoute("/publications/offers"),
+      ...(BUSINESS_OFFERS_ENABLED ? [businessRoute("/publications/offers")] : []),
     ],
   },
   {
@@ -102,6 +107,13 @@ export const businessNavigation: BusinessNavItem[] = [
     href: BUSINESS_BOOKINGS_HREF,
     icon: CalendarDays,
     match: [businessRoute("/bookings")],
+  },
+  {
+    type: "item",
+    label: "Ресурсы и расписание",
+    href: BUSINESS_BOOKING_UNITS_HREF,
+    icon: CalendarRange,
+    match: [businessRoute("/booking-units")],
   },
   {
     type: "item",
@@ -140,16 +152,17 @@ export const businessNavigation: BusinessNavItem[] = [
   },
   {
     type: "item",
-    label: "Финансы",
-    href: BUSINESS_BILLING_HREF,
+    label: "Тариф и оплата",
+    href: BUSINESS_BILLING_PLAN_HREF,
     icon: Wallet,
     match: [businessRoute("/billing")],
   },
+  { type: "item", label: "Поддержка", href: businessRoute("/support"), icon: CircleHelp },
   {
     type: "item",
-    label: "Настройки и помощь",
+    label: "Настройки",
     href: BUSINESS_SETTINGS_HREF,
-    icon: CircleHelp,
+    icon: Settings,
     match: [businessRoute("/settings")],
   },
 ];
@@ -164,6 +177,7 @@ export const businessQuickActions = {
   publicationsOffers: BUSINESS_PUBLICATIONS_OFFERS_HREF,
   events: BUSINESS_EVENTS_HREF,
   bookings: BUSINESS_BOOKINGS_HREF,
+  bookingUnits: BUSINESS_BOOKING_UNITS_HREF,
   reviews: BUSINESS_REVIEWS_HREF,
   notifications: BUSINESS_NOTIFICATIONS_HREF,
   promotion: BUSINESS_PROMOTION_OVERVIEW_HREF,

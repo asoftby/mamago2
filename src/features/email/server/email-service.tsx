@@ -13,6 +13,7 @@ import {
 import { resolveEmailCtaUrl } from "../lib/email-cta-url";
 import { EMAIL_SUBJECTS } from "../lib/email-subjects";
 import { getResendClient } from "./resend-client";
+import { notificationEmailRequestOptions } from "./notificationEmailRequestOptions";
 import {
   getDebugRedirectTo,
   getEmailDeliveryConfigurationStatus,
@@ -103,7 +104,8 @@ async function sendViaResend(input: SendViaResendInput): Promise<{ messageId?: s
           tags: [{ name: "type", value: input.kind }],
         };
 
-  const { data, error } = await resend.emails.send(payload);
+  const { data, error } = await resend.emails.send(payload,
+    input.kind === "notification" ? notificationEmailRequestOptions() : undefined);
 
   if (error) {
     console.error("[email] Resend error", {
@@ -389,19 +391,13 @@ export class EmailService {
         kind: "welcome",
         intendedTo: params.to,
         subject: override.subject ?? EMAIL_SUBJECTS.welcome,
-        // Preserve the premium welcome layout when content is edited in
-        // Communications → Scenarios. The scenario override controls text
-        // and subject; it cannot inject arbitrary layout or a different CTA.
         react: (
-          <MamagoWelcomeTemplate
+          <TransactionalNotificationTemplate
+            title={override.subject ?? EMAIL_SUBJECTS.welcome}
+            body={toPlainText(override.body, 2000)}
+            bodyHtml={override.body}
+            ctaLabel="Открыть mamaGo"
             ctaUrl={welcomeCtaUrl}
-            userName={params.userName}
-            introText={toPlainText(
-              override.body
-                .replace(/<br\s*\/?>/gi, "\n")
-                .replace(/<\/(?:p|div|li|h[2-4])>/gi, "\n"),
-              2000,
-            )}
           />
         ),
       });
@@ -412,7 +408,7 @@ export class EmailService {
       kind: "welcome",
       intendedTo: params.to,
       subject: EMAIL_SUBJECTS.welcome,
-      react: <MamagoWelcomeTemplate ctaUrl={welcomeCtaUrl} userName={params.userName} />,
+      react: <MamagoWelcomeTemplate ctaUrl={params.ctaUrl} />,
     });
   }
 

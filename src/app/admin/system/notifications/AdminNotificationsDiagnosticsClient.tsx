@@ -1,76 +1,116 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, RefreshCcw, Send } from "lucide-react";
+import { Loader2, RefreshCcw, Send, Mail, Smartphone } from "lucide-react";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 
-export function AdminNotificationTestButtons() {
-  const [emailPending, setEmailPending] = useState(false);
-  const [telegramPending, setTelegramPending] = useState(false);
+export function AdminNotificationTestButtons({ canCheckSmsDelivery, channelStatus }: {
+  canCheckSmsDelivery: boolean;
+  channelStatus: Record<"email" | "telegram" | "sms", string>;
+}) {
+  const [pending, setPending] = useState<"email" | "telegram" | "sms" | "sms-status" | null>(null);
+  const [canCheck, setCanCheck] = useState(canCheckSmsDelivery);
+  const [smsResult, setSmsResult] = useState<string | null>(null);
 
-  const handleTest = async (
-    kind: "email" | "telegram",
-    setPending: (value: boolean) => void,
-  ) => {
-    setPending(true);
+  const handleTest = async (kind: "email" | "telegram" | "sms" | "sms-status") => {
+    if (pending) return;
+    setPending(kind);
+    const smsKind = kind === "sms" || kind === "sms-status";
+    if (smsKind) setSmsResult(null);
     try {
-      const res = await fetch(`/api/notifications/${kind}/test`, {
+      const res = await fetch(`/api/admin/notifications/test/${kind}`, {
         method: "POST",
         credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
       });
-      const json = (await res.json().catch(() => null)) as
-        | {
-            ok?: boolean;
-            code?: string;
-            messageId?: string | null;
-            actualTo?: string;
-          }
-        | null;
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean; code?: string; error?: string; messageId?: string | null;
+        actualTo?: string; status?: string; providerStatus?: string; checkedAt?: string;
+        httpStatus?: number | null; auditWarning?: boolean; canCheckDelivery?: boolean;
+        deliveredAt?: string | null;
+      } | null;
       if (!res.ok || !json?.ok) {
-        throw new Error(json?.code || "TEST_FAILED");
+        const code = json?.code || json?.error || "TEST_FAILED";
+        const detail = code === "VERIFIED_PHONE_REQUIRED" ? "Подтвердите личный номер телефона в профиле."
+          : code === "RATE_LIMITED" ? "Лимит тестовых отправок. Повторите позже."
+          : code === "EMAIL_DEBUG_REDIRECT_ACTIVE" ? "Email-тест заблокирован: включено перенаправление на другой адрес."
+          : code === "SMS_TEST_NOT_FOUND" ? "Нет принятой тестовой SMS для проверки."
+          : code === "SMS_STATUS_UNAVAILABLE" ? "Статус доставки пока недоступен. Это не означает, что SMS не доставлена."
+          : `${code}${json?.httpStatus ? ` (HTTP ${json.httpStatus})` : ""}`;
+        if (kind === "sms-status" && code === "SMS_TEST_NOT_FOUND") setCanCheck(false);
+        if (smsKind) setSmsResult(`${new Date(json?.checkedAt ?? Date.now()).toLocaleString("ru-RU")}: ${detail}${json?.messageId ? `, ID: ${json.messageId}` : ""}${json?.auditWarning ? ". Не удалось записать результат в журнал." : ""}`);
+        throw new Error(detail);
       }
-      toast.success(
-        kind === "email"
-          ? json?.messageId
-            ? `Тестовое письмо отправлено: ${json.messageId}`
-            : `Тестовое письмо отправлено на ${json?.actualTo ?? "указанный адрес"}`
-          : "Тест в Telegram отправлен",
-      );
+      if (smsKind) {
+        if (kind === "sms" && json.canCheckDelivery === true) setCanCheck(true);
+        const status = json.status === "SIMULATED" ? "Симуляция — SMS не отправлена"
+          : json.status === "DELIVERED" ? "Провайдер сообщил о доставке"
+          : json.status === "SENT" ? "Отправлено оператору; доставка на телефон не подтверждена"
+          : json.status === "UNKNOWN" ? "Статус доставки не подтверждён"
+          : "Принято sms.by; доставка на телефон не подтверждена";
+        const receiptHint = kind === "sms" && json.status !== "SIMULATED" && !json.canCheckDelivery
+          ? " Проверка доставки этой SMS недоступна; предыдущая SMS с сохранённым ID остаётся доступной для проверки, если была." : "";
+        const detail = `${new Date(json.checkedAt ?? Date.now()).toLocaleString("ru-RU")}: ${status}${json.providerStatus ? ` (${json.providerStatus})` : ""}${json.messageId ? `, ID: ${json.messageId}` : ""}${json.deliveredAt ? `, доставка: ${new Date(json.deliveredAt).toLocaleString("ru-RU")}` : ""}${json.auditWarning ? ". Не удалось записать результат в журнал." : ""}${receiptHint}`;
+        setSmsResult(detail);
+        toast.success(status);
+      } else {
+        toast.success(kind === "email" ? `Тестовое письмо отправлено на ${json.actualTo ?? "ваш адрес"}` : "Тест в Telegram отправлен");
+      }
     } catch (error) {
-      const code = error instanceof Error ? error.message : "TEST_FAILED";
-      toast.error(
-        kind === "email"
-          ? `Email test не удался: ${code}`
-          : `Telegram test не удался: ${code}`,
-      );
+      const message = error instanceof Error ? error.message : "TEST_FAILED";
+      if (smsKind) setSmsResult(previous => previous ?? `${new Date().toLocaleString("ru-RU")}: ${message}`);
+      toast.error(`${kind.toUpperCase()}: ${message}`);
     } finally {
-      setPending(false);
+      setPending(null);
     }
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        className="rounded-xl"
-        onClick={() => void handleTest("email", setEmailPending)}
-        disabled={emailPending}
-      >
-        {emailPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-        Test email
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        className="rounded-xl"
-        onClick={() => void handleTest("telegram", setTelegramPending)}
-        disabled={telegramPending}
-      >
-        {telegramPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-        Test Telegram
-      </Button>
+    <div className="min-w-0 space-y-3">
+      <div className="grid min-w-0 gap-3 xl:grid-cols-3">
+        {([
+          { kind: "email", title: "Email", icon: Mail },
+          { kind: "telegram", title: "Telegram", icon: Send },
+          { kind: "sms", title: "SMS", icon: Smartphone },
+        ] as const).map(({ kind, title, icon: Icon }) => (
+          <Card key={kind} className="min-w-0 gap-3 p-4 sm:p-5">
+            <div className="flex items-center gap-2">
+              <Icon className="size-5 shrink-0 text-stone-600" aria-hidden="true" />
+              <h2 className="font-semibold">{title}</h2>
+            </div>
+            <p className="text-sm text-stone-600">{channelStatus[kind]}</p>
+            <div className="mt-auto flex flex-col gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 w-full whitespace-normal"
+                onClick={() => void handleTest(kind)}
+                disabled={pending !== null}
+              >
+                {pending === kind ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                Отправить тест {title}
+              </Button>
+              {kind === "sms" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 w-full whitespace-normal"
+                  onClick={() => void handleTest("sms-status")}
+                  disabled={!canCheck || pending !== null}
+                >
+                  {pending === "sms-status" ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCcw className="h-4 w-4" />}
+                  Проверить доставку SMS
+                </Button>
+              )}
+            </div>
+          </Card>
+        ))}
+      </div>
+      <p className="text-xs text-stone-600">Только на контакты текущего администратора. Проверка доставки — для последней тестовой SMS с сохранённым ID. Лимит SMS: 1 попытка в минуту, 5 за 24 часа.</p>
+      {smsResult && <p role="status" className="break-words text-sm text-stone-700">{smsResult}</p>}
     </div>
   );
 }
@@ -92,7 +132,7 @@ export function ResendDeliveryButton({ deliveryId }: { deliveryId: string }) {
       toast.success("Повторная отправка выполнена");
       window.location.reload();
     } catch {
-      toast.error("Не удалось повторно отправить delivery");
+      toast.error("Не удалось повторно отправить уведомление");
     } finally {
       setPending(false);
     }
@@ -107,7 +147,7 @@ export function ResendDeliveryButton({ deliveryId }: { deliveryId: string }) {
       disabled={pending}
     >
       {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCcw className="h-3.5 w-3.5" />}
-      Resend
+      Повторить
     </Button>
   );
 }

@@ -23,6 +23,10 @@ const content = read("src/components/form-shell/FormPrimaryContentCard.tsx");
 const actions = read("src/components/form-shell/FormStickyActionBar.tsx");
 const progress = read("src/components/ui/wizard-progress.tsx");
 const eventWizard = read("src/components/business/wizard/event/EventWizard.tsx");
+const eventMobileEntry = read("src/components/business/wizard/event/MobileEventWizardProgress.tsx");
+const placeWizard = read("src/components/business/wizard/place/PlaceWizard.tsx");
+const offerWizard = read("src/components/business/wizard/offer/OfferWizard.tsx");
+const sharedMobileProgress = read("src/components/ui/mobile-wizard-progress.tsx");
 
 assert.match(
   header,
@@ -109,8 +113,48 @@ assert.match(
 );
 assert.match(
   eventWizard,
-  /<WizardProgress/,
-  "Event wizard must stay on the shared mobile progress contract",
+  /<MobileEventWizardProgress/,
+  "Event wizard must stay on the shared stepper (mobile and desktop)",
 );
+assert.doesNotMatch(
+  eventWizard,
+  /<WizardProgress/,
+  "Event wizard must not render a separate desktop stepper",
+);
+
+assert.match(
+  eventMobileEntry,
+  /MobileWizardProgress as MobileEventWizardProgress/,
+  "Events must use the canonical shared mobile stepper",
+);
+for (const [name, wizard] of [
+  ["Place", placeWizard],
+  ["Offer", offerWizard],
+] as const) {
+  assert.match(wizard, /<MobileWizardProgress/, name + " must use the same stepper as Events");
+  assert.doesNotMatch(wizard, /<WizardProgress/, name + " must not render a separate desktop stepper");
+}
+assert.match(sharedMobileProgress, /const VISIBLE_STEPS = 5/, "Show 5 steps on mobile");
+assert.match(sharedMobileProgress, /touch-pan-x gap-2 overflow-x-auto/, "Mobile steps must support horizontal swiping");
+assert.match(sharedMobileProgress, /Показать предыдущие шаги/, "Mobile progress must expose previous steps");
+assert.match(sharedMobileProgress, /scroller\.scrollTo\(/, "Active step must scroll into view");
+
+// Event-only mobile navigation preserves focus until click (not pointerdown),
+// and does not change validation or activate a second step on a double tap.
+assert.match(actions, /onPointerDown=\{handleMobileContinuePointerDown\}/);
+assert.match(actions, /onClick=\{handleMobileContinueClick\}/);
+assert.match(actions, /event\.pointerType === "touch" && focusedEditor\(\)/);
+assert.match(actions, /onContinue\?\.\(\);\s*active\?\.blur\(\)/);
+assert.match(eventWizard, /preserveContinueFocus/);
+assert.match(eventWizard, /now - lastContinueAtRef\.current < 350/);
+assert.match(eventWizard, /setCurrentStep\(Math\.min\(currentStep \+ 1, TOTAL_STEPS\)\)/);
+
+// The event wizard must not expose an enabled Continue control before hydration.
+assert.match(eventWizard, /const hydrated = useHydrated\(\)/);
+assert.match(eventWizard, /const phase = hydrated \? formWizardPhaseFromFlags\(\{ isSaving, isSubmitting \}\) : "loading"/);
+assert.match(eventWizard, /const readyActionLabels = hydrated \? actionLabels : \{ \.\.\.actionLabels, next: "Загрузка…" \}/);
+assert.match(eventWizard, /<FormStickyActionBar\s+phase=\{phase\}\s+labels=\{readyActionLabels\}/);
+assert.match(actions, /phase === "loading"/);
+assert.match(actions, /onClick=\{handleMobileContinueClick\}\s+disabled=\{busy \|\| continueDisabled\}/);
 
 console.log("formWizardMobileContract.test.ts: OK");

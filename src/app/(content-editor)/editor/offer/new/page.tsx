@@ -3,7 +3,6 @@ import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
 import { OfferWizard } from "@/components/business/wizard/offer/OfferWizard";
 import { isOfferCtaStepFeatureEnabled } from "@/components/business/wizard/offer/ctaStepFeatureFlag";
-import { isBusinessFeatureEnabled } from "@/lib/business/businessFeatures";
 import { ContentEditorChrome } from "@/components/content-editor/ContentEditorChrome";
 import {
   defaultEditorNav,
@@ -12,6 +11,7 @@ import {
 } from "@/lib/content-editor/types";
 import { buildSurfaceRedirectDestination, resolveSurfaceFromHostAndPathname } from "@/lib/routing/surface";
 import { getCurrentRequestRoutingContext } from "@/lib/routing/requestContext";
+import { canBusinessCreateOffer } from "@/lib/business/publicationAvailability";
 import {
   getPartnerCabinetBusiness,
   isPlatformContentStaff,
@@ -25,7 +25,7 @@ function surfaceFromHostAndPath(host: string | undefined, pathname: string): Con
 export default async function EditorNewOfferPage({
   searchParams,
 }: {
-  searchParams: Promise<{ returnTo?: string; placeId?: string }>;
+  searchParams: Promise<{ returnTo?: string; placeId?: string; creationIntent?: string }>;
 }) {
   const routing = await getCurrentRequestRoutingContext();
   const user = await getCurrentUser();
@@ -35,6 +35,16 @@ export default async function EditorNewOfferPage({
       buildSurfaceRedirectDestination({
         targetSurface: "public",
         targetPath: "/login",
+        ...routing,
+      }),
+    );
+  }
+
+  if (!canBusinessCreateOffer(user.role)) {
+    redirect(
+      buildSurfaceRedirectDestination({
+        targetSurface: "business",
+        targetPath: "/publications/events",
         ...routing,
       }),
     );
@@ -51,7 +61,7 @@ export default async function EditorNewOfferPage({
     );
   }
 
-  const { returnTo, placeId: placeIdParam } = await searchParams;
+  const { returnTo, placeId: placeIdParam, creationIntent } = await searchParams;
 
   let defaultPlaceId: string | null = placeIdParam ?? null;
   if (!defaultPlaceId && business) {
@@ -91,8 +101,9 @@ export default async function EditorNewOfferPage({
         contentEditorNav={nav}
         returnTo={returnTo}
         defaultPlaceId={defaultPlaceId}
+        creationIntent={creationIntent === "place" || creationIntent === "classes" || creationIntent === "parties" || creationIntent === "camps" ? creationIntent : undefined}
         ctaStepEnabled={ctaStepEnabled}
-        newWizard={isBusinessFeatureEnabled(business, "newOfferWizard")}
+
       />
     </ContentEditorChrome>
   );

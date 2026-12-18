@@ -14,13 +14,13 @@ export function EmailButton({ href, children }: EmailButtonProps) {
       href={href}
       style={{
         backgroundColor: emailTheme.accent,
-        borderRadius: 12,
+        borderRadius: 8,
         color: "#ffffff",
         display: "inline-block",
         fontSize: 15,
-        fontWeight: 700,
+        fontWeight: 600,
         lineHeight: "20px",
-        padding: "15px 26px",
+        padding: "12px 24px",
         textDecoration: "none",
       }}
     >

@@ -48,14 +48,35 @@ assert.match(
 );
 assert.match(
   refinementModal,
-  /h-11 w-11 bg-gray-50/,
+  /size="touch"/,
   "Refinement filter close target must be at least 44px",
 );
 assert.match(
   refinementModal,
-  /px-4 pb-0 pt-3 sm:px-6/,
+  /min-h-0 flex-1 overflow-y-auto px-4 pt-4 sm:px-6/,
   "Refinement filter sheet must keep a wide 16px mobile content inset",
 );
+assert.match(
+  refinementModal,
+  /min-h-0 flex-1 overflow-y-auto[^"]*pb-32/,
+  "Refinement filter scroll region must clear the pinned action bar",
+);
+assert.match(
+  refinementModal,
+  /window\.requestAnimationFrame\(/,
+  "Mobile refinement sheet must stage its entry after mounting",
+);
+assert.match(
+  refinementModal,
+  /isEntered \? "translate-y-0" : "translate-y-full"/,
+  "Mobile refinement sheet must slide up from below the viewport",
+);
+assert.match(
+  refinementModal,
+  /isEntered \? "opacity-100" : "opacity-0"/,
+  "Refinement backdrop must fade in together with sheet",
+);
+
 
 assert.match(
   eventFilters,
@@ -64,13 +85,18 @@ assert.match(
 );
 assert.match(
   eventFilters,
-  /sticky bottom-0[^"]*safe-area-inset-bottom/,
-  "Event filter actions must stay sticky above the mobile safe area",
+  /fixed bottom-0 left-0 right-0[^"]*safe-area-inset-bottom[^"]*lg:sticky/,
+  "Event filter actions must pin to the bottom of the mobile sheet and respect the safe area",
 );
 assert.match(
   eventFilters,
-  /min-h-11 min-w-0 flex-1 rounded-full/,
-  "Event filter primary action must remain a full 44px mobile target",
+  /<MobileOverlayPrimaryAction className="min-w-0 flex-1 lg:hidden"/,
+  "Event filter mobile primary action must use the shared header-derived button",
+);
+const mobilePrimaryAction = readFileSync("src/components/mobile/MobileOverlayPrimaryAction.tsx", "utf8");
+assert.ok(
+  mobilePrimaryAction.includes("rounded-xl bg-[#EF8759] px-5 py-3.5"),
+  "Shared mobile primary action must preserve the mobile header button geometry",
 );
 
 assert.match(
@@ -86,8 +112,8 @@ assert.match(
 
 assert.match(
   myPlanHeader,
-  /flex h-11 w-11 shrink-0 items-center justify-center rounded-full/,
-  "My Plan close button must be a 44px touch target (h-11 w-11)",
+  /flex h-\[46px\] w-\[46px\] shrink-0 items-center justify-center rounded-full/,
+  "My Plan close button must be at least a 44px touch target (46px)",
 );
 
 assert.match(
@@ -123,5 +149,17 @@ assert.ok(
   suggestionNavTargets.length >= 2,
   "Plan suggestions previous/next controls must both be 44px touch targets",
 );
+
+// Mobile header has a single search entry, with a search glyph inside the city chip.
+const mobileHeader = read("src/components/site/header/MobileHeader.tsx");
+const mobileSearchEntry = read("src/components/mobile/MobileSearchEntry.tsx");
+assert.doesNotMatch(mobileHeader, /dispatchOpenPublicSearch|aria-label="Поиск"/);
+assert.match(mobileHeader, /<MobileSearchEntry[\s\S]*?variant="chip"[\s\S]*?onSearchClick=\{\(\) => setIsSearchSheetOpen\(true\)\}/);
+assert.match(mobileSearchEntry, /<Search aria-hidden className="h-5 w-5 shrink-0 text-gray-400"/);
+assert.doesNotMatch(mobileSearchEntry, /ChevronDown/);
+assert.match(mobileSearchEntry, /aria-label="Поиск, город и спутники"/);
+
+const cityHome = read("src/features/city-home/pages/CityHomePage.tsx");
+assert.doesNotMatch(cityHome, /DiscoveryIntentTabs/);
 
 console.log("publicMobileLayoutContract.test.ts: OK");

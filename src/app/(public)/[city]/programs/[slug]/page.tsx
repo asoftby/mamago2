@@ -8,6 +8,7 @@ import { resolveActivityVertical } from "@/lib/public/publicVerticalResolver";
 import { AnalyticsDetailBeacon } from "@/components/analytics/AnalyticsDetailBeacon";
 import { transformActivityToOfferPageData } from "@/server/services/offer/offerPageDataTransformer";
 import { applyGlobalRobotsOverride } from "@/lib/seo/globalNoindex";
+import { getPublicActivityDetailWhere } from "@/server/public/publicContentVisibility";
 
 interface ProgramPageProps {
   params: Promise<{
@@ -19,7 +20,7 @@ interface ProgramPageProps {
 async function getProgramData(slug: string, citySlug: string): Promise<OfferPageData | null> {
   // Find activity by slug (city-scoped via findFirst since slug is no longer globally @unique)
   const activity = await prisma.activity.findFirst({
-    where: { slug },
+    where: { AND: [{ slug }, getPublicActivityDetailWhere()] },
     include: {
       place: {
         select: {
@@ -121,7 +122,7 @@ export default async function ProgramPage({ params }: ProgramPageProps) {
         vertical="EDUCATION"
         cityId={null}
       />
-      <OfferPageView data={data} />
+      <OfferPageView presentation="public" data={data} />
     </>
   );
 }

@@ -9,6 +9,10 @@ import prisma from "@/lib/prisma";
  * Получить организатора на основе бизнес-профиля текущего пользователя.
  * Если организатор для этого бизнеса уже существует - вернуть его.
  * Если нет - вернуть данные бизнеса для создания организатора.
+ *
+ * `lastUsedOrganizer` — организатор последнего события этого бизнеса.
+ * Визард создания подставляет его по умолчанию, чтобы партнёр вводил
+ * организатора один раз. Один индексированный запрос (Activity.businessId).
  */
 export async function GET() {
   try {
@@ -26,30 +30,46 @@ export async function GET() {
     
     if (!business) {
       return NextResponse.json(
-        { hasBusinessProfile: false, organizer: null },
+        { hasBusinessProfile: false, organizer: null, lastUsedOrganizer: null },
         { status: 200 }
       );
     }
 
+    const organizerSelect = {
+      id: true,
+      name: true,
+      unp: true,
+      phone: true,
+      website: true,
+      instagram: true,
+      linkedBusinessId: true,
+    } as const;
+
     // Проверяем есть ли уже организатор для этого бизнеса
-    const existingOrganizer = await prisma.organizer.findFirst({
-      where: {
-        linkedBusinessId: business.id,
-      },
-      select: {
-        id: true,
-        name: true,
-        unp: true,
-        phone: true,
-        website: true,
-        instagram: true,
-      },
-    });
+    const [existingOrganizer, lastEvent] = await Promise.all([
+      prisma.organizer.findFirst({
+        where: {
+          linkedBusinessId: business.id,
+        },
+        select: organizerSelect,
+      }),
+      prisma.activity.findFirst({
+        where: {
+          businessId: business.id,
+          type: "EVENT",
+          organizerId: { not: null },
+        },
+        orderBy: { updatedAt: "desc" },
+        select: { organizer: { select: organizerSelect } },
+      }),
+    ]);
+    const lastUsedOrganizer = lastEvent?.organizer ?? null;
 
     if (existingOrganizer) {
       return NextResponse.json({
         hasBusinessProfile: true,
         organizer: existingOrganizer,
+        lastUsedOrganizer,
         business: {
           id: business.id,
           name: business.name,
@@ -63,6 +83,7 @@ export async function GET() {
     return NextResponse.json({
       hasBusinessProfile: true,
       organizer: null,
+      lastUsedOrganizer,
       business: {
         id: business.id,
         name: business.name,

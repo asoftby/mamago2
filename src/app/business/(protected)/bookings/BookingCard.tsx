@@ -3,7 +3,7 @@
 import { useState, useCallback } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
-import { CalendarDays, Phone, User, Baby, MessageSquare, Clock, AlertTriangle, BellDot } from "lucide-react";
+import { CalendarDays, Phone, User, Baby, MessageSquare, MessageCircle, Clock, AlertTriangle, BellDot } from "lucide-react";
 import { BookingStatus } from "@prisma/client";
 import { cn } from "@/lib/utils";
 import { BusinessChip } from "@/components/business/ui/BusinessChip";
@@ -105,6 +105,7 @@ export function BookingCard({ booking, onStatusChange }: BookingCardProps) {
             <BusinessChip tone={STATUS_TONE[booking.status]} size="compact">
               {STATUS_LABEL[booking.status]}
             </BusinessChip>
+            <span className="text-xs font-semibold tabular-nums text-stone-500">№ {booking.requestNumber}</span>
             {/* Type label from display — extensible for any source type */}
             <BusinessChip tone="warning" size="compact">
               {display.typeLabel}
@@ -130,6 +131,13 @@ export function BookingCard({ booking, onStatusChange }: BookingCardProps) {
             )}
           </div>
 
+          {(booking.classGroupTitle || booking.classTariffTitle) && (
+            <div className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-800">
+              {booking.classGroupTitle && <span className="font-medium">Группа: {booking.classGroupTitle}</span>}
+              {booking.classTariffTitle && <span className="ml-2 font-medium">Тариф: {booking.classTariffTitle}</span>}
+              {booking.classTariffPrice ? <span className="ml-2 text-stone-600">· {booking.classTariffPrice} {booking.classTariffUnit ?? ""}</span> : null}
+            </div>
+          )}
           {/* Title from display */}
           <h3 className="text-[15px] font-semibold text-stone-900 leading-snug">
             {display.title}
@@ -162,6 +170,11 @@ export function BookingCard({ booking, onStatusChange }: BookingCardProps) {
           <span className="text-[14px] font-medium text-stone-900 truncate">
             {booking.customerName}
           </span>
+          {booking.directThreadId ? (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] text-stone-600">
+              <MessageCircle className="h-3 w-3" /> Есть чат
+            </span>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-2">

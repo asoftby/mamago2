@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Copyright } from "lucide-react";
 import { CookieSettingsFooterLink } from "@/components/shell/CookieSettingsFooterLink";
 import { FooterLogoLink } from "@/components/shell/FooterLogoLink";
 import { FooterSocialLinks } from "@/components/shell/FooterSocialLinks";
@@ -13,6 +14,14 @@ import { cn } from "@/lib/utils";
 const STICKY_CTA_FOOTER_PAD =
   "pb-[calc(46px+1.25rem+45px+env(safe-area-inset-bottom))]";
 
+/**
+ * Floating PlanStickyCounter on /me/plan: button 62px + same bottom inset as the bar
+ * (`max(1.25rem, safe-area, --beta-tip-clearance-*)`) + 45px gap to copyright.
+ * Must track beta-tip CSS vars — a fixed 120px left the bar covering footer nav when the tip lifts it.
+ */
+const PLAN_STICKY_FOOTER_PAD =
+  "pb-[calc(62px+45px+max(1.25rem,env(safe-area-inset-bottom,0px),var(--beta-tip-clearance-mobile,0px),var(--beta-tip-clearance-desktop,0px)))]";
+
 /** Заголовок колонки — тёмный текст того же цвета, что раньше был у ссылок. */
 const FOOTER_HEADING_CLASS =
   "text-[14px] font-normal text-[#3A332B]";
@@ -26,9 +35,11 @@ const FOOTER_LINK_CLASS =
 type PublicFooterProps = {
   /** Детальная страница со sticky CTA снизу — ровно 45px между копирайтом и баром */
   withStickyCtaClearance?: boolean;
+  /** Full My Plan page has a fixed add-task bar on both desktop and mobile. */
+  withPlanStickyClearance?: boolean;
 };
 
-export function PublicFooter({ withStickyCtaClearance = false }: PublicFooterProps) {
+export function PublicFooter({ withStickyCtaClearance = false, withPlanStickyClearance = false }: PublicFooterProps) {
   const currentYear = new Date().getFullYear();
 
   return (
@@ -36,9 +47,11 @@ export function PublicFooter({ withStickyCtaClearance = false }: PublicFooterPro
       <Container
         className={cn(
           "pt-12 md:pt-16",
-          withStickyCtaClearance
-            ? cn(STICKY_CTA_FOOTER_PAD, "lg:pb-16")
-            : "pb-4 md:pb-16",
+          withPlanStickyClearance
+            ? PLAN_STICKY_FOOTER_PAD
+            : withStickyCtaClearance
+              ? cn(STICKY_CTA_FOOTER_PAD, "lg:pb-16")
+              : "pb-4 md:pb-[105px]",
         )}
       >
         <nav aria-label="Футер" className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-12">
@@ -100,8 +113,9 @@ export function PublicFooter({ withStickyCtaClearance = false }: PublicFooterPro
               <FooterSocialLinks />
             </div>
           </div>
-          <p className={cn("w-full text-center", FOOTER_META_TEXT_CLASS)}>
-            © {currentYear} made in Belarus with 🧡
+          <p className={cn("flex w-full items-center justify-center gap-1 text-center", FOOTER_META_TEXT_CLASS)}>
+            <Copyright aria-label="©" className="size-[12.92px] shrink-0" strokeWidth={2} />
+            <span>{currentYear} made in Belarus with 🧡</span>
           </p>
         </div>
       </Container>

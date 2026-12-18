@@ -9,9 +9,10 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { markBreakingNewsSeen } from "@/features/stories/lib/seen";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { PublicationTagChips } from "@/components/article/PublicationTagChips";
+import { PublicationTagLinks } from "@/components/article/PublicationTagLinks";
 import type { ArticleMvpResolvedBlock, PlaceCardExtra } from "@/lib/article/articleMvpRenderData";
 import { ArticleLivePlaceBlock } from "@/components/article/blocks/ArticleLivePlaceBlock";
 import { ArticleInfoCard } from "@/components/article/blocks/ArticleStructuredInfoBlocks";
@@ -21,6 +22,7 @@ import { getCityHomeHref } from "@/lib/header/getCityHomeHref";
 import { ArticleGallery } from "@/components/article/mvp/ArticleGallery";
 import { ArticleBreadcrumbs } from "@/components/article/ArticleBreadcrumbs";
 import { ArticleAuthorActionsBar } from "@/components/article/ArticleAuthorActionsBar";
+import { ContentEmojiRating } from "@/components/content/ContentEmojiRating";
 import { groupArticleInfoBlocks } from "@/lib/article/articleInfoBlockGrouping";
 import {
   ArticlePerformanceArticleTracker,
@@ -51,7 +53,7 @@ const C = {
 } as const;
 
 const FONT_DISPLAY = "var(--font-sans), ui-sans-serif, system-ui, sans-serif";
-const FONT_MONO = "ui-monospace, 'JetBrains Mono', monospace";
+const FONT_MONO = "var(--font-mono), Menlo, ui-monospace, monospace";
 
 // ─── Shared micro-styles ──────────────────────────────────────────────────────
 
@@ -68,27 +70,6 @@ function SectionKicker({ label }: { label: string }) {
     <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 18 }}>
       <span style={{ ...capsStyle, color: C.ink }}>{label}</span>
       <span style={{ flex: 1, height: 1, background: C.line }} />
-    </div>
-  );
-}
-
-// ─── Reading progress ─────────────────────────────────────────────────────────
-
-function ReadingProgress() {
-  const [p, setP] = useState(0);
-  useEffect(() => {
-    const onScroll = () => {
-      const h = document.documentElement;
-      const max = (h.scrollHeight - h.clientHeight) || 1;
-      setP(Math.min(1, Math.max(0, h.scrollTop / max)));
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-  return (
-    <div style={{ position: "fixed", top: 0, left: 0, right: 0, height: 3, zIndex: 90, pointerEvents: "none" }}>
-      <div style={{ height: "100%", width: `${p * 100}%`, background: C.accent, transition: "width .1s linear" }} />
     </div>
   );
 }
@@ -220,7 +201,7 @@ function NewsHero({
   coverImageUrl?: string | null;
 }) {
   return (
-    <section style={{ padding: "4px 0 24px" }}>
+    <section style={{ padding: "4px 0 0" }}>
       <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
           {/* Meta row */}
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18, flexWrap: "wrap" }}>
@@ -246,7 +227,6 @@ function NewsHero({
             <span style={{ ...capsStyle, color: C.ink2 }}>Минск</span>
             <span style={capsStyle}>·</span>
             <PublishedAtChip publishedAt={publishedAt} />
-            <span style={capsStyle}>· 5 мин чтения</span>
             {editHref ? (
               <>
                 <span style={capsStyle}>·</span>
@@ -266,7 +246,7 @@ function NewsHero({
           </div>
 
           {/* H1 */}
-          <h1 className="mb-4 font-sans text-3xl font-bold leading-tight tracking-tight text-foreground md:text-4xl lg:text-5xl">
+          <h1 className={`${excerpt ? "mb-4" : "mb-0"} font-sans text-3xl font-bold leading-tight tracking-tight text-foreground md:text-4xl lg:text-5xl`}>
             {title}
           </h1>
 
@@ -274,7 +254,7 @@ function NewsHero({
           {excerpt && (
             <p style={{
               maxWidth: 620, color: C.ink2, fontSize: 19, lineHeight: 1.5,
-              marginBottom: 28, marginTop: 0,
+              marginBottom: 0, marginTop: 0,
             }}>
               {excerpt}
             </p>
@@ -288,6 +268,7 @@ function NewsHero({
             coverImageUrl={coverImageUrl}
             source="breaking-news-detail"
             citySlug={citySlug}
+            className="!border-t-0 !pt-[30px] !pb-[30px] md:!pt-[45px] md:!pb-[45px]"
           />
       </div>
     </section>
@@ -430,7 +411,7 @@ function ArticleBody({ blocks }: { blocks: ArticleMvpResolvedBlock[] }) {
   if (contentBlocks.length === 0) return null;
 
   return (
-    <section style={{ padding: "28px 0 12px" }}>
+    <section style={{ padding: "0 0 12px" }}>
       <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
           {groups.map((group, i) => {
             if (group.kind === "info") {
@@ -797,99 +778,6 @@ function LinkedEntityCard({
   );
 }
 
-// ─── Related articles ─────────────────────────────────────────────────────────
-
-const RELATED_TONES = [
-  "linear-gradient(160deg, #E6DBC8, #C9BCA0)",
-  "linear-gradient(160deg, #F2C8A7, #E89460)",
-  "linear-gradient(160deg, #CDE3D6, #9CC1AC)",
-];
-
-type RelatedArticle = {
-  id: string;
-  title: string;
-  slug: string | null;
-  excerpt: string | null;
-  publishedAt: Date | null;
-  heroUrl: string | null;
-};
-
-function RelatedSection({ items }: { items: RelatedArticle[] }) {
-  if (items.length === 0) return null;
-  return (
-    <section style={{ padding: "52px 0 28px", borderTop: `1px solid ${C.line}`, marginTop: 44 }}>
-      <div style={{ maxWidth: 1200, margin: "0 auto", padding: "0 28px" }}>
-        <div style={{ display: "flex", alignItems: "end", justifyContent: "space-between", marginBottom: 22, gap: 16, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 14, flex: 1, minWidth: 220 }}>
-            <span style={capsStyle}>Дальше читать</span>
-            <span style={{ flex: 1, height: 1, background: C.line }} />
-          </div>
-          <Link href="/blog" style={{ fontSize: 14, color: C.ink2, textDecoration: "underline", textUnderlineOffset: 4 }}>
-            Все материалы →
-          </Link>
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16 }}>
-          {items.map((it, i) => (
-            <Link
-              key={it.id}
-              href={it.slug ? `/blog/${it.slug}` : "/blog"}
-              style={{
-                display: "flex", flexDirection: "column", gap: 14, cursor: "pointer",
-                padding: "18px 18px 20px",
-                border: `1px solid ${C.line}`,
-                borderRadius: 18,
-                background: C.paper,
-                textDecoration: "none", color: "inherit",
-                transition: "transform .2s, box-shadow .2s",
-              }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLElement).style.transform = "translateY(-2px)";
-                (e.currentTarget as HTMLElement).style.boxShadow = "0 16px 40px -20px rgba(20,18,16,.18)";
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLElement).style.transform = "";
-                (e.currentTarget as HTMLElement).style.boxShadow = "";
-              }}
-            >
-              {/* Cover */}
-              <div style={{ aspectRatio: "3/2", borderRadius: 12, overflow: "hidden", flexShrink: 0 }}>
-                {it.heroUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={it.heroUrl} alt={it.title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                ) : (
-                  <div style={{ width: "100%", height: "100%", background: RELATED_TONES[i % RELATED_TONES.length] }} />
-                )}
-              </div>
-
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ ...capsStyle, color: C.accentDeep }}>● Новость</span>
-                {it.publishedAt && (
-                  <span style={capsStyle}>
-                    {new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short" }).format(it.publishedAt)}
-                  </span>
-                )}
-              </div>
-
-              <div style={{
-                fontFamily: FONT_DISPLAY, fontWeight: 400,
-                fontSize: 22, lineHeight: 1.12, letterSpacing: "-.015em",
-                color: C.ink,
-              }}>
-                {it.title}
-              </div>
-
-              <div style={{ fontFamily: FONT_MONO, fontSize: 11, color: C.ink3, marginTop: "auto", letterSpacing: ".08em", textTransform: "uppercase" }}>
-                5 мин чтения →
-              </div>
-            </Link>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 // ─── Keyframes injector ───────────────────────────────────────────────────────
 
 function GlobalStyles() {
@@ -941,12 +829,13 @@ export interface BreakingNewsViewProps {
   blocks: ArticleMvpResolvedBlock[];
   author: { displayName: string | null; avatarUrl: string | null } | null;
   tags?: Array<{ slug: string; title: string }>;
-  related: RelatedArticle[];
   editHref?: string;
   draftWatermark?: boolean;
   citySlug?: string | null;
   articleHref: string;
   coverImageUrl?: string | null;
+  /** The ticker belongs to the opening article, never to appended news. */
+  showBreakingTicker?: boolean;
 }
 
 export function BreakingNewsView({
@@ -957,13 +846,25 @@ export function BreakingNewsView({
   blocks,
   author,
   tags = [],
-  related,
   editHref,
   draftWatermark,
   citySlug,
   articleHref,
   coverImageUrl,
+  showBreakingTicker = true,
 }: BreakingNewsViewProps) {
+  useEffect(() => {
+    if (draftWatermark) return;
+    const node = document.querySelector<HTMLElement>(`[data-breaking-news-article-id="${CSS.escape(articleId)}"]`);
+    if (!node) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      try { markBreakingNewsSeen(window.localStorage, articleId); } catch { /* Storage unavailable. */ }
+      observer.disconnect();
+    }, { threshold: 0.25, root: document.querySelector(".journal-news-panel") });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [articleId, draftWatermark]);
   const cityHomeHref = getCityHomeHref(citySlug);
   const journalHref = citySlug?.trim() ? `/${citySlug.trim()}/blog` : "/blog";
 
@@ -976,21 +877,18 @@ export function BreakingNewsView({
   const marqueeItems = ["BREAKING NEWS"];
 
   return (
-    <div style={{ background: "#fff", color: C.ink, minHeight: "100vh", position: "relative" }}>
+    <div data-breaking-news-article-id={articleId} style={{ background: "#fff", color: C.ink, position: "relative" }}>
       <GlobalStyles />
 
       {/* Grain texture overlay */}
       <div style={{
-        position: "fixed", inset: 0, pointerEvents: "none", zIndex: 1000,
+        position: "absolute", inset: 0, pointerEvents: "none", zIndex: 0,
         backgroundImage: `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .35 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>")`,
         opacity: .055, mixBlendMode: "multiply",
       }} aria-hidden />
 
-      {/* Reading progress bar */}
-      <ReadingProgress />
-
-      {/* Breaking ticker */}
-      <Marquee items={marqueeItems} />
+      {/* One ticker immediately below the journal navigation, only for the opening article. */}
+      {showBreakingTicker ? <Marquee items={marqueeItems} /> : null}
 
       {draftWatermark && (
         <div className="mx-auto w-full max-w-3xl px-4 pt-3 sm:px-6">
@@ -1014,11 +912,6 @@ export function BreakingNewsView({
         citySlug={citySlug}
         coverImageUrl={coverImageUrl}
       />
-      <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
-        <div className="pb-6">
-          <PublicationTagChips tags={tags} citySlug={citySlug} />
-        </div>
-      </div>
       {galleryBlock ? (
         <div className="mx-auto w-full max-w-3xl px-4 sm:px-6">
           <ArticleGallery images={galleryBlock.images} presentation={galleryBlock.presentation} caption={galleryBlock.caption} />
@@ -1049,7 +942,25 @@ export function BreakingNewsView({
         />
       )}
 
-      <RelatedSection items={related} />
+      {tags.length > 0 && (
+        <div className="mx-auto w-full max-w-3xl px-4 pt-8 pb-4 sm:px-6">
+          <PublicationTagLinks tags={tags} citySlug={citySlug} />
+        </div>
+      )}
+
+      {!draftWatermark && (
+        <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+          <ContentEmojiRating
+            entityType="ARTICLE"
+            entityId={articleId}
+            title="Была полезна статья?"
+            getPath={`/api/articles/ratings/${articleId}`}
+            postPath="/api/articles/rate"
+            postBodyKey="articleId"
+          />
+        </div>
+      )}
+
     </div>
   );
 }

@@ -28,11 +28,12 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { buildOgMeta } from "@/lib/seo/buildOgMeta";
 import type { ArticleVm } from "@/lib/blog/articleTypes";
 import { AnalyticsDetailBeacon } from "@/components/analytics/AnalyticsDetailBeacon";
-import { loadArticleMvpBySlugPublic, loadRelatedBreakingNews } from "@/lib/article/articleMvpRenderData";
+import { loadArticleMvpBySlugPublic } from "@/lib/article/articleMvpRenderData";
+import { articleMetaDescription } from "@/lib/article/articleMetaDescription";
 import { ArticleMvpView } from "@/components/article/mvp/ArticleMvpView";
 import { BreakingNewsView } from "@/components/article/mvp/BreakingNewsView";
+import { BreakingNewsLazyNext } from "@/components/journal/BreakingNewsLazyNext";
 import { ContinuousArticleReader } from "@/components/article/continuous/ContinuousArticleReader";
-import { BREAKING_NEWS_SUBTITLE } from "@/lib/publications/breakingNewsArticle";
 import {
   incrementPublishedArticleViews,
   shouldCountPublishedArticleViewRequest,
@@ -51,43 +52,57 @@ import { getPublicPublishedArticleWhere } from "@/server/public/publicContentVis
  * Returns null if no redirect needed.
  */
 async function resolveCityRedirect(slug: string): Promise<string | null> {
-  // Only a publicly visible CITY article may redirect a public request.
-  const article = await prisma.article.findFirst({
-    where: { ...getPublicPublishedArticleWhere(), slug },
-    select: { geoScope: true, city: { select: { slug: true } } },
+  // A national or regional slug takes precedence in its own /blog namespace.
+  // City slugs are only unique within their city: never select one arbitrarily.
+  if (await findArticleBySlug(slug, null)) return null;
+
+  const matches = await prisma.article.findMany({
+    where: { ...getPublicPublishedArticleWhere(), geoScope: "CITY", slug },
+    take: 2,
+    select: { city: { select: { slug: true } } },
   });
-  if (!article) {
-    // Check public slug history (any scope). Draft/archived articles must not
-    // reveal their existence through a redirect.
-    const hist = await prisma.articleSlugHistory.findFirst({
-      where: { slug, article: getPublicPublishedArticleWhere() },
-      include: { article: { select: { geoScope: true, city: { select: { slug: true } } } } },
-    });
-    if (hist?.article.geoScope === "CITY" && hist.article.city?.slug) {
-      // Redirect old slug → current city-scoped slug via the article's current slug.
-      // Re-check visibility to make the second read race-safe as well.
-      const current = await prisma.article.findFirst({
-        where: { id: hist.articleId, ...getPublicPublishedArticleWhere() },
-        select: { slug: true, city: { select: { slug: true } } },
-      });
-      if (current?.slug && current.city?.slug) {
-        return buildCityPublicPath({
-          citySlug: current.city.slug,
-          type: "article",
-          slug: current.slug,
-        });
-      }
-    }
-    return null;
-  }
-  if (article.geoScope === "CITY" && article.city?.slug) {
+  if (matches.length > 1) return null;
+  if (matches.length === 1 && matches[0].city?.slug) {
     return buildCityPublicPath({
-      citySlug: article.city.slug,
+      citySlug: matches[0].city.slug,
       type: "article",
       slug,
     });
   }
-  return null;
+
+  const history = await prisma.articleSlugHistory.findMany({
+    where: {
+      slug,
+      article: { ...getPublicPublishedArticleWhere(), geoScope: "CITY" },
+    },
+    take: 2,
+    select: { articleId: true },
+  });
+  const ids = [...new Set(history.map(row => row.articleId))];
+  if (ids.length !== 1) return null;
+  const current = await prisma.article.findFirst({
+    where: { id: ids[0], ...getPublicPublishedArticleWhere(), geoScope: "CITY" },
+    select: { slug: true, city: { select: { slug: true } } },
+  });
+  return current?.slug && current.city?.slug
+    ? buildCityPublicPath({
+        citySlug: current.city.slug,
+        type: "article",
+        slug: current.slug,
+      })
+    : null;
+}
+
+async function redirectHistoricalNationalArticleSlug(slug: string): Promise<void> {
+  const resolved = await findArticleBySlug(slug, null);
+  if (!resolved?.isRedirect) return;
+  const current = await prisma.article.findFirst({
+    where: { id: resolved.articleId, ...getPublicPublishedArticleWhere() },
+    select: { slug: true },
+  });
+  if (current?.slug && current.slug !== slug) {
+    permanentRedirect(buildNationalArticlePath(current.slug));
+  }
 }
 
 async function getArticle(slug: string): Promise<ArticleVm | null> {
@@ -174,6 +189,7 @@ export async function generateMetadata({
   const { slug } = await params;
 
   // If this is a CITY article, redirect immediately (metadata will follow)
+  await redirectHistoricalNationalArticleSlug(slug);
   const cityRedirect = await resolveCityRedirect(slug);
   if (cityRedirect) {
     permanentRedirect(cityRedirect);
@@ -197,7 +213,7 @@ export async function generateMetadata({
       },
     });
     const title = article?.seoTitle?.trim() || `${mvp.title} — mamaGo`;
-    const description = article?.seoDescription?.trim() || mvp.excerpt?.trim() || undefined;
+    const description = article?.seoDescription?.trim() || articleMetaDescription(mvp);
     const canonical = resolveArticleCanonicalUrl({
       seoCanonicalUrl: article?.seoCanonicalUrl,
       slug,
@@ -314,6 +330,7 @@ export default async function ArticlePage({
   const { slug } = await params;
 
   // Redirect CITY articles to city-scoped URL
+  await redirectHistoricalNationalArticleSlug(slug);
   const cityRedirect = await resolveCityRedirect(slug);
   if (cityRedirect) {
     permanentRedirect(cityRedirect);
@@ -356,7 +373,7 @@ export default async function ArticlePage({
             publisherName: "mamaGo",
             articleSection: mvp.categoryLabel,
             keywords: mvp.tags.map((tag) => tag.title),
-            isNews: mvp.subtitle === BREAKING_NEWS_SUBTITLE,
+            isNews: mvp.publicationType === "BREAKING_NEWS",
             publicBaseUrl: publicBase,
           });
     const breadcrumbJsonLd = buildBreadcrumbJsonLd(
@@ -370,9 +387,9 @@ export default async function ArticlePage({
     const editHref =
       canEditPublishedArticle
         ? (
-            mvp.subtitle === BREAKING_NEWS_SUBTITLE
-              ? `/admin/content/publications/new?type=news&id=${mvp.id}`
-              : `/admin/content/articles/${mvp.id}/edit`
+            mvp.publicationType === "BREAKING_NEWS"
+              ? `/admin/content/publications/new?type=news&id=${mvp.id}&returnTo=${encodeURIComponent(canonicalPath)}`
+              : `/admin/content/articles/${mvp.id}/edit?returnTo=${encodeURIComponent(canonicalPath)}`
           )
         : undefined;
 
@@ -380,8 +397,7 @@ export default async function ArticlePage({
       await incrementPublishedArticleViews(mvp.id);
     }
 
-    if (mvp.subtitle === BREAKING_NEWS_SUBTITLE) {
-      const related = await loadRelatedBreakingNews(mvp.id);
+    if (mvp.publicationType === "BREAKING_NEWS") {
       return (
         <>
           <ArticleGeoLabelSync label={articleGeoLabel} />
@@ -399,11 +415,11 @@ export default async function ArticlePage({
             blocks={mvp.blocks}
             author={mvp.author}
             tags={mvp.tags}
-            related={related}
             editHref={editHref}
             articleHref={canonicalPath}
             coverImageUrl={mvp.heroUrl}
           />
+          <BreakingNewsLazyNext initialArticleId={mvp.id} initialArticleHref={canonicalPath} />
         </>
       );
     }
@@ -411,8 +427,10 @@ export default async function ArticlePage({
     const continuous = await loadArticleContinuousContext(mvp.id);
     const articleView = (
       <ArticleMvpView
+        optimizeImages
         title={mvp.title}
         subtitle={mvp.subtitle}
+        publicationType={mvp.publicationType}
         excerpt={mvp.excerpt}
         publishedAt={mvp.publishedAt}
         blocks={mvp.blocks}
@@ -425,6 +443,7 @@ export default async function ArticlePage({
         articleId={mvp.id}
         articleHref={canonicalPath}
         coverImageUrl={mvp.heroUrl}
+        coverCaption={mvp.coverCaption}
         author={mvp.author}
       />
     );
@@ -459,6 +478,7 @@ export default async function ArticlePage({
         cityId: null,
         citySlug: null,
         documentTitle: schemaArticle?.seoTitle?.trim() || `${mvp.title} — mamaGo`,
+        publicationType: mvp.publicationType,
       });
       const { blocks: _blocks, ...seedWithoutBlocks } = seed;
       void _blocks;
@@ -466,7 +486,7 @@ export default async function ArticlePage({
       return (
         <>
           <ArticleGeoLabelSync label={articleGeoLabel} />
-          <AnalyticsDetailBeacon entityType="ARTICLE" entityId={mvp.id} vertical="CITY" />
+          {/* DETAIL_OPEN comes from ContinuousArticleReader (article_view); no second beacon. */}
           <JsonLd
             data={[articleJsonLd, breadcrumbJsonLd].filter(
               (item): item is Record<string, unknown> => Boolean(item),
@@ -540,7 +560,7 @@ export default async function ArticlePage({
     publicBase,
   );
   const legacyEditHref =
-    canEditPublishedArticle && seo?.id ? `/admin/content/articles/${seo.id}/edit` : undefined;
+    canEditPublishedArticle && seo?.id ? `/admin/content/articles/${seo.id}/edit?returnTo=${encodeURIComponent(buildNationalArticlePath(article.slug))}` : undefined;
 
   return (
     <main className="max-w-3xl mx-auto px-4 sm:px-6 py-12 md:py-16">

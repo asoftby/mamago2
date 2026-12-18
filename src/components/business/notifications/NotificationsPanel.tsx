@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Bell, CheckCheck, Settings } from "lucide-react";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import {
   handleNotificationClick,
@@ -21,12 +22,14 @@ import { NotificationDetailDialog } from "./NotificationDetailDialog";
 import { NotificationListItem } from "./NotificationListItem";
 import { NotificationSettingsInModal } from "./NotificationSettingsInModal";
 import { useOnboardingNotificationCta } from "@/features/notifications/hooks/useOnboardingNotificationCta";
+import { getVisibleNotificationAudienceFilters } from "@/lib/notifications/responsibilityBadge";
 
 export type NotificationsPanelProps = {
   /** Вызывается при закрытии popover/sheet (кнопка X и т.д.) */
   onClose: () => void;
   stream?: "user" | "business";
-  onNotificationRead?: () => void;
+  pageHref?: string;
+  onNotificationRead?: () => void | Promise<void>;
   /** Родительское открытие — при закрытии сбрасываем list/settings */
   open?: boolean;
   /** В dropdown (popover) закрытие снаружи — кнопку X в шапке не показываем */
@@ -36,16 +39,24 @@ export type NotificationsPanelProps = {
 export function NotificationsPanel({
   onClose,
   stream = "user",
+  pageHref,
   onNotificationRead,
   open = true,
   showHeaderClose = true,
 }: NotificationsPanelProps) {
   const router = useRouter();
+  const isAdminBell = pageHref === "/admin/notifications";
+  const [audienceFilter, setAudienceFilter] = useState<"ALL" | "USER" | "BUSINESS" | "ADMIN">("ALL");
+  const [availableAudiences, setAvailableAudiences] = useState<Array<"USER" | "BUSINESS" | "ADMIN">>([]);
+  const latestFetchId = useRef(0);
   const unreadCount = useNotificationStore((s) =>
     stream === "business" ? s.businessUnreadCount : s.unreadCount,
   );
   const [items, setItems] = useState<NotificationApiRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [tab, setTab] = useState<"inbox" | "archived">("inbox");
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [markingAllRead, setMarkingAllRead] = useState(false);
   const [view, setView] = useState<"list" | "settings">("list");
   const [detailAction, setDetailAction] = useState<ResolvedNotificationAction | null>(null);
@@ -60,12 +71,13 @@ export function NotificationsPanel({
 
   useEffect(() => {
     if (!open) {
+      setTab("inbox");
       setView("list");
       setDetailAction(null);
     }
   }, [open]);
 
-  const notificationsPageHref = stream === "business" ? "/business/notifications" : "/notifications";
+  const notificationsPageHref = pageHref ?? (stream === "business" ? "/business/notifications" : "/notifications");
 
   const refreshCounts = useCallback(async () => {
     if (onNotificationRead) {
@@ -80,21 +92,40 @@ export function NotificationsPanel({
   }, [onNotificationRead, stream]);
 
   const refreshRecent = useCallback(async () => {
+    const fetchId = ++latestFetchId.current;
     setLoading(true);
+    setItems([]);
+    setNextCursor(null);
+    setLoadingMore(false);
     try {
-      const page = await fetchNotificationsPageApi(0, 7, stream, "inbox");
+      const page = await fetchNotificationsPageApi(
+        0, 15, stream, tab,
+        isAdminBell && audienceFilter !== "ALL" ? audienceFilter : undefined,
+        null,
+      );
+      // An earlier response must not overwrite the selected audience.
+      if (fetchId !== latestFetchId.current) return;
       setItems(page.notifications);
+      setNextCursor(page.nextCursor ?? null);
+      if (isAdminBell) {
+        setAvailableAudiences(page.accessibleAudiences ?? []);
+      }
     } catch (error) {
+      if (fetchId !== latestFetchId.current) return;
       console.error(error);
       toast.error("Не удалось загрузить уведомления");
     } finally {
-      setLoading(false);
+      if (fetchId === latestFetchId.current) setLoading(false);
     }
-  }, [stream]);
+  }, [stream, isAdminBell, audienceFilter, tab]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      latestFetchId.current += 1;
+      return;
+    }
     void refreshRecent();
+    return () => { latestFetchId.current += 1; };
   }, [open, refreshRecent]);
 
   const handleMarkAllRead = useCallback(async () => {
@@ -111,19 +142,37 @@ export function NotificationsPanel({
     }
   }, [refreshCounts, refreshRecent]);
 
-  const markItemAsReadLocally = useCallback(
-    async (notificationId: string) => {
-      setItems((current) =>
-        current.map((notification) =>
-          notification.id === notificationId
-            ? {
-                ...notification,
-                seenAt: notification.seenAt ?? new Date().toISOString(),
-                readAt: notification.readAt ?? new Date().toISOString(),
-              }
-            : notification,
-        ),
+  const loadMore = useCallback(async () => {
+    if (!nextCursor || loadingMore) return;
+    const fetchId = latestFetchId.current;
+    setLoadingMore(true);
+    try {
+      const page = await fetchNotificationsPageApi(
+        0, 15, stream, tab,
+        isAdminBell && audienceFilter !== "ALL" ? audienceFilter : undefined,
+        nextCursor,
       );
+      if (fetchId !== latestFetchId.current) return;
+      setItems((current) => {
+        const ids = new Set(current.map((item) => item.id));
+        return [...current, ...page.notifications.filter((item) => !ids.has(item.id))];
+      });
+      setNextCursor(page.nextCursor ?? null);
+    } catch (error) {
+      if (fetchId === latestFetchId.current) toast.error("Не удалось загрузить уведомления");
+    } finally {
+      if (fetchId === latestFetchId.current) setLoadingMore(false);
+    }
+  }, [nextCursor, loadingMore, stream, tab, isAdminBell, audienceFilter]);
+
+  const markItemAsReadLocally = useCallback(
+    async (notification: NotificationApiRow) => {
+      // resolve-action persisted readAt; keep the row in its existing feed.
+      setItems((current) => current.map((item) =>
+        item.id === notification.id && !item.readAt
+          ? { ...item, readAt: new Date().toISOString() }
+          : item,
+      ));
       await refreshCounts();
     },
     [refreshCounts],
@@ -157,11 +206,22 @@ export function NotificationsPanel({
         return;
       }
 
-      if (!notification.actionUrl) return;
-      onClose();
-      router.push(notification.actionUrl);
+      // The CTA must follow the same server-side read path as clicking
+      // the row. A direct router.push left the notification unread.
+      try {
+        await handleNotificationClick({
+          notification,
+          router,
+          onAfterRead: () => markItemAsReadLocally(notification),
+          onModal: setDetailAction,
+          onClose,
+        });
+      } catch (error) {
+        console.error(error);
+        toast.error("Не удалось открыть уведомление");
+      }
     },
-    [handleOnboardingCta, onClose, router],
+    [handleOnboardingCta, markItemAsReadLocally, onClose, router],
   );
 
   const handleRowClick = useCallback(
@@ -170,9 +230,7 @@ export function NotificationsPanel({
         await handleNotificationClick({
           notification,
           router,
-          onAfterRead: (notificationId) => {
-            void markItemAsReadLocally(notificationId);
-          },
+          onAfterRead: () => markItemAsReadLocally(notification),
           onModal: setDetailAction,
           onClose,
         });
@@ -183,8 +241,6 @@ export function NotificationsPanel({
     },
     [markItemAsReadLocally, onClose, router],
   );
-
-  const hasUnread = useMemo(() => items.some((item) => item.readAt == null), [items]);
 
   return (
     <>
@@ -252,6 +308,25 @@ export function NotificationsPanel({
           </div>
         ) : (
           <>
+            <div className="flex shrink-0 gap-2 border-b border-neutral-100 px-4 py-2" aria-label="Раздел уведомлений">
+              {([["inbox", "Уведомления"], ["archived", "Архив"]] as const).map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={tab === value}
+                  onClick={() => setTab(value)}
+                  className={cn("flex-1 rounded-xl px-3 py-2 text-sm font-medium", tab === value ? "bg-neutral-100 text-neutral-900" : "text-neutral-500 hover:bg-neutral-50")}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {isAdminBell ? (
+              <div className="flex flex-wrap gap-2 border-b border-neutral-100 px-4 py-2" aria-label="Зона ответственности">
+                {getVisibleNotificationAudienceFilters(availableAudiences).map(([value, label]) => (
+                  <button key={value} type="button" onClick={() => setAudienceFilter(value)} aria-pressed={audienceFilter === value}
+                    className={cn("rounded-full border px-3 py-1 text-xs font-medium", audienceFilter === value ? "border-neutral-800 bg-neutral-900 text-white" : "border-neutral-200 bg-white text-neutral-700")}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white">
               {loading ? (
                 <div className="space-y-3 p-4">
@@ -264,9 +339,9 @@ export function NotificationsPanel({
                   <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-gray-100">
                     <Bell className="h-8 w-8 text-gray-300" />
                   </div>
-                  <p className="text-base font-medium text-gray-900">Пока нет уведомлений</p>
+                  <p className="text-base font-medium text-gray-900">{tab === "archived" ? "Архив пуст" : "Пока нет уведомлений"}</p>
                   <p className="mt-1 text-sm text-gray-500">
-                    Здесь появятся важные обновления о ваших заявках и публикациях.
+                    {tab === "archived" ? "Здесь будут прочитанные архивные уведомления." : "Здесь появятся важные обновления."}
                   </p>
                 </div>
               ) : (
@@ -278,6 +353,7 @@ export function NotificationsPanel({
                         key={notification.id}
                         notification={notification}
                         compact
+                        onParticipationAnswered={async () => { await refreshCounts(); await refreshRecent(); }}
                         onClick={handleRowClick}
                         onCtaClick={handleCtaClick}
                         ctaLabel={ctaProps.label}
@@ -286,12 +362,19 @@ export function NotificationsPanel({
                       />
                     );
                   })}
+                  {nextCursor ? (
+                    <div className="p-3 text-center">
+                      <Button type="button" variant="ghost" disabled={loadingMore} onClick={() => void loadMore()}>
+                        {loadingMore ? "Загрузка…" : "Показать ещё"}
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               )}
             </div>
 
             <div className="flex shrink-0 flex-col gap-2 border-t border-neutral-200/90 bg-white px-4 py-3 sm:px-5">
-              {hasUnread && unreadCount > 0 ? (
+              {tab === "inbox" && !isAdminBell && unreadCount > 0 ? (
                 <Button
                   type="button"
                   variant="outline"

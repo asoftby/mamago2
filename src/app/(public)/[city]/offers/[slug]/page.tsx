@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { PublicEventReviews } from "@/components/event-page/PublicEventReviews";
+import { getReleaseScopedPublicOfferWhere } from "@/server/public/publicContentVisibility";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
@@ -8,17 +11,19 @@ import { buildOfferStructuredData } from "@/lib/seo/schema/buildOfferStructuredD
 import { buildBreadcrumbJsonLd } from "@/lib/seo/schema/buildBreadcrumbJsonLd";
 import { buildFaqJsonLd } from "@/lib/seo/schema/buildFaqJsonLd";
 import { JsonLd } from "@/components/seo/JsonLd";
+import { wishlistEnabled } from "@/server/wishlist/wishlistPure";
 import { AnalyticsDetailBeacon } from "@/components/analytics/AnalyticsDetailBeacon";
 import { buildOgMeta } from "@/lib/seo/buildOgMeta";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
+import { formatPublicCardPrice } from "@/domain/pricing/publicCardPrice";
 import { resolveOfferCanonicalUrl } from "@/lib/seo/resolveOfferCanonicalUrl";
 import { getOfferPageData } from "@/lib/offer/offerPageData";
 import { OfferPageView } from "@/components/offers";
 import { getCurrentUser } from "@/lib/auth/server";
 import { canShowOfferOwnerEditOnPublicPage } from "@/lib/permissions/offerEditPermissions";
-import { mockSummerCamp, mockLesnayaSkazka } from "@/lib/offer/offerPageMock";
 import { resolveOfferStructuredDataType } from "@/lib/seo/schema/buildOfferJsonLd";
-import { isOfferPubliclyVisible } from "@/lib/offers/offerVisibility";
+import { isOfferPubliclyVisible, isReleaseScopedOfferPubliclyVisible } from "@/lib/offers/offerVisibility";
+import { isOfferTypeInPublicReleaseScope } from "@/lib/config/publicReleaseScope";
 import { tryResolvePublicationForCta } from "@/server/services/direct/directThread.service";
 import { PublicationType } from "@prisma/client";
 
@@ -68,11 +73,15 @@ const offerMetaSelect = {
   seoOgImage: true,
   seoRobots: true,
   coverImage: true,
+  kind: true,
+  campProgramType: true,
+  productType: true,
   status: true,
   archivedAt: true,
   place: {
     select: {
       title: true,
+      status: true,
       archivedAt: true,
       ownerBusiness: { select: { operationalStatus: true } },
       city: { select: { slug: true } },
@@ -114,24 +123,16 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description,
       image: offer.seoOgImage?.trim() || offer.coverImage,
       url: canonical,
-      robots: parseRobots(offer.seoRobots) ?? { index: true, follow: true },
+      robots: isOfferTypeInPublicReleaseScope(offer.productType)
+        ? (parseRobots(offer.seoRobots) ?? { index: true, follow: true })
+        : { index: false, follow: false },
     }),
     alternates: { canonical },
   };
 }
 
-export default async function CanonicalOfferPage({ params, searchParams }: PageProps) {
+export default async function CanonicalOfferPage({ params }: PageProps) {
   const { city: citySlug, slug } = await params;
-  const { mock } = await searchParams;
-
-  // Mock mode: ?mock=1 or ?mock=lesnaya-skazka
-  if (mock === "lesnaya-skazka") {
-    return <OfferPageView data={mockLesnayaSkazka} canEditOffer={false} />;
-  }
-  if (mock === "1") {
-    return <OfferPageView data={mockSummerCamp} canEditOffer={false} />;
-  }
-
   const city = await findCityBySlug(citySlug, { select: { id: true, slug: true } });
   if (!city) notFound();
 
@@ -155,6 +156,7 @@ export default async function CanonicalOfferPage({ params, searchParams }: PageP
       kind: true,
       campProgramType: true,
       seoJsonLdOverride: true,
+      productType: true,
       status: true,
       archivedAt: true,
       placeId: true,
@@ -163,6 +165,7 @@ export default async function CanonicalOfferPage({ params, searchParams }: PageP
           id: true,
           title: true,
           slug: true,
+          status: true,
           archivedAt: true,
           ownerBusiness: { select: { operationalStatus: true } },
           createdByUserId: true,
@@ -193,8 +196,66 @@ export default async function CanonicalOfferPage({ params, searchParams }: PageP
     permanentRedirect(getOfferPublicPath({ slug: offer.slug }, actualCitySlug));
   }
 
-  const data = await getOfferPageData({ citySlug: actualCitySlug, slug: offer.slug ?? slug });
+  const data = await getOfferPageData({ citySlug: actualCitySlug, slug: offer.slug ?? slug, offerId: offer.id });
   if (!data) notFound();
+
+  // Only offers from the same verified owning business, never merely matching names.
+  const ownerBusinessId = offer.place?.ownerBusinessId;
+  const otherOffersRaw = ownerBusinessId
+    ? await prisma.offer.findMany({
+        where: {
+          id: { not: offer.id },
+          ...getReleaseScopedPublicOfferWhere(),
+          status: "PUBLISHED",
+          archivedAt: null,
+          place: {
+            ownerBusinessId,
+            archivedAt: null,
+            status: "PUBLISHED",
+            ownerBusiness: { operationalStatus: "ACTIVE" },
+          },
+        },
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          coverImage: true,
+          priceFrom: true,
+          priceTo: true,
+          priceMode: true,
+          currency: true,
+          priceText: true,
+          productType: true,
+          status: true,
+          archivedAt: true,
+          place: {
+            select: {
+              status: true,
+              archivedAt: true,
+              ownerBusiness: { select: { operationalStatus: true } },
+              city: { select: { slug: true } },
+            },
+          },
+        },
+        orderBy: { publishedAt: "desc" },
+        take: 8,
+      })
+    : [];
+  const otherOffers = otherOffersRaw
+    .filter((candidate) => isReleaseScopedOfferPubliclyVisible(candidate) && candidate.slug && candidate.place?.city?.slug)
+    .map((candidate) => ({
+      id: candidate.id,
+      title: candidate.title,
+      href: getOfferPublicPath({ slug: candidate.slug! }, candidate.place!.city!.slug),
+      image: candidate.coverImage,
+      price: formatPublicCardPrice({
+        priceMode: candidate.priceMode,
+        priceFrom: candidate.priceFrom,
+        priceTo: candidate.priceTo,
+        currency: candidate.currency,
+      }) ?? (candidate.priceMode === "UNKNOWN" ? candidate.priceText?.trim() ?? null : null),
+    }));
+
 
   const publicBase = getCanonicalPublicAppUrl();
   const canonicalPath = getOfferPublicPath({ slug: offer.slug }, actualCitySlug);
@@ -277,7 +338,15 @@ export default async function CanonicalOfferPage({ params, searchParams }: PageP
           >[]
         }
       />
-      <OfferPageView data={data} canEditOffer={canEditOffer} direct={directCta} />
+      <OfferPageView
+        presentation="public"
+        publicReviews={<Suspense fallback={null}><PublicEventReviews eventId={offer.id} targetType="OFFER" /></Suspense>}
+        data={data}
+        canEditOffer={canEditOffer}
+        direct={directCta}
+        otherOffers={otherOffers}
+        wishlistEnabled={wishlistEnabled()}
+      />
     </>
   );
 }

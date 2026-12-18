@@ -66,15 +66,15 @@ function FunnelStrip({
               {step.label}
             </div>
             <div className="mt-1 text-lg font-semibold tabular-nums text-gray-900">
-              {step.count.toLocaleString()}
+              {step.count.toLocaleString("ru-RU")}
             </div>
             <div className="mt-0.5 text-xs tabular-nums text-gray-600">
               {i === 0 ? (
-                <span>of top · {pct(step.pctFromFirst)}</span>
+                <span>от первого шага · {pct(step.pctFromFirst)}</span>
               ) : (
                 <span>
-                  {pct(step.pctFromPrevious)} of prev · {pct(step.pctFromFirst)}{" "}
-                  of top
+                  {pct(step.pctFromPrevious)} от предыдущего · {pct(step.pctFromFirst)}{" "}
+                  от первого
                 </span>
               )}
             </div>
@@ -107,7 +107,7 @@ function ComparisonGroupedBars({
   return (
     <div className="mt-4 border-t border-gray-100 pt-3">
       <p className="mb-2 text-[10px] font-medium uppercase tracking-wide text-gray-500">
-        Conversion vs previous step (grouped)
+        Переходы от предыдущего шага
       </p>
       <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-gray-600">
         <span className="flex items-center gap-1.5">
@@ -186,12 +186,13 @@ export function AdminAnalyticsFunnels({
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     async function load() {
       setLoading(true);
       setError(null);
       try {
         const res = await fetch(`/api/admin/analytics/funnels?${queryKey}`, {
-          credentials: "include",
+          credentials: "include", signal: controller.signal,
         });
         const json = (await res.json()) as AnalyticsFunnelsResult & {
           error?: string;
@@ -204,7 +205,7 @@ export function AdminAnalyticsFunnels({
         if (!cancelled) setData(json);
       } catch (e) {
         if (!cancelled) {
-          setError(e instanceof Error ? e.message : "Load failed");
+          setError(e instanceof Error ? e.message : "Не удалось загрузить данные");
           setData(null);
         }
       } finally {
@@ -214,6 +215,7 @@ export function AdminAnalyticsFunnels({
     void load();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [queryKey]);
 
@@ -222,7 +224,7 @@ export function AdminAnalyticsFunnels({
   if (loading && !data) {
     return (
       <div className="rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center text-sm text-gray-500">
-        Loading funnels…
+        Загрузка воронок…
       </div>
     );
   }
@@ -230,7 +232,7 @@ export function AdminAnalyticsFunnels({
   if (error || !data) {
     return (
       <div className="rounded-2xl border border-red-200 bg-red-50/50 px-6 py-8 text-center text-sm text-red-800">
-        {error ?? "No data"}
+        {error ?? "Нет данных"}
       </div>
     );
   }
@@ -240,13 +242,13 @@ export function AdminAnalyticsFunnels({
   return (
     <div className="space-y-6">
       <Section
-        title="Global funnel"
-        subtitle="Steps match UserEvent types; first step = PAGE_VIEW + CARD_VIEW. Uses filters above."
+        title="Общая воронка"
+        subtitle="Уникальные пользователи: первый шаг — просмотр страницы или показ карточки. Учитываются выбранные фильтры."
       >
         <FunnelStrip data={data.globalFunnel} maxCount={maxGlobal} />
       </Section>
 
-      <Section title="Funnel breakdowns" subtitle="Same filters except the chosen slice">
+      <Section title="Воронки по группам" subtitle="Те же фильтры, кроме выбранной группировки">
         <Tabs
           value={breakdownTab}
           onValueChange={(v) =>
@@ -255,16 +257,16 @@ export function AdminAnalyticsFunnels({
         >
           <TabsList className="flex h-auto flex-wrap gap-1 rounded-lg bg-muted/60 p-1">
             <TabsTrigger value="entity" className="text-xs">
-              Entity type
+              Тип публикации
             </TabsTrigger>
             <TabsTrigger value="vertical" className="text-xs">
-              Vertical
+              Раздел
             </TabsTrigger>
             <TabsTrigger value="segment" className="text-xs">
-              Segment
+              Сегмент
             </TabsTrigger>
             <TabsTrigger value="city" className="text-xs">
-              City
+              Город
             </TabsTrigger>
           </TabsList>
           <TabsContent value="entity" className="mt-4 space-y-3">
@@ -299,7 +301,7 @@ export function AdminAnalyticsFunnels({
           </TabsContent>
           <TabsContent value="city" className="mt-4 space-y-3">
             {bd.byCity.length === 0 ? (
-              <p className="text-xs text-gray-500">No city-tagged events</p>
+              <p className="text-xs text-gray-500">Нет событий с привязкой к городу</p>
             ) : (
               bd.byCity.map((c) => (
                 <div key={c.citySlug}>
@@ -318,8 +320,8 @@ export function AdminAnalyticsFunnels({
       </Section>
 
       <Section
-        title="Funnel comparison"
-        subtitle="Counts and % vs previous step; grouped bars below for a quick read"
+        title="Сравнение воронок"
+        subtitle="Число пользователей и доля от предыдущего шага"
       >
         <div className="space-y-6">
           {data.comparisons.map((cmp) => (
@@ -339,9 +341,9 @@ export function AdminAnalyticsFunnels({
                     <table className="mt-2 w-full text-xs">
                       <thead>
                         <tr className="text-left text-[10px] text-gray-500">
-                          <th className="pb-1 font-medium">Step</th>
-                          <th className="pb-1 font-medium text-right">Count</th>
-                          <th className="pb-1 font-medium text-right">% prev</th>
+                          <th className="pb-1 font-medium">Шаг</th>
+                          <th className="pb-1 font-medium text-right">Число</th>
+                          <th className="pb-1 font-medium text-right">% от пред.</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -349,7 +351,7 @@ export function AdminAnalyticsFunnels({
                           <tr key={s.key} className="border-t border-gray-100">
                             <td className="py-1 text-gray-600">{s.label}</td>
                             <td className="py-1 text-right tabular-nums text-gray-900">
-                              {s.count.toLocaleString()}
+                              {s.count.toLocaleString("ru-RU")}
                             </td>
                             <td className="py-1 text-right tabular-nums text-gray-500">
                               {i === 0
@@ -375,13 +377,13 @@ export function AdminAnalyticsFunnels({
       </Section>
 
       <Section
-        title="Drop-off analysis"
-        subtitle="Largest step losses, then weak entities and verticals"
+        title="Потери в воронке"
+        subtitle="Наибольшие потери между шагами, по публикациям и разделам"
       >
         <div className="space-y-6">
           <div>
             <h3 className="text-xs font-semibold text-gray-800">
-              Biggest drop-offs
+              Наибольшие потери
             </h3>
             <ul className="mt-2 space-y-1.5 text-xs">
               {data.dropOff.biggestSteps.map((t) => (
@@ -393,8 +395,7 @@ export function AdminAnalyticsFunnels({
                     {STEP_LABEL(t.from)} → {STEP_LABEL(t.to)}
                   </span>
                   <span className="tabular-nums">
-                    −{t.lost.toLocaleString()} events · {pct(t.dropOffPct)}{" "}
-                    lost
+                    −{t.lost.toLocaleString("ru-RU")} чел. · потеряно {pct(t.dropOffPct)}
                   </span>
                 </li>
               ))}
@@ -403,34 +404,33 @@ export function AdminAnalyticsFunnels({
 
           <div className="grid gap-4 lg:grid-cols-2">
             <DropEntityBlock
-              title="Views → opens (worst)"
+              title="Видели → открыли (хуже всего)"
               rows={data.dropOff.byEntity.viewToOpen}
-              hint="Low open rate vs views"
+              hint="Низкая доля открывших среди видевших"
             />
             <DropEntityBlock
-              title="Opens → saves (worst)"
+              title="Открыли → сохранили (хуже всего)"
               rows={data.dropOff.byEntity.openToSave}
-              hint="Low save rate vs opens"
+              hint="Низкая доля сохранивших среди открывших"
             />
             <DropEntityBlock
-              title="Saves → plan (worst)"
-              rows={data.dropOff.byEntity.saveToPlan}
-              hint="Low plan rate vs saves"
+              title="Открыли → добавили в план (хуже всего)"
+              rows={data.dropOff.byEntity.openToPlan}
+              hint="Низкая доля добавивших в план среди открывших"
             />
             <DropEntityBlock
-              title="Plan → CTA (worst)"
-              rows={data.dropOff.byEntity.planToClick}
-              hint="Low CTA rate vs plan adds"
+              title="Открыли → перешли к партнёру (хуже всего)"
+              rows={data.dropOff.byEntity.openToClick}
+              hint="Низкая доля перешедших среди открывших"
             />
           </div>
 
           <div>
             <h3 className="text-xs font-semibold text-gray-800">
-              Drop-off by vertical
+              Потери по разделам
             </h3>
             <p className="mt-1 text-[11px] text-gray-500">
-              Sorted by strongest first-step loss; each row lists transitions
-              worst-first.
+              Отсортировано по наибольшим потерям первого шага.
             </p>
             <div className="mt-3 space-y-3">
               {data.dropOff.byVertical.map((v) => (
@@ -443,7 +443,7 @@ export function AdminAnalyticsFunnels({
                     {v.transitions.slice(0, 2).map((t) => (
                       <li key={`${v.vertical}-${t.from}-${t.to}`}>
                         {STEP_LABEL(t.from)} → {STEP_LABEL(t.to)}:{" "}
-                        {pct(t.dropOffPct)} drop
+                        {pct(t.dropOffPct)} потерь
                       </li>
                     ))}
                   </ul>
@@ -455,7 +455,7 @@ export function AdminAnalyticsFunnels({
       </Section>
 
       {loading ? (
-        <p className="text-center text-xs text-gray-400">Refreshing…</p>
+        <p className="text-center text-xs text-gray-400">Обновляем…</p>
       ) : null}
     </div>
   );
@@ -463,11 +463,11 @@ export function AdminAnalyticsFunnels({
 
 function STEP_LABEL(k: string): string {
   const m: Record<string, string> = {
-    view: "View",
-    open: "Open",
-    save: "Save",
-    plan: "Plan",
-    click: "CTA",
+    view: "Видели",
+    open: "Открыли",
+    save: "Сохранили",
+    plan: "В план",
+    click: "К партнёру",
   };
   return m[k] ?? k;
 }
@@ -486,7 +486,7 @@ function DropEntityBlock({
       <div className="text-xs font-semibold text-gray-800">{title}</div>
       <p className="mt-0.5 text-[11px] text-gray-500">{hint}</p>
       {rows.length === 0 ? (
-        <p className="mt-2 text-xs text-gray-400">Not enough volume</p>
+        <p className="mt-2 text-xs text-gray-400">Мало данных</p>
       ) : (
         <ul className="mt-2 space-y-1.5 text-[11px]">
           {rows.map((r) => (
@@ -496,7 +496,7 @@ function DropEntityBlock({
             >
               <span className="font-medium text-gray-800">{r.title}</span>
               <span className="text-gray-500">
-                {r.entityType} · rate {pct(r.transitionRate * 100)}
+                {r.entityType} · доля {pct(r.transitionRate * 100)}
               </span>
             </li>
           ))}

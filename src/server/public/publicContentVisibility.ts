@@ -1,3 +1,4 @@
+import { hasFullPublicReleaseScope, isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import type { Prisma } from "@prisma/client";
 import { ContentStatus, ScheduleMode } from "@prisma/client";
 import {
@@ -14,7 +15,18 @@ export { activityOwnerBusinessActiveWhere, placeOwnerBusinessActiveWhere };
  * engine indexing, not whether a user may read the article by URL.
  */
 export function getPublicPublishedArticleWhere(): Prisma.ArticleWhereInput {
-  return { status: ContentStatus.PUBLISHED };
+  return {
+    status: ContentStatus.PUBLISHED,
+    // Breaking News is a publication type, not a journal section: its editor
+    // intentionally saves categoryId=null. Regular articles and collections
+    // still require an active ARTICLE category.
+    AND: [{
+      OR: [
+        { publicationType: "BREAKING_NEWS" },
+        { category: { publicationType: "ARTICLE", isActive: true, archivedAt: null } },
+      ],
+    }],
+  };
 }
 
 /**
@@ -62,19 +74,22 @@ export function getPublicRouteIndexWhere(): Prisma.RouteWhereInput {
  * публичного live-состояния. Она будет убрана только при миграции Event на
  * revision-based publication lifecycle, а не в visibility-foundation.
  */
+const HIDDEN_ACTIVITY_STATUSES = [
+  ContentStatus.DRAFT, ContentStatus.PENDING, ContentStatus.NEEDS_REVISION,
+  ContentStatus.REJECTED, ContentStatus.ARCHIVED, ContentStatus.DELETED,
+];
+
 function publicListingActivityStatusWhere(): Prisma.ActivityWhereInput {
-  return {
-    status: {
-      notIn: [
-        ContentStatus.DRAFT,
-        ContentStatus.PENDING,
-        ContentStatus.NEEDS_REVISION,
-        ContentStatus.REJECTED,
-        ContentStatus.ARCHIVED,
-        ContentStatus.DELETED,
-      ],
-    },
-  };
+  return { status: { notIn: HIDDEN_ACTIVITY_STATUSES } };
+}
+
+/** Scalar counterpart of the public detail predicate, for already loaded rows. */
+export function isPublicActivityDetailVisible(activity: {
+  status: string;
+  owner: { business: { operationalStatus: string } | null } | null;
+}): boolean {
+  return !HIDDEN_ACTIVITY_STATUSES.some(status => status === activity.status) &&
+    activity.owner != null && (activity.owner.business == null || activity.owner.business.operationalStatus === "ACTIVE");
 }
 
 /**
@@ -180,3 +195,34 @@ export {
   isPlacePubliclyVisible,
   type PlanActivityPublicAvailability,
 } from "@/lib/plan/publicVisibility";
+
+/**
+ * Public release scope, separate from publication visibility.
+ * Internal business operations retain the original predicate.
+ */
+export function getReleaseScopedPublicOfferWhere(
+  now: Date = new Date(),
+): Prisma.OfferWhereInput {
+  const published = getPublicPublishedOfferWhere(now);
+
+  if (hasFullPublicReleaseScope()) return published;
+
+  const permitted = ["PLACE_VISIT"];
+  if (isDeferredPublicFeatureEnabled("classes")) {
+    permitted.push("ONE_TIME_ACTIVITY", "REGULAR_ACTIVITY");
+  }
+  // Camps follow their own release flag, independent of «Занятия» (LX-05).
+  if (isDeferredPublicFeatureEnabled("camps")) {
+    permitted.push("CAMP");
+  }
+  if (isDeferredPublicFeatureEnabled("birthday")) {
+    permitted.push("PARTY_SERVICE", "PARTY_PACKAGE");
+  }
+
+  return {
+    AND: [
+      published,
+      { productType: { in: permitted as import("@prisma/client").OfferProductType[] } },
+    ],
+  };
+}

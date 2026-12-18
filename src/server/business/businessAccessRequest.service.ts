@@ -4,6 +4,7 @@ import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { normalizePhoneToE164 } from "@/lib/phone/phoneNormalize";
 import { getBusinessMembership } from "@/server/permissions/business-permissions";
+import { logAdminAudit } from "@/server/services/adminAuditLog.service";
 import { notifySupportBusinessAccessRequest } from "@/server/support/supportTelegram";
 import {
   BusinessAccessRequesterRole,
@@ -117,69 +118,76 @@ export async function createBusinessAccessRequest(
 export class BusinessAccessRequestReviewError extends Error {
   constructor(
     message: string,
-    public code: "REQUEST_NOT_FOUND" | "REQUEST_NOT_PENDING",
+    public code: "REQUEST_NOT_FOUND" | "REQUEST_NOT_PENDING" | "FORBIDDEN" | "MEMBERSHIP_REVOKED",
   ) {
     super(message);
     this.name = "BusinessAccessRequestReviewError";
   }
 }
 
-async function getPendingRequestOrThrow(requestId: string) {
-  const request = await prisma.businessAccessRequest.findUnique({
-    where: { id: requestId },
-  });
-  if (!request) {
-    throw new BusinessAccessRequestReviewError("Request not found", "REQUEST_NOT_FOUND");
-  }
-  if (request.status !== "PENDING") {
-    throw new BusinessAccessRequestReviewError(
-      `Cannot review from status: ${request.status}`,
-      "REQUEST_NOT_PENDING",
-    );
-  }
-  return request;
-}
-
-/**
- * Approves a PENDING BusinessAccessRequest: grants the requester a MANAGER
- * BusinessMember (idempotent upsert), never touches Business.ownerUserId.
- */
-export async function approveBusinessAccessRequest(
+async function reviewBusinessAccessRequest(
   requestId: string,
   adminUserId: string,
+  status: "APPROVED" | "REJECTED",
 ): Promise<void> {
-  const request = await getPendingRequestOrThrow(requestId);
-  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    const actor = await tx.user.findFirst({
+      where: { id: adminUserId, role: "ADMIN", status: "ACTIVE", deletedAt: null },
+      select: { id: true },
+    });
+    if (!actor) throw new BusinessAccessRequestReviewError("Administrator required", "FORBIDDEN");
 
-  await prisma.$transaction([
-    prisma.businessMember.upsert({
-      where: {
-        businessId_userId: { businessId: request.businessId, userId: request.requesterUserId },
-      },
-      create: {
-        businessId: request.businessId,
-        userId: request.requesterUserId,
-        role: BusinessMemberRole.MANAGER,
-        isActive: true,
-      },
-      update: { role: BusinessMemberRole.MANAGER, isActive: true },
-    }),
-    prisma.businessAccessRequest.update({
-      where: { id: requestId },
-      data: { status: "APPROVED", reviewedAt: now, reviewedByAdminId: adminUserId },
-    }),
-  ]);
+    const [request] = await tx.businessAccessRequest.updateManyAndReturn({
+      where: { id: requestId, status: "PENDING" },
+      data: { status, reviewedAt: new Date(), reviewedByAdminId: actor.id },
+      select: { businessId: true, requesterUserId: true },
+    });
+    if (!request) {
+      const existing = await tx.businessAccessRequest.findUnique({
+        where: { id: requestId },
+        select: { id: true },
+      });
+      if (!existing) throw new BusinessAccessRequestReviewError("Request not found", "REQUEST_NOT_FOUND");
+      throw new BusinessAccessRequestReviewError("Request is no longer pending", "REQUEST_NOT_PENDING");
+    }
+
+    let grantedRole: BusinessMemberRole | null = null;
+    if (status === "APPROVED") {
+      const memberKey = { businessId: request.businessId, userId: request.requesterUserId };
+      const created = await tx.businessMember.createMany({
+        data: { ...memberKey, role: BusinessMemberRole.MANAGER, isActive: true },
+        skipDuplicates: true,
+      });
+      if (created.count) {
+        grantedRole = BusinessMemberRole.MANAGER;
+      } else {
+        const existing = await tx.businessMember.findUnique({
+          where: { businessId_userId: memberKey },
+          select: { isActive: true },
+        });
+        if (!existing?.isActive) {
+          throw new BusinessAccessRequestReviewError("Membership was revoked", "MEMBERSHIP_REVOKED");
+        }
+      }
+    }
+
+    await logAdminAudit({
+      actorId: actor.id,
+      actorRole: "ADMIN",
+      action: status === "APPROVED" ? "BUSINESS_ACCESS_REQUEST_APPROVED" : "BUSINESS_ACCESS_REQUEST_REJECTED",
+      entityType: "BUSINESS_ACCESS_REQUEST",
+      entityId: requestId,
+      before: { status: "PENDING" },
+      after: { status, grantedRole },
+      metadata: { businessId: request.businessId, requesterUserId: request.requesterUserId },
+    }, tx);
+  });
 }
 
-/** Rejects a PENDING BusinessAccessRequest. The request row is kept, not deleted. */
-export async function rejectBusinessAccessRequest(
-  requestId: string,
-  adminUserId: string,
-): Promise<void> {
-  await getPendingRequestOrThrow(requestId);
+export async function approveBusinessAccessRequest(requestId: string, adminUserId: string): Promise<void> {
+  await reviewBusinessAccessRequest(requestId, adminUserId, "APPROVED");
+}
 
-  await prisma.businessAccessRequest.update({
-    where: { id: requestId },
-    data: { status: "REJECTED", reviewedAt: new Date(), reviewedByAdminId: adminUserId },
-  });
+export async function rejectBusinessAccessRequest(requestId: string, adminUserId: string): Promise<void> {
+  await reviewBusinessAccessRequest(requestId, adminUserId, "REJECTED");
 }

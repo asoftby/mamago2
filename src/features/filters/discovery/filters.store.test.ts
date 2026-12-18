@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   defaultFilters,
@@ -37,6 +38,20 @@ test("event filters survive URL serialization and parsing", () => {
   assert.equal(getDiscoveryFilterActiveCount(filters), 8);
   assert.equal(params.get("category"), "theatre,workshops");
   assert.equal(params.get("genre"), "puppet,musical");
+  assert.equal(params.get("preset"), "weekend");
+});
+
+test("persona identifiers never survive public discovery URL serialization or parsing", () => {
+  const filters = { ...defaultFilters, profile: "child-1", age: ["3-5"], occasionSlug: "halloween" };
+  const legacy = new URLSearchParams("profile=legacy-child-id&utm_source=instagram");
+  const params = serializeAppliedToSearchParams(legacy, filters);
+  assert.equal(params.has("profile"), false);
+  assert.equal(params.get("age"), "3-5");
+  assert.equal(params.get("occasion"), "halloween");
+  assert.equal(params.get("utm_source"), "instagram");
+  assert.deepEqual(parseAppliedFromUrl(params as never), { ...filters, profile: null });
+  assert.equal(parseAppliedFromUrl(legacy as never).profile, null);
+  assert.equal(normalizeStoredDiscoveryFilters({ profile: "stored-child-id" }).profile, null);
 });
 
 test("reset serialization from an empty base clears primary, secondary, and budget", () => {
@@ -120,16 +135,16 @@ test("hydration gate does NOT block on Instagram share ids (igshid/igsh) or ymcl
   assert.equal(hasAnyNonTrackingUrlParams(params as never), false);
 });
 
-// --- E: badge on the "Фильтры" icon must ignore date/whenPreset groups ---
+// --- Kuda modal badge now includes date and who: all URL filters are visible ---
 
-test("getModalFilterCount ignores whenPreset — quick-chip clicks must not light up the modal badge", () => {
+test("getModalFilterCount counts whenPreset as one dimension", () => {
   const filters = { ...defaultFilters, whenPreset: "TODAY" as const };
-  assert.equal(getModalFilterCount(filters), 0);
+  assert.equal(getModalFilterCount(filters), 1);
 });
 
-test("getModalFilterCount ignores dateFrom/dateTo", () => {
+test("getModalFilterCount counts dateFrom/dateTo as one dimension", () => {
   const filters = { ...defaultFilters, dateFrom: "2026-08-29", dateTo: "2026-08-31" };
-  assert.equal(getModalFilterCount(filters), 0);
+  assert.equal(getModalFilterCount(filters), 1);
 });
 
 test("getModalFilterCount counts age, format, metro-or-district as one group, and free", () => {
@@ -191,4 +206,21 @@ test("optimisticFiltersSettled is false while a real difference remains (not jus
 test("optimisticFiltersSettled: identical filters settle", () => {
   const filters = { ...defaultFilters, free: true, metro: "metro-1" };
   assert.equal(optimisticFiltersSettled(filters, { ...filters }), true);
+});
+
+test("lowercase public presets round-trip, legacy uppercase links still parse", () => {
+  for (const [urlValue, internalValue] of [["today", "TODAY"], ["tomorrow", "TOMORROW"], ["weekend", "WEEKEND"]] as const) {
+    const parsed = parseAppliedFromUrl(new URLSearchParams(`preset=${urlValue}`));
+    assert.equal(parsed.whenPreset, internalValue);
+    assert.equal(parseAppliedFromUrl(new URLSearchParams(`preset=${internalValue}`)).whenPreset, internalValue);
+    assert.equal(serializeAppliedToSearchParams(new URLSearchParams(), parsed).get("preset"), urlValue);
+  }
+  assert.equal(parseAppliedFromUrl(new URLSearchParams("preset=unknown")).whenPreset, null);
+});
+
+test("category hub paths skip session hydration / restore (clean URL after New Year)", () => {
+  const store = readFileSync(new URL("./filters.store.ts", import.meta.url), "utf8");
+  assert.match(store, /isEventCategoryHubPath/);
+  assert.match(store, /if \(isEventCategoryHubPath\(pathname\)\) \{\s*return appliedFromUrl;/);
+  assert.match(store, /if \(isEventCategoryHubPath\(pathname\)\) return;/);
 });

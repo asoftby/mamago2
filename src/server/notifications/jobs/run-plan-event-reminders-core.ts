@@ -3,7 +3,8 @@ import { DEFAULT_NOTIFICATION_TIME_ZONE } from "@/lib/notifications/userNotifica
 import type { PlanReminderCandidate } from "@/server/services/plan.service";
 import type { UserReminderSchedule } from "@/server/services/userNotificationSchedule.service";
 
-const DEFAULT_MAX_OFFSET_MINUTES = 180;
+// Scan up to four weeks ahead to support custom reminders in days and weeks.
+const DEFAULT_MAX_OFFSET_MINUTES = 28 * 24 * 60;
 const DEFAULT_DUE_GRACE_MINUTES = 10;
 
 export type RunPlanEventRemindersArgs = {
@@ -28,6 +29,7 @@ type RunPlanEventRemindersDeps = {
       activityId: string | null;
       eventTitle: string;
       startsAt: Date;
+      reminderDueAt?: Date;
       placeName?: string | null;
       cityName?: string | null;
       timeZone?: string;
@@ -122,7 +124,7 @@ export async function runPlanEventRemindersCore(
 
     // Свой срок у записи («за 15 минут», «за час») важнее общего расписания уведомлений.
     const offsetMinutes = candidate.reminderLeadMinutes ?? settings.offsetMinutes;
-    const dueAt = addMinutes(startsAt, -offsetMinutes);
+    const dueAt = candidate.reminderAt ?? addMinutes(startsAt, -offsetMinutes);
     const oldestAllowedDueAt = addMinutes(now, -dueGraceMinutes);
     if (dueAt.getTime() > now.getTime() || dueAt.getTime() < oldestAllowedDueAt.getTime()) {
       skippedSchedule += 1;
@@ -139,6 +141,7 @@ export async function runPlanEventRemindersCore(
           activityId: candidate.activityId,
           eventTitle: candidate.activity?.title ?? candidate.title ?? "Событие",
           startsAt,
+          reminderDueAt: dueAt,
           placeName: resolvePlaceName(candidate),
           cityName: resolveCityName(candidate),
           timeZone: settings.timeZone,

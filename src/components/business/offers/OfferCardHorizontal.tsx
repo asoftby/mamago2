@@ -4,7 +4,7 @@ import { formatPriceFrom, normalizeUiCurrencyText } from "@/lib/formatters/forma
 import { getMinCampSessionPrice } from "@/lib/offers/campPricing";
 import { useState } from "react";
 import Link from "next/link";
-import { OfferStatusBadge } from "./OfferStatusBadge";
+import { PublicationStatusChip } from "@/components/business/shared/PublicationStatusChip";
 import { Eye, Pencil, Archive, ArchiveRestore, Trash2, Tag, BarChart3, Zap } from "lucide-react";
 import { OfferStatus, OfferKind } from "@prisma/client";
 import { format } from "date-fns";
@@ -20,16 +20,25 @@ import {
   BUSINESS_PUBLICATION_ACTION_ICON,
   BUSINESS_PUBLICATION_ACTION_NEUTRAL,
   BUSINESS_PUBLICATION_ACTION_PROMOTE,
+  BUSINESS_PUBLICATION_ACTIONS_ICON_ROW,
+  BUSINESS_PUBLICATION_ACTIONS_PRIMARY_ROW,
 } from "@/components/business/shared/BusinessPublicationCard";
 import { formatUpdatedAgo } from "@/lib/date/formatUpdatedAgo";
 import { getOfferPublicUrl } from "@/lib/offers/offerPublicUrl";
 import { getOfferPreviewPath } from "@/lib/content-preview/paths";
 import { format as fmtDate } from "date-fns";
 import { BUSINESS_DASHBOARD_MVP } from "@/config/businessDashboardMvp";
+import { BoostLauncher } from "@/components/business/promotion/BoostLauncher";
+import { isBoostableOfferProductType } from "@/lib/promotion/boostableOfferTypes";
+import {
+  PublicationBoostActiveButton,
+  PublicationBoostLightningBadge,
+} from "@/components/business/shared/PublicationBoostActiveUi";
 
 interface Offer {
   id: string;
   kind: OfferKind;
+  productType?: string | null;
   durationType?: string | null;
   campProgramType?: string | null;
   title: string;
@@ -39,6 +48,7 @@ interface Offer {
   priceText: string | null;
   campSessions?: unknown;
   status: OfferStatus;
+  rejectionReason?: string | null;
   archivedAt: Date | null;
   dateFrom: Date | null;
   dateTo: Date | null;
@@ -53,6 +63,12 @@ interface Offer {
   };
   updatedAt: Date;
   createdAt: Date;
+  /** Active Boost window from list payload (`Boost.endAt` while startAt ≤ now < endAt). */
+  isPromoted?: boolean;
+  /** Server-computed free Boost quota and target eligibility. */
+  boostDisabled?: boolean;
+  boostNextFreeAt?: string | null;
+  boostEndsAt?: Date | string | null;
   metrics: {
     views: number;
     saves: number;
@@ -66,6 +82,8 @@ interface OfferCardHorizontalProps {
   onDelete: (id: string) => Promise<void>;
   onArchive?: (id: string) => Promise<void>;
   onUnarchive?: (id: string) => Promise<void>;
+  /** Server-decided release scope: hide Boost CTAs while Offer Boost has no public surface (LX-03). */
+  offerBoostAvailable?: boolean;
 }
 
 function buildOfferSubtitle(offer: Offer): string {
@@ -96,6 +114,7 @@ function buildOfferSubtitle(offer: Offer): string {
 
 export function OfferCardHorizontal({
   offer,
+  offerBoostAvailable = false,
   onDelete,
   onArchive,
   onUnarchive,
@@ -154,13 +173,21 @@ export function OfferCardHorizontal({
     ctaClicks: offer.metrics.ctaClicks,
   };
 
-  const tip = BUSINESS_DASHBOARD_MVP.businessPaidPromotionUiEnabled && offer.status === "PUBLISHED" && offer.metrics.views < 100
+  const tip = offerBoostAvailable && BUSINESS_DASHBOARD_MVP.businessPaidPromotionUiEnabled && offer.status === "PUBLISHED" && offer.metrics.views < 100
     ? {
         text: "Продвигайте предложение, чтобы получить больше заявок и увеличить охват.",
         ctaLabel: "Узнать больше",
         ctaHref: `/business/offers/${offer.id}/boost`,
       }
     : null;
+
+  const isBoostActive = Boolean(offer.isPromoted);
+  const canShowPromote =
+    offerBoostAvailable &&
+    offer.status === "PUBLISHED" &&
+    !offer.archivedAt &&
+    !offer.place.archivedAt &&
+    isBoostableOfferProductType(offer.kind, offer.productType ?? null);
 
   return (
     <>
@@ -172,100 +199,120 @@ export function OfferCardHorizontal({
         title={offer.title}
         titleHref={viewOfferHref}
         imageHref={viewOfferHref}
+        isPromoted={isBoostActive}
         typeChip={
           <BusinessChip tone="muted" size="compact">
             {kindLabel}
           </BusinessChip>
         }
         subtitle={buildOfferSubtitle(offer)}
-        statusRow={<OfferStatusBadge status={offer.status} />}
+        statusRow={
+          <PublicationStatusChip
+            status={offer.status}
+            archivedAt={offer.archivedAt}
+            reason={offer.status === "REJECTED" ? offer.rejectionReason : null}
+          />
+        }
+        statusTrailing={
+          isBoostActive ? <PublicationBoostLightningBadge /> : null
+        }
         updatedLine={updatedLine}
         createdLine={createdLine}
         metrics={cardMetrics}
         tip={tip}
         actions={
           <>
-            <button
-              type="button"
-              onClick={() => setStatisticsOpen(true)}
-              className={cn(
-                BUSINESS_PUBLICATION_ACTION_BUTTON,
-                BUSINESS_PUBLICATION_ACTION_NEUTRAL,
-              )}
-            >
-              <BarChart3 className="h-4 w-4 shrink-0" />
-              Статистика
-            </button>
-
-            <Link
-              href={viewOfferHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={BUSINESS_PUBLICATION_ACTION_ICON}
-              title="Просмотр"
-              aria-label="Просмотр"
-            >
-              <Eye className="h-4 w-4" />
-            </Link>
-
-            <Link
-              href={`/business/offers/${offer.id}/edit`}
-              className={BUSINESS_PUBLICATION_ACTION_ICON}
-              title="Редактировать"
-              aria-label="Редактировать"
-            >
-              <Pencil className="h-4 w-4" />
-            </Link>
-
-            {BUSINESS_DASHBOARD_MVP.businessPaidPromotionUiEnabled && <Link
-              href={`/business/offers/${offer.id}/boost`}
-              className={cn(
-                BUSINESS_PUBLICATION_ACTION_BUTTON,
-                BUSINESS_PUBLICATION_ACTION_PROMOTE,
-              )}
-            >
-              <Zap className="h-4 w-4 shrink-0 fill-stone-950" />
-              Купить Boost
-            </Link>}
-
-            {onArchive && offer.status !== "DRAFT" ? (
+            <div className={BUSINESS_PUBLICATION_ACTIONS_PRIMARY_ROW}>
               <button
                 type="button"
-                onClick={handleArchive}
-                disabled={isArchiving}
-                className={BUSINESS_PUBLICATION_ACTION_ICON}
-                title="В архив"
-                aria-label="В архив"
+                onClick={() => setStatisticsOpen(true)}
+                className={cn(
+                  BUSINESS_PUBLICATION_ACTION_BUTTON,
+                  BUSINESS_PUBLICATION_ACTION_NEUTRAL,
+                )}
               >
-                <Archive className="h-4 w-4" />
+                <BarChart3 className="h-4 w-4 shrink-0" />
+                Статистика
               </button>
-            ) : null}
 
-            {onUnarchive ? (
-              <button
-                type="button"
-                onClick={handleUnarchive}
-                disabled={isArchiving}
+              {isBoostActive ? (
+                <PublicationBoostActiveButton endsAt={offer.boostEndsAt} />
+              ) : canShowPromote ? (
+                <BoostLauncher
+                  target={{ id: offer.id, publicationType: "OFFER", title: offer.title }}
+                  disabled={offer.boostDisabled !== false}
+                  cooldownUntil={offer.boostNextFreeAt}
+                  className={cn(
+                    BUSINESS_PUBLICATION_ACTION_BUTTON,
+                    BUSINESS_PUBLICATION_ACTION_PROMOTE,
+                  )}
+                >
+                  <Zap className="h-4 w-4 shrink-0" />
+                  Продвигать
+                </BoostLauncher>
+              ) : null}
+            </div>
+
+            <div className={BUSINESS_PUBLICATION_ACTIONS_ICON_ROW}>
+              <Link
+                href={viewOfferHref}
+                target="_blank"
+                rel="noopener noreferrer"
                 className={BUSINESS_PUBLICATION_ACTION_ICON}
-                title="Восстановить"
-                aria-label="Восстановить"
+                title="Просмотр"
+                aria-label="Просмотр"
               >
-                <ArchiveRestore className="h-4 w-4" />
-              </button>
-            ) : null}
+                <Eye className="h-4 w-4" />
+              </Link>
 
-            {offer.status === "DRAFT" ? (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => void onDelete(offer.id)}
-                className={BUSINESS_PUBLICATION_ACTION_DANGER_ICON}
-                title="Удалить черновик"
-                aria-label="Удалить черновик"
+              <Link
+                href={`/business/offers/${offer.id}/edit`}
+                className={BUSINESS_PUBLICATION_ACTION_ICON}
+                title="Редактировать"
+                aria-label="Редактировать"
               >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            ) : null}
+                <Pencil className="h-4 w-4" />
+              </Link>
+
+              {onArchive && offer.status !== "DRAFT" ? (
+                <button
+                  type="button"
+                  onClick={handleArchive}
+                  disabled={isArchiving}
+                  className={BUSINESS_PUBLICATION_ACTION_ICON}
+                  title="В архив"
+                  aria-label="В архив"
+                >
+                  <Archive className="h-4 w-4" />
+                </button>
+              ) : null}
+
+              {onUnarchive ? (
+                <button
+                  type="button"
+                  onClick={handleUnarchive}
+                  disabled={isArchiving}
+                  className={BUSINESS_PUBLICATION_ACTION_ICON}
+                  title="Восстановить"
+                  aria-label="Восстановить"
+                >
+                  <ArchiveRestore className="h-4 w-4" />
+                </button>
+              ) : null}
+
+              {offer.status === "DRAFT" ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => void onDelete(offer.id)}
+                  className={BUSINESS_PUBLICATION_ACTION_DANGER_ICON}
+                  title="Удалить черновик"
+                  aria-label="Удалить черновик"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              ) : null}
+            </div>
           </>
         }
       />
@@ -273,8 +320,8 @@ export function OfferCardHorizontal({
         open={statisticsOpen}
         onOpenChange={setStatisticsOpen}
         title={offer.title}
-        entityLabel="предложения"
-        metrics={offer.metrics}
+        entityType="OFFER"
+        entityId={offer.id}
       />
     </>
   );

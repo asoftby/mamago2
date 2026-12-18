@@ -1,7 +1,7 @@
 import { PlanEntryType, PlanItemSource, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
-import { childScopeFor, familyIdForWrite } from "@/server/family/familyAccess";
+import { childScopeFor, familyIdForWrite, activePlanScopeFor } from "@/server/family/familyAccess";
 import type { PlanOwner } from "@/server/services/planOwner";
 import {
   CAPTURE_TARGET_ALL_RULE,
@@ -9,9 +9,12 @@ import {
   CAPTURE_TARGET_ME_RULE,
 } from "@/server/services/telegram/capture/captureReplies";
 import { CaptureDraftSchema, type CaptureDraft, type CaptureEntry } from "@/server/services/telegram/capture/captureDraft.schema";
+import { SAVED_SCHEDULE_RULE } from "@/server/services/telegram/capture/savedScheduleCommand";
+import { acceptsScheduleRevision, blocksScheduleConfirmation, SCHEDULE_REVISION_RULE } from "@/server/services/telegram/capture/schedulePilot";
+import { findExactScheduleDuplicates, usesExactScheduleDedupe } from "@/server/services/telegram/capture/scheduleExactDuplicates";
 
 export type CreateFromDraftResult =
-  | { status: "created"; planItemIds: string[] }
+  | { status: "created"; planItemIds: string[]; skippedDuplicates?: number }
   | { status: "already_handled"; planItemIds: string[] };
 
 export class PlanEntryError extends Error {
@@ -132,16 +135,17 @@ function planData(
 export async function createFromDraft(
   owner: PlanOwner,
   inboxItemId: string,
-  options: { allowDuplicate?: boolean } = {},
+  options: { allowDuplicate?: boolean; expectedRevision?: number } = {},
 ): Promise<CreateFromDraftResult> {
   const item = await prisma.inboxItem.findFirst({
     where: { id: inboxItemId, userId: owner.userId },
-    select: { status: true, draft: true, ruleCodes: true },
+    select: { status: true, draft: true, ruleCodes: true, draftVersion: true },
   });
   if (!item) throw new PlanEntryError("NOT_FOUND");
-  if (item.status !== "DRAFT_READY") {
+  if (item.status !== "DRAFT_READY" || !acceptsScheduleRevision(item.ruleCodes, item.draftVersion, options.expectedRevision)) {
     return { status: "already_handled", planItemIds: [] };
   }
+  if (blocksScheduleConfirmation(item.ruleCodes)) throw new PlanEntryError("INVALID_DRAFT");
   if (item.ruleCodes.includes("DUPLICATE_FOUND") && !options.allowDuplicate) {
     throw new PlanEntryError("DUPLICATE_REQUIRES_CONFIRMATION");
   }
@@ -160,18 +164,29 @@ export async function createFromDraft(
   await assertChildren(owner, draft);
   const places = await canonicalPlaces(draft);
   const familyId = await familyIdForWrite(owner.userId);
+  const dedupeSchedule = usesExactScheduleDedupe(draft, item.ruleCodes);
+  const scope = dedupeSchedule ? await activePlanScopeFor(owner.userId) : null;
 
   return prisma.$transaction(async (tx) => {
+    // All pilot schedule writers for the same family serialize the recheck
+    // and insert. No migration or global unique index for legitimate repeats.
+    if (dedupeSchedule) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"telegram-schedule:" + familyId}))`;
+    }
     const claimed = await tx.inboxItem.updateMany({
-      where: { id: inboxItemId, userId: owner.userId, status: "DRAFT_READY" },
+      where: { id: inboxItemId, userId: owner.userId, status: "DRAFT_READY", draftVersion: item.draftVersion },
       data: { status: "CONFIRMED", draft: Prisma.DbNull, awaitingEditUntil: null },
     });
     if (claimed.count !== 1) {
       return { status: "already_handled", planItemIds: [] } as const;
     }
 
+    const skipped = scope
+      ? await findExactScheduleDuplicates(tx, scope, draft.entries, target, owner.userId)
+      : new Set<number>();
     const planItemIds: string[] = [];
-    for (const entry of draft.entries) {
+    for (const [index, entry] of draft.entries.entries()) {
+      if (skipped.has(index)) continue;
       const created = await tx.planItem.create({
         data: planData(owner, familyId, inboxItemId, entry, places, target),
         select: { id: true },
@@ -182,17 +197,22 @@ export async function createFromDraft(
       where: { inboxItemId },
       data: { text: null },
     });
-    return { status: "created", planItemIds } as const;
+    return { status: "created", planItemIds, ...(dedupeSchedule ? { skippedDuplicates: skipped.size } : {}) } as const;
   });
 }
 
 export async function discardInboxDraft(
   owner: PlanOwner,
   inboxItemId: string,
+  expectedRevision?: number,
 ): Promise<"discarded" | "already_handled"> {
   return prisma.$transaction(async (tx) => {
     const claimed = await tx.inboxItem.updateMany({
-      where: { id: inboxItemId, userId: owner.userId, status: "DRAFT_READY" },
+      where: {
+        id: inboxItemId, userId: owner.userId, status: "DRAFT_READY",
+        AND: [{ NOT: { ruleCodes: { has: SAVED_SCHEDULE_RULE } } },
+          ...(expectedRevision === undefined ? [{ NOT: { ruleCodes: { has: SCHEDULE_REVISION_RULE } } }] : [{ draftVersion: expectedRevision }])],
+      },
       data: { status: "DISCARDED", draft: Prisma.DbNull, awaitingEditUntil: null },
     });
     if (claimed.count !== 1) return "already_handled";

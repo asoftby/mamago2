@@ -6,18 +6,20 @@
  */
 
 import prisma from "@/lib/prisma";
-import { BookingStatus } from "@prisma/client";
+import { BookingStatus, Prisma } from "@prisma/client";
 import { buildBookingDisplay } from "./booking.formatters";
 import type { BookingDisplay } from "./booking.types";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
 import { getPlacePublicUrl } from "@/lib/placePublicUrl";
 import { resolveInstagramProfileHref } from "@/lib/instagram/extractUsername";
+import { resolvePendingCampContacts } from "./pendingCampContacts";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface ParentBookingItem {
   id: string;
+  requestNumber: number;
   status: BookingStatus;
   createdAt: string;
   display: BookingDisplay;
@@ -51,6 +53,14 @@ export interface ParentBookingItem {
   campShiftDateFrom: string | null;
   campShiftDateTo: string | null;
 
+  // Price chosen at reservation time; never recompute old bookings from today's offer.
+  bookingPrice: {
+    status: "FIXED" | "QUOTE_REQUIRED";
+    currency: "BYN";
+    totalByn: string | null;
+    options: Array<{ title: string; amountByn: string }>;
+  } | null;
+
   // Child info
   childName: string | null;
   childAge: number | null;
@@ -58,6 +68,12 @@ export interface ParentBookingItem {
   // Date/time
   requestedDate: string | null;
   requestedTime: string | null;
+  /**
+   * Event date for requests that carry no date of their own (request-only events): the selected
+   * session, else the event's first session after the request, else its last one. Null when the
+   * event has no sessions at all.
+   */
+  eventDate: string | null;
 
   // Feedback
   hasFeedback: boolean;
@@ -66,6 +82,12 @@ export interface ParentBookingItem {
   // Timestamps for sorting
   completedAt: string | null;
   rejectedAt: string | null;
+
+  /** Direct thread linked to this booking (viewer's own), no message text. */
+  directThreadId: string | null;
+  /** Platform policy allows opening Direct for this publication type. */
+  directAvailable: boolean;
+  directPublicationType: "OFFER" | "EVENT" | "PLACE" | null;
 }
 
 type ContactSocialLink = {
@@ -81,8 +103,9 @@ export interface ParentBookingsResult {
 
 // ─── Query ────────────────────────────────────────────────────────────────────
 
-const PARENT_BOOKING_SELECT = {
+export const PARENT_BOOKING_SELECT = {
   id: true,
+  requestNumber: true,
   status: true,
   createdAt: true,
   completedAt: true,
@@ -148,6 +171,7 @@ const PARENT_BOOKING_SELECT = {
       coverImage: true,
       bookingPhone: true,
       contactPhone: true,
+      contactSource: true,
       contactWebsite: true,
       contactSocialLinks: true,
       place: {
@@ -172,6 +196,8 @@ const PARENT_BOOKING_SELECT = {
   campShiftTitle: true,
   campShiftDateFrom: true,
   campShiftDateTo: true,
+  bookingPriceSnapshot: true,
+  bookingTotalByn: true,
 
   childName: true,
   childAge: true,
@@ -179,13 +205,34 @@ const PARENT_BOOKING_SELECT = {
   requestedDate: true,
   requestedTime: true,
   session: { select: { id: true, startsAt: true } },
+  startsAt: true,
 
   business: { select: { name: true, phone: true } },
   feedback: { select: { rating: true } },
 } as const;
 
-function mapRow(raw: {
+/** Exclude resource IDs and internal booking metadata from the parent's price view. */
+function toParentPrice(snapshot: Prisma.JsonValue | null, totalByn: Prisma.Decimal | null):
+  ParentBookingItem["bookingPrice"] {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return null;
+  const data = snapshot as Record<string, unknown>;
+  if (data.status !== "FIXED" && data.status !== "QUOTE_REQUIRED") return null;
+  const extras = Array.isArray(data.options) ? data.options : [];
+  return {
+    status: data.status, currency: "BYN",
+    totalByn: totalByn?.toString() ?? null,
+    options: extras.flatMap((value): Array<{ title: string; amountByn: string }> => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+      const opt = value as Record<string, unknown>;
+      return typeof opt.title === "string" && typeof opt.amountByn === "string"
+        ? [{ title: opt.title, amountByn: opt.amountByn }] : [];
+    }),
+  };
+}
+
+export function mapParentBookingRow(raw: {
   id: string;
+  requestNumber: number;
   status: BookingStatus;
   createdAt: Date;
   completedAt: Date | null;
@@ -203,6 +250,7 @@ function mapRow(raw: {
         coverImage: string | null;
         bookingPhone: string | null;
         contactPhone: string | null;
+        contactSource: string | null;
         contactWebsite: string | null;
         contactSocialLinks: unknown;
         place: {
@@ -270,20 +318,26 @@ function mapRow(raw: {
   campShiftTitle: string | null;
   campShiftDateFrom: Date | null;
   campShiftDateTo: Date | null;
+  bookingPriceSnapshot: Prisma.JsonValue | null;
+  bookingTotalByn: Prisma.Decimal | null;
   childName: string | null;
   childAge: number | null;
   requestedDate: Date | null;
   requestedTime: string | null;
   session: { id: string; startsAt: Date } | null;
+  startsAt?: Date | null;
   business: { name: string; phone: string | null } | null;
   feedback: { rating: number } | null;
 }): ParentBookingItem {
   const campShiftDateFrom = raw.campShiftDateFrom?.toISOString() ?? null;
   const campShiftDateTo = raw.campShiftDateTo?.toISOString() ?? null;
   const requestedDate = raw.requestedDate?.toISOString() ?? null;
+  // Class and service bookings keep the chosen slot on the request itself.
   const session = raw.session
     ? { id: raw.session.id, startsAt: raw.session.startsAt.toISOString() }
-    : null;
+    : raw.startsAt
+      ? { id: raw.id, startsAt: raw.startsAt.toISOString() }
+      : null;
 
   const display = buildBookingDisplay({
     campShiftId: raw.campShiftId,
@@ -322,6 +376,10 @@ function mapRow(raw: {
   const offerInstagramUrl =
     offerSocialLinks.find((item) => item.network === "instagram")?.url?.trim() ??
     null;
+  const offerPlaceInstagramUrl = resolveInstagramProfileHref(
+    raw.offer?.place?.instagramUrl,
+    raw.offer?.place?.instagramHandle,
+  );
   const activityInstagramUrl = resolveInstagramProfileHref(
     raw.activity?.place?.instagramUrl,
     raw.activity?.place?.instagramHandle,
@@ -364,8 +422,28 @@ function mapRow(raw: {
     raw.offer?.place?.title ??
     raw.place?.title ??
     null;
-  const organizerPhone =
-    raw.offer?.contactPhone ??
+  // Before a camp confirmation, only published Offer contacts and an
+  // explicitly inherited Place source are available to the applicant.
+  const pendingCamp = raw.campShiftId !== null && raw.status === BookingStatus.NEW;
+  const pendingCampContacts = pendingCamp ? resolvePendingCampContacts({
+    contactSource: raw.offer?.contactSource ?? null,
+    offerPhone: raw.offer?.contactPhone ?? null,
+    offerBookingPhone: raw.offer?.bookingPhone ?? null,
+    offerWebsite: raw.offer?.contactWebsite ?? null,
+    offerInstagram: offerInstagramUrl,
+    placePhone: raw.offer?.place?.phone ?? null,
+    placeWebsite: raw.offer?.place?.website ?? null,
+    placeInstagram: offerPlaceInstagramUrl ?? null,
+  }) : null;
+  // Contacts are exposed only after the organizer's response window closed
+  // (EXPIRED), after confirmation, or for a pending camp shift. A plain NEW
+  // request shows none; EXPIRED uses public publication contacts only (no
+  // private business phone).
+  const exposeContacts = raw.status !== BookingStatus.NEW || pendingCamp;
+  const expired = raw.status === BookingStatus.EXPIRED;
+  const organizerPhone = !exposeContacts ? null : pendingCamp
+    ? pendingCampContacts?.phone ?? null
+    : raw.offer?.contactPhone ??
     raw.offer?.bookingPhone ??
     raw.activity?.bookingPhone ??
     raw.activity?.organizer?.phone ??
@@ -373,18 +451,20 @@ function mapRow(raw: {
     raw.place?.phone ??
     raw.offer?.place?.phone ??
     raw.activity?.place?.phone ??
-    raw.business?.phone ??
+    (expired ? null : raw.business?.phone) ??
     null;
-  const organizerWebsite =
-    raw.offer?.contactWebsite ??
+  const organizerWebsite = !exposeContacts ? null : pendingCamp
+    ? pendingCampContacts?.website ?? null
+    : raw.offer?.contactWebsite ??
     raw.activity?.organizer?.website ??
     raw.place?.website ??
     raw.offer?.place?.website ??
     raw.activity?.place?.website ??
     null;
-  const organizerTelegramUrl = offerTelegramUrl;
-  const organizerInstagramResolved =
-    offerInstagramUrl ||
+  const organizerTelegramUrl = exposeContacts ? offerTelegramUrl : null;
+  const organizerInstagramResolved = !exposeContacts ? null : pendingCamp
+    ? pendingCampContacts?.instagram ?? null
+    : offerInstagramUrl ||
     organizerInstagramUrl ||
     placeInstagramUrl ||
     activityInstagramUrl ||
@@ -397,6 +477,7 @@ function mapRow(raw: {
 
   return {
     id: raw.id,
+    requestNumber: raw.requestNumber,
     status: raw.status,
     createdAt: raw.createdAt.toISOString(),
     completedAt: raw.completedAt?.toISOString() ?? null,
@@ -423,13 +504,42 @@ function mapRow(raw: {
     campShiftTitle: raw.campShiftTitle,
     campShiftDateFrom,
     campShiftDateTo,
+    bookingPrice: toParentPrice(raw.bookingPriceSnapshot, raw.bookingTotalByn),
     childName: raw.childName,
     childAge: raw.childAge,
     requestedDate,
     requestedTime: raw.requestedTime,
+    eventDate: session?.startsAt ?? null,
     hasFeedback: raw.feedback !== null,
     feedbackRating: raw.feedback?.rating ?? null,
+    directThreadId: null,
+    directAvailable: false,
+    directPublicationType: raw.offerId ? "OFFER" : raw.activityId ? "EVENT" : raw.placeId ? "PLACE" : null,
   };
+}
+
+/** Resolve at most one date per undated booking in a single user-scoped query.
+ * The page is bounded to 100 bookings. Each booking chooses the first active
+ * occurrence at/after its creation, otherwise its last active occurrence.
+ * No global session limit may let a different event consume its results.
+ */
+async function withEventDates(items: ParentBookingItem[], userId: string): Promise<ParentBookingItem[]> {
+  const undated = items.filter(
+    (b) => b.activity && !b.requestedDate && !b.campShiftDateFrom && !b.eventDate,
+  );
+  if (undated.length === 0) return items;
+  const dates = await prisma.$queryRaw<Array<{ id: string; eventDate: Date | null }>>(Prisma.sql`
+    SELECT b."id", COALESCE(
+      MIN(s."startsAt") FILTER (WHERE s."startsAt" >= b."createdAt"),
+      MAX(s."startsAt")
+    ) AS "eventDate"
+    FROM "BookingRequest" b
+    LEFT JOIN "ActivitySession" s ON s."activityId" = b."activityId" AND s."withdrawnAt" IS NULL
+    WHERE b."userId" = ${userId} AND b."id" IN (${Prisma.join(undated.map((b) => b.id))})
+    GROUP BY b."id"
+  `);
+  const byBooking = new Map(dates.map((row) => [row.id, row.eventDate?.toISOString() ?? null]));
+  return items.map((b) => byBooking.has(b.id) ? { ...b, eventDate: byBooking.get(b.id) ?? null } : b);
 }
 
 export async function getParentBookings(userId: string): Promise<ParentBookingsResult> {
@@ -440,7 +550,7 @@ export async function getParentBookings(userId: string): Promise<ParentBookingsR
     take: 100,
   });
 
-  const items = rows.map(mapRow);
+  const items = await withEventDates(rows.map(mapParentBookingRow), userId);
 
   const active = items
     .filter((b) => b.status === BookingStatus.NEW || b.status === BookingStatus.CONFIRMED)
@@ -460,7 +570,10 @@ export async function getParentBookings(userId: string): Promise<ParentBookingsR
 
   const cancelled = items
     .filter(
-      (b) => b.status === BookingStatus.REJECTED || b.status === BookingStatus.CANCELLED,
+      (b) =>
+        b.status === BookingStatus.REJECTED ||
+        b.status === BookingStatus.CANCELLED ||
+        b.status === BookingStatus.EXPIRED,
     )
     .sort((a, b) =>
       new Date(b.rejectedAt ?? b.createdAt).getTime() -

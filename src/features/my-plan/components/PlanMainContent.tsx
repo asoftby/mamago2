@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { RecommendationCard } from "./RecommendationCard";
 import { PlanItemRow } from "./PlanItemRow";
 import type { PlanItemWithActivity } from "../types/event";
 import type { PlanSlotType } from "../hooks/useMyPlan";
@@ -16,39 +15,62 @@ import {
   type AgeRangeSelection,
 } from "@/features/filters/discovery/childrenScope.store";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 import { LiquidNotification } from "@/components/ui/liquid-notification";
 import { PlanCalendar } from "@/features/plan-calendar";
-import { pluralRu, relativeLabel } from "@/lib/date/dateKey";
-import { UpcomingPlanBlock } from "./UpcomingPlanBlock";
-import { selectUpcomingPlanItems } from "../lib/upcomingPlanItems";
+import { PlanPersonFilter, planPersonFilterOptions } from "./PlanPersonFilter";
+import { useSharedPlanAudienceFilters } from "../hooks/useSharedPlanAudienceFilters";
+import { filterVisiblePlanEntries, type PlanPersonSelection } from "../lib/filterPlanEntriesByPerson";
+import { pluralRu } from "@/lib/date/dateKey";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import { QuickAddChildModal } from "@/components/children/QuickAddChildModal";
 import { AddPersonaTypeModal } from "./AddPersonaTypeModal";
 import { AddParticipantModal } from "@/components/children/AddParticipantModal";
 import { MyPlanHeader } from "./MyPlanHeader";
-import { RecommendationDecisionBlock } from "./RecommendationDecisionBlock";
-import { PlanSuggestionAudiencePicker } from "./PlanSuggestionAudiencePicker";
-import { PlanRecommendationCta } from "./PlanRecommendationCta";
 import { PlanStickyCounter } from "./PlanStickyCounter";
+import { PlanArticleScreen } from "./v3/PlanArticleScreen";
+import { PlanEntryScreen } from "./v3/PlanEntryScreen";
+import { isEditableNote, planItemLinkKind } from "../lib/planItemLink";
+import { PlanEventScreen } from "./v3/PlanEventScreen";
+import { PlanScenarioScreen } from "./v3/PlanScenarioScreen";
 import { PlanNewTaskScreen } from "./v3/PlanNewTaskScreen";
+import { PlanIdeasScreen } from "./v3/PlanIdeasScreen";
 import { PlanVisitsScreen } from "./v3/PlanVisitsScreen";
+import { PlanDayRibbon } from "./v3/PlanDayRibbon";
 import { PlanFeedbackCard } from "./v3/PlanFeedbackCard";
-import { PlanDayBar } from "./v3/PlanDayBar";
+import { PlanMonthScreen } from "./v3/PlanMonthScreen";
+import { PlanPicksScreen } from "./v3/PlanPicksScreen";
+import { DayScenarioScreen } from "./dayScenario/DayScenarioScreen";
+import { SavedDayMenu } from "./dayScenario/SavedDayMenu";
+import { pairOf } from "../lib/dayScenarioUi/model";
+import { usePlanScenarioDays } from "@/features/plan-calendar/usePlanDayCounts";
+import { entryLabel } from "../lib/dayScenarioUi/model";
+import { useDayScenarioEnabled } from "../hooks/useDayScenarioEnabled";
+import { useOptionalPlanOverlay } from "@/lib/my-plan/usePlanOverlay";
 import { PlanMoveSheet, canMovePlanItem } from "./v3/PlanMoveSheet";
-import { fetchPlanExperienceFeed, type PlanExperienceFeed } from "./v3/planExperienceApi";
-import { History, ListChecks } from "lucide-react";
+import { fetchPlanExperienceFeed, hasPendingPlanFeedback, type PlanExperienceFeed } from "./v3/planExperienceApi";
+import { ArrowRight, Bookmark, Heart, Lightbulb, Search } from "lucide-react";
+import { formatPriceFrom, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { MAX_SUGGESTION_BATCHES } from "../lib/suggestionsConfig";
+import {
+  appendSuggestionBatch,
+  canGoBackSuggestionBatch,
+  currentSuggestionBatch,
+  emptySuggestionBatchHistory,
+  goBackSuggestionBatch,
+  type SuggestionBatchHistory,
+} from "../lib/suggestionBatchHistory";
 import { PlanNeedsAgeQuestion } from "./PlanNeedsAgeQuestion";
 import { BuildScenarioButton } from "./BuildScenarioButton";
 import { resolveScenarioCtaState, resolveScenarioCtaLabel } from "../lib/canOpenDayScenario";
 import { sortPlanItemsForDay } from "../lib/sortPlanItemsForDay";
 import { useResolveDefaultParticipants } from "../lib/useResolveDefaultParticipants";
 import { writeLastPlanAgeRanges } from "../lib/lastPlanAgeRangesStorage";
-import { writeLastPlanParticipants } from "../lib/lastPlanParticipantsStorage";
+import { toggleAgeRangeSelection } from "../lib/ageRangeSelection";
+import { AGE_GROUPS } from "@/features/filters/age/ageGroups";
 import {
   fetchPlanSuggestions,
   createPlanSuggestionAudienceSnapshot,
-  mapSuggestionToPlanItem,
   type PlanSuggestionAudienceSnapshot,
   type PlanSuggestionItem,
 } from "../lib/fetchPlanSuggestions";
@@ -58,10 +80,7 @@ import {
   recommendationDraftKey,
   reconcileAddedActivityIds,
 } from "../lib/planRecommendationDraftStorage";
-import {
-  focusPlanRecommendationResults,
-  PLAN_RECOMMENDATION_RESULTS_A11Y,
-} from "../lib/planRecommendationUi";
+import { focusPlanRecommendationResults } from "../lib/planRecommendationUi";
 
 interface PlanChildChip {
   id: string;
@@ -77,6 +96,8 @@ interface PlanMainContentProps {
   nearestPlanDate?: string | null;
   nearestPlanCount?: number;
   nearestPlanItems?: PlanItemWithActivity[];
+  currentWeekItems?: PlanItemWithActivity[];
+  currentWeekItemsCount?: number;
   serverPlanSnapshotConfirmed?: boolean;
   todayIso?: string;
   layout?: "default" | "desktop";
@@ -93,6 +114,8 @@ interface PlanMainContentProps {
   onChangeSelectedAgeRanges: (ranges: AgeRangeSelection[]) => void;
   ideas?: MyPlanIdea[];
   ideasLoading?: boolean;
+  /** Всего сохранённых идей пользователя (для «Мои идеи · N»); null — ещё не загружено. */
+  ideasCount?: number | null;
   onAddIdeaToPlan?: (idea: MyPlanIdea) => Promise<{ ok: boolean; slot?: PlanSlotType }>;
   onRemoveIdea?: (activityId: string) => Promise<boolean> | boolean;
   /** Подборка из каталога (не сохранённые идеи) */
@@ -314,6 +337,14 @@ function buildParticipantSummaryLabels(
   );
 }
 
+/** «сегодня» / «завтра» / «среду, 4 ноября» — для подписи «Активности на …». */
+function posterDayWord(selectedDate: string, todayKey: string): string {
+  if (selectedDate === todayKey) return "сегодня";
+  if (selectedDate === addDaysIso(todayKey, 1)) return "завтра";
+  const date = new Date(`${selectedDate}T12:00:00`);
+  return `${weekdayForNa(date)}, ${date.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}`;
+}
+
 function weekdayForNa(date: Date): string {
   const weekday = date.toLocaleDateString("ru-RU", { weekday: "long" }).toLowerCase();
   const accusativeByNa: Record<string, string> = {
@@ -355,15 +386,17 @@ function PlanDeleteCountdownToast({
   }, [onExpire, toastId]);
 
   return (
-    <LiquidNotification
-      variant="brand"
-      title={`Удаление через ${seconds} сек.`}
-      actionLabel="Отменить"
-      onAction={() => {
-        onUndo();
-        toast.dismiss(toastId);
-      }}
-    />
+    <div data-plan-delete-toast>
+      <LiquidNotification
+        variant="brand"
+        title={`Удаление через ${seconds} сек.`}
+        actionLabel="Отменить"
+        onAction={() => {
+          onUndo();
+          toast.dismiss(toastId);
+        }}
+      />
+    </div>
   );
 }
 
@@ -375,6 +408,8 @@ export function PlanMainContent({
   nearestPlanDate = null,
   nearestPlanCount = 0,
   nearestPlanItems = [],
+  currentWeekItems = [],
+  currentWeekItemsCount = 0,
   serverPlanSnapshotConfirmed = false,
   todayIso,
   layout = "default",
@@ -386,6 +421,7 @@ export function PlanMainContent({
   onChangeSelectedAgeRanges,
   ideas = [],
   ideasLoading = false,
+  ideasCount = null,
   onAddIdeaToPlan,
   onRemoveIdea,
   planSuggestions = [],
@@ -400,6 +436,9 @@ export function PlanMainContent({
   const cityCtx = useOptionalCity();
   const city = cityCtx?.citySlug ?? "minsk";
   const family = useFamilyPersona();
+  /** DAY_SCENARIO_ENGINE_ENABLED: off (and until answered) the widget is exactly as before. */
+  const dayScenarioEnabled = useDayScenarioEnabled();
+  const planOverlay = useOptionalPlanOverlay();
   const isDesktop = layout === "desktop";
   const [removingIdeaActivityId, setRemovingIdeaActivityId] = useState<string | null>(null);
   const [addingActivityId, setAddingActivityId] = useState<string | null>(null);
@@ -407,12 +446,82 @@ export function PlanMainContent({
   const [showAddPersonaTypeModal, setShowAddPersonaTypeModal] = useState(false);
   const [showAdultParticipantModal, setShowAdultParticipantModal] = useState(false);
   const [showAudienceSheet, setShowAudienceSheet] = useState(false);
-  /** Вложенные экраны модалки: «Новое дело» и «Где мы уже были» заменяют план, а не открываются поверх. */
-  const [screen, setScreen] = useState<"plan" | "new" | "visits">("plan");
+  /** Два экрана остаются в одной модалке: сдвигаем их по горизонтали, не теряя план. */
+  const [screen, setScreen] = useState<"plan" | "new" | "visits" | "month" | "picks" | "event" | "scenario" | "ideas" | "dayScenario">("plan");
+  /** Сохраняем исходящий экран в DOM до конца обратной анимации. */
+  const [mountedNestedScreen, setMountedNestedScreen] = useState<"new" | "visits" | "month" | "picks" | "event" | "scenario" | "ideas" | "dayScenario" | null>(null);
+  /** Каждое открытие формы — новый экземпляр; отменённая анимация не оставляет старый черновик. */
+  const [nestedScreenVersion, setNestedScreenVersion] = useState(0);
+  /** Счётчик идей, пересчитанный на экране «Мои идеи» (удаления там не обновляют useMyPlan). */
+  const [ideasCountOverride, setIdeasCountOverride] = useState<number | null>(null);
+  const shownIdeasCount = ideasCountOverride ?? ideasCount;
+  // «Изменить день»: the saved points the draft screen starts from (null = a fresh build).
+  const [editSeed, setEditSeed] = useState<{ kind: "event" | "place"; activityId: string; startsAt: string }[] | null>(null);
+  const openNestedScreen = useCallback((next: "new" | "visits" | "month" | "picks" | "event" | "scenario" | "ideas" | "dayScenario") => {
+    setNestedScreenVersion((version) => version + 1);
+    setMountedNestedScreen(next);
+    setScreen(next);
+  }, []);
+  const clearLanding = planOverlay?.clearLanding;
+  const closeNestedScreen = useCallback(() => {
+    clearLanding?.();
+    setEditSeed(null);
+    setScreen("plan");
+  }, [clearLanding]);
+
+  /**
+   * «Куда пойти» → «Собрать день»: the open plan lands on the day scenario (only when it is on). The
+   * request lives in the overlay state, so a remount of this content while the plan is open lands again.
+   */
+  const landing = planOverlay?.landing ?? null;
+  useEffect(() => {
+    if (landing === "dayScenario" && dayScenarioEnabled) openNestedScreen("dayScenario");
+  }, [landing, dayScenarioEnabled, openNestedScreen]);
+
+  useEffect(() => {
+    if (screen !== "plan" || mountedNestedScreen === null) return;
+    const timeout = window.setTimeout(() => setMountedNestedScreen(null), 350);
+    return () => window.clearTimeout(timeout);
+  }, [screen, mountedNestedScreen]);
   const [movingItem, setMovingItem] = useState<PlanItemWithActivity | null>(null);
+  /** Своя заметка, открытая тапом: та же форма «Новое дело», предзаполненная. */
+  const [editingNote, setEditingNote] = useState<PlanItemWithActivity | null>(null);
+  const [openedEventId, setOpenedEventId] = useState<string | null>(null);
+  /** Открытое событие ищем по всем датам: после переноса оно остаётся на экране до «Назад». */
+  const openedEvent = useMemo(() => {
+    if (!openedEventId) return null;
+    for (const items of Object.values(planItemsByDate ?? {})) {
+      const found = items.find((candidate) => candidate.id === openedEventId);
+      if (found) return found;
+    }
+    return null;
+  }, [openedEventId, planItemsByDate]);
+  /** Selection lives in useSharedPlanAudienceFilters, not in a second stale state. */
+  const { filters: audienceFilters, update: updateAudienceFilters } = useSharedPlanAudienceFilters(family?.primaryAdultPersonaId);
+  const includedPeople = audienceFilters.include;
+  const excludedPeople = audienceFilters.exclude;
+  // Вкладки «Все доступные / Мои личные / Общие» в виджете пока скрыты: сохранённый фильтр не должен прятать дела.
+  const planVisibilityFilter: typeof audienceFilters.visibility = "ALL";
+  const [familyAdults, setFamilyAdults] = useState<Array<{ userId: string; displayName: string | null; avatarUrl?: string | null; isMe: boolean }>>([]);
+  useEffect(() => {
+    if (!family?.primaryAdultPersonaId) { setFamilyAdults([]); return; }
+    const controller = new AbortController();
+    fetch("/api/family", { credentials: "include", cache: "no-store", signal: controller.signal })
+      .then(res => res.ok ? res.json() as Promise<{ family?: { adults?: Array<{ userId: string; displayName: string | null; avatarUrl?: string | null; isMe: boolean }> } }> : null)
+      .then(data => { if (!controller.signal.aborted) setFamilyAdults(data?.family?.adults ?? []); })
+      .catch(() => { if (!controller.signal.aborted) setFamilyAdults([]); });
+    return () => controller.abort();
+  }, [family?.primaryAdultPersonaId]);
   const [experienceFeed, setExperienceFeed] = useState<PlanExperienceFeed | null>(null);
   const reloadExperienceFeed = useCallback(async () => {
-    setExperienceFeed(await fetchPlanExperienceFeed());
+    const next = await fetchPlanExperienceFeed();
+    // Do not repaint the entire overlay when only visit history is returned.
+    // The visits screen fetches its own history when opened.
+    if (!next) return;
+    setExperienceFeed((current) => {
+      if (hasPendingPlanFeedback(next)) return next;
+      return current === null ? current : null;
+    });
   }, []);
   useEffect(() => {
     void reloadExperienceFeed();
@@ -424,10 +533,15 @@ export function PlanMainContent({
   /** Реальные саджесты из /api/plan/suggestions (M2.4) — не клиентский demo-пул. */
   const [suggestions, setSuggestions] = useState<PlanSuggestionItem[]>([]);
   const [suggestionsGeneration, setSuggestionsGeneration] = useState(0);
+  const [suggestionBatchHistory, setSuggestionBatchHistory] = useState<
+    SuggestionBatchHistory<PlanSuggestionItem>
+  >(() => emptySuggestionBatchHistory());
   /** Selection local to plan recommendations, separate from global discovery filters. */
   const [planAudienceOverride, setPlanAudienceOverride] = useState<string[] | null>(null);
   const [isFetchingSuggestions, setIsFetchingSuggestions] = useState(false);
   const [suggestionsError, setSuggestionsError] = useState(false);
+  const [picksPeople, setPicksPeople] = useState<string[]>([]);
+  const [picksAges, setPicksAges] = useState<string[]>([]);
   const [addedSuggestionActivityIds, setAddedSuggestionActivityIds] = useState<string[]>([]);
   const lastRequestSnapshotRef = useRef<PlanSuggestionAudienceSnapshot>({
     ageRangeValues: [],
@@ -435,8 +549,15 @@ export function PlanMainContent({
   });
   /** Все id, когда-либо показанные в подборках этого сеанса — не даём «Ещё варианты» повторяться. */
   const shownSuggestionActivityIdsRef = useRef<Set<string>>(new Set());
+  const suggestionBatchHistoryRef = useRef(suggestionBatchHistory);
+  suggestionBatchHistoryRef.current = suggestionBatchHistory;
   const hydratedDraftKeyRef = useRef<string | null>(null);
   const skipNextDraftPersistRef = useRef<string | null>(null);
+
+  const beginFreshSuggestionHistory = useCallback(() => {
+    setSuggestionBatchHistory(emptySuggestionBatchHistory());
+    setSuggestionsGeneration(0);
+  }, []);
 
   const restorePendingPlanItem = useCallback((itemId: string) => {
     pendingRemovalIdsRef.current.delete(itemId);
@@ -521,11 +642,6 @@ export function PlanMainContent({
     ),
     [defaultParticipants, planAudienceOverride],
   );
-  const changePlanAudience = useCallback((ids: string[]) => {
-    setPlanAudienceOverride(ids);
-    writeLastPlanParticipants(ids);
-    setAwaitingAgeAnswer(false);
-  }, []);
 
   /**
    * Полный список выбранных персон (взрослые + дети) из FamilyPersonaContext
@@ -663,14 +779,6 @@ export function PlanMainContent({
     }, 0);
   }, [buildFindAndAddHref, onRequestClose, router]);
 
-  /** M3.5: тап по sticky-счётчику «В плане: N» — на страницу плана целиком, не в саму модалку. */
-  const handleOpenPlanPage = useCallback(() => {
-    onRequestClose?.();
-    window.setTimeout(() => {
-      router.push(`/me/plan?date=${selectedDate}`);
-    }, 0);
-  }, [onRequestClose, router, selectedDate]);
-
   /** «Собрать сценарий дня» — переход на отдельную страницу, а не модалка поверх модалки. */
   const handleOpenScenarioPage = useCallback(() => {
     onRequestClose?.();
@@ -700,18 +808,6 @@ export function PlanMainContent({
       return changed ? next : current;
     });
   }, [planItemsByDate]);
-  const upcomingSelection = useMemo(
-    () => selectUpcomingPlanItems({
-      selectedDate,
-      todayIso: todayIso ?? new Date().toISOString().split("T")[0]!,
-      selectedDateItems: dayItems,
-      nearestDate: nearestPlanDate,
-      nearestCount: nearestPlanCount,
-      nearestItems: nearestPlanItems,
-    }),
-    [dayItems, nearestPlanCount, nearestPlanDate, nearestPlanItems, selectedDate, todayIso],
-  );
-
   const slotFromStartsAt = useCallback(
     (
       startsAt: Date | string | null | undefined,
@@ -760,6 +856,7 @@ export function PlanMainContent({
         for (const item of results) {
           shownSuggestionActivityIdsRef.current.add(item.id);
         }
+        setSuggestionBatchHistory((prev) => appendSuggestionBatch(prev, results, MAX_SUGGESTION_BATCHES));
         setSuggestions(results);
         setSuggestionsGeneration((v) => v + 1);
         window.setTimeout(() => {
@@ -793,20 +890,23 @@ export function PlanMainContent({
       const ages = childIds.length === 0 && planAudienceIds.length > 0
         ? ["18+"]
         : deriveAgeRangesFromChildren(childrenList, childIds).map((item) => item.range);
+      beginFreshSuggestionHistory();
       void handleFetchSuggestions(createPlanSuggestionAudienceSnapshot(ages, planAudienceIds));
       return;
     }
 
     if (defaultParticipants.source === "last-used-age-ranges") {
+      beginFreshSuggestionHistory();
       void handleFetchSuggestions(createPlanSuggestionAudienceSnapshot(defaultParticipants.ageRanges, []));
       return;
     }
     if (needsAgeAnswerValues?.length) {
+      beginFreshSuggestionHistory();
       void handleFetchSuggestions(createPlanSuggestionAudienceSnapshot(needsAgeAnswerValues, []));
       return;
     }
     setAwaitingAgeAnswer(true);
-  }, [planAudienceOverride, planAudienceIds, defaultParticipants, personas, childrenList, needsAgeAnswerValues, handleFetchSuggestions]);
+  }, [planAudienceOverride, planAudienceIds, defaultParticipants, personas, childrenList, needsAgeAnswerValues, handleFetchSuggestions, beginFreshSuggestionHistory]);
 
   const handleAgeAnswerConfirm = useCallback(
     (ageRanges: string[]) => {
@@ -814,9 +914,10 @@ export function PlanMainContent({
       setAwaitingAgeAnswer(false);
       writeLastPlanAgeRanges(ageRanges);
       onChangeSelectedAgeRanges(ageRanges.map((range) => ({ range, source: "manual" as const })));
+      beginFreshSuggestionHistory();
       void handleFetchSuggestions(createPlanSuggestionAudienceSnapshot(ageRanges, []));
     },
-    [onChangeSelectedAgeRanges, handleFetchSuggestions],
+    [onChangeSelectedAgeRanges, handleFetchSuggestions, beginFreshSuggestionHistory],
   );
 
   const handleAgeAnswerCancel = useCallback(() => {
@@ -830,6 +931,14 @@ export function PlanMainContent({
     }
     handleDecideClick();
   }, [handleDecideClick, handleFetchSuggestions, suggestionsGeneration]);
+
+  const handleShowPreviousSuggestions = useCallback(() => {
+    const next = goBackSuggestionBatch(suggestionBatchHistoryRef.current);
+    if (next.index === suggestionBatchHistoryRef.current.index) return;
+    const batch = currentSuggestionBatch(next);
+    setSuggestionBatchHistory(next);
+    if (batch) setSuggestions(batch);
+  }, []);
 
   const handleRemoveIdea = async (activityId: string) => {
     if (!onRemoveIdea) return;
@@ -852,6 +961,7 @@ export function PlanMainContent({
       router.push(href);
     }, 0);
   };
+  const handleOpenMyIdeas = useCallback(() => openNestedScreen("ideas"), [openNestedScreen]);
   const handleIdeasPageClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
     onRequestClose?.();
@@ -913,7 +1023,17 @@ export function PlanMainContent({
           setAddedSuggestionActivityIds((prev) =>
             prev.includes(activity.id) ? prev : [...prev, activity.id],
           );
-          setSuggestions((prev) => prev.filter((s) => s.id !== activity.id));
+          setSuggestions((prev) => {
+            const next = prev.filter((s) => s.id !== activity.id);
+            setSuggestionBatchHistory((history) => {
+              if (history.index < 0 || history.index >= history.batches.length) return history;
+              const batches = history.batches.map((batch, i) =>
+                i === history.index ? next : batch,
+              );
+              return { batches, index: history.index };
+            });
+            return next;
+          });
           return true;
         }
       } catch {
@@ -963,6 +1083,38 @@ export function PlanMainContent({
     [dayItems],
   );
 
+  const audienceSelection = useMemo(() => {
+    const person = (id: string): PlanPersonSelection | null => {
+      // Unknown saved selections must stay restrictive: do not turn a removed
+      // family member's filter into "all". The server already enforces ACL.
+      if (id.startsWith("adult:") && id.length > 6) {
+        return { kind: "adult", id: id.slice(6) };
+      }
+      if (id.startsWith("child:") && id.length > 6) {
+        return { kind: "child", id: id.slice(6) };
+      }
+      return null;
+    };
+    return {
+      include: includedPeople.map(person).filter((p): p is PlanPersonSelection => Boolean(p)),
+      exclude: excludedPeople.map(person).filter((p): p is PlanPersonSelection => Boolean(p)),
+      visibility: planVisibilityFilter,
+    };
+  }, [includedPeople, excludedPeople, planVisibilityFilter]);
+
+  const visibleDayItems = useMemo(
+    () => filterVisiblePlanEntries(dayItemsSorted, audienceSelection),
+    [dayItemsSorted, audienceSelection],
+  );
+  const visibleCurrentWeekItems = useMemo(() =>
+    filterVisiblePlanEntries(currentWeekItems.filter(item => !hiddenPlanItemIds.has(item.id)), audienceSelection),
+    [currentWeekItems, hiddenPlanItemIds, audienceSelection],
+  );
+  const currentWeekCount =
+    includedPeople.length === 0 && excludedPeople.length === 0 && planVisibilityFilter === "ALL" && hiddenPlanItemIds.size === 0
+      ? currentWeekItemsCount
+      : visibleCurrentWeekItems.length;
+
   const totalPlannedCount = useMemo(() => {
     const existingActivityIds = new Set(
       dayItems.map((item) => item.activityId).filter((value): value is string => Boolean(value)),
@@ -988,8 +1140,14 @@ export function PlanMainContent({
 
   useEffect(() => {
     const draft = loadRecommendationDraft(recommendationDraftKeyValue);
-    setSuggestions(draft?.suggestions ?? []);
+    const restored = draft?.suggestions ?? [];
+    setSuggestions(restored);
     setSuggestionsGeneration(draft?.batchNumber ?? 0);
+    setSuggestionBatchHistory(
+      restored.length > 0
+        ? appendSuggestionBatch(emptySuggestionBatchHistory(), restored, MAX_SUGGESTION_BATCHES)
+        : emptySuggestionBatchHistory(),
+    );
     setSuggestionsError(false);
     setAddedSuggestionActivityIds(draft?.addedActivityIds ?? []);
     lastRequestSnapshotRef.current = {
@@ -1026,14 +1184,6 @@ export function PlanMainContent({
     );
   }, [recommendationDraftKeyValue, selectedDate, suggestions, suggestionsGeneration, addedSuggestionActivityIds]);
 
-  const recommendationAudienceLabel = useMemo(() => {
-    const labels = buildParticipantSummaryLabels(planAudienceIds, personas);
-    if (labels.length > 0) return labels.join(" · ");
-    if (defaultParticipants.source === "last-used-age-ranges" && planAudienceOverride === null) {
-      return "По возрасту детей";
-    }
-    return "Свободный поиск";
-  }, [planAudienceIds, personas, defaultParticipants, planAudienceOverride]);
 
   /** Только уже спланированные события — у них есть реальный startsAt, есть смысл группировать по слотам. */
   const dayPartSections = useMemo(() => {
@@ -1043,8 +1193,8 @@ export function PlanMainContent({
       evening: [],
     };
 
-    for (const item of dayItemsSorted) {
-      const slot = slotFromStartsAt(item.startsAt) ?? "afternoon";
+    for (const item of visibleDayItems) {
+      const slot = slotFromStartsAt(item.effectiveStartsAt ?? item.startsAt) ?? "afternoon";
       sections[slot].push(item);
     }
 
@@ -1055,42 +1205,121 @@ export function PlanMainContent({
         items: sections[slot],
       }))
       .filter((section) => section.items.length > 0);
-  }, [dayItemsSorted, slotFromStartsAt]);
+  }, [visibleDayItems, slotFromStartsAt]);
 
   const hasRequestedSuggestions = suggestionsGeneration > 0 || isFetchingSuggestions;
-  const showRecommendationResults = dayPartSections.length > 0 || hasRequestedSuggestions;
-  /** Пул закончился раньше лимита подборок (включая «пусто уже с первой попытки»). */
-  const suggestionsExhausted = suggestionsGeneration > 0 && !isFetchingSuggestions && suggestions.length === 0;
-  /**
-   * «Реши за меня / Сама решу» показывается только пока на выбранный день
-   * ничего не запланировано и подборка ещё не запрошена — а не «раз за
-   * сессию», как раньше. Так фор больше не всплывает поверх уже заполненного
-   * дня и не пропадает навсегда для дня, который снова опустел.
-   */
-  const showDecisionFork = dayPartSections.length === 0 && !hasRequestedSuggestions;
   // One calendar for both layouts: strip vs week row is chosen by container width.
   const planCalendar = onChangeDate ? (
-    <div
-      id="plan-week-calendar"
-      className={isDesktop
-        ? "min-w-0 bg-transparent px-0 py-3"
-        : "min-w-0 rounded-[18px] border border-[var(--mp-line)] bg-[var(--mp-card)] p-3.5"}
-    >
-      <PlanCalendar value={selectedDate} onChange={onChangeDate} variant="widget" />
-    </div>
+    <PlanDayRibbon
+      value={selectedDate}
+      onChange={onChangeDate}
+      onOpenMonth={() => openNestedScreen("month")}
+    />
   ) : null;
-  const dayContextLabel = relativeLabel(selectedDate, todayKey);
-
+  // «День от mamaGo»: the day and its neighbours (a weekend's pair is the adjacent day), from the ribbon's cached chunks.
+  const savedDays = usePlanScenarioDays(dayScenarioEnabled ? { from: addDaysIso(selectedDate, -6), to: addDaysIso(selectedDate, 6) } : null, { enabled: dayScenarioEnabled });
+  const savedDay = dayScenarioEnabled ? savedDays[selectedDate] : undefined;
+  const startEditDay = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/plan/day-scenario/saved?date=${encodeURIComponent(selectedDate)}`, { credentials: "include" });
+      if (!response.ok) throw new Error(String(response.status));
+      const { points } = (await response.json()) as { points: { kind: "event" | "place"; activityId: string; startsAt: string }[] };
+      if (points.length === 0) throw new Error("empty");
+      setEditSeed(points.map((point) => ({ kind: point.kind, activityId: point.activityId, startsAt: point.startsAt })));
+      openNestedScreen("dayScenario");
+    } catch {
+      toast.error("Не удалось открыть день для изменения. Попробуйте ещё раз.");
+    }
+  }, [selectedDate, openNestedScreen]);
+  const savedDayMenu = savedDay ? <SavedDayMenu date={selectedDate} count={savedDay.count} pair={pairOf(selectedDate, savedDays)} onOpenDate={(date) => onChangeDate?.(date)} onEdit={() => void startEditDay()} /> : null;
   const isPastDay = selectedDate < todayKey;
+  const isTodaySelected = selectedDate === todayKey;
+  const filteredAudience = includedPeople.length > 0 || excludedPeople.length > 0 || planVisibilityFilter !== "ALL";
+  const filterPerson = includedPeople.length === 1 && excludedPeople.length === 0
+    ? (() => {
+        const token = includedPeople[0]!;
+        const userId = token.slice(6);
+        if (token.startsWith("adult:")) {
+          const adult = familyAdults.find((member) => member.userId === userId);
+          return { kind: "adult" as const, displayName: adult?.isMe ? "Я" : adult?.displayName?.trim() || "Участник семьи" };
+        }
+        if (token.startsWith("child:")) return personas.find((persona) => persona.kind === "child" && persona.id === userId) ?? null;
+        return null;
+      })()
+    : null;
+  const personShortName = (persona: { kind: string; displayName?: string | null }) =>
+    persona.displayName?.trim() || (persona.kind === "adult" ? "Я" : "");
+  const dayContextLabel = (() => {
+    // «Сегодня, 31 октября» / «Завтра, 1 ноября» / «Среда, 4 ноября».
+    const dayDate = new Date(`${selectedDate}T12:00:00`);
+    const datePart = dayDate.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+    const weekdayName = dayDate.toLocaleDateString("ru-RU", { weekday: "long" });
+    const label = selectedDate === todayKey
+      ? `Сегодня, ${datePart}`
+      : selectedDate === addDaysIso(todayKey, 1)
+        ? `Завтра, ${datePart}`
+        : `${weekdayName.charAt(0).toUpperCase()}${weekdayName.slice(1)}, ${datePart}`;
+    return label;
+  })();
+  /** «Для всех» / «Для меня» / «Для Степана» — справа от заголовка дня. */
+  const renderDayHeading = (compact: boolean) => {
+    const included = includedPeople
+      .map((token) => personFilterOptions.find((option) => option.value === token)?.label)
+      .filter((label): label is string => Boolean(label))
+      .map((label) => (label === "Я" ? "меня" : toGenitiveName(label)));
+    const audienceLabel = !filteredAudience
+      ? "Для всех"
+      : excludedPeople.length === 0 && planVisibilityFilter === "ALL" && included.length === 1
+        ? `Для ${included[0]}`
+        : "Для выбранных";
+    return (
+      <div className={(compact ? "mb-3" : "mb-2.5") + " mx-0.5 mt-1 flex items-baseline justify-between gap-3"}>
+        <h3 className="m-0 text-[18px] font-semibold tracking-[-.01em] text-[var(--mp-tx)]">{dayContextLabel}</h3>
+        <span className="flex min-w-0 items-center gap-1">
+          <span
+            style={{ fontFamily: "Menlo, ui-monospace, SFMono-Regular, Monaco, Consolas, monospace" }}
+            className="min-w-0 truncate text-right text-[12px] text-[var(--mp-tx2)]"
+          >
+            {audienceLabel}
+          </span>
+          {savedDayMenu}
+        </span>
+      </div>
+    );
+  };
+
+  const personFilterOptions = planPersonFilterOptions([
+    ...familyAdults.map(adult => ({
+      value: `adult:${adult.userId}`,
+      label: adult.isMe ? "Я" : adult.displayName?.trim() || "Взрослый",
+      avatarUrl: adult.avatarUrl,
+    })),
+    ...personas.filter(persona => persona.kind === "child").map(persona => ({
+      value: `child:${persona.id}`,
+      label: personShortName(persona) || "Ребёнок",
+    })),
+    ...(!familyAdults.length && family?.primaryAdultPersonaId ? [{ value: `adult:${family.primaryAdultPersonaId}`, label: "Я" }] : []),
+  ]);
+
+  /** Same filter UI as /me/plan, only the outer spacing depends on the sheet. */
+  const renderPersonFilter = (_compact: boolean) =>
+    personFilterOptions.length < 2 ? null : (
+      <PlanPersonFilter
+        options={personFilterOptions}
+        selectedValues={includedPeople}
+        onAudienceChange={({ include, exclude }) => updateAudienceFilters({ ...audienceFilters, include, exclude })}
+        excludedValues={excludedPeople}
+      />
+    );
 
   const renderDayPlanSection = (compact: boolean) => {
     const rows = dayPartSections.flatMap((section) => section.items);
-    const timedRows = rows.filter((item) => item.startsAt);
-    const untimedRows = rows.filter((item) => !item.startsAt);
-    const isToday = selectedDate === todayKey;
+    const timedRows = rows.filter((item) => item.effectiveStartsAt ?? item.startsAt);
+    const needsTimeRows = rows.filter((item) => !(item.effectiveStartsAt ?? item.startsAt) && item.activity?.type === "EVENT");
+    const untimedRows = rows.filter((item) => !(item.effectiveStartsAt ?? item.startsAt) && item.activity?.type !== "EVENT");
     const nowMs = Date.now();
-    const nowIndex = isToday
-      ? timedRows.findIndex((item) => new Date(item.startsAt!).getTime() > nowMs)
+    const nowIndex = isTodaySelected
+      ? timedRows.findIndex((item) => new Date((item.effectiveStartsAt ?? item.startsAt)!).getTime() > nowMs)
       : -2;
     const nowLabel = new Date(nowMs).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", hour12: false });
     const renderRow = (item: PlanItemWithActivity) => (
@@ -1101,34 +1330,37 @@ export function PlanMainContent({
           item.childId
             ? childrenList.find((child) => child.id === item.childId)?.name ?? null
             : item.assigneeUserId
-              ? (personas.find((persona) => persona.id === item.assigneeUserId)?.displayName?.trim() || "Взрослый")
+              ? (familyAdults.find((adult) => adult.userId === item.assigneeUserId)?.displayName?.trim() || personas.find((persona) => persona.id === item.assigneeUserId)?.displayName?.trim() || "Взрослый")
               : null
         }
+        authorLabel={familyAdults.length > 1 && item.userId !== family?.primaryAdultPersonaId
+          ? familyAdults.find((adult) => adult.userId === item.userId)?.displayName?.trim() || "другой взрослый"
+          : null}
         onRemove={() => handleRemoveFromPlan(item.id)}
         onMove={canMovePlanItem(item) && !isPastDay ? () => setMovingItem(item) : undefined}
+        onOpen={() => {
+          // A catalog link (event, place, offer, route, article) opens the short preview; an unlinked note opens its editor.
+          if (planItemLinkKind(item) === null) {
+            if (!isEditableNote(item)) return;
+            setEditingNote(item);
+            openNestedScreen("new");
+            return;
+          }
+          setOpenedEventId(item.id);
+          openNestedScreen("event");
+        }}
       />
     );
     const nowLine = (
-      <div key="now-line" className="my-0.5 ml-2.5 flex items-center gap-2 text-xs font-bold tabular-nums text-[var(--mp-ac-dark)]">
-        <span>{nowLabel}</span>
-        <i className="h-px flex-1 bg-[var(--mp-ac)] opacity-45" />
-        <span>сейчас</span>
+      <div key="now-line" role="separator" aria-label={`Сейчас ${nowLabel}`} className="relative mx-1 my-0.5 flex items-center gap-2.5">
+        <span className="mp-font-meta inline-flex h-[24px] items-center rounded-full bg-[var(--mp-ac)] px-2.5 text-[11px] font-semibold tabular-nums text-white">{nowLabel}</span>
+        <i className="relative h-0.5 flex-1 rounded-sm bg-[var(--mp-ac)] before:absolute before:-left-1 before:-top-[3px] before:h-2 before:w-2 before:rounded-full before:bg-[var(--mp-ac)]" />
+        <span className="mp-font-meta text-[10px] font-medium uppercase tracking-[.14em] text-[var(--mp-ac-dark)]">сейчас</span>
       </div>
     );
     return (
       <section aria-label="В вашем плане">
-        <p
-          style={{
-            margin: compact ? "0 0 12px" : "0 0 10px",
-            fontSize: 13,
-            fontWeight: 600,
-            color: "var(--mp-tx2)",
-          }}
-        >
-          <span style={{ color: "var(--mp-tx)", fontWeight: 700 }}>{dayContextLabel}</span>
-          {" · "}
-          {totalPlannedCount} {pluralRu(totalPlannedCount, ["запись", "записи", "записей"])}
-        </p>
+        {renderDayHeading(compact)}
         <div className="space-y-2">
           {timedRows.map((item, index) => (
             <div key={item.id} className="space-y-2">
@@ -1138,26 +1370,21 @@ export function PlanMainContent({
           ))}
           {nowIndex === -1 && timedRows.length > 0 ? nowLine : null}
         </div>
+        {needsTimeRows.length > 0 ? (
+          <>
+            <p className="mp-font-meta mx-1 mb-2.5 mt-[18px] text-[10px] font-medium uppercase tracking-[.1em] text-[var(--mp-tx2)]">Время нужно уточнить</p>
+            <div className="space-y-2">{needsTimeRows.map(renderRow)}</div>
+          </>
+        ) : null}
         {untimedRows.length > 0 ? (
           <>
-            <p className="mb-2.5 mt-[18px] text-[13px] font-bold text-[var(--mp-tx2)]">В любое время</p>
+            <p className="mp-font-meta mx-1 mb-2.5 mt-[18px] text-[10px] font-medium uppercase tracking-[.1em] text-[var(--mp-tx2)]">В любое время</p>
             <div className="space-y-2">{untimedRows.map(renderRow)}</div>
           </>
         ) : null}
       </section>
     );
   };
-
-  const renderAllPlanLink = () => (
-    <button
-      type="button"
-      onClick={handleOpenPlanPage}
-      className="flex h-12 w-full items-center justify-center gap-[7px] rounded-2xl border border-[var(--mp-line-strong)] bg-transparent text-[15px] font-bold text-[var(--mp-tx)] transition-colors hover:bg-[var(--mp-soft)]"
-    >
-      <ListChecks className="h-[17px] w-[17px]" aria-hidden />
-      {totalPlannedCount > 0 ? `Весь план · ${totalPlannedCount}` : "Весь план"}
-    </button>
-  );
 
   /** Past days: records only — no recommendations, decision fork or scenario CTA. */
   const renderPastDay = (compact: boolean) =>
@@ -1166,101 +1393,179 @@ export function PlanMainContent({
         {dayPartSections.length > 0 ? (
           renderDayPlanSection(compact)
         ) : (
-          <p
-            role="status"
-            className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-card)] p-[18px] text-center text-[15px] leading-6 text-[var(--mp-tx2)]"
-          >
-            В этот день записей не было
-          </p>
+          <>
+            {/* A saved day whose entries a person filter hides keeps its ⋯ menu (it lives in the heading). */}
+            {savedDayMenu ? renderDayHeading(compact) : null}
+            <p
+              role="status"
+              className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-card)] p-[18px] text-center text-[15px] leading-6 text-[var(--mp-tx2)]"
+            >
+              В этот день записей не было
+            </p>
+          </>
         )}
-        {totalPlannedCount > 0 ? renderAllPlanLink() : null}
       </div>
     );
 
-  const renderRecommendationArea = (compact: boolean) => {
+  /** Экран подборки; саму подборку запрашиваем, только если её ещё не было. */
+  const openPicks = () => {
+    if (dayScenarioEnabled) {
+      openNestedScreen("dayScenario");
+      return;
+    }
+    openNestedScreen("picks");
+    if (!hasRequestedSuggestions) handleDecideClick();
+  };
+
+  /** Список дня: записи по времени либо спокойный пустой день. */
+  const renderDayList = (compact: boolean) => {
     if (isPendingDateHydration) {
       return (
         <div className="animate-pulse rounded-[18px] border border-[var(--mp-line)] bg-[var(--mp-card)] p-4">
-          <div className="h-4 w-44 rounded bg-neutral-200" />
-          <div className="mt-3 h-3 w-52 rounded bg-neutral-100" />
-          <div className="mt-4 h-24 rounded-[22px] bg-neutral-100/80" />
+          <div className="h-4 w-44 rounded bg-[var(--surface-hover)]" />
+          <div className="mt-3 h-3 w-52 rounded bg-[var(--surface-hover)]" />
         </div>
       );
     }
-
-    if (!showRecommendationResults) {
-      return null;
-    }
-
+    if (dayPartSections.length > 0) return renderDayPlanSection(compact);
     return (
-      <div
-        id="plan-recommendation-results"
-        className="space-y-4 outline-none"
-        {...PLAN_RECOMMENDATION_RESULTS_A11Y}
-      >
-        {dayPartSections.length > 0 ? renderDayPlanSection(compact) : null}
-
-        {hasRequestedSuggestions && !suggestionsError && !isFetchingSuggestions && suggestions.length > 0 && (
-          <section className="space-y-1 px-1" aria-label="Результаты подбора">
-            <h3 className="text-[20px] font-bold tracking-[-.02em] text-[var(--mp-tx)]">
-              Нашли {suggestions.length} {pluralRu(suggestions.length, ["вариант", "варианта", "вариантов"])}
-            </h3>
-            <p className="text-sm text-[var(--mp-tx2)]">
-              {new Date(selectedDate + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" })} · {recommendationAudienceLabel}
-            </p>
-          </section>
-        )}
-
-        {!hasRequestedSuggestions ? null : isFetchingSuggestions ? (
-          <div className="space-y-3">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="h-24 animate-pulse rounded-[18px] border border-[var(--mp-line)] bg-[var(--mp-card)] p-4"
-              />
-            ))}
-          </div>
-        ) : suggestionsError ? (
-          <div className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-card)] p-[18px] text-center">
-            <p className="text-[15px] leading-6 text-[var(--mp-tx2)]">Не получилось загрузить рекомендации</p>
-            <button
-              type="button"
-              onClick={() => void handleFetchSuggestions(lastRequestSnapshotRef.current)}
-              className="mt-2 inline-flex min-h-11 items-center text-[15px] font-bold text-[var(--mp-ac-dark)] underline-offset-2 hover:underline"
-            >
-              Попробовать снова
-            </button>
-          </div>
-        ) : suggestions.length === 0 ? (
-          <div className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-card)] p-[18px]">
-            <p className="text-[17px] font-bold leading-6 text-[var(--mp-tx)]">
-              На эту дату подходящих событий пока нет
-            </p>
-            <p className="mt-1 text-[14px] leading-6 text-[var(--mp-tx2)]">
-              Искали на {new Date(selectedDate + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" })} · {recommendationAudienceLabel}.
-              Попробуйте изменить участников выше или посмотрите все события в каталоге.
-            </p>
-          </div>
-        ) : (
-          <section className={compact ? "space-y-3" : "space-y-3"}>
-            {suggestions.map((activity) => (
-              <RecommendationCard
-                key={activity.id}
-                item={mapSuggestionToPlanItem(activity, selectedDate)}
-                onAddToPlan={() => void handleAddSuggestionToPlan(activity)}
-              />
-            ))}
-          </section>
-        )}
-      </div>
+      <section aria-label="В вашем плане" className="pb-2">
+        {renderDayHeading(compact)}
+        <p role="status" className="m-0 flex min-h-[76px] items-center justify-center rounded-[22px] border border-[#d6e4f3] bg-[#eaf2fb] px-4 py-3 text-center text-[14px] font-normal leading-[1.5] text-[var(--mp-tx2)]">
+          На {isTodaySelected ? "сегодня" : selectedDate === addDaysIso(todayKey, 1) ? "завтра" : "этот день"} планов нет.
+        </p>
+      </section>
     );
+  };
+
+  const ideaPickFields = (activity: PlanSuggestionItem) => {
+    const date = new Date(`${selectedDate}T12:00:00`).toLocaleDateString("ru-RU", {
+      day: "numeric",
+      month: "long",
+    });
+    const text = activity.priceText?.trim();
+    const price = text
+      ? normalizeUiCurrencyText(text)
+      : activity.priceFrom === 0
+        ? "Бесплатно"
+        : activity.priceFrom != null && !Number.isNaN(activity.priceFrom)
+          ? formatPriceFrom(activity.priceFrom)
+          : null;
+    return { date, time: null as string | null, price };
+  };
+
+  const ideaMetaLine = (activity: PlanSuggestionItem) => {
+    const fields = ideaPickFields(activity);
+    return [fields.date, fields.time, fields.price].filter(Boolean).join(" · ");
+  };
+
+  /** Пустой день: 1–2 сохранённые идеи с кнопкой «Запланировать на {дата}» (тот же механизм, что «+» у идей). */
+  const renderOwnIdeas = () => {
+    if (isPendingDateHydration || isPastDay || dayPartSections.length > 0 || filteredAudience) return null;
+    const dayActivityIds = new Set((planItemsByDate?.[selectedDate] ?? []).map((item) => item.activityId));
+    const candidates = ideas
+      .filter((idea) => !idea.inPlanOnDate && !dayActivityIds.has(idea.activityId))
+      .slice(0, 2);
+    if (candidates.length === 0) return null;
+    const dayLabel = new Date(`${selectedDate}T12:00:00`).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+    return (
+      <section aria-label="Из ваших идей" className="space-y-2">
+        <b className="block px-0.5 text-[15px] font-bold text-[var(--mp-tx)]">Из ваших идей</b>
+        {candidates.map((idea) => {
+          const poster = idea.activity.coverImageUrl;
+          return (
+            <div key={idea.id} className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-card)] p-3">
+              <div className="flex min-w-0 items-center gap-3">
+                {poster ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={poster} alt="" className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                ) : (
+                  <span aria-hidden className="h-12 w-12 shrink-0 rounded-xl bg-[var(--mp-soft)]" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="m-0 line-clamp-2 text-[15px] font-semibold leading-[1.3] text-[var(--mp-tx)] [overflow-wrap:anywhere]">
+                    {idea.activity.title}
+                  </p>
+                  {ideaMetaLine(idea.activity) ? (
+                    <p className="m-0 mt-0.5 truncate text-[13px] text-[var(--mp-tx2)]">{ideaMetaLine(idea.activity)}</p>
+                  ) : null}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={addingActivityId === idea.activityId}
+                onClick={() => void handleAddIdeaToPlan(idea)}
+                className="mt-2.5 flex min-h-11 w-full items-center justify-center rounded-xl bg-[var(--mp-ac-dark)] px-3 text-[15px] font-bold text-white transition-colors hover:opacity-90 disabled:opacity-60"
+              >
+                <span className="truncate">Запланировать на {dayLabel}</span>
+              </button>
+            </div>
+          );
+        })}
+      </section>
+    );
+  };
+
+  /** Кнопка «Подобрать, куда сходить»: открывает экран подборки и, если её ещё нет, запрашивает её. */
+  const renderIdeas = () => {
+    if (isPendingDateHydration) return null;
+    return (
+      <button
+        type="button"
+        onClick={openPicks}
+        className="group flex min-h-[76px] w-full items-center gap-3.5 rounded-[22px] border border-[var(--mp-line)] bg-[var(--mp-card)] py-3 pl-3.5 pr-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        <span className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-[var(--mp-ac)] text-white">
+          <Search className="h-5 w-5" strokeWidth={1.8} aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold leading-[1.3] tracking-[-.01em] text-[var(--mp-tx)]">{dayScenarioEnabled ? entryLabel(dayItems.length > 0) : "Подобрать, куда сходить"}</span>
+          <span className="mt-[3px] block text-[13px] text-[var(--mp-tx2)]">{dayScenarioEnabled ? "Места и события на" : "Активности на"} {posterDayWord(selectedDate, todayKey)}</span>
+        </span>
+        <ArrowRight className="h-[18px] w-[18px] shrink-0 text-[var(--mp-tx2)] transition-transform group-hover:translate-x-[3px] group-hover:text-[var(--primary-hover)]" strokeWidth={1.8} aria-hidden />
+      </button>
+    );
+  };
+
+  /** Запрос подборки с экрана подборки: свой возраст важнее состава, «Для всех» = возраст «Любой». */
+  const refetchPicks = (ids: string[], ages: string[]) => {
+    beginFreshSuggestionHistory();
+    if (ages.length > 0) {
+      void handleFetchSuggestions(createPlanSuggestionAudienceSnapshot(ages, ids));
+      return;
+    }
+    if (ids.length === 0) {
+      handleDecideClick();
+      return;
+    }
+    const childIds = personas.filter((persona) => persona.kind === "child" && ids.includes(persona.id)).map((persona) => persona.id);
+    const derived = childIds.length === 0 ? ["18+"] : deriveAgeRangesFromChildren(childrenList, childIds).map((item) => item.range);
+    void handleFetchSuggestions(createPlanSuggestionAudienceSnapshot(derived, ids));
+  };
+
+  const handlePicksPeople = (id: string | null) => {
+    const next = id === null ? [] : picksPeople.includes(id) ? picksPeople.filter((x) => x !== id) : [...picksPeople, id];
+    setPicksPeople(next);
+    if (id === null) setPicksAges([]);
+    refetchPicks(next, id === null ? [] : picksAges);
+  };
+
+  const handlePicksAge = (value: string) => {
+    const next = toggleAgeRangeSelection(picksAges, value);
+    setPicksAges(next);
+    refetchPicks(picksPeople, next);
+  };
+
+  const handlePicksResetAges = () => {
+    setPicksAges([]);
+    refetchPicks(picksPeople, []);
   };
 
   const renderBottomActions = () => (
     <div className="space-y-3">
       {scenarioCtaLabel ? (
         <BuildScenarioButton
-          onClick={handleOpenScenarioPage}
+          onClick={scenarioCtaState === "create" ? handleOpenScenarioPage : () => openNestedScreen("scenario")}
           label={scenarioCtaLabel}
           hint={
             scenarioCtaState === "create"
@@ -1269,47 +1574,58 @@ export function PlanMainContent({
           }
         />
       ) : null}
-      <div className="space-y-1">
+      <div className="flex min-h-[64px] items-center gap-3.5" aria-hidden>
+        <i className="h-px flex-1 bg-[var(--mp-line-strong)]" />
+        <span className="mp-font-display text-[18px] italic text-[var(--mp-tx2)]">или без даты</span>
+        <i className="h-px flex-1 bg-[var(--mp-line-strong)]" />
+      </div>
+      <nav aria-label="Разделы моего плана">
+        {shownIdeasCount ? (
+          <button
+            type="button"
+            onClick={handleOpenMyIdeas}
+            className="group flex min-h-[76px] w-full items-center gap-3.5 rounded-[22px] border border-[var(--mp-line)] bg-[var(--mp-card)] py-3 pl-3.5 pr-4 text-left transition-colors hover:border-[var(--mp-tx)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <span className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full border border-[var(--mp-line-strong)] bg-white text-[var(--mp-tx)]">
+              <Heart className="h-[19px] w-[19px]" strokeWidth={1.8} aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold leading-[1.3] tracking-[-.01em] text-[var(--mp-tx)]">Мои идеи · {shownIdeasCount}</span>
+              <span className="mt-[3px] block text-[13px] text-[var(--mp-tx2)]">Поставьте на свободный день</span>
+            </span>
+            <ArrowRight className="h-[18px] w-[18px] shrink-0 text-[var(--mp-tx2)] transition-transform group-hover:translate-x-[3px] group-hover:text-[var(--mp-ac-dark)]" strokeWidth={1.8} aria-hidden />
+          </button>
+        ) : (
+          <div className="flex min-h-[76px] w-full items-center gap-3.5 rounded-[22px] border border-[var(--mp-line)] bg-[var(--mp-card)] py-3 pl-3.5 pr-4">
+            <span className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full border border-[var(--mp-line-strong)] bg-white text-[var(--mp-tx)]">
+              <Bookmark className="h-[19px] w-[19px]" strokeWidth={1.8} aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold leading-[1.3] tracking-[-.01em] text-[var(--mp-tx)]">Идей пока нет</span>
+              <span className="mt-[3px] block text-[13px] text-[var(--mp-tx2)]">Сохраняйте места из афиши без даты</span>
+            </span>
+          </div>
+        )}
         <button
           type="button"
-          onClick={() => setScreen("visits")}
-          className="flex min-h-11 w-full items-center justify-center gap-[7px] rounded-xl text-[15px] font-bold text-[var(--mp-tx2)] transition-colors hover:text-[var(--mp-tx)]"
+          onClick={() => openNestedScreen("visits")}
+          className="mx-auto mt-[22px] block min-h-11 px-3 text-center text-[13px] font-medium text-[var(--mp-tx2)] transition-colors hover:text-[var(--mp-tx)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <History className="h-[17px] w-[17px]" aria-hidden />
-          Где мы уже были
+          История визитов →
         </button>
-        {renderAllPlanLink()}
-      </div>
+      </nav>
     </div>
   );
 
-  const renderAudiencePicker = () => (
-    <PlanSuggestionAudiencePicker
-      personas={personas}
-      selectedIds={planAudienceIds}
-      onChange={changePlanAudience}
-      disabled={isFetchingSuggestions || family?.loading}
-    />
+  /** Заголовок недели и карточка оценки визита — верх экрана по макету v3. */
+  const renderHead = () => (
+    <>
+      <p className="m-0 mb-[18px] text-[22px] font-bold leading-[1.15] tracking-[-.01em] text-[var(--mp-tx)] [text-wrap:pretty]">
+        {currentWeekCount > 0 ? "Что у нас на неделе?" : "Неделя пока свободна"}
+      </p>
+      <PlanFeedbackCard key={`${experienceFeed?.awaitingFeedback[0]?.id ?? ""}-${experienceFeed?.pending[0]?.planItemId ?? ""}`} feed={experienceFeed} todayIso={todayKey} onChanged={() => void reloadExperienceFeed()} onOpenVisits={() => openNestedScreen("visits")} />
+    </>
   );
-
-  if (screen === "new") {
-    return (
-      <PlanNewTaskScreen
-        todayIso={todayKey}
-        initialDate={selectedDate < todayKey ? todayKey : selectedDate}
-        people={personas.map((persona) => ({
-          id: persona.id,
-          name: persona.displayName?.trim() || (persona.kind === "adult" ? "Я" : ""),
-          kind: persona.kind,
-        }))}
-        onBack={() => setScreen("plan")}
-        onSaved={(date) => {
-          onChangeDate?.(date);
-          setScreen("plan");
-        }}
-      />
-    );
-  }
 
   // Свои дела и записи Telegram используют одну форму даты/времени; каталог — расписание.
   const movingNote = movingItem?.source === "MANUAL" || movingItem?.source === "TELEGRAM_FORWARD"
@@ -1320,11 +1636,22 @@ export function PlanMainContent({
         todayIso={todayKey}
         initialDate={movingNote.date < todayKey ? todayKey : movingNote.date}
         editItem={movingNote}
-        people={personas.map((persona) => ({
-          id: persona.id,
-          name: persona.displayName?.trim() || (persona.kind === "adult" ? "Я" : ""),
-          kind: persona.kind,
-        }))}
+        people={[
+          ...(familyAdults.length ? familyAdults.map(adult => ({
+            id: adult.userId,
+            name: adult.isMe ? "Я" : adult.displayName?.trim() || "Взрослый",
+            kind: "adult" as const,
+          })) : personas.filter(persona => persona.kind === "adult").map(persona => ({
+            id: persona.id,
+            name: persona.displayName?.trim() || "Я",
+            kind: "adult" as const,
+          }))),
+          ...personas.filter(persona => persona.kind === "child").map(persona => ({
+            id: persona.id,
+            name: persona.displayName?.trim() || "Ребёнок",
+            kind: "child" as const,
+          })),
+        ]}
         onBack={() => setMovingItem(null)}
         onSaved={(date) => {
           setMovingItem(null);
@@ -1334,69 +1661,36 @@ export function PlanMainContent({
     );
   }
 
-  if (screen === "visits") {
-    return <PlanVisitsScreen onBack={() => setScreen("plan")} />;
-  }
-
-  if (isDesktop) {
-    return (
-      <div className="flex h-full min-h-0 flex-col bg-[var(--mp-bg)]">
+  const planContent = isDesktop ? (
+      <div className="relative flex h-full min-h-0 flex-col bg-[var(--mp-bg)]">
         <div className="sticky top-0 z-20 flex-shrink-0">
-          <MyPlanHeader onClose={onRequestClose} />
+          <MyPlanHeader onClose={onRequestClose} tight />
         </div>
 
         <div
           id="my-plan-recommendations"
-          className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[var(--mp-bg)] px-8 pb-6 pt-1"
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[var(--mp-bg)] px-8 pb-28 pt-0"
         >
+          {renderHead()}
+
           {planCalendar}
 
-          {selectedDate === todayKey ? <PlanDayBar items={dayItemsSorted} /> : null}
-          <PlanFeedbackCard key={`${experienceFeed?.awaitingFeedback[0]?.id ?? ""}-${experienceFeed?.pending[0]?.planItemId ?? ""}`} feed={experienceFeed} todayIso={todayKey} onChanged={() => void reloadExperienceFeed()} />
-
-          {isDesktop && upcomingSelection ? (
-            <UpcomingPlanBlock
-              items={upcomingSelection.items}
-              totalCount={upcomingSelection.count}
-              onNavigate={onRequestClose}
-            />
-          ) : null}
+          {renderPersonFilter(false)}
 
           {isPastDay ? (
             renderPastDay(false)
           ) : (
             <>
-              {renderAudiencePicker()}
-
-                  {awaitingAgeAnswer ? (
-                    <PlanNeedsAgeQuestion onConfirm={handleAgeAnswerConfirm} onCancel={handleAgeAnswerCancel} />
-                  ) : showDecisionFork ? (
-                    <RecommendationDecisionBlock
-                      onDecide={handleDecideClick}
-                      isGenerating={isFetchingSuggestions}
-                    />
-                  ) : null}
-
-                  {renderRecommendationArea(false)}
-
-                  {suggestionsGeneration > 0 ? (
-                    <PlanRecommendationCta
-                      onRegenerate={handleRegenerate}
-                      onCatalog={handleOpenCatalog}
-                      isRegenerating={isFetchingSuggestions}
-                      batchNumber={suggestionsGeneration}
-                      maxBatches={MAX_SUGGESTION_BATCHES}
-                      isExhausted={suggestionsExhausted}
-                    />
-                  ) : null}
-
-                  {renderBottomActions()}
+              {renderDayList(false)}
+              {renderOwnIdeas()}
+              {renderIdeas()}
             </>
           )}
+          {!isPastDay ? renderBottomActions() : null}
         </div>
 
         <PlanStickyCounter
-          onAdd={isPastDay ? undefined : () => setScreen("new")}
+          onAdd={isPastDay ? undefined : () => { setEditingNote(null); openNestedScreen("new"); }}
         />
 
         <PlanMoveSheet
@@ -1431,69 +1725,36 @@ export function PlanMainContent({
           }}
         />
       </div>
-    );
-  }
-
-  return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--mp-bg)]">
+  ) : (
+    <div className="relative flex h-full min-h-0 flex-col bg-[var(--mp-bg)]">
       <div className="flex-shrink-0">
-        <MyPlanHeader onClose={onRequestClose} compact />
+        <MyPlanHeader onClose={onRequestClose} compact tight />
       </div>
 
       <div
         id="my-plan-recommendations"
-        className="flex-1 space-y-5 overflow-y-auto bg-[var(--mp-bg)] px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-4"
+        className="flex-1 space-y-5 overflow-y-auto bg-[var(--mp-bg)] px-5 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-0"
       >
+        {renderHead()}
+
         {planCalendar}
 
-        {selectedDate === todayKey ? <PlanDayBar items={dayItemsSorted} /> : null}
-        <PlanFeedbackCard key={`${experienceFeed?.awaitingFeedback[0]?.id ?? ""}-${experienceFeed?.pending[0]?.planItemId ?? ""}`} feed={experienceFeed} todayIso={todayKey} onChanged={() => void reloadExperienceFeed()} />
-
-        {isDesktop && upcomingSelection ? (
-          <UpcomingPlanBlock
-            items={upcomingSelection.items}
-            totalCount={upcomingSelection.count}
-            onNavigate={onRequestClose}
-          />
-        ) : null}
+        {renderPersonFilter(true)}
 
         {isPastDay ? (
           renderPastDay(true)
         ) : (
           <>
-            {renderAudiencePicker()}
-
-        {awaitingAgeAnswer ? (
-          <PlanNeedsAgeQuestion onConfirm={handleAgeAnswerConfirm} onCancel={handleAgeAnswerCancel} compact />
-        ) : showDecisionFork ? (
-          <RecommendationDecisionBlock
-            onDecide={handleDecideClick}
-            isGenerating={isFetchingSuggestions}
-            compact
-          />
-        ) : null}
-
-        {renderRecommendationArea(true)}
-
-        {suggestionsGeneration > 0 ? (
-          <PlanRecommendationCta
-            onRegenerate={handleRegenerate}
-            onCatalog={handleOpenCatalog}
-            isRegenerating={isFetchingSuggestions}
-            batchNumber={suggestionsGeneration}
-            maxBatches={MAX_SUGGESTION_BATCHES}
-            isExhausted={suggestionsExhausted}
-            compact
-          />
-        ) : null}
-
-        {renderBottomActions()}
+            {renderDayList(true)}
+            {renderOwnIdeas()}
+            {renderIdeas()}
           </>
         )}
+          {!isPastDay ? renderBottomActions() : null}
       </div>
 
       <PlanStickyCounter
-        onAdd={isPastDay ? undefined : () => setScreen("new")}
+        onAdd={isPastDay ? undefined : () => { setEditingNote(null); openNestedScreen("new"); }}
         compact
       />
 
@@ -1528,6 +1789,205 @@ export function PlanMainContent({
           toast.success("Профиль обновлён");
         }}
       />
+    </div>
+  );
+
+  return (
+    <div
+      className="relative flex min-h-0 flex-1 flex-col w-full overflow-hidden bg-[var(--mp-bg)]"
+      // Страховка: обрезанную дорожку слайда нельзя прокрутить вручную или фокусом — только transform.
+      onScroll={(event) => {
+        if (event.currentTarget.scrollLeft !== 0) event.currentTarget.scrollLeft = 0;
+      }}
+    >
+      <div
+        className={cn(
+          "flex min-h-0 min-w-0 flex-1 w-[200%] transition-transform duration-300 ease-in-out motion-reduce:transition-none",
+          screen === "plan" ? "translate-x-0" : "-translate-x-1/2",
+        )}
+      >
+        <div
+          className="h-full min-h-0 min-w-0 w-1/2 shrink-0"
+          aria-hidden={screen !== "plan"}
+          inert={screen !== "plan"}
+        >
+          {planContent}
+        </div>
+        <div
+          className="h-full min-h-0 min-w-0 w-1/2 shrink-0"
+          aria-hidden={screen === "plan"}
+          inert={screen === "plan"}
+        >
+          {mountedNestedScreen === "new" ? (
+            <PlanNewTaskScreen
+              key={nestedScreenVersion}
+              todayIso={todayKey}
+              initialDate={editingNote ? (editingNote.date < todayKey ? todayKey : editingNote.date) : selectedDate < todayKey ? todayKey : selectedDate}
+              editItem={editingNote}
+              people={[
+          ...(familyAdults.length ? familyAdults.map(adult => ({
+            id: adult.userId,
+            name: adult.isMe ? "Я" : adult.displayName?.trim() || "Взрослый",
+            kind: "adult" as const,
+          })) : personas.filter(persona => persona.kind === "adult").map(persona => ({
+            id: persona.id,
+            name: persona.displayName?.trim() || "Я",
+            kind: "adult" as const,
+          }))),
+          ...personas.filter(persona => persona.kind === "child").map(persona => ({
+            id: persona.id,
+            name: persona.displayName?.trim() || "Ребёнок",
+            kind: "child" as const,
+          })),
+        ]}
+              onBack={closeNestedScreen}
+              onSaved={(date) => {
+                onChangeDate?.(date);
+                closeNestedScreen();
+              }}
+            />
+          ) : mountedNestedScreen === "event" ? (
+            openedEvent?.articleId ? (
+              <PlanArticleScreen
+                key={openedEvent.id}
+                onNavigate={onRequestClose}
+                item={openedEvent}
+                onBack={closeNestedScreen}
+                onRemove={() => {
+                  handleRemoveFromPlan(openedEvent.id);
+                  closeNestedScreen();
+                }}
+                onMove={canMovePlanItem(openedEvent) && !isPastDay ? () => setMovingItem(openedEvent) : undefined}
+              />
+            ) : openedEvent && planItemLinkKind(openedEvent) !== "activity" ? (
+              <PlanEntryScreen
+                key={openedEvent.id}
+                onNavigate={onRequestClose}
+                item={openedEvent}
+                onBack={closeNestedScreen}
+                onRemove={() => {
+                  handleRemoveFromPlan(openedEvent.id);
+                  closeNestedScreen();
+                }}
+                onMove={canMovePlanItem(openedEvent) && !isPastDay ? () => setMovingItem(openedEvent) : undefined}
+              />
+            ) : openedEvent ? (
+              <PlanEventScreen
+                key={openedEvent.id}
+                onNavigate={onRequestClose}
+                item={openedEvent}
+                onBack={closeNestedScreen}
+                onRemove={() => {
+                  handleRemoveFromPlan(openedEvent.id);
+                  closeNestedScreen();
+                }}
+                onMove={canMovePlanItem(openedEvent) && !isPastDay ? () => setMovingItem(openedEvent) : undefined}
+              />
+            ) : null
+          ) : mountedNestedScreen === "scenario" ? (
+            <PlanScenarioScreen
+              date={selectedDate}
+              items={dayItems}
+              changed={scenarioCtaState === "changed"}
+              onBack={closeNestedScreen}
+              onOpen={handleOpenScenarioPage}
+            />
+          ) : mountedNestedScreen === "dayScenario" ? (
+            <DayScenarioScreen
+              key={`${nestedScreenVersion}-${selectedDate}`}
+              audience="member"
+              city={city}
+              todayIso={todayKey}
+              initialDate={selectedDate}
+              initialPersonaIds={selectedPersonaIds}
+              people={personas.map((persona) => ({
+                id: persona.id,
+                label: persona.kind === "adult" ? "Я" : persona.displayName?.trim() || "Ребёнок",
+                kind: persona.kind === "adult" ? ("adult" as const) : ("child" as const),
+              }))}
+              seed={editSeed}
+              ownEntries={dayItemsSorted.filter((item) => !editSeed || !editSeed.some((point) => point.activityId === item.activityId || point.activityId === item.placeId)).map((item) => ({
+                startsAt: item.startsAt ? new Date(item.startsAt).toISOString() : null,
+                title: item.title?.trim() || item.activity?.title || "Запись",
+              }))}
+              hasPlanItems={dayItems.length > 0}
+              onBack={closeNestedScreen}
+              onClose={onRequestClose}
+            />
+          ) : mountedNestedScreen === "ideas" ? (
+            <PlanIdeasScreen key={nestedScreenVersion} onBack={closeNestedScreen} onClose={onRequestClose} onCountChange={setIdeasCountOverride} />
+          ) : mountedNestedScreen === "visits" ? (
+            <PlanVisitsScreen key={nestedScreenVersion} onBack={closeNestedScreen} onClose={onRequestClose} />
+          ) : mountedNestedScreen === "picks" ? (
+            <PlanPicksScreen
+              key={nestedScreenVersion}
+              title={`Куда сходить ${(() => {
+                if (selectedDate === todayKey) return "сегодня";
+                if (selectedDate === addDaysIso(todayKey, 1)) return "завтра";
+                const weekday = weekdayForNa(new Date(`${selectedDate}T12:00:00`));
+                return `${weekday.startsWith("вторник") ? "во" : "в"} ${weekday}`;
+              })()}`}
+              meta={(() => {
+                const date = new Date(`${selectedDate}T12:00:00`);
+                const weekday = date.toLocaleDateString("ru-RU", { weekday: "long" });
+                return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${date.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}`;
+              })()}
+              people={personas.map((persona) => ({
+                id: persona.id,
+                label: persona.kind === "adult" ? "Я" : persona.displayName?.trim() || "Ребёнок",
+              }))}
+              selectedPeopleIds={picksPeople}
+              onTogglePerson={handlePicksPeople}
+              ageOptions={AGE_GROUPS.filter((group) => group.value !== "18+").map((group) => ({ value: group.value, label: group.label }))}
+              selectedAges={picksAges}
+              onToggleAge={handlePicksAge}
+              onResetAges={handlePicksResetAges}
+              suggestions={suggestions}
+              loading={isFetchingSuggestions}
+              failed={suggestionsError}
+              addingActivityId={addingActivityId}
+              metaFor={ideaPickFields}
+              ageQuestion={
+                awaitingAgeAnswer ? (
+                  <PlanNeedsAgeQuestion
+                    onConfirm={handleAgeAnswerConfirm}
+                    onCancel={() => {
+                      handleAgeAnswerCancel();
+                      closeNestedScreen();
+                    }}
+                  />
+                ) : null
+              }
+              exhausted={suggestionsGeneration >= MAX_SUGGESTION_BATCHES}
+              canGoPrevious={canGoBackSuggestionBatch(suggestionBatchHistory)}
+              onAdd={(activity) => void handleAddSuggestionToPlan(activity)}
+              onRetry={() => void handleFetchSuggestions(lastRequestSnapshotRef.current)}
+              onMore={handleRegenerate}
+              onPrevious={handleShowPreviousSuggestions}
+              onOpenCatalog={handleOpenCatalog}
+              onBack={closeNestedScreen}
+              onClose={onRequestClose}
+            />
+          ) : mountedNestedScreen === "month" ? (
+            <PlanMonthScreen
+              key={nestedScreenVersion}
+              today={todayKey}
+              selected={selectedDate}
+              onBack={closeNestedScreen}
+              onClose={onRequestClose}
+              onOpenDay={(date) => {
+                onChangeDate?.(date);
+                closeNestedScreen();
+              }}
+              onAddOnDay={(date) => {
+                onChangeDate?.(date);
+                setEditingNote(null);
+                openNestedScreen("new");
+              }}
+            />
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }

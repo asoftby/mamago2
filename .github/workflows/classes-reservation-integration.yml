@@ -1,0 +1,127 @@
+name: Classes reservation DB integration
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - ".github/workflows/classes-reservation-integration.yml"
+      - "src/server/offers/**"
+      - "src/server/services/booking/**"
+      - "src/lib/event/**"
+      - "src/lib/business/syncEventActivitySessions.ts"
+      - "src/lib/business/syncEventActivitySessions.postgres.integration.test.ts"
+      - "prisma/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reserve-slot-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mamago_classes_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mamago_classes_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/mamago_classes_ci
+      NODE_ENV: test
+      CI: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10.28.2
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Apply migrations to disposable database
+        run: pnpm exec prisma migrate deploy
+      - name: Run concurrent reservation integration tests
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx src/server/offers/reserveSlot.integration.test.ts
+      - name: Atomic multi-resource holds and concurrent bundle reservations
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx src/server/offers/reserveSlot.multiResource.integration.test.ts
+      - name: Class group schedule, tariffs and independent capacity integration
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx src/server/offers/offerSchedule.integration.test.ts
+      - name: Booking status row-lock concurrency regression
+        env:
+          RUN_BOOKING_LOCK_DB_TEST: "1"
+        run: pnpm exec tsx src/server/services/booking/bookingStatusLock.db.test.ts
+      - name: Booking hold expiry and cancellation allocation integrity
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx src/server/services/booking/bookingLifecycle.postgres.integration.test.ts
+      - name: Expired request exposes only public organizer contacts
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx src/server/services/booking/parentBookingExpiredContacts.test.ts
+      - name: Undated event requests show the event date in «Мои записи»
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: |
+          pnpm exec tsx src/server/services/booking/parentBookingEventDate.test.ts
+          pnpm exec tsx --test src/server/services/booking/parentBookingEventDate.postgres.integration.test.ts
+      - name: STANDARD request auto-expiry (idempotent, releases holds, notifies once)
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx src/server/services/booking/standardRequestExpiry.postgres.integration.test.ts
+      - name: Manual PLACE resource occupancy, tenant ownership and lifecycle
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx src/server/services/booking/manualPlaceResource.postgres.integration.test.ts
+      - name: Guest class holds are bounded per hold and per identity (LX-04)
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx --test src/server/services/booking/guestClassHold.postgres.integration.test.ts
+      - name: Event booking modes, slot capacity, and business visibility
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx --test src/server/services/booking/eventBooking.postgres.integration.test.ts src/lib/business/syncEventActivitySessions.postgres.integration.test.ts
+      - name: Declined, cancelled or expired requests leave the plan only when they created the item
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm exec tsx --test src/server/family/planBooking.integration.test.ts
+
+      - name: Public event card live booking availability
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: |
+          pnpm test:event-card-cta
+          pnpm exec tsx --test src/server/discovery/eventCardBookingAvailability.postgres.integration.test.ts
+
+      - name: Guest decision SMS queue, concurrency, safe retry and mock provider
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+        run: pnpm test:guest-booking-sms
+      - name: Business Telegram chat relink and phone-click versioning
+        env:
+          NODE_OPTIONS: "--conditions=react-server"
+          TELEGRAM_BUSINESS_BOT_TOKEN_DEV: "0:test"
+          TELEGRAM_BUSINESS_BOT_USERNAME_DEV: "mamago_test_bot"
+          TELEGRAM_BUSINESS_WEBHOOK_SECRET_DEV: "test-secret"
+        run: pnpm exec tsx --test src/server/services/telegram/businessTelegramLink.postgres.integration.test.ts

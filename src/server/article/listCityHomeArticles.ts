@@ -1,4 +1,7 @@
+import { resolveTerritoryScope } from "@/server/territory/territoryScope";
 import { unstable_cache } from "next/cache";
+import type { Prisma } from "@prisma/client";
+import { type JournalGeographyGroup } from "@/lib/article/articleJournalGeography";
 import prisma from "@/lib/prisma";
 import {
   buildCityPublicPath,
@@ -7,7 +10,8 @@ import {
 import { parseArticleContentJson } from "@/lib/publications/articleMvp";
 import { BREAKING_NEWS_SUBTITLE } from "@/lib/publications/breakingNewsArticle";
 import { getPublicPublishedArticleWhere } from "@/server/public/publicContentVisibility";
-import { buildArticleCityDiscoveryWhere } from "@/lib/article/articleGeographyTargets";
+import { buildJournalFeedBuckets, type JournalBucket } from "@/server/journal/journalPageQueries";
+import { getSeasonallyCurrentJournalWhere } from "@/lib/journal/seasonalJournal";
 import {
   PUBLIC_ARTICLE_CATEGORY_DEPENDENCY_TAG,
   PUBLIC_ARTICLE_LIST_CACHE_TAG,
@@ -19,9 +23,20 @@ export type CityHomeJournalArticle = {
   slug: string;
   /** Pre-computed canonical public href (/{city}/blog/{slug} or /blog/{slug}) */
   href: string;
+  /** Original publication geography, independent of the reader\u0027s selected city. */
+  geographyLabel: string;
+  geographyGroup: JournalGeographyGroup | null;
   title: string;
+  excerpt?: string | null;
   subtitle: string | null;
   contentType: "ARTICLE" | "NEWS";
+  /** Тип публикации журнала (ось формата; рубрика — category). */
+  publicationType: "ARTICLE" | "COLLECTION" | "BREAKING_NEWS";
+  featured: boolean;
+  pinned: boolean;
+  /** Число элементов подборки и сколько из них — события (для меты «10 мест/событий»). */
+  collectionItemCount: number;
+  collectionEventCount: number;
   category: {
     id: string;
     slug: string;
@@ -35,8 +50,12 @@ export type CityHomeJournalArticle = {
   readTime: number;
   isBreakingNews: boolean;
   publishedAt: Date | null;
+  updatedAt: Date;
+  expiresAt: Date | null;
   coverImageUrl: string | null;
 };
+
+export type { JournalDbRow };
 
 export type JournalPage = {
   articles: CityHomeJournalArticle[];
@@ -49,7 +68,6 @@ export type JournalPage = {
 type CityHomeArticleCity = {
   id: string;
   slug: string;
-  name: string;
   regionId?: string | null;
 };
 
@@ -90,87 +108,204 @@ function extractArticlePlainText(raw: unknown, excerpt: string | null): string {
   return [excerpt ?? "", blockText].filter(Boolean).join(" ");
 }
 
+/** All journal listings use real canonical URLs, never the reader's selected city. */
+const JOURNAL_SELECT = {
+  id: true,
+  slug: true,
+  geoScope: true,
+  city: { select: { slug: true, name: true } },
+  region: { select: { name: true } },
+  title: true,
+  subtitle: true,
+  excerpt: true,
+  contentJson: true,
+  publishedAt: true,
+  updatedAt: true,
+  expiresAt: true,
+  heroImage: true,
+  coverImage: { select: { publicUrl: true } },
+  category: { select: { id: true, slug: true, nameRu: true } },
+  tags: {
+    where: { isActive: true },
+    orderBy: [{ sortOrder: "asc" as const }, { title: "asc" as const }],
+    select: { id: true, slug: true, title: true },
+  },
+  publicationType: true,
+  featured: true,
+  pinned: true,
+  linkedItems: { select: { kind: true } },
+} satisfies Prisma.ArticleSelect;
+
+type JournalDbRow = Prisma.ArticleGetPayload<{ select: typeof JOURNAL_SELECT }>;
+
+const JOURNAL_ORDER: Prisma.ArticleOrderByWithRelationInput[] = [
+  { publishedAt: "desc" }, { updatedAt: "desc" }, { id: "desc" },
+];
+
 /**
- * Uncached DB projection used by the runtime cache wrapper, paginated journal,
- * and existing DB integration tests. The default remains the six-item homepage
- * feed; callers that need a real archive must pass skip/take explicitly.
+ * Публичные списки журнала: опубликовано, есть slug и дата. Истёкшие новости
+ * остаются в лентах (с бейджем «Новость»); срок `expiresAt` отсекает их только
+ * из блока «Новости» (см. journalBlockWheres).
+ */
+export function publicJournalWhere(): Prisma.ArticleWhereInput {
+  return {
+    ...getPublicPublishedArticleWhere(),
+    slug: { not: null },
+    publishedAt: { not: null },
+  };
+}
+
+export function toJournalArticle(
+  row: JournalDbRow,
+  group: JournalGeographyGroup | null,
+): CityHomeJournalArticle {
+  const slug = row.slug!;
+  const isNews = row.publicationType === "BREAKING_NEWS";
+  return {
+    id: row.id,
+    slug,
+    href: row.geoScope === "CITY" && row.city?.slug
+      ? buildCityPublicPath({ citySlug: row.city.slug, type: "article", slug })
+      : buildNationalArticlePath(slug),
+    geographyLabel: row.geoScope === "CITY"
+      ? row.city?.name ?? "Город не указан"
+      : row.geoScope === "REGION"
+        ? row.region?.name ?? "Регион"
+        : "Беларусь",
+    geographyGroup: group,
+    title: row.title,
+    excerpt: row.excerpt,
+    subtitle: row.subtitle === BREAKING_NEWS_SUBTITLE ? null : row.subtitle,
+    contentType: isNews ? "NEWS" : "ARTICLE",
+    publicationType: isNews ? "BREAKING_NEWS" : row.publicationType,
+    featured: row.featured,
+    pinned: row.pinned,
+    collectionItemCount: row.linkedItems.length,
+    collectionEventCount: row.linkedItems.filter((item) => item.kind === "EVENT").length,
+    category: row.category
+      ? { id: row.category.id, slug: row.category.slug, name: row.category.nameRu }
+      : null,
+    tags: row.tags.map(tag => ({ id: tag.id, slug: tag.slug, name: tag.title })),
+    isBreakingNews: isNews,
+    readTime: estimateReadTimeMinutes(extractArticlePlainText(row.contentJson, row.excerpt)),
+    publishedAt: row.publishedAt,
+    updatedAt: row.updatedAt,
+    expiresAt: row.expiresAt,
+    coverImageUrl: row.coverImage?.publicUrl ?? row.heroImage ?? null,
+  };
+}
+
+
+/**
+ * Paginate across ordered buckets: each bucket is sorted by publication date,
+ * bucket counts keep the order identical across pages.
+ */
+async function queryBucketedJournal(
+  base: Prisma.ArticleWhereInput,
+  buckets: JournalBucket[],
+  options: { skip?: number; take?: number },
+): Promise<CityHomeJournalArticle[]> {
+  const counts = await Promise.all(buckets.map(bucket =>
+    prisma.article.count({ where: { AND: [base, bucket.where] } }),
+  ));
+  let skip = Math.max(0, options.skip ?? 0);
+  let remaining = Math.max(0, options.take ?? 6);
+  const articles: CityHomeJournalArticle[] = [];
+
+  for (const [index, bucket] of buckets.entries()) {
+    if (remaining === 0) break;
+    const count = counts[index];
+    if (skip >= count) {
+      skip -= count;
+      continue;
+    }
+    const take = Math.min(remaining, count - skip);
+    const rows = await prisma.article.findMany({
+      where: { AND: [base, bucket.where] },
+      orderBy: JOURNAL_ORDER,
+      skip,
+      take,
+      select: JOURNAL_SELECT,
+    });
+    articles.push(...rows.map(row => toJournalArticle(row, bucket.group)));
+    remaining -= rows.length;
+    skip = 0;
+  }
+  return articles;
+}
+
+/**
+ * Country-wide articles, grouped by primary relevance to the selected city.
+ * The bucket counts preserve the exact same order across all paginated pages.
  */
 export async function queryCityHomeArticles(
   city: CityHomeArticleCity,
-  options: { skip?: number; take?: number } = {},
+  options: { skip?: number; take?: number; additionalWhere?: Prisma.ArticleWhereInput; seasonalPriority?: boolean } = {},
 ): Promise<CityHomeJournalArticle[]> {
-  const rows = await prisma.article.findMany({
-    where: {
-      ...getPublicPublishedArticleWhere(),
-      slug: { not: null },
-      publishedAt: { not: null },
-      OR: [
-        ...(buildArticleCityDiscoveryWhere(city).OR ?? []),
-        // Breaking news: country-scope articles shown on every city home
-        { subtitle: BREAKING_NEWS_SUBTITLE, geoScope: "COUNTRY" },
-      ],
-    },
-    orderBy: [{ publishedAt: "desc" }, { updatedAt: "desc" }],
-    skip: options.skip ?? 0,
-    take: options.take ?? 6,
-    select: {
-      id: true,
-      slug: true,
-      geoScope: true,
-      city: { select: { slug: true } },
-      title: true,
-      subtitle: true,
-      excerpt: true,
-      contentJson: true,
-      publishedAt: true,
-      heroImage: true,
-      coverImage: { select: { publicUrl: true } },
-      category: { select: { id: true, slug: true, nameRu: true } },
-      tags: {
-        where: { isActive: true },
-        orderBy: [{ sortOrder: "asc" }, { title: "asc" }],
-        select: { id: true, slug: true, title: true },
-      },
-    },
-  });
+  return queryJournalArticles(city, options);
+}
 
-  return rows
-    .filter((row): row is typeof row & { slug: string } => Boolean(row.slug))
-    .map((row) => ({
-      id: row.id,
-      slug: row.slug,
-      href:
-        row.geoScope === "CITY"
-          ? buildCityPublicPath({ citySlug: row.city?.slug ?? city.slug, type: "article", slug: row.slug })
-          : buildNationalArticlePath(row.slug),
-      title: row.title,
-      subtitle: row.subtitle === BREAKING_NEWS_SUBTITLE ? null : row.subtitle,
-      contentType: row.subtitle === BREAKING_NEWS_SUBTITLE ? "NEWS" : "ARTICLE",
-      category: row.category
-        ? {
-            id: row.category.id,
-            slug: row.category.slug,
-            name: row.category.nameRu,
-          }
-        : null,
-      tags: row.tags.map((tag) => ({
-        id: tag.id,
-        slug: tag.slug,
-        name: tag.title,
-      })),
-      isBreakingNews: row.subtitle === BREAKING_NEWS_SUBTITLE,
-      readTime: estimateReadTimeMinutes(extractArticlePlainText(row.contentJson, row.excerpt)),
-      publishedAt: row.publishedAt,
-      coverImageUrl: row.coverImage?.publicUrl ?? row.heroImage ?? null,
-    }));
+/**
+ * Journal listing used by every journal block: public + not-expired base,
+ * optional extra filter, city relevance buckets, optional «pinned first».
+ */
+export async function queryJournalArticles(
+  city: CityHomeArticleCity | null,
+  options: {
+    skip?: number;
+    take?: number;
+    additionalWhere?: Prisma.ArticleWhereInput;
+    pinnedFirst?: boolean;
+    /** false for breaking news and previews already filtered to current articles. */
+    seasonalPriority?: boolean;
+    /** Reuse calendar predicate already loaded by the journal page. */
+    seasonalWhere?: Prisma.ArticleWhereInput;
+  } = {},
+): Promise<CityHomeJournalArticle[]> {
+  const base: Prisma.ArticleWhereInput = options.additionalWhere
+    ? { AND: [publicJournalWhere(), options.additionalWhere] }
+    : publicJournalWhere();
+  const territoryScope = city ? await resolveTerritoryScope(city.slug) : null;
+  const geographyBuckets = buildJournalFeedBuckets(city, { ...options, territoryScope });
+  if (options.seasonalPriority === false) {
+    return queryBucketedJournal(base, geographyBuckets, options);
+  }
+  const current = options.seasonalWhere ?? await getSeasonallyCurrentJournalWhere();
+  // Active and approved content outranks old seasons, even if the latter is pinned.
+  // Both groups remain public and paginated with the same disjoint bucket rules.
+  const buckets: JournalBucket[] = [
+    ...geographyBuckets.map((bucket) => ({ group: bucket.group, where: { AND: [current, bucket.where] } })),
+    ...geographyBuckets.map((bucket) => ({ group: bucket.group, where: { AND: [{ NOT: current }, bucket.where] } })),
+  ];
+  return queryBucketedJournal(base, buckets, options);
+}
+
+/** Total for {@link queryJournalArticles} with the same filter. */
+export async function countJournalArticles(additionalWhere?: Prisma.ArticleWhereInput): Promise<number> {
+  return prisma.article.count({
+    where: additionalWhere ? { AND: [publicJournalWhere(), additionalWhere] } : publicJournalWhere(),
+  });
+}
+
+/** Homepage article cards must not be displaced by Breaking News,
+ * which has its own Stories/news surface. The journal itself remains mixed.
+ */
+export async function queryCityHomePreviewArticles(
+  city: CityHomeArticleCity,
+): Promise<CityHomeJournalArticle[]> {
+  const current = await getSeasonallyCurrentJournalWhere();
+  return queryCityHomeArticles(city, {
+    additionalWhere: { AND: [{ publicationType: { not: "BREAKING_NEWS" } }, current] },
+    seasonalPriority: false,
+  });
 }
 
 export async function listCityHomeArticles(
   city: CityHomeArticleCity,
 ): Promise<CityHomeJournalArticle[]> {
   return unstable_cache(
-    () => queryCityHomeArticles(city),
-    ["public-article-list:city", city.id, city.slug, city.regionId ?? ""],
+    () => queryCityHomePreviewArticles(city),
+    ["public-article-list:city:home-preview-v2", city.id, city.slug, city.regionId ?? ""],
     {
       tags: PUBLIC_ARTICLE_LIST_CACHE_TAGS,
       revalidate: PUBLIC_ARTICLE_LIST_REVALIDATE_SECONDS,
@@ -178,129 +313,18 @@ export async function listCityHomeArticles(
   )();
 }
 
-export async function listCityBlogArticles(
-  city: CityHomeArticleCity,
-  page: number,
-  pageSize = 24,
-): Promise<JournalPage> {
-  const safePage = Math.max(1, Math.trunc(page));
-  const safePageSize = Math.max(1, Math.min(60, Math.trunc(pageSize)));
-  const where = {
-    ...getPublicPublishedArticleWhere(),
-    slug: { not: null },
-    publishedAt: { not: null },
-    OR: [
-      ...(buildArticleCityDiscoveryWhere(city).OR ?? []),
-      { subtitle: BREAKING_NEWS_SUBTITLE, geoScope: "COUNTRY" as const },
-    ],
-  };
-
-  const total = await prisma.article.count({ where });
-  const totalPages = Math.max(1, Math.ceil(total / safePageSize));
-  const articles =
-    safePage > totalPages
-      ? []
-      : await queryCityHomeArticles(city, {
-          skip: (safePage - 1) * safePageSize,
-          take: safePageSize,
-        });
-
-  return { articles, page: safePage, pageSize: safePageSize, total, totalPages };
-}
-
 async function queryNationalBlogArticles(
   options: { skip?: number; take?: number } = {},
 ): Promise<CityHomeJournalArticle[]> {
-  const rows = await prisma.article.findMany({
-    where: {
-      ...getPublicPublishedArticleWhere(),
-      geoScope: "COUNTRY",
-      slug: { not: null },
-      publishedAt: { not: null },
-    },
-    orderBy: [{ publishedAt: "desc" }, { updatedAt: "desc" }],
-    skip: options.skip ?? 0,
-    take: options.take ?? 100,
-    select: {
-      id: true,
-      slug: true,
-      title: true,
-      subtitle: true,
-      excerpt: true,
-      contentJson: true,
-      publishedAt: true,
-      heroImage: true,
-      coverImage: { select: { publicUrl: true } },
-      category: { select: { id: true, slug: true, nameRu: true } },
-      tags: {
-        where: { isActive: true },
-        orderBy: [{ sortOrder: "asc" }, { title: "asc" }],
-        select: { id: true, slug: true, title: true },
-      },
-    },
-  });
-
-  return rows
-    .filter((row): row is typeof row & { slug: string } => Boolean(row.slug))
-    .map((row) => ({
-      id: row.id,
-      slug: row.slug,
-      href: buildNationalArticlePath(row.slug),
-      title: row.title,
-      subtitle: row.subtitle === BREAKING_NEWS_SUBTITLE ? null : row.subtitle,
-      contentType: row.subtitle === BREAKING_NEWS_SUBTITLE ? "NEWS" : "ARTICLE",
-      category: row.category
-        ? {
-            id: row.category.id,
-            slug: row.category.slug,
-            name: row.category.nameRu,
-          }
-        : null,
-      tags: row.tags.map((tag) => ({
-        id: tag.id,
-        slug: tag.slug,
-        name: tag.title,
-      })),
-      isBreakingNews: row.subtitle === BREAKING_NEWS_SUBTITLE,
-      readTime: estimateReadTimeMinutes(extractArticlePlainText(row.contentJson, row.excerpt)),
-      publishedAt: row.publishedAt,
-      coverImageUrl: row.coverImage?.publicUrl ?? row.heroImage ?? null,
-    }));
+  return queryJournalArticles(null, { skip: options.skip, take: options.take ?? 100 });
 }
 
 /**
- * National journal listing for /blog. Only COUNTRY-scoped published articles
- * belong here; city/region materials keep their own canonical discovery paths.
+ * National journal /blog: every published article across Belarus, newest first.
  */
 export async function listNationalBlogArticles(): Promise<CityHomeJournalArticle[]> {
   return unstable_cache(queryNationalBlogArticles, ["public-article-list:national"], {
     tags: PUBLIC_ARTICLE_LIST_CACHE_TAGS,
-    revalidate: PUBLIC_ARTICLE_LIST_REVALIDATE_SECONDS,
+    revalidate: 300,
   })();
-}
-
-export async function listNationalBlogArticlesPage(
-  page: number,
-  pageSize = 24,
-): Promise<JournalPage> {
-  const safePage = Math.max(1, Math.trunc(page));
-  const safePageSize = Math.max(1, Math.min(60, Math.trunc(pageSize)));
-  const total = await prisma.article.count({
-    where: {
-      ...getPublicPublishedArticleWhere(),
-      geoScope: "COUNTRY",
-      slug: { not: null },
-      publishedAt: { not: null },
-    },
-  });
-  const totalPages = Math.max(1, Math.ceil(total / safePageSize));
-  const articles =
-    safePage > totalPages
-      ? []
-      : await queryNationalBlogArticles({
-          skip: (safePage - 1) * safePageSize,
-          take: safePageSize,
-        });
-
-  return { articles, page: safePage, pageSize: safePageSize, total, totalPages };
 }

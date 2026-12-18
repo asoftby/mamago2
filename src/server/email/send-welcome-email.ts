@@ -16,9 +16,9 @@ function resolveWelcomeCtaUrl(override?: string): string {
   }
 
   try {
-    return `${getPublicAppUrl()}/me/plan`;
+    return getPublicAppUrl();
   } catch {
-    return "https://mamago.by/me/plan";
+    return "https://mamago.by";
   }
 }
 

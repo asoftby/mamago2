@@ -5,7 +5,7 @@
 
 import type { Prisma } from "@prisma/client";
 
-export const BUSINESS_FEATURE_KEYS = ["newOfferWizard", "leadForm", "selections"] as const;
+export const BUSINESS_FEATURE_KEYS = ["leadForm", "selections"] as const;
 
 export type BusinessFeatureKey = (typeof BUSINESS_FEATURE_KEYS)[number];
 
@@ -15,10 +15,6 @@ export const BUSINESS_FEATURE_LABELS: Record<
   BusinessFeatureKey,
   { title: string; description: string }
 > = {
-  newOfferWizard: {
-    title: "Новый мастер предложений",
-    description: "6 шагов вместо старого мастера. Выключение возвращает старый мастер.",
-  },
   leadForm: {
     title: "Кнопка заявки",
     description: "Показывать родителям кнопку «Оставить заявку».",
@@ -81,3 +77,4 @@ export function parseBusinessFeaturesPatch(
   }
   return Object.keys(patch).length > 0 ? patch : null;
 }
+

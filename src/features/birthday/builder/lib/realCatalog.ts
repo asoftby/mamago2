@@ -1,6 +1,7 @@
 export type PartyCategoryKey = "VENUE" | "ANIMATOR" | "SHOW" | "MASTER_CLASS" | "CAKE" | "FOOD" | "DECOR" | "PHOTO" | "PROGRAM" | "OTHER";
 export type BirthdayCatalogItem = {
   id: string;
+  slug?: string | null;
   title: string;
   productType: "PARTY_SERVICE" | "PARTY_PACKAGE";
   category: PartyCategoryKey | null;
@@ -18,6 +19,8 @@ export type BirthdayCatalogItem = {
   maxChildren: number | null;
   locationType: "ON_SITE" | "OFF_SITE" | "BOTH" | null;
   includedCategories: PartyCategoryKey[];
+  packageAddons?: import("./packageAddons").PublicPackageAddon[];
+  packageAddonRevision?: string | null;
   prepaymentTerms: string | null;
   cancellationTerms: string | null;
 };

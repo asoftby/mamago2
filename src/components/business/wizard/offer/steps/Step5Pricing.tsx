@@ -25,6 +25,7 @@ import {
 } from "../ctaStepMapper";
 import { resolveOfferPricingCtaRenderMode } from "../ctaStepFeatureFlag";
 import type { OfferFormData, PricingOption } from "../types";
+import { ClassTariffsEditor } from "../components/ClassTariffsEditor";
 
 interface Step5PricingProps {
   data: OfferFormData;
@@ -157,46 +158,53 @@ export function Step5Pricing({
     );
   };
 
+  if (data.productType === "REGULAR_ACTIVITY" && hideCta) {
+    return <ClassTariffsEditor data={data} onChange={onChange} isEditable={isEditable} />;
+  }
+
   if (data.offerWizardType === "CAMP" && hideCta) {
     return (
       <p className="text-sm text-muted-foreground">
+
         Цена лагеря задаётся в сменах — на шаге «Расписание».
       </p>
     );
   }
 
   if (data.offerWizardType === "CAMP") {
-    if (ctaRenderMode === "shared") {
-      return (
-        <CtaStep
-          value={ctaStepValue}
-          source={{
-            sourceEntityType: "OFFER",
-            sourceEntityId: data.placeId ?? "offer-wizard-draft",
-          }}
-          disabled={!isEditable}
-          onChange={handleCtaStepChange}
-        />
-      );
-    }
-
+    const requestSelected =
+      data.ctaType === "отправить_заявку" &&
+      publicationAccess.method === "prebooking";
     return (
-      <PublicationAccessEditor
-        entityType="offer"
-        value={publicationAccess}
-        onChange={(value) => onChange(buildOfferAccessPatch(value))}
-        allowedMethods={["details", "timeslots", "prebooking", "external", "contact"]}
-        disabled={!isEditable}
-      />
+      <div className="space-y-3">
+        <h2 className="text-xl font-semibold">Как родители записываются в лагерь?</h2>
+        <StableCardSelector
+          value={requestSelected ? "REQUEST" : null}
+          onValueChange={() =>
+            onChange({
+              ...buildOfferAccessPatch({ method: "prebooking", phone: data.ctaPhone }),
+              ctaType: "отправить_заявку",
+            })
+          }
+          isEditable={isEditable}
+          options={[{
+            value: "REQUEST" as const,
+            label: "Отправить заявку",
+            description: "Родитель выбирает смену и отправляет заявку через mamaGo.",
+          }]}
+        />
+      </div>
     );
   }
 
+  const nonNumericPackagePrice = data.productType === "PARTY_PACKAGE" && ["ON_REQUEST", "FREE"].includes(data.partyPriceMode ?? "");
   const hasPriceCaption = isRichTextMeaningful(data.priceCaption);
   const hasPromotionDetails = isRichTextMeaningful(data.promotionDetails);
 
   const handlePricingModeChange = (pricingMode: "single" | "multiple") => {
     onChange({
       pricingMode,
+      ...(data.productType === "PARTY_PACKAGE" && pricingMode === "single" ? { partyPriceMode: "EXACT" as const } : {}),
       singlePrice: "",
       priceCaption: "",
       pricingOptions: [],
@@ -240,6 +248,18 @@ export function Step5Pricing({
 
   return (
     <div className="space-y-8">
+      {data.productType === "PARTY_PACKAGE" && data.pricingMode !== "multiple" && <label className="grid min-w-0 gap-2 text-sm">
+        Как задана цена пакета
+        <select value={data.partyPriceMode ?? "EXACT"} disabled={!isEditable}
+          onChange={event => onChange({ partyPriceMode: event.target.value as OfferFormData["partyPriceMode"],
+            ...(["ON_REQUEST", "FREE"].includes(event.target.value) ? { singlePrice: "" } : {}) })}
+          className="w-full min-w-0 rounded-md border bg-background p-2 text-base">
+          <option value="EXACT">Точная цена</option><option value="FROM">Цена от</option>
+          <option value="ON_REQUEST">Цена по запросу</option><option value="FREE">Бесплатно</option>
+          {data.partyPriceMode && !["EXACT", "FROM", "ON_REQUEST", "FREE"].includes(data.partyPriceMode) &&
+            <option value={data.partyPriceMode}>Цена требует уточнения</option>}
+        </select>
+      </label>}
       <div>
         <h2 className="text-xl font-semibold mb-2">Стоимость и участие</h2>
         <p className="text-muted-foreground">
@@ -269,7 +289,7 @@ export function Step5Pricing({
         />
       </div>
 
-      {data.pricingMode === "single" && (
+      {data.pricingMode === "single" && !nonNumericPackagePrice && (
         <div className="space-y-6">
           <div className="grid gap-4 md:grid-cols-3">
             <div className="space-y-2 md:col-span-2">
@@ -310,6 +330,9 @@ export function Step5Pricing({
         </div>
       )}
 
+      {data.pricingMode === "single" && nonNumericPackagePrice && <p className="text-sm text-muted-foreground">
+        {data.partyPriceMode === "FREE" ? "Участие бесплатно. Числовая цена не требуется." : "Стоимость будет согласована с клиентом. Числовая цена не требуется."}
+      </p>}
       {data.pricingMode === "multiple" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -446,7 +469,7 @@ export function Step5Pricing({
         <div className="bg-gray-50 border rounded-lg p-4">
           <h4 className="font-medium mb-3">Превью цен</h4>
           <div className="space-y-2">
-            {data.pricingMode === "single" && (
+            {data.pricingMode === "single" && !nonNumericPackagePrice && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-4">
                   <span>Стоимость</span>

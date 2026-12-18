@@ -54,6 +54,8 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { buildAuthUrl } from "@/lib/auth/redirectTo";
 import { persistBirthdayProfileChild } from "../lib/persistProfileChild";
+import { invalidateProfileChildren, loadProfileChildren } from "../lib/profileChildrenRequest";
+import { useAuthMe } from "../hooks/useAuthMe";
 import {
   exactProfileChildToParty,
   profileChildLabel,
@@ -125,6 +127,7 @@ function ChildPickerPanelSections({
                   <button
                     type="button"
                     onClick={() => onPickRow(c)}
+                    aria-pressed={selected}
                     className={cn(
                       "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition-colors",
                       selected
@@ -237,6 +240,11 @@ function PartyForChildSectionInner({
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
+  // The signed-in user comes from the shared AuthProvider: no second /api/auth/me.
+  const { user: authUser, isAuthenticated, isLoading: authLoading } = useAuthMe();
+  const authUserId = isAuthenticated ? authUser?.id ?? null : null;
+  const authDisplayName = isAuthenticated ? authUser?.displayName ?? null : null;
+  const bbAuthActive = searchParams.get("bbAuth") === "1";
 
   const {
     state,
@@ -254,6 +262,53 @@ function PartyForChildSectionInner({
   );
 
   const [children, setChildren] = useState<ApiChild[]>([]);
+  const [adults, setAdults] = useState<Array<{userId: string; displayName: string | null; isMe: boolean}>>([]);
+  const [freeOpen, setFreeOpen] = useState(false);
+  const [freeName, setFreeName] = useState("");
+  const [freeAge, setFreeAge] = useState("");
+  const guestRecipient =
+    state.quiz.partyForChild?.recipientType === "guest"
+      ? state.quiz.partyForChild
+      : null;
+  const openFreeEditor = useCallback(() => {
+    // После «Назад» показываем ранее введённые данные, а не пустую форму.
+    if (guestRecipient) {
+      setFreeName(guestRecipient.name === "Гость" ? "" : guestRecipient.name);
+      setFreeAge(
+        guestRecipient.statedAgeYears == null
+          ? ""
+          : String(guestRecipient.statedAgeYears),
+      );
+    }
+    setFreeOpen((value) => !value);
+  }, [guestRecipient]);
+  const [allInterestsOpen, setAllInterestsOpen] = useState(false);
+  const [adultLoading, setAdultLoading] = useState(true);
+  useEffect(() => {
+    // A guest has no family: skip the request instead of collecting a 401.
+    if (!authUserId) {
+      setAdults([]);
+      setAdultLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setAdultLoading(true);
+    fetch("/api/family", { credentials: "same-origin", cache: "no-store" })
+      .then(async (res) => res.ok ? res.json() : null).catch(() => null)
+      .then((data) => {
+        if (cancelled) return;
+        const familyAdults: Array<{userId: string; displayName: string | null; isMe: boolean}> =
+          Array.isArray(data?.family?.adults) ? data.family.adults : [];
+        if (!familyAdults.some((adult) => adult.userId === authUserId)) {
+          familyAdults.unshift({ userId: authUserId, displayName: authDisplayName, isMe: true });
+        }
+        setAdults(familyAdults);
+      })
+      .catch(() => { if (!cancelled) setAdults([]); })
+      .finally(() => { if (!cancelled) setAdultLoading(false); });
+    return () => { cancelled = true; };
+  }, [authUserId, authDisplayName]);
+
   const [loadingChildren, setLoadingChildren] = useState(true);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
@@ -283,35 +338,29 @@ function PartyForChildSectionInner({
   }, [pathname, searchParams]);
 
   /** Обычная загрузка детей; при bbAuth=1 список подтягивает сценарий после логина */
+  // Runs when the account changes, not on every URL change of the builder.
   useEffect(() => {
-    if (searchParams.get("bbAuth") === "1") return;
+    if (bbAuthActive) return;
+    if (authLoading) return;
+    if (!authUserId) {
+      // Signed out: drop the shared read so no children stay in memory.
+      invalidateProfileChildren();
+      setIsLoggedIn(false);
+      setChildren([]);
+      setLoadingChildren(false);
+      return;
+    }
     let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/children", {
-          credentials: "same-origin",
-        });
-        if (!cancelled) setIsLoggedIn(res.ok);
-        if (!res.ok) {
-          if (!cancelled) setChildren([]);
-          return;
-        }
-        const data = (await res.json()) as { children?: ApiChild[] };
-        if (!cancelled)
-          setChildren(Array.isArray(data.children) ? data.children : []);
-      } catch {
-        if (!cancelled) {
-          setChildren([]);
-          setIsLoggedIn(false);
-        }
-      } finally {
-        if (!cancelled) setLoadingChildren(false);
-      }
-    })();
+    void loadProfileChildren(authUserId).then((result) => {
+      if (cancelled) return;
+      setIsLoggedIn(result.loggedIn);
+      setChildren(result.children);
+      setLoadingChildren(false);
+    });
     return () => {
       cancelled = true;
     };
-  }, [searchParams]);
+  }, [bbAuthActive, authUserId, authLoading]);
 
   const toggleInterest = useCallback((slug: string) => {
     setInterestPick((prev) => {
@@ -367,7 +416,7 @@ function PartyForChildSectionInner({
   /** Один ребёнок в профиле — сразу в сценарии и в selected-state карточки */
   useEffect(() => {
     if (loadingChildren || !isLoggedIn) return;
-    if (children.length !== 1) return;
+    if (children.length !== 1 || adults.length > 0 || adultLoading) return;
     if (partyForChild) return;
     if (didAutoSelectSingleProfileChildRef.current) return;
     const only = children[0];
@@ -378,6 +427,8 @@ function PartyForChildSectionInner({
     loadingChildren,
     isLoggedIn,
     children,
+    adults.length,
+    adultLoading,
     partyForChild,
     handleSelectChild,
   ]);
@@ -458,40 +509,38 @@ function PartyForChildSectionInner({
   useEffect(() => {
     if (searchParams.get("bbAuth") !== "1") return;
     if (postLoginBbAuthRef.current) return;
+    // Wait until AuthProvider knows the account; never read children for an
+    // unresolved sign-in.
+    if (authLoading) return;
 
-    let cancelled = false;
-    (async () => {
-      let list: ApiChild[] = [];
-      try {
-        const res = await fetch("/api/children", {
-          credentials: "same-origin",
-        });
-        if (cancelled) return;
-        const loggedIn = res.ok;
-        setIsLoggedIn(loggedIn);
-        if (loggedIn) {
-          const data = (await res.json()) as { children?: ApiChild[] };
-          list = Array.isArray(data.children) ? data.children : [];
-          setChildren(list);
-        } else {
-          setChildren([]);
-        }
-      } catch {
-        if (!cancelled) {
-          setChildren([]);
-          setIsLoggedIn(false);
-        }
-      } finally {
-        if (!cancelled) setLoadingChildren(false);
-      }
-      if (cancelled) return;
-
-      postLoginBbAuthRef.current = true;
-
+    const dropAuthParam = () => {
       const params = new URLSearchParams(searchParams.toString());
       params.delete("bbAuth");
       const q = params.toString();
       router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+    };
+    if (!authUserId) {
+      // The sign-in did not finish: stay a guest, do not claim success.
+      postLoginBbAuthRef.current = true;
+      setIsLoggedIn(false);
+      setChildren([]);
+      setLoadingChildren(false);
+      dropAuthParam();
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      const result = await loadProfileChildren(authUserId);
+      if (cancelled) return;
+      const list: ApiChild[] = result.children;
+      setIsLoggedIn(result.loggedIn);
+      setChildren(list);
+      setLoadingChildren(false);
+
+      postLoginBbAuthRef.current = true;
+      dropAuthParam();
+      if (!result.loggedIn) return;
 
       toast.success("Вы вошли в аккаунт");
 
@@ -514,6 +563,8 @@ function PartyForChildSectionInner({
     router,
     handleSelectChild,
     openAddModal,
+    authUserId,
+    authLoading,
   ]);
 
   /** Один раз подставить age signal из даты рождения выбранного ребёнка (не перетирать ручной выбор чипов) */
@@ -556,6 +607,7 @@ function PartyForChildSectionInner({
             birthDate,
             systemInterests: slugs,
           });
+          invalidateProfileChildren();
         } catch (error) {
           toast.error(error instanceof Error ? error.message : "Ошибка сети");
           return;
@@ -650,6 +702,7 @@ function PartyForChildSectionInner({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.child?.id) {
+        invalidateProfileChildren();
         setPartyForChild({
           ...p,
           profileChildId: data.child.id as string,
@@ -707,6 +760,53 @@ function PartyForChildSectionInner({
     setBirthDate(`${y}-${m}-${day}`);
   }, []);
 
+
+  const selectAdult = useCallback((adult: {userId: string; displayName: string | null; isMe: boolean}) => {
+    appliedAgeForChildKey.current = null;
+    setPartyForChild({
+      profileChildId: null,
+      profileAdultId: adult.userId,
+      recipientType: "adult",
+      name: adult.isMe ? "Я" : (adult.displayName?.trim() || "Взрослый"),
+      ageLabel: "Взрослый",
+      birthDateIso: "",
+      interestSlugs: [],
+    });
+    setBasics({ ageGroup: null, selectedAgeLabel: null, selectedAgeSignalId: null });
+  }, [setPartyForChild, setBasics]);
+
+  const selectFree = useCallback(() => {
+    const years = freeAge.trim() === "" ? null : Number(freeAge);
+    if (years !== null && (!Number.isInteger(years) || years < 0 || years > 110)) {
+      toast.error("Укажите возраст от 0 до 110 лет");
+      return;
+    }
+    // Возраст неизвестного гостя не превращаем в фальшивую дату рождения.
+    const birthDateIso = "";
+    setPartyForChild({
+      profileChildId: null,
+      recipientType: "guest",
+      statedAgeYears: years,
+      name: freeName.trim() || "Гость",
+      ageLabel: years == null ? "Возраст не указан" : formatYearsRu(years),
+      birthDateIso,
+      interestSlugs: [],
+    });
+    setBasics({ ageGroup: null, selectedAgeLabel: null, selectedAgeSignalId: null });
+    setFreeOpen(false);
+  }, [freeAge, freeName, setPartyForChild, setBasics]);
+
+  const toggleScenarioInterest = useCallback((slug: string) => {
+    const current = state.quiz.partyForChild;
+    if (!current) return;
+    setPartyForChild({
+      ...current,
+      interestSlugs: current.interestSlugs.includes(slug)
+        ? current.interestSlugs.filter((value) => value !== slug)
+        : [...current.interestSlugs, slug],
+    });
+  }, [state.quiz.partyForChild, setPartyForChild]);
+
   const showSavedProfileChildren =
     !loadingChildren && isLoggedIn && children.length > 0;
 
@@ -718,11 +818,27 @@ function PartyForChildSectionInner({
             Для кого праздник?
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Это поможет точнее подобрать возраст и интересы — можно пропустить и
-            выбрать ниже
+            Выберите члена семьи или укажите другого человека. Интересы можно изменить для этого праздника.
           </p>
         </div>
 
+
+        {adults.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            {adults.map((adult) => {
+              const selected = partyForChild?.profileAdultId === adult.userId;
+              return (
+                <button key={adult.userId} type="button" onClick={() => selectAdult(adult)}
+                  aria-pressed={selected}
+                  className={cn("rounded-2xl border px-4 py-3 text-left text-sm transition-colors",
+                    selected ? "border-[#EF8759] bg-[#FFF7F3]" : "border-zinc-200 hover:bg-zinc-50")}>
+                  <span className="font-semibold">{adult.isMe ? "Я" : (adult.displayName || "Взрослый")}</span>
+                  <span className="block text-xs text-muted-foreground">Взрослый</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {showSavedProfileChildren && (
           <div className="space-y-2">
             {children.map((c) => (
@@ -763,6 +879,75 @@ function PartyForChildSectionInner({
           >
             + Указать ребёнка
           </button>
+        )}
+
+        {guestRecipient ? (
+          <button type="button" onClick={openFreeEditor} aria-expanded={freeOpen}
+            className="w-full rounded-2xl border border-[#EF8759] bg-[#FFF7F3] px-4 py-3 text-left text-sm">
+            <span className="sr-only">Выбрано: </span>
+            <span className="font-semibold">{guestRecipient.name}</span>
+            <span className="block text-xs text-muted-foreground">
+              {guestRecipient.ageLabel} · нажмите, чтобы изменить
+            </span>
+          </button>
+        ) : (
+          <button type="button" onClick={openFreeEditor} aria-expanded={freeOpen}
+            className="w-full rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm font-semibold text-left hover:border-[#EF8759]">
+            + Другой человек · свободный выбор
+          </button>
+        )}
+        {freeOpen && (
+          <div className="rounded-xl border border-zinc-200 p-3 space-y-3">
+            <label className="block text-xs font-medium">Имя (необязательно)
+              <input value={freeName} onChange={(e) => setFreeName(e.target.value)}
+                placeholder="Имя именинника" className="mt-1 w-full rounded-lg border p-2 text-sm" />
+            </label>
+            <label className="block text-xs font-medium">Возраст на дату праздника (необязательно)
+              <input type="number" min={0} max={110} value={freeAge} onChange={(e) => setFreeAge(e.target.value)}
+                placeholder="Возраст" className="mt-1 w-full rounded-lg border p-2 text-sm" />
+            </label>
+            <button type="button" onClick={selectFree}
+              className="rounded-full bg-[#141210] px-5 py-2 text-sm font-semibold text-white">Выбрать</button>
+          </div>
+        )}
+        {partyForChild && (
+          <section className="mt-5 space-y-3" aria-label="Интересы для праздника">
+            <div>
+              <h3 className="text-sm font-semibold">Интересы именинника</h3>
+              <p className="text-xs text-muted-foreground">Из профиля, если заполнены. Изменения действуют только для этого праздника.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {partyForChild.interestSlugs.map((slug) => (
+                <button key={slug} type="button" onClick={() => toggleScenarioInterest(slug)}
+                  aria-label={`Убрать интерес «${SYSTEM_INTERESTS.find((item) => item.slug === slug)?.label ?? slug}»`}
+                  className="rounded-full border border-[#EF8759] bg-orange-50 px-3 py-2 text-xs font-medium">
+                  {SYSTEM_INTERESTS.find((item) => item.slug === slug)?.label ?? slug} ×
+                </button>
+              ))}
+              {partyForChild.interestSlugs.length === 0 && (
+                <span className="text-xs text-muted-foreground">Пока не выбраны</span>
+              )}
+            </div>
+            <button type="button" onClick={() => setAllInterestsOpen((value) => !value)}
+              className="rounded-full border border-zinc-200 px-4 py-2 text-sm font-medium">
+              {allInterestsOpen ? "Скрыть интересы" : "Все интересы"}
+            </button>
+            {allInterestsOpen && (
+              <div className="flex flex-wrap gap-2">
+                {SYSTEM_INTERESTS.map((interest) => {
+                  const selected = partyForChild.interestSlugs.includes(interest.slug);
+                  return (
+                    <button key={interest.slug} type="button" aria-pressed={selected}
+                      onClick={() => toggleScenarioInterest(interest.slug)}
+                      className={cn("rounded-full border px-3 py-2 text-xs font-medium",
+                        selected ? "border-[#EF8759] bg-orange-50" : "border-zinc-200")}>
+                      {interest.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         )}
       </div>
 

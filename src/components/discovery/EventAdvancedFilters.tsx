@@ -1,18 +1,27 @@
 "use client";
 
 import * as React from "react";
-import { serializeAppliedToSearchParams, useDiscoveryFilters, type DiscoveryFilters } from "@/features/filters/discovery/filters.store";
-import { normalizeDraftToAvailableTaxonomy, toggleEventCategory, useEventTaxonomy } from "@/features/filters/discovery/eventTaxonomy";
+import { serializeAppliedToSearchParams, useDiscoveryFilters, getDiscoveryFilterActiveCount, defaultFilters, type DiscoveryFilters } from "@/features/filters/discovery/filters.store";
+import { toggleEventCategory, useEventTaxonomy } from "@/features/filters/discovery/eventTaxonomy";
 import { Chip } from "@/components/ui/Chip";
+import { DiscoveryWhoFilter } from "./DiscoveryWhoFilter";
+import { FESTIVE_CHIP_CLASS, FestiveOccasionIcon } from "./FestiveOccasion";
+import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
+import { pluralize } from "@/lib/formatters/pluralize";
+import { useEventAvailableFacets } from "@/features/filters/discovery/useEventAvailableFacets";
 import { Button } from "@/components/ui/button";
 import { ACTIVITY_FORMAT_OPTIONS } from "@/domain/activities/activity-format";
 import { MobileOverlayResetAction } from "@/components/mobile/MobileOverlayResetAction";
+import { MobileOverlayPrimaryAction } from "@/components/mobile/MobileOverlayPrimaryAction";
 import { formatPrice } from "@/lib/formatters/format-price";
 import { renderPriceWithIcon } from "@/components/icons/BelarusianRubleIcon";
 import { cn } from "@/lib/utils";
+import { useEventListingExplore } from "@/lib/city/useEventListingCitySlug";
 
 type PriceDistribution = {
   max: number | null;
+  maxPrice: number | null;
+  minPaid: number | null;
   step: number | null;
   buckets: Array<{ from: number; to: number; count: number }>;
 };
@@ -22,32 +31,14 @@ type PriceRangeValue = {
   max: number | null;
 };
 
-/**
- * Kuda header owns the global discovery context: where, when and who.
- * The advanced dialog only refines that context and must never reset it.
- */
-export function resetEventRefinements(filters: DiscoveryFilters): DiscoveryFilters {
-  return {
-    ...filters,
-    categories: [],
-    genres: [],
-    format: null,
-    free: false,
-    priceMin: null,
-    priceMax: null,
-    // Legacy strict #nokids lived in secondary filters. Header audience is now authoritative.
-    adultOnly: false,
-  };
+/** Full reset: the selected city lives in the route, not in these filters. */
+export function resetEventRefinements(_filters: DiscoveryFilters): DiscoveryFilters {
+  return { ...defaultFilters };
 }
 
-/** Badge next to “Фильтры” counts only refinements, never global header context. */
+/** The modal now owns the same facets as the quick row and header. */
 export function getEventRefinementCount(filters: DiscoveryFilters): number {
-  return (
-    (filters.categories.length > 0 ? 1 : 0) +
-    (filters.genres.length > 0 ? 1 : 0) +
-    (filters.format ? 1 : 0) +
-    (filters.free || filters.priceMin != null || filters.priceMax != null ? 1 : 0)
-  );
+  return getDiscoveryFilterActiveCount(filters);
 }
 
 export function normalizePriceSliderValue(value: string, domainMax: number): number | null {
@@ -73,85 +64,84 @@ export function priceSliderValueFromKey(key: string, current: number, domainMax:
   return undefined;
 }
 
+/** In a single-price range, keep the immovable thumbs at the track ends. */
+export function priceThumbPercent(thumb: "min" | "max", value: number, lower: number, upper: number): number {
+  if (upper <= lower) return thumb === "min" ? 0 : 100;
+  return Math.min(100, Math.max(0, ((value - lower) / (upper - lower)) * 100));
+}
+
 function PriceRangeControl({
   distribution,
   value,
   onChange,
+  showHistogram = true,
+  inactive = false,
 }: {
   distribution: PriceDistribution;
   value: PriceRangeValue;
   onChange: (next: PriceRangeValue) => void;
+  showHistogram?: boolean;
+  inactive?: boolean;
 }) {
   const trackRef = React.useRef<HTMLDivElement>(null);
-  const domainMax = distribution.max ?? 0;
-  const step = Math.max(1, distribution.step ?? 1);
-  const minValue = Math.min(Math.max(0, value.min ?? 0), domainMax);
-  const maxValue = Math.max(minValue, Math.min(value.max ?? domainMax, domainMax));
+  // Integer thumb positions enclose fractional prices without excluding events.
+  const lower = Math.floor(distribution.minPaid ?? 0);
+  const upper = Math.ceil(distribution.maxPrice ?? distribution.max ?? lower);
+  const locked = lower >= upper;
+  const disabled = inactive || locked;
+  const minValue = Math.min(upper, Math.max(lower, value.min ?? lower));
+  const maxValue = Math.max(minValue, Math.min(upper, value.max ?? upper));
   const peak = Math.max(1, ...distribution.buckets.map((item) => item.count));
-  const pct = (n: number) => domainMax > 0 ? (n / domainMax) * 100 : 0;
-
+  const minPercent = priceThumbPercent("min", minValue, lower, upper);
+  const maxPercent = priceThumbPercent("max", maxValue, lower, upper);
   const emit = (thumb: "min" | "max", raw: number) => {
+    if (disabled) return;
     if (thumb === "min") {
-      const nextMin = Math.min(maxValue, Math.max(0, raw));
-      onChange({
-        min: normalizePriceMinSliderValue(String(nextMin)),
-        max: maxValue >= domainMax ? null : maxValue,
-      });
-      return;
+      const nextMin = Math.min(maxValue, Math.max(lower, raw));
+      onChange({ min: nextMin <= lower ? null : nextMin, max: maxValue >= upper ? null : maxValue });
+    } else {
+      const nextMax = Math.max(minValue, Math.min(upper, raw));
+      onChange({ min: minValue <= lower ? null : minValue, max: nextMax >= upper ? null : nextMax });
     }
-    const nextMax = Math.max(minValue, Math.min(domainMax, raw));
-    onChange({
-      min: minValue <= 0 ? null : minValue,
-      max: normalizePriceSliderValue(String(nextMax), domainMax),
-    });
   };
-
   const valueFromPointer = (clientX: number) => {
     const rect = trackRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return null;
-    return priceSliderValueFromPosition(clientX, rect.left, rect.width, domainMax, step);
+    if (disabled || !rect || rect.width <= 0) return null;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    return Math.min(upper, Math.max(lower, lower + Math.round(ratio * (upper - lower))));
   };
-
   const moveNearestThumb = (clientX: number) => {
     const next = valueFromPointer(clientX);
     if (next == null) return;
     emit(Math.abs(next - minValue) <= Math.abs(next - maxValue) ? "min" : "max", next);
   };
-
-  const handleThumbPointer = (
-    thumb: "min" | "max",
-    event: React.PointerEvent<HTMLButtonElement>,
-  ) => {
+  const handleThumbPointer = (thumb: "min" | "max", event: React.PointerEvent<HTMLButtonElement>) => {
+    if (disabled) return;
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     const next = valueFromPointer(event.clientX);
     if (next != null) emit(thumb, next);
   };
-
-  const handleThumbMove = (
-    thumb: "min" | "max",
-    event: React.PointerEvent<HTMLButtonElement>,
-  ) => {
-    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+  const handleThumbMove = (thumb: "min" | "max", event: React.PointerEvent<HTMLButtonElement>) => {
+    if (disabled || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
     const next = valueFromPointer(event.clientX);
     if (next != null) emit(thumb, next);
   };
-
-  const handleThumbKey = (
-    thumb: "min" | "max",
-    event: React.KeyboardEvent<HTMLButtonElement>,
-  ) => {
+  const handleThumbKey = (thumb: "min" | "max", event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
     const current = thumb === "min" ? minValue : maxValue;
-    const next = priceSliderValueFromKey(event.key, current, domainMax, step);
+    const next = event.key === "Home" ? lower : event.key === "End" ? upper
+      : event.key === "ArrowLeft" || event.key === "ArrowDown" ? Math.max(lower, current - 1)
+      : event.key === "ArrowRight" || event.key === "ArrowUp" ? Math.min(upper, current + 1) : null;
     if (next == null) return;
     event.preventDefault();
     emit(thumb, next);
   };
 
   return (
-    <div className="space-y-4">
+    <div className={cn("space-y-4", inactive && "opacity-40")} aria-disabled={disabled}>
       <div className="relative pt-2">
-        <div className="flex h-24 items-end gap-1 px-5" aria-hidden>
+        {showHistogram && distribution.buckets.length > 0 && <div className="flex h-24 items-end gap-1 px-5" aria-hidden>
           {distribution.buckets.map((bucket, index) => {
             const midpoint = (bucket.from + bucket.to) / 2;
             const selected = midpoint >= minValue && midpoint <= maxValue;
@@ -166,19 +156,19 @@ function PriceRangeControl({
               />
             );
           })}
-        </div>
+        </div>}
 
         <div
           ref={trackRef}
-          className="relative mx-5 h-12 touch-none select-none"
+          className={cn("relative mx-5 h-12 touch-none select-none", disabled && "pointer-events-none")}
           onPointerDown={(event) => moveNearestThumb(event.clientX)}
         >
           <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-primary/25" />
           <div
             className="absolute top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-primary"
             style={{
-              left: `${pct(minValue)}%`,
-              right: `${100 - pct(maxValue)}%`,
+              left: `${minPercent}%`,
+              right: `${100 - maxPercent}%`,
             }}
           />
 
@@ -190,10 +180,12 @@ function PriceRangeControl({
                 type="button"
                 role="slider"
                 aria-label={thumb === "min" ? "Минимальная цена" : "Максимальная цена"}
-                aria-valuemin={thumb === "min" ? 0 : minValue}
-                aria-valuemax={thumb === "min" ? maxValue : domainMax}
+                aria-valuemin={thumb === "min" ? lower : minValue}
+                aria-valuemax={thumb === "min" ? maxValue : upper}
                 aria-valuenow={current}
                 aria-valuetext={formatPrice(current)}
+                aria-disabled={disabled}
+                disabled={disabled}
                 className={cn(
                   "absolute top-1/2 z-10 h-11 w-11 -translate-x-1/2 -translate-y-1/2 rounded-full sm:h-9 sm:w-9",
                   "border-2 border-primary bg-background shadow-[0_6px_20px_rgba(0,0,0,0.14)]",
@@ -201,7 +193,7 @@ function PriceRangeControl({
                   "focus-visible:ring-4 focus-visible:ring-primary/20",
                   "active:scale-95",
                 )}
-                style={{ left: `${pct(current)}%` }}
+                style={{ left: `${thumb === "min" ? minPercent : maxPercent}%` }}
                 onPointerDown={(event) => handleThumbPointer(thumb, event)}
                 onPointerMove={(event) => handleThumbMove(thumb, event)}
                 onKeyDown={(event) => handleThumbKey(thumb, event)}
@@ -215,17 +207,17 @@ function PriceRangeControl({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-border bg-background px-4 py-3">
-          <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">От</div>
-          <div className="mt-1 text-base font-semibold text-foreground">
-            {renderPriceWithIcon(formatPrice(minValue))}
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex max-w-[calc(50%-0.375rem)] flex-col items-center gap-2">
+          <span className="text-center text-xs font-normal text-muted-foreground">Минимум</span>
+          <div className="inline-flex h-9 max-w-full items-center justify-center rounded-full border border-border bg-white px-4 text-sm font-normal text-foreground">
+            {renderPriceWithIcon(formatPrice(value.min == null ? (distribution.minPaid ?? minValue) : minValue), { iconSize: "text" })}
           </div>
         </div>
-        <div className="rounded-2xl border border-border bg-background px-4 py-3">
-          <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">До</div>
-          <div className="mt-1 text-base font-semibold text-foreground">
-            {renderPriceWithIcon(formatPrice(maxValue))}
+        <div className="flex max-w-[calc(50%-0.375rem)] flex-col items-center gap-2">
+          <span className="text-center text-xs font-normal text-muted-foreground">Максимум</span>
+          <div className="inline-flex h-9 max-w-full items-center justify-center rounded-full border border-border bg-white px-4 text-sm font-normal text-foreground">
+            {renderPriceWithIcon(formatPrice(value.max == null ? (distribution.maxPrice ?? maxValue) : maxValue), { iconSize: "text" })}
           </div>
         </div>
       </div>
@@ -234,24 +226,21 @@ function PriceRangeControl({
 }
 
 export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; onApply?: () => void }) {
-  const { applied, actions } = useDiscoveryFilters();
+  const { applied: draft, actions } = useDiscoveryFilters();
+  const family = useFamilyPersona();
+  const facets = useEventAvailableFacets(draft);
+  const explore = useEventListingExplore();
   const { categories, loading: taxonomyLoading } = useEventTaxonomy(citySlug);
-  const [draft, setDraft] = React.useState<DiscoveryFilters>(() => ({ ...applied, age: [...applied.age] }));
   const [count, setCount] = React.useState<number | null>(null);
-  const [distribution, setDistribution] = React.useState<PriceDistribution>({ max: null, step: null, buckets: [] });
-  const patch = (next: Partial<DiscoveryFilters>) => setDraft((current) => ({ ...current, ...next }));
-
-  React.useEffect(() => {
-    if (!taxonomyLoading) {
-      setDraft((current) => normalizeDraftToAvailableTaxonomy(current, categories));
-    }
-  }, [categories, taxonomyLoading]);
+  const [distribution, setDistribution] = React.useState<PriceDistribution>({ max: null, maxPrice: null, minPaid: null, step: null, buckets: [] });
+  const patch = (next: Partial<DiscoveryFilters>) => actions.setDraft(next);
 
   React.useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       const params = serializeAppliedToSearchParams(new URLSearchParams(), draft);
       params.set("city", citySlug);
+      if (explore) params.set("explore", "1");
       fetch(`/api/discovery/events/count?${params}`, { signal: controller.signal })
         .then((response) => response.ok ? response.json() : null)
         .then((data) => setCount(data?.count ?? null))
@@ -259,45 +248,61 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
 
       params.delete("priceMin");
       params.delete("priceMax");
+      params.delete("free");
       fetch(`/api/discovery/events/price-distribution?${params}`, { signal: controller.signal })
         .then((response) => response.ok ? response.json() : null)
         .then((data: PriceDistribution | null) => {
           if (!data) return;
           setDistribution(data);
-          if (data.max == null) return;
-          setDraft((current) => {
-            const nextMin = current.priceMin == null ? null : Math.min(current.priceMin, data.max!);
-            const nextMax = current.priceMax == null || current.priceMax >= data.max!
-              ? null
-              : Math.max(current.priceMax, nextMin ?? 0);
-            if (nextMin === current.priceMin && nextMax === current.priceMax) return current;
-            return { ...current, priceMin: nextMin, priceMax: nextMax };
-          });
         })
         .catch(() => {});
     }, 150);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [citySlug, draft]);
+  }, [citySlug, draft, explore]);
 
   return (
     <div className="space-y-6 pb-1">
-      <fieldset className="space-y-2">
+      <DiscoveryWhoFilter inline />
+
+      {facets && facets.occasionOptions.length > 0 && (
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-semibold">Повод</legend>
+          <div className="flex flex-wrap gap-2">
+            {facets.occasionOptions.map((occasion) => (
+              <Chip
+                key={occasion.slug}
+                active={draft.occasionSlug === occasion.slug}
+                aria-pressed={draft.occasionSlug === occasion.slug}
+                className={`${FESTIVE_CHIP_CLASS} shrink-0 gap-2 whitespace-nowrap`}
+                onClick={() => patch({
+                  occasionSlug: draft.occasionSlug === occasion.slug ? null : occasion.slug,
+                })}
+              >
+                <FestiveOccasionIcon slug={occasion.slug} />
+                {occasion.name}
+              </Chip>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      {categories.some(category => !facets || facets.categories.includes(category.slug) || draft.categories.includes(category.slug)) && <fieldset className="space-y-2">
         <legend className="text-sm font-semibold">Категория</legend>
         <div className="flex flex-wrap gap-2">
-          {categories.map((category) => (
+          {categories.filter(category => !facets || facets.categories.includes(category.slug) || draft.categories.includes(category.slug)).map((category) => (
             <Chip
               key={category.id}
               active={draft.categories.includes(category.slug)}
-              onClick={() => setDraft((current) => toggleEventCategory(current, category.slug, categories))}
+              onClick={() => actions.commitFilters(toggleEventCategory(draft, category.slug, categories))}
             >
               {category.nameRu}
             </Chip>
           ))}
           {taxonomyLoading && <span className="text-sm text-muted-foreground">Загрузка…</span>}
         </div>
-      </fieldset>
+      </fieldset>}
 
-      {draft.categories.length > 0 && (
+      {draft.categories.length > 0 && categories.some(category => draft.categories.includes(category.slug) && category.genres.some(genre => !facets || facets.genres.includes(genre.slug) || draft.genres.includes(genre.slug))) && (
         <fieldset className="space-y-4">
           <legend className="text-sm font-semibold">Жанр</legend>
           {categories
@@ -306,7 +311,7 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
               <div key={category.id} className="space-y-2">
                 <div className="text-xs font-medium text-muted-foreground">{category.nameRu}</div>
                 <div className="flex flex-wrap gap-2">
-                  {category.genres.map((genre) => (
+                  {category.genres.filter(genre => !facets || facets.genres.includes(genre.slug) || draft.genres.includes(genre.slug)).map((genre) => (
                     <Chip
                       key={`${category.id}:${genre.id}`}
                       active={draft.genres.includes(genre.slug)}
@@ -325,10 +330,10 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
         </fieldset>
       )}
 
-      <fieldset>
+      {(!facets || facets.formats.length > 0 || draft.format != null) && <fieldset>
         <legend className="mb-2 text-sm font-semibold">Формат</legend>
         <div className="flex flex-wrap gap-2">
-          {ACTIVITY_FORMAT_OPTIONS.map(({ value, label }) => (
+          {ACTIVITY_FORMAT_OPTIONS.filter(option => !facets || facets.formats.includes(option.value) || draft.format === option.value).map(({ value, label }) => (
             <Chip
               key={value}
               active={draft.format === value}
@@ -338,11 +343,11 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
             </Chip>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
 
-      <fieldset className="space-y-4">
+      {(!facets || facets.freeAvailable || distribution.max != null || draft.free || draft.priceMin != null || draft.priceMax != null) && <fieldset className="space-y-4">
         <legend className="text-sm font-semibold">Цена</legend>
-        <Chip
+        {(!facets || facets.freeAvailable || draft.free) && <Chip
           active={draft.free}
           onClick={() => patch({
             free: !draft.free,
@@ -351,12 +356,14 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
           })}
         >
           Бесплатно
-        </Chip>
+        </Chip>}
 
-        {!draft.free && distribution.max != null && distribution.max > 0 && (
+        {distribution.minPaid != null && distribution.maxPrice != null && (
           <PriceRangeControl
             distribution={distribution}
             value={{ min: draft.priceMin, max: draft.priceMax }}
+            inactive={draft.free}
+            showHistogram={distribution.buckets.some(bucket => bucket.count > 0)}
             onChange={(next) => patch({
               free: false,
               priceMin: next.min,
@@ -364,25 +371,25 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
             })}
           />
         )}
-      </fieldset>
+      </fieldset>}
 
-      <div className="sticky bottom-0 z-10 -mx-4 flex items-center gap-2 border-t bg-white/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:mx-0 lg:justify-between lg:px-0 lg:pb-0 lg:pt-4 lg:backdrop-blur-none">
+      <div className="fixed bottom-0 left-0 right-0 z-20 flex items-center gap-2 border-t border-white/50 bg-white/75 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_32px_rgba(0,0,0,0.07)] backdrop-blur-2xl supports-[backdrop-filter]:bg-white/65 lg:sticky lg:-mx-5 lg:mb-0 lg:justify-between lg:px-5 lg:pb-4 lg:pt-4">
         <MobileOverlayResetAction
           className="min-h-11 px-2 lg:min-h-0 lg:rounded-none lg:px-0 lg:py-0 lg:font-semibold lg:text-foreground lg:underline lg:hover:bg-transparent lg:hover:text-foreground lg:active:bg-transparent"
-          onClick={() => setDraft((current) => resetEventRefinements(current))}
+          onClick={() => {
+            family?.setSelectedPersonaIds([]);
+            actions.commitFilters(resetEventRefinements(draft));
+            onApply?.();
+          }}
         >
           <span className="sm:hidden">Сбросить</span>
           <span className="hidden sm:inline">Сбросить уточнения</span>
         </MobileOverlayResetAction>
-        <Button
-          className="min-h-11 min-w-0 flex-1 rounded-full px-4 text-sm lg:flex-none lg:px-6"
-          onClick={() => {
-            actions.commitFilters(draft);
-            onApply?.();
-          }}
-        >
-          <span className="sm:hidden">Показать {count ?? "…"}</span>
-          <span className="hidden sm:inline">Показать {count ?? "…"} событий</span>
+        <MobileOverlayPrimaryAction className="min-w-0 flex-1 lg:hidden" onClick={() => onApply?.()}>
+          Показать {count == null ? "…" : pluralize(count, ["событие", "события", "событий"])}
+        </MobileOverlayPrimaryAction>
+        <Button className="hidden min-h-11 rounded-full px-6 text-sm lg:inline-flex" onClick={() => onApply?.()}>
+          Показать {count == null ? "…" : pluralize(count, ["событие", "события", "событий"])}
         </Button>
       </div>
     </div>

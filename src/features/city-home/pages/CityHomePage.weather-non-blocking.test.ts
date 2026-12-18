@@ -24,17 +24,19 @@ assert.ok(
 );
 
 assert.ok(
-  /<Suspense fallback=\{<HeroGreetingShell initialModel=\{heroFallbackModel\} \/>\}>\s*<HeroWeatherSection/.test(
-    source,
-  ),
+  /<Suspense fallback=\{<WeatherStoryRingSkeleton \/>\}>\s*<HeroWeatherSection/.test(source),
   "HeroWeatherSection must be wrapped in a Suspense boundary with a deterministic fallback",
 );
 
-// Kuda ranking must use the deterministic fallback context, not the awaited
-// weather model — i.e. it must not depend on HeroWeatherSection resolving.
+// The events feed is derived from the user promise, independently of the
+// weather Suspense boundary; rendering does not await external weather.
 assert.ok(
-  source.includes("getFallbackHeroModel({") && /kudaPreviewPromise = userPromise\.then/.test(source),
-  "Kuda ranking context must come from the deterministic fallback, not a blocking weather await",
+  /eventsPromise = userPromise\.then/.test(source),
+  "Home events must load independently of external weather",
 );
+
+// Section headings stream in later, so the page itself must own exactly one H1.
+assert.equal(source.match(/<h1[ >]/g)?.length, 1, "Home page must render one H1 outside the streamed sections");
+assert.ok(source.indexOf("<h1") < source.indexOf("<StoriesSection cityId="), "H1 must precede the home sections");
 
 console.log("CityHomePage weather-non-blocking test: OK");

@@ -1,11 +1,16 @@
 "use client";
 
 import * as React from "react";
+import { SaveActivityHeader } from "@/components/activity/SaveActivityHeader";
+import { IdeaCollectionStep } from "@/components/activity/IdeaCollectionStep";
+import { BirthdayScenarioSaveStep } from "@/features/birthday/components/BirthdayScenarioSaveStep";
+import type { IdeaCollectionTarget, IdeaCollectionSelection } from "@/features/save/persistIdeaCollectionSelection";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { toast } from "@/lib/toast";
 import { useFamilySharedPlan } from "@/features/my-plan/hooks/useFamilySharedPlan";
+import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
   addDaysLocal,
@@ -19,25 +24,16 @@ import {
   PLAN_REMINDER_LABELS,
 } from "@/lib/plan/getPlanReminderLabel";
 import {
-  ActivityTicketCard,
   type ActivityTicketSource,
 } from "@/components/activity/ActivityTicketCard";
-
-// ─── Design tokens ────────────────────────────────────────────────────────────
-const C = {
-  bg: "#FFFFFF",
-  paper: "#FAF7F1",
-  ink: "#141210",
-  ink2: "#3A332B",
-  ink3: "rgba(20,18,16,.55)",
-  line: "rgba(20,18,16,.10)",
-  line2: "rgba(20,18,16,.18)",
-  accent: "#E86A3A",
-  accentDeep: "#C24E22",
-  accentSoft: "#FFE8DC",
-  green: "#1F8A5B",
-  greenBg: "rgba(31,138,91,.12)",
-} as const;
+import { C } from "@/components/save-flow/tokens";
+import {
+  RU_MONTHS_NAMED, fmtDateChip, fmtDateLong, fmtDateShort,
+  parseLocalDate, pluralDat, pluralRu,
+} from "@/components/save-flow/dateFormat";
+import { KickerLine } from "@/components/save-flow/KickerLine";
+import { SaveConfirmBar as ConfirmBar } from "@/components/save-flow/SaveConfirmBar";
+import { DateSlider } from "@/components/save-flow/DateSlider";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export type SaveScenario =
@@ -76,8 +72,10 @@ export type SaveToPlanResult =
       timeSlotId?: string | null;
       /** Family Core M4c: set only when the "Видно семье" switch was shown; absent = default (shared). */
       visibility?: "PRIVATE" | "FAMILY";
+      /** Inherited discovery audience intent, independent of who may see this plan item. */
+      selectedPersonaIds?: string[];
     }
-  | { action: "ideas" }
+  | ({ action: "ideas" } & IdeaCollectionSelection)
   | { action: "remove-idea" }
   | { action: "remove-plan"; planItemId: string }
   | { action: "cancel" };
@@ -91,7 +89,10 @@ export interface SaveToPlanModalProps {
   inPlan?: boolean;
   planDate?: string | null;
   planStartsAt?: string | null;
+  planItemId?: string | null;
   source?: string;
+  collectionTarget?: IdeaCollectionTarget;
+  birthdayOfferId?: string;
 }
 
 export interface SaveToPlanPickerBodyProps {
@@ -103,6 +104,8 @@ export interface SaveToPlanPickerBodyProps {
   planStartsAt?: string | null;
   planItemId?: string | null;
   source?: string;
+  collectionTarget?: IdeaCollectionTarget;
+  birthdayOfferId?: string;
   /** Закрыть контейнер */
   onClose?: () => void;
   /**
@@ -110,66 +113,30 @@ export interface SaveToPlanPickerBodyProps {
    * где `result.visibility` реально передаётся на сервер, иначе выбор будет молча проигнорирован.
    */
   showVisibilityToggle?: boolean;
+  /** Internal: prevent the family-plan switch from appearing on the collections slide. */
+  onCollectionStepChange?: (active: boolean) => void;
+}
+
+/** Inherit the global discovery context; an empty selection is a valid free search.
+ * These IDs describe search intent, not confirmed attendance or plan visibility.
+ */
+export function withInheritedSaveSearchContext(
+  result: SaveToPlanResult,
+  family: {
+    loading: boolean;
+    selectedPersonaIds: readonly string[];
+    personas: readonly { id: string }[];
+  } | null | undefined,
+  visibility?: "PRIVATE" | "FAMILY",
+): SaveToPlanResult {
+  if (result.action !== "plan") return result;
+  const selectedPersonaIds = family && !family.loading
+    ? family.selectedPersonaIds.filter((id) => family.personas.some((p) => p.id === id))
+    : [];
+  return { ...result, ...(visibility ? { visibility } : {}), selectedPersonaIds };
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-const RU_MONTHS_SHORT = ["янв","фев","мар","апр","мая","июн","июл","авг","сен","окт","ноя","дек"];
-const RU_MONTHS_FULL  = ["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
-const RU_MONTHS_NAMED = ["Январь","Февраль","Март","Апрель","Май","Июнь","Июль","Август","Сентябрь","Октябрь","Ноябрь","Декабрь"];
-const RU_DAYS_SHORT   = ["вс","пн","вт","ср","чт","пт","сб"];
-const RU_DAYS_FULL    = ["воскресенье","понедельник","вторник","среда","четверг","пятница","суббота"];
-
-function pluralDat(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod100 >= 11 && mod100 <= 14) return "дат";
-  if (mod10 === 1) return "дата";
-  if (mod10 >= 2 && mod10 <= 4) return "даты";
-  return "дат";
-}
-
-function pluralRu(n: number, forms: [string, string, string]): string {
-  const abs = Math.abs(n);
-  const mod10 = abs % 10;
-  const mod100 = abs % 100;
-  if (mod100 >= 11 && mod100 <= 14) return forms[2];
-  if (mod10 === 1) return forms[0];
-  if (mod10 >= 2 && mod10 <= 4) return forms[1];
-  return forms[2];
-}
-
-function formatSessionDotsLabel(count: number): string {
-  if (count >= 3) return "3 или больше сеансов в этот день";
-  return `${count} ${pluralRu(count, ["сеанс", "сеанса", "сеансов"])} в этот день`;
-}
-
-function parseLocalDate(s: string): Date {
-  const [y, m, d] = s.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
-function fmtDateChip(iso: string) {
-  const d = parseLocalDate(iso);
-  return {
-    dow: RU_DAYS_SHORT[d.getDay()],
-    day: String(d.getDate()),
-    month: RU_MONTHS_SHORT[d.getMonth()],
-    monthIdx: d.getMonth(),
-    year: d.getFullYear(),
-  };
-}
-
-function fmtDateLong(iso: string): string {
-  const d = parseLocalDate(iso);
-  const dow = RU_DAYS_FULL[d.getDay()];
-  return `${dow.charAt(0).toUpperCase() + dow.slice(1)}, ${d.getDate()} ${RU_MONTHS_FULL[d.getMonth()]}`;
-}
-
-function fmtDateShort(iso: string): string {
-  const d = parseLocalDate(iso);
-  return `${d.getDate()} ${RU_MONTHS_FULL[d.getMonth()]}`;
-}
-
 function normalizePlanDateISO(value?: string | null): string | null {
   if (!value) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
@@ -194,7 +161,10 @@ function formatEventRangeSubtitle(s?: string | null, e?: string | null): string 
 function buildDateRangeKeys(s?: string | null, e?: string | null): string[] {
   const start = normalizePlanDateISO(s);
   const end = normalizePlanDateISO(e);
-  if (!start || !end || end < start) return [];
+  if (!start) return [];
+  // An absent end date means a single-day event, not an unrestricted calendar.
+  if (!end) return [start];
+  if (end < start) return [];
   const keys: string[] = [];
   let cursor = start;
   while (cursor <= end) {
@@ -207,14 +177,14 @@ function buildDateRangeKeys(s?: string | null, e?: string | null): string[] {
 function toastPlan(dateISO: string) {
   toast.success("Добавлено в план", {
     description: `Активность сохранена на ${formatLocalPlanDate(dateISO, "ru-RU")}`,
-    action: { label: "Открыть план", onClick: () => { window.location.href = "/me/plan"; } },
+    action: { label: "Смотреть план", onClick: () => { window.location.href = "/me/plan"; } },
     duration: 4000,
   });
 }
 function toastIdea() {
   toast.success("Сохранено в идеи", {
     description: "Вы сможете вернуться к этому позже",
-    action: { label: "Открыть идеи", onClick: () => { window.location.href = "/me/ideas"; } },
+    action: { label: "Смотреть идеи", onClick: () => { window.location.href = "/me/ideas"; } },
     duration: 4000,
   });
 }
@@ -282,19 +252,6 @@ function ExternalLinkIcon({ size = 14, color = "currentColor" }: { size?: number
 }
 
 // ─── Atoms ────────────────────────────────────────────────────────────────────
-function KickerLine({ label, rightEl }: { label: string; rightEl?: React.ReactNode }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}>
-      <span style={{
-        fontFamily: "var(--font-mono, ui-monospace)", textTransform: "uppercase",
-        fontSize: 10, letterSpacing: ".14em", color: C.ink3, whiteSpace: "nowrap",
-      }}>{label}</span>
-      <span style={{ flex: 1, height: 1, background: C.line }} />
-      {rightEl}
-    </div>
-  );
-}
-
 function OrDivider({ label = "или" }: { label?: string }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 14, margin: "18px 0 14px" }}>
@@ -388,123 +345,6 @@ function defaultSessionId(
   return sessions[0]!.id;
 }
 
-// ─── Date Slider (Variant B) ──────────────────────────────────────────────────
-interface DateSliderProps {
-  options: string[];  // YYYY-MM-DD sorted upcoming
-  selISO: string | null;
-  onSelect: (iso: string) => void;
-  sessionCountsByDate?: Record<string, number>;
-}
-
-function DateSlider({ options, selISO, onSelect, sessionCountsByDate }: DateSliderProps) {
-  const sliderRef = React.useRef<HTMLDivElement>(null);
-
-  const scrollBy = (dir: number) => {
-    sliderRef.current?.scrollBy({ left: dir * 240, behavior: "smooth" });
-  };
-
-  // Scroll selected into view
-  React.useEffect(() => {
-    if (!selISO || !sliderRef.current) return;
-    const el = sliderRef.current.querySelector<HTMLElement>(`[data-iso="${selISO}"]`);
-    if (!el) return;
-    const c = sliderRef.current;
-    const er = el.getBoundingClientRect();
-    const cr = c.getBoundingClientRect();
-    if (er.left < cr.left + 40 || er.right > cr.right - 40) {
-      el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-    }
-  }, [selISO]);
-
-  return (
-    <div style={{ position: "relative", marginBottom: 2 }}>
-      {/* Arrows */}
-      {(["left", "right"] as const).map((side) => (
-        <button
-          key={side}
-          onClick={() => scrollBy(side === "left" ? -1 : 1)}
-          aria-label={side === "left" ? "Назад" : "Вперёд"}
-          style={{
-            position: "absolute", [side]: -2, top: "50%", transform: "translateY(-50%)", zIndex: 2,
-            width: 32, height: 32, borderRadius: 99,
-            background: C.paper, border: `1px solid ${C.line2}`,
-            color: C.ink, cursor: "pointer",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            boxShadow: "0 4px 10px rgba(20,18,16,.06)",
-            padding: 0,
-          }}
-        >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-            {side === "left"
-              ? <path d="M9 2L4 7l5 5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-              : <path d="M5 2l5 5-5 5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-            }
-          </svg>
-        </button>
-      ))}
-
-      {/* Fade edges */}
-      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 36, background: `linear-gradient(90deg, ${C.bg}, transparent)`, pointerEvents: "none", zIndex: 1 }} />
-      <div style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 36, background: `linear-gradient(270deg, ${C.bg}, transparent)`, pointerEvents: "none", zIndex: 1 }} />
-
-      {/* Track */}
-      <div
-        ref={sliderRef}
-        style={{
-          display: "flex", gap: 8, overflowX: "auto", overflowY: "hidden",
-          padding: "4px 20px", scrollSnapType: "x proximity", scrollbarWidth: "none",
-        }}
-      >
-        <style>{`.stp-slider::-webkit-scrollbar{display:none}`}</style>
-        {options.map((iso) => {
-          const chip = fmtDateChip(iso);
-          const isSel = iso === selISO;
-          const sessionsCount = sessionCountsByDate?.[iso] ?? 0;
-          const dotsCount = Math.min(sessionsCount, 3);
-          const dotsLabel = sessionsCount > 0 ? formatSessionDotsLabel(sessionsCount) : null;
-          return (
-            <button
-              key={iso}
-              data-iso={iso}
-              onClick={() => onSelect(iso)}
-              style={{
-                flexShrink: 0, scrollSnapAlign: "center",
-                width: 76, padding: "10px 8px 10px",
-                display: "flex", flexDirection: "column", alignItems: "center", gap: 4,
-                background: isSel ? C.ink : C.paper,
-                color: isSel ? "#FAF7F1" : C.ink,
-                border: `1px solid ${isSel ? C.ink : C.line}`,
-                borderRadius: 14, cursor: "pointer",
-                transition: "all .15s", position: "relative",
-                fontFamily: "var(--font-sans)",
-              }}
-              onMouseEnter={(e) => { if (!isSel) e.currentTarget.style.borderColor = C.ink; }}
-              onMouseLeave={(e) => { if (!isSel) e.currentTarget.style.borderColor = C.line; }}
-            >
-              <span style={{ fontFamily: "var(--font-mono, ui-monospace)", fontSize: 10, letterSpacing: ".1em", textTransform: "uppercase", color: isSel ? "rgba(250,247,241,.6)" : C.ink3 }}>{chip.dow}</span>
-              <span style={{ fontFamily: "var(--font-display)", fontSize: 28, lineHeight: 1, letterSpacing: "-.02em" }}>{chip.day}</span>
-              <span style={{ fontFamily: "var(--font-mono, ui-monospace)", fontSize: 9, letterSpacing: ".08em", color: isSel ? "rgba(250,247,241,.55)" : C.ink3 }}>{chip.month}</span>
-              {dotsCount > 0 ? (
-                <span
-                  aria-label={dotsLabel ?? undefined}
-                  title={dotsLabel ?? undefined}
-                  style={{ display: "flex", gap: 3, minHeight: 5, alignItems: "center", marginTop: 1 }}
-                >
-                  {Array.from({ length: dotsCount }, (_, di) => (
-                    <span key={di} style={{ width: 4, height: 4, borderRadius: 99, background: C.accent }} />
-                  ))}
-                </span>
-              ) : (
-                <span aria-hidden="true" style={{ minHeight: 5, marginTop: 1 }} />
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 // ─── Time chip row ────────────────────────────────────────────────────────────
 function ClockIcon({ size = 14, color = "currentColor" }: { size?: number; color?: string }) {
   return (
@@ -591,55 +431,6 @@ function TimeChipRow({ sessions, selectedId, onSelect }: TimeChipRowProps) {
   );
 }
 
-// ─── Dark confirmation bar ────────────────────────────────────────────────────
-function ConfirmBar({ iso, time, onConfirm, label = "Сохранить" }: { iso: string; time?: string | null; onConfirm: () => void; label?: string }) {
-  const chip = fmtDateChip(iso);
-  const DOW_FULL: Record<string, string> = {
-    вс: "Воскресенье", пн: "Понедельник", вт: "Вторник",
-    ср: "Среда", чт: "Четверг", пт: "Пятница", сб: "Суббота",
-  };
-  return (
-    <div style={{
-      marginTop: 14, padding: "14px 16px",
-      background: C.ink, color: "#FAF7F1", borderRadius: 14,
-      display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14,
-    }}>
-      <div>
-        <div style={{ fontFamily: "var(--font-mono, ui-monospace)", textTransform: "uppercase" as const, fontSize: 10, letterSpacing: ".1em", color: "rgba(250,247,241,.55)", marginBottom: 3 }}>● выбрано</div>
-        <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-.01em" }}>
-          {DOW_FULL[chip.dow] ?? chip.dow},{" "}
-          <span style={{ fontFamily: "var(--font-display)" }}>{chip.day}</span>{" "}
-          {RU_MONTHS_FULL[chip.monthIdx]}
-          {time && (
-            <span style={{ fontFamily: "var(--font-mono, ui-monospace)", fontSize: 13, fontWeight: 500, color: "rgba(250,247,241,.75)", marginLeft: 6 }}>
-              · {time}
-            </span>
-          )}
-        </div>
-      </div>
-      <button
-        onClick={onConfirm}
-        aria-label="Добавить в план"
-        style={{
-          height: 46, padding: "0 20px", borderRadius: 999,
-          background: C.accent, color: "#fff",
-          display: "flex", alignItems: "center", gap: 8,
-          flexShrink: 0, cursor: "pointer", border: 0,
-          fontSize: 14, fontWeight: 600, letterSpacing: "-.01em",
-          fontFamily: "var(--font-sans, ui-sans-serif)",
-          transition: "transform .18s",
-          whiteSpace: "nowrap",
-        }}
-        onMouseDown={(e) => { (e.currentTarget as HTMLElement).style.transform = "scale(.94)"; }}
-        onMouseUp={(e) => { (e.currentTarget as HTMLElement).style.transform = "none"; }}
-        onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.transform = "none"; }}
-      >
-        {label}
-      </button>
-    </div>
-  );
-}
-
 // ─── All-dates drawer (MoreD style) ──────────────────────────────────────────
 interface AllDatesDrawerProps {
   options: string[];
@@ -685,7 +476,7 @@ function AllDatesDrawer({ options, selISO, onSelect, onBack }: AllDatesDrawerPro
             display: "flex", alignItems: "center", justifyContent: "center",
             fontSize: 16, flexShrink: 0, transition: "all .15s",
           }}
-          onMouseEnter={(e) => { const b = e.currentTarget as HTMLElement; b.style.background = C.ink; b.style.color = "#FAF7F1"; b.style.borderColor = C.ink; }}
+          onMouseEnter={(e) => { const b = e.currentTarget as HTMLElement; b.style.background = C.peach; b.style.color = C.ink; b.style.borderColor = C.peachLine; }}
           onMouseLeave={(e) => { const b = e.currentTarget as HTMLElement; b.style.background = "transparent"; b.style.color = C.ink2; b.style.borderColor = C.line2; }}
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -696,9 +487,9 @@ function AllDatesDrawer({ options, selISO, onSelect, onBack }: AllDatesDrawerPro
           <span style={{ fontFamily: "var(--font-mono, ui-monospace)", textTransform: "uppercase" as const, fontSize: 10, letterSpacing: ".14em", color: "var(--primary)" }}>● Все даты</span>
           <h3 style={{ margin: "4px 0 0", fontFamily: "var(--font-sans)", fontSize: 24, letterSpacing: "-.015em", fontWeight: 600 }}>
             {options.length}{" "}
-            <span style={{ fontFamily: "var(--font-editorial)", color: "var(--primary)", fontStyle: "italic", fontWeight: 500 }}>
+            
               {pluralRu(options.length, ["сеанс", "сеанса", "сеансов"])}
-            </span>
+            
           </h3>
         </div>
       </div>
@@ -718,18 +509,16 @@ function AllDatesDrawer({ options, selISO, onSelect, onBack }: AllDatesDrawerPro
                 const isWeekend = chip.dow === "сб" || chip.dow === "вс";
                 const dowColor = isWeekend
                   ? "var(--primary)"
-                  : isSel
-                    ? "rgba(250,247,241,.55)"
-                    : C.ink3;
+                  : C.ink3;
                 return (
                   <button
                     key={iso}
                     onClick={() => onSelect(iso)}
                     style={{
                       padding: "10px 12px", borderRadius: 14,
-                      background: isSel ? C.ink : C.paper,
-                      color: isSel ? "#FAF7F1" : C.ink,
-                      border: `1px solid ${isSel ? C.ink : C.line}`,
+                      background: isSel ? C.peach : C.paper,
+                      color: C.ink,
+                      border: `1px solid ${isSel ? C.peachLine : C.line}`,
                       display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2,
                       minWidth: 64, cursor: "pointer", transition: "all .15s",
                       fontFamily: "var(--font-sans)",
@@ -738,8 +527,8 @@ function AllDatesDrawer({ options, selISO, onSelect, onBack }: AllDatesDrawerPro
                     onMouseLeave={(e) => { if (!isSel) e.currentTarget.style.borderColor = C.line; }}
                   >
                     <span style={{ fontFamily: "var(--font-mono, ui-monospace)", fontSize: 10, letterSpacing: ".12em", textTransform: "uppercase" as const, color: dowColor }}>{chip.dow}</span>
-                    <span style={{ fontFamily: "var(--font-sans)", fontSize: 24, lineHeight: 1, letterSpacing: "-.02em" }}>{chip.day}</span>
-                    <span style={{ fontSize: 11, color: isSel ? "rgba(250,247,241,.55)" : C.ink3 }}>{chip.month}</span>
+                    <span style={{ fontFamily: "var(--font-pt-serif), Georgia, serif", fontSize: 24, lineHeight: 1, letterSpacing: "-.02em" }}>{chip.day}</span>
+                    <span style={{ fontSize: 11, color: C.ink3 }}>{chip.month}</span>
                   </button>
                 );
               })}
@@ -771,16 +560,23 @@ function AllDatesDrawer({ options, selISO, onSelect, onBack }: AllDatesDrawerPro
 function DateSliderView({
   options, title, ticket,
   onConfirm, onIdea, sessionsByDate, confirmLabel,
+  isIdea = false, inPlan = false, onCollections, onBirthday, onRemoveIdea, onRemovePlan,
+  initialDateISO, collectionLink,
 }: {
   options: string[]; title: string; ticket?: ActivityTicketSource;
+  collectionLink?: { title: string; href: string } | null;
+  initialDateISO?: string | null;
   onConfirm: (iso: string, sessionId: string | null) => void; onIdea?: () => void;
+  isIdea?: boolean; inPlan?: boolean;
+  onCollections?: () => void; onBirthday?: () => void; onRemoveIdea?: () => void; onRemovePlan?: () => void;
   /** Подпись кнопки подтверждения; по умолчанию «Сохранить». */
   confirmLabel?: string;
   sessionsByDate?: Record<string, Array<{ id: string; time: string; title?: string }>>;
 }) {
-  const [selISO, setSelISO] = React.useState<string>(options[0] ?? "");
+  const firstDate = initialDateISO && options.includes(initialDateISO) ? initialDateISO : (options[0] ?? "");
+  const [selISO, setSelISO] = React.useState<string>(firstDate);
   const [selectedSessionId, setSelectedSessionId] = React.useState<string | null>(() =>
-    defaultSessionId(options[0] ?? "", sessionsByDate?.[options[0] ?? ""])
+    defaultSessionId(firstDate, sessionsByDate?.[firstDate])
   );
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const FIRST = 5;
@@ -817,38 +613,25 @@ function DateSliderView({
 
   return (
     <>
-      <div className="px-6 pb-5 pt-0 sm:pt-4">
-        {/* Center the label in the same 40px row as the modal close button. */}
-        <div className="mb-1 flex h-10 -translate-y-1 items-center justify-center px-11 sm:translate-y-0">
-          <span style={{
-            fontFamily: "var(--font-mono, ui-monospace)", textTransform: "uppercase" as const,
-            fontSize: 10, letterSpacing: ".14em", color: C.accentDeep,
-            whiteSpace: "nowrap",
-          }}>● сохранить активность</span>
-        </div>
+      <div className="min-w-0 w-full max-w-full overflow-x-clip px-4 pb-5 pt-0 sm:px-6 sm:pt-4">
+        <SaveActivityHeader
+          kicker={inPlan ? "уже в плане" : isIdea ? "уже в идеях" : "сохранить активность"}
+          heading={isIdea && !inPlan
+            ? <>На когда запланируем?</>
+            : <>В какой день напомнить?</>}
+          ticket={{
+            ...(ticket ?? { title }),
+            title: selectedSessionTitle
+              ? `${title.replace(/\.+$/, "")}. ${selectedSessionTitle}`
+              : (ticket?.title ?? title),
+          }}
+        />
 
-        {/* Heading */}
-        <h2 style={{
-          margin: "0 0 8px",
-          fontFamily: "var(--font-sans)",
-          fontSize: 30, lineHeight: 1.02, letterSpacing: "-.02em", fontWeight: 400,
-        }}>
-          В какой{" "}
-          <span style={{ fontFamily: "var(--font-editorial)", fontStyle: "italic", color: "var(--primary)" }}>день</span>{" "}
-          напомнить.
-        </h2>
-
-        <div style={{ marginTop: 23, marginBottom: 23 }}>
-          <ActivityTicketCard
-            source={{
-              ...(ticket ?? { title }),
-              title: selectedSessionTitle
-                ? `${title.replace(/\.+$/, "")}. ${selectedSessionTitle}`
-                : (ticket?.title ?? title),
-            }}
-          />
-        </div>
-
+        {options.length === 0 ? (
+          <p className="mb-5 rounded-xl bg-surface-muted px-4 py-4 text-sm text-muted-foreground">
+            Доступных будущих дат нет. Событие можно оставить в идеях или переместить в коллекцию.
+          </p>
+        ) : (<>
         {/* Month label + session count */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
           <span style={{ fontFamily: "var(--font-sans)", fontSize: 18, letterSpacing: "-.01em", fontWeight: 400 }}>
@@ -909,15 +692,52 @@ function DateSliderView({
             iso={selISO}
             time={selectedTime}
             onConfirm={() => onConfirm(selISO, selectedSessionId)}
-            label={confirmLabel}
+            label={confirmLabel ?? (isIdea && !inPlan ? "Запланировать" : undefined)}
           />
         )}
 
-        {onIdea ? (
+        </>)}
+        {onCollections ? (
+          <>
+            <OrDivider label="или без даты" />
+            {collectionLink ? (
+              <a href={collectionLink.href}
+                className="stp-opt flex min-h-[74px] w-full min-w-0 items-center gap-3 rounded-2xl border border-border bg-surface-muted px-4 text-left hover:border-primary">
+                <IcoCircle bg={C.bg} color={C.ink2} border={`1px solid ${C.line2}`}><BookmarkIcon size={17} /></IcoCircle>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold">{collectionLink.title}</span>
+                  <span className="block text-[13px] text-muted-foreground">Открыть коллекцию</span>
+                </span>
+                <span aria-hidden="true">→</span>
+              </a>
+            ) : (
+              <IdeasRow onClick={onCollections} title="В коллекцию"
+                subtitle="Выбрать или изменить коллекцию" />
+            )}
+          </>
+        ) : onIdea ? (
           <>
             <OrDivider label="или без даты" />
             <IdeasRow onClick={onIdea} />
           </>
+        ) : null}
+        {onBirthday ? (
+          <div className="mt-3">
+            <IdeasRow onClick={onBirthday} title="В сценарий ДР"
+              subtitle="Выбрать праздник или создать новый" />
+          </div>
+        ) : null}
+        {onRemoveIdea ? (
+          <button type="button" onClick={onRemoveIdea}
+            className="mt-4 min-h-11 w-full text-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            Убрать из идей
+          </button>
+        ) : null}
+        {onRemovePlan ? (
+          <button type="button" onClick={onRemovePlan}
+            className="mt-2 min-h-11 w-full text-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            Убрать из плана
+          </button>
         ) : null}
       </div>
 
@@ -954,7 +774,7 @@ function CalendarView({ onSelect, allowedDateKeys, onBack }: {
         }}>‹ Назад</button>
       )}
       <h2 style={{ margin: "0 0 6px", fontFamily: "var(--font-sans)", fontSize: 34, lineHeight: 1, letterSpacing: "-.02em", fontWeight: 600 }}>
-        Выберите <span style={{ fontStyle: "italic", color: C.accentDeep }}>дату</span>
+        Выберите дату
       </h2>
       <p style={{ marginTop: 8, marginBottom: 22, fontSize: 14, color: C.ink3, lineHeight: 1.5 }}>
         Добавим в план и {calendarReminderHint}.
@@ -979,10 +799,10 @@ function CalendarView({ onSelect, allowedDateKeys, onBack }: {
 }
 
 // ─── Already in plan state (Variant E) ───────────────────────────────────────
-function InPlanView({ planDate, planStartsAt, planItemId, onSwitchCalendar, onRemovePlan, onClose }: {
+function InPlanView({ planDate, planStartsAt, planItemId, onSwitchCalendar, onRemovePlan, onCollections, onClose }: {
   planDate: string | null; planStartsAt: string | null; planItemId: string | null;
   onSwitchCalendar: () => void;
-  onRemovePlan: (planItemId: string) => void; onClose: () => void;
+  onRemovePlan: (planItemId: string) => void; onCollections?: () => void; onClose: () => void;
 }) {
   const planDateFmt = planDate ? formatLocalPlanDate(planDate, "ru-RU") : null;
 
@@ -1000,7 +820,7 @@ function InPlanView({ planDate, planStartsAt, planItemId, onSwitchCalendar, onRe
 
       <h2 style={{ margin: "0 0 8px", fontFamily: "var(--font-sans)", fontSize: 30, lineHeight: 1, letterSpacing: "-.02em", fontWeight: 600 }}>
         В вашем{" "}
-        <span style={{ fontFamily: "var(--font-editorial)", fontStyle: "italic", fontWeight: 400, color: "var(--primary)" }}>плане</span>.
+        плане.
       </h2>
 
       {/* Бейдж — derived от planDate */}
@@ -1008,10 +828,10 @@ function InPlanView({ planDate, planStartsAt, planItemId, onSwitchCalendar, onRe
         <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>
           <span style={{
             display: "inline-flex", alignItems: "center", gap: 6,
-            padding: "6px 12px", borderRadius: 99, background: C.ink, color: "#FAF7F1",
+            padding: "6px 12px", borderRadius: 99, background: C.peach, color: C.ink,
             fontSize: 12, fontWeight: 500,
           }}>
-            <CalIcon size={13} color="#FAF7F1" /> В плане · {planDateFmt}
+            <CalIcon size={13} color={C.ink} /> В плане · {planDateFmt}
           </span>
         </div>
       )}
@@ -1035,7 +855,7 @@ function InPlanView({ planDate, planStartsAt, planItemId, onSwitchCalendar, onRe
           padding: "14px 14px 14px 16px",
           background: C.paper, border: `1px solid ${C.line}`, borderRadius: 14,
         }}>
-          <IcoCircle bg={C.ink} color="#FAF7F1"><CalIcon size={16} color="#FAF7F1" /></IcoCircle>
+          <IcoCircle bg={C.peach} color={C.ink}><CalIcon size={16} color={C.ink} /></IcoCircle>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-.005em", color: C.ink, display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" as const }}>
               {planDateFmt ?? "Дата не указана"}
@@ -1067,15 +887,26 @@ function InPlanView({ planDate, planStartsAt, planItemId, onSwitchCalendar, onRe
         </div>
       </div>
 
+      {/* The plan state must still allow organizing the saved item into collections. */}
+      {onCollections && (
+        <button
+          type="button"
+          onClick={onCollections}
+          className="mb-4 flex min-h-11 w-full items-center justify-center rounded-full border border-border text-sm font-semibold text-primary hover:bg-surface-hover"
+        >
+          Добавить в коллекцию
+        </button>
+      )}
+
       {/* Footer */}
       <div style={{ paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
         <button onClick={() => { window.location.href = "/me/plan"; }} style={{
-          width: "100%", height: 46, borderRadius: 999, background: C.ink, color: "#FAF7F1",
+          width: "100%", height: 46, borderRadius: 999, background: C.peach, color: C.ink,
           border: 0, fontSize: 13, fontWeight: 600,
           display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
           cursor: "pointer", fontFamily: "var(--font-sans)",
         }}>
-          Перейти в план <ExternalLinkIcon size={13} color="#FAF7F1" />
+          Перейти в план <ExternalLinkIcon size={13} color={C.ink} />
         </button>
         <div style={{ display: "flex", justifyContent: "center", marginTop: 16 }}>
           <button
@@ -1105,8 +936,8 @@ function InPlanView({ planDate, planStartsAt, planItemId, onSwitchCalendar, onRe
 }
 
 // ─── Already in ideas state (VariantEIdeas) ───────────────────────────────────
-function InIdeasView({ onRemoveIdea, onSchedule, dateOptions }: {
-  onRemoveIdea: () => void; onSchedule: (iso: string) => void; dateOptions: string[];
+function InIdeasView({ onRemoveIdea, onSchedule, onCollections, dateOptions }: {
+  onRemoveIdea: () => void; onSchedule: (iso: string) => void; onCollections: () => void; dateOptions: string[];
 }) {
   const [removed, setRemoved] = React.useState(false);
   const [pickerOpen, setPickerOpen] = React.useState(false);
@@ -1128,7 +959,7 @@ function InIdeasView({ onRemoveIdea, onSchedule, dateOptions }: {
 
       <h2 style={{ margin: "0 0 8px", fontFamily: "var(--font-sans)", fontSize: 36, lineHeight: 1, letterSpacing: "-.02em", fontWeight: 600 }}>
         В ваших{" "}
-        <span style={{ fontStyle: "italic", color: C.accentDeep }}>идеях</span>.
+        идеях.
       </h2>
 
       {/* Status chip */}
@@ -1143,6 +974,8 @@ function InIdeasView({ onRemoveIdea, onSchedule, dateOptions }: {
           </span>
         </div>
       )}
+
+      {!removed && <button type="button" className="mb-4 inline-flex min-h-10 items-center gap-2 rounded-full border border-[rgba(20,18,16,.18)] px-4 text-[13px] font-semibold hover:border-[#141210]" onClick={onCollections}><BookmarkIcon size={15} /> В коллекцию</button>}
 
       {/* Idea entry */}
       {!removed ? (
@@ -1215,12 +1048,12 @@ function InIdeasView({ onRemoveIdea, onSchedule, dateOptions }: {
       {/* Footer */}
       <div style={{ display: "flex", gap: 10, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
         <button onClick={() => { window.location.href = "/me/ideas"; }} style={{
-          flex: 1, height: 46, borderRadius: 999, background: C.ink, color: "#FAF7F1",
+          flex: 1, height: 46, borderRadius: 999, background: C.peach, color: C.ink,
           border: 0, fontSize: 13, fontWeight: 600,
           display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
           cursor: "pointer", fontFamily: "var(--font-sans)",
         }}>
-          Все мои идеи <ExternalLinkIcon size={13} color="#FAF7F1" />
+          Все мои идеи <ExternalLinkIcon size={13} color={C.ink} />
         </button>
       </div>
 
@@ -1244,7 +1077,7 @@ function InIdeasView({ onRemoveIdea, onSchedule, dateOptions }: {
                 display: "flex", alignItems: "center", justifyContent: "center",
                 fontSize: 16, flexShrink: 0, transition: "all .15s",
               }}
-              onMouseEnter={(e) => { const b = e.currentTarget as HTMLElement; b.style.background = C.ink; b.style.color = "#FAF7F1"; b.style.borderColor = C.ink; }}
+              onMouseEnter={(e) => { const b = e.currentTarget as HTMLElement; b.style.background = C.peach; b.style.color = C.ink; b.style.borderColor = C.peachLine; }}
               onMouseLeave={(e) => { const b = e.currentTarget as HTMLElement; b.style.background = "transparent"; b.style.color = C.ink2; b.style.borderColor = C.line2; }}
             >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -1255,9 +1088,9 @@ function InIdeasView({ onRemoveIdea, onSchedule, dateOptions }: {
               <span style={{ fontFamily: "var(--font-mono, ui-monospace)", textTransform: "uppercase" as const, fontSize: 10, letterSpacing: ".14em", color: C.accentDeep }}>● Выбор даты</span>
               <h3 style={{ margin: "4px 0 0", fontFamily: "var(--font-sans)", fontSize: 24, letterSpacing: "-.015em", fontWeight: 600 }}>
                 {dateOptions.length}{" "}
-                <span style={{ fontFamily: "var(--font-editorial)", color: "var(--primary)", fontStyle: "italic", fontWeight: 500 }}>
+                
                   {pluralRu(dateOptions.length, ["сеанс", "сеанса", "сеансов"])}
-                </span>
+                
               </h3>
             </div>
           </div>
@@ -1276,16 +1109,16 @@ function InIdeasView({ onRemoveIdea, onSchedule, dateOptions }: {
                       onClick={() => setSelISO(iso)}
                       style={{
                         padding: "10px 12px", borderRadius: 14,
-                        background: isSel ? C.ink : C.paper,
-                        color: isSel ? "#FAF7F1" : C.ink,
-                        border: `1px solid ${isSel ? C.ink : C.line}`,
+                        background: isSel ? C.peach : C.paper,
+                        color: C.ink,
+                        border: `1px solid ${isSel ? C.peachLine : C.line}`,
                         display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2,
                         minWidth: 64, cursor: "pointer", transition: "all .15s", fontFamily: "var(--font-sans)",
                       }}
                     >
-                      <span style={{ fontFamily: "var(--font-mono, ui-monospace)", fontSize: 10, letterSpacing: ".12em", textTransform: "uppercase" as const, color: isSel ? "rgba(250,247,241,.55)" : C.ink3 }}>{chip.dow}</span>
-                      <span style={{ fontFamily: "var(--font-sans)", fontSize: 24, lineHeight: 1, letterSpacing: "-.02em" }}>{chip.day}</span>
-                      <span style={{ fontSize: 11, color: isSel ? "rgba(250,247,241,.55)" : C.ink3 }}>{chip.month}</span>
+                      <span style={{ fontFamily: "var(--font-mono, ui-monospace)", fontSize: 10, letterSpacing: ".12em", textTransform: "uppercase" as const, color: C.ink3 }}>{chip.dow}</span>
+                      <span style={{ fontFamily: "var(--font-pt-serif), Georgia, serif", fontSize: 24, lineHeight: 1, letterSpacing: "-.02em" }}>{chip.day}</span>
+                      <span style={{ fontSize: 11, color: C.ink3 }}>{chip.month}</span>
                     </button>
                   );
                 })}
@@ -1367,7 +1200,7 @@ function EditorialView({
 
       <h2 style={{ margin: "0 0 8px", fontFamily: "var(--font-sans)", fontSize: 38, lineHeight: 1, letterSpacing: "-.02em", fontWeight: 600 }}>
         Куда сохранить{" "}
-        <span style={{ fontStyle: "italic", color: C.accentDeep }}>активность</span>?
+        активность?
       </h2>
       <p style={{ marginTop: 8, marginBottom: 22, fontSize: 14, color: C.ink3, lineHeight: 1.5 }}>
         Положите в план на дату — {reminderHint}.
@@ -1378,7 +1211,7 @@ function EditorialView({
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {isSingleDate ? (
           <>
-            <OptRow num="01" iconEl={<IcoCircle bg={C.ink} color="#FAF7F1"><CalIcon size={17} color="#FAF7F1" /></IcoCircle>}
+            <OptRow num="01" iconEl={<IcoCircle bg={C.peach} color={C.ink}><CalIcon size={17} color={C.ink} /></IcoCircle>}
               title="На дату проведения" sub={fmtDateLong(eventPlanDateISO ?? "")}
               onClick={() => onPlan(eventPlanDateISO ?? "")} />
             <OptRow num="02" iconEl={<IcoCircle bg={C.bg} color={C.ink2} border={`1px solid ${C.line2}`}><CalIcon size={17} /></IcoCircle>}
@@ -1386,14 +1219,14 @@ function EditorialView({
               onClick={onSwitchCalendar} />
           </>
         ) : isLongRunning ? (
-          <OptRow num="01" iconEl={<IcoCircle bg={C.ink} color="#FAF7F1"><CalIcon size={17} color="#FAF7F1" /></IcoCircle>}
+          <OptRow num="01" iconEl={<IcoCircle bg={C.peach} color={C.ink}><CalIcon size={17} color={C.ink} /></IcoCircle>}
             title="Выбрать дату" sub={rangeLabel ?? "Выбрать дату посещения"}
             onClick={onSwitchCalendar} />
         ) : upcomingOptions.length > 0 ? (
           <>
             {upcomingOptions.slice(0, 2).map((iso, i) => (
               <OptRow key={iso} num={`0${i + 1}`}
-                iconEl={<IcoCircle bg={i === 0 ? C.ink : C.bg} color={i === 0 ? "#FAF7F1" : C.ink2} border={i === 0 ? undefined : `1px solid ${C.line2}`}><CalIcon size={17} color={i === 0 ? "#FAF7F1" : undefined} /></IcoCircle>}
+                iconEl={<IcoCircle bg={i === 0 ? C.peach : C.bg} color={i === 0 ? C.ink : C.ink2} border={i === 0 ? undefined : `1px solid ${C.line2}`}><CalIcon size={17} color={i === 0 ? C.ink : undefined} /></IcoCircle>}
                 title={i === 0 ? "Ближайшая дата" : "Следующая дата"} sub={fmtDateLong(iso)}
                 onClick={() => onPlan(iso)} />
             ))}
@@ -1406,7 +1239,7 @@ function EditorialView({
           </>
         ) : (
           <>
-            <OptRow num="01" iconEl={<IcoCircle bg={C.ink} color="#FAF7F1"><CalIcon size={17} color="#FAF7F1" /></IcoCircle>}
+            <OptRow num="01" iconEl={<IcoCircle bg={C.peach} color={C.ink}><CalIcon size={17} color={C.ink} /></IcoCircle>}
               title="Сегодня" sub={`В план на ${formatLocalPlanDate(todayISO, "ru-RU")}`}
               onClick={() => onPlan(todayISO)} />
             <OptRow num="02" iconEl={<IcoCircle bg={C.bg} color={C.ink2} border={`1px solid ${C.line2}`}><CalIcon size={17} /></IcoCircle>}
@@ -1447,8 +1280,8 @@ function ConfirmView({ scenario, isIdea, inPlan, planDate, onCommit }: {
     <div style={{ padding: "24px 24px 20px" }}>
       <h2 style={{ margin: "0 0 20px", fontFamily: "var(--font-sans)", fontSize: 34, lineHeight: 1, letterSpacing: "-.02em", fontWeight: 600 }}>
         {scenario.kind === "timeslots"
-          ? <>Выберите <span style={{ fontStyle: "italic", color: C.accentDeep }}>время</span></>
-          : <>Добавить в <span style={{ fontStyle: "italic", color: C.accentDeep }}>план</span>?</>}
+          ? <>Выберите время</>
+          : <>Добавить в план?</>}
       </h2>
       <div style={{ background: C.paper, border: `1px solid ${C.line}`, borderRadius: 16, padding: "14px 16px", marginBottom: 16 }}>
         <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-.01em", color: C.ink }}>{scenario.title}</div>
@@ -1463,13 +1296,13 @@ function ConfirmView({ scenario, isIdea, inPlan, planDate, onCommit }: {
             return (
               <button key={slot.id} onClick={() => setSelectedSlotId(slot.id)} style={{
                 display: "flex", alignItems: "center", gap: 12, padding: "14px 16px",
-                borderRadius: 16, border: `2px solid ${isSel ? C.ink : C.line}`,
-                background: isSel ? C.ink : C.paper, color: isSel ? "#FAF7F1" : C.ink,
+                borderRadius: 16, border: `2px solid ${isSel ? C.peachLine : C.line}`,
+                background: isSel ? C.peach : C.paper, color: C.ink,
                 fontFamily: "var(--font-sans)", fontSize: 14, fontWeight: 500,
                 cursor: "pointer", transition: "all .15s", textAlign: "left",
               }}>
-                <span style={{ width: 16, height: 16, borderRadius: 99, border: `2px solid ${isSel ? "#FAF7F1" : C.line2}`, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                  {isSel && <span style={{ width: 8, height: 8, borderRadius: 99, background: "#FAF7F1" }} />}
+                <span style={{ width: 16, height: 16, borderRadius: 99, border: `2px solid ${isSel ? C.ink : C.line2}`, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  {isSel && <span style={{ width: 8, height: 8, borderRadius: 99, background: C.ink }} />}
                 </span>
                 {slot.label}
               </button>
@@ -1488,13 +1321,13 @@ function ConfirmView({ scenario, isIdea, inPlan, planDate, onCommit }: {
         </button>
         <button onClick={handlePlan} disabled={!!inPlan} style={{
           flex: 1.2, height: 46, borderRadius: 999,
-          background: inPlan ? C.line : C.ink, color: inPlan ? C.ink3 : "#FAF7F1",
+          background: inPlan ? C.line : C.peach, color: inPlan ? C.ink3 : C.ink,
           border: 0, fontSize: 13, fontWeight: 600,
           display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
           cursor: inPlan ? "not-allowed" : "pointer", fontFamily: "var(--font-sans)",
         }}>
           {inPlan && planDate ? `На ${formatLocalPlanDate(planDate, "ru-RU")}` : "Добавить в план"}
-          {!inPlan && <ArrowIcon size={14} color="#FAF7F1" />}
+          {!inPlan && <ArrowIcon size={14} color={C.ink} />}
         </button>
       </div>
     </div>
@@ -1502,87 +1335,47 @@ function ConfirmView({ scenario, isIdea, inPlan, planDate, onCommit }: {
 }
 
 // ─── Idea-only view (no date semantics — e.g. Article) ───────────────────────
-function IdeaOnlyView({ title, isIdea, onIdea, onRemoveIdea }: {
-  title: string; isIdea: boolean; onIdea: () => void; onRemoveIdea: () => void;
+function IdeaOnlyView({ title, ticket, isIdea, onIdea, onRemoveIdea, collectionLink }: {
+  title: string; ticket?: ActivityTicketSource;
+  isIdea: boolean; onIdea: () => void; onRemoveIdea: () => void;
+  collectionLink?: { title: string; href: string } | null;
 }) {
-  if (isIdea) {
-    return (
-      <div style={{ padding: "24px 24px 20px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
-          <span style={{
-            width: 22, height: 22, borderRadius: 99, background: C.green, color: "#fff",
-            display: "inline-flex", alignItems: "center", justifyContent: "center",
-            fontSize: 11, fontWeight: 700, boxShadow: `0 0 0 4px ${C.greenBg}`,
-          }}>✓</span>
-          <span style={{ fontFamily: "var(--font-mono, ui-monospace)", textTransform: "uppercase" as const, fontSize: 10, letterSpacing: ".14em", color: C.green }}>уже в идеях</span>
-        </div>
-
-        <h2 style={{ margin: "0 0 8px", fontFamily: "var(--font-sans)", fontSize: 30, lineHeight: 1.02, letterSpacing: "-.02em", fontWeight: 400 }}>
-          Сохранено в идеях
-        </h2>
-
-        <p style={{ marginTop: 8, marginBottom: 18, fontSize: 13, color: C.ink3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const }}>
-          {title}
-        </p>
-
-        <div style={{
-          display: "flex", alignItems: "center", gap: 12,
-          padding: "14px 14px 14px 16px",
-          background: C.paper, border: `1px solid ${C.line}`, borderRadius: 14, marginBottom: 18,
-        }}>
-          <IcoCircle bg={C.accentSoft} color={C.accentDeep}><BookmarkIcon size={16} /></IcoCircle>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-.005em", color: C.ink }}>Без даты</div>
-            <div style={{ fontFamily: "var(--font-mono, ui-monospace)", fontSize: 11, color: C.ink3, marginTop: 3, letterSpacing: ".04em" }}>● в идеях</div>
-          </div>
-          <button onClick={onRemoveIdea} title="Убрать из идей" style={{
-            width: 32, height: 32, borderRadius: 99, border: `1px solid ${C.line2}`,
-            background: "transparent", color: C.ink3,
-            display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
-          }}><TrashIcon size={13} /></button>
-        </div>
-
-        <div style={{ display: "flex", gap: 10, paddingTop: 14, borderTop: `1px solid ${C.line}` }}>
-          <button onClick={() => { window.location.href = "/me/ideas"; }} style={{
-            flex: 1, height: 46, borderRadius: 999, background: C.ink, color: "#FAF7F1",
-            border: 0, fontSize: 13, fontWeight: 600,
-            display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
-            cursor: "pointer", fontFamily: "var(--font-sans)",
-          }}>
-            Все мои идеи <ExternalLinkIcon size={13} color="#FAF7F1" />
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div style={{ padding: "24px 24px 20px" }}>
-      <span style={{
-        fontFamily: "var(--font-mono, ui-monospace)", textTransform: "uppercase" as const,
-        fontSize: 10, letterSpacing: ".14em", color: C.accentDeep,
-        display: "inline-block", marginBottom: 12,
-      }}>● сохранить статью</span>
-
-      <h2 style={{
-        margin: "0 0 8px",
-        fontFamily: "var(--font-sans)",
-        fontSize: 30, lineHeight: 1.02, letterSpacing: "-.02em", fontWeight: 600,
-      }}>
-        Оставь{" "}
-        <span style={{ fontFamily: "var(--font-editorial)", fontStyle: "italic", fontWeight: 500, color: "var(--primary)" }}>
-          на потом
-        </span>
-      </h2>
-
-      <p style={{
-        marginTop: 8, marginBottom: 22, fontSize: 13, color: C.ink3,
-        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const,
-      }}>
-        {title}
-      </p>
-
-      <IdeasRow onClick={onIdea} title="Добавить в идеи" subtitle="Вернуться к этой статье позже" />
+    <div className="px-6 pb-6 pt-0 sm:pt-4">
+      <SaveActivityHeader
+        heading={<>Сохранить в идеи.</>}
+        ticket={ticket ?? { title }}
+        kicker={isIdea ? "уже в идеях" : "сохранить публикацию"}
+      />
+      {isIdea ? (
+        <div className="mb-4 rounded-xl bg-surface-muted p-4 text-sm text-muted-foreground">
+          Публикация уже сохранена. Можно выбрать коллекцию или убрать её из идей.
+        </div>
+      ) : (
+        <p className="mb-5 text-sm text-muted-foreground">
+          Сохраните публикацию без даты, чтобы вернуться к ней позже.
+        </p>
+      )}
+      {isIdea && collectionLink ? (
+        <a href={collectionLink.href}
+          className="stp-opt flex min-h-[74px] w-full min-w-0 items-center gap-3 rounded-2xl border border-border bg-surface-muted px-4 text-left hover:border-primary">
+          <IcoCircle bg={C.bg} color={C.ink2} border={`1px solid ${C.line2}`}><BookmarkIcon size={17} /></IcoCircle>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px] font-semibold">{collectionLink.title}</span>
+            <span className="block text-[13px] text-muted-foreground">Открыть коллекцию</span>
+          </span>
+          <span aria-hidden="true">→</span>
+        </a>
+      ) : (
+        <IdeasRow onClick={onIdea} title={isIdea ? "В коллекцию" : "Сохранить в идеи"}
+          subtitle={isIdea ? "Выбрать или изменить коллекцию" : "Вернуться к публикации позже"} />
+      )}
+      {isIdea && (
+        <button type="button" onClick={onRemoveIdea}
+          className="mt-4 min-h-11 w-full text-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          Убрать из идей
+        </button>
+      )}
     </div>
   );
 }
@@ -1591,23 +1384,24 @@ function IdeaOnlyView({ title, isIdea, onIdea, onRemoveIdea }: {
 /** Wraps the picker with the optional "Видно семье" switch (new items only). */
 export function SaveToPlanPickerBody(props: SaveToPlanPickerBodyProps) {
   const { showVisibilityToggle = false, onCommit, inPlan = false, planDate = null } = props;
+  const family = useFamilyPersona();
   const sharedPlan = useFamilySharedPlan(showVisibilityToggle);
   const [visibleToFamily, setVisibleToFamily] = React.useState(true);
+  const [collectionStep, setCollectionStep] = React.useState(false);
   // The switch applies to NEW plan items; an item already in the plan keeps its audience.
   const toggleActive = sharedPlan && !(inPlan && planDate);
   return (
     <>
       <PickerBodyInner
         {...props}
-        onCommit={(result) =>
-          onCommit(
-            toggleActive && result.action === "plan"
-              ? { ...result, visibility: visibleToFamily ? "FAMILY" : "PRIVATE" }
-              : result,
-          )
-        }
+        onCollectionStepChange={setCollectionStep}
+        onCommit={(result) => onCommit(withInheritedSaveSearchContext(
+          result,
+          family,
+          toggleActive ? (visibleToFamily ? "FAMILY" : "PRIVATE") : undefined,
+        ))}
       />
-      {toggleActive && (
+      {toggleActive && !collectionStep && (
         <label
           className="flex items-center justify-between gap-3 px-6 pb-5 pt-1 text-[14px]"
           style={{ color: C.ink2 }}
@@ -1637,10 +1431,40 @@ export function SaveToPlanPickerBody(props: SaveToPlanPickerBodyProps) {
 function PickerBodyInner({
   scenario, onCommit, isIdea = false, inPlan = false,
   planDate = null, planStartsAt = null, planItemId = null,
-  source, onClose,
+  source, onClose, collectionTarget, birthdayOfferId, onCollectionStepChange,
 }: SaveToPlanPickerBodyProps) {
-  const [view, setView] = React.useState<"main" | "calendar">("main");
+  const [view, setView] = React.useState<"main" | "calendar" | "collections" | "birthday">("main");
+  React.useEffect(() => { onCollectionStepChange?.(view === "collections" || view === "birthday"); }, [view, onCollectionStepChange]);
   const [replanMode, setReplanMode] = React.useState(false);
+  const [collectionLink, setCollectionLink] = React.useState<{ title: string; href: string } | null>(null);
+
+  // A saved publication may belong to several collections. Link directly only
+  // when membership is unambiguous; otherwise retain the collection picker.
+  React.useEffect(() => {
+    setCollectionLink(null);
+    if (!isIdea || !collectionTarget) return;
+    const targetEntries = Object.entries(collectionTarget).filter(([, value]) => typeof value === "string" && value.length > 0);
+    if (!targetEntries.length) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const [membershipsResponse, collectionsResponse] = await Promise.all([
+          fetch("/api/save/idea/collections?" + new URLSearchParams(targetEntries as [string, string][]), { cache: "no-store", signal: controller.signal }),
+          fetch("/api/collections", { cache: "no-store", signal: controller.signal }),
+        ]);
+        if (!membershipsResponse.ok || !collectionsResponse.ok) return;
+        const membership = await membershipsResponse.json() as { collectionIds?: string[] };
+        const list = await collectionsResponse.json() as { collections?: Array<{ id: string; title: string }> };
+        if (controller.signal.aborted || membership.collectionIds?.length !== 1) return;
+        const match = list.collections?.find((c) => c.id === membership.collectionIds?.[0]);
+        if (match) setCollectionLink({ title: match.title, href: `/me/ideas/collections/${encodeURIComponent(match.id)}` });
+      } catch {
+        // Keep the picker functional if membership lookup fails.
+      }
+    })();
+    return () => controller.abort();
+  }, [isIdea, collectionTarget?.activityId, collectionTarget?.offerId,
+    collectionTarget?.routeId, collectionTarget?.placeId, collectionTarget?.articleId]);
 
   const todayISO = getLocalDateKey();
   const isQuickdate = scenario.kind === "quickdate";
@@ -1663,12 +1487,40 @@ function PickerBodyInner({
 
   const upcomingOptions = normalizedOptions.filter((d) => d >= todayISO);
 
+  const handleSelection = (result: SaveToPlanResult) => {
+    if (result.action === "ideas") setView("collections");
+    else onCommit(result);
+  };
+
+  if (view === "birthday" && birthdayOfferId) {
+    return <BirthdayScenarioSaveStep offerId={birthdayOfferId} title={scenario.title}
+      ticket={scenario.kind === "quickdate" ? scenario.ticket : undefined}
+      onBack={() => setView("main")} onClose={() => onClose?.()} />;
+  }
+
+  if (view === "collections") {
+    return (
+      <IdeaCollectionStep
+        title={scenario.title}
+        ticket={scenario.kind === "quickdate" ? scenario.ticket : undefined}
+        kicker={isIdeaOnly || collectionTarget?.articleId ? "сохранить статью"
+          : collectionTarget?.routeId ? "сохранить маршрут"
+          : collectionTarget?.placeId ? "сохранить место"
+          : collectionTarget?.offerId ? "сохранить предложение" : "сохранить активность"}
+        isIdea={isIdea}
+        target={collectionTarget}
+        onBack={() => setView("main")}
+        onApply={(selection) => onCommit({ action: "ideas", ...selection })}
+      />
+    );
+  }
+
   if (!isQuickdate) {
     return (
       <ConfirmView
         scenario={scenario as Extract<SaveScenario, { kind: "confirm" | "timeslots" }>}
         isIdea={isIdea} inPlan={inPlan} planDate={planDate}
-        onCommit={onCommit}
+        onCommit={handleSelection}
       />
     );
   }
@@ -1679,8 +1531,10 @@ function PickerBodyInner({
     return (
       <IdeaOnlyView
         title={scenario.title}
+        ticket={scenario.ticket}
         isIdea={isIdea}
-        onIdea={() => onCommit({ action: "ideas" })}
+        collectionLink={collectionLink}
+        onIdea={() => setView("collections")}
         onRemoveIdea={() => onCommit({ action: "remove-idea" })}
       />
     );
@@ -1696,36 +1550,13 @@ function PickerBodyInner({
     );
   }
 
-  // Already in plan — manage state (unless user clicked "change date")
-  if (inPlan && planDate && !replanMode) {
-    return (
-      <InPlanView
-        planDate={planDate}
-        planStartsAt={planStartsAt}
-        planItemId={planItemId}
-        onSwitchCalendar={() => setReplanMode(true)}
-        onRemovePlan={(id) => onCommit({ action: "remove-plan", planItemId: id })}
-        onClose={() => { onClose?.(); }}
-      />
-    );
-  }
-
-  // Already in ideas — nudge to plan
-  if (isIdea) {
-    return (
-      <InIdeasView
-        onRemoveIdea={() => onCommit({ action: "remove-idea" })}
-        onSchedule={(iso) => onCommit({ action: "plan", dateISO: iso, timeSlotId: null })}
-        dateOptions={upcomingOptions}
-      />
-    );
-  }
-
   // For quickdate — always use the date slider UI.
   // If no event dates available, fall back to today + next 6 days.
+  const isPastEvent = isQuickdate && Boolean(scenario.eventPlanDateEndISO || scenario.eventPlanDateISO) &&
+    (scenario.eventPlanDateEndISO ?? scenario.eventPlanDateISO ?? "") < todayISO;
   const sliderOptions = upcomingOptions.length > 0
     ? upcomingOptions
-    : Array.from({ length: 7 }, (_, i) => addDaysLocal(todayISO, i));
+    : isPastEvent ? [] : Array.from({ length: 7 }, (_, i) => addDaysLocal(todayISO, i));
 
   return (
     <div style={{ position: "relative" }}>
@@ -1738,12 +1569,20 @@ function PickerBodyInner({
       )}
       <DateSliderView
         options={sliderOptions}
+        initialDateISO={normalizePlanDateISO(planDate)}
+        collectionLink={collectionLink}
         title={scenario.title}
         ticket={scenario.ticket}
         sessionsByDate={sessionsByDate}
         onConfirm={(iso, sessionId) => onCommit({ action: "plan", dateISO: iso, timeSlotId: sessionId ?? null })}
-        onIdea={scenario.moveMode ? undefined : () => onCommit({ action: "ideas" })}
-        confirmLabel={scenario.moveMode ? "Перенести" : undefined}
+        onIdea={scenario.moveMode || isIdea ? undefined : () => setView("collections")}
+        confirmLabel={scenario.moveMode ? "Перенести" : inPlan ? "Изменить дату" : undefined}
+        isIdea={isIdea}
+        inPlan={inPlan}
+        onCollections={collectionTarget ? () => setView("collections") : undefined}
+        onBirthday={birthdayOfferId ? () => setView("birthday") : undefined}
+        onRemoveIdea={isIdea ? () => onCommit({ action: "remove-idea" }) : undefined}
+        onRemovePlan={inPlan && planItemId ? () => onCommit({ action: "remove-plan", planItemId }) : undefined}
       />
     </div>
   );
@@ -1753,21 +1592,24 @@ function PickerBodyInner({
 interface ModalContentProps extends SaveToPlanModalProps { onClose: () => void; }
 
 function ModalContent(props: ModalContentProps) {
-  const { onConfirm, onClose, scenario, isIdea, inPlan, planDate, planStartsAt, source } = props;
+  const { onConfirm, onClose, scenario, isIdea, inPlan, planDate, planStartsAt, planItemId, source, collectionTarget, birthdayOfferId } = props;
   return (
     <>
       <style>{`
         .stp-opt:hover:not(:disabled) { background: #fff !important; border-color: #141210 !important; transform: translateX(2px); }
         .stp-opt:hover:not(:disabled) .stp-arr { transform: translateX(4px); color: #C24E22 !important; }
       `}</style>
-      <div style={{ position: "relative" }}>
+      <div className="relative min-w-0 w-full max-w-full overflow-x-clip">
         <SaveToPlanPickerBody
           scenario={scenario}
           isIdea={isIdea}
           inPlan={inPlan}
           planDate={planDate}
           planStartsAt={planStartsAt}
+          planItemId={planItemId}
           source={source}
+          collectionTarget={collectionTarget}
+          birthdayOfferId={birthdayOfferId}
           onCommit={(result) => {
             if (result.action === "plan") toastPlan(result.dateISO);
             else if (result.action === "ideas") toastIdea();
@@ -1792,7 +1634,7 @@ export function SaveToPlanModal(props: SaveToPlanModalProps) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
-          className="sm:max-w-md p-0 gap-0 overflow-hidden rounded-3xl border-neutral-200"
+          className="w-[calc(100vw-2rem)] min-w-0 max-w-[calc(100vw-2rem)] sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-x-hidden overflow-y-auto p-0 gap-0 rounded-3xl border-neutral-200"
           style={{ background: C.bg }}
         >
           <DialogTitle className="sr-only">Сохранить активность</DialogTitle>

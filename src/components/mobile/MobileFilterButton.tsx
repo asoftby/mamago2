@@ -18,8 +18,7 @@ export function MobileFilterButton({ intent, className }: MobileFilterButtonProp
   const safeIntent = intent as Intent | null;
   const { activeCount: secondaryActiveCount } = useSecondaryFiltersFromUrl(safeIntent);
   const { applied } = useDiscoveryFilters();
-  // «Куда пойти»: бейдж считает только уточнения из модалки (категория, жанр, формат, цена).
-  // Дата, возраст («Для всех» / дети из профиля), город и район — контекст шапки и бейдж не зажигают.
+  // Kuda badge includes all active URL filters visible in the unified modal.
   const activeCount = safeIntent === "kuda" ? getEventRefinementCount(applied) : secondaryActiveCount;
 
   const handleClick = () => {
@@ -43,8 +42,7 @@ export function MobileFilterButton({ intent, className }: MobileFilterButtonProp
       <SlidersHorizontal className="h-5 w-5 text-gray-600" />
 
       {activeCount > 0 && (
-        <div className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-white">
-          {activeCount}
+        <div className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-white" aria-hidden="true">
         </div>
       )}
     </button>

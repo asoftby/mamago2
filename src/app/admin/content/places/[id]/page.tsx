@@ -1,5 +1,8 @@
 import { notFound, redirect } from "next/navigation";
+import type { ReactNode } from "react";
+import { PlaceDetailHeaderActions } from "@/components/admin/PlaceDetailHeaderActions";
 import { getCurrentUser } from "@/lib/auth/server";
+import { adminPath } from "@/lib/routing/surface";
 import { PlaceModerationView } from "@/components/admin/PlaceModerationView";
 import { PlaceRevisionModerationView } from "@/components/admin/PlaceRevisionModerationView";
 import { ImprovementRequestForm } from "@/components/admin/moderation/ImprovementRequestForm";
@@ -14,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PlaceFormData } from "@/components/business/wizard/place/types";
 import { ContentStatus, PlaceKind } from "@prisma/client";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
+import prisma from "@/lib/prisma";
 import { AdminPlaceGroupManager } from "@/components/admin/AdminPlaceGroupManager";
 import {
   loadImprovementRequestsForPlace,
@@ -36,7 +40,7 @@ export default async function PlaceModerationPage({
   }
 
   const { id } = await params;
-  const { mode } = await searchParams;
+  const { mode, returnTo } = await searchParams;
 
   const place = await loadPlaceForBasicModeration(id);
 
@@ -44,8 +48,21 @@ export default async function PlaceModerationPage({
     notFound();
   }
 
+  const withNavigation = (content: ReactNode) => (
+    <>
+      <PlaceDetailHeaderActions
+        place={place}
+        returnTo={returnTo}
+        assignOwnerHref={user.role === "ADMIN" && !place.ownerBusinessId
+          ? adminPath(`/content/places/${place.id}/assign-owner`)
+          : undefined}
+      />
+      {content}
+    </>
+  );
+
   if (place.status === "PENDING") {
-    return (
+    return withNavigation(
       <div className="min-h-screen bg-gray-50">
         <div className="max-w-7xl mx-auto px-6 py-8">
           <PlaceModerationView
@@ -76,12 +93,20 @@ export default async function PlaceModerationPage({
     const revision = await loadPendingPlaceRevision(fullPlace.id);
 
     if (revision && revision.status === "PENDING") {
+      const categoryIds = revision.categoryEdited ? [...new Set([
+        fullPlace.primaryCategoryId, ...fullPlace.subcategories.map(item => item.categoryId),
+        revision.primaryCategoryId, ...revision.subcategoryIds,
+      ].filter((value): value is string => Boolean(value)))] : [];
+      const categories = categoryIds.length ? await prisma.eventCategory.findMany({
+        where: { id: { in: categoryIds } }, select: { id: true, nameRu: true },
+      }) : [];
       // Show revision moderation view
-      return (
+      return withNavigation(
         <div className="space-y-6 bg-gray-50 pb-8">
           <PlaceRevisionModerationView
             place={fullPlace}
             revision={revision}
+            categoryNames={Object.fromEntries(categories.map(item => [item.id, item.nameRu]))}
             canDeletePlace={false}
           />
           <div className="mx-auto w-full max-w-7xl px-6">
@@ -184,7 +209,7 @@ export default async function PlaceModerationPage({
         color: "bg-gray-100 text-gray-800",
       };
 
-      return (
+      return withNavigation(
         <div className="min-h-screen bg-gray-50">
           {/* Header */}
           <div className="bg-white border-b">
@@ -386,7 +411,7 @@ export default async function PlaceModerationPage({
   };
 
   // Show non-moderation management preview for DRAFT / NEEDS_REVISION / REJECTED without pending revision
-  return (
+  return withNavigation(
     <div className="min-h-screen bg-gray-50">
       <div className="bg-white border-b">
         <div className="max-w-7xl mx-auto px-6 py-4">

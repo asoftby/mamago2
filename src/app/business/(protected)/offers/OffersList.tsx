@@ -4,6 +4,7 @@ import { BusinessContentList } from "@/components/business/shared/BusinessConten
 import { OfferCardHorizontal } from "@/components/business/offers/OfferCardHorizontal";
 import { Tag } from "lucide-react";
 import { OfferStatus, OfferKind } from "@prisma/client";
+import { BUSINESS_OFFERS_ENABLED } from "@/lib/business/publicationAvailability";
 
 interface Offer {
   id: string;
@@ -18,6 +19,7 @@ interface Offer {
   priceText: string | null;
   campSessions?: unknown;
   status: OfferStatus;
+  rejectionReason?: string | null;
   archivedAt: Date | null;
   dateFrom: Date | null;
   dateTo: Date | null;
@@ -32,6 +34,8 @@ interface Offer {
   };
   updatedAt: Date;
   createdAt: Date;
+  isPromoted?: boolean;
+  boostEndsAt?: Date | string | null;
   metrics: {
     views: number;
     saves: number;
@@ -43,9 +47,11 @@ interface Offer {
 interface OffersListProps {
   offers: Offer[];
   currentView: "active" | "archived";
+  /** Server-decided: Offer Boost has a public surface in this release scope (LX-03). */
+  offerBoostAvailable?: boolean;
 }
 
-export function OffersList({ offers, currentView }: OffersListProps) {
+export function OffersList({ offers, currentView, offerBoostAvailable = false }: OffersListProps) {
   const handleDelete = async (id: string) => {
     const response = await fetch(`/api/business/offers/${id}`, {
       method: "DELETE",
@@ -88,10 +94,12 @@ export function OffersList({ offers, currentView }: OffersListProps) {
       emptyDescription="Добавьте первое предложение, чтобы семьи могли быстрее понять выгоду и оставить заявку или перейти к записи."
       addButtonText="Добавить предложение"
       addButtonHref="/business/offers/new"
+      allowCreate={BUSINESS_OFFERS_ENABLED}
       renderItem={(offer, handlers) => (
         <OfferCardHorizontal
           key={offer.id}
           offer={offer}
+          offerBoostAvailable={offerBoostAvailable}
           onDelete={handlers.onDelete}
           onArchive={handlers.onArchive}
           onUnarchive={handlers.onUnarchive}

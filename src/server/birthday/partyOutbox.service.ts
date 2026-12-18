@@ -1,16 +1,19 @@
+import { partyOutboxActionUrl } from "./partyOutbox.logic";
 import "server-only";
 
-import { PartyOutboxStatus } from "@prisma/client";
+import { PartyOutboxStatus, type Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { dispatchDelivery } from "@/server/services/notificationDelivery.service";
 import {
-  heldPartyOutboxEventTypes, isPartyOutboxEventType, partyNotificationId, partyOutboxBackoff, partyOutboxCopy,
+  isBusinessPartyEvent, isPartyOutboxEventCurrent, isPartyOutboxEventType, partyNotificationId,
+  partyDateLabel, partyOutboxBackoff, partyOutboxCopy,
 } from "./partyOutbox.logic";
 
 const MAX_ATTEMPTS = 5;
 const LEASE_MS = 5 * 60_000;
 
 type PartyOutboxRow = {
+  payload: Prisma.JsonValue;
   id: string; eventType: string; aggregateId: string;
   attempts: number; nextAttemptAt: Date; status: PartyOutboxStatus;
 };
@@ -40,9 +43,10 @@ async function processOne(row: PartyOutboxRow): Promise<"sent" | "skipped" | "fa
     const request = await prisma.bookingRequest.findFirst({
       where: { id: row.aggregateId, kind: "PARTY" },
       select: {
-        id: true, businessId: true, offer: { select: { title: true } },
+        id: true, businessId: true, partyStage: true, offer: { select: { title: true } },
+        partyQuotes: { orderBy: { version: "desc" }, take: 1, select: { id: true } },
         partyOrderItem: {
-          select: { partyOrder: { select: { ownerUserId: true, eventDate: true } } },
+          select: { partyOrder: { select: { id: true, ownerUserId: true, eventDate: true } } },
         },
       },
     });
@@ -54,8 +58,19 @@ async function processOne(row: PartyOutboxRow): Promise<"sent" | "skipped" | "fa
       return "skipped";
     }
 
+    const payload = row.payload && typeof row.payload === "object" && !Array.isArray(row.payload)
+      ? row.payload : {};
+    if (!isPartyOutboxEventCurrent(row.eventType, {
+      stage: request.partyStage,
+      latestQuoteId: request.partyQuotes[0]?.id ?? null,
+      eventQuoteId: typeof payload.quoteId === "string" ? payload.quoteId : null,
+    })) {
+      await prisma.partyOutbox.update({ where: { id: row.id }, data: { status: "SENT" } });
+      return "skipped";
+    }
+
     const order = request.partyOrderItem.partyOrder;
-    const recipients = row.eventType === "PARTY_REQUEST_SENT"
+    const recipients = isBusinessPartyEvent(row.eventType)
       ? (await prisma.businessMember.findMany({
           where: { businessId: request.businessId, isActive: true,
             role: { in: ["OWNER", "MANAGER"] } },
@@ -74,10 +89,15 @@ async function processOne(row: PartyOutboxRow): Promise<"sent" | "skipped" | "fa
 
     const copy = partyOutboxCopy({
       type: row.eventType,
+      packageChange: payload.packageChange === true,
+      quoteRejected: payload.quoteRejected === true,
       offerTitle: request.offer?.title ?? "Праздничная услуга",
-      dateLabel: order.eventDate?.toISOString().slice(0, 10) ?? "указанную дату",
+      reason: row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) && typeof row.payload.reason === "string" ? row.payload.reason : undefined,
+      wasPrepaid: Boolean(row.payload && typeof row.payload === "object" && !Array.isArray(row.payload) && row.payload.wasPrepaid === true),
+      dateLabel: partyDateLabel(order.eventDate),
     });
 
+    const actionUrl = partyOutboxActionUrl(row.eventType, request.id, order.id);
     // Deterministic IDs make in-app notifications idempotent even after a
     // worker crash. External channel attempts are tracked in NotificationDelivery.
     const ids = users.map((user) => partyNotificationId(row.id, user.id));
@@ -92,9 +112,9 @@ async function processOne(row: PartyOutboxRow): Promise<"sent" | "skipped" | "fa
         entityType: "BOOKING",
         entityId: request.id,
         actionMode: "PAGE",
-        actionUrl: copy.actionUrl,
+        actionUrl,
         ctaLabel: "Открыть",
-        ctaAction: copy.actionUrl,
+        ctaAction: actionUrl,
         metadata: {
           source: "PARTY_OUTBOX", outboxId: row.id,
           templatePayload: {
@@ -111,13 +131,19 @@ async function processOne(row: PartyOutboxRow): Promise<"sent" | "skipped" | "fa
       where: { id: { in: ids } },
     });
 
+    // Fetch delivery existence once for the claimed outbox event. Any existing
+    // delivery state (including ambiguous PENDING) suppresses automatic retries.
+    const existingDeliveries = await prisma.notificationDelivery.findMany({
+      where: { notificationId: { in: ids } },
+      select: { notificationId: true },
+      distinct: ["notificationId"],
+    });
+    const alreadyAttempted = new Set(existingDeliveries.map((row) => row.notificationId));
+    const usersById = new Map(users.map((user) => [user.id, user]));
     for (const notification of notifications) {
-      const user = users.find((u) => u.id === notification.userId);
+      const user = usersById.get(notification.userId);
       if (!user) continue;
-      const prior = await prisma.notificationDelivery.count({
-        where: { notificationId: notification.id },
-      });
-      if (prior > 0) {
+      if (alreadyAttempted.has(notification.id)) {
         // A crash between Telegram's sendMessage and SENT marking cannot be
         // retried automatically without risking duplicate messages. Existing
         // delivery records (including ambiguous PENDING) require reconciliation.
@@ -154,13 +180,11 @@ export async function dispatchPartyOutbox(batchSize = 20) {
       status: { in: ["PENDING", "FAILED"] },
       nextAttemptAt: { lte: new Date() },
       attempts: { lt: MAX_ATTEMPTS },
-      // Held until the business inbox UI exists; the event is kept, not discarded.
-      eventType: { notIn: heldPartyOutboxEventTypes(process.env) },
     },
     orderBy: { createdAt: "asc" },
     take: Math.min(50, Math.max(1, batchSize)),
     select: {
-      id: true, eventType: true, aggregateId: true,
+      id: true, eventType: true, aggregateId: true, payload: true,
       attempts: true, nextAttemptAt: true, status: true,
     },
   });

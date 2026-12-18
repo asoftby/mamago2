@@ -1,5 +1,5 @@
 import prisma from "@/lib/prisma";
-import { BREAKING_NEWS_SUBTITLE } from "@/lib/publications/breakingNewsArticle";
+import { notExpiredJournalPublicationWhere } from "@/lib/journal/publicationType";
 import { buildArticlePublicPath } from "@/lib/routing/cityPaths";
 import { parseArticleContentJson } from "@/lib/publications/articleMvp";
 import { stripHtml } from "@/lib/search/sanitizeSearchText";
@@ -28,7 +28,8 @@ export type BreakingNewsItem = {
 
 /**
  * Fetches up to 6 published breaking news articles for a given city.
- * Breaking news is identified by subtitle === "__breaking_news__".
+ * Breaking news is identified by publicationType === BREAKING_NEWS (legacy rows
+ * keep the subtitle === "__breaking_news__" marker).
  * Stories only keep breaking news for 14 days from publishedAt; the article
  * itself remains published and available in the journal after that window.
  * The caller may inject the collection clock so historical/future previews
@@ -37,22 +38,15 @@ export type BreakingNewsItem = {
  */
 export async function listBreakingNewsArticles(
   citySlug: string,
-  limit = 6,
+  limit = 5,
   now = new Date(),
 ): Promise<BreakingNewsItem[]> {
   const rows = await prisma.article.findMany({
     where: {
       ...getPublicPublishedArticleWhere(),
-      AND: [
-        {
-          OR: [
-            { cityContext: citySlug },
-            { cityContext: null },
-          ],
-        },
-      ],
-      subtitle: BREAKING_NEWS_SUBTITLE,
-      publishedAt: { not: null, ...getBreakingNewsStoriesPublishedWindow(now) },
+      AND: [notExpiredJournalPublicationWhere(now), { OR: [{ cityContext: citySlug }, { cityContext: null }] }],
+      publicationType: "BREAKING_NEWS",
+      publishedAt: { not: null, lte: now },
     },
     orderBy: { publishedAt: "desc" },
     take: limit,

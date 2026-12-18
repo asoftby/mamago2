@@ -1,13 +1,20 @@
 "use client";
 
-import { useRef } from "react";
+import { lazy, Suspense, useRef } from "react";
+import { PlanPanelErrorBoundary, PlanPanelLoading } from "./PlanPanelRecovery";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
-import { MyPlanPanelContent } from "./MyPlanPanelContent";
-import { cn } from "@/lib/utils";
+
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { MY_PLAN_V3_TOKENS } from "./v3/myPlanV3Tokens";
+import { MY_PLAN_V3_SHEET_TOKENS } from "./v3/myPlanV3Tokens";
 
 
+
+// Radix mounts the portal content on open; keep the immediate dialog/sheet shell
+// and load the heavier plan/scenario UI only when that content is rendered.
+const MyPlanPanelContent = lazy(() =>
+  import("./MyPlanPanelContent").then((module) => ({ default: module.MyPlanPanelContent })),
+);
 
 export interface MyPlanOverlayProps {
   open: boolean;
@@ -18,7 +25,7 @@ export interface MyPlanOverlayProps {
  * Единая оболочка «Мой план».
  * Desktop → Dialog (max-w ~572px — на ~10% шире 520px, закрытие по backdrop / Esc / X)
  * Mobile  → Bottom Sheet (swipe down, drag handle)
- * Контент: MyPlanPanelContent → PlanMainContent (авторизованные) или GuestMyPlanPanel (гость).
+ * Контент: MyPlanPanelContent → PlanMainContent (авторизованные) или экран «Собрать день» (гость; без флага — приглашение войти).
  */
 export function MyPlanOverlay({ open, onOpenChange }: MyPlanOverlayProps) {
   const isDesktop = useMediaQuery("(min-width: 768px)");
@@ -60,24 +67,33 @@ export function MyPlanOverlay({ open, onOpenChange }: MyPlanOverlayProps) {
       a11yTitle="Мой план"
       variant="chromeless"
       dismissible={true}
+      onInteractOutside={(event) => {
+        // The Sonner undo action is portalled outside the Dialog/Sheet.
+        // Its tap must restore the activity, not dismiss the entire My Plan modal.
+        const target = event.detail.originalEvent.target;
+        if (target instanceof Element && target.closest("[data-plan-delete-toast]")) {
+          event.preventDefault();
+        }
+      }}
       showCloseButton={false}
       mobileTopSlot={dragHandle}
       heightMode="tall"
-      dialogContentClassName="!max-w-[572px]"
+      dialogContentClassName="!max-w-[572px] !h-[min(90dvh,760px)] !min-h-0"
       bodyClassName="min-h-0 overflow-hidden"
     >
       <div
-        style={MY_PLAN_V3_TOKENS}
-        className={cn(
-          "flex min-h-0 flex-1 flex-col bg-[var(--mp-bg)] text-[var(--mp-tx)]",
-          "animate-in fade-in-0 duration-150",
-        )}
+        style={{ ...MY_PLAN_V3_TOKENS, ...MY_PLAN_V3_SHEET_TOKENS }}
+        className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--mp-bg)] text-[var(--mp-tx)]"
       >
-        <MyPlanPanelContent
-          open={open}
-          layout={isDesktop ? "desktop" : "default"}
-          onRequestClose={() => onOpenChange(false)}
-        />
+        <PlanPanelErrorBoundary onClose={() => onOpenChange(false)}>
+          <Suspense fallback={<PlanPanelLoading onClose={() => onOpenChange(false)} />}>
+            <MyPlanPanelContent
+              open={open}
+              layout={isDesktop ? "desktop" : "default"}
+              onRequestClose={() => onOpenChange(false)}
+            />
+          </Suspense>
+        </PlanPanelErrorBoundary>
       </div>
     </ResponsiveOverlay>
   );

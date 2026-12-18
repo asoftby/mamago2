@@ -1,5 +1,8 @@
 import "server-only";
 
+import { prismaBase } from "@/lib/prisma";
+import { excludeWithdrawnPlanOccurrences } from "./withdrawn-plan-occurrences";
+
 import { sendNotification } from "@/server/notifications/notification.service";
 import { listPlanItemsForUserDates } from "@/server/services/plan.service";
 import { advancePlanEveningSchedule, listDuePlanEveningSchedules } from "@/server/services/userNotificationSchedule.service";
@@ -8,7 +11,8 @@ import { runPlanTomorrowDigestsCore, type RunPlanTomorrowDigestsArgs, type RunPl
 export async function runPlanTomorrowDigests(args: RunPlanTomorrowDigestsArgs = {}): Promise<RunPlanTomorrowDigestsResult> {
   return runPlanTomorrowDigestsCore(args, {
     listDueSchedulesFn: listDuePlanEveningSchedules,
-    listPlanItemsForUserDatesFn: listPlanItemsForUserDates,
+    listPlanItemsForUserDatesFn: async targets =>
+      excludeWithdrawnPlanOccurrences(prismaBase, await listPlanItemsForUserDates(targets)),
     advanceScheduleFn: advancePlanEveningSchedule,
     sendNotificationFn: sendNotification,
   });
