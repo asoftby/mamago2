@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  crmClientPath, hasVerifiedClientPhone,
+  overduePeriod, crmClientPath, hasVerifiedClientPhone,
   crmClientsHref,
   currentSubscriptionQuery,
   parseClientFilter,
@@ -61,4 +61,9 @@ test("an abandoned OTP change cannot verify a different saved business contact",
   assert.equal(hasVerifiedClientPhone({ ...saved, phone: null }), false);
   assert.equal(hasVerifiedClientPhone({ ...saved, phone: owner.businessContactVerifiedPhoneE164 }), true);
   assert.equal(hasVerifiedClientPhone({ ...saved, contactPhoneVerifiedAt: new Date() }), true);
+});
+
+test("overdue is a separate signal scoped to the current period", () => {
+  const now = new Date();
+  assert.deepEqual(overduePeriod(now), { currentPeriodStart: { lte: now }, currentPeriodEnd: { gt: now }, status: "PAST_DUE" });
 });

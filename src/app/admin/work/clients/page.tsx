@@ -11,7 +11,7 @@ import {
   VERIFICATION_LABELS,
   crmClientPath,
   crmClientsHref,
-  currentSubscriptionQuery,
+  currentSubscriptionQuery, overduePeriod,
   parseClientFilter,
   parseClientPage,
 } from "@/features/work/client360Model";
@@ -49,6 +49,7 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: S
   const total = await prisma.business.count({ where });
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(requestedPage, totalPages);
+  const now = new Date();
   const clients = await prisma.business.findMany({
     where,
     select: {
@@ -64,8 +65,9 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: S
         select: {
           currency: true,
           depositBalance: true,
+          _count: { select: { subscriptions: { where: overduePeriod(now) } } },
           subscriptions: {
-            ...currentSubscriptionQuery(),
+            ...currentSubscriptionQuery(now),
             select: {
               status: true,
               currentPeriodEnd: true,
@@ -169,7 +171,7 @@ export default async function CrmClientsPage({ searchParams }: { searchParams: S
                         )}
                       </td>
                       <td className="px-4 py-4">
-                        <div className="font-medium text-gray-800">{subscription?.plan.name ?? "Без активной подписки"}</div>
+                        <div className="font-medium text-gray-800">{subscription?.plan.name ?? (client.billingAccount?._count.subscriptions ? "Оплата просрочена" : "Без активной подписки")}</div>
                         {client.billingAccount && (
                           <div className="mt-1 text-xs text-gray-500">
                             Рекламный баланс: {formatAdminNumber(client.billingAccount.depositBalance.toNumber())} {client.billingAccount.currency}

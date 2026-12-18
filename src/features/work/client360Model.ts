@@ -69,3 +69,7 @@ export function hasVerifiedClientPhone(client: {
     businessContactPhoneVerifiedAt: client.owner.businessContactPhoneVerifiedAt,
   }));
 }
+
+export function overduePeriod(now: Date) {
+  return { currentPeriodStart: { lte: now }, currentPeriodEnd: { gt: now }, status: "PAST_DUE" } satisfies Prisma.SubscriptionWhereInput;
+}
