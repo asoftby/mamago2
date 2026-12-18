@@ -16,15 +16,20 @@ export function hasReachableOfferPrimaryAction(input: {
 }): boolean {
   const { data } = input;
   if (data.hasPrimaryAction === false) return false;
+  if (input.partyHref || data.classSlotBookingEnabled) return true;
+  // Match handlePrimary's precedence: an external action returns immediately.
+  // Legacy or invalid URLs can resolve to EXTERNAL without an available target,
+  // so never expose a dead button or fall through to a later action.
+  if (data.resolvedCta?.actionKind === "EXTERNAL") {
+    return data.resolvedCta.availability === "AVAILABLE" &&
+      Boolean(data.resolvedCta.externalTarget?.href?.trim());
+  }
   return Boolean(
-    input.partyHref ||
-    data.classSlotBookingEnabled ||
-    data.resolvedCta?.actionKind === "EXTERNAL" ||
     (input.isClassOffer && input.hasDirectRequest) ||
     input.hasCustomPrimary ||
     input.shiftCount > 0 ||
-    (data.cta.phones?.length ?? 0) > 0 ||
-    data.cta.phone?.replace(/[^\d+]/g, ""),
+    ((data.cta.phones?.length ?? 0) > 1 && data.cta.phones?.some((phone) => /\d/.test(phone.value))) ||
+    /\d/.test(data.cta.phone ?? ""),
   );
 }
 

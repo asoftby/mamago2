@@ -300,14 +300,14 @@ export function OfferPageView({
   const handleStickyPrimary = useCallback(() => {
     // Sticky bar renders a real external anchor; the browser follows it.
     // Do not open a second tab from the shared click handler.
-    if (!partyHref && data.resolvedCta?.actionKind === "EXTERNAL") {
+    if (!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL") {
       void postAnalyticsEvent({ eventType: "CTA_CLICK", entityType: "OFFER",
         entityId: data.id, vertical: "CITY", citySlug: data.citySlug,
         meta: { source: "detail", targetAction: "external" } });
       return;
     }
     handlePrimary();
-  }, [data.citySlug, data.id, data.resolvedCta, handlePrimary, partyHref]);
+  }, [data.citySlug, data.classSlotBookingEnabled, data.id, data.resolvedCta, handlePrimary, partyHref]);
 
   const handleSave = useCallback(() => {
     if (onSave) {
@@ -546,7 +546,7 @@ export function OfferPageView({
         sessionLine={stickySessionLine}
         priceLabel={presentation === "public" ? publicOfferPriceLabel(data.pricing, stickyPriceLabel) : stickyPriceLabel}
         primaryLabel={data.cta.primaryLabel}
-        primaryHref={!partyHref && data.resolvedCta?.actionKind === "EXTERNAL"
+        primaryHref={!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL"
           ? data.resolvedCta.externalTarget?.href : undefined}
         priceSuffix={stickyPriceSuffix}
         hasPurchaseUrl={hasReachablePrimaryAction}

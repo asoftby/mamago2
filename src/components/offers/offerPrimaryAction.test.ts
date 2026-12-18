@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hasReachableOfferPrimaryAction, offerStickyPriceSuffix } from "./offerPrimaryAction";
+import { resolveCanonicalCta } from "@/lib/cta-platform/resolver";
 
 const base = {
   data: { hasPrimaryAction: true, classSlotBookingEnabled: false, resolvedCta: undefined, cta: { primaryLabel: "Записаться" } },
@@ -23,8 +24,34 @@ assert.equal(reach({ hasCustomPrimary: true }), true);
 assert.equal(reach({ shiftCount: 2 }), true);
 assert.equal(reach({ data: { cta: { primaryLabel: "x", phone: "+375 (29) 000-00-00" } } }), true);
 assert.equal(reach({ data: { cta: { primaryLabel: "x", phone: " - " } } }), false, "phone without digits");
-assert.equal(reach({ data: { cta: { primaryLabel: "x", phones: ["+375290000000"] } } }), true);
-assert.equal(reach({ data: { resolvedCta: { actionKind: "EXTERNAL" } } }), true);
+assert.equal(reach({ data: { cta: { primaryLabel: "x", phone: "+" } } }), false, "a plus sign is not a callable number");
+// A single phone is dialled through cta.phone; a list alone opens the modal only with 2+ entries.
+const phones = [
+  { value: "+375290000000", href: "tel:+375290000000", label: "Основной номер", isPrimary: true },
+  { value: "+375330000000", href: "tel:+375330000000", label: "Дополнительный номер", isPrimary: false },
+];
+assert.equal(reach({ data: { cta: { primaryLabel: "x", phones: phones.slice(0, 1) } } }), false);
+assert.equal(reach({ data: { cta: { primaryLabel: "x", phones } } }), true);
+
+const external = (url: string) => resolveCanonicalCta({
+  entityType: "OFFER", entity: { id: "offer", bookingMode: "EXTERNAL", bookingExternalUrl: url },
+});
+const available = external("https://example.org/booking");
+const unavailable = external("legacy-invalid-url");
+assert.equal(reach({ data: { resolvedCta: available } }), true);
+assert.equal(unavailable.actionKind, "EXTERNAL");
+assert.equal(unavailable.availability, "UNAVAILABLE");
+assert.equal(reach({ data: { resolvedCta: unavailable } }), false);
+assert.equal(reach({ data: { resolvedCta: { actionKind: "EXTERNAL", availability: "AVAILABLE" } } }), false);
+// The external branch precedes direct/custom requests, shifts and fallback phones in the handler.
+assert.equal(reach({
+  hasDirectRequest: true, hasCustomPrimary: true, shiftCount: 1,
+  data: { resolvedCta: unavailable, cta: { primaryLabel: "x", phone: "+375290000000" } },
+}), false);
+// The builder and configured class slots take precedence over external resolution.
+assert.equal(reach({ partyHref: "/minsk/birthday/make?base=1", data: { resolvedCta: unavailable } }), true);
+assert.equal(reach({ data: { classSlotBookingEnabled: true, resolvedCta: unavailable } }), true);
+assert.equal(reach({ data: { hasPrimaryAction: false, resolvedCta: available } }), false);
 
 assert.equal(offerStickyPriceSuffix({ isPartyOffer: false, isClassOffer: false }), undefined, "visit keeps «билет»");
 assert.equal(offerStickyPriceSuffix({ isPartyOffer: false, isClassOffer: true }), null, "class: no «билет»");
@@ -34,6 +61,7 @@ assert.equal(offerStickyPriceSuffix({ isPartyOffer: false, isClassOffer: false, 
 // The page uses one policy for hero, sticky bar and promo block.
 const page = readFileSync(join(__dirname, "OfferPageView.tsx"), "utf8");
 assert.ok(page.includes("hasPurchaseUrl={hasReachablePrimaryAction}"));
+assert.ok(page.includes('primaryHref={!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL"'));
 assert.equal(page.split("data={actionData}").length - 1, 2, "both heroes");
 assert.ok(page.includes("hasReachablePrimaryAction && data.promoCta && <OfferPromoCta"));
 
