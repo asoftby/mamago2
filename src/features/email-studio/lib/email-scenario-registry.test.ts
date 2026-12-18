@@ -26,7 +26,10 @@ test("mapped scenario overrides exist, direct-only codes stay distinct", () => {
   for (const row of EMAIL_SCENARIO_REGISTRY) {
     if (row.scenarioKey) assert.ok(NOTIFICATION_SCENARIO_REGISTRY[row.scenarioKey]?.defaults.EMAIL, row.id);
   }
-  assert.equal(DIRECT_EMAIL_SCENARIOS.length, 9);
+  assert.deepEqual(DIRECT_EMAIL_SCENARIOS.map((row) => row.id).sort(), [
+    "VERIFY_EMAIL", "RESET_PASSWORD", "WELCOME_EMAIL", "BUSINESS_INVITE", "FAMILY_INVITE",
+    "MIGRATED_ACCOUNT_ACTIVATION", "WISHLIST_RELEASED", "WISHLIST_THANKS", "BROADCAST_EMAIL",
+  ].sort());
   assert.equal(DIRECT_EMAIL_SCENARIOS.find((row) => row.id === "WELCOME_EMAIL")?.studioType, "WELCOME");
   assert.ok(EMAIL_SCENARIO_REGISTRY.some((row) => row.id === "NOTIFICATION:WELCOME"));
   assert.ok(EMAIL_SCENARIO_REGISTRY.some((row) => row.id === "PLAN:PLAN_TOMORROW_DIGEST"));

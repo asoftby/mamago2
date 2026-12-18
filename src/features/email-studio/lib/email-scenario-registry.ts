@@ -39,12 +39,13 @@ export const DIRECT_EMAIL_SCENARIOS: readonly EmailScenario[] = [
 
 const legacy = Object.values(NOTIFICATION_REGISTRY).map((entry): EmailScenario => ({
   id: `NOTIFICATION:${entry.type}`,
-  title: entry.label,
+  title: entry.type === "PLAN_TOMORROW_DIGEST" ? `${entry.label} (legacy тип)` : entry.label,
   audience: entry.audience,
   trigger: entry.description,
   policy: (entry.defaultChannels.email ? "EMAIL по умолчанию включён" : "EMAIL по умолчанию выключен") +
     (entry.type === "RECOMMENDATION" ? "; дополнительно действует флаг рекомендаций" : "") +
-    "; возможны персональные настройки",
+    "; возможны персональные настройки" +
+    (entry.type === "PLAN_TOMORROW_DIGEST" ? "; не путать с отдельным сценарием REMINDER" : ""),
   template: "Шаблон сценария + HTML-обёртка",
   scenarioKey: entry.type,
   studioType: null,
