@@ -2656,6 +2656,8 @@ model EmailTemplateVersion {
   id              String        @id @default(cuid())
   templateId      String
   version         Int
+  /// Only set by the publish operation; legacy/manual snapshots are not eligible.
+  publishedType   EmailTemplateType?
   subject         String
   preheader       String?
   fromName        String?
@@ -2663,12 +2665,24 @@ model EmailTemplateVersion {
   createdAt       DateTime      @default(now())
   createdByUserId String?
   template        EmailTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  scenarioBindings EmailScenarioBinding[]
   createdByUser   User?         @relation("EmailTemplateVersionCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
   @@unique([templateId, version])
   @@index([templateId, createdAt])
   @@index([createdByUserId])
 }
+
+/// Explicit runtime binding. No row means the current code fallback remains active.
+model EmailScenarioBinding {
+  scenarioKey String               @id
+  versionId   String
+  version     EmailTemplateVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  updatedAt   DateTime             @updatedAt
+
+  @@index([versionId])
+}
+
 
 /// Opaque tokens for email unsubscribe links.
 /// Tokens are random and do not expose userId in URL.
