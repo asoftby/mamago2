@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validateWelcomeBinding, type WelcomeBindingCandidate } from "./welcome-binding-policy";
+import { validateWelcomeBinding, validateScenarioBinding, SCENARIO_TEMPLATE, type WelcomeBindingCandidate } from "./welcome-binding-policy";
 
 const base = (): WelcomeBindingCandidate => ({
   publishedType: "WELCOME",
@@ -31,4 +31,28 @@ test("rejects security tokens, unsafe CTA and missing CTA", () => {
     assert.equal(validateWelcomeBinding({ ...base(), blocksJson: { schemaVersion: 1, blocks: [{ id: "cta", type: "cta", title: "", text: "", buttonLabel: "Open", buttonUrl }] } }), null);
   }
   assert.equal(validateWelcomeBinding({ ...base(), blocksJson: { schemaVersion: 1, blocks: [] } }), null);
+});
+
+test("auth scenarios only allow their own secret link in a CTA", () => {
+  for (const scenario of ["VERIFY_EMAIL", "RESET_PASSWORD"] as const) {
+    const { type, cta } = SCENARIO_TEMPLATE[scenario];
+    const secret = "{{" + cta + "}}";
+    const button = { id: "cta", type: "cta", title: "", text: "", buttonLabel: "Open", buttonUrl: secret };
+    const candidate = (blocks: unknown[], subject = "Access", preheader: string | null = null) => ({
+      publishedType: type, template: { type, status: "PUBLISHED" }, subject, preheader,
+      blocksJson: { schemaVersion: 1, blocks },
+    });
+    assert.ok(validateScenarioBinding(scenario, candidate([button])));
+    assert.equal(validateWelcomeBinding(candidate([button])), null);
+    assert.equal(validateScenarioBinding(scenario, candidate([button], secret)), null);
+    assert.equal(validateScenarioBinding(scenario, candidate([button], "Access", secret)), null);
+    for (const patch of [
+      { title: secret }, { text: secret }, { buttonLabel: secret }, { buttonUrl: "https://evil.invalid/" + secret },
+      { buttonUrl: "{{links.homeUrl}}" }, { buttonUrl: "" },
+      { buttonUrl: scenario === "VERIFY_EMAIL" ? "{{links.resetPasswordUrl}}" : "{{links.verifyEmailUrl}}" },
+    ]) assert.equal(validateScenarioBinding(scenario, candidate([{ ...button, ...patch }])), null);
+    assert.equal(validateScenarioBinding(scenario, candidate([button, { id: "image", type: "hero", title: "", text: "", buttonLabel: "", buttonUrl: "", align: "center", imageUrl: "https://evil.invalid/" + secret }])), null);
+    assert.equal(validateScenarioBinding(scenario, candidate([button, { id: "header", type: "header", brandText: "mamaGo", brandHref: secret }])), null);
+    assert.equal(validateScenarioBinding(scenario, candidate([button, { id: "footer", type: "footer", supportEmail: secret, showUnsubscribe: false }])), null);
+  }
 });
