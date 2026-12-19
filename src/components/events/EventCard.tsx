@@ -7,6 +7,7 @@ import { SaveHeart } from "@/features/save/SaveHeart";
 import type { HomePlanAttribution } from "@/features/save/planAttribution";
 import { resolvePosterFrame } from "@/lib/media/posterFrame";
 import type { EventCardCta } from "@/lib/event/eventCardCta";
+import type { PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import { EventCardCtaButton } from "./EventCardCtaButton";
 
 // ─── Public props ────────────────────────────────────────────────────────────
@@ -43,6 +44,8 @@ export type EventCardProps = {
   imageSizes?: string;
   /** Кнопка «Записаться» / «Купить билет» внизу карточки; null — без кнопки. */
   cta?: EventCardCta | null;
+  /** Optional occurrence when this card recommends one specific date and time. */
+  bookingOccurrence?: PlanBookingOccurrence;
   saveMeta?: {
     dateISO?: string | null;
     dateEndISO?: string | null;
@@ -74,6 +77,7 @@ export function EventCard({
   imageSizes,
   saveMeta,
   cta,
+  bookingOccurrence,
   className,
 }: EventCardProps) {
   const poster = framing === "poster" ? resolvePosterFrame(imageWidth, imageHeight) : null;
@@ -98,7 +102,7 @@ export function EventCard({
       {/* CTA sits on the cover, bottom-right; outside Link so a tap opens the booking, not the card. */}
       {cta ? (
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-end justify-end p-3" style={{ aspectRatio }}>
-          <EventCardCtaButton eventId={id} eventTitle={title} cta={cta} variant="cover" />
+          <EventCardCtaButton eventId={id} eventTitle={title} cta={cta} variant="cover" planAttribution={saveMeta?.planAttribution} planOccurrence={bookingOccurrence} />
         </div>
       ) : null}
 

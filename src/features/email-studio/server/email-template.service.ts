@@ -1,4 +1,4 @@
-import type { EmailTemplateStatus, EmailTemplateType } from "@prisma/client";
+import { Prisma, type EmailTemplateStatus, type EmailTemplateType } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import {
   assertTemplateDocumentValid,
@@ -200,6 +200,16 @@ export async function createTemplate(
   return mapTemplateRow(created as EmailTemplatePrismaRecord);
 }
 
+// Preserve the explicitly activated snapshot; editing only content is allowed.
+// Archive/delete/type changes require an administrator to remove the binding first.
+async function assertNoScenarioBinding(tx: Prisma.TransactionClient, templateId: string): Promise<void> {
+  const active = await tx.emailScenarioBinding.findFirst({
+    where: { version: { templateId } },
+    select: { scenarioKey: true },
+  });
+  if (active) throw createEmailTemplateConflictError("Сначала отключите активную версию в Email Studio.");
+}
+
 export async function updateTemplate(
   id: string,
   input: UpdateEmailTemplateInput,
@@ -248,11 +258,15 @@ export async function updateTemplate(
     data.blocksJson = serializeEmailTemplateDocumentForPrisma(input.document);
   }
 
-  const updated = await prisma.emailTemplate.update({
-    where: { id },
-    data,
-    select: emailTemplateSelect,
-  });
+  const updated = data.type === undefined
+    ? await prisma.emailTemplate.update({ where: { id }, data, select: emailTemplateSelect })
+    : await prisma.$transaction(async (tx) => {
+    if (data.type !== undefined) {
+      const current = await tx.emailTemplate.findUnique({ where: { id }, select: { type: true } });
+      if (current?.type !== data.type) await assertNoScenarioBinding(tx, id);
+    }
+    return tx.emailTemplate.update({ where: { id }, data, select: emailTemplateSelect });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
   return mapTemplateRow(updated as EmailTemplatePrismaRecord);
 }
@@ -293,6 +307,7 @@ export async function publishTemplate(
       data: {
         templateId: template.id,
         version: nextVersion,
+        publishedType: template.type,
         subject: template.subject,
         preheader: template.preheader,
         fromName: template.fromName,
@@ -340,22 +355,20 @@ export async function duplicateTemplate(id: string): Promise<EmailTemplateWithDo
 export async function archiveTemplate(id: string): Promise<EmailTemplateWithDocument> {
   await requireTemplateById(id);
 
-  const archived = await prisma.emailTemplate.update({
-    where: { id },
-    data: {
-      status: "ARCHIVED",
-    },
-    select: emailTemplateSelect,
-  });
+  const archived = await prisma.$transaction(async (tx) => {
+    await assertNoScenarioBinding(tx, id);
+    return tx.emailTemplate.update({ where: { id }, data: { status: "ARCHIVED" }, select: emailTemplateSelect });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
   return mapTemplateRow(archived as EmailTemplatePrismaRecord);
 }
 
 export async function deleteTemplate(id: string): Promise<void> {
   await requireTemplateById(id);
-  await prisma.emailTemplate.delete({
-    where: { id },
-  });
+  await prisma.$transaction(async (tx) => {
+    await assertNoScenarioBinding(tx, id);
+    await tx.emailTemplate.delete({ where: { id } });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
 export { createVersionSnapshot };

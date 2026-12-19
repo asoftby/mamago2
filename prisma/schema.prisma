@@ -2656,6 +2656,8 @@ model EmailTemplateVersion {
   id              String        @id @default(cuid())
   templateId      String
   version         Int
+  /// Only set by the publish operation; legacy/manual snapshots are not eligible.
+  publishedType   EmailTemplateType?
   subject         String
   preheader       String?
   fromName        String?
@@ -2663,12 +2665,24 @@ model EmailTemplateVersion {
   createdAt       DateTime      @default(now())
   createdByUserId String?
   template        EmailTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  scenarioBindings EmailScenarioBinding[]
   createdByUser   User?         @relation("EmailTemplateVersionCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
   @@unique([templateId, version])
   @@index([templateId, createdAt])
   @@index([createdByUserId])
 }
+
+/// Explicit runtime binding. No row means the current code fallback remains active.
+model EmailScenarioBinding {
+  scenarioKey String               @id
+  versionId   String
+  version     EmailTemplateVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  updatedAt   DateTime             @updatedAt
+
+  @@index([versionId])
+}
+
 
 /// Opaque tokens for email unsubscribe links.
 /// Tokens are random and do not expose userId in URL.
@@ -8114,4 +8128,43 @@ model BoostFulfillment {
 
   @@index([startAt])
   @@index([confirmedAt, blockedAt, checkedAt])
+}
+
+/// Explicit organizer intent, committed atomically with the canonical schedule.
+/// Scalar snapshots intentionally survive content archival/deletion. No contact
+/// details or external payment claims; recipient delivery is a separate step.
+enum EventSessionChangeKind {
+  CANCEL
+  TRANSFER
+}
+
+enum EventSessionNoticePhase {
+  BOOKING
+  PLAN
+  DONE
+  SUPERSEDED
+}
+
+model EventSessionChange {
+  id                  String                 @id @default(cuid())
+  activityId          String
+  businessId          String
+  actorUserId         String
+  requestKey          String
+  kind                EventSessionChangeKind
+  oldSessionId        String
+  oldStartsAt         DateTime
+  oldWithdrawnAt      DateTime
+  newSessionId        String?
+  newStartsAt         DateTime?
+  createdAt           DateTime               @default(now())
+  noticePhase         EventSessionNoticePhase @default(BOOKING)
+  noticeCursor        String?
+  noticeGuestCount    Int                    @default(0)
+  noticeUpdatedAt     DateTime               @default(now())
+
+  @@unique([activityId, requestKey])
+  @@index([businessId, createdAt])
+  @@index([oldSessionId, createdAt])
+  @@index([noticePhase, noticeUpdatedAt, id], map: "EventSessionChange_notice_queue_idx")
 }

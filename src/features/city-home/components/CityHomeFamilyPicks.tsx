@@ -309,7 +309,8 @@ export function FamilyHomeResults({ data, context, citySlug, impressed, onImpres
                 vertical: "CITY", citySlug, meta: meta(item) });
             }
           }}>
-            <EventCard id={item.id} title={item.title} href={item.href} imageUrl={item.imageUrl}
+            <EventCard id={item.id} title={item.title} href={item.href} imageUrl={item.imageUrl} cta={item.cta}
+              bookingOccurrence={item.cta?.kind === "booking" ? { date: minskPlanDate(item.startsAt), startsAt: item.startsAt } : undefined}
               imageWidth={item.imageWidth} imageHeight={item.imageHeight} framing="fixed" coverRatio="2/3"
               coverFit="cover" imagePriority={index < 2} saveMeta={{ dateISO: minskPlanDate(item.startsAt), source: "home-family-picks",
                 planAttribution: { planAddSource: "home-family-picks", recommendationExposureId: item.exposureId } }} categoryLabel={item.categoryName ?? undefined}

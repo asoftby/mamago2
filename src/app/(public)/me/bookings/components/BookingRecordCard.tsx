@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { respondToTransfer } from "../transferAction";
+import { Button } from "@/components/ui/button";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { BookingStatus } from "@prisma/client";
 import { MessageCircle, Phone, Route, Star } from "lucide-react";
@@ -27,7 +29,8 @@ export function BookingRecordCard({ booking }: Props) {
   const [hasFeedback, setHasFeedback] = useState(booking.hasFeedback);
   const [feedbackRating, setFeedbackRating] = useState(booking.feedbackRating);
 
-  const { status, display } = booking;
+  const [response, reply, sending] = useActionState(respondToTransfer, "");
+  const { status, display, sessionChange } = booking;
   const tone = STATUS_TONE[status];
   const { day, month } = dateBlock(bookingDateISO(booking));
 
@@ -105,6 +108,22 @@ export function BookingRecordCard({ booking }: Props) {
               </span>
             ) : null}
           </div>
+          {sessionChange && <div className="my-2 space-y-2 text-sm">
+            <strong>Исходный сеанс отменён</strong>
+            {sessionChange.declined ? <p>Вы отказались от переноса. Свяжитесь с организатором.</p> :
+              sessionChange.replacement ? <form action={reply} className="space-y-2">
+                <p>Предложено новое время по Минску — {new Date(sessionChange.replacement).toLocaleString("ru-RU", {
+                  timeZone: "Europe/Minsk", dateStyle: "long", timeStyle: "short",
+                })}. При согласии изменятся запись и привязанный к ней план.</p>
+                <input type="hidden" name="bookingId" value={booking.id} />
+                <input type="hidden" name="operationId" value={sessionChange.operationId} />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" name="choice" value="accept" disabled={sending}>Принять перенос</Button>
+                  <Button type="submit" name="choice" value="decline" variant="outline" disabled={sending}>Отказаться</Button>
+                </div>
+              </form> : <p>Уточните у организатора дальнейшие действия.</p>}
+            {response && <p role="status">{response}</p>}
+          </div>}
           {undatedLabel(booking) ? (
             <div className={styles.recCode}>{undatedLabel(booking)}</div>
           ) : null}
@@ -116,7 +135,7 @@ export function BookingRecordCard({ booking }: Props) {
         {/* Правый рельс */}
         <div className={styles.recRail}>
           <span className={styles.statusPill} style={{ background: tone.bg, color: tone.color }}>
-            {tone.label}
+            {sessionChange ? "Сеанс отменён" : tone.label}
           </span>
           {publicHref ? (
             <div className={styles.recActions}>

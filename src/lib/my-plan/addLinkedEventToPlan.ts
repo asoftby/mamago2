@@ -1,4 +1,5 @@
 import { trackExternalParticipationClick } from "@/features/my-plan/lib/externalParticipationClient";
+import { homePlanAttributionFields, type HomePlanAttribution } from "@/features/save/planAttribution";
 import { linkedEventPlanCaption } from "@/lib/event/eventCardCta";
 import { requestOpenMyPlan } from "@/lib/my-plan/myPlanOpenIntent";
 import { toast } from "@/lib/toast";
@@ -13,6 +14,7 @@ import { toast } from "@/lib/toast";
 export function addLinkedEventToPlan(input: {
   activityId: string;
   dateISO: string;
+  planAttribution?: HomePlanAttribution;
   label: string;
   title?: string;
   sessionId?: string;
@@ -29,6 +31,7 @@ export function addLinkedEventToPlan(input: {
       activityId: input.activityId,
       date: input.dateISO,
       keepExisting: true,
+      ...homePlanAttributionFields(input.planAttribution),
       ...(input.sessionId ? { activitySessionId: input.sessionId } : {}),
       ...(input.title ? { title: input.title } : {}),
       ...(input.coverImageUrl ? { coverImageUrl: input.coverImageUrl } : {}),
