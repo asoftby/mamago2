@@ -144,7 +144,7 @@ test("explicit transactional binding lifecycle, preview, admin guard and one tra
       const mutation = (versionId: string | null, expectedVersionId: string | null, origin = "http://localhost") =>
         new NextRequest(endpoint, { method: "POST", headers: { "content-type": "application/json", origin, "sec-fetch-site": "same-origin" },
           body: JSON.stringify({ versionId, expectedVersionId }) });
-      const before = sends.length;
+      const before: number = sends.length;
       await authSend();
       assert.ok(sends[before].react);
       const authTemplate = await createTemplate({ type: scenario, name: "Synthetic " + scenario, subject: "Synthetic " + scenario, document: createStarterTemplateDocument(scenario) });
