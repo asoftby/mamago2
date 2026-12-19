@@ -23,6 +23,7 @@ import {
 import { resolveEventPricingParticipationCtaRenderMode } from "../ctaStepFeatureFlag";
 import { buildTimeSlotSuggestionsFromSchedule } from "@/lib/event/buildTimeSlotSuggestionsFromSchedule";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { needsEventBookingRecipient } from "@/lib/event/eventBookingRecipient";
 import { EVENT_SEAT_MODES, type EventSeatMode } from "@/lib/booking/eventSeatPolicy";
 
 interface Step5PricingParticipationProps {
@@ -33,14 +34,8 @@ interface Step5PricingParticipationProps {
   ctaStepEnabled?: boolean;
   /** Whether this event has a compatible booking inbox recipient. */
   hasBookingRecipient?: boolean;
+  eventBookingRecipientNotice?: import("react").ReactNode;
   eventBookingQuota?: EventBookingQuotaInfo | null;
-}
-
-function needsBookingRecipient(data: EventFormData): boolean {
-  return data.participationMode === "time-slots"
-    || data.participationMode === "simple-booking"
-    || data.participationMode === "request"
-    || (data.participationMode === "prebook" && data.prebookMethod === "internal");
 }
 
 function flattenEventTimeSlots(
@@ -187,6 +182,7 @@ export function Step5PricingParticipation({
   eventId,
   ctaStepEnabled,
   hasBookingRecipient,
+  eventBookingRecipientNotice,
   eventBookingQuota,
 }: Step5PricingParticipationProps) {
   const publicationAccess = useMemo(
@@ -194,7 +190,7 @@ export function Step5PricingParticipation({
     [data],
   );
   const showNoRecipientWarning =
-    hasBookingRecipient === false && needsBookingRecipient(data);
+    hasBookingRecipient === false && needsEventBookingRecipient(data);
   const ctaRenderMode = useMemo(
     () => resolveEventPricingParticipationCtaRenderMode(ctaStepEnabled),
     [ctaStepEnabled],
@@ -342,7 +338,7 @@ export function Step5PricingParticipation({
         </div>
       </div>
 
-      {showNoRecipientWarning && (
+      {eventBookingRecipientNotice ?? (showNoRecipientWarning && (
         <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-950">
           <p className="font-medium">Кнопка записи пока не появится на странице события</p>
           <p className="mt-0.5 text-amber-900/90">
@@ -352,7 +348,7 @@ export function Step5PricingParticipation({
             или выберите внешний способ связи до устранения ограничения.
           </p>
         </div>
-      )}
+      ))}
 
       {eventBookingQuota && eventBookingQuota !== "unlimited" && (
         <div role="status" className="rounded-xl border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
