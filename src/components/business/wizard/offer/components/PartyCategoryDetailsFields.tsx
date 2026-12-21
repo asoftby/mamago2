@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ChipsRow } from "@/components/ui/chips-row";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,19 +69,7 @@ function FieldRow({ field, value, set, isEditable }: {
     );
   }
   if (field.kind === "number") {
-    return (
-      <div className="space-y-1">
-        <Label htmlFor={id}>{field.label}, {field.unit}</Label>
-        <Input id={id} className="max-w-40" type="number" inputMode="decimal" min={field.min} max={field.max} step={field.step}
-          value={typeof current === "number" ? String(current) : ""} disabled={!isEditable}
-          onChange={(event) => {
-            const raw = event.target.value;
-            if (raw === "") { set(field.key, null); return; }
-            const parsed = Number(raw);
-            if (Number.isFinite(parsed)) set(field.key, Math.min(Math.max(parsed, field.min), field.max));
-          }} />
-      </div>
-    );
+    return <NumberField field={field} id={id} current={current} set={set} isEditable={isEditable} />;
   }
   const selected = field.kind === "multi" ? (Array.isArray(current) ? current : []) : (typeof current === "string" ? [current] : []);
   return (
@@ -105,6 +94,36 @@ function FieldRow({ field, value, set, isEditable }: {
         }))}
       />
       {ownInput}
+    </div>
+  );
+}
+
+/** Keeps what the person types; bounds apply when the value is valid mid-typing or on blur. */
+function NumberField({ field, id, current, set, isEditable }: {
+  field: Extract<PartyDetailField, { kind: "number" }>;
+  id: string;
+  current: PartyCategoryFields[string] | undefined;
+  set: (key: string, next: PartyCategoryFields[string] | null) => void;
+  isEditable: boolean;
+}) {
+  const saved = typeof current === "number" ? String(current) : "";
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? saved;
+  const commit = (raw: string, clamp: boolean) => {
+    const text = raw.trim().replace(",", ".");
+    if (text === "") { set(field.key, null); return; }
+    const parsed = Number(text);
+    if (!Number.isFinite(parsed)) return;
+    if (clamp) set(field.key, Math.min(Math.max(parsed, field.min), field.max));
+    else if (parsed >= field.min && parsed <= field.max) set(field.key, parsed);
+  };
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id}>{field.label}, {field.unit}</Label>
+      <Input id={id} className="max-w-40" inputMode="decimal" value={shown} disabled={!isEditable}
+        placeholder={`${field.min}–${field.max}`}
+        onChange={(event) => { setDraft(event.target.value); commit(event.target.value, false); }}
+        onBlur={() => { if (draft !== null) { commit(draft, true); setDraft(null); } }} />
     </div>
   );
 }

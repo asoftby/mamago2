@@ -63,7 +63,8 @@ export function Step2Placements({
   const rules = getPartyFieldRules(data.productType, data.partyCategory);
   const advancedDuration = v2 && !rules.askDuration;
   const advancedChildren = v2 && !rules.askChildren;
-  const askLocation = !v2 || rules.askLocation;
+  // A saved restriction still affects selection, so the selector stays while one is set.
+  const askLocation = !v2 || rules.askLocation || birthday.locationType != null;
   const askMount = v2 && rules.askMountMinutes;
   // Hidden fields still affect published discovery and server-side selection.
   // Keep previously entered limits visible and removable when changing categories.

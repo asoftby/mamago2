@@ -88,4 +88,12 @@ assert.deepEqual(saved, { chars: ["Эльза"], team: "2" });
 const venue = (buildOfferUpdatePayload(offer({ partyCategory: "DECOR", birthdayDetails: { ...animator.birthdayDetails, categoryFields: { chars: ["Эльза"] } } })) as { details?: { categoryFields?: unknown } }).details?.categoryFields;
 assert.equal(venue, undefined, "fields of another category are not saved");
 
+// A saved location restriction on decor stays editable (it still drives selection).
+const decorSaved = offer({ partyCategory: "DECOR", birthdayDetails: { ...decor.birthdayDetails, locationType: "ON_SITE" } });
+assert.ok(render(decorSaved).includes("Где проходит"), "saved restriction remains visible");
+// Number fields keep the typed text; the first digit is not forced up to the minimum.
+const photoHtml = render(offer({ partyCategory: "PHOTO", birthdayDetails: { ...decor.birthdayDetails, categoryFields: { photos: 50 } } }));
+assert.ok(photoHtml.includes('value="50"'));
+assert.ok(photoHtml.includes('placeholder="10–300"'));
+
 console.log("partyCategoryFields: ok");
