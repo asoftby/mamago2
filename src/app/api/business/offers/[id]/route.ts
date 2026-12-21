@@ -28,6 +28,7 @@ import {
   mapProductTypeToLegacyKind,
 } from "@/lib/offers/offerPersistenceCompatibility";
 import { checkInterestSlugs } from "@/lib/offers/offerInterests";
+import { classContentInputSchema, classContentOfferColumns } from "@/lib/offers/offerClassContent";
 import { OfferCategoriesError, syncOfferCategories } from "@/server/offers/offerCategories";
 import { syncOfferPersistenceLayer } from "@/server/offers/offerPersistence";
 import { approveRequestedBirthdayPlacementInTx } from "@/server/offers/birthdayPlacementModeration";
@@ -145,6 +146,8 @@ const updateOfferSchema = z.object({
   expectedOperationalVersion: z.string().optional(),
   /** Шаг «Расписание» нового мастера: способ записи, режим работы, закрытые дни. */
   schedule: offerScheduleInputSchema.optional(),
+  /** Возраст и формат групп, языки, направления, педагоги. Контент: у опубликованного идёт на модерацию. */
+  classContent: classContentInputSchema.optional(),
   status: z.enum(["DRAFT", "PENDING", "PUBLISHED"]).optional(),
   discoverySignalIds: z.array(z.string()).optional(),
   classChipSlugs: z.array(z.string()).optional(),
@@ -451,6 +454,8 @@ export async function PATCH(
       updateData.ageMinMonths = normalizedAge.ageMinMonths;
       updateData.ageMaxMonths = normalizedAge.ageMaxMonths;
     }
+    // After the general age: ages of the groups are more specific and win.
+    Object.assign(updateData, classContentOfferColumns(data.classContent, data.productType ?? existingOffer.productType));
     if (interestsCheck?.ok) updateData.interestSlugs = interestsCheck.slugs;
     if (data.coverImage !== undefined) updateData.coverImage = data.coverImage;
     if (data.gallery !== undefined) updateData.galleryImages = data.gallery;
@@ -1077,7 +1082,7 @@ export async function PATCH(
     timer.mark("notifications");
 
     // Sync media usage if cover or gallery changed (don't block on errors)
-    const mediaChanged = data.coverImage !== undefined || data.gallery !== undefined;
+    const mediaChanged = data.coverImage !== undefined || data.gallery !== undefined || data.classContent?.teachers !== undefined;
     if (mediaChanged) {
       try {
         await syncOfferMediaUsage(offer.id);

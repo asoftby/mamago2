@@ -29,6 +29,7 @@ import {
 import { syncOfferPersistenceLayer } from "@/server/offers/offerPersistence";
 import { approveRequestedBirthdayPlacementInTx } from "@/server/offers/birthdayPlacementModeration";
 import { checkInterestSlugs } from "@/lib/offers/offerInterests";
+import { classContentInputSchema, classContentOfferColumns } from "@/lib/offers/offerClassContent";
 import { OfferCategoriesError, syncOfferCategories } from "@/server/offers/offerCategories";
 import { projectCampSessions } from "@/server/offers/campSessionProjection";
 import { syncOfferMediaUsage } from "@/server/services/media/media-usage.service";
@@ -145,6 +146,8 @@ const createOfferSchema = z.object({
   details: z.record(z.string(), z.unknown()).optional(),
   /** Шаг «Расписание» нового мастера: способ записи, режим работы, закрытые дни. */
   schedule: offerScheduleInputSchema.optional(),
+  /** Возраст и формат групп, языки, направления, педагоги. Контент: у опубликованного идёт на модерацию. */
+  classContent: classContentInputSchema.optional(),
   // PARTY_SERVICE filterable columns (Phase 3b-2)
   category: partyCategorySchema.nullable().optional(),
   partyLocationType: partyLocationTypeSchema.nullable().optional(),
@@ -436,6 +439,8 @@ export async function POST(request: NextRequest) {
               const age = normalizeAgePolicy({ agePolicy: data.agePolicy, ageMinMonths: data.ageMinMonths, ageMaxMonths: data.ageMaxMonths });
               return { agePolicy: age.agePolicy, ageMinMonths: age.ageMinMonths, ageMaxMonths: age.ageMaxMonths };
             })(),
+            // After the general age: ages of the groups are more specific and win.
+            ...classContentOfferColumns(data.classContent, productType),
             discoverySignalIds: data.discoverySignalIds,
             classChipSlugs: data.classChipSlugs,
             wizardCompletedSteps: data.wizardCompletedSteps ?? [],
@@ -576,7 +581,7 @@ export async function POST(request: NextRequest) {
       timer.mark("notifications");
 
       // Sync media usage if cover or gallery provided (don't block on errors)
-      if (data.coverImage || (data.gallery && data.gallery.length > 0)) {
+      if (data.coverImage || (data.gallery && data.gallery.length > 0) || data.classContent?.teachers?.length) {
         try {
           await syncOfferMediaUsage(offer.id);
         } catch (error) {

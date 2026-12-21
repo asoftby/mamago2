@@ -15,6 +15,13 @@ import { BookingValidationError, createPublicBooking } from "@/server/services/b
 import { getSlots } from "@/server/offers/getSlots";
 import { reserveSlot, SlotReservationError } from "@/server/offers/reserveSlot";
 import { buildClassesMembershipWhere } from "@/server/discovery/classesMembership";
+import {
+  archiveBusinessTeacher,
+  createBusinessTeacher,
+  listBusinessTeachers,
+  updateBusinessTeacher,
+} from "@/server/business/businessTeachers.service";
+import { classContentInputSchema, classContentOfferColumns, readClassTeachers } from "@/lib/offers/offerClassContent";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || !["127.0.0.1", "localhost"].includes(new URL(databaseUrl).hostname)) {
@@ -548,4 +555,47 @@ test("«Занятия»: курс уходит из каталога, когд�
     select: { id: true },
   });
   assert.deepEqual(rows.map((row) => row.id).sort(), Object.values(listed).sort());
+});
+
+test("вид тарифа сохраняется, а старый мастер без этого поля его не стирает", async () => {
+  const offerId = await newOffer({ productType: "REGULAR_ACTIVITY" });
+  const save = (kind?: "TRIAL" | null) => db.$transaction(tx => applyOfferSchedule({ db: tx, offerId, externalUrlNeedsModeration: false, input: { classSchedule: {
+    kind: "recurring", durationMin: 60, dates: [], closedDates: [], period: null,
+    groups: [{ id: `kind-${run}`, days: [1], time: "17:00", seats: 10,
+      tariffs: [{ id: `kind-tariff-${run}`, title: "Пробное", price: "0", unit: "занятие", ...(kind !== undefined ? { kind } : {}) }] }],
+  } } }));
+  const stored = async () => (await db.offerClassTariff.findUniqueOrThrow({ where: { id: `kind-tariff-${run}` } })).kind;
+  await save("TRIAL");
+  assert.equal(await stored(), "TRIAL");
+  await save();
+  assert.equal(await stored(), "TRIAL");
+  await save(null);
+  assert.equal(await stored(), null);
+});
+
+test("контент занятия пишется в колонки, старое предложение открывается с пустыми значениями", async () => {
+  const offerId = await newOffer({ productType: "REGULAR_ACTIVITY", agePolicy: "SPECIFIC", ageMinMonths: 48, ageMaxMonths: 96 });
+  const old = await db.offer.findUniqueOrThrow({ where: { id: offerId } });
+  assert.deepEqual([old.classFormat, old.classLanguages, old.classAgeGroups, old.classGroupProfiles, old.classTeachers], [null, [], [], null, null]);
+  assert.deepEqual([old.ageMinMonths, old.ageMaxMonths], [48, 96]);
+
+  const save = (value: unknown) => db.offer.update({
+    where: { id: offerId }, data: classContentOfferColumns(classContentInputSchema.parse(value), "REGULAR_ACTIVITY"),
+  });
+  const saved = await save({ format: "HYBRID", languages: ["english"], groups: [{ id: "g1", ageGroups: ["3-5"], format: "ONLINE" }], teachers: [{ id: "t1", name: "Анна", groupIds: ["g1"] }] });
+  assert.deepEqual([saved.classFormat, saved.classAgeGroups, saved.ageMinMonths, saved.ageMaxMonths], ["HYBRID", ["3-5"], 36, 60]);
+  assert.equal(readClassTeachers(saved.classTeachers)[0].name, "Анна");
+  assert.equal((await save({ teachers: [] })).classTeachers, null);
+});
+
+test("база педагогов: чужой бизнес не видит, не меняет и не удаляет", async () => {
+  await newOffer();
+  const input = { name: "Анна", role: null, experienceMonths: 18, photoUrl: null, directions: [] };
+  const teacher = await createBusinessTeacher(businessId, input);
+  assert.deepEqual(await listBusinessTeachers("other-business"), []);
+  assert.equal(await updateBusinessTeacher("other-business", teacher.id, { ...input, name: "Чужая" }), null);
+  assert.equal(await archiveBusinessTeacher("other-business", teacher.id), false);
+  assert.equal((await updateBusinessTeacher(businessId, teacher.id, { ...input, name: "Анна К." }))?.name, "Анна К.");
+  assert.equal(await archiveBusinessTeacher(businessId, teacher.id), true);
+  assert.deepEqual(await listBusinessTeachers(businessId), []);
 });

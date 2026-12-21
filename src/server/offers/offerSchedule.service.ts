@@ -280,9 +280,10 @@ async function applyClassSchedule(db: Db, offerId: string, schedule: ClassSchedu
         if (old && old.groupId !== group.id) throw new OfferScheduleValidationError("Тариф относится к другой группе");
         await db.offerClassTariff.upsert({
           where: { id: tariff.id },
-          create: { id: tariff.id, groupId: group.id, title: tariff.title, price: tariff.price,
+          create: { id: tariff.id, groupId: group.id, kind: tariff.kind ?? null, title: tariff.title, price: tariff.price,
             unit: tariff.unit, periodDays: tariff.periodDays ?? null, visitsCount: tariff.visitsCount ?? null, position: tariffPosition },
-          update: { title: tariff.title, price: tariff.price, unit: tariff.unit,
+          // An absent kind means the client does not know the field: keep the stored one.
+          update: { ...(tariff.kind !== undefined ? { kind: tariff.kind } : {}), title: tariff.title, price: tariff.price, unit: tariff.unit,
             periodDays: tariff.periodDays ?? null, visitsCount: tariff.visitsCount ?? null, position: tariffPosition, active: true },
         });
       }

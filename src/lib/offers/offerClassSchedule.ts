@@ -16,6 +16,10 @@ export function offerIsClass(productType: string | null | undefined): boolean {
   return productType === "ONE_TIME_ACTIVITY" || productType === "REGULAR_ACTIVITY";
 }
 
+/** Вид тарифа. `null` — старый тариф, у которого вид не указан. */
+export const CLASS_TARIFF_KINDS = ["TRIAL", "SINGLE", "PASS"] as const;
+export type ClassTariffKind = (typeof CLASS_TARIFF_KINDS)[number];
+
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -23,7 +27,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export interface ClassSessionGroup {
   id: string;
   title?: string;
-  tariffs?: Array<{ id: string; title: string; price: string; unit: string; periodDays?: number | null; visitsCount?: number | null }>;
+  tariffs?: Array<{ id: string; kind?: ClassTariffKind | null; title: string; price: string; unit: string; periodDays?: number | null; visitsCount?: number | null }>;
   days: number[];
   time: string;
   seats: string;
@@ -91,6 +95,7 @@ const classPricingDraftGroupSchema = z.object({
   seats: z.string().max(4096),
   tariffs: z.array(z.object({
     id: z.string().min(1).max(128),
+    kind: z.enum(CLASS_TARIFF_KINDS).nullable().optional(),
     title: z.string().max(4096),
     price: z.string().max(4096),
     unit: z.string().max(4096),
@@ -170,6 +175,7 @@ export const classScheduleInputSchema = z
           title: z.string().trim().max(120).optional(),
           tariffs: z.array(z.object({
             id: z.string().min(1).max(128),
+            kind: z.enum(CLASS_TARIFF_KINDS).nullable().optional(),
             title: z.string().trim().min(1).max(120),
             price: z.string().trim().regex(/^\d+(?:[.,]\d{1,2})?$/, "Цена должна быть числом в BYN с точностью до двух знаков"),
             unit: z.string().trim().min(1).max(80),
