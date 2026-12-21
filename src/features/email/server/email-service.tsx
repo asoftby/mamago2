@@ -20,7 +20,7 @@ import {
   getMissingResendEnvKeys,
   isEmailEnabled,
 } from "./email-config";
-import { resolveWelcomeStudioEmail } from "@/features/email-studio/server/welcome-binding-render.service";
+import { resolveWelcomeStudioEmail, resolveScenarioStudioEmail } from "@/features/email-studio/server/welcome-binding-render.service";
 import { renderNotification } from "@/server/notifications/template-render.service";
 import { toPlainText } from "@/server/notifications/template-render-core";
 
@@ -114,7 +114,7 @@ async function sendViaResend(input: SendViaResendInput): Promise<{ messageId?: s
       intendedTo: input.intendedTo,
       message: input.redactSubject ? "Provider rejected email" : error.message,
     });
-    throw new Error(input.redactSubject ? "Resend: welcome delivery failed" : `Resend: ${error.message}`);
+    throw new Error(input.redactSubject ? "Resend: transactional delivery failed" : `Resend: ${error.message}`);
   }
 
   console.info("[email] sent", {
@@ -284,6 +284,17 @@ export class EmailService {
     }
 
     const verifyUrl = buildVerifyEmailUrl(params.token);
+    const studio = await resolveScenarioStudioEmail("VERIFY_EMAIL", { ctaUrl: verifyUrl });
+    if (studio) {
+      try {
+        await sendViaResend({ kind: "verify-email", intendedTo: params.to, redactSubject: true, ...studio });
+      } catch {
+        // Never leak provider diagnostics or retry a potentially accepted auth email.
+        throw new Error("Resend: transactional delivery failed");
+      }
+      return;
+    }
+
 
     // Override из админки рендерится внутри стандартной обёртки;
     // без override — текущий React Email-компонент (дефолт kind:"code")
@@ -330,6 +341,17 @@ export class EmailService {
     }
 
     const resetUrl = buildPasswordResetUrl(params.token);
+    const studio = await resolveScenarioStudioEmail("RESET_PASSWORD", { ctaUrl: resetUrl });
+    if (studio) {
+      try {
+        await sendViaResend({ kind: "password-reset", intendedTo: params.to, redactSubject: true, ...studio });
+      } catch {
+        // Never leak provider diagnostics or retry a potentially accepted auth email.
+        throw new Error("Resend: transactional delivery failed");
+      }
+      return;
+    }
+
 
     const override = await renderNotification("RESET_PASSWORD", "EMAIL", { resetUrl });
     if (override) {
