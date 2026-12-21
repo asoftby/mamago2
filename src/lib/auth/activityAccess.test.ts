@@ -7,8 +7,8 @@ assert.equal(
     requestedBusinessId: "business-requested",
     userBusinessId: "business-user",
   }),
-  "business-place-owner",
-  "a business-owned place must remain authoritative",
+  "business-requested",
+  "the explicitly selected organizer must not be replaced by the venue owner",
 );
 
 assert.equal(

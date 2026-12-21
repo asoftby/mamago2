@@ -290,8 +290,9 @@ export async function PATCH(
           : undefined;
 
     let nextBusinessId: string | null | undefined = undefined;
-    if (body.businessId !== undefined) {
-      nextBusinessId = body.businessId;
+    // Ownership transfers are restricted to the audited admin assignment API.
+    if (body.businessId !== undefined && body.businessId !== existing.businessId) {
+      return NextResponse.json({ error: "USE_ADMIN_EVENT_ASSIGNMENT" }, { status: 403 });
     }
     if (typeof mergedPlaceId === "string" && mergedPlaceId.length > 0) {
       const placeRow = await prisma.place.findUnique({
@@ -301,24 +302,7 @@ export async function PATCH(
       if (!placeRow) {
         return NextResponse.json({ error: "Place not found" }, { status: 404 });
       }
-      if (
-        body.businessId !== undefined &&
-        body.businessId !== null &&
-        placeRow.ownerBusinessId != null &&
-        body.businessId !== placeRow.ownerBusinessId
-      ) {
-        return NextResponse.json(
-          {
-            error:
-              "businessId must match the business that owns this place (Place.ownerBusinessId)",
-          },
-          { status: 400 },
-        );
-      }
-      nextBusinessId = coalesceActivityBusinessIdFromPlace(
-        placeRow,
-        existing.businessId,
-      );
+      // Venue selection must not silently transfer event ownership.
     }
     perf.mark("place-check");
 
