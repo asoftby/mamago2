@@ -41,4 +41,7 @@ assert.equal(
   "missing place and partner business must remain unscoped",
 );
 
+assert.equal(resolveActivityBusinessIdForCreate({
+  placeOwnerBusinessId: "venue", requestedBusinessId: null, userBusinessId: "organizer",
+}), "organizer");
 console.log("activityAccess create business resolution: ok");

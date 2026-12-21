@@ -11,7 +11,7 @@ import { normalizeAgePolicy } from "@/lib/age/agePolicy";
 
 import {
   canManageActivityById,
-  coalesceActivityBusinessIdFromPlace,
+  canManageActivityContent,
 } from "@/lib/auth/activityAccess";
 import {
   replaceActivitySessionsFromScheduleJson,
@@ -268,7 +268,7 @@ export async function PATCH(
     });
     perf.mark("fetch-existing");
 
-    if (!existing) {
+    if (!existing || !(await canManageActivityContent(user, { canonicalBusinessId: existing.businessId }))) {
       return NextResponse.json(
         { error: "Event not found" },
         { status: 404 }
@@ -692,7 +692,7 @@ export async function PATCH(
 
     const sessionsSyncStarted = activitySessionsNeedResync && isServerSavePerfEnabled() ? performance.now() : 0;
     const saveActivity = (db: Pick<Prisma.TransactionClient, "activity">) => db.activity.update({
-      where: { id },
+      where: { id, businessId: existing.businessId },
       data: updateData,
       select: { id: true, title: true, status: true, slug: true, coverImageId: true },
     });
@@ -712,6 +712,9 @@ export async function PATCH(
         // Both configuration and sessions become visible to booking together.
         if (activitySessionsNeedResync && !quotaBefore) {
           await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
+        }
+        if (!hasPrismaWrites) {
+          await tx.activity.findUniqueOrThrow({ where: { id, businessId: existing.businessId }, select: { id: true } });
         }
         const activity = hasPrismaWrites ? await saveActivity(tx) : unchangedActivity;
         if (activitySessionsNeedResync) {
@@ -968,6 +971,9 @@ export async function PATCH(
     }
     return NextResponse.json(responsePayload);
   } catch (error: unknown) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+      return NextResponse.json({ error: "Event changed; reload before editing" }, { status: 409 });
+    }
     if (error instanceof EventBookingQuotaError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
     }

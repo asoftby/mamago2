@@ -217,6 +217,24 @@ export async function executeEventSessionChange(
       throw new EventSessionChangeError("INVALID_CHANGE");
     }
 
+    // New organizers must not withdraw a session that still has active
+    // reservations owned by another tenant. No historical booking is moved
+    // and no details about the other tenant's customers are returned.
+    const historicalBooking = await tx.bookingRequest.findFirst({
+      where: {
+        activityId: input.activityId, publicationType: "EVENT", businessId: { not: input.businessId },
+        status: { in: ["NEW", "CONFIRMED"] },
+        OR: [
+          { selectedSessionId: original.id },
+          { selectedSessionId: null, requestedDate: new Date(getLocalDateKey(original.startsAt)),
+            OR: [{ requestedTime: formatHHMM(original.startsAt) }, { requestedTime: null }] },
+          { selectedSessionId: null, requestedDate: null },
+        ],
+      },
+      select: { id: true },
+    });
+    if (historicalBooking) throw new EventSessionChangeError("UNSUPPORTED");
+
     if (nextAt && original.buyUrl) throw new EventSessionChangeError("UNSUPPORTED");
     const scheduleJson = changeFixedSchedule(activity.scheduleJson, original.startsAt, nextAt);
     // The complete bounded set is already locked through Activity. Use the

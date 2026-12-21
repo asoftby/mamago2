@@ -132,6 +132,25 @@ test("manager opens a thread on a customer's request: BUSINESS first message, li
   assert.equal(t.messages[0].body, "Здравствуйте!");
 });
 
+test("reassigned event: historical booking chat remains with its original business", async () => {
+  const booking = await newBooking();
+  await prisma.activity.update({ where: { id: activityId }, data: { businessId: otherBusinessId } });
+  try {
+    assert.equal(await codeOf(openBusinessDirectThreadForBooking({
+      bookingRequestId: booking.id, actorUserId: otherOwner, message: "Foreign",
+    })), "BOOKING_NOT_FOUND");
+    const opened = await openBusinessDirectThreadForBooking({
+      bookingRequestId: booking.id, actorUserId: manager, message: "Historical booking",
+    });
+    const thread = await prisma.directThread.findUniqueOrThrow({ where: { id: opened.threadId } });
+    assert.equal(thread.businessId, businessId);
+    assert.equal(thread.bookingRequestId, booking.id);
+    assert.equal((await prisma.bookingRequest.findUniqueOrThrow({ where: { id: booking.id } })).businessId, businessId);
+  } finally {
+    await prisma.activity.update({ where: { id: activityId }, data: { businessId } });
+  }
+});
+
 test("idempotent: repeated open returns the same thread and writes nothing", async () => {
   const booking = await newBooking();
   const a = await openBusinessDirectThreadForBooking({ bookingRequestId: booking.id, actorUserId: owner, message: "Первое" });

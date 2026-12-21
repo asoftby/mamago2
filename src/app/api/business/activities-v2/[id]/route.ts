@@ -11,8 +11,7 @@ import {
   isEventBookingQuotaEnabled,
 } from "@/server/services/booking/eventBookingQuota.service";
 import {
-  canManageActivityById,
-  coalesceActivityBusinessIdFromPlace,
+  canManageActivityById, canManageActivityContent,
 } from "@/lib/auth/activityAccess";
 import { canManagePlaceAsync } from "@/lib/auth/placeAccess";
 import { assignActivitySlugIfMissing } from "@/lib/slug/activitySlugService";
@@ -65,10 +64,10 @@ export async function PATCH(
     const { id } = await params;
     const existing = await prisma.activity.findUnique({
       where: { id },
-      select: { status: true, businessId: true },
+      select: { status: true, businessId: true, type: true },
     });
     if (!existing || existing.status === "DELETED") return NextResponse.json({ error: "Activity not found" }, { status: 404 });
-    if (!(await canManageActivityById(user, id))) {
+    if (!(await canManageActivityContent(user, { canonicalBusinessId: existing.businessId }))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     if (existing.status === "PUBLISHED") {
@@ -128,15 +127,12 @@ export async function PATCH(
           select: { createdByUserId: true, ownerBusinessId: true },
         });
         if (!place) return NextResponse.json({ error: "Place not found" }, { status: 404 });
-        if (!(await canManagePlaceAsync(user, place))) {
+        if (existing.type !== "EVENT" && body.type !== "EVENT" && !(await canManagePlaceAsync(user, place))) {
           return NextResponse.json({ error: "You don't own this place" }, { status: 403 });
         }
 
         updateData.place = { connect: { id: body.placeId } };
-        const resolvedBusinessId = coalesceActivityBusinessIdFromPlace(
-          place,
-          existing.businessId,
-        );
+        const resolvedBusinessId = existing.type === "EVENT" || body.type === "EVENT" ? null : (place.ownerBusinessId ?? existing.businessId);
         if (resolvedBusinessId) {
           updateData.business = { connect: { id: resolvedBusinessId } };
         }
@@ -146,7 +142,7 @@ export async function PATCH(
     }
 
     const saveActivity = (db: Pick<Prisma.TransactionClient, "activity">) => db.activity.update({
-      where: { id },
+      where: { id, businessId: existing.businessId },
       data: updateData,
       include: {
         place: { select: { id: true, title: true } },
@@ -171,6 +167,9 @@ export async function PATCH(
 
     return NextResponse.json({ activity });
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+      return NextResponse.json({ error: "Activity changed; reload before editing" }, { status: 409 });
+    }
     if (error instanceof EventBookingQuotaError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
     }

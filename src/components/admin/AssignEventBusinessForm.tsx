@@ -40,7 +40,7 @@ export function AssignEventBusinessForm({
     }
   }
   return <form onSubmit={submit} className="space-y-3 rounded-xl border p-4">
-    <p className="font-semibold">{business.name} · УНП {business.unp}</p>
+    <p className="font-semibold">{business.name} · {business.unp ? "УНП " + business.unp : "ID " + business.id}</p>
     <label htmlFor="assign-reason" className="block text-sm font-medium">Причина назначения</label>
     <textarea id="assign-reason" value={reason} onChange={(e) => setReason(e.target.value)}
       minLength={5} maxLength={1000} required className="w-full rounded-md border p-2" rows={3} />

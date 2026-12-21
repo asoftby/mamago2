@@ -414,7 +414,15 @@ test("explicit session change commits exact schedule and journal atomically, rej
     } });
     await assert.rejects(answerSessionTransfer(db, answer), errorCode("STALE"));
     await db.planItem.update({ where: { id: plan.id }, data: { visibility: "FAMILY" } });
-    assert.equal((await answerSessionTransfer(db, answer)).replay, false);
+    const replacementBusiness = await db.business.create({ data: { ownerUserId: outsider, name: "Reassigned organizer" } });
+    try {
+      await db.activity.update({ where: { id: activityId }, data: { businessId: replacementBusiness.id } });
+      assert.equal((await answerSessionTransfer(db, answer)).replay, false);
+      assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: request.id } })).businessId, businessId);
+    } finally {
+      await db.activity.update({ where: { id: activityId }, data: { businessId } });
+      await db.business.delete({ where: { id: replacementBusiness.id } });
+    }
     assert.equal((await answerSessionTransfer(db, answer)).replay, true);
     await assert.rejects(answerSessionTransfer(db, { ...answer, accept: false }), errorCode("KEY_REUSED"));
     assert.deepEqual((await db.planItem.findUniqueOrThrow({ where: { id: plan.id } })).startsAt, at("13:00"));
@@ -473,13 +481,18 @@ test("explicit session change commits exact schedule and journal atomically, rej
     } });
     try {
       await db.activity.update({ where: { id: activityId }, data: { placeId: venue.id } });
-      await assert.rejects(executeEventSessionChange(db, command), errorCode("FORBIDDEN"));
+      assert.equal((await executeEventSessionChange(db, command)).id, changed.id);
       const recipients = await listEventSessionChangeRecipients(db, {
         businessId, activityId, sessionId: original.id, source: "booking",
       });
-      assert.deepEqual(recipients, { userIds: [], unreachableBookings: 0, nextCursor: null });
+      assert.ok(recipients.userIds.includes(outsider));
+      assert.equal(recipients.unreachableBookings, 1);
+      const foreign = await listEventSessionChangeRecipients(db, {
+        businessId: newOwner.id, activityId, sessionId: original.id, source: "booking",
+      });
+      assert.deepEqual(foreign, { userIds: [], unreachableBookings: 0, nextCursor: null });
       assert.deepEqual(await processEventSessionNoticePage(db, { operationId: cancel.id }), { processed: true, inserted: 0 });
-      assert.equal((await db.eventSessionChange.findUniqueOrThrow({ where: { id: cancel.id } })).noticePhase, "SUPERSEDED");
+      assert.notEqual((await db.eventSessionChange.findUniqueOrThrow({ where: { id: cancel.id } })).noticePhase, "SUPERSEDED");
     } finally {
       await db.activity.update({ where: { id: activityId }, data: { placeId: null } });
       await db.place.delete({ where: { id: venue.id } });

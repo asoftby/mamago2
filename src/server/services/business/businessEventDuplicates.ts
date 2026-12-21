@@ -16,10 +16,7 @@ type Candidate = Prisma.ActivityGetPayload<{ select: typeof select }>;
 type Db = Pick<Prisma.TransactionClient, "activity">;
 
 function scope(businessId: string): Prisma.ActivityWhereInput {
-  return { OR: [
-    { place: { ownerBusinessId: businessId } },
-    { businessId, OR: [{ placeId: null }, { place: { ownerBusinessId: null } }] },
-  ] };
+  return { businessId };
 }
 
 function locationKey(row: Candidate): string | null {
