@@ -10,16 +10,17 @@ import {
   getPublicRouteIndexWhere,
 } from "@/server/public/publicContentVisibility";
 import { getPublicBirthdayOfferWhere } from "@/server/birthday/birthdayOfferVisibility";
+import { buildClassesMembershipWhere } from "@/server/discovery/classesMembership";
 
 /** Published content a territory holds, per product section. */
 export type TerritorySectionCounts = {
   events: number;
-  /** «Занятия»: the classes feed pool — public SERVICE offers (see classesDiscoveryFeed). */
+  /** «Занятия»: the classes feed pool — regular and one-off classes (see buildClassesMembershipWhere). */
   classes: number;
   /** «Праздник»: the birthday feed pool (see getPublicBirthdayOfferWhere). */
   birthday: number;
   places: number;
-  /** Remaining public offers (kind EVENT) that are not part of the classes feed. */
+  /** Public place visits and camps, which no section feed counts. */
   offers: number;
   routes: number;
   articles: number;
@@ -39,6 +40,11 @@ export function addSectionCounts(a: TerritorySectionCounts, b: TerritorySectionC
     offers: a.offers + b.offers, routes: a.routes + b.routes, articles: a.articles + b.articles,
   };
 }
+
+/** Public place visits and camps: offers that no section feed counts. */
+const OFFERS_OUTSIDE_SECTION_FEEDS: Prisma.OfferWhereInput = {
+  OR: [{ productType: { in: ["PLACE_VISIT", "CAMP"] } }, { productType: null, campProgramType: { not: null } }],
+};
 
 export type TerritoryCountsDb = Pick<typeof prisma, "activity" | "place" | "offer" | "route" | "article">;
 
@@ -67,20 +73,20 @@ export async function countPublicContentForTerritory(
   db: TerritoryCountsDb = prisma,
 ): Promise<TerritorySectionCounts> {
   // Predicates mirror the section feeds: kuda = EVENT activities (kudaDiscoveryFeed),
-  // classes = SERVICE offers (classesDiscoveryFeed); both on top of the public visibility predicates.
+  // classes = regular and one-off classes (classesDiscoveryFeed); both on top of the public visibility predicates.
   const listing = (getPublicListingActivityWhere().AND ?? []) as Prisma.ActivityWhereInput[];
   const publicOffers = getReleaseScopedPublicOfferWhere();
   const fullScope = hasFullPublicReleaseScope();
   const [events, classes, birthday, places, offers, routes, articles] = await Promise.all([
     db.activity.count({ where: { AND: [{ type: ActivityType.EVENT }, ...listing, activityInTerritory(territoryId)] } }),
     fullScope
-      ? db.offer.count({ where: { AND: [publicOffers, { kind: "SERVICE" }, { place: { territoryId } }] } })
+      ? db.offer.count({ where: { AND: [publicOffers, buildClassesMembershipWhere(new Date()), { place: { territoryId } }] } })
       : Promise.resolve(0),
     fullScope
       ? db.offer.count({ where: getPublicBirthdayOfferWhere("", [territoryId]) })
       : Promise.resolve(0),
     db.place.count({ where: { territoryId, AND: getPublicPublishedPlaceWhere().AND } }),
-    db.offer.count({ where: { AND: [publicOffers, ...(fullScope ? [{ kind: { not: "SERVICE" as const } }] : []), { place: { territoryId } }] } }),
+    db.offer.count({ where: { AND: [publicOffers, ...(fullScope ? [OFFERS_OUTSIDE_SECTION_FEEDS] : []), { place: { territoryId } }] } }),
     db.route.count({ where: { AND: [getPublicRouteIndexWhere(), { territoryId }] } }),
     db.article.count({ where: { AND: [getPublicPublishedArticleWhere(), articleInTerritory(territoryId)] } }),
   ]);

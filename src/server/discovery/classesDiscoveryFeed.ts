@@ -8,8 +8,11 @@ import prisma from "@/lib/prisma";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
 import type { ActivityMock } from "@/types/activity";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
+import { buildClassesMembershipWhere } from "@/server/discovery/classesMembership";
 import { getBusinessQualityBoostMap, applyActivePublicationBoost, getPublicationBoostLevel } from "@/server/services/ranking/businessQualityBoost";
 import { ALL_BELARUS_REGIONS, getDiscoveryRegionContext, isBoostForDiscoveryRegion } from "@/server/geo/boostRegionTargeting";
+
+export { buildClassesMembershipWhere };
 
 function ageBoundsFromOffer(offer: {
   ageMinMonths: number | null;
@@ -315,27 +318,6 @@ type RunQueryParams = {
   productTypes?: Array<"REGULAR_ACTIVITY" | "ONE_TIME_ACTIVITY">;
   excludePlaceWhere?: Prisma.PlaceWhereInput;
 };
-
-/**
- * What «Занятия» lists. A one-off class keeps the legacy EVENT kind
- * (`mapProductTypeToLegacyKind`), and party services are SERVICE offers that
- * belong to «Праздники» only, so `kind` alone cannot decide.
- */
-export function buildClassesMembershipWhere(now: Date): Prisma.OfferWhereInput {
-  return {
-    OR: [
-      {
-        kind: "SERVICE",
-        OR: [{ productType: null }, { productType: { notIn: ["PARTY_SERVICE", "PARTY_PACKAGE"] } }],
-      },
-      {
-        productType: "ONE_TIME_ACTIVITY",
-        // A one-off class leaves the catalogue once every date has passed.
-        OR: [{ sessions: { none: {} } }, { sessions: { some: { startAt: { gt: now }, isCancelled: false } } }],
-      },
-    ],
-  };
-}
 
 export function buildClassesDiscoveryWhere(input: Pick<RunQueryParams, "publicWhereParts" | "cityId" | "placeWhere" | "targetRegionId" | "chipSlug" | "now" | "free" | "priceMax" | "skipChipSlugsSelect" | "productTypes">): Prisma.OfferWhereInput {
   const { publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMax, skipChipSlugsSelect = false, productTypes } = input;
