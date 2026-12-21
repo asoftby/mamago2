@@ -21,7 +21,7 @@ export default async function AdminChannelsEmailPage() {
   return (
     <>
       <EmailTemplatesPageClient />
-      {user?.role === "ADMIN" && <WelcomeBindingPanel />}
+      {user?.role === "ADMIN" && <><WelcomeBindingPanel /><WelcomeBindingPanel scenario="VERIFY_EMAIL" /><WelcomeBindingPanel scenario="RESET_PASSWORD" /></>}
       <section className="mx-auto w-full max-w-7xl px-4 pb-8" aria-labelledby="email-scenarios-heading">
         <h2 id="email-scenarios-heading" className="text-xl font-semibold">Реестр email-сценариев</h2>
         <p className="mb-4 mt-2 text-sm text-muted-foreground">
@@ -46,7 +46,7 @@ export default async function AdminChannelsEmailPage() {
                     <p className="text-muted-foreground">{item.policy}</p>
                     <p>{item.template}{item.scenarioKey ? ` · ${item.scenarioKey}` : ""}</p>
                     <p className="text-muted-foreground">
-                      {item.id === "WELCOME_EMAIL" ? "Управление активной версией — в блоке «Приветственное письмо»" : item.studioType ? `Тип в редакторе: ${item.studioType} (не связан с отправкой)` : "Прямая связь с редактором не подтверждена"}
+                      {["WELCOME_EMAIL", "VERIFY_EMAIL", "RESET_PASSWORD"].includes(item.id) ? "Управление активной версией — в блоке этого письма" : item.studioType ? `Тип в редакторе: ${item.studioType} (не связан с отправкой)` : "Прямая связь с редактором не подтверждена"}
                     </p>
                     <p className="break-all font-mono text-xs text-muted-foreground">{item.source}</p>
                   </div>

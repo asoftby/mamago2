@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
-const endpoint = "/api/admin/email-templates/welcome-binding";
+import { SCENARIO_TEMPLATE, type TransactionalScenario } from "@/features/email-studio/lib/welcome-binding-policy";
 type Version = { id: string; templateId: string; version: number; name: string; subject: string; eligible: boolean };
 type Binding = { active: Version | null; versions: Version[] };
 type Preview = { subject: string; html: string; versionId: string };
@@ -14,7 +14,9 @@ async function readJson<T>(response: Response): Promise<T> {
   return data as T;
 }
 
-export function WelcomeBindingPanel() {
+export function WelcomeBindingPanel({ scenario = "WELCOME_EMAIL" }: { scenario?: TransactionalScenario }) {
+  const definition = SCENARIO_TEMPLATE[scenario];
+  const endpoint = "/api/admin/email-templates/welcome-binding?scenario=" + scenario;
   const [binding, setBinding] = useState<Binding | null>(null);
   const [selected, setSelected] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -34,7 +36,7 @@ export function WelcomeBindingPanel() {
       setBinding(null);
       setError(e instanceof Error ? e.message : "Не удалось загрузить версии.");
     } finally { setBusy(false); }
-  }, []);
+  }, [endpoint]);
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
@@ -42,17 +44,17 @@ export function WelcomeBindingPanel() {
     setPreviewError("");
     if (!selected) return;
     const controller = new AbortController();
-    void fetch(`${endpoint}?previewVersionId=${encodeURIComponent(selected)}`, { cache: "no-store", signal: controller.signal })
+    void fetch(`${endpoint}&previewVersionId=${encodeURIComponent(selected)}`, { cache: "no-store", signal: controller.signal })
       .then(readJson<Preview>)
       .then((data) => { if (!controller.signal.aborted) setPreview(data); })
       .catch((e: unknown) => { if (!controller.signal.aborted) setPreviewError(e instanceof Error ? e.message : "Нет предпросмотра."); });
     return () => controller.abort();
-  }, [selected]);
+  }, [endpoint, selected]);
 
   async function change(versionId: string | null) {
     if (!binding || busy) return;
     if (!window.confirm(versionId
-      ? "Активировать эту версию для новых приветственных писем? Уже отправленные письма не изменятся."
+      ? "Активировать эту версию для новых писем этого сценария? Уже отправленные письма не изменятся."
       : "Отключить привязку и вернуть существующий резервный шаблон?")) return;
     setBusy(true);
     setError("");
@@ -69,9 +71,9 @@ export function WelcomeBindingPanel() {
     ? [binding.active, ...binding.versions] : binding?.versions ?? [];
 
   return (
-    <section className="mx-auto mb-6 w-full max-w-7xl px-4" aria-labelledby="welcome-binding-heading">
+    <section className="mx-auto mb-6 w-full max-w-7xl px-4" aria-labelledby={`${scenario}-binding-heading`}>
       <div className="space-y-4 rounded-lg border p-4">
-        <h2 id="welcome-binding-heading" className="text-xl font-semibold">Приветственное письмо</h2>
+        <h2 id={`${scenario}-binding-heading`} className="text-xl font-semibold">{definition.title}</h2>
         <p className="text-sm text-muted-foreground">Публикация создаёт неизменяемую версию. Только явная активация переключает отправку.</p>
         {binding && <p className="text-sm font-medium">Источник: {binding.active?.eligible
           ? `${binding.active.name} · версия ${binding.active.version}`
@@ -91,7 +93,7 @@ export function WelcomeBindingPanel() {
           <Button variant="outline" disabled={busy || !binding?.active} onClick={() => void change(null)}>Вернуть резервный</Button>
           <Button variant="outline" disabled={busy} onClick={() => void load()}>Обновить</Button>
         </div>
-        {binding && versions.length === 0 && <p className="text-sm text-muted-foreground">Нет совместимых версий. Опубликуйте шаблон WELCOME с кнопкой на переменную links.homeUrl. Старые версии нужно опубликовать заново.</p>}
+        {binding && versions.length === 0 && <p className="text-sm text-muted-foreground">Нет совместимых версий. Опубликуйте шаблон {definition.type} с кнопкой на переменную {definition.cta}. Старые версии нужно опубликовать заново.</p>}
         {previewError && <p role="alert" className="text-sm text-destructive">{previewError}</p>}
         {selected && !preview && !previewError && <p role="status" className="text-sm">Загрузка предпросмотра…</p>}
         {preview && preview.versionId === selected && <div className="space-y-2">
