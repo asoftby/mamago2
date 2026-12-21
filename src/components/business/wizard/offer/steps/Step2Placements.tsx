@@ -11,6 +11,11 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { AdditionalPlacements } from "../components/AdditionalPlacements";
 import { PartyDurationCapacityFields } from "../components/PartyDurationCapacityFields";
 import type { BirthdayLocationType, OfferFormData, PartyCategory, PartyOccasion } from "../types";
+import { Input } from "@/components/ui/input";
+import { PartyCategoryDetailsFields } from "../components/PartyCategoryDetailsFields";
+import { isPartyCategoryFieldsEnabled } from "@/lib/offers/partyCategoryFields";
+import { getPartyCategoryFieldDefs } from "@/lib/offers/partyCategoryDetails";
+import { PARTY_MOUNT_MAX_MINUTES, getPartyFieldRules, isSelectablePartyCategory } from "@/lib/offers/partyCategoryFields";
 
 interface Step2PlacementsProps {
   data: OfferFormData;
@@ -55,13 +60,11 @@ export function Step2Placements({
   const birthday = data.birthdayDetails;
   const orderDelivery = v2 && isService && (data.partyCategory === "CAKE" || data.partyCategory === "FOOD");
   const photoService = v2 && isService && data.partyCategory === "PHOTO";
-  const advancedDuration = v2 && isService && (
-    data.partyCategory === "CAKE" || data.partyCategory === "FOOD" || data.partyCategory === "DECOR"
-  );
-  const advancedChildren = v2 && isService && (
-    data.partyCategory === "CAKE" || data.partyCategory === "FOOD" ||
-    data.partyCategory === "DECOR" || data.partyCategory === "PHOTO"
-  );
+  const rules = getPartyFieldRules(data.productType, data.partyCategory);
+  const advancedDuration = v2 && !rules.askDuration;
+  const advancedChildren = v2 && !rules.askChildren;
+  const askLocation = !v2 || rules.askLocation;
+  const askMount = v2 && rules.askMountMinutes;
   // Hidden fields still affect published discovery and server-side selection.
   // Keep previously entered limits visible and removable when changing categories.
   const existingDuration = birthday.durationMinutes != null;
@@ -99,7 +102,7 @@ export function Step2Placements({
         <div className="space-y-2">
           <p className="text-sm font-medium">Какая услуга? <span className="text-destructive">*</span></p>
           <div role="group" aria-label="Вид услуги" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {SERVICE_OPTIONS.map((option) => (
+            {SERVICE_OPTIONS.filter((option) => !v2 || isSelectablePartyCategory(option.value, data.partyCategory)).map((option) => (
               <button
                 key={option.value}
                 type="button"
@@ -121,7 +124,7 @@ export function Step2Placements({
         </div>
       )}
 
-      <div className="space-y-2">
+      {askLocation && <div className="space-y-2">
         <p className="text-sm font-medium">{locationQuestion} <span className="text-destructive">*</span></p>
         <div role="group" aria-label={locationQuestion.replace("?", "")} className="grid grid-cols-3 gap-2">
           {locationOptions.map((option) => (
@@ -144,7 +147,28 @@ export function Step2Placements({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
+
+      {askMount && (
+        <div className="space-y-1">
+          <Label htmlFor="party-mount">Время на монтаж, мин (необязательно)</Label>
+          <Input
+            id="party-mount"
+            className="max-w-40"
+            inputMode="numeric"
+            value={birthday.mountMinutes == null ? "" : String(birthday.mountMinutes)}
+            disabled={!isEditable}
+            placeholder="Например, 60"
+            onChange={(event) => {
+              const raw = event.target.value.trim();
+              if (raw === "") { updateBirthdayDetails({ mountMinutes: null }); return; }
+              if (!/^\d{1,3}$/.test(raw)) return;
+              updateBirthdayDetails({ mountMinutes: Math.min(Number(raw), PARTY_MOUNT_MAX_MINUTES) });
+            }}
+          />
+          <p className="text-xs text-muted-foreground">Сколько времени нужно, чтобы смонтировать оформление до начала праздника.</p>
+        </div>
+      )}
 
       {((advancedDuration && existingDuration) || (advancedChildren && existingChildren)) && (
         <p className="text-sm text-muted-foreground">
@@ -161,6 +185,19 @@ export function Step2Placements({
           showDuration={!omitDuration}
           showChildren={!omitChildren}
         />
+      )}
+
+      {v2 && isService && data.partyCategory && isPartyCategoryFieldsEnabled() && getPartyCategoryFieldDefs(data.partyCategory, birthday.categoryFields ?? {}).length > 0 && (
+        <section className="space-y-3" aria-label="Особенности услуги">
+          <h3 className="text-base font-semibold text-foreground">Подробнее об услуге</h3>
+          <p className="text-sm text-muted-foreground">Необязательно. Эти пункты родитель увидит на странице предложения.</p>
+          <PartyCategoryDetailsFields
+            category={data.partyCategory}
+            value={birthday.categoryFields ?? {}}
+            isEditable={isEditable}
+            onChange={(categoryFields) => updateBirthdayDetails({ categoryFields })}
+          />
+        </section>
       )}
 
       <div className="space-y-2">

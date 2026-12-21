@@ -18,6 +18,7 @@ import type {
 import { validatePublicationAccess } from "@/features/publication-access/validation";
 import { showCampLodgingFormFields } from "./campOfferModel";
 import { isOfferContactsComplete } from "./contacts";
+import { getPartyFieldRules } from "@/lib/offers/partyCategoryFields";
 import { getScheduleMissingFields } from "@/lib/offers/offerSchedule";
 import { getClassScheduleMissingFields } from "@/lib/offers/offerClassSchedule";
 import { getCampShiftMissingFields } from "./campOfferModel";
@@ -329,7 +330,7 @@ export function isStepComplete(
       if (data.productType === "PARTY_SERVICE") {
         return Boolean(
           data.partyCategory &&
-          data.birthdayDetails.locationType &&
+          (data.birthdayDetails.locationType || !getPartyFieldRules(data.productType, data.partyCategory).askLocation) &&
           (data.birthdayDetails.included.trim() || data.birthdayDetails.program.trim()),
         );
       }
@@ -522,7 +523,9 @@ export function getMissingFieldsForStep(
       // PARTY_SERVICE: category + format only — duration/included/program/note moved to "conditions" (Phase 3c relayout).
       if (data.productType === "PARTY_SERVICE") {
         if (!data.partyCategory) missing.push("Категория услуги");
-        if (!data.birthdayDetails.locationType) missing.push("Где проходит");
+        if (!data.birthdayDetails.locationType && getPartyFieldRules(data.productType, data.partyCategory).askLocation) {
+          missing.push(data.partyCategory === "CAKE" || data.partyCategory === "FOOD" ? "Как получить заказ" : "Где проходит");
+        }
         if (!data.birthdayDetails.included.trim() && !data.birthdayDetails.program.trim()) {
           missing.push("Что входит");
         }
