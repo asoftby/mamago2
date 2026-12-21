@@ -20,6 +20,7 @@ import {
   getMissingResendEnvKeys,
   isEmailEnabled,
 } from "./email-config";
+import { resolveWelcomeStudioEmail, resolveScenarioStudioEmail } from "@/features/email-studio/server/welcome-binding-render.service";
 import { renderNotification } from "@/server/notifications/template-render.service";
 import { toPlainText } from "@/server/notifications/template-render-core";
 
@@ -53,7 +54,7 @@ function getReplyTo(): string {
 
 type EmailKind = "verify-email" | "password-reset" | "welcome" | "notification" | "business-invite" | "family-invite";
 
-type SendViaResendInput =
+type SendViaResendInput = { redactSubject?: boolean } & (
   | {
       kind: EmailKind;
       intendedTo: string;
@@ -66,7 +67,7 @@ type SendViaResendInput =
       subject: string;
       text: string;
       html?: string;
-    };
+    });
 
 async function sendViaResend(input: SendViaResendInput): Promise<{ messageId?: string | null }> {
   assertConfiguredForResend();
@@ -81,7 +82,7 @@ async function sendViaResend(input: SendViaResendInput): Promise<{ messageId?: s
     intendedTo: input.intendedTo,
     actualTo: to,
     debugRedirect: Boolean(debugTo),
-    subject: input.subject,
+    subject: input.redactSubject ? undefined : input.subject,
   });
 
   const payload =
@@ -111,9 +112,9 @@ async function sendViaResend(input: SendViaResendInput): Promise<{ messageId?: s
     console.error("[email] Resend error", {
       kind: input.kind,
       intendedTo: input.intendedTo,
-      message: error.message,
+      message: input.redactSubject ? "Provider rejected email" : error.message,
     });
-    throw new Error(`Resend: ${error.message}`);
+    throw new Error(input.redactSubject ? "Resend: transactional delivery failed" : `Resend: ${error.message}`);
   }
 
   console.info("[email] sent", {
@@ -283,6 +284,17 @@ export class EmailService {
     }
 
     const verifyUrl = buildVerifyEmailUrl(params.token);
+    const studio = await resolveScenarioStudioEmail("VERIFY_EMAIL", { ctaUrl: verifyUrl });
+    if (studio) {
+      try {
+        await sendViaResend({ kind: "verify-email", intendedTo: params.to, redactSubject: true, ...studio });
+      } catch {
+        // Never leak provider diagnostics or retry a potentially accepted auth email.
+        throw new Error("Resend: transactional delivery failed");
+      }
+      return;
+    }
+
 
     // Override из админки рендерится внутри стандартной обёртки;
     // без override — текущий React Email-компонент (дефолт kind:"code")
@@ -329,6 +341,17 @@ export class EmailService {
     }
 
     const resetUrl = buildPasswordResetUrl(params.token);
+    const studio = await resolveScenarioStudioEmail("RESET_PASSWORD", { ctaUrl: resetUrl });
+    if (studio) {
+      try {
+        await sendViaResend({ kind: "password-reset", intendedTo: params.to, redactSubject: true, ...studio });
+      } catch {
+        // Never leak provider diagnostics or retry a potentially accepted auth email.
+        throw new Error("Resend: transactional delivery failed");
+      }
+      return;
+    }
+
 
     const override = await renderNotification("RESET_PASSWORD", "EMAIL", { resetUrl });
     if (override) {
@@ -382,6 +405,21 @@ export class EmailService {
     assertConfiguredForResend();
 
     const welcomeCtaUrl = params.ctaUrl ?? "https://mamago.by/me/plan";
+    const studio = await resolveWelcomeStudioEmail({ userName: params.userName, ctaUrl: welcomeCtaUrl });
+    if (studio) {
+      try {
+        await sendViaResend({
+          kind: "welcome",
+          intendedTo: params.to,
+          redactSubject: true,
+          ...studio,
+        });
+      } catch {
+        // An uncertain provider result must not trigger a second send or log template content.
+        throw new Error("Resend: welcome delivery failed");
+      }
+      return;
+    }
     const override = await renderNotification("WELCOME_EMAIL", "EMAIL", {
       ...(params.userName ? { userName: params.userName } : {}),
       ctaUrl: welcomeCtaUrl,
