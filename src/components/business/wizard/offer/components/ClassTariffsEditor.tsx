@@ -4,6 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { WizardRichTextField } from "@/components/business/wizard/shared/WizardRichTextField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { BYN_SYMBOL } from "@/lib/formatters/format-price";
 import { tariffPriceNumber } from "@/lib/offers/classDisplay";
 import type { ClassTariffKind } from "@/lib/offers/offerClassSchedule";
@@ -36,12 +37,12 @@ export function ClassTariffsEditor(props: ClassGroupBlockProps) {
           const badPrice = tariff.price.trim() !== "" && tariffPriceNumber(tariff.price) === null;
           return (
             <div key={tariff.id} className="space-y-4 rounded-xl border border-border/70 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-start gap-2">
                 <SingleChoice label={`Тариф ${index + 1}: вид`} options={KINDS} value={tariff.kind ?? null} disabled={!isEditable}
                   onChange={(kind) => patch(tariff.id, tariffOfKind(kind, tariff))} />
-                <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive"
+                <Button type="button" size="icon" variant="ghost" aria-label={`Удалить тариф ${index + 1}`} className="ml-auto text-destructive hover:text-destructive"
                   disabled={!isEditable || tariffs.length < 2} onClick={() => setTariffs(tariffs.filter((item) => item.id !== tariff.id))}>
-                  <Trash2 className="mr-1 h-4 w-4" /> Удалить
+                  <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -49,7 +50,7 @@ export function ClassTariffsEditor(props: ClassGroupBlockProps) {
                   <Input aria-label={`Тариф ${index + 1}: название`} maxLength={120} value={tariff.title} disabled={!isEditable}
                     onChange={(event) => patch(tariff.id, { title: event.target.value })} />
                 </Field>
-                <Field label={`Цена, ${BYN_SYMBOL}`} required>
+                <Field label="Цена" labelNode={renderCurrencyText(`Цена, ${BYN_SYMBOL}`)} required>
                   <div className="flex items-center gap-2">
                     <Input aria-label={`Тариф ${index + 1}: цена`} inputMode="decimal" placeholder="0" value={free ? "" : tariff.price}
                       disabled={!isEditable || free} aria-invalid={badPrice}

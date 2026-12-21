@@ -1,5 +1,6 @@
 "use client";
 
+import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { classPriceFrom, formatClassAges, formatClassDays } from "@/lib/offers/classDisplay";
 import { classSectionLabel, groupProfile, groupName } from "../../classOfferForm";
 import type { OfferFormData } from "../../types";
@@ -60,7 +61,7 @@ export function ClassPreviewCard({ data }: { data: OfferFormData }) {
               ))}
             </div>
           ) : null}
-          <p className="text-base font-semibold">{price || "Цена появится здесь"}</p>
+          <p className="text-base font-semibold">{price ? renderCurrencyText(price) : "Цена появится здесь"}</p>
         </div>
       </div>
     </aside>

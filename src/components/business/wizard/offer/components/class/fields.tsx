@@ -20,8 +20,10 @@ export interface ClassGroupBlockProps extends ClassBlockProps {
   onActiveGroupChange: (id: string) => void;
 }
 
-export function Field({ label, required, hint, children }: {
+export function Field({ label, labelNode, required, hint, children }: {
   label: string;
+  /** Видимая подпись, если в ней есть знак валюты. */
+  labelNode?: ReactNode;
   required?: boolean;
   hint?: string;
   children: ReactNode;
@@ -29,7 +31,7 @@ export function Field({ label, required, hint, children }: {
   return (
     <div role="group" aria-label={label} className="space-y-2">
       <p className="text-sm font-medium">
-        {label} {required ? <span className="text-red-500">*</span> : null}
+        {labelNode ?? label} {required ? <span className="text-red-500">*</span> : null}
       </p>
       {children}
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
