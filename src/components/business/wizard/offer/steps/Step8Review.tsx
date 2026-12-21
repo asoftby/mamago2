@@ -8,6 +8,7 @@ import { AlertCircle, CheckCircle2, Edit } from "lucide-react";
 import { getStepsForOfferType, isStepComplete, getMissingFieldsForStep, getStepNumber } from "../offerWizardSteps.config";
 import type { OfferFormData, OfferWizardStepKey, OfferWizardVariant } from "../types";
 import type { ValidationResult } from "../validation";
+import { getPartyMediaRecommendations } from "@/lib/offers/partyOfferMedia";
 
 interface Step8ReviewProps {
   /** Вариант мастера: определяет набор шагов в списке проверки. */
@@ -40,6 +41,7 @@ export function Step8Review({ data, isSubmitting, onGoToStep, validation, varian
   
   const hasErrors = allMissingFields.length > 0;
   const validationErrors = Array.from(new Set(validation.errors));
+  const mediaRecommendations = getPartyMediaRecommendations(data);
 
   const handleGoToStep = (stepKey: OfferWizardStepKey) => {
     const stepNum = getStepNumber(effectiveType, stepKey, data.productType, variant);
@@ -87,6 +89,19 @@ export function Step8Review({ data, isSubmitting, onGoToStep, validation, varian
           </div>
         </CardContent>
       </Card>
+
+      {mediaRecommendations.length > 0 && (
+        <Card className="border-border">
+          <CardContent className="p-4">
+            <h4 className="font-medium mb-2">Рекомендации (не мешают отправке)</h4>
+            <ul className="space-y-1">
+              {mediaRecommendations.map((hint) => (
+                <li key={hint} className="text-sm text-muted-foreground">• {hint}</li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Missing Fields Alert */}
       {hasErrors && (
