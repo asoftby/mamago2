@@ -10,6 +10,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { countKudaDiscoveryEvents, getKudaDiscoveryFeed } from "@/server/discovery/kudaDiscoveryFeed";
 import { getClassesDiscoveryFeed } from "@/server/discovery/classesDiscoveryFeed";
 import { getClassesListingPage } from "@/server/discovery/classesListingPage";
+import { loadClassesAudience } from "@/server/discovery/classesAudience";
 import { getBirthdayDiscoveryPage } from "@/server/discovery/birthdayDiscoveryFeed";
 import {
   listDiscoveryClassChips,
@@ -203,6 +204,7 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
       chipTitleBySlug,
       free: classFree,
       priceMax: classPriceMax,
+      audience: await loadClassesAudience(user?.id ?? null, parseAppliedFromUrl(toUrlSearchParams(searchParams)).age),
     });
     if (listing.page > listing.totalPages && listing.total > 0) notFound();
     discoveryActivities = listing.activities;

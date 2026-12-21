@@ -14,6 +14,7 @@ import { hoursFromSimple } from "@/lib/offers/offerSchedule";
 import { BookingValidationError, createPublicBooking } from "@/server/services/booking/booking.service";
 import { getSlots } from "@/server/offers/getSlots";
 import { reserveSlot, SlotReservationError } from "@/server/offers/reserveSlot";
+import { buildClassesMembershipWhere } from "@/server/discovery/classesMembership";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || !["127.0.0.1", "localhost"].includes(new URL(databaseUrl).hostname)) {
@@ -522,4 +523,29 @@ test("две группы с одним временем и общим пери�
   } } }));
   const booking = await db.offerBooking.findUniqueOrThrow({ where: { offerId } });
   assert.equal(await db.offerScheduleRule.count({ where: { offerBookingId: booking.id } }), 2);
+});
+
+test("«Занятия»: курс уходит из каталога, когда закончились все группы, лагеря и места туда не попадают", async () => {
+  const now = new Date("2026-12-22T09:00:00Z");
+  const rule = (validTo: string | null) => ({ weekday: 1, startMinutes: 600, endMinutes: 660, validTo: validTo ? new Date(`${validTo}T00:00:00Z`) : null });
+  const withRules = (rules: ReturnType<typeof rule>[]) => ({ productType: "REGULAR_ACTIVITY", offerBooking: { create: { rules: { create: rules } } } });
+  const listed = {
+    noSchedule: await newOffer({ productType: "REGULAR_ACTIVITY" }),
+    noRules: await newOffer(withRules([])),
+    openEnded: await newOffer(withRules([rule("2026-12-01"), rule(null)])),
+    lastDayToday: await newOffer(withRules([rule("2026-12-22")])),
+    legacyUntyped: await newOffer({ productType: null }),
+  };
+  const hidden = {
+    ended: await newOffer(withRules([rule("2026-12-01"), rule("2026-12-21")])),
+    placeVisit: await newOffer({ productType: "PLACE_VISIT" }),
+    camp: await newOffer({ productType: "CAMP" }),
+    legacyCamp: await newOffer({ productType: null, campProgramType: "городской" }),
+    party: await newOffer({ productType: "PARTY_SERVICE" }),
+  };
+  const rows = await db.offer.findMany({
+    where: { AND: [buildClassesMembershipWhere(now), { id: { in: [...Object.values(listed), ...Object.values(hidden)] } }] },
+    select: { id: true },
+  });
+  assert.deepEqual(rows.map((row) => row.id).sort(), Object.values(listed).sort());
 });

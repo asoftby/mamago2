@@ -1,4 +1,6 @@
 import type { Prisma } from "@prisma/client";
+import { zonedDateKey } from "@/lib/stories/ranges";
+import { DEFAULT_TZ } from "@/server/geo/geoConstants";
 
 /**
  * «Занятия» lists regular and one-off classes only. Place visits belong to
@@ -8,11 +10,19 @@ import type { Prisma } from "@prisma/client";
  * services stay here unless they carry a camp programme.
  */
 export function buildClassesMembershipWhere(now: Date): Prisma.OfferWhereInput {
+  const today = new Date(`${zonedDateKey(now, DEFAULT_TZ)}T00:00:00Z`);
   return {
     OR: [
       {
         kind: "SERVICE",
         OR: [{ productType: "REGULAR_ACTIVITY" }, { productType: null, campProgramType: null }],
+        // A course leaves the catalogue once every group has ended. Sessions cannot tell:
+        // regular classes create them only when a place is reserved.
+        NOT: {
+          offerBooking: {
+            rules: { some: {}, none: { OR: [{ validTo: null }, { validTo: { gte: today } }] } },
+          },
+        },
       },
       {
         productType: "ONE_TIME_ACTIVITY",

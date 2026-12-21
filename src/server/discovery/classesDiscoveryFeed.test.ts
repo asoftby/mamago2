@@ -50,6 +50,11 @@ test("«Занятия» lists only regular and one-off classes: no camps, place
       {
         kind: "SERVICE",
         OR: [{ productType: "REGULAR_ACTIVITY" }, { productType: null, campProgramType: null }],
+        NOT: {
+          offerBooking: {
+            rules: { some: {}, none: { OR: [{ validTo: null }, { validTo: { gte: new Date("2026-12-14T00:00:00Z") } }] } },
+          },
+        },
       },
       {
         productType: "ONE_TIME_ACTIVITY",

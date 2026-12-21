@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/classes-reservation-integration.yml"
       - "src/server/offers/**"
+      - "src/server/discovery/classesMembership.ts"
       - "src/server/services/booking/**"
       - "src/lib/event/**"
       - "src/lib/business/syncEventActivitySessions.ts"
