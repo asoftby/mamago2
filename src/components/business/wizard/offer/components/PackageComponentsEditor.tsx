@@ -3,6 +3,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { PackageComponentFormRow, PartyCategory } from "../types";
 import { PACKAGE_ADDON_MAX_QUANTITY, PACKAGE_ADDON_MAX_DURATION_MINUTES } from "@/lib/birthday/packageAddonConfiguration";
+import { moneyFieldError } from "@/lib/money/parseMoney";
+import { PARTY_FREE_ADDON_PRICE, isFreeAddonPrice } from "@/lib/offers/partyOfferMoney";
+
+function MoneyError({ id, error }: { id: string; error: string | null }) {
+  return error ? <p id={id} role="alert" className="text-sm text-destructive">{error}</p> : null;
+}
 
 const categories: Array<[PartyCategory, string]> = [
   ["VENUE", "Площадка"], ["ANIMATOR", "Аниматор"], ["CAKE", "Торт"], ["DECOR", "Декор"],
@@ -46,10 +52,20 @@ export function PackageComponentsEditor({ rows, disabled, onChange }: {
         </select>
       </label>
       {row.isOptional ? row.addon ? <>
-        <label className="grid gap-1 text-sm">Цена за единицу, BYN
-          <Input type="number" min="0" max="9999999.99" step="0.01" inputMode="decimal" value={row.addon.priceDeltaByn ?? ""}
-            placeholder="По запросу" onChange={event => update(index, { addon: { ...row.addon!, priceDeltaByn: event.target.value || null } })} className="text-base" />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={isFreeAddonPrice(row.addon.priceDeltaByn)}
+            onChange={event => update(index, { addon: { ...row.addon!, priceDeltaByn: event.target.checked ? PARTY_FREE_ADDON_PRICE : null } })} />
+          Бесплатно
         </label>
+        {!isFreeAddonPrice(row.addon.priceDeltaByn) && (() => {
+          const error = moneyFieldError(row.addon.priceDeltaByn);
+          return <label className="grid gap-1 text-sm">Цена за единицу, BYN
+            <Input inputMode="decimal" value={row.addon.priceDeltaByn ?? ""} aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `addon-price-${index}-error` : undefined}
+              placeholder="По запросу" onChange={event => update(index, { addon: { ...row.addon!, priceDeltaByn: event.target.value || null } })} className="text-base" />
+            <MoneyError id={`addon-price-${index}-error`} error={error} />
+          </label>;
+        })()}
         <label className="grid gap-1 text-sm">Максимальное количество
           <Input type="number" min="1" max={PACKAGE_ADDON_MAX_QUANTITY} step="1" inputMode="numeric" value={row.addon.maxQuantity || ""}
             onChange={event => update(index, { addon: { ...row.addon!, maxQuantity: Number(event.target.value) } })} className="text-base" />
@@ -74,10 +90,15 @@ export function PackageComponentsEditor({ rows, disabled, onChange }: {
         </select>
       </label>
       <p className="text-sm text-muted-foreground">{policies.find(([key]) => key === row.removalPolicy)?.[2] ?? "Автоматическое уменьшение стоимости недоступно."}</p>
-      {row.removalPolicy === "REMOVABLE_FIXED_CREDIT" && <label className="grid gap-1 text-sm">Уменьшение в BYN
-        <Input type="number" min="0.01" step="0.01" inputMode="decimal" value={row.removalCreditByn ?? ""}
-          onChange={event => update(index, { removalCreditByn: event.target.value || null })} className="text-base" />
-      </label>}
+      {row.removalPolicy === "REMOVABLE_FIXED_CREDIT" && (() => {
+        const error = moneyFieldError(row.removalCreditByn);
+        return <label className="grid gap-1 text-sm">Уменьшение в BYN
+          <Input inputMode="decimal" value={row.removalCreditByn ?? ""} aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `removal-credit-${index}-error` : undefined}
+            onChange={event => update(index, { removalCreditByn: event.target.value || null })} className="text-base" />
+          <MoneyError id={`removal-credit-${index}-error`} error={error} />
+        </label>;
+      })()}
       </>}
       <Button type="button" variant="ghost" onClick={() => onChange(rows.filter((_, i) => i !== index))}>Удалить из пакета</Button>
     </fieldset>)}

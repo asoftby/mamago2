@@ -38,7 +38,8 @@ import type { OfferFormData, OfferWizardMode, OfferWizardStepKey, OfferWizardVar
 import { describeContentColumns } from "@/lib/offers/offerPublishedEditGate";
 import { getDefaultFormData, hasMeaningfulContent } from "./defaults";
 import { getOfferTypeSelection } from "./offerTypeChoices";
-import { validateForSubmit, type ValidationResult } from "./validation";
+import { getPartyDraftMoneyError, validateForSubmit, type ValidationResult } from "./validation";
+import { isPartyProductType } from "@/lib/offers/partyOfferMoney";
 import {
   getStepsForOfferType,
   getStepNumber,
@@ -612,6 +613,11 @@ export function OfferWizard({
   // Save as draft
   const handleSaveDraft = async (continueOnCurrentStep = false) => {
     if (isSaving || isSubmitting) return;
+    const draftMoneyError = getPartyDraftMoneyError(formData);
+    if (draftMoneyError) {
+      toast.error(draftMoneyError);
+      return;
+    }
     setIsSaving(true);
     
     try {
@@ -948,7 +954,7 @@ export function OfferWizard({
                       )}
                     </div>
                   ) : (
-                    <BookingServicesEditor offerId={offerId} />
+                    <BookingServicesEditor offerId={offerId} strictMoney={isPartyProductType(formData.productType)} />
                   )}
                 </div>
               )}

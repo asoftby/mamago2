@@ -33,6 +33,7 @@ import { projectCampSessions } from "@/server/offers/campSessionProjection";
 import { syncOfferMediaUsage } from "@/server/services/media/media-usage.service";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { formatZodErrorResponse } from "@/lib/validation/zodErrorResponse";
+import { PartyOfferMoneyError, assertPartyOfferPayloadMoney, assertPartyOfferSubmittablePrice } from "@/lib/offers/partyOfferMoney";
 import { shouldRejectUnlinkedPlaceForOfferMutation } from "@/lib/offers/offerLinkedBusinessAccess";
 import { notifyAdminsPublicationSubmitted } from "@/server/services/notification.service";
 import { offerScheduleInputSchema } from "@/lib/offers/offerSchedule";
@@ -338,6 +339,13 @@ export async function POST(request: NextRequest) {
               ? "REGULAR_ACTIVITY"
               : inferOfferProductType({ kind: "SERVICE" }));
       const dbKind = mapProductTypeToLegacyKind(productType);
+      // Party offers: strict money on every save (draft included), exact kopecks, no zero main price.
+      assertPartyOfferPayloadMoney({
+        productType,
+        singlePrice: data.singlePrice,
+        partyPriceMode: data.partyPriceMode,
+        pricingOptions: data.pricingMode === "MULTIPLE" ? data.pricingOptions : undefined,
+      });
 
       // Calculate price fields
       let priceFrom: number | null = null;
@@ -374,6 +382,9 @@ export async function POST(request: NextRequest) {
       if (productType === "PARTY_PACKAGE" && data.pricingMode !== "MULTIPLE" && data.partyPriceMode && data.partyPriceMode !== "RANGE") {
         const normalized = normalizePublicationPrice({ mode: data.partyPriceMode, min: data.singlePrice });
         priceFrom = normalized.min; priceTo = normalized.max; priceMode = normalized.mode;
+      }
+      if (data.status === "PENDING" || data.status === "PUBLISHED") {
+        assertPartyOfferSubmittablePrice({ productType, priceMode, priceFrom, priceItems });
       }
       if (data.packageComponents !== undefined && data.details) delete data.details.includedCategories;
       const offer = await prisma.$transaction(async (tx) => {
@@ -577,6 +588,9 @@ export async function POST(request: NextRequest) {
     console.error("Create offer error:", error);
     
     if (error instanceof PackageComponentsError) return NextResponse.json({ error: error.message }, { status: 409 });
+    if (error instanceof PartyOfferMoneyError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
+    }
 
     if (error instanceof OfferCategoriesError) {
       return NextResponse.json(
