@@ -9,6 +9,8 @@ import { validatePublicationAccess } from "@/features/publication-access";
 import { showCampLodgingFormFields } from "./campOfferModel";
 import { isOfferContactsComplete, isValidPhone, isValidUrl } from "./contacts";
 import { getRichTextLength } from "@/lib/richtext/utils";
+import { MONEY_FORMAT_ERROR } from "@/lib/money/parseMoney";
+import { getPartyMoneyFieldErrors } from "@/lib/offers/partyOfferMoney";
 
 export interface ValidationResult {
   isValid: boolean;
@@ -37,6 +39,16 @@ export function validateForDraft(data: OfferFormData): ValidationResult {
     errors,
     warnings: [],
   };
+}
+
+/**
+ * Draft save of a party offer: a malformed amount is never saved (empty is fine).
+ * Returns the field error text or null.
+ */
+export function getPartyDraftMoneyError(data: OfferFormData): string | null {
+  return Object.keys(getPartyMoneyFieldErrors(data, { requireMain: false })).length > 0
+    ? MONEY_FORMAT_ERROR
+    : null;
 }
 
 /**
@@ -288,6 +300,12 @@ function validateStep5(data: OfferFormData, requireLegacyAction = true): Validat
     }
   }
 
+  // Party offers: one strict money contract shared with the API (src/lib/offers/partyOfferMoney).
+  const partyMoneyErrors = getPartyMoneyFieldErrors(data, { requireMain: false });
+  if (Object.keys(partyMoneyErrors).length > 0) {
+    pricingErrors.push(MONEY_FORMAT_ERROR);
+  }
+
   if (isCampOffer && requireLegacyAction && (
     data.ctaType !== "отправить_заявку" || data.publicationAccess?.method !== "prebooking"
   )) {
@@ -324,6 +342,7 @@ function validateStep5(data: OfferFormData, requireLegacyAction = true): Validat
   }
 
   const isComplete = Boolean(
+    Object.keys(partyMoneyErrors).length === 0 &&
     (isCampOffer ||
       (isRegularClass && pricingErrors.length === 0) ||
       (data.pricingMode &&

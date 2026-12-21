@@ -8,6 +8,7 @@ import type {
   BirthdayLocationType,
   PlaceAmenityKey,
   PlaceEntryModel,
+  PackageComponentFormRow,
 } from "./types";
 import { getDefaultFormData } from "./defaults";
 import {
@@ -40,6 +41,8 @@ import {
   plainTextToRichTextHtml,
 } from "@/lib/richtext/utils";
 import { normalizeRichTextCurrency } from "@/lib/formatters/format-price";
+import { partyMoneyToNumber, usesPartyStrictMoney } from "@/lib/offers/partyOfferMoney";
+import { parseMoney } from "@/lib/money/parseMoney";
 import {
   getCombinedAgeRange,
   isValidAgeKey,
@@ -489,6 +492,20 @@ function parsePrice(value: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+/** «120,50» → «120.50» for the server's decimal regex; invalid values stay as typed (blocked by validation). */
+function normalizePackageComponentMoney(rows: PackageComponentFormRow[]): PackageComponentFormRow[] {
+  const normalize = (value: string | null, allowZero: boolean) => {
+    if (value === null) return null;
+    const result = parseMoney(value, { allowZero });
+    return result.ok ? result.decimal : value;
+  };
+  return rows.map((row) => ({
+    ...row,
+    removalCreditByn: normalize(row.removalCreditByn, false),
+    ...(row.addon ? { addon: { ...row.addon, priceDeltaByn: normalize(row.addon.priceDeltaByn, true) } } : {}),
+  }));
+}
+
 function richTextToLegacyPriceText(html: string): string | undefined {
   const excerpt = createExcerpt(html, 80);
   return excerpt || undefined;
@@ -653,6 +670,8 @@ export function buildOfferCreatePayload(
         .filter((price): price is number => price !== null && Number.isFinite(price)))
     : [];
   const regularLowestPrice = regularTariffPrices.length ? Math.min(...regularTariffPrices) : null;
+  // Party offers convert money strictly; invalid input is never sent as a parseFloat prefix.
+  const toApiPrice = usesPartyStrictMoney(data.productType) ? partyMoneyToNumber : parsePrice;
   const pricingMode = regularLowestPrice !== null ? "SINGLE" : data.pricingMode === "multiple" ? "MULTIPLE" : "SINGLE";
   const ages = ageGroupsToMonths(data.ageGroups);
   const accessFields = deriveOfferApiFieldsFromPublicationAccess(
@@ -691,7 +710,7 @@ export function buildOfferCreatePayload(
         : createExcerpt(data.promotionDetails, 120) || undefined,
     pricingMode,
     singlePrice:
-      data.offerWizardType === "CAMP" ? undefined : (regularLowestPrice ?? parsePrice(data.singlePrice)),
+      data.offerWizardType === "CAMP" ? undefined : (regularLowestPrice ?? toApiPrice(data.singlePrice)),
     singlePriceLabel:
       data.offerWizardType === "CAMP"
         ? undefined
@@ -701,8 +720,8 @@ export function buildOfferCreatePayload(
         ? []
         : data.pricingOptions.map((o) => ({
             title: o.title.trim(),
-            price: parsePrice(o.price) ?? 0,
-            oldPrice: o.oldPrice ? parsePrice(o.oldPrice) : undefined,
+            price: toApiPrice(o.price) ?? 0,
+            oldPrice: o.oldPrice ? toApiPrice(o.oldPrice) : undefined,
             description: o.description?.trim() || undefined,
           })),
     ctaType: accessFields.ctaType,
@@ -739,7 +758,7 @@ export function buildOfferCreatePayload(
     requestedPlacements,
     ...(productType === "PARTY_PACKAGE" && data.pricingMode !== "multiple" ? { partyPriceMode: data.partyPriceMode ?? "EXACT" } : {}),
     ...(productType === "PARTY_PACKAGE" && data.packageComponents !== undefined ? {
-      packageComponents: data.packageComponents,
+      packageComponents: normalizePackageComponentMoney(data.packageComponents),
       packageComponentsBaseline: data.packageComponentsBaseline ?? [],
     } : {}),
     details: buildTypeDetails(data, opts?.status === "DRAFT"),
@@ -893,6 +912,8 @@ export function buildOfferUpdatePayload(
         .filter((price): price is number => price !== null && Number.isFinite(price)))
     : [];
   const regularLowestPrice = regularTariffPrices.length ? Math.min(...regularTariffPrices) : null;
+  // Party offers convert money strictly; invalid input is never sent as a parseFloat prefix.
+  const toApiPrice = usesPartyStrictMoney(data.productType) ? partyMoneyToNumber : parsePrice;
   const pricingMode = regularLowestPrice !== null ? "SINGLE" : data.pricingMode === "multiple" ? "MULTIPLE" : "SINGLE";
   const ages = ageGroupsToMonths(data.ageGroups);
   const accessFields = deriveOfferApiFieldsFromPublicationAccess(
@@ -928,7 +949,7 @@ export function buildOfferUpdatePayload(
         : createExcerpt(data.promotionDetails, 120) || undefined,
     pricingMode,
     singlePrice:
-      data.offerWizardType === "CAMP" ? undefined : (regularLowestPrice ?? parsePrice(data.singlePrice)),
+      data.offerWizardType === "CAMP" ? undefined : (regularLowestPrice ?? toApiPrice(data.singlePrice)),
     singlePriceLabel:
       data.offerWizardType === "CAMP"
         ? undefined
@@ -938,8 +959,8 @@ export function buildOfferUpdatePayload(
         ? []
         : data.pricingOptions.map((o) => ({
             title: o.title.trim(),
-            price: parsePrice(o.price) ?? 0,
-            oldPrice: o.oldPrice ? parsePrice(o.oldPrice) : undefined,
+            price: toApiPrice(o.price) ?? 0,
+            oldPrice: o.oldPrice ? toApiPrice(o.oldPrice) : undefined,
             description: o.description?.trim() || undefined,
           })),
     ctaType: accessFields.ctaType,
@@ -977,7 +998,7 @@ export function buildOfferUpdatePayload(
     requestedPlacements,
     ...(productType === "PARTY_PACKAGE" && data.pricingMode !== "multiple" ? { partyPriceMode: data.partyPriceMode ?? "EXACT" } : {}),
     ...(productType === "PARTY_PACKAGE" && data.packageComponents !== undefined ? {
-      packageComponents: data.packageComponents,
+      packageComponents: normalizePackageComponentMoney(data.packageComponents),
       packageComponentsBaseline: data.packageComponentsBaseline ?? [],
     } : {}),
     details: buildTypeDetails(data, opts?.preserveClassPricingDraft === true),
@@ -1275,9 +1296,12 @@ export function mapOfferToFormData(offer: {
     ...(row.isOptional ? { isOptional: true as const } : {}),
     ...(row.isOptional && row.addon ? { addon: row.addon } : {}),
   }));
+  // A package saved with a zero exact/«от» price before «Бесплатно» existed opens as FREE.
+  const legacyZeroPackagePrice = isPartyPackage && usesPartyStrictMoney(productType) &&
+    (offer.priceMode === "EXACT" || offer.priceMode === "FROM") && offer.priceFrom === 0;
   return {
     ...defaults,
-    partyPriceMode: usesPartyColumns ? offer.priceMode ?? "UNKNOWN" : undefined,
+    partyPriceMode: usesPartyColumns ? (legacyZeroPackagePrice ? "FREE" : offer.priceMode ?? "UNKNOWN") : undefined,
     packageComponents: isPartyPackage ? [
       ...(componentRows(offer.components) ?? []),
       ...(serviceDetails?.includedCategories ?? []).filter(category =>
@@ -1349,7 +1373,7 @@ export function mapOfferToFormData(offer: {
           ? plainTextToRichTextHtml(normalizeRichTextCurrency(offer.promotionalOffer))
           : "",
     pricingMode: offer.priceMode === "RANGE" && Array.isArray(offer.priceItems) ? "multiple" : "single",
-    singlePrice: offer.priceFrom != null ? String(offer.priceFrom) : "",
+    singlePrice: offer.priceFrom != null && !legacyZeroPackagePrice ? String(offer.priceFrom) : "",
     singleCurrency: "BYN",
     pricingOptions: Array.isArray(offer.priceItems)
       ? offer.priceItems.flatMap((item, index) => {

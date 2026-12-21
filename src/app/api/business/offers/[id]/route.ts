@@ -43,6 +43,7 @@ import {
 import { syncOfferMediaUsage } from "@/server/services/media/media-usage.service";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { formatZodErrorResponse } from "@/lib/validation/zodErrorResponse";
+import { PartyOfferMoneyError, assertPartyOfferPayloadMoney, assertPartyOfferSubmittablePrice } from "@/lib/offers/partyOfferMoney";
 import { shouldRejectUnlinkedPlaceForOfferMutation } from "@/lib/offers/offerLinkedBusinessAccess";
 import { notifyAdminsPublicationSubmitted } from "@/server/services/notification.service";
 import { offerOperationalVersion } from "@/lib/offers/offerOperationalVersion";
@@ -373,6 +374,14 @@ export async function PATCH(
       );
     }
 
+    // Party offers: strict money on every save (draft included), exact kopecks, no zero main price.
+    assertPartyOfferPayloadMoney({
+      productType: data.productType ?? existingOffer.productType,
+      singlePrice: data.singlePrice,
+      partyPriceMode: data.partyPriceMode,
+      pricingOptions: data.pricingMode === "MULTIPLE" ? data.pricingOptions : undefined,
+    });
+
     // Calculate price fields if pricing data is provided
     let priceFrom: number | null = existingOffer.priceFrom;
     let priceTo: number | null = existingOffer.priceTo;
@@ -559,6 +568,14 @@ export async function PATCH(
         (data.pricingMode === "SINGLE" || !Array.isArray(priceItems)) && data.partyPriceMode && data.partyPriceMode !== "RANGE") {
       const normalized = normalizePublicationPrice({ mode: data.partyPriceMode, min: data.singlePrice });
       priceFrom = normalized.min; priceTo = normalized.max; priceMode = normalized.mode;
+    }
+    if (data.status === "PENDING" || data.status === "PUBLISHED") {
+      assertPartyOfferSubmittablePrice({
+        productType: data.productType ?? existingOffer.productType,
+        priceMode,
+        priceFrom,
+        priceItems: priceItems === Prisma.DbNull ? null : priceItems,
+      });
     }
     if (priceFrom !== existingOffer.priceFrom) updateData.priceFrom = priceFrom;
     if (priceTo !== existingOffer.priceTo) updateData.priceTo = priceTo;
@@ -1066,6 +1083,9 @@ export async function PATCH(
     console.error("Update offer error:", error);
 
     if (error instanceof PackageComponentsError) return NextResponse.json({ error: error.message }, { status: 409 });
+    if (error instanceof PartyOfferMoneyError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
+    }
 
     if (error instanceof OfferCategoriesError) {
       return NextResponse.json(
