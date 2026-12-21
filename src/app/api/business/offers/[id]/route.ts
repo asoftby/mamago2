@@ -1,3 +1,4 @@
+import { assertOfferPublicationQuota, OfferPublicationQuotaError } from "@/server/offers/offerPublicationQuota";
 import { packageComponentInputSchema, PackageComponentsError, componentRows, savePackageComponents, validatePackageCredits } from "@/server/offers/packageComponents";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
@@ -915,6 +916,11 @@ export async function PATCH(
           ? await snapshotOfferSchedule(tx, id)
           : null;
 
+      const publicationPlaceId = updateData.place?.connect?.id ?? packageLive.placeId;
+      if ((updateData.status ?? packageLive.status) === "PUBLISHED" && !packageLive.archivedAt &&
+          (packageLive.status !== "PUBLISHED" || publicationPlaceId !== packageLive.placeId)) {
+        await assertOfferPublicationQuota(tx, publicationPlaceId, id);
+      }
       await tx.offer.update({
         where: { id },
         data: updateData,
@@ -1106,6 +1112,7 @@ export async function PATCH(
     timer.log({ error: 1 });
     console.error("Update offer error:", error);
 
+    if (error instanceof OfferPublicationQuotaError) return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
     if (error instanceof PackageComponentsError) return NextResponse.json({ error: error.message }, { status: 409 });
     if (error instanceof PartyOfferMoneyError || error instanceof PartyOfferMediaError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });

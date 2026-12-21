@@ -1,3 +1,4 @@
+import { assertOfferPublicationQuota } from "@/server/offers/offerPublicationQuota";
 import prisma, { prismaBase, searchIndexer } from "@/lib/prisma";
 import { ContentStatus, ModerationEntityType, ModerationAction, Prisma } from "@prisma/client";
 import { createPublishTimer } from "@/server/utils/publishPipeline";
@@ -338,15 +339,6 @@ export async function approveActivity(
       ? (activity.scheduleJson as Record<string, unknown>)
       : {};
 
-  // Check only first-time Event publication; updates must preserve historical
-  // event identities and bookings. An ambiguous classification remains reviewable.
-  if (activity.type === "EVENT" && activity.status === "PENDING") {
-    const classification = classifyPublication({ title: activity.title });
-    if (classification.type === "OFFER" && classification.confidence === "HIGH") {
-      throw new Error(`OFFER_CLASSIFICATION_REVIEW_REQUIRED: ${classification.reason}. Оформите услугу как Offer.`);
-    }
-  }
-
   const { resolvePendingLocationOnPublish } = await import("@/lib/business/resolvePendingLocationOnPublish");
 
   // EVENT_SEARCH_INDEX_PUBLICATION_RACE fix: this transaction (status
@@ -360,8 +352,12 @@ export async function approveActivity(
   const { placeId: resolvedPlaceId, placeCreated, updatedScheduleJson } =
     await prismaBase.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${activityId} FOR UPDATE`;
-      const current = await tx.activity.findUnique({where:{id:activityId},select:{status:true}});
+      const current = await tx.activity.findUnique({where:{id:activityId},select:{status:true,title:true,description:true}});
       if (!current || current.status !== activity.status) throw new Error("Статус события изменился. Обновите страницу.");
+      if (activity.type === "EVENT" && current.status === "PENDING") {
+        const classification = classifyPublication({ title: current.title, description: current.description, hasFixedSession: true });
+        if (classification.type === "OFFER" && classification.confidence === "HIGH") throw new Error(`OFFER_CLASSIFICATION_REVIEW_REQUIRED: ${classification.reason}. Оформите услугу как Offer.`);
+      }
       const result = await resolvePendingLocationOnPublish(
         tx,
         activityId,
@@ -613,21 +609,10 @@ export async function approveOffer(
   // the moderator can simply retry.
   const { approveRequestedBirthdayPlacementInTx } = await import("@/server/offers/birthdayPlacementModeration");
   await prismaBase.$transaction(async (tx) => {
-    // Serialize all publication decisions for this business. A concurrent
-    // approval must not consume the same free slot twice.
-    const businessId = offer.place?.ownerBusinessId;
-    if (businessId) {
-      await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${businessId} FOR UPDATE`;
-      const now = new Date();
-      const [subscription, placement, servicePlacement] = await Promise.all([
-        tx.subscription.findFirst({ where: { billingAccount: { businessId }, status: { in: ["ACTIVE", "TRIALING"] }, currentPeriodStart: { lte: now }, currentPeriodEnd: { gt: now }, plan: { maxOffers: { gt: 1 } } }, select: { plan: { select: { maxOffers: true } } }, orderBy: { currentPeriodEnd: "desc" } }),
-        tx.businessPlacement.findFirst({ where: { businessId, status: "ACTIVE", startsAt: { lte: now }, endsAt: { gt: now }, plan: { maxOffers: { gt: 1 } } }, select: { plan: { select: { maxOffers: true } } } }),
-        tx.businessServicePlacement.findFirst({ where: { businessId, entityType: "OFFER", status: "ACTIVE", startsAt: { lte: now }, endsAt: { gt: now }, OR: [{ entityId: offerId }, { entityId: null }] }, select: { id: true } }),
-      ]);
-      const maxOffers = Math.max(1, subscription?.plan.maxOffers ?? 0, placement?.plan?.maxOffers ?? 0);
-      const published = await tx.offer.count({ where: { status: "PUBLISHED", archivedAt: null, id: { not: offerId }, place: { ownerBusinessId: businessId } } });
-      if (!servicePlacement && published >= maxOffers) throw new Error("FREE_OFFER_LIMIT_REACHED: Для публикации дополнительного предложения требуется платное размещение");
-    }
+    await tx.$queryRaw`SELECT id FROM "Offer" WHERE id = ${offerId} FOR UPDATE`;
+    const live = await tx.offer.findUniqueOrThrow({ where: { id: offerId }, select: { status: true, archivedAt: true, placeId: true } });
+    if (live.status !== "PENDING" || live.archivedAt || live.placeId !== offer.placeId) throw new Error("Предложение изменилось. Обновите страницу.");
+    await assertOfferPublicationQuota(tx, live.placeId, offerId);
     await tx.offer.update({
       where: { id: offerId },
       data: { status: "PUBLISHED", publishedAt: new Date() },

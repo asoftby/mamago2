@@ -1,3 +1,4 @@
+import { assertOfferPublicationQuota, OfferPublicationQuotaError } from "@/server/offers/offerPublicationQuota";
 /**
  * Offer archive / restore service.
  *
@@ -150,12 +151,23 @@ export async function unarchiveOffer(
     rethrowLifecycleAsOfferArchiveError(error);
   }
 
-  return prisma.offer.update({
+  return prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Offer" WHERE id = ${offerId} FOR UPDATE`;
+    const live = await tx.offer.findUniqueOrThrow({ where: { id: offerId }, select: { status: true, archivedAt: true, placeId: true } });
+    if (live.status === "PUBLISHED" && live.archivedAt) {
+      try { await assertOfferPublicationQuota(tx, live.placeId, offerId); }
+      catch (error) {
+        if (error instanceof OfferPublicationQuotaError) throw new OfferArchiveError({ message: error.message, code: error.code, statusCode: 409 });
+        throw error;
+      }
+    }
+    return tx.offer.update({
     where: { id: offerId },
     data: {
       archivedAt: null,
       archivedByUserId: null,
       archiveReason: null,
     },
+  });
   });
 }
