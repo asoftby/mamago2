@@ -11,6 +11,7 @@ import { isOfferContactsComplete, isValidPhone, isValidUrl } from "./contacts";
 import { getRichTextLength } from "@/lib/richtext/utils";
 import { MONEY_FORMAT_ERROR } from "@/lib/money/parseMoney";
 import { getPartyMoneyFieldErrors } from "@/lib/offers/partyOfferMoney";
+import { PARTY_COVER_REQUIRED_ERROR, usesPartyStrictMedia } from "@/lib/offers/partyOfferMedia";
 
 export interface ValidationResult {
   isValid: boolean;
@@ -204,7 +205,8 @@ function validateStep3(data: OfferFormData): ValidationResult {
   const warnings: string[] = [];
 
   if (!data.coverImage) {
-    errors.push("Добавьте хотя бы одно фото");
+    // Party offers name exactly what is missing (spec 9.1); other offers keep their copy.
+    errors.push(usesPartyStrictMedia(data.productType) ? PARTY_COVER_REQUIRED_ERROR : "Добавьте хотя бы одно фото");
   }
 
   if (data.gallery.length === 0) {

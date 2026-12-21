@@ -44,6 +44,7 @@ import { syncOfferMediaUsage } from "@/server/services/media/media-usage.service
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { formatZodErrorResponse } from "@/lib/validation/zodErrorResponse";
 import { PartyOfferMoneyError, assertPartyOfferPayloadMoney, assertPartyOfferSubmittablePrice } from "@/lib/offers/partyOfferMoney";
+import { PartyOfferMediaError, assertPartyOfferPayloadMedia, assertPartyOfferSubmittableMedia } from "@/lib/offers/partyOfferMedia";
 import { shouldRejectUnlinkedPlaceForOfferMutation } from "@/lib/offers/offerLinkedBusinessAccess";
 import { notifyAdminsPublicationSubmitted } from "@/server/services/notification.service";
 import { offerOperationalVersion } from "@/lib/offers/offerOperationalVersion";
@@ -311,6 +312,7 @@ export async function PATCH(
         priceMode: true,
         priceItems: true,
         priceText: true,
+        coverImage: true,
         agePolicy: true,
         ageMinMonths: true,
         ageMaxMonths: true,
@@ -380,6 +382,13 @@ export async function PATCH(
       singlePrice: data.singlePrice,
       partyPriceMode: data.partyPriceMode,
       pricingOptions: data.pricingMode === "MULTIPLE" ? data.pricingOptions : undefined,
+    });
+    // Party offers: safe media URLs on every save; a cover to submit or publish.
+    assertPartyOfferPayloadMedia({
+      productType: data.productType ?? existingOffer.productType,
+      coverImage: data.coverImage,
+      gallery: data.gallery,
+      videoUrl: data.videoUrl,
     });
 
     // Calculate price fields if pricing data is provided
@@ -575,6 +584,10 @@ export async function PATCH(
         priceMode,
         priceFrom,
         priceItems: priceItems === Prisma.DbNull ? null : priceItems,
+      });
+      assertPartyOfferSubmittableMedia({
+        productType: data.productType ?? existingOffer.productType,
+        coverImage: data.coverImage !== undefined ? data.coverImage : existingOffer.coverImage,
       });
     }
     if (priceFrom !== existingOffer.priceFrom) updateData.priceFrom = priceFrom;
@@ -1083,7 +1096,7 @@ export async function PATCH(
     console.error("Update offer error:", error);
 
     if (error instanceof PackageComponentsError) return NextResponse.json({ error: error.message }, { status: 409 });
-    if (error instanceof PartyOfferMoneyError) {
+    if (error instanceof PartyOfferMoneyError || error instanceof PartyOfferMediaError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
     }
 
