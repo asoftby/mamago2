@@ -4,6 +4,7 @@ import type { AuthActor } from "@/lib/auth/safeUser";
 import { BusinessMemberRole } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { checkUserBusinessPermission } from "@/server/permissions/business-permissions";
+import { resolveActivityBusinessIdForPatch } from "./activityBusinessResolution";
 
 export function resolveCanonicalActivityBusinessId(
   activity: { placeId: string | null; businessId: string | null },
@@ -17,7 +18,11 @@ export function coalesceActivityBusinessIdFromPlace(
   place: { ownerBusinessId: string | null } | null | undefined,
   previousBusinessId: string | null,
 ): string | null {
-  return place?.ownerBusinessId ?? previousBusinessId ?? null;
+  return resolveActivityBusinessIdForPatch({
+    existingBusinessId: previousBusinessId,
+    authorBusinessId: null,
+    submittedPlace: { ownerBusinessId: place?.ownerBusinessId ?? null },
+  });
 }
 
 

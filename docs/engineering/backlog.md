@@ -6354,3 +6354,17 @@ distributor_company_id=550) и хотели бы уточнить несколь
 - Dependencies: связь legacy-отзывов с пользователями требует миграции.
 - Acceptance criteria: один автор не учитывается дважды в среднем и в пороге пяти оценок, тёзки по-прежнему могут оставить отзыв.
 - Source: #1454
+
+
+## [BACKLOG-257] Booking parity for legacy event calendars and recipient changes
+
+- Status: OPEN
+- Priority: P1
+- Area: Event / business bookings
+- Added: 2026-12-19
+- Reason deferred: the reported manual-selection incident was confirmed as correct tenant isolation; changing legacy date semantics or migrating recipient ownership would expand scope and can affect existing requests.
+- Context: manual event GET calls getEventBookingSchedule without bookingMode, unlike public CTA and booking service. PATCH/submit location changes can use different business-resolution paths; verify whether persisted Activity.businessId and existing BookingRequest.businessId diverge after these mutations.
+- Current state: code candidates verified at base 35b6a59355e1b63a0ce2d29d56a36643a42fdca7, runtime impact not yet reproduced.
+- Dependencies: agreed date semantics and recipient-change policy; synthetic DB / integration tests.
+- Acceptance criteria: public preview, business manual selection and write validation agree on supported legacy dates; recipient changes preserve tenant isolation and existing bookings, or reject unsafe mutation atomically; no new publication entity.
+- Source: docs/audits/event-booking-recipient-20261219.md.
