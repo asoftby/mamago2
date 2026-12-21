@@ -34,7 +34,7 @@ test("rejects security tokens, unsafe CTA and missing CTA", () => {
 });
 
 test("auth scenarios only allow their own secret link in a CTA", () => {
-  for (const scenario of ["VERIFY_EMAIL", "RESET_PASSWORD"] as const) {
+  for (const scenario of ["VERIFY_EMAIL", "RESET_PASSWORD", "BUSINESS_INVITE", "FAMILY_INVITE"] as const) {
     const { type, cta } = SCENARIO_TEMPLATE[scenario];
     const secret = "{{" + cta + "}}";
     const button = { id: "cta", type: "cta", title: "", text: "", buttonLabel: "Open", buttonUrl: secret };
@@ -55,5 +55,20 @@ test("auth scenarios only allow their own secret link in a CTA", () => {
     assert.equal(validateScenarioBinding(scenario, candidate([button, { id: "image", type: "hero", title: "", text: "", buttonLabel: "", buttonUrl: "", align: "center", imageUrl: "https://evil.invalid/" + secret }])), null);
     assert.equal(validateScenarioBinding(scenario, candidate([button, { id: "header", type: "header", brandText: "mamaGo", brandHref: secret }])), null);
     assert.equal(validateScenarioBinding(scenario, candidate([button, { id: "footer", type: "footer", supportEmail: secret, showUnsubscribe: false }])), null);
+  }
+});
+
+test("invite fields are scoped to their corresponding scenario", () => {
+  for (const scenario of ["BUSINESS_INVITE", "FAMILY_INVITE", "VERIFY_EMAIL"] as const) {
+    const { type, cta } = SCENARIO_TEMPLATE[scenario];
+    const candidate = (subject: string) => ({
+      publishedType: type, template: { type, status: "PUBLISHED" }, subject, preheader: null,
+      blocksJson: { schemaVersion: 1, blocks: [{ id: "cta", type: "cta", title: "", text: "", buttonLabel: "Open", buttonUrl: "{{" + cta + "}}" }] },
+    });
+    assert.equal(Boolean(validateScenarioBinding(scenario, candidate("{{invite.inviterName}}"))), scenario !== "VERIFY_EMAIL");
+    for (const field of ["businessName", "expiresInDays"]) {
+      assert.equal(Boolean(validateScenarioBinding(scenario, candidate("{{invite." + field + "}}"))), scenario === "BUSINESS_INVITE");
+    }
+    assert.equal(validateScenarioBinding(scenario, candidate("{{user.fullName}}")), null);
   }
 });

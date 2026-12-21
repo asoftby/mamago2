@@ -32,10 +32,11 @@ export async function GET(req: NextRequest) {
       const candidate = await getWelcomeVersion(previewId);
       const origin = getScenarioPreviewOrigin();
       const preview = candidate && await renderBoundScenarioVersion(scenario.data, candidate, {
-        userName: "Аня Петрова",
+        userName: "Аня Петрова", inviterName: "Аня", businessName: "Демо-команда", expiresInDays: 7,
         ctaUrl: origin + (scenario.data === "WELCOME_EMAIL" ? "/me/plan" :
           scenario.data === "VERIFY_EMAIL" ? "/api/auth/verify-email/demo-token" :
-            "/reset-password/demo-token"),
+            scenario.data === "RESET_PASSWORD" ? "/reset-password/demo-token" :
+              scenario.data === "BUSINESS_INVITE" ? "/invite/business?token=demo-token" : "/invite/family?token=demo-token"),
       }, true);
       return preview ? json({ subject: preview.subject, html: preview.html, versionId: previewId })
         : json({ error: "Версия не подходит для отправки." }, 400);

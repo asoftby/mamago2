@@ -39,6 +39,7 @@ loader._load = function (request: string, ...rest: unknown[]) {
 
 test("explicit transactional binding lifecycle, preview, admin guard and one transport attempt", async () => {
   const { prisma } = await import("@/lib/prisma");
+  const { shouldSendEmail } = await import("./email-sending-rules");
   const { createStarterTemplateDocument } = await import("@/features/email-studio/lib/domain");
   const { createTemplate, publishTemplate, updateTemplate, archiveTemplate, deleteTemplate } = await import("./email-template.service");
   const { getWelcomeBinding, setWelcomeBinding, getScenarioBinding } = await import("./welcome-binding.service");
@@ -132,14 +133,21 @@ test("explicit transactional binding lifecycle, preview, admin guard and one tra
     assert.equal((await POST(request(null, v1.id))).status, 200);
     assert.equal(await getWelcomeBinding(), null);
     await archiveTemplate(template.id);
-    for (const scenario of ["VERIFY_EMAIL", "RESET_PASSWORD"] as const) {
+    for (const scenario of ["VERIFY_EMAIL", "RESET_PASSWORD", "BUSINESS_INVITE", "FAMILY_INVITE"] as const) {
       assert.equal(await getScenarioBinding(scenario), null);
-      const token = "a".repeat(64);
-      const prefix = scenario === "VERIFY_EMAIL" ? "/api/auth/verify-email/" : "/reset-password/";
+      assert.equal(shouldSendEmail(scenario, false), true);
+      const family = scenario === "FAMILY_INVITE";
+      const business = scenario === "BUSINESS_INVITE";
+      const token = family ? "A".repeat(43) : "a".repeat(64);
+      const prefix = scenario === "VERIFY_EMAIL" ? "/api/auth/verify-email/" : scenario === "RESET_PASSWORD" ? "/reset-password/" :
+        business ? "/invite/business?token=" : "/invite/family?token=";
       const ctaUrl = "https://mamago.by" + prefix + token;
+      const inviteInput = { inviterName: "Synthetic inviter", businessName: "Synthetic business", expiresInDays: 7 };
       const authSend = () => scenario === "VERIFY_EMAIL"
         ? emailService.sendVerifyEmail({ to: "user@example.invalid", token })
-        : emailService.sendPasswordResetEmail({ to: "user@example.invalid", token });
+        : scenario === "RESET_PASSWORD" ? emailService.sendPasswordResetEmail({ to: "user@example.invalid", token })
+          : business ? emailService.sendBusinessInvite({ to: "user@example.invalid", acceptUrl: ctaUrl, ...inviteInput })
+            : emailService.sendFamilyInvite({ to: "user@example.invalid", acceptUrl: ctaUrl, inviterName: inviteInput.inviterName });
       const endpoint = "http://localhost/api/admin/email-templates/welcome-binding?scenario=" + scenario;
       const mutation = (versionId: string | null, expectedVersionId: string | null, origin = "http://localhost") =>
         new NextRequest(endpoint, { method: "POST", headers: { "content-type": "application/json", origin, "sec-fetch-site": "same-origin" },
@@ -172,22 +180,30 @@ test("explicit transactional binding lifecycle, preview, admin guard and one tra
       }
       assert.equal((await POST(mutation(version.id, null))).status, 200);
       assert.equal((await POST(mutation(null, null))).status, 409);
-      const rendered = await resolveScenarioStudioEmail(scenario, { ctaUrl });
+      const rendered = await resolveScenarioStudioEmail(scenario, { ctaUrl, ...inviteInput });
       assert.ok(rendered);
       assert.ok(rendered.html.includes('href="' + ctaUrl + '"'));
       assert.ok(!rendered.html.split('href="' + ctaUrl + '"').join("").includes(token), "token must only appear as CTA href");
       assert.ok(rendered.text.includes(ctaUrl));
       assert.ok(!rendered.subject.includes(token));
+      if (business) assert.ok(rendered.html.includes(inviteInput.businessName));
+      if (family) assert.ok(!rendered.html.includes(inviteInput.businessName));
+      if (family || business) {
+        for (const bad of [ctaUrl + "&token=" + token, ctaUrl + "&extra=1", ctaUrl.replace(prefix, business ? "/invite/family?token=" : "/invite/business?token=")]) {
+          assert.equal(await resolveScenarioStudioEmail(scenario, { ctaUrl: bad, ...inviteInput }), null);
+        }
+      }
       for (const bad of [
         "https://evil.invalid" + prefix + token, ctaUrl + "?x=1", ctaUrl + "#x",
         "https://mamago.by/wrong/" + token, "https://mamago.by" + prefix + "demo-token",
         ctaUrl.replace("https:", "http:"), ctaUrl.replace("https://", "https://user@"),
-        ctaUrl + "/extra", ctaUrl.replace(token, token.toUpperCase()),
+        ctaUrl + "/extra", ...(family ? [] : [ctaUrl.replace(token, token.toUpperCase())]),
         "https://mamago.by" + (scenario === "VERIFY_EMAIL" ? "/reset-password/" : "/api/auth/verify-email/") + token,
       ]) {
-        assert.equal(await resolveScenarioStudioEmail(scenario, { ctaUrl: bad }), null);
+        assert.equal(await resolveScenarioStudioEmail(scenario, { ctaUrl: bad, ...inviteInput }), null);
       }
-      await authSend();
+      const sent = await authSend();
+      if (family) assert.equal(sent, true);
       assert.equal(sends[before + 1].html, rendered.html);
       assert.deepEqual(sends[before + 1].to, ["debug@example.invalid"]);
       rejectSend = true;
@@ -195,17 +211,18 @@ test("explicit transactional binding lifecycle, preview, admin guard and one tra
       assert.equal(sends.length, before + 3);
       rejectSend = false;
       process.env.EMAIL_ENABLED = "false";
-      await authSend();
+      const skipped = await authSend();
+      if (family) assert.equal(skipped, false);
       assert.equal(sends.length, before + 3);
       process.env.EMAIL_ENABLED = "true";
       await assert.rejects(archiveTemplate(authTemplate.id), /отключите активную версию/);
       assert.equal((await POST(mutation(null, version.id))).status, 200);
-      assert.equal(await resolveScenarioStudioEmail(scenario, { ctaUrl }), null);
+      assert.equal(await resolveScenarioStudioEmail(scenario, { ctaUrl, ...inviteInput }), null);
       await authSend();
       assert.ok(sends[before + 3].react);
     }
   } finally {
-    await prisma.emailScenarioBinding.deleteMany({ where: { scenarioKey: { in: ["WELCOME_EMAIL", "VERIFY_EMAIL", "RESET_PASSWORD"] } } });
+    await prisma.emailScenarioBinding.deleteMany({ where: { scenarioKey: { in: ["WELCOME_EMAIL", "VERIFY_EMAIL", "RESET_PASSWORD", "BUSINESS_INVITE", "FAMILY_INVITE"] } } });
     await prisma.emailTemplate.deleteMany({ where: { id: { in: ids } } });
     await prisma.$disconnect();
     loader._load = originalLoad;

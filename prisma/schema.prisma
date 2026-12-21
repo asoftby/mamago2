@@ -4932,6 +4932,8 @@ enum EmailTemplateType {
   WEEKLY_DIGEST
   PROMO_CAMPAIGN
   CUSTOM
+  BUSINESS_INVITE
+  FAMILY_INVITE
 }
 
 enum EmailTemplateStatus {
