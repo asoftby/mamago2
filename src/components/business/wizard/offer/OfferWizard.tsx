@@ -807,6 +807,8 @@ export function OfferWizard({
           offerKind: formData.productType === "ONE_TIME_ACTIVITY" ? "EVENT" : formData.offerKind,
           offerDurationType: formData.durationType,
           offerCampProgramType: formData.campProgramType,
+          offerProductType: formData.productType,
+          firstPublication: true,
         });
         return;
       }
@@ -865,6 +867,8 @@ export function OfferWizard({
         offerKind: formData.offerKind,
         offerDurationType: formData.durationType,
         offerCampProgramType: formData.campProgramType,
+        offerProductType: formData.productType,
+        firstPublication: !isPublishedEditMode && !revisionSentToModeration,
       });
     } catch (error: unknown) {
       console.error("Submit error:", error);

@@ -40,4 +40,10 @@ const classReview = renderToStaticMarkup(createElement(Step8Review, {
 assert.ok(!classReview.includes("Рекомендации (не мешают отправке)"));
 assert.ok(!classReview.includes("Обложка предложения"));
 
+// «Что дальше»: the same three steps as after submit, without promising publication; not for classes.
+assert.ok(review.includes("Что дальше"));
+for (const title of ["Модерация", "Заявки", "Даты и записи"]) assert.ok(review.includes(title), title);
+assert.ok(review.includes("До проверки родители его не видят"));
+assert.ok(!classReview.includes("Что дальше"));
+
 console.log("partyMediaReview: ok");
