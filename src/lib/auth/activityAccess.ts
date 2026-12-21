@@ -10,7 +10,7 @@ export function resolveCanonicalActivityBusinessId(
   activity: { placeId: string | null; businessId: string | null },
   place: { ownerBusinessId: string | null } | null | undefined,
 ): string | null {
-  if (activity.placeId && place?.ownerBusinessId) return place.ownerBusinessId;
+  // Venue ownership never grants access to another business event.
   return activity.businessId ?? null;
 }
 
@@ -30,8 +30,8 @@ export function isActivityBusinessIdAlignedWithPlace(
   place: { ownerBusinessId: string | null } | null | undefined,
   activityBusinessId: string | null,
 ): boolean {
-  if (!place?.ownerBusinessId || !activityBusinessId) return true;
-  return activityBusinessId === place.ownerBusinessId;
+  // Event organizers and venue owners are independent business entities.
+  return true;
 }
 
 /** Canonical business scopes available through active OWNER/MANAGER memberships. */
@@ -86,7 +86,6 @@ export function buildActivityManageWhereForUser(
   return {
     OR: [
       { businessId: { in: businessIds } },
-      { place: { ownerBusinessId: { in: businessIds } } },
     ],
   };
 }

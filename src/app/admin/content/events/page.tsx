@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPublicationStatisticsButton } from "@/components/admin/analytics/AdminPublicationStatisticsButton";
 import prisma from "@/lib/prisma";
@@ -306,6 +307,10 @@ function ActivitiesTable({
       />
     );
 
+    const assignmentLink = (
+      <Link href={`/admin/content/events/${activity.id}/assign-business`}
+        className="text-sm underline">Назначить бизнес</Link>
+    );
     const actionsMenu = (
       <ContentLifecycleActionsMenu
         viewModel={lifecycleViewModel}
@@ -353,7 +358,7 @@ function ActivitiesTable({
 
     const businessLabel = activity.owner?.business?.name || activity.owner?.email || "—";
 
-    return { activity, cityLabel, businessLabel, statusBadge, actionsMenu };
+    return { activity, cityLabel, businessLabel, statusBadge, actionsMenu, assignmentLink };
   });
 
   return (
@@ -375,7 +380,7 @@ function ActivitiesTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {rows.map(({ activity, cityLabel, businessLabel, statusBadge, actionsMenu }) => (
+              {rows.map(({ activity, cityLabel, businessLabel, statusBadge, actionsMenu, assignmentLink }) => (
                 <tr key={activity.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3 font-medium text-gray-900">{activity.title}</td>
                   <td className="px-4 py-3 text-gray-600">{cityLabel}</td>
@@ -384,7 +389,7 @@ function ActivitiesTable({
                   <td className="px-4 py-3 text-gray-600">
                     {formatDistanceToNow(activity.createdAt, { addSuffix: true, locale: ru })}
                   </td>
-                  <td className="px-4 py-3"><AdminPublicationStatisticsButton entityType="EVENT" entityId={activity.id} title={activity.title} />{actionsMenu}</td>
+                  <td className="px-4 py-3"><AdminPublicationStatisticsButton entityType="EVENT" entityId={activity.id} title={activity.title} />{actionsMenu}{assignmentLink}</td>
                 </tr>
               ))}
             </tbody>
@@ -393,7 +398,7 @@ function ActivitiesTable({
       </div>
 
       <DataCardList>
-        {rows.map(({ activity, cityLabel, businessLabel, statusBadge, actionsMenu }) => (
+        {rows.map(({ activity, cityLabel, businessLabel, statusBadge, actionsMenu, assignmentLink }) => (
           <DataCard key={activity.id}>
             <DataCardHeader
               title={activity.title}
@@ -413,7 +418,7 @@ function ActivitiesTable({
                 })}
               />
             </DataCardBody>
-            <DataCardActions><AdminPublicationStatisticsButton entityType="EVENT" entityId={activity.id} title={activity.title} />{actionsMenu}</DataCardActions>
+            <DataCardActions><AdminPublicationStatisticsButton entityType="EVENT" entityId={activity.id} title={activity.title} />{actionsMenu}{assignmentLink}</DataCardActions>
           </DataCard>
         ))}
       </DataCardList>
