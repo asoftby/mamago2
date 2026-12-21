@@ -222,3 +222,22 @@ assert.equal(offerSubmitted?.title, "Отправлено на модераци�
 assert.equal(resolveContentSuccessState({ kind: "offer", surface: "admin", outcome: "draft_saved", id: "o" })?.title, "Черновик сохранен");
 
 console.log("content success resolver tests: OK");
+
+// Party offers: «Что дальше» on the first publication only, never on admin or on edits of a live offer.
+{
+  const party = {
+    kind: "offer" as const, surface: "business" as const, id: "offer-p", offerProductType: "PARTY_SERVICE",
+  };
+  const submitted = resolveContentSuccessState({ ...party, outcome: "submitted", firstPublication: true });
+  assert.equal(submitted?.nextSteps?.length, 3);
+  assert.equal(submitted?.nextSteps?.[0].title, "Модерация");
+  assert.ok(!/опубликован/i.test(submitted?.description ?? ""), "submit does not promise publication");
+  assert.equal(submitted?.nextStepsAction?.href, "/business/bookings?view=calendar");
+  const published = resolveContentSuccessState({ ...party, outcome: "published", firstPublication: true });
+  assert.equal(published?.nextSteps?.[0].title, "Предложение опубликовано");
+  assert.equal(resolveContentSuccessState({ ...party, outcome: "submitted", firstPublication: false })?.nextSteps, undefined);
+  assert.equal(resolveContentSuccessState({ ...party, outcome: "changes_published", firstPublication: true })?.nextSteps, undefined);
+  assert.equal(resolveContentSuccessState({ ...party, outcome: "draft_saved", firstPublication: true })?.nextSteps, undefined);
+  assert.equal(resolveContentSuccessState({ ...party, surface: "admin", outcome: "submitted", firstPublication: true })?.nextSteps, undefined);
+  assert.equal(resolveContentSuccessState({ ...party, offerProductType: "REGULAR_ACTIVITY", outcome: "submitted", firstPublication: true })?.nextSteps, undefined);
+}

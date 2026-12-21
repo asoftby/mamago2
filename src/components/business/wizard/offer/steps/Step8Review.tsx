@@ -9,6 +9,8 @@ import { getStepsForOfferType, isStepComplete, getMissingFieldsForStep, getStepN
 import type { OfferFormData, OfferWizardStepKey, OfferWizardVariant } from "../types";
 import type { ValidationResult } from "../validation";
 import { getPartyMediaRecommendations } from "@/lib/offers/partyOfferMedia";
+import { isPartyProductType } from "@/lib/birthday/partyOfferCta";
+import { getPartyNextSteps } from "@/lib/offers/partyNextSteps";
 
 interface Step8ReviewProps {
   /** Вариант мастера: определяет набор шагов в списке проверки. */
@@ -89,6 +91,22 @@ export function Step8Review({ data, isSubmitting, onGoToStep, validation, varian
           </div>
         </CardContent>
       </Card>
+
+      {isPartyProductType(data.productType) && (
+        <Card className="border-border">
+          <CardContent className="p-4">
+            <h4 className="font-medium mb-2">Что дальше</h4>
+            <ol className="space-y-2">
+              {getPartyNextSteps("review").map((step, index) => (
+                <li key={step.title} className="text-sm">
+                  <span className="font-medium">{index + 1}. {step.title}.</span>{" "}
+                  <span className="text-muted-foreground">{step.text}</span>
+                </li>
+              ))}
+            </ol>
+          </CardContent>
+        </Card>
+      )}
 
       {mediaRecommendations.length > 0 && (
         <Card className="border-border">
