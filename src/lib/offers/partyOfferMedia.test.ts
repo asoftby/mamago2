@@ -65,3 +65,16 @@ test("NEXT_PUBLIC_PARTY_STRICT_MEDIA=false switches the rules off (DEV testing)"
     else process.env.NEXT_PUBLIC_PARTY_STRICT_MEDIA = previous;
   }
 });
+
+test("hall media input and venue hall cover rule", async () => {
+  const { getHallMediaInputError, partyOfferRequiresHallCovers, HALL_MAX_VIDEO_URLS } = await import("./partyOfferMedia");
+  const ok = { coverImage: "/api/media/file/h.jpg", galleryImages: ["https://cdn.example.by/1.jpg"], videoUrls: ["https://youtu.be/dQw4w9WgXcQ"] };
+  assert.equal(getHallMediaInputError(ok), null);
+  assert.equal(getHallMediaInputError({ ...ok, coverImage: null }), null);
+  assert.equal(getHallMediaInputError({ ...ok, coverImage: "javascript:x" }), PARTY_MEDIA_URL_ERROR);
+  assert.equal(getHallMediaInputError({ ...ok, videoUrls: ["https://vimeo.com/1"] }), PARTY_VIDEO_URL_ERROR);
+  assert.ok(getHallMediaInputError({ ...ok, videoUrls: Array(HALL_MAX_VIDEO_URLS + 1).fill("https://youtu.be/dQw4w9WgXcQ") }));
+  assert.equal(partyOfferRequiresHallCovers({ productType: "PARTY_SERVICE", category: "VENUE" }), true);
+  assert.equal(partyOfferRequiresHallCovers({ productType: "PARTY_SERVICE", category: "ANIMATOR" }), false);
+  assert.equal(partyOfferRequiresHallCovers({ productType: "REGULAR_ACTIVITY", category: "VENUE" }), false);
+});

@@ -44,7 +44,7 @@ import { syncOfferMediaUsage } from "@/server/services/media/media-usage.service
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { formatZodErrorResponse } from "@/lib/validation/zodErrorResponse";
 import { PartyOfferMoneyError, assertPartyOfferPayloadMoney, assertPartyOfferSubmittablePrice } from "@/lib/offers/partyOfferMoney";
-import { PartyOfferMediaError, assertPartyOfferPayloadMedia, assertPartyOfferSubmittableMedia } from "@/lib/offers/partyOfferMedia";
+import { HALL_COVER_REQUIRED_ERROR, PartyOfferMediaError, assertPartyOfferPayloadMedia, assertPartyOfferSubmittableMedia, partyOfferRequiresHallCovers } from "@/lib/offers/partyOfferMedia";
 import { shouldRejectUnlinkedPlaceForOfferMutation } from "@/lib/offers/offerLinkedBusinessAccess";
 import { notifyAdminsPublicationSubmitted } from "@/server/services/notification.service";
 import { offerOperationalVersion } from "@/lib/offers/offerOperationalVersion";
@@ -313,6 +313,7 @@ export async function PATCH(
         priceItems: true,
         priceText: true,
         coverImage: true,
+        category: true,
         agePolicy: true,
         ageMinMonths: true,
         ageMaxMonths: true,
@@ -589,6 +590,16 @@ export async function PATCH(
         productType: data.productType ?? existingOffer.productType,
         coverImage: data.coverImage !== undefined ? data.coverImage : existingOffer.coverImage,
       });
+      // Venue: every active hall linked to the offer needs its own cover (one count, submit only).
+      if (partyOfferRequiresHallCovers({
+        productType: data.productType ?? existingOffer.productType,
+        category: data.category !== undefined ? data.category : existingOffer.category,
+      })) {
+        const hallsWithoutCover = await prisma.bookingUnit.count({
+          where: { status: "ACTIVE", coverImage: null, offers: { some: { offerId: id } } },
+        });
+        if (hallsWithoutCover > 0) throw new PartyOfferMediaError(HALL_COVER_REQUIRED_ERROR);
+      }
     }
     if (priceFrom !== existingOffer.priceFrom) updateData.priceFrom = priceFrom;
     if (priceTo !== existingOffer.priceTo) updateData.priceTo = priceTo;

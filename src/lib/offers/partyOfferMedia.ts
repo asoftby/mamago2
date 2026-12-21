@@ -92,3 +92,33 @@ export function getPartyMediaRecommendations(input: {
   if (!input.videoUrl?.trim()) hints.push("Добавьте ссылку на видео (YouTube или Instagram)");
   return hints;
 }
+
+/* ---------- Hall (BookingUnit) media ---------- */
+
+export const HALL_MAX_GALLERY_IMAGES = 20;
+export const HALL_MAX_VIDEO_URLS = 5;
+export const HALL_COVER_REQUIRED_ERROR = "Добавьте обложку каждому активному залу: без неё отправить на модерацию нельзя";
+
+export type HallMediaInput = {
+  coverImage: string | null;
+  galleryImages: string[];
+  videoUrls: string[];
+};
+
+/** Error text for a hall media payload, or null when it is acceptable. Always enforced (security). */
+export function getHallMediaInputError(input: HallMediaInput): string | null {
+  if (input.galleryImages.length > HALL_MAX_GALLERY_IMAGES) return `В галерее зала не больше ${HALL_MAX_GALLERY_IMAGES} фото`;
+  if (input.videoUrls.length > HALL_MAX_VIDEO_URLS) return `Не больше ${HALL_MAX_VIDEO_URLS} ссылок на видео`;
+  if (input.coverImage !== null && !isSafeOfferMediaUrl(input.coverImage)) return PARTY_MEDIA_URL_ERROR;
+  if (input.galleryImages.some((url) => !isSafeOfferMediaUrl(url))) return PARTY_MEDIA_URL_ERROR;
+  if (input.videoUrls.some((url) => !parseVideoUrl(url))) return PARTY_VIDEO_URL_ERROR;
+  return null;
+}
+
+/** Venue offers (PARTY_SERVICE with category VENUE) need a cover on every active linked hall to submit. */
+export function partyOfferRequiresHallCovers(input: {
+  productType: string | null | undefined;
+  category: string | null | undefined;
+}): boolean {
+  return input.productType === "PARTY_SERVICE" && input.category === "VENUE" && isPartyStrictMediaEnabled();
+}
