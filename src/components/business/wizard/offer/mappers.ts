@@ -41,7 +41,7 @@ import {
   plainTextToRichTextHtml,
 } from "@/lib/richtext/utils";
 import { normalizeRichTextCurrency } from "@/lib/formatters/format-price";
-import { isPartyProductType, partyMoneyToNumber } from "@/lib/offers/partyOfferMoney";
+import { partyMoneyToNumber, usesPartyStrictMoney } from "@/lib/offers/partyOfferMoney";
 import { parseMoney } from "@/lib/money/parseMoney";
 import {
   getCombinedAgeRange,
@@ -671,7 +671,7 @@ export function buildOfferCreatePayload(
     : [];
   const regularLowestPrice = regularTariffPrices.length ? Math.min(...regularTariffPrices) : null;
   // Party offers convert money strictly; invalid input is never sent as a parseFloat prefix.
-  const toApiPrice = isPartyProductType(data.productType) ? partyMoneyToNumber : parsePrice;
+  const toApiPrice = usesPartyStrictMoney(data.productType) ? partyMoneyToNumber : parsePrice;
   const pricingMode = regularLowestPrice !== null ? "SINGLE" : data.pricingMode === "multiple" ? "MULTIPLE" : "SINGLE";
   const ages = ageGroupsToMonths(data.ageGroups);
   const accessFields = deriveOfferApiFieldsFromPublicationAccess(
@@ -913,7 +913,7 @@ export function buildOfferUpdatePayload(
     : [];
   const regularLowestPrice = regularTariffPrices.length ? Math.min(...regularTariffPrices) : null;
   // Party offers convert money strictly; invalid input is never sent as a parseFloat prefix.
-  const toApiPrice = isPartyProductType(data.productType) ? partyMoneyToNumber : parsePrice;
+  const toApiPrice = usesPartyStrictMoney(data.productType) ? partyMoneyToNumber : parsePrice;
   const pricingMode = regularLowestPrice !== null ? "SINGLE" : data.pricingMode === "multiple" ? "MULTIPLE" : "SINGLE";
   const ages = ageGroupsToMonths(data.ageGroups);
   const accessFields = deriveOfferApiFieldsFromPublicationAccess(
@@ -1296,9 +1296,12 @@ export function mapOfferToFormData(offer: {
     ...(row.isOptional ? { isOptional: true as const } : {}),
     ...(row.isOptional && row.addon ? { addon: row.addon } : {}),
   }));
+  // A package saved with a zero exact/«от» price before «Бесплатно» existed opens as FREE.
+  const legacyZeroPackagePrice = isPartyPackage && usesPartyStrictMoney(productType) &&
+    (offer.priceMode === "EXACT" || offer.priceMode === "FROM") && offer.priceFrom === 0;
   return {
     ...defaults,
-    partyPriceMode: usesPartyColumns ? offer.priceMode ?? "UNKNOWN" : undefined,
+    partyPriceMode: usesPartyColumns ? (legacyZeroPackagePrice ? "FREE" : offer.priceMode ?? "UNKNOWN") : undefined,
     packageComponents: isPartyPackage ? [
       ...(componentRows(offer.components) ?? []),
       ...(serviceDetails?.includedCategories ?? []).filter(category =>
@@ -1370,7 +1373,7 @@ export function mapOfferToFormData(offer: {
           ? plainTextToRichTextHtml(normalizeRichTextCurrency(offer.promotionalOffer))
           : "",
     pricingMode: offer.priceMode === "RANGE" && Array.isArray(offer.priceItems) ? "multiple" : "single",
-    singlePrice: offer.priceFrom != null ? String(offer.priceFrom) : "",
+    singlePrice: offer.priceFrom != null && !legacyZeroPackagePrice ? String(offer.priceFrom) : "",
     singleCurrency: "BYN",
     pricingOptions: Array.isArray(offer.priceItems)
       ? offer.priceItems.flatMap((item, index) => {

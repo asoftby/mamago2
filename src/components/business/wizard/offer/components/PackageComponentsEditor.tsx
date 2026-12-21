@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import type { PackageComponentFormRow, PartyCategory } from "../types";
 import { PACKAGE_ADDON_MAX_QUANTITY, PACKAGE_ADDON_MAX_DURATION_MINUTES } from "@/lib/birthday/packageAddonConfiguration";
 import { moneyFieldError } from "@/lib/money/parseMoney";
-import { PARTY_FREE_ADDON_PRICE, isFreeAddonPrice } from "@/lib/offers/partyOfferMoney";
+import { PARTY_FREE_ADDON_PRICE, isFreeAddonPrice, isPartyStrictMoneyEnabled } from "@/lib/offers/partyOfferMoney";
 
 function MoneyError({ id, error }: { id: string; error: string | null }) {
   return error ? <p id={id} role="alert" className="text-sm text-destructive">{error}</p> : null;
@@ -25,6 +25,7 @@ const policies: Array<[NonNullable<PackageComponentFormRow["removalPolicy"]>, st
 export function PackageComponentsEditor({ rows, disabled, onChange }: {
   rows: PackageComponentFormRow[]; disabled: boolean; onChange: (rows: PackageComponentFormRow[]) => void;
 }) {
+  const strict = isPartyStrictMoneyEnabled();
   const update = (index: number, patch: Partial<PackageComponentFormRow>) =>
     onChange(rows.map((row, i) => i === index ? { ...row, ...patch } : row));
   return <section className="min-w-0 space-y-3" aria-label="Компоненты пакета">
@@ -58,7 +59,7 @@ export function PackageComponentsEditor({ rows, disabled, onChange }: {
           Бесплатно
         </label>
         {!isFreeAddonPrice(row.addon.priceDeltaByn) && (() => {
-          const error = moneyFieldError(row.addon.priceDeltaByn);
+          const error = strict ? moneyFieldError(row.addon.priceDeltaByn) : null;
           return <label className="grid gap-1 text-sm">Цена за единицу, BYN
             <Input inputMode="decimal" value={row.addon.priceDeltaByn ?? ""} aria-invalid={error ? true : undefined}
               aria-describedby={error ? `addon-price-${index}-error` : undefined}
@@ -91,7 +92,7 @@ export function PackageComponentsEditor({ rows, disabled, onChange }: {
       </label>
       <p className="text-sm text-muted-foreground">{policies.find(([key]) => key === row.removalPolicy)?.[2] ?? "Автоматическое уменьшение стоимости недоступно."}</p>
       {row.removalPolicy === "REMOVABLE_FIXED_CREDIT" && (() => {
-        const error = moneyFieldError(row.removalCreditByn);
+        const error = strict ? moneyFieldError(row.removalCreditByn) : null;
         return <label className="grid gap-1 text-sm">Уменьшение в BYN
           <Input inputMode="decimal" value={row.removalCreditByn ?? ""} aria-invalid={error ? true : undefined}
             aria-describedby={error ? `removal-credit-${index}-error` : undefined}

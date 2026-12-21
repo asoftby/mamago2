@@ -26,7 +26,7 @@ import {
 import { resolveOfferPricingCtaRenderMode } from "../ctaStepFeatureFlag";
 import type { OfferFormData, PricingOption } from "../types";
 import { ClassTariffsEditor } from "../components/ClassTariffsEditor";
-import { getPartyMoneyFieldErrors, isPartyProductType, partyMoneyFieldKey } from "@/lib/offers/partyOfferMoney";
+import { getPartyMoneyFieldErrors, partyMoneyFieldKey, usesPartyStrictMoney } from "@/lib/offers/partyOfferMoney";
 
 /** Money format error under a party price field; empty fields are reported by «Укажите цену». */
 function MoneyFieldError({ id, error, value }: { id: string; error?: string; value?: string }) {
@@ -205,7 +205,7 @@ export function Step5Pricing({
   }
 
   const nonNumericPackagePrice = data.productType === "PARTY_PACKAGE" && ["ON_REQUEST", "FREE"].includes(data.partyPriceMode ?? "");
-  const isPartyOffer = isPartyProductType(data.productType);
+  const isPartyOffer = usesPartyStrictMoney(data.productType);
   const moneyErrors = getPartyMoneyFieldErrors(data, { requireMain: false });
   const moneyInvalid = (key: string, value?: string) => Boolean(moneyErrors[key] && value?.trim());
   const hasPriceCaption = isRichTextMeaningful(data.priceCaption);

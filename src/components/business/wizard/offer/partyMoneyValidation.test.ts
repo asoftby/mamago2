@@ -11,7 +11,7 @@ require.extensions[".css"] = () => {};
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { validateForSubmit, getPartyDraftMoneyError } = require("./validation") as typeof import("./validation");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { buildOfferUpdatePayload } = require("./mappers") as typeof import("./mappers");
+const { buildOfferUpdatePayload, mapOfferToFormData } = require("./mappers") as typeof import("./mappers");
 
 function offer(patch: Partial<OfferFormData>): OfferFormData {
   const data = getDefaultFormData("place-id");
@@ -76,4 +76,19 @@ test("payload: package add-on and credit amounts are normalized to the server de
   assert.equal(rows[0].addon?.priceDeltaByn, "15.50");
   assert.equal(rows[1].removalCreditByn, "20.00");
   assert.equal(rows[2].addon?.priceDeltaByn, "0.00");
+});
+
+test("a package saved with a zero exact price opens as «Бесплатно»; a positive price is kept", () => {
+  const load = (productType: "PARTY_PACKAGE" | "PARTY_SERVICE", priceFrom: number) => mapOfferToFormData({
+    placeId: "test-place", kind: "SERVICE", productType, title: "Праздник", description: "Описание",
+    coverImage: null, priceFrom, priceMode: "EXACT", priceText: null, ageMinMonths: null, ageMaxMonths: null,
+    agePolicy: "UNRESTRICTED",
+  } as Parameters<typeof mapOfferToFormData>[0]);
+  const legacy = load("PARTY_PACKAGE", 0);
+  assert.equal(legacy.partyPriceMode, "FREE");
+  assert.equal(legacy.singlePrice, "");
+  assert.equal(submitHasMoneyError(legacy), false);
+  const paid = load("PARTY_PACKAGE", 250);
+  assert.equal(paid.partyPriceMode, "EXACT");
+  assert.equal(paid.singlePrice, "250");
 });

@@ -17,6 +17,20 @@ import { isPartyProductType } from "@/lib/birthday/partyOfferCta";
 
 export { isPartyProductType };
 
+/**
+ * Kill switch for DEV testing: NEXT_PUBLIC_PARTY_STRICT_MONEY=false turns the strict party
+ * money rules off on client and server (legacy behaviour). Unset or any other value: on.
+ * Read directly so Next.js inlines it into the client bundle.
+ */
+export function isPartyStrictMoneyEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_PARTY_STRICT_MONEY?.trim().toLowerCase() !== "false";
+}
+
+/** Party offer with the strict money contract switched on. */
+export function usesPartyStrictMoney(productType: string | null | undefined): boolean {
+  return isPartyProductType(productType) && isPartyStrictMoneyEnabled();
+}
+
 export const PARTY_FREE_ADDON_PRICE = "0.00";
 
 /** True when the main single price must be a positive number. */
@@ -65,7 +79,7 @@ export function getPartyMoneyFieldErrors(
   { requireMain = true }: { requireMain?: boolean } = {},
 ): PartyMoneyFieldErrors {
   const errors: PartyMoneyFieldErrors = {};
-  if (!isPartyProductType(data.productType)) return errors;
+  if (!usesPartyStrictMoney(data.productType)) return errors;
   const check = (key: string, raw: string | null | undefined, required: boolean) => {
     const result = parseMoney(raw);
     if (result.ok || (result.reason === "empty" && !required)) return;
@@ -121,7 +135,7 @@ export function assertPartyOfferPayloadMoney(input: {
   partyPriceMode?: string | null;
   pricingOptions?: ReadonlyArray<{ price: number; oldPrice?: number }>;
 }): void {
-  if (!isPartyProductType(input.productType)) return;
+  if (!usesPartyStrictMoney(input.productType)) return;
   const numericMain = partyMainPriceIsNumeric(input.productType, input.partyPriceMode);
   if (input.singlePrice !== undefined && numericMain && !positive(input.singlePrice).ok) {
     throw new PartyOfferMoneyError();
@@ -142,7 +156,7 @@ export function assertPartyOfferSubmittablePrice(input: {
   priceFrom: number | null | undefined;
   priceItems?: unknown;
 }): void {
-  if (!isPartyProductType(input.productType)) return;
+  if (!usesPartyStrictMoney(input.productType)) return;
   if (input.priceMode === "EXACT" || input.priceMode === "FROM") {
     if (input.priceFrom == null || !positive(input.priceFrom).ok) throw new PartyOfferMoneyError();
   }
@@ -162,7 +176,7 @@ export function assertPartyBookingMoney(input: {
   basePriceByn: string | null;
   extensionHourPriceByn?: string | null;
 }): void {
-  if (!isPartyProductType(input.productType)) return;
+  if (!usesPartyStrictMoney(input.productType)) return;
   for (const value of [input.basePriceByn, input.extensionHourPriceByn ?? null]) {
     if (value !== null && !parseMoney(value).ok) throw new PartyOfferMoneyError();
   }

@@ -114,3 +114,19 @@ test("booking-services amounts of a party offer", () => {
   assert.throws(() => assertPartyBookingMoney({ productType: "PARTY_PACKAGE", basePriceByn: "10", extensionHourPriceByn: "0.00" }), PartyOfferMoneyError);
   assert.doesNotThrow(() => assertPartyBookingMoney({ productType: "REGULAR_ACTIVITY", basePriceByn: "0" }));
 });
+
+test("NEXT_PUBLIC_PARTY_STRICT_MONEY=false switches the strict rules off (DEV testing)", () => {
+  const previous = process.env.NEXT_PUBLIC_PARTY_STRICT_MONEY;
+  try {
+    process.env.NEXT_PUBLIC_PARTY_STRICT_MONEY = "false";
+    assert.deepEqual(getPartyMoneyFieldErrors(form({ singlePrice: "0" })), {});
+    assert.doesNotThrow(() => assertPartyOfferPayloadMoney({ productType: "PARTY_SERVICE", singlePrice: 0 }));
+    assert.doesNotThrow(() => assertPartyOfferSubmittablePrice({ productType: "PARTY_SERVICE", priceMode: "EXACT", priceFrom: 0 }));
+    assert.doesNotThrow(() => assertPartyBookingMoney({ productType: "PARTY_SERVICE", basePriceByn: "0" }));
+    process.env.NEXT_PUBLIC_PARTY_STRICT_MONEY = "true";
+    assert.equal(getPartyMoneyFieldErrors(form({ singlePrice: "0" })).singlePrice, MONEY_FORMAT_ERROR);
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_PARTY_STRICT_MONEY;
+    else process.env.NEXT_PUBLIC_PARTY_STRICT_MONEY = previous;
+  }
+});

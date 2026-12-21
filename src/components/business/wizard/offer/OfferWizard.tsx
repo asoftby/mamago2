@@ -39,7 +39,7 @@ import { describeContentColumns } from "@/lib/offers/offerPublishedEditGate";
 import { getDefaultFormData, hasMeaningfulContent } from "./defaults";
 import { getOfferTypeSelection } from "./offerTypeChoices";
 import { getPartyDraftMoneyError, validateForSubmit, type ValidationResult } from "./validation";
-import { isPartyProductType } from "@/lib/offers/partyOfferMoney";
+import { usesPartyStrictMoney } from "@/lib/offers/partyOfferMoney";
 import {
   getStepsForOfferType,
   getStepNumber,
@@ -954,7 +954,7 @@ export function OfferWizard({
                       )}
                     </div>
                   ) : (
-                    <BookingServicesEditor offerId={offerId} strictMoney={isPartyProductType(formData.productType)} />
+                    <BookingServicesEditor offerId={offerId} strictMoney={usesPartyStrictMoney(formData.productType)} />
                   )}
                 </div>
               )}
