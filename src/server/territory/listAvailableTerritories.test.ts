@@ -86,6 +86,7 @@ async function counting() {
   assert.ok(offerQueries[1].includes('"placements"') && offerQueries[1].includes('"BIRTHDAY"'), "birthday = approved BIRTHDAY placements, as in birthdayDiscoveryFeed");
   assert.ok(offerQueries[1].includes('"territoryId":{"in":["t1"]}'), "birthday is scoped through the place territory");
   assert.ok(offerQueries[2].includes('"productType":{"in":["PLACE_VISIT","CAMP"]}'), "offers = place visits and camps outside the section feeds");
+  assert.ok(offerQueries[2].includes('{"kind":"EVENT","productType":null}'), "untyped legacy EVENT offers stay counted");
   assert.ok(!JSON.stringify(seen.activity).includes("COURSE"), "classes are not counted from activities");
   const articleWhere = JSON.stringify(seen.article);
   assert.ok(articleWhere.includes("additionalGeographyTargets") && articleWhere.includes("regionTerritoryId"));

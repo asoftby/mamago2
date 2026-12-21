@@ -20,7 +20,7 @@ export type TerritorySectionCounts = {
   /** «Праздник»: the birthday feed pool (see getPublicBirthdayOfferWhere). */
   birthday: number;
   places: number;
-  /** Public place visits and camps, which no section feed counts. */
+  /** Public place visits, camps and untyped legacy EVENT offers, which no section feed counts. */
   offers: number;
   routes: number;
   articles: number;
@@ -41,9 +41,13 @@ export function addSectionCounts(a: TerritorySectionCounts, b: TerritorySectionC
   };
 }
 
-/** Public place visits and camps: offers that no section feed counts. */
+/** Place visits, camps and untyped legacy EVENT offers: public offers that no section feed counts. */
 const OFFERS_OUTSIDE_SECTION_FEEDS: Prisma.OfferWhereInput = {
-  OR: [{ productType: { in: ["PLACE_VISIT", "CAMP"] } }, { productType: null, campProgramType: { not: null } }],
+  OR: [
+    { productType: { in: ["PLACE_VISIT", "CAMP"] } },
+    { productType: null, campProgramType: { not: null } },
+    { kind: "EVENT", productType: null },
+  ],
 };
 
 export type TerritoryCountsDb = Pick<typeof prisma, "activity" | "place" | "offer" | "route" | "article">;
