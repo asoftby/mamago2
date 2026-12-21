@@ -12,6 +12,7 @@
  */
 
 import prisma from "@/lib/prisma";
+import { classifyPublication } from "@/server/offers/publicationClassification";
 import type {
   NormalizedPlaceImport,
   NormalizedEventImport,
@@ -171,6 +172,18 @@ export async function publishApprovedEventRecord(
   }
 
   const nd = record.normalizedData as NormalizedEventImport;
+  // Only new publications can be rerouted. Never silently change existing
+  // Activity identities or their historic bookings on update/merge.
+  if (decision.decision === "APPROVED_CREATE") {
+    const classification = classifyPublication({
+      title: nd.title ?? "",
+      description: nd.description,
+      hasFixedSession: Boolean(nd.startAt || nd.occurrenceLines?.length),
+    });
+    if (classification.type === "OFFER" && classification.confidence === "HIGH") {
+      return { success: false, recordId: importedRecordId, reason: `OFFER_CLASSIFICATION_REVIEW_REQUIRED: ${classification.reason}. Требуется ручное создание Offer; Event не опубликован.` };
+    }
+  }
   let result: PlaceApplyResult | PlaceApplyValidationError;
   switch (decision.decision) {
     case "APPROVED_CREATE": result = await createActivityFromImport({ ...record, normalizedData: nd }, actorUserId); break;
