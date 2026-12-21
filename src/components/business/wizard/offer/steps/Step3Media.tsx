@@ -30,7 +30,7 @@ type BusinessPickerItem = {
   isUsed?: boolean;
 };
 
-async function uploadFilesToPublicMedia(files: File[]): Promise<MediaUploadItem[]> {
+export async function uploadFilesToPublicMedia(files: File[]): Promise<MediaUploadItem[]> {
   const uploaded: MediaUploadItem[] = [];
 
   for (const file of files) {
@@ -46,7 +46,7 @@ async function uploadFilesToPublicMedia(files: File[]): Promise<MediaUploadItem[
   return uploaded;
 }
 
-async function loadBusinessMediaLibraryPage({
+export async function loadBusinessMediaLibraryPage({
   cursor,
   limit,
 }: {

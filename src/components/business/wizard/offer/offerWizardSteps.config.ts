@@ -32,6 +32,7 @@ import {
 export type { OfferWizardStepDef } from "./offerWizardV2Steps";
 export { V2_STEPS, V2_STEP_KEYS, getV2StepMembers, isV2CompositeStepKey } from "./offerWizardV2Steps";
 import { getRichTextLength } from "@/lib/richtext/utils";
+import { usesPartyStrictMedia } from "@/lib/offers/partyOfferMedia";
 
 
 /** Все возможные ключи шагов мастера (для нормализации данных из БД/localStorage). */
@@ -555,7 +556,7 @@ export function getMissingFieldsForStep(
       break;
 
     case "photo":
-      if (!data.coverImage) missing.push("Фото предложения");
+      if (!data.coverImage) missing.push(usesPartyStrictMedia(data.productType) ? "Обложка предложения" : "Фото предложения");
       break;
 
     case "conditions":
