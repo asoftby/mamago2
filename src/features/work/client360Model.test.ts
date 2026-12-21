@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   overduePeriod, crmClientPath, hasVerifiedClientPhone,
-  crmClientsHref,
+  CRM_CLIENT_SEARCH_ENDPOINT, parseClientSearchInput, pastDueSubscription,
   currentSubscriptionQuery,
   parseClientFilter,
   parseClientPage,
@@ -32,12 +32,16 @@ test("current tariff filters before limiting history and matches billing period 
   });
 });
 
-test("client links encode IDs and retain search state", () => {
+test("search is body-based; client links encode IDs without search", () => {
   assert.equal(crmClientPath("a/b"), "/admin/work/clients/a%2Fb");
-  assert.equal(
-    crmClientsHref({ filter: "pending", search: "дети & спорт", page: 2 }),
-    "/admin/work/clients?status=pending&q=%D0%B4%D0%B5%D1%82%D0%B8+%26+%D1%81%D0%BF%D0%BE%D1%80%D1%82&page=2",
-  );
+  assert.equal(CRM_CLIENT_SEARCH_ENDPOINT, "/api/admin/work/clients/search");
+  assert.deepEqual(parseClientSearchInput({ search: "  demo@example.test  ", filter: "pending", page: 2 }),
+    { search: "demo@example.test", filter: "pending", page: 2 });
+  for (const invalid of [null, [], {}, { search: "a".repeat(101), filter: "all", page: 1 },
+    { search: "", filter: "admin", page: 1 }, { search: "", filter: "all", page: 0 },
+    { search: "", filter: "all", page: 10001 }, { search: "", filter: "all", page: "1" }]) {
+    assert.equal(parseClientSearchInput(invalid), null);
+  }
 });
 
 test("CRM navigation and client data remain admin-only", async () => {
@@ -49,8 +53,16 @@ test("CRM navigation and client data remain admin-only", async () => {
   for (const path of ["clients/page.tsx", "clients/[id]/page.tsx"]) {
     const body = source(path);
     const guard = body.indexOf('if (!user || user.role !== "ADMIN") redirect(');
-    assert.ok(guard >= 0 && guard < body.indexOf("prisma.business."));
+    assert.ok(guard >= 0 && guard < body.indexOf(path === "clients/page.tsx" ? "await listCrmClients(" : "prisma.business."));
   }
+  const route = readFileSync("src/app/api/admin/work/clients/search/route.ts", "utf8");
+  assert.ok(route.indexOf('user.role !== "ADMIN"') < route.indexOf("await request.json()"));
+  assert.ok(route.indexOf("await request.json()") < route.indexOf("await listCrmClients("));
+  assert.doesNotMatch(route, /export (?:async )?function GET/);
+  assert.match(route, /private, no-store/);
+  const ui = source("clients/CrmClientRegistry.tsx");
+  assert.match(ui, /method: "POST"/);
+  assert.doesNotMatch(ui, /method="get"|crmClientsHref|name="q"/);
 });
 
 test("an abandoned OTP change cannot verify a different saved business contact", () => {
@@ -63,7 +75,8 @@ test("an abandoned OTP change cannot verify a different saved business contact",
   assert.equal(hasVerifiedClientPhone({ ...saved, contactPhoneVerifiedAt: new Date() }), true);
 });
 
-test("overdue is a separate signal scoped to the current period", () => {
+test("past-due billing attention includes history; current-period filter remains explicit", () => {
   const now = new Date();
+  assert.deepEqual(pastDueSubscription(), { status: "PAST_DUE" });
   assert.deepEqual(overduePeriod(now), { currentPeriodStart: { lte: now }, currentPeriodEnd: { gt: now }, status: "PAST_DUE" });
 });

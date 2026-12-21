@@ -40,13 +40,21 @@ export function crmClientPath(id: string): string {
   return adminPath("/work/clients/" + encodeURIComponent(id));
 }
 
-export function crmClientsHref(input: { filter: ClientFilter; search: string; page: number }): string {
-  const params = new URLSearchParams();
-  if (input.filter !== "all") params.set("status", input.filter);
-  if (input.search) params.set("q", input.search);
-  if (input.page > 1) params.set("page", String(input.page));
-  const query = params.toString();
-  return adminPath("/work/clients") + (query ? "?" + query : "");
+export const CRM_CLIENT_SEARCH_ENDPOINT = "/api/admin/work/clients/search";
+export type ClientSearchInput = { search: string; filter: ClientFilter; page: number };
+
+export function parseClientSearchInput(input: unknown): ClientSearchInput | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const { search, filter, page } = input as Record<string, unknown>;
+  if (typeof search !== "string" || search.length > 100
+    || typeof filter !== "string" || !CLIENT_FILTERS.some((item) => item.value === filter)
+    || typeof page !== "number" || !Number.isSafeInteger(page) || page < 1 || page > 10000) return null;
+  return { search: search.trim(), filter: parseClientFilter(filter), page };
+}
+
+// Same status as billing admin attention; not a calculation of debt.
+export function pastDueSubscription() {
+  return { status: "PAST_DUE" } satisfies Prisma.SubscriptionWhereInput;
 }
 
 export function hasVerifiedClientPhone(client: {

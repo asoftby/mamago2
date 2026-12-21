@@ -10,7 +10,7 @@ import { adminPath } from "@/lib/routing/surface";
 import { formatAdminDate, formatAdminDateTime, formatAdminNumber } from "@/lib/admin/formatRu";
 import { BILLING_TRANSACTION_STATUS_LABELS_RU, CONTENT_STATUS_LABELS_RU, CONTRACT_STATUS_LABELS_RU, PLACEMENT_STATUS_LABELS_RU } from "@/lib/admin/labels.ru";
 import {
-  SUBSCRIPTION_LABELS, VERIFICATION_LABELS, currentSubscriptionQuery, overduePeriod, hasVerifiedClientPhone,
+  SUBSCRIPTION_LABELS, VERIFICATION_LABELS, currentSubscriptionQuery, pastDueSubscription, hasVerifiedClientPhone,
 } from "@/features/work/client360Model";
 
 export const dynamic = "force-dynamic";
@@ -163,7 +163,7 @@ export default async function CrmClientDetailPage({
       select: { currentPeriodEnd: true },
     }),
     prisma.subscription.findFirst({
-      where: { billingAccount: { businessId: id }, ...overduePeriod(now) },
+      where: { billingAccount: { businessId: id }, ...pastDueSubscription() },
       orderBy: [{ currentPeriodEnd: "desc" }, { id: "asc" }],
       select: { currentPeriodEnd: true, plan: { select: { name: true } } },
     }),
@@ -174,7 +174,7 @@ export default async function CrmClientDetailPage({
   const needsAttention = client.verificationStatus === "PENDING"
     || client.verificationStatus === "NEEDS_INFO"
     || client.billingAccount?.status === "SUSPENDED"
-    || (!subscription && Boolean(overdue))
+    || Boolean(overdue)
     || openSupportCount > 0;
 
   return (
@@ -220,6 +220,7 @@ export default async function CrmClientDetailPage({
               : overdue ? "Оплата просрочена · период до " + formatAdminDate(overdue.currentPeriodEnd)
               : lastSubscription ? "Последний период завершён " + formatAdminDate(lastSubscription.currentPeriodEnd) : "Нет текущего периода"}
           </p>
+          {subscription && overdue && <p className="mt-1 text-xs text-amber-700">Есть просроченный период · до {formatAdminDate(overdue.currentPeriodEnd)}</p>}
         </section>
         <section className={panel}>
           <div className="flex items-center justify-between text-gray-400"><span className={muted}>Рекламный баланс</span><CreditCard className="h-4 w-4" /></div>
