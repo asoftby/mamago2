@@ -18,6 +18,8 @@ interface Step6ContactsProps {
   data: OfferFormData;
   onChange: (updates: Partial<OfferFormData>) => void;
   isEditable: boolean;
+  /** Место уже выбрано на другом шаге: здесь только контакты. */
+  placeFixed?: boolean;
 }
 
 interface PlaceSummary {
@@ -62,7 +64,7 @@ function normalizePlaceSocialLinks(links: SocialLink[]): SocialLink[] {
   }));
 }
 
-export function Step6Contacts({ data, onChange, isEditable }: Step6ContactsProps) {
+export function Step6Contacts({ data, onChange, isEditable, placeFixed = false }: Step6ContactsProps) {
   const [placeSummary, setPlaceSummary] = useState<PlaceSummary | null>(null);
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [isLoadingPlace, setIsLoadingPlace] = useState(false);
@@ -250,7 +252,7 @@ export function Step6Contacts({ data, onChange, isEditable }: Step6ContactsProps
       <div>
         <h2 className="text-xl font-semibold mb-2">Контакты</h2>
         <p className="text-muted-foreground">
-          Выберите место или укажите дополнительные способы связи
+          {placeFixed ? "Возьмите контакты места или укажите свои для этого занятия" : "Выберите место или укажите дополнительные способы связи"}
         </p>
       </div>
 
@@ -314,7 +316,7 @@ export function Step6Contacts({ data, onChange, isEditable }: Step6ContactsProps
                     Использовать данные места
                   </Button>
                 ) : null}
-                {isEditable ? (
+                {isEditable && !placeFixed ? (
                   <Button
                     type="button"
                     size="sm"

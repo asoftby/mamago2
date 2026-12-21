@@ -11,8 +11,6 @@ import { AGE_GROUPS, convertAgeGroupsToRange } from "@/features/filters/age/ageG
 import { offerIsClass } from "./offerClassSchedule";
 
 export const MAX_CLASS_TEACHERS = 20;
-/** Своё значение вместо справочника: `own:Текст`. В фильтры не попадает. */
-export const OWN_VALUE_PREFIX = "own:";
 
 const ADULT_AGE_GROUP = "18+";
 const AGE_GROUP_VALUES: ReadonlySet<string> = new Set(AGE_GROUPS.map((group) => group.value));

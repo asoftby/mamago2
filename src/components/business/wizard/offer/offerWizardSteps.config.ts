@@ -20,7 +20,8 @@ import { showCampLodgingFormFields } from "./campOfferModel";
 import { isOfferContactsComplete } from "./contacts";
 import { getPartyFieldRules } from "@/lib/offers/partyCategoryFields";
 import { getScheduleMissingFields } from "@/lib/offers/offerSchedule";
-import { getClassScheduleMissingFields } from "@/lib/offers/offerClassSchedule";
+import { getClassScheduleMissingFields, offerIsClass } from "@/lib/offers/offerClassSchedule";
+import { getClassChecks } from "./classOfferForm";
 import { getCampShiftMissingFields } from "./campOfferModel";
 import {
   type OfferWizardStepDef,
@@ -170,6 +171,10 @@ export function getStepsForOfferType(
     openingHours: v2StepDefWithoutKey("schedule"),
     classSchedule: v2StepDefWithoutKey("schedule"),
     bookingMethod: v2StepDefWithoutKey("schedule"),
+    classPlace: v2StepDefWithoutKey("about"),
+    classGroups: v2StepDefWithoutKey("about"),
+    classTeachers: v2StepDefWithoutKey("about"),
+    classTerms: v2StepDefWithoutKey("terms"),
   };
 
   let stepKeys: OfferWizardStepKey[] = [];
@@ -309,6 +314,7 @@ export function isStepComplete(
   data: OfferFormData,
   variant: OfferWizardVariant = "v1",
 ): boolean {
+  if (variant === "v2" && offerIsClass(data.productType)) return getMissingFieldsForStep(stepKey, data, variant).length === 0;
   if (isV2CompositeStepKey(stepKey)) {
     return getV2StepMembers(stepKey, data).every((member) => isStepComplete(member, data, variant));
   }
@@ -503,6 +509,9 @@ export function getMissingFieldsForStep(
   data: OfferFormData,
   variant: OfferWizardVariant = "v1",
 ): string[] {
+  if (variant === "v2" && offerIsClass(data.productType)) {
+    return getClassChecks(data).filter((check) => check.step === stepKey && !check.ok).map((check) => check.label);
+  }
   if (isV2CompositeStepKey(stepKey)) {
     return getV2StepMembers(stepKey, data).flatMap((member) => getMissingFieldsForStep(member, data, variant));
   }

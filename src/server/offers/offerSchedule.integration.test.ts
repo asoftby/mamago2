@@ -410,6 +410,33 @@ test("одинаковое время с разными end-only периода�
 });
 
 
+test("у групп разная длительность: слоты и занятия заканчиваются по своей группе", async () => {
+  const offerId = await newOffer({
+    productType: "REGULAR_ACTIVITY", status: "PUBLISHED", bookingEnabled: true,
+    bookingMode: "USE_PUBLICATION_SLOTS", publishedAt: new Date(),
+  });
+  const day = [1, 2, 3, 4, 5, 6, 7];
+  const groups = [
+    { id: `short-${run}`, tariffs: [], days: day, time: "10:00", seats: 5, durationMin: 45 },
+    { id: `long-${run}`, tariffs: [], days: day, time: "12:00", seats: 5, durationMin: 90 },
+  ];
+  const apply = (next: typeof groups) => db.$transaction(tx => applyOfferSchedule({ db: tx, offerId, externalUrlNeedsModeration: false,
+    input: { bookingMethod: "USE_PUBLICATION_SLOTS", classSchedule: { kind: "recurring", durationMin: 45, groups: next, dates: [], period: null, closedDates: [] } } }));
+  await apply(groups);
+  const minutes = async (classGroupId: string) => {
+    const from = new Date(Date.now() + 3 * 86_400_000);
+    const result = await getSlots({ offerId, classGroupId, from, to: new Date(from.getTime() + 2 * 86_400_000), requestedSeats: 1 });
+    const slots = Array.isArray(result) ? result : (result as { slots: Array<{ startsAt: Date; endsAt: Date }> }).slots;
+    assert.ok(slots.length > 0);
+    return [...new Set(slots.map(slot => (new Date(slot.endsAt).getTime() - new Date(slot.startsAt).getTime()) / 60_000))];
+  };
+  assert.deepEqual(await minutes(groups[0].id), [45]);
+  assert.deepEqual(await minutes(groups[1].id), [90]);
+  await apply([groups[0], { ...groups[1], durationMin: 120 }]);
+  assert.deepEqual(await minutes(groups[0].id), [45]);
+  assert.deepEqual(await minutes(groups[1].id), [120]);
+});
+
 test("две группы одновременно: собственные тарифы, квоты и транзакционное бронирование", async () => {
   const offerId = await newOffer({
     productType: "REGULAR_ACTIVITY", status: "PUBLISHED", bookingEnabled: true,

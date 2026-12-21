@@ -194,7 +194,7 @@ export async function snapshotOfferSchedule(db: Db, offerId: string): Promise<Pr
           externalUrl: true,
           scheduleKind: true,
           durationMin: true,
-          rules: { select: { weekday: true, startMinutes: true, capacity: true, validFrom: true, validTo: true } },
+          rules: { select: { weekday: true, startMinutes: true, endMinutes: true, capacity: true, validFrom: true, validTo: true } },
           exceptions: { select: { date: true } },
         },
       },
@@ -309,7 +309,7 @@ async function applyClassSchedule(db: Db, offerId: string, schedule: ClassSchedu
         classGroupId: group.id,
         weekday,
         startMinutes: start,
-        endMinutes: start + schedule.durationMin,
+        endMinutes: start + (group.durationMin ?? schedule.durationMin),
         validFrom,
         validTo,
         capacity: group.seats,
@@ -321,7 +321,6 @@ async function applyClassSchedule(db: Db, offerId: string, schedule: ClassSchedu
     await reconcileRecurringSessions(db, {
       offerId,
       timezone: booking.timezone,
-      durationMin: schedule.durationMin,
       rules: unique,
       closedDates: new Set(schedule.closedDates),
     });
@@ -370,8 +369,7 @@ async function applyClassSchedule(db: Db, offerId: string, schedule: ClassSchedu
 async function reconcileRecurringSessions(db: Db, params: {
   offerId: string;
   timezone: string;
-  durationMin: number;
-  rules: Array<{ weekday: number; startMinutes: number; validFrom: Date | null; validTo: Date | null; capacity: number | null }>;
+  rules: Array<{ weekday: number; startMinutes: number; endMinutes: number; validFrom: Date | null; validTo: Date | null; capacity: number | null }>;
   closedDates: Set<string>;
 }): Promise<void> {
   const { offerId } = params;
@@ -380,14 +378,14 @@ async function reconcileRecurringSessions(db: Db, params: {
   await db.offerSession.deleteMany({
     where: { offerId, bookingRequests: { none: {} }, allocations: { none: {} } },
   });
-  // Only rows that actually change are written, in one statement per distinct quota,
+  // Only rows that actually change are written, in one statement per distinct quota and duration,
   // so a long booking history does not turn every save into a row-by-row rewrite.
   const kept = await db.offerSession.findMany({
     where: { offerId },
     select: { id: true, startAt: true, endAt: true, capacity: true, isCancelled: true },
   });
   const cancelled: string[] = [];
-  const changed = new Map<number | null, string[]>();
+  const changed = new Map<string, { capacity: number | null; durationMin: number; ids: string[] }>();
   for (const session of kept) {
     const date = dateKeyInZone(session.startAt, params.timezone);
     const local = localMinuteKey(session.startAt, params.timezone);
@@ -401,18 +399,22 @@ async function reconcileRecurringSessions(db: Db, params: {
       continue;
     }
     // Group quotas come from the rules; the shared value serves schedules without groups.
-    const endAt = session.startAt.getTime() + params.durationMin * 60_000;
+    const durationMin = rule.endMinutes - rule.startMinutes;
+    const endAt = session.startAt.getTime() + durationMin * 60_000;
     if (session.isCancelled || session.endAt.getTime() !== endAt || session.capacity !== rule.capacity) {
-      changed.set(rule.capacity, [...(changed.get(rule.capacity) ?? []), session.id]);
+      const key = `${rule.capacity}|${durationMin}`;
+      const entry = changed.get(key) ?? { capacity: rule.capacity, durationMin, ids: [] };
+      entry.ids.push(session.id);
+      changed.set(key, entry);
     }
   }
   if (cancelled.length > 0) {
     await db.offerSession.updateMany({ where: { id: { in: cancelled } }, data: { isCancelled: true } });
   }
-  for (const [capacity, ids] of changed) {
+  for (const { capacity, durationMin, ids } of changed.values()) {
     await db.$executeRaw`UPDATE "OfferSession"
       SET "isCancelled" = false, "capacity" = ${capacity}::int,
-          "endAt" = "startAt" + make_interval(mins => ${params.durationMin}::int)
+          "endAt" = "startAt" + make_interval(mins => ${durationMin}::int)
       WHERE "id" IN (${Prisma.join(ids)})`;
   }
 }

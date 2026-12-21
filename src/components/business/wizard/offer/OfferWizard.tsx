@@ -89,6 +89,14 @@ import { PartyResourceSchedule } from "./components/PartyResourceSchedule";
 import { partyOfferRequiresHallCovers } from "@/lib/offers/partyOfferMedia";
 import { Step6Contacts } from "./steps/Step6Contacts";
 import { FaqStep } from "../shared/FaqStep";
+import { ClassGroupsBlock } from "./components/class/ClassGroupsBlock";
+import { ClassPlaceBlock } from "./components/class/ClassPlaceBlock";
+import { ClassPreviewCard } from "./components/class/ClassPreviewCard";
+import { ClassTeachersBlock } from "./components/class/ClassTeachersBlock";
+import { ClassTermsBlock } from "./components/class/ClassTermsBlock";
+import { ClassTariffsEditor } from "./components/ClassTariffsEditor";
+import { buildClassContentInput, starterClassGroup, withClassGroups } from "./classOfferForm";
+import { syncClassTeachers } from "./classTeachersSync";
 
 // Central, unconditional V2 selection. Return the union type to preserve
 // compatibility of legacy branches until the old flow can be deleted.
@@ -320,7 +328,8 @@ export function OfferWizard({
     const defaults = getDefaultFormData(defaultPlaceId ?? null);
     const selectedType = creationIntent === "place" ? "PLACE_VISIT" : creationIntent === "classes" ? "REGULAR_ACTIVITY" : creationIntent === "parties" ? "PARTY_SERVICE" : creationIntent === "camps" ? "CAMP" : null;
     if (!selectedType) return defaults;
-    return { ...defaults, ...getOfferTypeSelection(selectedType), ...(selectedType === "CAMP" ? { schedule: { ...defaults.schedule, bookingMethod: "REQUEST_ONLY" as const, legacyBookingMode: null, externalUrl: "" } } : {}) };
+    return { ...defaults, ...getOfferTypeSelection(selectedType),
+      ...(selectedType === "REGULAR_ACTIVITY" ? withClassGroups(defaults, [starterClassGroup()]) : {}), ...(selectedType === "CAMP" ? { schedule: { ...defaults.schedule, bookingMethod: "REQUEST_ONLY" as const, legacyBookingMode: null, externalUrl: "" } } : {}) };
   });
   
   // Staff may browse the default step sequence before selecting a format.
@@ -408,6 +417,11 @@ export function OfferWizard({
     mode === "edit" && offer ? offer.id : null
   );
   const [isSaving, setIsSaving] = useState(false);
+  /** Открытая группа занятий: одна и та же на шагах 2, 3 и 4. */
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const classGroups = formData.schedule.classSchedule.groups;
+  const activeGroupId = classGroups.some((group) => group.id === selectedGroupId)
+    ? selectedGroupId : classGroups[0]?.id ?? null;
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Expensive business-only editors load only after the author asks for them.
   const [advancedServicesOpen, setAdvancedServicesOpen] = useState(false);
@@ -611,6 +625,31 @@ export function OfferWizard({
     }
   };
 
+  /** Перед сохранением педагоги попадают в общую базу бизнеса. Сотрудник правит чужое предложение, его базу не трогаем. */
+  const withSavedTeachers = async (form: OfferFormData): Promise<OfferFormData> => {
+    if (!offerIsClass(form.productType) || form.classContent.teachers.length === 0 || canPublishContentDirectly(userRole)) return form;
+    const saved = (JSON.parse(baselineFormJson) as OfferFormData).classContent.teachers;
+    const teachers = await syncClassTeachers(form.classContent.teachers, saved);
+    if (teachers.every((teacher, index) => teacher === form.classContent.teachers[index])) return form;
+    const teacherIds = new Map(teachers.map((teacher) => [teacher.id, teacher.teacherId]));
+    setFormData((prev) => ({
+      ...prev,
+      classContent: {
+        ...prev.classContent,
+        teachers: prev.classContent.teachers.map((teacher) => ({
+          ...teacher, teacherId: teacherIds.get(teacher.id) ?? teacher.teacherId,
+        })),
+      },
+    }));
+    return { ...form, classContent: { ...form.classContent, teachers } };
+  };
+
+  /** Уже отправленное предложение: подставленные формат и возраст групп не считаем правкой автора. */
+  const isClassContentUnchanged = (form: OfferFormData) =>
+    mode === "edit" && offer?.status !== "DRAFT" &&
+    JSON.stringify(buildClassContentInput(form)) ===
+      JSON.stringify(buildClassContentInput(JSON.parse(baselineFormJson) as OfferFormData));
+
   // Save as draft
   const handleSaveDraft = async (continueOnCurrentStep = false) => {
     if (isSaving || isSubmitting) return;
@@ -622,8 +661,9 @@ export function OfferWizard({
     setIsSaving(true);
     
     try {
+      const form = await withSavedTeachers(formData);
       const canDirectPublish = canPublishContentDirectly(userRole);
-      const placeId = formData.placeId ?? undefined;
+      const placeId = form.placeId ?? undefined;
 
       if (mode === "create" && !placeId) {
         toast.error("Не выбрано место для предложения");
@@ -631,13 +671,14 @@ export function OfferWizard({
       }
 
       if (offerId) {
-        const payload = buildOfferUpdatePayload(formData, {
+        const payload = buildOfferUpdatePayload(form, {
           // Saving a DRAFT must never publish it, including for ADMIN/MODERATOR.
           // Existing published offers retain their direct-edit behavior.
           ...(mode === "edit" && canDirectPublish && offer?.status !== "DRAFT"
             ? { status: "PUBLISHED" as const } : {}),
           wizardCompletedSteps: completedSteps,
           includeSchedule: variant === "v2" && scheduleChanged,
+          classContentUnchanged: isClassContentUnchanged(form),
           preserveClassPricingDraft: offer?.status === "DRAFT",
           previousSchedule: (JSON.parse(baselineFormJson) as OfferFormData).schedule,
           previousClassDuration: (JSON.parse(baselineFormJson) as OfferFormData).classDuration,
@@ -669,8 +710,8 @@ export function OfferWizard({
         const savedForm = saved?.packageComponentsState ? {
           ...formData, packageComponents: saved.packageComponentsState.rows,
           packageComponentsBaseline: saved.packageComponentsState.baseline,
-        } : formData;
-        if (savedForm !== formData) setFormData(savedForm);
+        } : form;
+        if (savedForm !== form) setFormData(savedForm);
         setBaselineFormJson(JSON.stringify(savedForm));
         draft.markClean();
       } else {
@@ -678,7 +719,7 @@ export function OfferWizard({
           toast.error("Не выбрано место для предложения");
           return;
         }
-        const createPayload = buildOfferCreatePayload(formData, {
+        const createPayload = buildOfferCreatePayload(form, {
           status: "DRAFT",
           wizardCompletedSteps: completedSteps,
           createRequestId: draft.createRequestId,
@@ -731,9 +772,9 @@ export function OfferWizard({
         isEdit: true,
         slug: offer?.slug ?? null,
         citySlug: offer?.place?.city?.slug ?? null,
-        offerKind: formData.offerKind,
-        offerDurationType: formData.durationType,
-        offerCampProgramType: formData.campProgramType,
+        offerKind: form.offerKind,
+        offerDurationType: form.durationType,
+        offerCampProgramType: form.campProgramType,
       });
     } catch (error: unknown) {
       console.error("Save draft error:", error);
@@ -760,7 +801,8 @@ export function OfferWizard({
     setIsSubmitting(true);
     
     try {
-      const placeId = formData.placeId ?? undefined;
+      const form = await withSavedTeachers(formData);
+      const placeId = form.placeId ?? undefined;
 
       if (mode === "create" && !placeId) {
         toast.error("Выберите своё место на шаге «Контакты» перед публикацией");
@@ -773,7 +815,7 @@ export function OfferWizard({
           return;
         }
         const finalStatus = canPublishContentDirectly(userRole) ? "PUBLISHED" : "PENDING";
-        const createPayload = buildOfferCreatePayload(formData, {
+        const createPayload = buildOfferCreatePayload(form, {
           status: finalStatus,
           wizardCompletedSteps: completedSteps,
           createRequestId: draft.createRequestId,
@@ -804,18 +846,19 @@ export function OfferWizard({
           isEdit: false,
           slug: createData.slug ?? null,
           citySlug: createData.place?.city?.slug ?? null,
-          offerKind: formData.productType === "ONE_TIME_ACTIVITY" ? "EVENT" : formData.offerKind,
-          offerDurationType: formData.durationType,
-          offerCampProgramType: formData.campProgramType,
-          offerProductType: formData.productType,
+          offerKind: form.productType === "ONE_TIME_ACTIVITY" ? "EVENT" : form.offerKind,
+          offerDurationType: form.durationType,
+          offerCampProgramType: form.campProgramType,
+          offerProductType: form.productType,
           firstPublication: true,
         });
         return;
       }
 
       const canDirectPublish = canPublishContentDirectly(userRole);
-      const updatePayload = buildOfferUpdatePayload(formData, {
+      const updatePayload = buildOfferUpdatePayload(form, {
         status: canDirectPublish ? "PUBLISHED" : "PENDING",
+        classContentUnchanged: isClassContentUnchanged(form),
         wizardCompletedSteps: completedSteps,
         includeSchedule: variant === "v2" && scheduleChanged,
         previousSchedule: (JSON.parse(baselineFormJson) as OfferFormData).schedule,
@@ -846,8 +889,8 @@ export function OfferWizard({
       const submittedForm = submitted?.packageComponentsState ? {
         ...formData, packageComponents: submitted.packageComponentsState.rows,
         packageComponentsBaseline: submitted.packageComponentsState.baseline,
-      } : formData;
-      if (submittedForm !== formData) setFormData(submittedForm);
+      } : form;
+      if (submittedForm !== form) setFormData(submittedForm);
       setBaselineFormJson(JSON.stringify(submittedForm));
       draft.markClean();
       showSuccessModal({
@@ -864,10 +907,10 @@ export function OfferWizard({
         isEdit: mode === "edit",
         slug: offer?.slug ?? null,
         citySlug: offer?.place?.city?.slug ?? null,
-        offerKind: formData.offerKind,
-        offerDurationType: formData.durationType,
-        offerCampProgramType: formData.campProgramType,
-        offerProductType: formData.productType,
+        offerKind: form.offerKind,
+        offerDurationType: form.durationType,
+        offerCampProgramType: form.campProgramType,
+        offerProductType: form.productType,
         firstPublication: !isPublishedEditMode && !revisionSentToModeration,
       });
     } catch (error: unknown) {
@@ -906,6 +949,8 @@ export function OfferWizard({
       ctaStepEnabled,
     };
     
+    const groupProps = { data: formData, onChange: handleChange, isEditable, activeGroupId, onActiveGroupChange: setSelectedGroupId };
+
     const renderBlock = (key: OfferWizardStepKey): React.ReactNode => {
       switch (key) {
         case "type":
@@ -925,7 +970,9 @@ export function OfferWizard({
         case "price":
           return (
             <div className="space-y-6">
-              <Step5Pricing {...commonProps} hideCta={variant === "v2"} />
+              {variant === "v2" && formData.productType === "REGULAR_ACTIVITY"
+                ? <ClassTariffsEditor {...groupProps} />
+                : <Step5Pricing {...commonProps} hideCta={variant === "v2"} />}
               {variant === "v2" && formData.productType !== "CAMP" && (
                 <div className="space-y-3 rounded-2xl border border-border/70 p-4">
                   {!advancedServicesOpen ? (
@@ -950,9 +997,10 @@ export function OfferWizard({
                       ) : (
                         <>
                           <p className="text-sm text-muted-foreground">
-                            Для первого сохранения пока нужно выбрать место в разделе «Условия и контакты».
+                            Для первого сохранения пока нужно выбрать место в разделе «{offerIsClass(formData.productType) ? "О предложении" : "Условия и контакты"}».
                           </p>
-                          <Button type="button" variant="outline" onClick={() => setCurrentStepKey("terms")}>
+                          <Button type="button" variant="outline"
+                            onClick={() => setCurrentStepKey(offerIsClass(formData.productType) ? "about" : "terms")}>
                             Указать место и контакты
                           </Button>
                         </>
@@ -968,7 +1016,15 @@ export function OfferWizard({
         case "openingHours":
           return <StepOpeningHours {...commonProps} />;
         case "classSchedule":
-          return <StepClassSchedule {...commonProps} showTariffs={variant !== "v2"} />;
+          return <StepClassSchedule {...groupProps} />;
+        case "classPlace":
+          return <ClassPlaceBlock {...commonProps} />;
+        case "classGroups":
+          return <ClassGroupsBlock {...groupProps} />;
+        case "classTeachers":
+          return <ClassTeachersBlock {...commonProps} />;
+        case "classTerms":
+          return <ClassTermsBlock {...commonProps} />;
         case "bookingMethod":
           return (
             <StepBookingMethod
@@ -977,7 +1033,7 @@ export function OfferWizard({
             />
           );
         case "contacts":
-          return <Step6Contacts {...commonProps} />;
+          return <Step6Contacts {...commonProps} placeFixed={offerIsClass(formData.productType) && Boolean(formData.placeId)} />;
         case "faq":
           return (
             <FaqStep
@@ -1212,7 +1268,14 @@ export function OfferWizard({
           </p>
         </div>
       ) : null}
-      <FormPrimaryContentCard>{renderStep()}</FormPrimaryContentCard>
+      <FormPrimaryContentCard>
+        {offerIsClass(formData.productType) && currentStepKey !== "type" ? (
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
+            <div className="min-w-0">{renderStep()}</div>
+            <div className="hidden lg:block"><div className="sticky top-24"><ClassPreviewCard data={formData} /></div></div>
+          </div>
+        ) : renderStep()}
+      </FormPrimaryContentCard>
 
       <FormStickyActionBar
         phase={phase}

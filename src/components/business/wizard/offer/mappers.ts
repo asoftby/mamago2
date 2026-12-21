@@ -57,6 +57,13 @@ import {
   sortCampSessions,
 } from "./campOfferModel";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
+import { readClassGroupProfiles, readClassTeachers } from "@/lib/offers/offerClassContent";
+import {
+  buildClassContentInput,
+  defaultClassConditions,
+  experienceFromMonths,
+  legacyClassAges,
+} from "./classOfferForm";
 
 const PLACE_AMENITY_KEYS = new Set<PlaceAmenityKey>([
   "parking",
@@ -121,14 +128,56 @@ function parseActivityDetailsFromDb(details: unknown): {
   classDuration: string;
   classGroupSize: string;
   classFormat: OfferFormData["classFormat"];
+  classConditions: OfferFormData["classConditions"];
 } {
   const parsed = classDetailsSchema.safeParse(details);
-  if (!parsed.success) return { classDuration: "", classGroupSize: "", classFormat: null };
-  const { duration, groupSize, format } = parsed.data;
+  if (!parsed.success) return { classDuration: "", classGroupSize: "", classFormat: null, classConditions: defaultClassConditions() };
+  const { duration, groupSize, format, ownSection, parentPresence, whatToBring, features } = parsed.data;
   return {
     classDuration: duration ?? "",
     classGroupSize: groupSize ?? "",
     classFormat: (format ?? null) as OfferFormData["classFormat"],
+    classConditions: {
+      ownSection: ownSection ?? null,
+      parentPresence: parentPresence ?? null,
+      whatToBring: whatToBring ?? "",
+      features: features ?? [],
+    },
+  };
+}
+
+type OfferClassColumns = {
+  agePolicy: import("@prisma/client").AgePolicy;
+  classFormat?: import("@prisma/client").ActivityFormat | null;
+  classOnlinePlatform?: string | null;
+  classLanguages?: string[];
+  classDirections?: string[];
+  classAgeGroups?: string[];
+  classGroupProfiles?: unknown;
+  classTeachers?: unknown;
+};
+
+/** Колонки занятия → форма. Старому предложению подставляем офлайн и его общий возраст. */
+function classContentFromOffer(
+  offer: OfferClassColumns,
+  groupIds: string[],
+  offerAges: string[],
+): OfferFormData["classContent"] {
+  const profiles = readClassGroupProfiles(offer.classGroupProfiles);
+  const fallbackAges = offer.classAgeGroups?.length ? [] : legacyClassAges(offerAges, offer.agePolicy);
+  return {
+    format: offer.classFormat ?? "OFFLINE",
+    onlinePlatform: offer.classOnlinePlatform ?? null,
+    languages: offer.classLanguages ?? [],
+    directions: offer.classDirections ?? [],
+    groups: groupIds.map((id) =>
+      profiles.find((profile) => profile.id === id) ?? { id, ageGroups: fallbackAges, format: null }),
+    ageGroups: offer.classAgeGroups?.length ? offer.classAgeGroups : fallbackAges,
+    teachers: readClassTeachers(offer.classTeachers).map(({ role, experienceMonths, ...teacher }) => ({
+      ...teacher,
+      role: role ?? "",
+      ...experienceFromMonths(experienceMonths),
+    })),
   };
 }
 
@@ -768,6 +817,7 @@ export function buildOfferCreatePayload(
       packageComponentsBaseline: data.packageComponentsBaseline ?? [],
     } : {}),
     details: buildTypeDetails(data, opts?.status === "DRAFT"),
+    ...(offerIsClass(productType) ? { classContent: buildClassContentInput(data) } : {}),
     // PARTY_SERVICE/PARTY_PACKAGE: filterable party fields → Offer columns (single-write)
     ...(buildPartyFilterColumns(data) ?? {}),
     // Camp/accommodation-поля — только для лагерей; данные скрытых шагов
@@ -797,6 +847,12 @@ function buildTypeDetails(
     if (data.classDuration) result.duration = data.classDuration;
     if (data.classGroupSize) result.groupSize = data.classGroupSize;
     if (data.classFormat != null) result.format = data.classFormat;
+    const { ownSection, parentPresence, whatToBring, features } = data.classConditions;
+    // Пустой текст сохраняем: в черновике «Свой вариант» уже выбран, но ещё не подписан.
+    if (ownSection !== null) result.ownSection = ownSection.trim();
+    if (parentPresence) result.parentPresence = parentPresence;
+    if (whatToBring.trim()) result.whatToBring = whatToBring.trim();
+    if (features.length > 0) result.features = features;
     if (includeClassPricingDraft && data.productType === "REGULAR_ACTIVITY") {
       result.classPricingDraft = data.schedule.classSchedule.groups;
     }
@@ -913,6 +969,11 @@ export function buildOfferUpdatePayload(
     previousSchedule?: OfferScheduleForm;
     /** `classDuration` исходной формы: смена длительности пересчитывает концы занятий. */
     previousClassDuration?: string;
+    /**
+     * Форма подставляет старому предложению формат и возраст групп. Пока автор их не менял, не отправляем:
+     * иначе правка цены опубликованного занятия уходила бы на модерацию.
+     */
+    classContentUnchanged?: boolean;
     /** Save unfinished group pricing only for an existing DRAFT offer. */
     preserveClassPricingDraft?: boolean;
   }
@@ -1015,6 +1076,7 @@ export function buildOfferUpdatePayload(
       packageComponentsBaseline: data.packageComponentsBaseline ?? [],
     } : {}),
     details: buildTypeDetails(data, opts?.preserveClassPricingDraft === true),
+    ...(offerIsClass(productType) && !opts?.classContentUnchanged ? { classContent: buildClassContentInput(data) } : {}),
     // PARTY_SERVICE/PARTY_PACKAGE: filterable party fields → Offer columns (single-write)
     ...(buildPartyFilterColumns(data) ?? {}),
     // CAMP — camp/accommodation-данные; иначе явные null (затирание в БД)
@@ -1106,6 +1168,7 @@ type OfferBookingRow = {
   rules?: Array<{
     weekday: number;
     startMinutes: number;
+    endMinutes?: number;
     classGroupId?: string | null;
     capacity: number | null;
     validFrom?: Date | string | null;
@@ -1177,6 +1240,13 @@ export function mapOfferToFormData(offer: {
   venuePitch?: string | null;
   visitorNote?: string | null;
   coverImage: string | null;
+  classFormat?: import("@prisma/client").ActivityFormat | null;
+  classOnlinePlatform?: string | null;
+  classLanguages?: string[];
+  classDirections?: string[];
+  classAgeGroups?: string[];
+  classGroupProfiles?: unknown;
+  classTeachers?: unknown;
   galleryImages?: unknown; // JsonValue from Prisma
   videoUrl?: string | null;
   priceCaption?: string | null;
@@ -1424,7 +1494,14 @@ export function mapOfferToFormData(offer: {
       .map((link) => link.categoryId),
     placeVisitDetails: parsePlaceVisitDetailsFromDb(offer.details),
     ...(productType === "ONE_TIME_ACTIVITY" || productType === "REGULAR_ACTIVITY"
-      ? parseActivityDetailsFromDb(offer.details)
+      ? {
+          ...parseActivityDetailsFromDb(offer.details),
+          classContent: classContentFromOffer(
+            offer,
+            restoredSchedule.classSchedule.groups.map((group) => group.id),
+            monthsToAgeGroups(offer.ageMinMonths, offer.ageMaxMonths),
+          ),
+        }
       : {}),
     // Camp fields
     campSessions: campSessions.map((session) => ({
