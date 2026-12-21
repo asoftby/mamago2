@@ -1,6 +1,7 @@
 import prisma, { prismaBase, searchIndexer } from "@/lib/prisma";
 import { ContentStatus, ModerationEntityType, ModerationAction, Prisma } from "@prisma/client";
 import { createPublishTimer } from "@/server/utils/publishPipeline";
+import { classifyPublication } from "@/server/offers/publicationClassification";
 import { resolveCanonicalActivityBusinessId } from "@/lib/auth/activityAccess";
 import { assertNoDuplicateEventOccurrence } from "@/server/services/business/businessEventDuplicates";
 
@@ -336,6 +337,15 @@ export async function approveActivity(
     activity.scheduleJson && typeof activity.scheduleJson === "object" && !Array.isArray(activity.scheduleJson)
       ? (activity.scheduleJson as Record<string, unknown>)
       : {};
+
+  // Check only first-time Event publication; updates must preserve historical
+  // event identities and bookings. An ambiguous classification remains reviewable.
+  if (activity.type === "EVENT" && activity.status === "PENDING") {
+    const classification = classifyPublication({ title: activity.title });
+    if (classification.type === "OFFER" && classification.confidence === "HIGH") {
+      throw new Error(`OFFER_CLASSIFICATION_REVIEW_REQUIRED: ${classification.reason}. Оформите услугу как Offer.`);
+    }
+  }
 
   const { resolvePendingLocationOnPublish } = await import("@/lib/business/resolvePendingLocationOnPublish");
 
