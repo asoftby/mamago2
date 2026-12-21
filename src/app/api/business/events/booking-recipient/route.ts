@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/server";
-import { canManageActivityById, coalesceActivityBusinessIdFromPlace } from "@/lib/auth/activityAccess";
+import { canManageActivityById } from "@/lib/auth/activityAccess";
 import { resolveActivityBusinessIdForCreate, resolveActivityBusinessIdForPatch } from "@/lib/auth/activityBusinessResolution";
 import { checkUserBusinessPermission, getPartnerCabinetBusiness, isPlatformContentStaff } from "@/server/permissions/business-permissions";
 
@@ -22,32 +22,29 @@ export async function GET(request: NextRequest) {
 
   const event = eventId ? await prisma.activity.findFirst({
     where: { id: eventId, type: "EVENT", status: { not: "DELETED" } },
-    select: { businessId: true, ownerUserId: true, placeId: true },
+    select: { businessId: true, ownerUserId: true },
   }) : null;
   if (eventId && (!event || !(await canManageActivityById(user, eventId)))) {
     return NextResponse.json({ error: "Event not found" }, { status: 404 });
   }
 
-  const changedPlace = Boolean(placeId && (!event || placeId !== event.placeId));
-  const place = changedPlace && placeId ? await prisma.place.findUnique({
+  // The wizard submits the selected Place even when unchanged. PATCH treats
+  // every supplied Place as authoritative, so preview must do the same.
+  const place = placeId ? await prisma.place.findUnique({
     where: { id: placeId }, select: { ownerBusinessId: true },
   }) : null;
-  if (changedPlace && !place) return NextResponse.json({ error: "Place not found" }, { status: 404 });
+  if (placeId && !place) return NextResponse.json({ error: "Place not found" }, { status: 404 });
 
   let recipientId: string | null;
   if (event) {
-    // An unchanged location preserves the actual saved recipient. For a changed
-    // location, mirror the existing PATCH rule, not the editor's own cabinet.
-    if (changedPlace) {
-      recipientId = coalesceActivityBusinessIdFromPlace(place, event.businessId);
-    } else {
-      const authorBusiness = !event.businessId ? await prisma.business.findUnique({
-        where: { ownerUserId: event.ownerUserId }, select: { id: true },
-      }) : null;
-      recipientId = resolveActivityBusinessIdForPatch({
-        existingBusinessId: event.businessId, authorBusinessId: authorBusiness?.id ?? null,
-      });
-    }
+    const authorBusiness = !place && !event.businessId ? await prisma.business.findUnique({
+      where: { ownerUserId: event.ownerUserId }, select: { id: true },
+    }) : null;
+    recipientId = resolveActivityBusinessIdForPatch({
+      existingBusinessId: event.businessId,
+      authorBusinessId: authorBusiness?.id ?? null,
+      ...(place ? { submittedPlace: place } : {}),
+    });
   } else {
     const authorBusiness = staff && !place?.ownerBusinessId ? await prisma.business.findUnique({
       where: { ownerUserId: user.id }, select: { id: true },
