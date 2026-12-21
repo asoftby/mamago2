@@ -166,7 +166,26 @@ test("business resource lifecycle with optional offers and protected bookings", 
     assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [], extra: 1 })).status, 422);
     assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [] })).status, 200);
     assert.equal((await db.bookingUnit.findUniqueOrThrow({ where: { id } })).coverImage, null);
+    // Order window of the offer (lead time and horizon): own party offer only, fixed option values.
+    const { GET: readWindow, PUT: saveWindow } = await import("../offers/[id]/booking-window/route");
+    const windowCtx = (offerId: string) => ({ params: Promise.resolve({ id: offerId }) });
+    const putWindow = (offerId: string, body: unknown) =>
+      saveWindow(new NextRequest("http://localhost/api/business/offers/" + offerId + "/booking-window", { method: "PUT", body: JSON.stringify(body) }), windowCtx(offerId));
+    const getWindow = (offerId: string) =>
+      readWindow(new NextRequest("http://localhost/api/business/offers/" + offerId + "/booking-window"), windowCtx(offerId));
+    assert.deepEqual(await (await getWindow(ownOffer.id)).json(), { leadTimeHours: 24, horizonDays: 60 }, "defaults without a booking row");
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 12, horizonDays: 90 })).status, 200);
+    const savedWindow = await db.offerBooking.findUniqueOrThrow({ where: { offerId: ownOffer.id }, select: { leadTimeHours: true, horizonDays: true } });
+    assert.deepEqual(savedWindow, { leadTimeHours: 12, horizonDays: 90 });
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 5, horizonDays: 90 })).status, 422);
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 12, horizonDays: 45 })).status, 422);
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 12, horizonDays: 90, extra: 1 })).status, 422);
+    assert.equal((await putWindow(foreignOffer.id, { leadTimeHours: 12, horizonDays: 90 })).status, 404, "another business's offer");
+    assert.equal((await db.offerBooking.count({ where: { offerId: foreignOffer.id } })), 0);
+    token = null;
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 12, horizonDays: 90 })).status, 401);
     token = outsider.token;
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 2, horizonDays: 30 })).status, 404);
     assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [] })).status, 404);
     token = null;
     assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [] })).status, 401);

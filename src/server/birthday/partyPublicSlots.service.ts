@@ -16,7 +16,10 @@ export async function getPublicPartySlotPreview(params: {
   if (!city) return null;
   const offer = await prisma.offer.findFirst({
     where: { AND: [getPublicBirthdayOfferWhere(city.id), { id: params.offerId }] },
-    select: { id: true, place: { select: { ownerBusinessId: true } } },
+    select: {
+      id: true, place: { select: { ownerBusinessId: true } },
+      offerBooking: { select: { leadTimeHours: true, horizonDays: true } },
+    },
   });
   const businessId = offer?.place?.ownerBusinessId;
   if (!businessId) return null;
@@ -60,6 +63,8 @@ export async function getPublicPartySlotPreview(params: {
     slots: previewPartySlots({
       day: params.day, durationMinutes: params.durationMinutes,
       guestCount: params.guestCount, now, units,
+      leadTimeHours: offer?.offerBooking?.leadTimeHours ?? null,
+      horizonDays: offer?.offerBooking?.horizonDays ?? null,
     }),
   };
 }

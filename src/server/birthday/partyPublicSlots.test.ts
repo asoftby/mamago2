@@ -43,6 +43,21 @@ assert.deepEqual(preview([unit, { ...unit, allocations: [blocked] }]), preview()
 assert.deepEqual(previewPartySlots({ day: "2026-02-30", durationMinutes: 180, guestCount: 3, now, units: [unit] }), []);
 assert.deepEqual(previewPartySlots({ day, durationMinutes: 10, guestCount: 3, now, units: [unit] }), []);
 assert.deepEqual(previewPartySlots({ day, durationMinutes: 180, guestCount: 3, now: new Date("2026-11-16T13:00:00Z"), units: [unit] }), [], "past service start must not show");
+// Order window: lead time and horizon of the offer cut the public preview.
+const win = (leadTimeHours: number | null, horizonDays: number | null, at = now) =>
+  previewPartySlots({ day, durationMinutes: 180, guestCount: 8, now: at, units: [unit], leadTimeHours, horizonDays }).map(s => s.start);
+assert.deepEqual(win(24, 60), ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"], "far enough in the future, inside the horizon");
+assert.deepEqual(win(null, null), preview().map(s => s.start), "no window means no extra limit");
+assert.deepEqual(win(0, 10), [], "15 days away is outside a 10-day horizon");
+// «Now» is 12:00 Minsk the day before; the first service start (10:00) is 22 h away.
+const dayBefore = new Date("2026-11-15T09:00:00.000Z");
+assert.deepEqual(win(24, 60, dayBefore), ["12:00", "13:00", "14:00", "15:00"], "24 h lead cuts starts earlier than 12:00");
+assert.deepEqual(win(23, 60, dayBefore), ["11:00", "12:00", "13:00", "14:00", "15:00"], "23 h cuts only the 10:00 start");
+assert.deepEqual(win(22, 60, dayBefore), ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"], "exactly the lead time is allowed");
+// Step 30 and 12:30: a 10:00-12:00 booking plus 30 min cleanup frees the next start at 12:30.
+const step30 = { ...unit, prepMinutes: 0, cleanupMinutes: 30, stepMinutes: 30, rules: [{ weekday: 1, startMinutes: 600, endMinutes: 1080 }],
+  allocations: [{ blockStart: new Date("2026-11-16T07:00:00.000Z"), blockEnd: new Date("2026-11-16T09:30:00.000Z") }] };
+assert.equal(previewPartySlots({ day, durationMinutes: 120, guestCount: 8, now, units: [step30] })[0].start, "12:30", "next start after 10:00-12:00 + 30 min cleanup");
 const service = readFileSync("src/server/birthday/partyPublicSlots.service.ts", "utf8");
 const endpoint = readFileSync("src/app/api/public/birthday/availability/route.ts", "utf8");
 for (const s of [
