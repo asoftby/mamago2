@@ -46,6 +46,7 @@ test("auth scenarios only allow their own secret link in a CTA", () => {
     assert.equal(validateWelcomeBinding(candidate([button])), null);
     assert.equal(validateScenarioBinding(scenario, candidate([button], secret)), null);
     assert.equal(validateScenarioBinding(scenario, candidate([button], "Access", secret)), null);
+    assert.equal(validateScenarioBinding(scenario, candidate([button, { id: "text", type: "text", content: secret }])), null);
     for (const patch of [
       { title: secret }, { text: secret }, { buttonLabel: secret }, { buttonUrl: "https://evil.invalid/" + secret },
       { buttonUrl: "{{links.homeUrl}}" }, { buttonUrl: "" },

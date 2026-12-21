@@ -5,7 +5,7 @@ import { requireAdminApiUser } from "@/lib/auth/requireAdminApi";
 import { requireSameOriginJsonMutation } from "@/lib/auth/requireSameOriginJsonMutation";
 import { validateScenarioBinding, TRANSACTIONAL_SCENARIOS, type TransactionalScenario } from "@/features/email-studio/lib/welcome-binding-policy";
 import { getScenarioBinding, getWelcomeVersion, listEligibleScenarioVersions, setScenarioBinding } from "@/features/email-studio/server/welcome-binding.service";
-import { renderBoundScenarioVersion } from "@/features/email-studio/server/welcome-binding-render.service";
+import { renderBoundScenarioVersion, getScenarioPreviewOrigin } from "@/features/email-studio/server/welcome-binding-render.service";
 
 const Id = z.string().min(1).max(128);
 const Mutation = z.object({ versionId: Id.nullable(), expectedVersionId: Id.nullable() }).strict();
@@ -30,11 +30,12 @@ export async function GET(req: NextRequest) {
     if (previewId !== null) {
       if (!Id.safeParse(previewId).success) return json({ error: "Некорректная версия." }, 400);
       const candidate = await getWelcomeVersion(previewId);
+      const origin = getScenarioPreviewOrigin();
       const preview = candidate && await renderBoundScenarioVersion(scenario.data, candidate, {
         userName: "Аня Петрова",
-        ctaUrl: scenario.data === "WELCOME_EMAIL" ? "https://mamago.by/me/plan" :
-          scenario.data === "VERIFY_EMAIL" ? "https://mamago.by/api/auth/verify-email/demo-token" :
-            "https://mamago.by/reset-password/demo-token",
+        ctaUrl: origin + (scenario.data === "WELCOME_EMAIL" ? "/me/plan" :
+          scenario.data === "VERIFY_EMAIL" ? "/api/auth/verify-email/demo-token" :
+            "/reset-password/demo-token"),
       }, true);
       return preview ? json({ subject: preview.subject, html: preview.html, versionId: previewId })
         : json({ error: "Версия не подходит для отправки." }, 400);

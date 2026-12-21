@@ -57,10 +57,21 @@ export async function resolveScenarioStudioEmail(scenario: TransactionalScenario
   }
 }
 
+/** The local HTTP editor uses a synthetic HTTPS preview; DEV/PROD use their own origin. */
+export function getScenarioPreviewOrigin(): string {
+  try {
+    const url = new URL(getCanonicalPublicAppUrl());
+    if (url.protocol === "https:" && !url.username && !url.password) return url.origin;
+  } catch {
+    // Keep preview available when the local public URL is not configured.
+  }
+  return "https://mamago.by";
+}
+
 function buildAuthContext(scenario: "VERIFY_EMAIL" | "RESET_PASSWORD", ctaUrl: string, preview: boolean): EmailTemplateRenderContext | null {
   try {
     const url = new URL(ctaUrl);
-    const origin = preview ? "https://mamago.by" : new URL(getCanonicalPublicAppUrl()).origin;
+    const origin = preview ? getScenarioPreviewOrigin() : new URL(getCanonicalPublicAppUrl()).origin;
     const prefix = scenario === "VERIFY_EMAIL" ? "/api/auth/verify-email/" : "/reset-password/";
     const token = url.pathname.slice(prefix.length);
     if (url.protocol !== "https:" || url.origin !== origin || url.username || url.password ||

@@ -162,14 +162,29 @@ test("explicit transactional binding lifecycle, preview, admin guard and one tra
       const previewData = await preview.json();
       assert.ok(previewData.html.includes(prefix + "demo-token"));
       assert.ok(!previewData.html.includes(token));
+      process.env.APP_PUBLIC_URL = "https://dev.mamago.by";
+      try {
+        const devPreview = await GET(new NextRequest(endpoint + "&previewVersionId=" + version.id));
+        assert.equal(devPreview.status, 200);
+        assert.ok((await devPreview.json()).html.includes("https://dev.mamago.by" + prefix + "demo-token"));
+      } finally {
+        process.env.APP_PUBLIC_URL = "https://mamago.by";
+      }
       assert.equal((await POST(mutation(version.id, null))).status, 200);
       assert.equal((await POST(mutation(null, null))).status, 409);
       const rendered = await resolveScenarioStudioEmail(scenario, { ctaUrl });
       assert.ok(rendered);
-      assert.ok(rendered.html.includes(ctaUrl));
+      assert.ok(rendered.html.includes('href="' + ctaUrl + '"'));
+      assert.ok(!rendered.html.split('href="' + ctaUrl + '"').join("").includes(token), "token must only appear as CTA href");
       assert.ok(rendered.text.includes(ctaUrl));
       assert.ok(!rendered.subject.includes(token));
-      for (const bad of ["https://evil.invalid" + prefix + token, ctaUrl + "?x=1", ctaUrl + "#x", "https://mamago.by/wrong/" + token, "https://mamago.by" + prefix + "demo-token"]) {
+      for (const bad of [
+        "https://evil.invalid" + prefix + token, ctaUrl + "?x=1", ctaUrl + "#x",
+        "https://mamago.by/wrong/" + token, "https://mamago.by" + prefix + "demo-token",
+        ctaUrl.replace("https:", "http:"), ctaUrl.replace("https://", "https://user@"),
+        ctaUrl + "/extra", ctaUrl.replace(token, token.toUpperCase()),
+        "https://mamago.by" + (scenario === "VERIFY_EMAIL" ? "/reset-password/" : "/api/auth/verify-email/") + token,
+      ]) {
         assert.equal(await resolveScenarioStudioEmail(scenario, { ctaUrl: bad }), null);
       }
       await authSend();
