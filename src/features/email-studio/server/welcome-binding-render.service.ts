@@ -1,0 +1,90 @@
+import "server-only";
+import { render } from "@react-email/render";
+import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
+import { resolveEmailCtaUrl } from "@/features/email/lib/email-cta-url";
+import { validateScenarioBinding, SCENARIO_TEMPLATE, type TransactionalScenario, type WelcomeBindingCandidate } from "@/features/email-studio/lib/welcome-binding-policy";
+import { getScenarioBinding } from "./welcome-binding.service";
+import { renderEmailSubject, renderEmailTextTokens, renderEmailTemplateToReact, type EmailTemplateRenderContext } from "./email-template-renderer";
+
+export type WelcomeRenderInput = { userName?: string | null; ctaUrl: string };
+export type RenderedWelcomeEmail = { subject: string; html: string; text: string };
+
+export function buildWelcomeRenderContext(input: WelcomeRenderInput): EmailTemplateRenderContext | null {
+  const resolved = resolveEmailCtaUrl(input.ctaUrl);
+  if (!resolved) return null;
+  try {
+    const url = new URL(resolved);
+    const origin = new URL(getCanonicalPublicAppUrl()).origin;
+    if (url.protocol !== "https:" || url.username || url.password ||
+        (url.origin !== origin && url.origin !== "https://mamago.by")) return null;
+    const name = input.userName?.trim() || null;
+    const replyTo = process.env.EMAIL_REPLY_TO?.trim() ?? "";
+    return {
+      user: { firstName: name?.split(/\s+/)[0] ?? null, fullName: name },
+      city: { name: null },
+      links: { homeUrl: url.href },
+      plan: { date: null },
+      brand: { name: "mamaGo", supportEmail: /^[^\s<>@]+@[^\s<>@]+$/.test(replyTo) ? replyTo : "support@mamago.by" },
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Shared by actual delivery and immutable snapshot preview. */
+export async function renderBoundScenarioVersion(scenario: TransactionalScenario, candidate: WelcomeBindingCandidate, input: WelcomeRenderInput, preview = false): Promise<RenderedWelcomeEmail | null> {
+  const document = validateScenarioBinding(scenario, candidate);
+  const context = scenario === "WELCOME_EMAIL" ? buildWelcomeRenderContext(input) : buildAuthContext(scenario, input.ctaUrl, preview);
+  if (!document || !context) return null;
+  if (!document.blocks.some((block) => (block.type === "hero" || block.type === "cta") &&
+      /^\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}$/.exec(block.buttonUrl)?.[1] === SCENARIO_TEMPLATE[scenario].cta && renderEmailTextTokens(block.buttonLabel, context))) return null;
+  const subject = renderEmailSubject(candidate.subject, context);
+  if (!subject.trim() || /[\x00-\x1f\x7f]/.test(subject) || subject.length > 255) return null;
+  const tree = renderEmailTemplateToReact(document, context, { preheader: candidate.preheader });
+  const html = await render(tree);
+  const text = await render(tree, { plainText: true });
+  return { subject, html, text };
+}
+
+/** Only resolution/rendering is caught; transport must remain outside the fallback boundary. */
+export async function resolveScenarioStudioEmail(scenario: TransactionalScenario, input: WelcomeRenderInput): Promise<RenderedWelcomeEmail | null> {
+  try {
+    const candidate = await getScenarioBinding(scenario);
+    return candidate ? await renderBoundScenarioVersion(scenario, candidate, input) : null;
+  } catch {
+    console.warn("[email-studio] transactional template unavailable; using existing fallback");
+    return null;
+  }
+}
+
+/** The local HTTP editor uses a synthetic HTTPS preview; DEV/PROD use their own origin. */
+export function getScenarioPreviewOrigin(): string {
+  try {
+    const url = new URL(getCanonicalPublicAppUrl());
+    if (url.protocol === "https:" && !url.username && !url.password) return url.origin;
+  } catch {
+    // Keep preview available when the local public URL is not configured.
+  }
+  return "https://mamago.by";
+}
+
+function buildAuthContext(scenario: "VERIFY_EMAIL" | "RESET_PASSWORD", ctaUrl: string, preview: boolean): EmailTemplateRenderContext | null {
+  try {
+    const url = new URL(ctaUrl);
+    const origin = preview ? getScenarioPreviewOrigin() : new URL(getCanonicalPublicAppUrl()).origin;
+    const prefix = scenario === "VERIFY_EMAIL" ? "/api/auth/verify-email/" : "/reset-password/";
+    const token = url.pathname.slice(prefix.length);
+    if (url.protocol !== "https:" || url.origin !== origin || url.username || url.password ||
+        url.search || url.hash || !url.pathname.startsWith(prefix) ||
+        !(preview ? token === "demo-token" : /^[a-f0-9]{64}$/.test(token))) return null;
+    const context = buildWelcomeRenderContext({ ctaUrl: origin });
+    if (!context) return null;
+    context.links = { homeUrl: origin, ...(scenario === "VERIFY_EMAIL" ? { verifyEmailUrl: url.href } : { resetPasswordUrl: url.href }) };
+    return context;
+  } catch {
+    return null;
+  }
+}
+export const renderBoundWelcomeVersion = (candidate: WelcomeBindingCandidate, input: WelcomeRenderInput) =>
+  renderBoundScenarioVersion("WELCOME_EMAIL", candidate, input);
+export const resolveWelcomeStudioEmail = (input: WelcomeRenderInput) => resolveScenarioStudioEmail("WELCOME_EMAIL", input);
