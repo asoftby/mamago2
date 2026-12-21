@@ -14,10 +14,12 @@ interface OfferCategoryPickerProps {
   isEditable: boolean;
   /** Single-service offers have one primary category; other offer types can select up to 3. */
   maxSelected?: number;
+  /** Hide retired options; a selected one always stays visible. */
+  isOptionHidden?: (option: CategoryOption) => boolean;
 }
 
 /** Категории предложения: до 3, справочник зависит от формата (шаг «Что предлагаете»). */
-export function OfferCategoryPicker({ productType, value, onChange, isEditable, maxSelected = MAX_OFFER_CATEGORIES }: OfferCategoryPickerProps) {
+export function OfferCategoryPicker({ productType, value, onChange, isEditable, maxSelected = MAX_OFFER_CATEGORIES, isOptionHidden }: OfferCategoryPickerProps) {
   const [loaded, setLoaded] = useState<{ productType: OfferProductType; options: CategoryOption[] } | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -54,7 +56,7 @@ export function OfferCategoryPicker({ productType, value, onChange, isEditable, 
     }
   };
 
-  const items: ChipItem[] = (options ?? []).map((option) => {
+  const items: ChipItem[] = (options ?? []).filter((option) => value.includes(option.id) || !isOptionHidden?.(option)).map((option) => {
     const active = value.includes(option.id);
     return {
       id: option.id,
