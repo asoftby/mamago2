@@ -17,6 +17,7 @@ import { BookingDecisionCapacityError, getBusinessBookingById } from "./bookingQ
 import { getBusinessBookings, updateBookingStatus } from "./bookingQuery.service";
 import { eventRosterWhere } from "@/lib/business/eventRosterScope";
 import { getBusinessInbox } from "./businessInbox.service";
+import { manualEventBookingWhere } from "./manualEventBookingWhere";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || !["localhost", "127.0.0.1"].includes(new URL(databaseUrl).hostname)) {
@@ -662,6 +663,42 @@ test("event booking uses persisted sessions, serializes requests and appears in 
     const manualDateRow = await prisma.bookingRequest.findUniqueOrThrow({ where: { id: manualDate.bookingId } });
     assert.equal(manualDateRow.requestedDate?.toISOString(), new Date(today).toISOString());
     assert.equal(manualDateRow.requestedTime, null);
+
+    // Regression: a staff author and the receiving business are different.
+    // The manual selector, create command and inbox must agree on recipient.
+    const editor = await prisma.user.create({ data: { email: `editor-${suffix}@example.test` } });
+    const editorBusiness = await prisma.business.create({ data: { ownerUserId: editor.id, name: "Separate editor business" } });
+    try {
+      const hostedEvent = await makeEvent({
+        participationMode: "time-slots",
+        timeSlots: { dates: [{ isoDate: date, slots: [{ startTime: "16:00", capacity: 5 }] }] },
+      });
+      await prisma.activity.update({ where: { id: hostedEvent.id }, data: { ownerUserId: editor.id } });
+      assert.equal(await prisma.activity.count({
+        where: { ...manualEventBookingWhere(business.id), id: hostedEvent.id },
+      }), 1);
+      assert.equal(await prisma.activity.count({
+        where: { ...manualEventBookingWhere(editorBusiness.id), id: hostedEvent.id },
+      }), 0);
+      const input = {
+        publicationType: "EVENT" as const, publicationId: hostedEvent.id,
+        selectedSessionId: hostedEvent.sessions[0]!.id,
+        customerName: "Synthetic attendee", customerPhone: "+375291110097", status: "CONFIRMED" as const,
+      };
+      await assert.rejects(createManualBooking(input, {
+        businessId: editorBusiness.id, actorId: editor.id, requestKey: randomUUID(),
+      }), /недоступно/);
+      const created = await createManualBooking(input, { ...context, requestKey: randomUUID() });
+      assert.ok((await getBusinessInbox({ businessId: business.id, bucket: "UPCOMING", kind: "standard" }))
+        .items.some(item => item.id === created.bookingId));
+      assert.ok(!(await getBusinessInbox({ businessId: editorBusiness.id, bucket: "UPCOMING", kind: "standard" }))
+        .items.some(item => item.id === created.bookingId));
+      await prisma.activity.update({ where: { id: hostedEvent.id }, data: { ownerUserId: owner.id } });
+    } finally {
+      await prisma.activity.updateMany({ where: { ownerUserId: editor.id, businessId: business.id }, data: { ownerUserId: owner.id } });
+      await prisma.business.delete({ where: { id: editorBusiness.id } });
+      await prisma.user.delete({ where: { id: editor.id } });
+    }
 
     const orphan = await prisma.bookingRequest.create({ data: {
       businessId: business.id, publicationType: "EVENT", customerName: "Orphan event test", customerPhone: "+375291112233",
