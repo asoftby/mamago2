@@ -51,6 +51,7 @@ test("auth scenarios only allow their own secret link in a CTA", () => {
       { title: secret }, { text: secret }, { buttonLabel: secret }, { buttonUrl: "https://evil.invalid/" + secret },
       { buttonUrl: "{{links.homeUrl}}" }, { buttonUrl: "" },
       { buttonUrl: scenario === "VERIFY_EMAIL" ? "{{links.resetPasswordUrl}}" : "{{links.verifyEmailUrl}}" },
+      { buttonUrl: scenario === "BUSINESS_INVITE" ? "{{links.familyInviteUrl}}" : "{{links.businessInviteUrl}}" },
     ]) assert.equal(validateScenarioBinding(scenario, candidate([{ ...button, ...patch }])), null);
     assert.equal(validateScenarioBinding(scenario, candidate([button, { id: "image", type: "hero", title: "", text: "", buttonLabel: "", buttonUrl: "", align: "center", imageUrl: "https://evil.invalid/" + secret }])), null);
     assert.equal(validateScenarioBinding(scenario, candidate([button, { id: "header", type: "header", brandText: "mamaGo", brandHref: secret }])), null);

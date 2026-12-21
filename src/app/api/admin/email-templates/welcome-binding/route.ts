@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
     if (previewId !== null) {
       if (!Id.safeParse(previewId).success) return json({ error: "Некорректная версия." }, 400);
       const candidate = await getWelcomeVersion(previewId);
-      const origin = getScenarioPreviewOrigin();
+      const origin = getScenarioPreviewOrigin(scenario.data);
       const preview = candidate && await renderBoundScenarioVersion(scenario.data, candidate, {
         userName: "Аня Петрова", inviterName: "Аня", businessName: "Демо-команда", expiresInDays: 7,
         ctaUrl: origin + (scenario.data === "WELCOME_EMAIL" ? "/me/plan" :
