@@ -603,6 +603,21 @@ export async function approveOffer(
   // the moderator can simply retry.
   const { approveRequestedBirthdayPlacementInTx } = await import("@/server/offers/birthdayPlacementModeration");
   await prismaBase.$transaction(async (tx) => {
+    // Serialize all publication decisions for this business. A concurrent
+    // approval must not consume the same free slot twice.
+    const businessId = offer.place?.ownerBusinessId;
+    if (businessId) {
+      await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${businessId} FOR UPDATE`;
+      const now = new Date();
+      const [subscription, placement, servicePlacement] = await Promise.all([
+        tx.subscription.findFirst({ where: { billingAccount: { businessId }, status: { in: ["ACTIVE", "TRIALING"] }, currentPeriodStart: { lte: now }, currentPeriodEnd: { gt: now }, plan: { maxOffers: { gt: 1 } } }, select: { plan: { select: { maxOffers: true } } }, orderBy: { currentPeriodEnd: "desc" } }),
+        tx.businessPlacement.findFirst({ where: { businessId, status: "ACTIVE", startsAt: { lte: now }, endsAt: { gt: now }, plan: { maxOffers: { gt: 1 } } }, select: { plan: { select: { maxOffers: true } } } }),
+        tx.businessServicePlacement.findFirst({ where: { businessId, entityType: "OFFER", status: "ACTIVE", startsAt: { lte: now }, endsAt: { gt: now }, OR: [{ entityId: offerId }, { entityId: null }] }, select: { id: true } }),
+      ]);
+      const maxOffers = Math.max(1, subscription?.plan.maxOffers ?? 0, placement?.plan?.maxOffers ?? 0);
+      const published = await tx.offer.count({ where: { status: "PUBLISHED", archivedAt: null, id: { not: offerId }, place: { ownerBusinessId: businessId } } });
+      if (!servicePlacement && published >= maxOffers) throw new Error("FREE_OFFER_LIMIT_REACHED: Для публикации дополнительного предложения требуется платное размещение");
+    }
     await tx.offer.update({
       where: { id: offerId },
       data: { status: "PUBLISHED", publishedAt: new Date() },
