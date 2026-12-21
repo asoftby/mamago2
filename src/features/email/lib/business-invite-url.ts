@@ -8,4 +8,3 @@ export function getBusinessInvitePublicBaseUrl(): string {
   }
   return getCanonicalPublicAppUrl();
 }
-
