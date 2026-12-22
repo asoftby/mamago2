@@ -10,6 +10,8 @@ export type RankableClass = {
   id: string;
   isPromoted: boolean;
   isFreeBoosted: boolean;
+  /** Занятие только онлайн без места: ниже местных с тем же соответствием возрасту. */
+  isPlaceless: boolean;
   agePolicy: AgePolicy;
   ageMinMonths: number | null;
   ageMaxMonths: number | null;
@@ -40,7 +42,7 @@ function ageTier(offer: RankableClass, ages: ReadonlyArray<AgeInterval | null>, 
 }
 
 /**
- * Order of «Занятия»: age fit, then the child's interests, then freshness.
+ * Order of «Занятия»: age fit, local before online-only without a place, then the child's interests, then freshness.
  *
  * It only reorders: membership stays with the public listing (see rankForFamily).
  * Boost keeps its slots inside an age tier, so a paid class that does not fit the
@@ -59,7 +61,7 @@ export function rankClasses<T extends RankableClass>(offers: readonly T[], audie
   const newestFirst = [...offers].sort((a, b) =>
     (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "") || b.id.localeCompare(a.id));
   const ranked = rankForFamily(newestFirst, (offer) =>
-    (tiers.get(offer.id) ?? 0) * (MAX_INTEREST_MATCHES + 1)
+    ((tiers.get(offer.id) ?? 0) * 2 + (offer.isPlaceless ? 0 : 1)) * (MAX_INTEREST_MATCHES + 1)
       + Math.min(new Set(offer.interestSlugs.filter((slug) => interests.has(slug))).size, MAX_INTEREST_MATCHES));
-  return composePromotedCards(ranked, (offer) => String(tiers.get(offer.id)), (offer) => offer.isFreeBoosted);
+  return composePromotedCards(ranked, (offer) => `${tiers.get(offer.id)}:${offer.isPlaceless}`, (offer) => offer.isFreeBoosted);
 }

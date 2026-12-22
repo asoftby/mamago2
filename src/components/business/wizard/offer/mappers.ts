@@ -1,3 +1,4 @@
+import { classMayOmitPlace } from "./classOfferForm";
 import type { OfferKind, OfferStatus, PartyCategory, PartyOccasion } from "@prisma/client";
 import type {
   OfferFormData,
@@ -714,7 +715,7 @@ export function buildOfferCreatePayload(
     includeSchedule?: boolean;
   }
 ) {
-  if (!data.placeId) {
+  if (!data.placeId && !classMayOmitPlace(data)) {
     throw new Error("placeId is required to create offer payload");
   }
   // Group tariffs are the source of truth for regular classes.
@@ -739,7 +740,7 @@ export function buildOfferCreatePayload(
   const base = {
     source: "PLACE" as const,
     createRequestId: opts?.createRequestId,
-    selectedPlace: { id: data.placeId },
+    selectedPlace: data.placeId ? { id: data.placeId } : undefined,
     kind: formKindToApiKind(data),
     title: data.title.trim() || "Новое предложение",
     shortDescription: data.shortDescription.trim() || "—",
@@ -998,7 +999,8 @@ export function buildOfferUpdatePayload(
   const requestedPlacements = inferRequestedPlacementsFromForm(data, productType);
 
   const payload: Record<string, unknown> = {
-    selectedPlace: data.placeId ? { id: data.placeId } : undefined,
+    // null снимает место: разрешено только занятию целиком онлайн.
+    selectedPlace: data.placeId ? { id: data.placeId } : classMayOmitPlace(data) ? null : undefined,
     title: data.title.trim() || "Новое предложение",
     shortDescription: data.shortDescription.trim() || "—",
     description: data.description?.trim() || "",

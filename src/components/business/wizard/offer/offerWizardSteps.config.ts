@@ -7,6 +7,7 @@
  * - CAMP: Лагерь / смена
  */
 
+import { classMayOmitPlace } from "./classOfferForm";
 import type { ReviewSection } from "../shared/types";
 import type {
   OfferWizardType,
@@ -615,7 +616,7 @@ export function getMissingFieldsForStep(
       break;
 
     case "contacts":
-      if (!data.placeId) missing.push("Место для предложения");
+      if (!data.placeId && !classMayOmitPlace(data)) missing.push("Место для предложения");
       break;
 
     case "openingHours":

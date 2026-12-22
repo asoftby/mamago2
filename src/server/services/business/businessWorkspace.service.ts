@@ -168,9 +168,10 @@ export async function getBusinessWorkspaceData(params: {
     prisma.offer.findMany({
       where: {
         archivedAt: null,
-        place: {
-          OR: [{ ownerBusinessId: params.businessId }, { createdByUserId: params.userId }],
-        },
+        OR: [
+          { place: { OR: [{ ownerBusinessId: params.businessId }, { createdByUserId: params.userId }] } },
+          { placeId: null, ownerBusinessId: params.businessId },
+        ],
       },
       select: {
         id: true,
@@ -417,7 +418,10 @@ export async function getBusinessPublicationsPerformance(params: {
     }),
     prisma.offer.findMany({
       where: {
-        place: analyticsPlaceOwnerWhere(params.userId, params.businessId),
+        OR: [
+          { place: analyticsPlaceOwnerWhere(params.userId, params.businessId) },
+          { placeId: null, ownerBusinessId: params.businessId },
+        ],
       },
       select: { id: true, title: true, updatedAt: true, status: true, archivedAt: true },
       orderBy: { updatedAt: "desc" },

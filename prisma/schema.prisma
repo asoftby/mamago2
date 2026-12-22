@@ -1790,6 +1790,7 @@ model Business {
   bookingUnits BookingUnit[]
   teachers BusinessTeacher[]
   owner                   User                          @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  ownedOffers             Offer[]                       @relation("OfferOwnerBusiness")
   contracts               BusinessContract[]
   commercialCounterparty  CommercialCounterparty?
   invites                 BusinessInvite[]
@@ -2793,9 +2794,13 @@ model Offer {
   id                       String               @id @default(cuid())
   /// Nullable: DRAFT Offers may temporarily exist without a Place (e.g.
   /// legacy Phoenix imports with no resolvable Place relation). PENDING/
-  /// PUBLISHED always require a Place — enforced in application code
+  /// PUBLISHED require a Place unless the class is online-only — enforced in application code
   /// (see src/lib/offers/offerPlaceRequirement.ts), not by this schema.
   placeId                  String?
+  /// Владелец занятия только онлайн, у которого нет места. Пока место есть, владелец — бизнес места
+  /// (см. src/lib/offers/offerOwner.ts).
+  ownerBusinessId          String?
+  ownerBusiness            Business?            @relation("OfferOwnerBusiness", fields: [ownerBusinessId], references: [id], onDelete: SetNull)
   productType              OfferProductType?
   /// Источник контактных данных предложения: manual | place
   contactSource            String?              @default("manual")
@@ -2983,6 +2988,7 @@ model Offer {
 
   wishlistItems WishlistItem[]
   @@unique([cityId, slug])
+  @@index([ownerBusinessId])
   @@index([placeId])
   @@index([status])
   @@index([archivedAt])

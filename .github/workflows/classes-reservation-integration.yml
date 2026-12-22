@@ -72,7 +72,7 @@ jobs:
       - name: Class requests without a slot (group, tariff, child ownership, idempotency)
         env:
           NODE_OPTIONS: "--conditions=react-server"
-        run: pnpm exec tsx --test src/server/services/booking/classRequest.postgres.integration.test.ts
+        run: pnpm exec tsx --test src/server/services/booking/classRequest.postgres.integration.test.ts src/server/offers/onlineClassWithoutPlace.postgres.integration.test.ts
       - name: Booking status row-lock concurrency regression
         env:
           RUN_BOOKING_LOCK_DB_TEST: "1"

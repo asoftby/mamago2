@@ -5,6 +5,7 @@ import { CLASS_SECTIONS } from "@/lib/offers/classCatalog";
 import { asLessonFormat, buildClassCard, type ClassCard, type ClassCardAction } from "@/lib/offers/classCard";
 import { classDetails } from "@/lib/offers/offer-types/details-schemas";
 import { parseClassDurationMinutes } from "@/lib/offers/offerClassSchedule";
+import { offerOwnerBusinessId } from "@/lib/offers/offerOwner";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
 import { formatPublicCardPrice } from "@/domain/pricing/publicCardPrice";
@@ -19,7 +20,7 @@ const classCardSelect = {
   classChipSlugs: true, classFormat: true, classOnlinePlatform: true, classLanguages: true, classDirections: true,
   classAgeGroups: true, classGroupProfiles: true, classTeachers: true,
   priceMode: true, priceFrom: true, priceTo: true, currency: true,
-  bookingEnabled: true, bookingMode: true,
+  bookingEnabled: true, bookingMode: true, ownerBusinessId: true,
   offerBooking: { select: { externalUrl: true, durationMin: true } },
   place: { select: { title: true, customAddress: true, formattedAddr: true, ownerBusinessId: true } },
   classGroups: {
@@ -122,7 +123,7 @@ export async function loadClassCard(offerId: string, now = new Date()): Promise<
     features: details.features ?? [],
     action: resolveClassCardAction({
       bookingEnabled: offer.bookingEnabled, bookingMode: offer.bookingMode, externalUrl,
-      hasBusiness: Boolean(offer.place?.ownerBusinessId),
+      hasBusiness: Boolean(offerOwnerBusinessId(offer)),
     }),
     externalUrl: offer.bookingMode === "EXTERNAL" ? externalUrl : null,
   });

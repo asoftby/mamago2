@@ -1,5 +1,6 @@
 "use client";
 
+import { classMayOmitPlace } from "./classOfferForm";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
@@ -408,7 +409,7 @@ export function OfferWizard({
   useEffect(() => {
     if (!defaultPlaceId) return;
     setFormData((prev) => {
-      if (prev.placeId) return prev;
+      if (prev.placeId || classMayOmitPlace(prev)) return prev;
       return { ...prev, placeId: defaultPlaceId };
     });
   }, [defaultPlaceId]);
@@ -507,7 +508,7 @@ export function OfferWizard({
         ...(restored.formData?.birthdayDetails ?? {}),
       },
     };
-    if (!nextFormData.placeId && defaultPlaceId) {
+    if (!nextFormData.placeId && defaultPlaceId && !classMayOmitPlace(nextFormData)) {
       nextFormData.placeId = defaultPlaceId;
     }
     setFormData(nextFormData);
@@ -665,7 +666,7 @@ export function OfferWizard({
       const canDirectPublish = canPublishContentDirectly(userRole);
       const placeId = form.placeId ?? undefined;
 
-      if (mode === "create" && !placeId) {
+      if (mode === "create" && !placeId && !classMayOmitPlace(form)) {
         toast.error("Не выбрано место для предложения");
         return;
       }
@@ -715,7 +716,7 @@ export function OfferWizard({
         setBaselineFormJson(JSON.stringify(savedForm));
         draft.markClean();
       } else {
-        if (!placeId) {
+        if (!placeId && !classMayOmitPlace(form)) {
           toast.error("Не выбрано место для предложения");
           return;
         }
@@ -804,13 +805,13 @@ export function OfferWizard({
       const form = await withSavedTeachers(formData);
       const placeId = form.placeId ?? undefined;
 
-      if (mode === "create" && !placeId) {
+      if (mode === "create" && !placeId && !classMayOmitPlace(form)) {
         toast.error("Выберите своё место на шаге «Контакты» перед публикацией");
         return;
       }
 
       if (!offerId) {
-        if (!placeId) {
+        if (!placeId && !classMayOmitPlace(form)) {
           toast.error("Выберите своё место на шаге «Контакты» перед публикацией");
           return;
         }
@@ -990,7 +991,7 @@ export function OfferWizard({
                         Чтобы добавить допуслуги, сначала сохраните предложение как черновик.
                         После сохранения вы вернётесь к этому шагу.
                       </p>
-                      {formData.placeId ? (
+                      {formData.placeId || classMayOmitPlace(formData) ? (
                         <Button variant="business" type="button" disabled={isSaving || isSubmitting} onClick={() => void handleSaveDraft(true)}>
                           {isSaving ? "Сохраняем…" : "Сохранить черновик и продолжить"}
                         </Button>
@@ -1033,7 +1034,8 @@ export function OfferWizard({
             />
           );
         case "contacts":
-          return <Step6Contacts {...commonProps} placeFixed={offerIsClass(formData.productType) && Boolean(formData.placeId)} />;
+          return <Step6Contacts {...commonProps} placeFixed={offerIsClass(formData.productType) && Boolean(formData.placeId)}
+            withoutPlace={!formData.placeId && classMayOmitPlace(formData)} />;
         case "faq":
           return (
             <FaqStep

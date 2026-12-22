@@ -1,6 +1,7 @@
 /**
  * Данные занятия в форме мастера и проверки обязательных полей. Без UI: проверяется обычным node-тестом.
  */
+import { offerMayOmitPlace } from "@/lib/offers/offerPlaceRequirement";
 import { AgePolicy } from "@prisma/client";
 import { CLASS_DIRECTIONS, CLASS_SECTIONS, isOwnValue, ownValueText, type ClassParentPresence } from "@/lib/offers/classCatalog";
 import { tariffPriceNumber } from "@/lib/offers/classDisplay";
@@ -230,6 +231,11 @@ export interface ClassCheck {
   ok: boolean;
 }
 
+/** Занятие только онлайн можно публиковать без места. */
+export function classMayOmitPlace(data: Pick<OfferFormData, "productType" | "classContent">): boolean {
+  return offerMayOmitPlace({ productType: data.productType, classFormat: data.classContent.format });
+}
+
 /** Обязательные поля занятия по шагам: по ним считаются процент, список «не заполнено» и отправка. */
 export function getClassChecks(data: OfferFormData): ClassCheck[] {
   const checks: ClassCheck[] = [];
@@ -246,7 +252,7 @@ export function getClassChecks(data: OfferFormData): ClassCheck[] {
   if (section === "languages") add("type", "Язык", complete(content.languages));
   if (section && CLASS_DIRECTIONS[section]) add("type", "Направление", complete(content.directions));
 
-  add("about", "Место", Boolean(data.placeId));
+  add("about", "Место", Boolean(data.placeId) || classMayOmitPlace(data));
   if (online) add("about", "Платформа для онлайн-занятий", Boolean(content.onlinePlatform));
   add("about", "Название от 3 символов", data.title.trim().length >= 3);
   add("about", "Описание от 20 символов", getRichTextLength(data.description || "") >= 20);

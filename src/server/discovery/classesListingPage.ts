@@ -51,6 +51,7 @@ export async function getClassesListingPage(
       const boosts = offer.boosts.filter(boost => isBoostForDiscoveryRegion(boost, targetRegionId, local));
       return {
         id: offer.id,
+        isPlaceless: offer.place === null,
         isPromoted: boosts.some(boost => !boost.isFreeDaily),
         isFreeBoosted: boosts.length > 0 && boosts.every(boost => boost.isFreeDaily),
         agePolicy: offer.agePolicy,
@@ -63,7 +64,7 @@ export async function getClassesListingPage(
         publishedAt: offer.publishedAt?.toISOString() ?? null,
       };
     });
-  }, ["classes-candidates-v3", cityId, citySlug, chipSlug ?? "", String(options.free), String(priceMax ?? "")], { revalidate: 60 })();
+  }, ["classes-candidates-v4", cityId, citySlug, chipSlug ?? "", String(options.free), String(priceMax ?? "")], { revalidate: 60 })();
 
   const orderedIds = rankClasses(filterClasses(candidates, options.filters ?? NO_CLASSES_FILTERS), options.audience ?? GUEST_AUDIENCE, new Date()).map((offer) => offer.id);
   const total = orderedIds.length;

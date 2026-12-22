@@ -7,7 +7,7 @@ import { GUEST_AUDIENCE, rankClasses, type ClassesAudience, type RankableClass }
 
 const now = new Date("2026-12-22T09:00:00Z");
 const offer = (id: string, patch: Partial<RankableClass> = {}): RankableClass => ({
-  id, isPromoted: false, isFreeBoosted: false, agePolicy: "SPECIFIC", ageMinMonths: 60, ageMaxMonths: 84,
+  id, isPromoted: false, isFreeBoosted: false, isPlaceless: false, agePolicy: "SPECIFIC", ageMinMonths: 60, ageMaxMonths: 84,
   interestSlugs: [], publishedAt: "2026-12-01T00:00:00.000Z", ...patch,
 });
 const teen = { ageMinMonths: 168, ageMaxMonths: 192 };
@@ -68,4 +68,14 @@ test("the browser keeps the server order of classes", () => {
   }) as ActivityMock;
   const cards = [card("organic", 0), card("boosted", 30)];
   assert.deepEqual(partitionDiscoveryFeed(defaultFilters, cards).primary.map((item) => item.id), ["organic", "boosted"]);
+});
+
+test("online-only classes without a place go after local ones of the same age fit", () => {
+  const offers = [
+    offer("online-music", { isPlaceless: true, interestSlugs: ["music"], publishedAt: "2026-12-21T00:00:00.000Z" }),
+    offer("local"),
+    offer("local-teen", { ...teen, publishedAt: "2026-12-21T00:00:00.000Z" }),
+  ];
+  assert.deepEqual(ids(offers, family(["music"])), ["local", "online-music", "local-teen"]);
+  assert.deepEqual(ids(offers, GUEST_AUDIENCE), ["local-teen", "local", "online-music"]);
 });

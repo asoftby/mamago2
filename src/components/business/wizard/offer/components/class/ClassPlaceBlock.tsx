@@ -21,6 +21,12 @@ export function ClassPlaceBlock({ data, onChange, isEditable }: ClassBlockProps)
     setNewPlaceName(null);
   };
 
+  const removePlace = () => {
+    onChange({ placeId: null, placeTitle: "", ...(data.contactSource === "place" ? { contactSource: "manual" as const } : {}) });
+    setPicking(false);
+    setNewPlaceName(null);
+  };
+
   // Место по умолчанию приходит только с ID.
   const needsTitle = Boolean(data.placeId) && !data.placeTitle;
   useEffect(() => {
@@ -39,9 +45,9 @@ export function ClassPlaceBlock({ data, onChange, isEditable }: ClassBlockProps)
 
   return (
     <div className="space-y-6">
-      <Field label={onlineOnly ? "Место организатора" : "Место занятий"} required
+      <Field label={onlineOnly ? "Место организатора" : "Место занятий"} required={!onlineOnly}
         hint={onlineOnly
-          ? "Занятия проходят онлайн, место нужно, чтобы показать предложение в каталоге города."
+          ? "Необязательно. Без места занятие видно в каталоге каждого города с пометкой «Онлайн», после местных занятий."
           : "Адрес и контакты берутся из карточки места. Нет нужного места? Добавьте его прямо отсюда."}>
         {data.placeId && !picking ? (
           <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/70 px-4 py-3">
@@ -50,6 +56,11 @@ export function ClassPlaceBlock({ data, onChange, isEditable }: ClassBlockProps)
             <Button type="button" size="sm" variant="outline" disabled={!isEditable} onClick={() => setPicking(true)}>
               Другое место
             </Button>
+            {onlineOnly ? (
+              <Button type="button" size="sm" variant="ghost" disabled={!isEditable} onClick={removePlace}>
+                Без места
+              </Button>
+            ) : null}
           </div>
         ) : (
           <PlaceSearchAutocomplete

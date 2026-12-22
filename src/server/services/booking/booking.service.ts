@@ -559,7 +559,8 @@ export async function createPublicClassRequest(input: {
     },
     select: {
       id: true, title: true, productType: true, classAgeGroups: true, classGroupProfiles: true,
-      place: { select: { cityId: true, ownerBusinessId: true, ownerBusiness: { select: { ownerUserId: true } } } },
+      ownerBusiness: { select: { id: true, ownerUserId: true } },
+      place: { select: { cityId: true, ownerBusiness: { select: { id: true, ownerUserId: true } } } },
       classGroups: {
         where: { active: true },
         select: {
@@ -569,7 +570,9 @@ export async function createPublicClassRequest(input: {
       },
     },
   });
-  if (!offer?.place?.ownerBusinessId) throw new BookingNotFoundError("Занятие недоступно для записи");
+  // Место главнее; у занятия только онлайн без места владелец записан в самом предложении.
+  const business = offer?.place ? offer.place.ownerBusiness : offer?.ownerBusiness;
+  if (!offer || !business) throw new BookingNotFoundError("Занятие недоступно для записи");
 
   const regular = offer.productType === "REGULAR_ACTIVITY";
   const group = regular ? offer.classGroups.find((item) => item.id === input.classGroupId) ?? null : null;
@@ -618,7 +621,7 @@ export async function createPublicClassRequest(input: {
   let result: CreateBookingResult;
   try {
     result = await createBookingWithInitialActivity({
-      businessId: offer.place.ownerBusinessId,
+      businessId: business.id,
       userId: input.userId ?? undefined,
       publicationType: PublicationType.OFFER,
       offerId: offer.id,
@@ -652,9 +655,9 @@ export async function createPublicClassRequest(input: {
     entityType: "OFFER",
     entityId: offer.id,
     entityTitle: offer.title,
-    cityId: offer.place.cityId ?? null,
-    ownerUserId: offer.place.ownerBusiness?.ownerUserId ?? null,
-    businessId: offer.place.ownerBusinessId,
+    cityId: offer.place?.cityId ?? null,
+    ownerUserId: business.ownerUserId,
+    businessId: business.id,
     customerName,
     childName: child?.name ?? null,
     childAge: child?.age ?? null,
@@ -669,7 +672,7 @@ export async function createPublicClassRequest(input: {
     publicationType: PublicationType.OFFER,
     entityType: "OFFER",
     entityId: offer.id,
-    businessId: offer.place.ownerBusinessId,
+    businessId: business.id,
     customerName,
     customerPhone,
     customerEmail,

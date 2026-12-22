@@ -1,3 +1,5 @@
+import { offerAccessTarget, offerOwnerBusinessId } from "@/lib/offers/offerOwner";
+import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
 import { Suspense } from "react";
 import { PublicEventReviews } from "@/components/event-page/PublicEventReviews";
 import { getReleaseScopedPublicOfferWhere } from "@/server/public/publicContentVisibility";
@@ -78,8 +80,10 @@ const offerMetaSelect = {
   kind: true,
   campProgramType: true,
   productType: true,
+  classFormat: true,
   status: true,
   archivedAt: true,
+  ownerBusiness: { select: { operationalStatus: true } },
   place: {
     select: {
       title: true,
@@ -111,7 +115,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const description = offer.seoDescription?.trim() || offer.description || "";
 
   // Always resolve against the Offer's own city, never the URL's.
-  const actualCitySlug = offer.place?.city?.slug || city.slug;
+  // An online-only class opens in every city but has one canonical address.
+  const actualCitySlug = offerPublicCitySlug(offer) || city.slug;
   const canonical = resolveOfferCanonicalUrl({
     seoCanonicalUrl: offer.seoCanonicalUrl,
     slug: offer.slug,
@@ -159,9 +164,12 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
       campProgramType: true,
       seoJsonLdOverride: true,
       productType: true,
+      classFormat: true,
       status: true,
       archivedAt: true,
       placeId: true,
+      ownerBusinessId: true,
+      ownerBusiness: { select: { operationalStatus: true } },
       place: {
         select: {
           id: true,
@@ -181,8 +189,9 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
 
   const user = await getCurrentUser();
   let canEditOffer = false;
-  if (user && offer.place) {
-    canEditOffer = await canShowOfferOwnerEditOnPublicPage(user, offer.place);
+  const accessTarget = offerAccessTarget(offer);
+  if (user && accessTarget) {
+    canEditOffer = await canShowOfferOwnerEditOnPublicPage(user, accessTarget);
   }
 
   // The Offer's own city — never the URL's. Falls back to the requested
@@ -202,7 +211,7 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
   if (!data) notFound();
 
   // Only offers from the same verified owning business, never merely matching names.
-  const ownerBusinessId = offer.place?.ownerBusinessId;
+  const ownerBusinessId = offerOwnerBusinessId(offer);
   const otherOffersRaw = ownerBusinessId
     ? await prisma.offer.findMany({
         where: {
@@ -260,7 +269,7 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
 
 
   const publicBase = getCanonicalPublicAppUrl();
-  const canonicalPath = getOfferPublicPath({ slug: offer.slug }, actualCitySlug);
+  const canonicalPath = getOfferPublicPath({ slug: offer.slug }, offerPublicCitySlug(offer) || actualCitySlug);
   const canonicalUrl = `${publicBase}${canonicalPath}`;
 
   // 1. Offer JSON-LD

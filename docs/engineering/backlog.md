@@ -6368,3 +6368,16 @@ distributor_company_id=550) и хотели бы уточнить несколь
 - Dependencies: agreed date semantics and recipient-change policy; synthetic DB / integration tests.
 - Acceptance criteria: public preview, business manual selection and write validation agree on supported legacy dates; recipient changes preserve tenant isolation and existing bookings, or reject unsafe mutation atomically; no new publication entity.
 - Source: docs/audits/event-booking-recipient-20261219.md.
+
+## [BACKLOG-258] Уведомления бизнесу о решении модерации по предложению не доставляются
+
+- Status: OPEN
+- Priority: P1
+- Area: Модерация / уведомления бизнеса
+- Added: 2026-12-22
+- Reason deferred: ошибка была до занятий без места и касается всех предложений; исправление меняет получателей уведомлений и требует отдельной проверки.
+- Context: `approveOffer`, `needsRevisionOffer`, `rejectOffer` в `src/server/services/moderation.service.ts` передают в `notifyOffer*` ID бизнеса (`ownerBusinessId`), а функции пишут его в `Notification.userId`.
+- Current state: на временной базе создание уведомления падает с нарушением внешнего ключа `Notification_userId_fkey`, ошибка только пишется в лог. Модерация при этом проходит.
+- Dependencies: решить, кому слать: владельцу бизнеса или всем участникам с доступом.
+- Acceptance criteria: после одобрения, возврата и отклонения предложения получатель бизнеса видит уведомление; тест на реальной базе.
+- Source: проверка занятий только онлайн без места.

@@ -1,6 +1,8 @@
 import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
 import { resolveTerritoryCityIds } from "@/server/territory/resolveTerritoryCityIds";
 import { composePromotedCards } from "@/lib/discovery/promotionComposition";
+import { offerOwnerBusinessId } from "@/lib/offers/offerOwner";
+import { placelessClassesInCityWhere } from "@/server/discovery/onlineClassesScope";
 import { recordDiscoveryExposures } from "@/server/services/recommendations/RecommendationTraceService";
 import { placeInTerritoryScopeWhere, resolveTerritoryScope, resolveCountryScopeForTerritory } from "@/server/territory/territoryScope";
 import { ActivityFormat, type AgePolicy, type Prisma, type PublicationPriceMode } from "@prisma/client";
@@ -209,7 +211,7 @@ export async function getClassesDiscoveryFeed(
   const offerBusinessIds = Array.from(
     new Set(
       rows
-        .map((r) => (r.place as { ownerBusinessId?: string | null }).ownerBusinessId)
+        .map((r) => offerOwnerBusinessId(r))
         .filter((id): id is string => typeof id === "string" && id.length > 0),
     ),
   );
@@ -219,7 +221,7 @@ export async function getClassesDiscoveryFeed(
   const freeBoostIds = new Set<string>();
   const cards = rows.map<ActivityMock>((offer) => {
     const audience = projectOfferAudience(offer);
-    const cityForPath = (offer.place as { city?: { slug: string } | null }).city?.slug ?? citySlug;
+    const cityForPath = offer.place?.city?.slug ?? citySlug;
     const chipSlugs: string[] = classChipSlugsAvailable
       ? ((offer as { classChipSlugs?: string[] }).classChipSlugs ?? [])
       : [];
@@ -239,7 +241,7 @@ export async function getClassesDiscoveryFeed(
     const baseEngagement = 0;
 
     // Quality only applies to organic results; free is a smaller +6 nudge.
-    const businessId = (offer.place as { ownerBusinessId?: string | null }).ownerBusinessId;
+    const businessId = offerOwnerBusinessId(offer);
     const qualityMultiplier = businessId ? (qualityBoostMap.get(businessId) ?? 1.0) : 1.0;
     const finalEngagement = applyActivePublicationBoost(
       baseEngagement,
@@ -319,9 +321,13 @@ type RunQueryParams = {
   excludePlaceWhere?: Prisma.PlaceWhereInput;
 };
 
-export function buildClassesDiscoveryWhere(input: Pick<RunQueryParams, "publicWhereParts" | "cityId" | "placeWhere" | "targetRegionId" | "chipSlug" | "now" | "free" | "priceMax" | "skipChipSlugsSelect" | "productTypes">): Prisma.OfferWhereInput {
+export function buildClassesDiscoveryWhere(input: Pick<RunQueryParams, "publicWhereParts" | "cityId" | "placeWhere" | "targetRegionId" | "chipSlug" | "now" | "free" | "priceMax" | "skipChipSlugsSelect" | "productTypes"> & {
+  /** Без занятий только онлайн: для счётчиков города. */
+  localOnly?: boolean;
+}): Prisma.OfferWhereInput {
   const { publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMax, skipChipSlugsSelect = false, productTypes } = input;
   const priceWhere = buildCanonicalOfferPriceWhere({ free, priceMax });
+  const onlineWhere = input.localOnly ? null : placelessClassesInCityWhere(cityId);
   return {
       AND: [
         ...publicWhereParts,
@@ -330,6 +336,7 @@ export function buildClassesDiscoveryWhere(input: Pick<RunQueryParams, "publicWh
         {
           OR: [
             { place: placeWhere ?? { cityId } },
+            ...(onlineWhere ? [onlineWhere] : []),
             ...(targetRegionId ? [{
               boosts: { some: {
                 isFreeDaily: false,
@@ -391,6 +398,7 @@ async function runQuery({
       dateFrom: true,
       dateTo: true,
       campSessions: true,
+      ownerBusinessId: true,
       // classChipSlugs is only selected when the column is known to exist
       ...(!skipChipSlugsSelect ? { classChipSlugs: true, classFormat: true } : {}),
       place: {

@@ -1,6 +1,7 @@
 // Offer Wizard Validation
 // Inherits Event Wizard architecture 1-to-1
 
+import { classMayOmitPlace } from "./classOfferForm";
 import type { OfferFormData, OfferWizardVariant } from "./types";
 import { getStepsForOfferType, getV2StepMembers } from "./offerWizardSteps.config";
 import { getScheduleMissingFields } from "@/lib/offers/offerSchedule";
@@ -377,7 +378,7 @@ function validateStep6(data: OfferFormData): ValidationResult {
   const warnings: string[] = [];
   const isComplete = isOfferContactsComplete(data);
 
-  if (!data.placeId && data.contactSource !== "place") {
+  if (!data.placeId && data.contactSource !== "place" && !classMayOmitPlace(data)) {
     errors.push("Выберите место для предложения");
   }
 

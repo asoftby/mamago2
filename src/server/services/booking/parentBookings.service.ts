@@ -5,6 +5,7 @@
  * Consumer-facing — не содержит бизнес-данных (телефон, email клиента).
  */
 
+import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
 import { sessionReplyId } from "../events/eventSessionConsent.service";
 import prisma from "@/lib/prisma";
 import { BookingStatus, Prisma } from "@prisma/client";
@@ -171,6 +172,8 @@ export const PARENT_BOOKING_SELECT = {
       slug: true,
       kind: true,
       campProgramType: true,
+      productType: true,
+      classFormat: true,
       coverImage: true,
       bookingPhone: true,
       contactPhone: true,
@@ -250,6 +253,8 @@ export function mapParentBookingRow(raw: {
         slug: string | null;
         kind: string;
         campProgramType: string | null;
+    productType: string | null;
+    classFormat: string | null;
         coverImage: string | null;
         bookingPhone: string | null;
         contactPhone: string | null;
@@ -408,14 +413,15 @@ export function mapParentBookingRow(raw: {
     raw.activity?.place?.googleMapsUri ??
     raw.place?.googleMapsUri ??
     null;
+  const offerCitySlug = raw.offer ? offerPublicCitySlug(raw.offer) : null;
   const publicHref = raw.activity
     ? publicActivityPath(
         raw.activity.id,
         raw.activity.place?.city?.slug ?? null,
         raw.activity.slug ?? null,
       )
-    : raw.offer && raw.offer.place?.city?.slug
-      ? getOfferPublicPath(raw.offer, raw.offer.place.city.slug)
+    : raw.offer && offerCitySlug
+      ? getOfferPublicPath(raw.offer, offerCitySlug)
       : raw.place
         ? getPlacePublicUrl(raw.place)
         : null;

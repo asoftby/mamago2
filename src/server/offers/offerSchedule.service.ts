@@ -1,3 +1,4 @@
+import { offerMayOmitPlace } from "@/lib/offers/offerPlaceRequirement";
 import { Prisma } from "@prisma/client";
 import { offerIsClass, timeToMinutes, type ClassScheduleInput } from "@/lib/offers/offerClassSchedule";
 import { dateKeyInZone, isoWeekday, localMinuteKey, localMinuteToUtc } from "./slotTime";
@@ -86,9 +87,13 @@ export async function applyOfferSchedule(params: ApplyOfferScheduleParams): Prom
   assertScheduleValid(input);
 
   if (input.bookingMethod === "USE_PUBLICATION_SLOTS") {
-    const offer = await db.offer.findUniqueOrThrow({ where: { id: offerId }, select: { productType: true } });
+    const offer = await db.offer.findUniqueOrThrow({ where: { id: offerId }, select: { productType: true, classFormat: true, placeId: true } });
     if (!offerIsClass(offer.productType)) {
       throw new OfferScheduleValidationError("Онлайн-запись на время доступна только для занятий");
+    }
+    // Запись на время держится на бизнесе места, без места остаются заявка, ссылка или «без записи».
+    if (!offer.placeId && offerMayOmitPlace(offer)) {
+      throw new OfferScheduleValidationError("Для записи на время выберите место или способ «По заявке»");
     }
   }
 
