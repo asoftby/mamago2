@@ -44,6 +44,13 @@ export interface ClassCardGroup {
   adultOnly: boolean;
 }
 
+export interface ClassCardReviews {
+  count: number;
+  /** `null`, пока отзывов мало для честной средней оценки. */
+  average: number | null;
+  items: Array<{ id: string; rating: number; text: string; businessReply: string | null; date: string }>;
+}
+
 export interface ClassCard {
   id: string;
   title: string;
@@ -56,6 +63,8 @@ export interface ClassCard {
   priceFrom: string;
   action: ClassCardAction;
   externalUrl: string | null;
+  /** Есть только у опубликованного занятия с отзывами. */
+  reviews?: ClassCardReviews;
 }
 
 export interface ClassCardSource {

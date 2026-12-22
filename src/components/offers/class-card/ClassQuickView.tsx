@@ -64,7 +64,7 @@ export function ClassQuickView({ target, citySlug, onClose }: {
           renderCta={renderCta}
           className="flex-1"
           imageSlot={<ModalCloseButton type="button" onClick={onClose} className="absolute left-4 top-4 z-10" />}
-          reviewsSlot={<Link href={target.href} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Открыть страницу занятия</Link>}
+          footerSlot={<Link href={target.href} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Открыть страницу занятия</Link>}
         />
       ) : (
         <div className="space-y-4 p-6">

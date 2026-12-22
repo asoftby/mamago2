@@ -5,16 +5,17 @@ import { MapPin } from "lucide-react";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import type { ClassCard, ClassCardGroup } from "@/lib/offers/classCard";
 import { ClassGroupRow, ClassGroupSlide } from "./ClassGroups";
+import { OfferReviewsRow, REVIEWS_PANEL_ID } from "./OfferReviewsPanel";
 
 /** Карточка занятия: тот же вид, что у карточки праздника, с группами вместо программ. */
-export function ClassOfferCard({ card, openGroupId, onOpenGroup, renderCta, imageSlot, reviewsSlot, className }: {
+export function ClassOfferCard({ card, openGroupId, onOpenGroup, renderCta, imageSlot, footerSlot, className }: {
   card: ClassCard;
   openGroupId: string | null;
   onOpenGroup: (id: string | null) => void;
   /** `null` — кнопка всего занятия, иначе кнопка открытой группы. */
   renderCta: (group: ClassCardGroup | null) => ReactNode;
   imageSlot?: ReactNode;
-  reviewsSlot?: ReactNode;
+  footerSlot?: ReactNode;
   className?: string;
 }) {
   const mainCta = renderCta(null);
@@ -25,6 +26,7 @@ export function ClassOfferCard({ card, openGroupId, onOpenGroup, renderCta, imag
       onOpenChange={onOpenGroup}
       subtitle={[card.title, card.place?.name].filter(Boolean).join(" · ")}
       renderCta={renderCta}
+      reviews={card.reviews}
       className={className}
     >
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -65,7 +67,8 @@ export function ClassOfferCard({ card, openGroupId, onOpenGroup, renderCta, imag
               {card.groups.map((group) => <ClassGroupRow key={group.id} group={group} onOpen={() => onOpenGroup(group.id)} />)}
             </div>
           ) : null}
-          {reviewsSlot}
+          {card.reviews ? <OfferReviewsRow reviews={card.reviews} onOpen={() => onOpenGroup(REVIEWS_PANEL_ID)} /> : null}
+          {footerSlot}
         </div>
       </div>
       {card.priceFrom || mainCta ? (

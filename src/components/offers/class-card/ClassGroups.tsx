@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
-import type { ClassCardGroup } from "@/lib/offers/classCard";
+import type { ClassCardGroup, ClassCardReviews } from "@/lib/offers/classCard";
 import { cn } from "@/lib/utils";
+import { OfferReviewsList, REVIEWS_PANEL_ID } from "./OfferReviewsPanel";
 import { TeacherAvatar, TeacherStack } from "./TeacherAvatar";
 
 const SLIDE_MS = 300;
@@ -47,9 +48,9 @@ export function ClassTariffRow({ label, price, kind }: { label: string; price: s
   );
 }
 
-/** Всё для решения по группе; кнопка внизу относится именно к ней. */
-function ClassGroupPanel({ group, subtitle, onBack, cta }: {
-  group: ClassCardGroup; subtitle: string; onBack: () => void; cta: ReactNode;
+/** Заголовок панели с кнопкой «Назад» и прокручиваемое содержимое. */
+function SlidePanel({ title, subtitle, onBack, footer, children }: {
+  title: string; subtitle: string; onBack: () => void; footer?: ReactNode; children: ReactNode;
 }) {
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => back.current?.focus({ preventScroll: true }), []);
@@ -60,11 +61,32 @@ function ClassGroupPanel({ group, subtitle, onBack, cta }: {
           <ArrowLeft className="h-4 w-4" aria-hidden /> Назад
         </Button>
         <div className="min-w-0">
-          <p className="truncate text-[17px] font-semibold">{group.title}</p>
+          <p className="truncate text-[17px] font-semibold">{title}</p>
           <p className="truncate text-[13px] text-muted-foreground">{subtitle}</p>
         </div>
       </div>
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-5">
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-5">{children}</div>
+      {footer}
+    </>
+  );
+}
+
+/** Всё для решения по группе; кнопка внизу относится именно к ней. */
+function ClassGroupPanel({ group, subtitle, onBack, cta }: {
+  group: ClassCardGroup; subtitle: string; onBack: () => void; cta: ReactNode;
+}) {
+  return (
+    <SlidePanel title={group.title} subtitle={subtitle} onBack={onBack} footer={
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-background p-4">
+        {group.priceFrom ? (
+          <div>
+            <p className="text-xl font-semibold">{renderCurrencyText(group.priceFrom)}</p>
+            <p className="text-xs text-muted-foreground">за выбранную группу</p>
+          </div>
+        ) : null}
+        {cta}
+      </div>
+    }>
         <dl className="space-y-2.5 rounded-2xl bg-muted/50 p-4">
           {group.facts.map((fact) => (
             <div key={fact.label} className="flex items-baseline justify-between gap-4 text-sm">
@@ -97,30 +119,21 @@ function ClassGroupPanel({ group, subtitle, onBack, cta }: {
             </ul>
           </div>
         ) : null}
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-background p-4">
-        {group.priceFrom ? (
-          <div>
-            <p className="text-xl font-semibold">{renderCurrencyText(group.priceFrom)}</p>
-            <p className="text-xs text-muted-foreground">за выбранную группу</p>
-          </div>
-        ) : null}
-        {cta}
-      </div>
-    </>
+    </SlidePanel>
   );
 }
 
 /**
- * Карточка, внутри которой выезжает панель группы. Панель закрывает только эту карточку,
+ * Карточка, внутри которой выезжает панель группы или отзывов. Панель закрывает только эту карточку,
  * страница под ней не меняется. Содержимое под панелью недоступно с клавиатуры, пока она открыта.
  */
-export function ClassGroupSlide({ groups, openId, onOpenChange, subtitle, renderCta, children, className }: {
+export function ClassGroupSlide({ groups, openId, onOpenChange, subtitle, renderCta, reviews, children, className }: {
   groups: readonly ClassCardGroup[];
   openId: string | null;
   onOpenChange: (id: string | null) => void;
   subtitle: string;
   renderCta: (group: ClassCardGroup) => ReactNode;
+  reviews?: ClassCardReviews;
   children: ReactNode;
   className?: string;
 }) {
@@ -153,13 +166,14 @@ export function ClassGroupSlide({ groups, openId, onOpenChange, subtitle, render
   }, [openId]);
 
   const group = groups.find((item) => item.id === shownId) ?? null;
+  const shownReviews = shownId === REVIEWS_PANEL_ID ? reviews : undefined;
   return (
     <div className={cn("relative flex min-h-0 flex-col overflow-hidden", className)}>
       <div ref={main} inert={openId !== null} className="flex min-h-0 flex-1 flex-col">{children}</div>
-      {group ? (
+      {group || shownReviews ? (
         <div
           role="region"
-          aria-label={group.title}
+          aria-label={group?.title ?? "Отзывы"}
           data-testid="class-group-panel"
           onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onOpenChange(null); } }}
           className={cn(
@@ -167,7 +181,13 @@ export function ClassGroupSlide({ groups, openId, onOpenChange, subtitle, render
             entered && openId !== null ? "translate-x-0" : "translate-x-full",
           )}
         >
-          <ClassGroupPanel group={group} subtitle={subtitle} onBack={() => onOpenChange(null)} cta={renderCta(group)} />
+          {group ? (
+            <ClassGroupPanel group={group} subtitle={subtitle} onBack={() => onOpenChange(null)} cta={renderCta(group)} />
+          ) : shownReviews ? (
+            <SlidePanel title="Отзывы" subtitle={subtitle} onBack={() => onOpenChange(null)}>
+              <OfferReviewsList reviews={shownReviews} />
+            </SlidePanel>
+          ) : null}
         </div>
       ) : null}
     </div>

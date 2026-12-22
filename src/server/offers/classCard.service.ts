@@ -11,6 +11,7 @@ import { formatHHMM } from "@/lib/formatters/date";
 import { formatPublicCardPrice } from "@/domain/pricing/publicCardPrice";
 import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { stripHtml } from "@/lib/offer/offerPageData";
+import { loadPublicReviews } from "@/server/services/feedback/publicEventReviews.service";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
 
 const MAX_DATES = 6;
@@ -55,7 +56,7 @@ export function resolveClassCardAction(offer: {
   return "PAGE";
 }
 
-/** Данные карточки одним запросом; `null` — предложение не опубликовано или это не занятие. */
+/** Данные карточки: предложение одним запросом и сводка отзывов по ключу; `null` — предложение не опубликовано или это не занятие. */
 export async function loadClassCard(offerId: string, now = new Date()): Promise<ClassCard | null> {
   const offer = await prisma.offer.findFirst({
     where: {
@@ -79,7 +80,9 @@ export async function loadClassCard(offerId: string, now = new Date()): Promise<
   const single = offer.productType === "ONE_TIME_ACTIVITY";
   const externalUrl = offer.offerBooking?.externalUrl?.trim() || null;
 
-  return buildClassCard({
+  const { count, average, reviews } = await loadPublicReviews("OFFER", offer.id);
+
+  const card = buildClassCard({
     id: offer.id,
     productType: offer.productType,
     title: offer.title,
@@ -127,4 +130,5 @@ export async function loadClassCard(offerId: string, now = new Date()): Promise<
     }),
     externalUrl: offer.bookingMode === "EXTERNAL" ? externalUrl : null,
   });
+  return reviews.length > 0 ? { ...card, reviews: { count, average, items: reviews } } : card;
 }

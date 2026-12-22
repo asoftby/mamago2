@@ -6,6 +6,7 @@
  */
 
 import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
+import { loadBookingReviewStates, type OwnOfferReview } from "@/server/services/feedback/offerReviewAccess";
 import { sessionReplyId } from "../events/eventSessionConsent.service";
 import prisma from "@/lib/prisma";
 import { BookingStatus, Prisma } from "@prisma/client";
@@ -81,6 +82,8 @@ export interface ParentBookingItem {
   // Feedback
   hasFeedback: boolean;
   feedbackRating: number | null;
+  /** Публичный отзыв о предложении: есть только у подтверждённой заявки, `status: null` — ещё не написан. */
+  offerReview?: OwnOfferReview;
 
   // Timestamps for sorting
   completedAt: string | null;
@@ -560,6 +563,12 @@ export async function getParentBookings(userId: string): Promise<ParentBookingsR
   });
 
   const items = await withEventDates(rows.map(mapParentBookingRow), userId);
+
+  const reviewStates = await loadBookingReviewStates(userId, items.flatMap((item) => (item.offerId ? [item.id] : [])));
+  for (const item of items) {
+    const state = reviewStates.get(item.id);
+    if (state) item.offerReview = state;
+  }
 
   // Only withdrawn sessions need a lookup. Keep all reads bounded to the current page.
   const withdrawn = rows.filter(r => r.activityId && r.session?.withdrawnAt && (r.status === "NEW" || r.status === "CONFIRMED"));

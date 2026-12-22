@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { submitPublicReview, loadRatingSummaries, visibleReviewPlan } from "./publicReview.service";
 import { moderatePublicReview } from "./moderatePublicReview.service";
-import { loadBusinessPlaceReviews, setBusinessPublicPlaceReply } from "./businessPlaceReviews.service";
+import { loadBusinessReviews, setBusinessPublicReply } from "./businessPlaceReviews.service";
 import { loadPublicReviews } from "./publicEventReviews.service";
 import { confirmPlanExperience, listPendingExperienceCandidates, listAttendedExperienceVisits, submitExperienceFeedback, serializeExperience } from "../experience/experience.service";
 import { syncPlanExperienceReaction } from "./syncPlanFeedback.service";
@@ -58,8 +58,8 @@ try {
     assert.equal((await submit(owner, 1)).rating, 5);
     assert.equal((await loadPublicReviews(target.type, target.id)).count, 0);
     if (target.type === "PLACE") {
-      assert.equal((await loadBusinessPlaceReviews(business.id)).reviews.length, 0);
-      assert.equal(await setBusinessPublicPlaceReply(business.id, first.id, "Pending"), false);
+      assert.equal((await loadBusinessReviews(business.id)).reviews.length, 0);
+      assert.equal(await setBusinessPublicReply(business.id, first.id, "Pending"), false);
     }
     const decisions = await Promise.all([1, 2].map(() => moderatePublicReview(first.id, { action: "publish", version: first.updatedAt.toISOString(), moderatorId: moderator.id })));
     assert.equal(decisions.filter(Boolean).length, 1);
@@ -67,18 +67,18 @@ try {
     let published = await prisma.feedbackReview.findUniqueOrThrow({ where: { id: first.id } });
     assert.equal((await loadPublicReviews(target.type, target.id)).count, 1);
     if (target.type === "PLACE") {
-      const inbox = await loadBusinessPlaceReviews(business.id);
+      const inbox = await loadBusinessReviews(business.id);
       assert.equal(inbox.stats.total, 1);
       assert.equal(inbox.stats.withoutReply, 1);
       assert.equal(inbox.reviews[0]?.id, first.id);
-      assert.equal((await loadBusinessPlaceReviews(foreignBusiness.id)).reviews.length, 0);
-      assert.equal(await setBusinessPublicPlaceReply(foreignBusiness.id, first.id, "Not mine"), false);
-      assert.equal(await setBusinessPublicPlaceReply(business.id, first.id, "Thanks!"), true);
-      assert.equal((await loadBusinessPlaceReviews(business.id, { hasReply: "true" })).reviews[0]?.ownerReplyText, "Thanks!");
-      assert.equal((await loadBusinessPlaceReviews(business.id, { source: "google" })).reviews.length, 0);
+      assert.equal((await loadBusinessReviews(foreignBusiness.id)).reviews.length, 0);
+      assert.equal(await setBusinessPublicReply(foreignBusiness.id, first.id, "Not mine"), false);
+      assert.equal(await setBusinessPublicReply(business.id, first.id, "Thanks!"), true);
+      assert.equal((await loadBusinessReviews(business.id, { hasReply: "true" })).reviews[0]?.ownerReplyText, "Thanks!");
+      assert.equal((await loadBusinessReviews(business.id, { source: "google" })).reviews.length, 0);
       assert.equal((await loadPublicReviews("PLACE", place.id)).reviews[0]?.businessReply, "Thanks!");
-      assert.equal(await setBusinessPublicPlaceReply(business.id, first.id, null), true);
-      assert.equal((await loadBusinessPlaceReviews(business.id)).stats.withoutReply, 1);
+      assert.equal(await setBusinessPublicReply(business.id, first.id, null), true);
+      assert.equal((await loadBusinessReviews(business.id)).stats.withoutReply, 1);
       assert.equal((await loadPublicReviews("PLACE", place.id)).reviews[0]?.businessReply, null);
       published = await prisma.feedbackReview.findUniqueOrThrow({ where: { id: first.id } });
     }
@@ -140,8 +140,8 @@ try {
     else process.env.FAMILY_CORE_READS = previousReads;
   }
   await prisma.placeReview.create({ data: { placeId: place.id, source: "GOOGLE", authorName: "Legacy fixture", rating: 4, publishedAt: new Date() } });
-  assert.equal((await loadBusinessPlaceReviews(business.id, { source: "google" })).reviews.length, 1);
-  assert.equal((await loadBusinessPlaceReviews(business.id)).stats.total, 6);
+  assert.equal((await loadBusinessReviews(business.id, { source: "google" })).reviews.length, 1);
+  assert.equal((await loadBusinessReviews(business.id)).stats.total, 11); // 6 о месте и 5 о его предложении
   // Cascading reaction deletion must decrement each counter, including when the parent row is gone.
   await prisma.feedbackReaction.deleteMany({ where: { userId: users[1]!.id, occurrenceKey: "public-review" } });
   for (const target of targets) assert.equal((await loadPublicReviews(target.type, target.id)).count, 4);
