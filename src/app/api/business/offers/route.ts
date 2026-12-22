@@ -608,6 +608,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(offer);
     }
 
+    if (data.source === "PLACE") {
+      return NextResponse.json({ error: "Выберите место для предложения", code: "PLACE_REQUIRED" }, { status: 422 });
+    }
+
     // TODO: Handle EVENT source when event API is available
     return NextResponse.json({ error: "Event source not yet supported" }, { status: 400 });
 
