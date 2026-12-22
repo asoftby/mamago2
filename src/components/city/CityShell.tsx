@@ -10,6 +10,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { countKudaDiscoveryEvents, getKudaDiscoveryFeed } from "@/server/discovery/kudaDiscoveryFeed";
 import { getClassesDiscoveryFeed } from "@/server/discovery/classesDiscoveryFeed";
 import { getClassesListingPage } from "@/server/discovery/classesListingPage";
+import { parseClassesFilters, type ClassesFacets } from "@/server/discovery/classesFilters";
 import { loadClassesAudience } from "@/server/discovery/classesAudience";
 import { getBirthdayDiscoveryPage } from "@/server/discovery/birthdayDiscoveryFeed";
 import {
@@ -97,6 +98,7 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
 
   let discoveryActivities = undefined;
   let classesPagination: { page: number; totalPages: number; total: number } | undefined;
+  let classesFacets: ClassesFacets | undefined;
   let birthdayPagination: { page: number; totalPages: number; total: number } | undefined;
   let classChips = undefined;
   let activeClassChipSlug: string | undefined;
@@ -198,16 +200,21 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
     const chipTitleBySlug = new Map(configuredClassChips.map((chip) => [chip.slug, chip.title]));
     const rawPage = Array.isArray(searchParams.page) ? searchParams.page[0] : searchParams.page;
     const requestedPage = Number(rawPage);
+    const classUrlParams = toUrlSearchParams(searchParams);
+    const applied = parseAppliedFromUrl(classUrlParams);
+    const classesFilters = parseClassesFilters(classUrlParams, applied.format);
     const listing = await getClassesListingPage(city.id, city.slug, {
       page: Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1,
       chipSlug: activeClassChipSlug,
       chipTitleBySlug,
       free: classFree,
       priceMax: classPriceMax,
-      audience: await loadClassesAudience(user?.id ?? null, parseAppliedFromUrl(toUrlSearchParams(searchParams)).age),
+      audience: await loadClassesAudience(user?.id ?? null, applied.age),
+      filters: classesFilters,
     });
     if (listing.page > listing.totalPages && listing.total > 0) notFound();
     discoveryActivities = listing.activities;
+    classesFacets = listing.facets;
     classesPagination = { page: listing.page, totalPages: listing.totalPages, total: listing.total };
     if (budgetEnabled && discoveryActivities) {
       let budgetActivities = discoveryActivities;
@@ -294,6 +301,7 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
       discoveryActivities={discoveryActivities}
       birthdayPagination={birthdayPagination}
       classesPagination={classesPagination}
+      classesFacets={classesFacets}
       classChips={classChips}
       activeClassChipSlug={activeClassChipSlug}
       budgetConfig={budgetConfig}

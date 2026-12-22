@@ -1270,7 +1270,7 @@ export function OfferWizard({
       ) : null}
       <FormPrimaryContentCard>
         {offerIsClass(formData.productType) && currentStepKey !== "type" ? (
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
+          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0">{renderStep()}</div>
             <div className="hidden lg:block"><div className="sticky top-24"><ClassPreviewCard data={formData} /></div></div>
           </div>

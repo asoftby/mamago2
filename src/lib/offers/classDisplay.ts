@@ -32,7 +32,8 @@ export function formatClassDays(days: readonly number[]): string {
 }
 
 export function formatClassAges(ageGroups: readonly string[]): string {
-  return ageGroups.map((value) => getAgeLabel(value)).join(", ");
+  // Общая подпись «#nokids» хороша для событий, а в строке «Возраст» непонятна.
+  return ageGroups.map((value) => value === "18+" ? "18+" : getAgeLabel(value)).join(", ");
 }
 
 type TariffView = {

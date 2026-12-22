@@ -262,7 +262,7 @@ export async function getClassesDiscoveryFeed(
       ...projectCanonicalOfferPrice(offer),
       dateStart,
       dateEnd,
-      format: ActivityFormat.OFFLINE,
+      format: ("classFormat" in offer && offer.classFormat) || ActivityFormat.OFFLINE,
       tags: chipSlugs,
       badge:
         chipTitles[0] ??
@@ -392,7 +392,7 @@ async function runQuery({
       dateTo: true,
       campSessions: true,
       // classChipSlugs is only selected when the column is known to exist
-      ...(!skipChipSlugsSelect ? { classChipSlugs: true } : {}),
+      ...(!skipChipSlugsSelect ? { classChipSlugs: true, classFormat: true } : {}),
       place: {
         select: {
           ownerBusinessId: true,

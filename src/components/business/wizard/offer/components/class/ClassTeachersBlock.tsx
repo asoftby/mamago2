@@ -1,12 +1,13 @@
 "use client";
 
+import { TeacherAvatar } from "@/components/offers/class-card/TeacherAvatar";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChipsRow } from "@/components/ui/chips-row";
 import { Input } from "@/components/ui/input";
 import { TEACHER_DIRECTIONS } from "@/lib/offers/classCatalog";
-import { formatExperience, teacherInitials } from "@/lib/offers/classDisplay";
+import { formatExperience } from "@/lib/offers/classDisplay";
 import { UPLOAD_IMAGE_ACCEPT } from "@/lib/uploads/uploadConfig";
 import { uploadMediaFile } from "@/lib/uploads/uploadClient";
 import { toast } from "@/lib/toast";
@@ -30,13 +31,6 @@ type SavedTeacher = {
 };
 
 const MAX_TEACHERS = 20;
-
-export function TeacherAvatar({ name, photoUrl, className = "h-10 w-10" }: { name: string; photoUrl: string | null; className?: string }) {
-  const base = `${className} flex shrink-0 items-center justify-center rounded-full bg-[#EF8759]/10 text-xs font-semibold text-foreground`;
-  // Фото из хранилища или по https: домен заранее неизвестен, поэтому обычный img.
-  // eslint-disable-next-line @next/next/no-img-element
-  return photoUrl ? <img src={photoUrl} alt={name} className={`${base} object-cover`} /> : <span aria-hidden className={base}>{teacherInitials(name) || "+"}</span>;
-}
 
 /** Педагоги: карточка каждого, стаж, фото, направления и группы. */
 export function ClassTeachersBlock({ data, onChange, isEditable }: ClassBlockProps) {

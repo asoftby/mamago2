@@ -6,6 +6,7 @@ import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisib
 import { resolveTerritoryCityIds } from "@/server/territory/resolveTerritoryCityIds";
 import { getDiscoveryRegionContext, isBoostForDiscoveryRegion } from "@/server/geo/boostRegionTargeting";
 import { buildClassesDiscoveryWhere, getClassesDiscoveryFeed } from "@/server/discovery/classesDiscoveryFeed";
+import { classesFacets, filterClasses, NO_CLASSES_FILTERS, type ClassesFilters, type FilterableClass } from "@/server/discovery/classesFilters";
 import { GUEST_AUDIENCE, rankClasses, type ClassesAudience, type RankableClass } from "@/server/discovery/classesFamilyRanking";
 
 /** Rank all public candidates, then load complete card details only for the 24 visible IDs.
@@ -13,13 +14,13 @@ import { GUEST_AUDIENCE, rankClasses, type ClassesAudience, type RankableClass }
 export async function getClassesListingPage(
   cityId: string,
   citySlug: string,
-  options: { page: number; chipSlug: string | null; chipTitleBySlug: Map<string, string>; free: boolean; priceMax: number | null; audience?: ClassesAudience },
+  options: { page: number; chipSlug: string | null; chipTitleBySlug: Map<string, string>; free: boolean; priceMax: number | null; audience?: ClassesAudience; filters?: ClassesFilters },
 ) {
   const page = Number.isSafeInteger(options.page) && options.page > 0 ? options.page : 1;
   const pageSize = 24;
   const chipSlug = options.chipSlug === "all" ? null : options.chipSlug;
   const priceMax = options.free ? null : options.priceMax;
-  const candidates = await unstable_cache(async (): Promise<RankableClass[]> => {
+  const candidates = await unstable_cache(async (): Promise<Array<RankableClass & FilterableClass>> => {
     const now = new Date();
     const publicWhere = getPublicPublishedOfferWhere();
     const [scope, targetRegionId] = await Promise.all([resolveTerritoryScope(citySlug), getDiscoveryRegionContext(cityId, citySlug)]);
@@ -30,6 +31,7 @@ export async function getClassesListingPage(
     const select = {
       place: { select: { cityId: true } },
       id: true, publishedAt: true, agePolicy: true, ageMinMonths: true, ageMaxMonths: true, interestSlugs: true,
+      classFormat: true, classLanguages: true, classDirections: true,
       boosts: { where: { startAt: { lte: now }, endAt: { gt: now } }, select: { id: true, isFreeDaily: true, purchaseRequestKey: true, targetRegionIds: true } },
     } as const;
     // Only ID, ranking signals and boost membership: never fetch full offer cards.
@@ -55,12 +57,15 @@ export async function getClassesListingPage(
         ageMinMonths: offer.ageMinMonths,
         ageMaxMonths: offer.ageMaxMonths,
         interestSlugs: offer.interestSlugs,
+        classFormat: offer.classFormat,
+        classLanguages: offer.classLanguages,
+        classDirections: offer.classDirections,
         publishedAt: offer.publishedAt?.toISOString() ?? null,
       };
     });
-  }, ["classes-candidates-v2", cityId, citySlug, chipSlug ?? "", String(options.free), String(priceMax ?? "")], { revalidate: 60 })();
+  }, ["classes-candidates-v3", cityId, citySlug, chipSlug ?? "", String(options.free), String(priceMax ?? "")], { revalidate: 60 })();
 
-  const orderedIds = rankClasses(candidates, options.audience ?? GUEST_AUDIENCE, new Date()).map((offer) => offer.id);
+  const orderedIds = rankClasses(filterClasses(candidates, options.filters ?? NO_CLASSES_FILTERS), options.audience ?? GUEST_AUDIENCE, new Date()).map((offer) => offer.id);
   const total = orderedIds.length;
   const visibleIds = orderedIds.slice((page - 1) * pageSize, page * pageSize);
   const cards = visibleIds.length > 0
@@ -77,6 +82,7 @@ export async function getClassesListingPage(
   await recordDiscoveryExposures(activities, cityId, citySlug, "classes", null, (page - 1) * pageSize);
   return {
     activities,
+    facets: classesFacets(candidates, chipSlug),
     page, total, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize)),
   };
 }

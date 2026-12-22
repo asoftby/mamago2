@@ -26,6 +26,8 @@ import { isOfferPubliclyVisible, isReleaseScopedOfferPubliclyVisible } from "@/l
 import { isOfferTypeInPublicReleaseScope } from "@/lib/config/publicReleaseScope";
 import { tryResolvePublicationForCta } from "@/server/services/direct/directThread.service";
 import { PublicationType } from "@prisma/client";
+import { offerIsClass } from "@/lib/offers/offerClassSchedule";
+import { loadClassCard } from "@/server/offers/classCard.service";
 
 /**
  * `/{city}/offers/{slug}` — the canonical Offer detail page.
@@ -309,6 +311,9 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
   } : null;
   const faqJsonLd = buildFaqJsonLd(data.faqItems);
 
+  // One extra query, class pages only.
+  const classCard = offerIsClass(offer.productType) ? await loadClassCard(offer.id) : null;
+
   // Direct CTA — omitted when the offer has no resolvable owning Business (rule 5).
   const directPublication = await tryResolvePublicationForCta({
     publicationType: PublicationType.OFFER,
@@ -345,6 +350,7 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
         canEditOffer={canEditOffer}
         direct={directCta}
         otherOffers={otherOffers}
+        classCard={classCard}
         wishlistEnabled={wishlistEnabled()}
       />
     </>
