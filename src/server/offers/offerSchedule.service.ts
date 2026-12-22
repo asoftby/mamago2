@@ -219,8 +219,9 @@ export async function snapshotOfferSchedule(db: Db, offerId: string): Promise<Pr
 const dateOnly = (key: string) => new Date(`${key}T00:00:00.000Z`);
 
 /**
- * Расписание занятий: правила/сессии заменяются целиком по данным формы, но сессии, на которые уже есть
- * заявки, не удаляются (их отменяют флагом), чтобы не оборвать `BookingRequest.offerSessionId`.
+ * Расписание занятий: правила/сессии заменяются целиком по данным формы. Занятия с действующими записями
+ * убрать нельзя (см. assertBookingsKeepTheirTime); сессии с закрытыми заявками не удаляются, а отменяются
+ * флагом, чтобы не оборвать `BookingRequest.offerSessionId`.
  * Способ записи не трогаем: слоты онлайн-записи в фазе 1 скрыты.
  */
 async function applyClassSchedule(db: Db, offerId: string, schedule: ClassScheduleInput): Promise<void> {
@@ -323,6 +324,18 @@ async function applyClassSchedule(db: Db, offerId: string, schedule: ClassSchedu
     // Group-specific rules are separate even when their weekday/time overlap.
     const unique = rows;
     if (unique.length > 0) await db.offerScheduleRule.createMany({ data: unique });
+    const closed = new Set(schedule.closedDates);
+    await assertBookingsKeepTheirTime(db, offerId, booking.timezone, ({ startsAt, endsAt, classGroupId }) => {
+      const date = dateKeyInZone(startsAt, booking.timezone);
+      const local = localMinuteKey(startsAt, booking.timezone);
+      const minute = Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16));
+      return !closed.has(date) && unique.some((rule) =>
+        (!classGroupId || rule.classGroupId === classGroupId) &&
+        rule.weekday === isoWeekday(date) && rule.startMinutes === minute &&
+        (rule.endMinutes - rule.startMinutes) * 60_000 === endsAt.getTime() - startsAt.getTime() &&
+        (!rule.validFrom || rule.validFrom.toISOString().slice(0, 10) <= date) &&
+        (!rule.validTo || rule.validTo.toISOString().slice(0, 10) >= date));
+    });
     await reconcileRecurringSessions(db, {
       offerId,
       timezone: booking.timezone,
@@ -346,6 +359,8 @@ async function applyClassSchedule(db: Db, offerId: string, schedule: ClassSchedu
     if (!startAt || !endAt) throw new OfferScheduleValidationError("Некорректное время занятия");
     wanted.set(startAt.getTime(), { startAt, endAt, capacity: item.seats });
   }
+  await assertBookingsKeepTheirTime(db, offerId, booking.timezone, ({ startsAt, endsAt }) =>
+    wanted.get(startsAt.getTime())?.endAt.getTime() === endsAt.getTime());
   for (const row of wanted.values()) {
     await db.offerSession.upsert({
       where: { offerId_startAt: { offerId, startAt: row.startAt } },
@@ -359,11 +374,55 @@ async function applyClassSchedule(db: Db, offerId: string, schedule: ClassSchedu
   });
   const stale = existing.filter((row) => !wanted.has(row.startAt.getTime()));
   const removable = stale.filter((row) => row._count.bookingRequests === 0).map((row) => row.id);
+  // Действующих будущих записей здесь уже нет: остались прошедшие занятия и закрытые заявки.
   const booked = stale.filter((row) => row._count.bookingRequests > 0).map((row) => row.id);
   if (removable.length > 0) await db.offerSession.deleteMany({ where: { id: { in: removable } } });
   if (booked.length > 0) {
     await db.offerSession.updateMany({ where: { id: { in: booked } }, data: { isCancelled: true } });
   }
+}
+
+/**
+ * Новое расписание не отменяет молча занятые места. Если у будущей записи (подтверждённой или ждущей
+ * ответа) пропадает группа, день, время или меняется длительность, сохранение отклоняется целиком:
+ * бизнес сначала сам решает эти записи, и родитель получает обычное уведомление.
+ */
+async function assertBookingsKeepTheirTime(
+  db: Db,
+  offerId: string,
+  timezone: string,
+  fits: (booking: { startsAt: Date; endsAt: Date; classGroupId: string | null }) => boolean,
+): Promise<void> {
+  // Ждём параллельную запись на эти сессии, чтобы увидеть и её.
+  await db.$queryRaw`SELECT "id" FROM "OfferSession" WHERE "offerId" = ${offerId} FOR UPDATE`;
+  const now = new Date();
+  const future = { gt: now };
+  const requests = await db.bookingRequest.findMany({
+    where: {
+      offerId,
+      AND: [
+        { OR: [{ startsAt: future }, { startsAt: null, offerSession: { startAt: future } }] },
+        { OR: [{ status: "CONFIRMED" }, { status: "NEW", OR: [{ holdUntil: null }, { holdUntil: future }] }] },
+      ],
+    },
+    select: { startsAt: true, endsAt: true, classGroupId: true, offerSession: { select: { startAt: true, endAt: true } } },
+  });
+  const lost = new Map<number, number>();
+  for (const request of requests) {
+    const startsAt = request.startsAt ?? request.offerSession?.startAt;
+    const endsAt = request.endsAt ?? request.offerSession?.endAt;
+    if (!startsAt || !endsAt || fits({ startsAt, endsAt, classGroupId: request.classGroupId })) continue;
+    lost.set(startsAt.getTime(), (lost.get(startsAt.getTime()) ?? 0) + 1);
+  }
+  if (lost.size === 0) return;
+  const times = [...lost].sort(([a], [b]) => a - b);
+  const label = new Intl.DateTimeFormat("ru-RU", { timeZone: timezone, day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  const shown = times.slice(0, 5).map(([time, count]) => `${label.format(time)} (записей: ${count})`).join("; ");
+  const more = times.length > 5 ? ` и ещё занятий: ${times.length - 5}` : "";
+  throw new OfferScheduleValidationError(
+    `Расписание не сохранено: на занятия уже записались. ${shown}${more}. ` +
+    "Верните эти занятия в расписание или сначала отмените записи в разделе «Записи и заказы».",
+  );
 }
 
 /**
