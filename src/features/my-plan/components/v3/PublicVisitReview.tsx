@@ -37,13 +37,13 @@ export function PublicVisitReview({ experienceId, endpoint, heading = "Оцен�
     {initialStatus === "REJECTED" && !status ? <p className="text-sm">Отзыв отклонён{rejectionReason ? `: ${rejectionReason}` : ""}. Можно отправить новый.</p> : null}
     {status ? <p role="status" className="text-sm">{status === "PUBLISHED" ? "Ваш отзыв уже опубликован" : "Отзыв отправлен на модерацию"}</p> : !open ? <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={() => setOpen(true)}>Оставить публичный отзыв</button> : <div className="space-y-2">
       <p className="text-sm font-semibold">{heading}</p>
-      <div className="flex justify-between" role="group" aria-label="Оценка от 1 до 5">
+      <div className="flex max-w-xs justify-between" role="group" aria-label="Оценка от 1 до 5">
         {[1,2,3,4,5].map(n => <button key={n} type="button" aria-label={`${n} из 5`} aria-pressed={rating === n} disabled={busy} onClick={() => setRating(n)} className="flex h-11 w-11 items-center justify-center"><Star aria-hidden className={cn("h-6 w-6", n <= rating ? "fill-amber-400 text-amber-500" : "text-neutral-400")} /></button>)}
       </div>
       {privateComment && !text ? <button type="button" className="text-xs underline underline-offset-2" onClick={() => setText(privateComment.slice(0, 2000))}>Использовать мой личный комментарий</button> : null}
       <textarea aria-label="Текст публичного отзыва" placeholder="Расскажите о впечатлениях (необязательно)" maxLength={2000} rows={3} disabled={busy} value={text} onChange={e => setText(e.target.value)} className="w-full rounded-lg border p-2 text-sm" />
       <p className="text-xs text-neutral-600">Отправляя отзыв, вы соглашаетесь на публикацию оценки и текста после модерации.</p>
-      <button type="button" disabled={!rating || busy} onClick={() => void submit()} className="min-h-11 w-full rounded-xl bg-neutral-900 px-2 text-sm font-semibold text-white disabled:opacity-40">Отправить публичный отзыв</button>
+      <button type="button" disabled={!rating || busy} onClick={() => void submit()} className="min-h-11 w-full rounded-xl bg-neutral-900 px-2 text-sm font-semibold !text-white disabled:opacity-40">Отправить публичный отзыв</button>
       <button type="button" disabled={busy} onClick={() => setOpen(false)} className="min-h-11 w-full text-sm">Отмена</button>
     </div>}
     {phone ? <PhoneVerificationModal open reason="plan-feedback" onClose={() => setPhone(false)} onVerified={() => { setPhone(false); void submit(); }} /> : null}
