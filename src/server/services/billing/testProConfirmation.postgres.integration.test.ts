@@ -30,8 +30,8 @@ test("synthetic PRO confirmation is admin-only, idempotent and outside the adver
   for (let i = 0; i < 3; i++) owners.push(await prisma.user.create({ data: { email: `${randomUUID()}@example.test` } }));
   const businesses = await Promise.all(owners.map(owner =>
     prisma.business.create({ data: { ownerUserId: owner.id, name: "Synthetic PRO confirmation" } })));
-  const monthly = await prisma.plan.create({ data: { code: "business_pro", name: "PRO", price: "59.00", interval: "MONTH" } });
-  const yearly = await prisma.plan.create({ data: { code: "business_pro_yearly", name: "PRO Year", price: "566.00", interval: "YEAR" } });
+  const monthly = await prisma.plan.update({ where: { code: "business_pro" }, data: { price: "59.00" } });
+  const yearly = await prisma.plan.update({ where: { code: "business_pro_yearly" }, data: { price: "566.00" } });
   try {
     const first = { businessId: businesses[0].id, planId: monthly.id, amount: "59.00", paymentReference: reference() };
     const annual = { businessId: businesses[2].id, planId: yearly.id, amount: "566.00", paymentReference: reference() };
@@ -104,7 +104,8 @@ test("synthetic PRO confirmation is admin-only, idempotent and outside the adver
   } finally {
     await prisma.adminAuditLog.deleteMany({ where: { actorId: actor.id } });
     await prisma.business.deleteMany({ where: { id: { in: businesses.map(business => business.id) } } });
-    await prisma.plan.deleteMany({ where: { id: { in: [monthly.id, yearly.id] } } });
+    await prisma.plan.update({ where: { id: monthly.id }, data: { price: "59.00" } });
+    await prisma.plan.update({ where: { id: yearly.id }, data: { price: "590.00" } });
     await prisma.user.deleteMany({ where: { id: { in: [actor.id, ...owners.map(owner => owner.id)] } } });
     await prisma.$disconnect();
   }

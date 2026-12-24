@@ -47,7 +47,9 @@ test("PRO price editor authorizes, serializes and audits both tariff periods wit
         const actor = await prisma.user.create({ data: { email: `${randomUUID()}@example.test`, role: "ADMIN" } });
         const owner = await prisma.user.create({ data: { email: `${randomUUID()}@example.test` } });
         const business = await prisma.business.create({ data: { ownerUserId: owner.id, name: "Synthetic F1 business" } });
-        const plan = await prisma.plan.create({ data: { code: fixture.code, name: "PRO", price: fixture.price, interval: fixture.interval } });
+        const plan = await prisma.plan.findUniqueOrThrow({ where: { code: fixture.code } });
+        assert.equal(plan.price.toFixed(2), fixture.price);
+        assert.equal(plan.interval, fixture.interval);
         const other = await prisma.plan.create({ data: { code: `test_${randomUUID()}`, name: "Other", price: "10.00" } });
         try {
           const input = { planId: plan.id, expectedPrice: fixture.price, expectedUpdatedAt: plan.updatedAt.toISOString(), price: fixture.competing[0], reason: "Synthetic price change" };
@@ -132,7 +134,8 @@ test("PRO price editor authorizes, serializes and audits both tariff periods wit
         } finally {
           await prisma.adminAuditLog.deleteMany({ where: { actorId: actor.id } });
           await prisma.business.delete({ where: { id: business.id } });
-          await prisma.plan.deleteMany({ where: { id: { in: [plan.id, other.id] } } });
+          await prisma.plan.delete({ where: { id: other.id } });
+          await prisma.plan.update({ where: { id: plan.id }, data: { price: fixture.price } });
           await prisma.user.deleteMany({ where: { id: { in: [actor.id, owner.id] } } });
         }
       });
