@@ -97,6 +97,8 @@ test("редактировать может только бизнес-владе
 });
 
 test("модерация пропускает онлайн без места и не пропускает офлайн", async () => {
+  // The free plan allows one published offer, so the offers of the tests above must not count here.
+  await db.offer.updateMany({ where: { id: { in: created } }, data: { archivedAt: new Date() } });
   const online = await createClass({ status: "DRAFT" });
   await assert.rejects(submitOfferForModeration(online.id, { type: "OWNER", userId: stranger }));
   await submitOfferForModeration(online.id, { type: "OWNER", userId: owner });
