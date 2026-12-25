@@ -259,6 +259,7 @@ export async function getPlanBookingStates(
       createdAt: true,
       requestedDate: true,
       requestedTime: true,
+      session: { select: { withdrawnAt: true } },
       userId: true,
       user: { select: { displayName: true } },
     },
@@ -275,9 +276,11 @@ export async function getPlanBookingStates(
     const row = pickBookingToShow(list.map((r) => ({ ...r, status: r.status as PlanBookingStatus })));
     if (!row) continue;
     const isMine = row.userId === viewerId;
+    const unavailable = !!row.session?.withdrawnAt && (row.status === "NEW" || row.status === "CONFIRMED");
     out.set(planItemId, {
       status: row.status,
-      label: bookingStatusLabel(row.status),
+      label: unavailable ? "Сеанс отменён" : bookingStatusLabel(row.status),
+      ...(unavailable ? { sessionUnavailable: true } : {}),
       requestedDate: toDateOnly(row.requestedDate),
       requestedTime: row.requestedTime,
       isMine,

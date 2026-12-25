@@ -96,8 +96,14 @@ function getFallbackSupportEmail(
   block: Pick<Extract<EmailBlock, { type: "footer" }>, "supportEmail">,
   context: EmailTemplateRenderContext,
 ): string {
+  const configured = block.supportEmail?.trim();
+  // Only the supported brand token is expanded here. Literal addresses retain
+  // their previous behavior; other user/context variables cannot become mailto targets.
+  const explicit = configured === "{{brand.supportEmail}}"
+    ? context.brand.supportEmail?.trim()
+    : configured;
   return (
-    block.supportEmail?.trim() ||
+    explicit ||
     context.brand.supportEmail?.trim() ||
     process.env.EMAIL_REPLY_TO?.trim() ||
     process.env.EMAIL_FROM?.trim() ||

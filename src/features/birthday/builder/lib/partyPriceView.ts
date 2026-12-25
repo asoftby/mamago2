@@ -47,11 +47,4 @@ export function partyPriceView(input: PartyPriceInput): PartyPriceView {
 }
 
 /** Label of a package component's change rule, as the business set it. */
-export function packageComponentRuleLabel(policy: string | null | undefined): string {
-  switch (policy) {
-    case "REQUIRED": return "Обязательный";
-    case "REMOVABLE_NO_REFUND": return "Можно убрать, цена не меняется";
-    case "REMOVABLE_FIXED_CREDIT": return "Можно убрать со скидкой";
-    default: return "Изменение по согласованию";
-  }
-}
+export { packageComponentRuleLabel } from "@/lib/birthday/packageComponentRules";

@@ -25,6 +25,7 @@ export async function GET() {
     select: {
       id: true, name: true, status: true, timezone: true, capacity: true,
       prepMinutes: true, cleanupMinutes: true, minDurationMinutes: true, stepMinutes: true,
+      coverImage: true, galleryImages: true, videoUrls: true,
       rules: { select: { weekday: true, startMinutes: true, endMinutes: true } },
       offers: { select: { offerId: true } },
     },

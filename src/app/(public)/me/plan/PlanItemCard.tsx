@@ -94,7 +94,7 @@ export function PlanItemCard({
     : (!presentation.isCatalog ? "Весь день" : null);
   const metaParts = [timeLabel, placeLabel].filter(Boolean) as string[];
   const hasMeta = metaParts.length > 0 || Boolean(price);
-  const bookingConfirmed = item.booking?.status === "CONFIRMED";
+  const bookingConfirmed = item.booking?.status === "CONFIRMED" && !item.booking.sessionUnavailable;
   const now = useExternalParticipationNow(item.date, item.externalParticipation);
   const today = getLocalDateKey(now);
   const external = !unavailable && item.status !== "CANCELLED" && !["NEW", "CONFIRMED", "COMPLETED"].includes(item.booking?.status ?? "") ? item.externalParticipation : null;

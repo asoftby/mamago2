@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { getConfiguredFutureSlotStarts, resolveEventCardCta } from "./eventCardCta";
+import { buildEventCardExternalCtaEvent, getConfiguredFutureSlotStarts, resolveEventCardCta } from "./eventCardCta";
+import { restrictPlanBookingSlots } from "./planBookingOccurrence";
+import { minskPlanDate } from "../../features/city-home/lib/familyHome";
 
 const own = { bookingEnabled: true, businessId: "b1" };
 
@@ -41,6 +43,22 @@ assert.deepEqual(resolveEventCardCta({ scheduleJson: { participationMode: "prebo
   { kind: "link", label: "Записаться", url: "https://forms.example/x" });
 assert.equal(resolveEventCardCta({ scheduleJson: { participationMode: "external-link", ticketLink: "javascript:alert(1)" } }), null);
 
+// External clicks are intent only; no external URL, personal details, or purchase event.
+const ticketEvent = buildEventCardExternalCtaEvent({
+  eventId: "e1", citySlug: "minsk", cta: { kind: "link", label: "Купить билет", url: "https://tickets.example/e/1" },
+});
+assert.deepEqual(ticketEvent, {
+  eventType: "CTA_CLICK", entityType: "EVENT", entityId: "e1", vertical: "CITY", citySlug: "minsk",
+  meta: { source: "listing", targetAction: "buy", ctaSurface: "event_card_cover", external: true },
+});
+const registrationEvent = buildEventCardExternalCtaEvent({
+  eventId: "e2", cta: { kind: "link", label: "Записаться", url: "https://forms.example/x" },
+});
+assert.deepEqual(registrationEvent, {
+  eventType: "CTA_CLICK", entityType: "EVENT", entityId: "e2", vertical: "CITY",
+  meta: { source: "listing", targetAction: "book", ctaSurface: "event_card_cover", external: true },
+});
+
 // No button: walk-in, info, phone pre-registration, booking switched off, no business.
 assert.equal(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", scheduleJson: { participationMode: "walk-in" } }), null);
 assert.equal(resolveEventCardCta({ scheduleJson: { participationMode: "prebook", prebookMethod: "phone", prebookPhone: "+375" } }), null);
@@ -54,6 +72,9 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 const button = read("../../components/events/EventCardCtaButton.tsx");
 assert.match(button, /dynamic\(\s*\(\) => import\("\.\/EventCardBookingLauncher"\)/);
 assert.doesNotMatch(button, /EventSimpleBookingModal|fetch\(/);
+// Only the cover's link click emits the product event, once; no render-time request.
+assert.equal(button.match(/postProductTelemetryEvent\(buildEventCardExternalCtaEvent\(/g)?.length, 1);
+assert.match(button, /onClick=\{\(\) => \{[\s\S]*?if \(variant === "cover"\) \{\s*void postProductTelemetryEvent\(buildEventCardExternalCtaEvent\(\{ eventId, citySlug, cta \}\)\);/);
 assert.doesNotMatch(read("../../components/events/EventCard.tsx"), /EventSimpleBookingModal|fetch\(/);
 assert.match(read("../../components/events/EventCardBookingLauncher.tsx"), /\/api\/public\/events\/\$\{encodeURIComponent\(eventId\)\}\/booking/);
 
@@ -64,5 +85,36 @@ assert.match(card, /<\/Link>[\s\S]*?style=\{\{ aspectRatio \}\}[\s\S]*?<EventCar
 assert.match(button, /cover:.*bg-white\/90 text-neutral-900/);
 assert.match(button, /backdrop-blur-xl backdrop-saturate-150/);
 assert.match(button, /inline:.*bg-primary text-primary-foreground/);
+
+// An external CTA must carry the same optional HOME context as the heart.
+assert.match(card, /<EventCardCtaButton[^>]*planAttribution=\{saveMeta\?\.planAttribution\}/);
+assert.match(button, /addLinkedEventToPlan\(\{[^}]*\bplanAttribution\b/);
+assert.match(read("../my-plan/addLinkedEventToPlan.ts"), /body: JSON\.stringify\(\{[^}]*\.\.\.homePlanAttributionFields\(input\.planAttribution\)/);
+
+const occurrenceAt = new Date("2026-12-19T07:00:00Z");
+const selected = { ...own, occurrenceAt, hasBookableSlot: true, bookingMode: "USE_PUBLICATION_SLOTS" };
+assert.equal(resolveEventCardCta({ ...selected, scheduleJson: timeSlots("2026-12-19", "11:00") }, now), null);
+assert.equal(resolveEventCardCta({ ...selected, scheduleJson: timeSlots("2026-12-19", "10:00") }, now)?.kind, "booking");
+assert.equal(resolveEventCardCta({ ...selected, bookingMode: "USE_PUBLICATION_DATES", scheduleJson: timeSlots("2026-12-20", "") }, now), null);
+
+// A personalized card is tied to its recommended occurrence, not the earliest available session.
+const home = read("../../features/city-home/components/CityHomeFamilyPicks.tsx");
+assert.match(home, /bookingOccurrence=\{item\.cta\?\.kind === "booking" \? \{ date: minskPlanDate\(item\.startsAt\), startsAt: item\.startsAt \} : undefined\}/);
+assert.match(card, /<EventCardCtaButton[^>]*planOccurrence=\{bookingOccurrence\}/);
+assert.match(button, /<EventCardBookingLauncher[^>]*planOccurrence=\{planOccurrence\}/);
+assert.match(read("../../components/events/EventCardBookingLauncher.tsx"), /<EventSimpleBookingModal[\s\S]*?planOccurrence=\{planOccurrence\}/);
+assert.match(read("../../components/event-page/EventSimpleBookingModal.tsx"), /restrictPlanBookingSlots\(booking\.slots \?\? \[\], planOccurrence\)/);
+const recommendedStartsAt = "2030-11-02T22:30:00Z"; // Next day, 01:30 in Minsk.
+const recommendedOccurrence = { date: minskPlanDate(recommendedStartsAt), startsAt: recommendedStartsAt };
+assert.equal(recommendedOccurrence.date, "2030-11-03");
+const bookingSlots = [
+  { id: "earlier", isoDate: "2030-11-02", startTime: "14:00" },
+  { id: "recommended", isoDate: "2030-11-03", startTime: "01:30" },
+  { id: "same-day-later", isoDate: "2030-11-03", startTime: "12:00" },
+];
+assert.deepEqual(restrictPlanBookingSlots(bookingSlots, recommendedOccurrence).map(slot => slot.id), ["recommended"]);
+assert.deepEqual(restrictPlanBookingSlots(bookingSlots.filter(slot => slot.id !== "recommended"), recommendedOccurrence), []);
+assert.deepEqual(restrictPlanBookingSlots(bookingSlots), bookingSlots, "generic cards still offer all sessions");
+assert.deepEqual(restrictPlanBookingSlots([{ id: "day", isoDate: "2030-11-03", startTime: "" }], recommendedOccurrence).map(slot => slot.id), ["day"]);
 
 console.log("event card CTA tests: OK");

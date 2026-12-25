@@ -2,10 +2,12 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useState } from "react";
+import type { HomePlanAttribution } from "@/features/save/planAttribution";
 import type { PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
-import type { EventCardCta } from "@/lib/event/eventCardCta";
+import { buildEventCardExternalCtaEvent, type EventCardCta } from "@/lib/event/eventCardCta";
 import { trackExternalParticipationClick } from "@/features/my-plan/lib/externalParticipationClient";
 import { addLinkedEventToPlan } from "@/lib/my-plan/addLinkedEventToPlan";
+import { postProductTelemetryEvent } from "@/lib/analytics/client";
 
 // The booking form and its data load only after a tap, never with the list.
 const EventCardBookingLauncher = dynamic(
@@ -27,10 +29,12 @@ const BUTTON_CLASS = {
     "backdrop-blur-xl backdrop-saturate-150 hover:bg-white",
 } as const;
 
-export function EventCardCtaButton({ eventId, eventTitle, cta, planItemId, planOccurrence, onBooked, externalConfirmed = false, variant = "inline" }: {
+export function EventCardCtaButton({ eventId, eventTitle, cta, citySlug, planAttribution, planItemId, planOccurrence, onBooked, externalConfirmed = false, variant = "inline" }: {
   eventId: string;
   eventTitle: string;
   cta: EventCardCta;
+  citySlug?: string;
+  planAttribution?: HomePlanAttribution;
   planItemId?: string;
   planOccurrence?: PlanBookingOccurrence;
   /** Called after our own booking form sent a request (e.g. to refresh «Мой план»). */
@@ -47,8 +51,13 @@ export function EventCardCtaButton({ eventId, eventTitle, cta, planItemId, planO
       <a href={cta.url} target="_blank" rel="noopener noreferrer" className={BUTTON_CLASS[variant]}
         aria-label={`${label}: ${eventTitle}`}
         onClick={() => {
+          // Cover links bypass the detail page's CTA handler. Count the explicit
+          // click once, without blocking navigation or claiming a transaction.
+          if (variant === "cover") {
+            void postProductTelemetryEvent(buildEventCardExternalCtaEvent({ eventId, citySlug, cta }));
+          }
           if (planItemId && planOccurrence) trackExternalParticipationClick({ planItemId, activityId: eventId, date: planOccurrence.date, startsAt: planOccurrence.startsAt });
-          else if (cta.planDate) addLinkedEventToPlan({ activityId: eventId, dateISO: cta.planDate, label: cta.label, title: eventTitle });
+          else if (cta.planDate) addLinkedEventToPlan({ activityId: eventId, dateISO: cta.planDate, label: cta.label, title: eventTitle, planAttribution });
         }}>
         {label}
       </a>

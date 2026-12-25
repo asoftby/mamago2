@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { canManagePlaceAsync } from "@/lib/auth/placeAccess";
 import prisma from "@/lib/prisma";
 import { saveBookingServices } from "@/server/offers/bookingServices.service";
+import { PartyOfferMoneyError, assertPartyBookingMoney } from "@/lib/offers/partyOfferMoney";
 
 export const runtime = "nodejs";
 
@@ -99,6 +100,16 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const input = parsed.data;
   if (ctx.offer!.currency !== "BYN") {
     return NextResponse.json({ error: "Стоимость бронирования доступна только в BYN" }, { status: 422 });
+  }
+  try {
+    // Party offers: base and hourly rate, when set, are positive amounts (zero only for free extras).
+    assertPartyBookingMoney({ productType: ctx.offer!.productType, basePriceByn: input.basePriceByn,
+      extensionHourPriceByn: input.extensionHourPriceByn });
+  } catch (error) {
+    if (error instanceof PartyOfferMoneyError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
+    }
+    throw error;
   }
   try {
     const result = await saveBookingServices({
