@@ -1802,6 +1802,7 @@ model Business {
   places                  Place[]                       @relation("BusinessPlaces")
   organizers              Organizer[]
   promotions              Promotion[]
+  nativeAdReachHolds      NativeAdReachHold[]
   claimRequests           PlaceClaimRequest[]           @relation("ClaimedPlaces")
   accessRequests          BusinessAccessRequest[]
   directThreads           DirectThread[]
@@ -8064,4 +8065,22 @@ model GovernmentDataRequest {
   @@index([status, createdAt])
   @@index([receivedAt])
   @@index([subjectUserId])
+}
+
+
+/// Inventory-only hold. No charge or permission to serve ads is implied.
+model NativeAdReachHold {
+  id          String   @id @default(cuid())
+  businessId  String
+  requestKey  String
+  startsAt    DateTime
+  endsAt      DateTime
+  holdUntil   DateTime
+  reach       Int
+  releasedAt  DateTime?
+  createdAt   DateTime @default(now())
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Restrict)
+
+  @@unique([businessId, requestKey])
+  @@index([endsAt, holdUntil])
 }
