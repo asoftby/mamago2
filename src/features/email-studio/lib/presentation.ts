@@ -10,6 +10,10 @@ export function getEmailTemplateTypeLabel(type: EmailTemplateType): string {
       return "Verify email";
     case "RESET_PASSWORD":
       return "Reset password";
+    case "BUSINESS_INVITE":
+      return "Business invitation";
+    case "FAMILY_INVITE":
+      return "Family invitation";
     case "PLAN_REMINDER":
       return "Plan reminder";
     case "WEEKLY_DIGEST":
@@ -33,6 +37,10 @@ export function getEmailTemplateTypeRuLabel(type: EmailTemplateType): string {
       return "Подтверждение email";
     case "RESET_PASSWORD":
       return "Сброс пароля";
+    case "BUSINESS_INVITE":
+      return "Приглашение в бизнес";
+    case "FAMILY_INVITE":
+      return "Приглашение в семью";
     case "PLAN_REMINDER":
       return "Напоминание о плане";
     case "WEEKLY_DIGEST":
@@ -55,6 +63,8 @@ export function getEmailTemplateClassification(
     case "WELCOME":
     case "VERIFY_EMAIL":
     case "RESET_PASSWORD":
+    case "BUSINESS_INVITE":
+    case "FAMILY_INVITE":
       return "TRANSACTIONAL";
     case "PLAN_REMINDER":
       return "NOTIFICATION";
