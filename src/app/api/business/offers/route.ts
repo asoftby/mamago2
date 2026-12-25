@@ -29,6 +29,7 @@ import {
 import { syncOfferPersistenceLayer } from "@/server/offers/offerPersistence";
 import { approveRequestedBirthdayPlacementInTx } from "@/server/offers/birthdayPlacementModeration";
 import { checkInterestSlugs } from "@/lib/offers/offerInterests";
+import { classContentInputSchema, classContentOfferColumns } from "@/lib/offers/offerClassContent";
 import { OfferCategoriesError, syncOfferCategories } from "@/server/offers/offerCategories";
 import { projectCampSessions } from "@/server/offers/campSessionProjection";
 import { syncOfferMediaUsage } from "@/server/services/media/media-usage.service";
@@ -36,6 +37,7 @@ import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { formatZodErrorResponse } from "@/lib/validation/zodErrorResponse";
 import { PartyOfferMoneyError, assertPartyOfferPayloadMoney, assertPartyOfferSubmittablePrice } from "@/lib/offers/partyOfferMoney";
 import { PartyOfferMediaError, assertPartyOfferPayloadMedia, assertPartyOfferSubmittableMedia } from "@/lib/offers/partyOfferMedia";
+import { offerMayOmitPlace } from "@/lib/offers/offerPlaceRequirement";
 import { shouldRejectUnlinkedPlaceForOfferMutation } from "@/lib/offers/offerLinkedBusinessAccess";
 import { notifyAdminsPublicationSubmitted } from "@/server/services/notification.service";
 import { offerScheduleInputSchema } from "@/lib/offers/offerSchedule";
@@ -145,6 +147,8 @@ const createOfferSchema = z.object({
   details: z.record(z.string(), z.unknown()).optional(),
   /** Шаг «Расписание» нового мастера: способ записи, режим работы, закрытые дни. */
   schedule: offerScheduleInputSchema.optional(),
+  /** Возраст и формат групп, языки, направления, педагоги. Контент: у опубликованного идёт на модерацию. */
+  classContent: classContentInputSchema.optional(),
   // PARTY_SERVICE filterable columns (Phase 3b-2)
   category: partyCategorySchema.nullable().optional(),
   partyLocationType: partyLocationTypeSchema.nullable().optional(),
@@ -235,11 +239,23 @@ export async function POST(request: NextRequest) {
     }
 
     // Verify place access (business member/owner or platform staff)
-    if (data.source === "PLACE" && data.selectedPlace) {
-      const place = await prisma.place.findUnique({
-        where: { id: data.selectedPlace.id },
-        select: { id: true, ownerBusinessId: true, createdByUserId: true },
-      });
+    const placeless = !data.selectedPlace
+      && offerMayOmitPlace({ productType: data.productType, classFormat: data.classContent?.format });
+    if (data.source === "PLACE" && (data.selectedPlace || placeless)) {
+      const placelessOwnerId = placeless ? await getUserBusinessId(user.id) : null;
+      if (placeless && !placelessOwnerId) {
+        return NextResponse.json(
+          { error: "Занятие без места можно создать только от имени бизнеса. Выберите место", code: "ONLINE_OWNER_REQUIRED" },
+          { status: 422 },
+        );
+      }
+      // Без места права проверяются по бизнесу, который станет владельцем занятия.
+      const place = data.selectedPlace
+        ? await prisma.place.findUnique({
+            where: { id: data.selectedPlace.id },
+            select: { id: true, ownerBusinessId: true, createdByUserId: true },
+          })
+        : { id: null, ownerBusinessId: placelessOwnerId, createdByUserId: "" };
 
       if (!place) {
         return NextResponse.json(
@@ -314,7 +330,7 @@ export async function POST(request: NextRequest) {
       if (data.coverImage) {
         const existingOfferWithCover = await prisma.offer.findFirst({
           where: {
-            placeId: place.id,
+            ...(place.id ? { placeId: place.id } : { placeId: null, ownerBusinessId: place.ownerBusinessId }),
             coverImage: data.coverImage,
           },
         });
@@ -400,7 +416,7 @@ export async function POST(request: NextRequest) {
       const offer = await prisma.$transaction(async (tx) => {
         const createdOffer = await tx.offer.create({
           data: {
-            placeId: place.id,
+            ...(place.id ? { placeId: place.id } : { ownerBusinessId: place.ownerBusinessId }),
             createRequestId: idempotencyKey ?? undefined,
             kind: dbKind,
             productType,
@@ -436,6 +452,8 @@ export async function POST(request: NextRequest) {
               const age = normalizeAgePolicy({ agePolicy: data.agePolicy, ageMinMonths: data.ageMinMonths, ageMaxMonths: data.ageMaxMonths });
               return { agePolicy: age.agePolicy, ageMinMonths: age.ageMinMonths, ageMaxMonths: age.ageMaxMonths };
             })(),
+            // After the general age: ages of the groups are more specific and win.
+            ...classContentOfferColumns(data.classContent, productType),
             discoverySignalIds: data.discoverySignalIds,
             classChipSlugs: data.classChipSlugs,
             wizardCompletedSteps: data.wizardCompletedSteps ?? [],
@@ -576,7 +594,7 @@ export async function POST(request: NextRequest) {
       timer.mark("notifications");
 
       // Sync media usage if cover or gallery provided (don't block on errors)
-      if (data.coverImage || (data.gallery && data.gallery.length > 0)) {
+      if (data.coverImage || (data.gallery && data.gallery.length > 0) || data.classContent?.teachers?.length) {
         try {
           await syncOfferMediaUsage(offer.id);
         } catch (error) {
@@ -588,6 +606,10 @@ export async function POST(request: NextRequest) {
       timer.log({ status: offer.status });
 
       return NextResponse.json(offer);
+    }
+
+    if (data.source === "PLACE") {
+      return NextResponse.json({ error: "Выберите место для предложения", code: "PLACE_REQUIRED" }, { status: 422 });
     }
 
     // TODO: Handle EVENT source when event API is available
@@ -678,10 +700,10 @@ export async function GET(request: NextRequest) {
     const placeIds = userPlaces.map((p) => p.id);
 
     const offers =
-      placeIds.length > 0
+      placeIds.length > 0 || businessId
         ? await prisma.offer.findMany({
             where: {
-              placeId: { in: placeIds },
+              OR: [{ placeId: { in: placeIds } }, ...(businessId ? [{ placeId: null, ownerBusinessId: businessId }] : [])],
             },
             include: {
               place: {

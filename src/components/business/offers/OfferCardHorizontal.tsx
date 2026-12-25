@@ -1,5 +1,6 @@
 "use client";
 
+import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
 import { formatPriceFrom, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { getMinCampSessionPrice } from "@/lib/offers/campPricing";
 import { useState } from "react";
@@ -38,7 +39,7 @@ import {
 interface Offer {
   id: string;
   kind: OfferKind;
-  productType?: string | null;
+  productType: string | null;
   durationType?: string | null;
   campProgramType?: string | null;
   title: string;
@@ -60,9 +61,10 @@ interface Offer {
     city?: {
       slug: string;
     } | null;
-  };
+  } | null;
   updatedAt: Date;
   createdAt: Date;
+  classFormat: string | null;
   /** Active Boost window from list payload (`Boost.endAt` while startAt ≤ now < endAt). */
   isPromoted?: boolean;
   /** Server-computed free Boost quota and target eligibility. */
@@ -87,7 +89,7 @@ interface OfferCardHorizontalProps {
 }
 
 function buildOfferSubtitle(offer: Offer): string {
-  const parts: string[] = [offer.place.title];
+  const parts: string[] = [offer.place?.title ?? "Онлайн, без места"];
   if (offer.dateFrom && offer.dateTo) {
     parts.push(
       `${format(new Date(offer.dateFrom), "d MMM", { locale: ru })} — ${format(new Date(offer.dateTo), "d MMM", { locale: ru })}`,
@@ -154,10 +156,10 @@ export function OfferCardHorizontal({
   /** Для Next/Image: внешние URL как есть; /api/media через img в карточке */
   const offerImageForCard = offer.coverImage;
 
-  const citySlug = offer.place.city?.slug;
+  const citySlug = offerPublicCitySlug(offer);
   const publicOfferHref = (
     !offer.archivedAt &&
-    !offer.place.archivedAt &&
+    !offer.place?.archivedAt &&
     offer.status === "PUBLISHED" &&
     citySlug &&
     offer.slug
@@ -186,7 +188,8 @@ export function OfferCardHorizontal({
     offerBoostAvailable &&
     offer.status === "PUBLISHED" &&
     !offer.archivedAt &&
-    !offer.place.archivedAt &&
+    // Boost works by the place's region, so a class without a place has none.
+    Boolean(offer.place && !offer.place.archivedAt) &&
     isBoostableOfferProductType(offer.kind, offer.productType ?? null);
 
   return (

@@ -1,3 +1,4 @@
+import { loadReviewableOfferIds } from "@/server/services/feedback/offerReviewAccess";
 import { planReviewTarget, REVIEW_TARGET_TYPES, PUBLIC_REVIEW_KEY } from "@/lib/feedback/reviewTarget";
 import { canCompleteLegacyPlanComment } from "@/lib/feedback/planFeedbackPolicy";
 import {
@@ -150,6 +151,10 @@ export async function listAttendedExperienceVisits(input: {
       }
     }
   }
+  // Отзыв о предложении пишет только родитель с подтверждённой заявкой; уже написанный остаётся виден.
+  const unwritten = own.filter(visit => visit.entityType === "OFFER" && !visit.publicReviewStatus);
+  const reviewable = await loadReviewableOfferIds(input.userId, unwritten.map(visit => visit.entityId));
+  for (const visit of unwritten) if (!reviewable.has(visit.entityId)) visit.canSubmitPublicReview = false;
   return visits;
 }
 
