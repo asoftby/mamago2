@@ -74,6 +74,7 @@ function VariantIcon({ variant }: { variant: LiquidNotificationVariant }) {
 export type LiquidNotificationProps = {
   variant: LiquidNotificationVariant;
   title: string;
+  icon?: React.ReactNode;
   description?: string;
   actionLabel?: string;
   onAction?: () => void;
@@ -87,6 +88,7 @@ export type LiquidNotificationProps = {
 export function LiquidNotification({
   variant,
   title,
+  icon,
   description,
   actionLabel,
   onAction,
@@ -120,11 +122,11 @@ export function LiquidNotification({
 
       <div
         className={cn(
-          "relative flex size-9 shrink-0 items-center justify-center rounded-full text-white shadow-sm",
-          v.iconWrap,
+          "relative flex size-9 shrink-0 items-center justify-center rounded-full",
+          icon == null ? [v.iconWrap, "text-white shadow-sm"] : "text-foreground",
         )}
       >
-        <VariantIcon variant={variant} />
+        {icon ?? <VariantIcon variant={variant} />}
       </div>
 
       <div className="relative min-w-0 flex-1">

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import prisma from "@/lib/prisma";
+import { setBusinessPublicPlaceReply } from "@/server/services/feedback/businessPlaceReviews.service";
 
 /**
  * POST /api/business/reviews/place-reviews/[id]/reply
@@ -55,6 +56,9 @@ export async function POST(
     });
 
     if (!review) {
+      if (await setBusinessPublicPlaceReply(business.id, id, text.trim())) {
+        return NextResponse.json({ success: true });
+      }
       return NextResponse.json(
         { success: false, error: "Review not found" },
         { status: 404 }
@@ -152,6 +156,9 @@ export async function DELETE(
     });
 
     if (!review) {
+      if (await setBusinessPublicPlaceReply(business.id, id, null)) {
+        return NextResponse.json({ success: true });
+      }
       return NextResponse.json(
         { success: false, error: "Review not found" },
         { status: 404 }

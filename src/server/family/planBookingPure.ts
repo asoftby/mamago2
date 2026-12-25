@@ -8,6 +8,7 @@ export type PlanBookingStatus = "NEW" | "CONFIRMED" | "REJECTED" | "CANCELLED" |
 export type PlanBookingState = {
   status: PlanBookingStatus;
   label: string;
+  sessionUnavailable?: boolean;
   /** YYYY-MM-DD of the requested date, if any. */
   requestedDate: string | null;
   requestedTime: string | null;

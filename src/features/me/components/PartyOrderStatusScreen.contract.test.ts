@@ -37,4 +37,12 @@ assert.match(blocker({ status: "ANCHOR_CONFIRMED", items: [] }) ?? "", /толь
 // A confirmed add-on blocks cancellation even while the order itself is not ANCHOR_CONFIRMED.
 assert.match(blocker({ status: "ANCHOR_PENDING", items: [{ status: "CONFIRMED", confirmedBookingRequestId: "r1" }] }) ?? "",
   /только по их условиям/);
+// D-09: a cancellation by the performer is explained on the party page, not only in the notification.
+assert.match(read, /partyCloseReason: true/);
+assert.match(page, /partyCloseReason === "BUSINESS_CANCELLED"/);
+assert.match(page, /businessCancelReason: cancelReasons\.get\(source\.id\) \?\? null/);
+assert.match(me, /Исполнитель отменил бронь\. Причина:/);
+// Every live offer of a service stays visible until the parent or a company settles it.
+assert.match(page, /otherOffers: settled \? \[\] : item\.requests/);
+assert.match(me, /item\.otherOffers\?\.map/);
 console.log("Parent PartyOrder UI and acceptance contract: OK");

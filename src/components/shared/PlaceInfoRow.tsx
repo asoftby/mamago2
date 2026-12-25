@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import Link from "next/link";
 import { LocationMetaList } from "@/components/shared/LocationMetaList";
 
@@ -69,7 +70,7 @@ export function PlaceInfoRow({ name, logoUrl, address, district, metro, href }: 
         {nameEl}
         {address && (
           <div style={{ marginTop: 2, fontSize: 13, color: "rgba(20,18,16,.55)", lineHeight: 1.4 }}>
-            {address}
+            {publicAddress(address)}
           </div>
         )}
         <LocationMetaList district={district} metro={metro} variant="inline" />

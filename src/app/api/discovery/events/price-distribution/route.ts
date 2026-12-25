@@ -1,4 +1,4 @@
-import { parseQuickFilterPreset } from "@/features/filters/discovery/quickFilterPresets";
+import { parseDateParams } from "@/features/filters/discovery/discoveryFilterParams";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   const city = await findCityBySlug(p.get("city") ?? "minsk");
   if (!city) return NextResponse.json({ error: "CITY_NOT_FOUND" }, { status: 404 });
   const explicitTerritorySlug = p.get("explore") === "1" ? city.slug : null;
-  const preset = p.get("preset");
+  const dates = parseDateParams(p);
   const { where } = await buildKudaDiscoveryWhere(city.id, city.slug, {
     explicitTerritorySlug,
     format: parseActivityFormatQuery(p.get("format")),
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
       categorySlugs: p.get("category")?.split(",").filter(Boolean) ?? [],
       genreSlugs: p.get("genre")?.split(",").filter(Boolean) ?? [],
       occasionSlug: p.get("occasion") === "halloween" ? "halloween" : null,
-      dateRange: resolveEventDateRange({ preset: parseQuickFilterPreset(preset), from: p.get("from"), to: p.get("to") }),
+      dateRange: resolveEventDateRange({ preset: dates.whenPreset, from: dates.dateFrom, to: dates.dateTo }),
       free: p.get("free") === "true",
       priceMin: null,
       priceMax: null,

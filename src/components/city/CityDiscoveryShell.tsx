@@ -1,5 +1,6 @@
 "use client";
 
+import type { EventLanding } from "@/lib/discovery/eventLandings";
 import { useEffect } from "react";
 import { Container } from "@/components/ui/Container";
 import { RouteCard } from "@/components/routes/RouteCard";
@@ -31,8 +32,9 @@ import { useCity } from "@/contexts/CityContext";
 
 function BirthdayQuickStartBanner({ city }: { city: string }) {
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-[#F2D5C4] bg-[#FFF5F0] px-6 py-5 shadow-sm">
-      <div className="flex items-center justify-between gap-6">
+    <div className="relative overflow-hidden rounded-3xl border border-[#F2D5C4] bg-[#FFF5F0] px-5 py-5 shadow-sm sm:px-6">
+      {/* Phone: icon and text on one row, the button full width below; wide screens keep one row. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-4 sm:flex-nowrap sm:justify-between sm:gap-6">
         {/* Icon */}
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white shadow-sm">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -49,7 +51,7 @@ function BirthdayQuickStartBanner({ city }: { city: string }) {
         </div>
 
         {/* Content */}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-48">
           <h2 className="text-base font-semibold leading-tight text-neutral-900">
             Организовать День Рождения за <span className="text-[#EF8759]">10 минут</span>
           </h2>
@@ -61,7 +63,7 @@ function BirthdayQuickStartBanner({ city }: { city: string }) {
         {/* CTA Button */}
         <Link
           href={`/${city}/birthday/make`}
-          className="group inline-flex shrink-0 items-center gap-2 rounded-full bg-[#EF8759] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-hover hover:shadow-md"
+          className="group inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#EF8759] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-hover hover:shadow-md sm:w-auto"
         >
           Собрать праздник
           <svg 
@@ -101,6 +103,10 @@ interface CityDiscoveryShellProps {
   budgetConfig?: BudgetConfig;
   /** SEO-specific visible heading for dedicated discovery hubs. */
   pageTitleOverride?: string;
+  guest?: boolean;
+  eventLanding?: EventLanding;
+  blockedLandings?: readonly EventLanding[];
+  outOfSeason?: boolean;
   /** Active in the period configured by the admin, independent of the chosen event dates. */
   activeOccasions?: Array<{ slug: string; name: string }>;
   /** Afisha («kuda»): server-paginated masonry listing. */
@@ -122,6 +128,10 @@ export function CityDiscoveryShell({
   activeClassChipSlug,
   budgetConfig,
   pageTitleOverride,
+  guest = false,
+  eventLanding,
+  blockedLandings,
+  outOfSeason,
   activeOccasions = [],
   kudaListing,
   implicitFilters,
@@ -132,7 +142,7 @@ export function CityDiscoveryShell({
   const intentConfig = DISCOVERY_INTENT_CONFIG[intent];
   const pageTitle =
     (pageTitleOverride ?? formatCityTitle(intentConfig.titleTemplate, city)) +
-    (intent === "kuda" ? kudaDateRangeTitleSuffix(applied) : whenPresetPageTitleSuffix(applied));
+    (eventLanding ? "" : intent === "kuda" ? kudaDateRangeTitleSuffix(applied) : whenPresetPageTitleSuffix(applied));
 
   /** Мобильная (< lg) кнопка ⚙ фильтров справа от заголовка раздела. */
   const filterButton = intentConfig.hasFilters ? (
@@ -233,7 +243,7 @@ export function CityDiscoveryShell({
           <H1 className={DISCOVERY_TITLE_CLASS}><CityTitle title={pageTitle} citySlug={city} /></H1>
           {filterButton}
         </div>
-        {intent === "kuda" ? <EventQuickFilters activeOccasions={activeOccasions} /> : null}
+        {intent === "kuda" ? <EventQuickFilters city={city} guest={guest} activeOccasions={activeOccasions} blockedLandings={blockedLandings} /> : null}
         {intent === "classes" && classChips && classChips.length > 0 && activeClassChipSlug ? (
           <ClassesChipBar chips={classChips} activeChipSlug={activeClassChipSlug} />
         ) : null}
@@ -246,12 +256,14 @@ export function CityDiscoveryShell({
           emptyTitle={
             intent === "classes"
               ? "Пока нет занятий по вашему запросу"
-              : undefined
+              : outOfSeason ? "Новогодняя афиша вне сезона" : undefined
           }
           emptyDescription={
             intent === "classes"
               ? "В этом городе пока нет подходящих опубликованных предложений — или стоит ослабить фильтры."
-              : undefined
+              : outOfSeason
+                ? "Новогодняя подборка появится с началом сезона. Пока можно посмотреть ближайшие семейные события."
+                : eventLanding ? "Подходящих предстоящих событий пока нет. В общей афише можно выбрать другую дату." : undefined
           }
         />
         {intent === "classes" && classesPagination && classesPagination.totalPages > 1 ? (

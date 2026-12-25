@@ -64,7 +64,9 @@ const failure = renderToStaticMarkup(createElement(StepPick, { ...baseProps, err
 assert.match(failure, /Повторить загрузку/);
 assert.equal(hasValidCatalogAnchor(offers, "real-venue", "VENUE"), true);
 assert.equal(hasValidCatalogAnchor(offers, "real-cake", "VENUE"), false);
-assert.equal(hasValidCatalogAnchor(offers, "real-cake", "HOME"), true);
+// At home the base is the main entertainment (server rule R1): a cake is an add-on (U-14).
+assert.equal(hasValidCatalogAnchor(offers, "real-cake", "HOME"), false);
+assert.equal(hasValidCatalogAnchor(offers, "real-animator", "HOME"), true);
 assert.equal(hasValidCatalogAnchor(offers, "v1", "VENUE"), false);
 assert.equal(eligibleAddons(offers, "real-package", "VENUE").some((o) => o.id === "real-cake"), false);
 assert.equal(eligibleAddons(offers, "real-package", "VENUE").some((o) => o.id === "real-animator"), true);

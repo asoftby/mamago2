@@ -10,6 +10,7 @@
  *   REGION/COUNTRY articles    → cityId IS NULL  (share the national blog slug namespace)
  */
 
+import { lockSlugOwner } from "@/lib/slug/lockSlugOwner";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { articleSlugScopeWhere } from "@/lib/slug/articleSlugScope";
@@ -137,6 +138,7 @@ export async function updateArticleSlugInTransaction(
     : normalizeSlugStrict(newSlugRaw);
   if (!newSlug) throw new EmptyPublicationSlugError();
 
+  await lockSlugOwner(tx, "Article", articleId);
   const current = await tx.article.findUnique({
     where: { id: articleId },
     select: { slug: true, cityId: true },

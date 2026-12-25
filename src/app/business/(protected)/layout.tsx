@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { getEffectiveVerificationStatus } from "@/server/services/businessStatusMap";
-import { getBusinessBillingSummary } from "@/server/services/billing/billingBusiness.service";
+import { getBusinessAdvertisingBalance } from "@/server/services/billing/billingBusiness.service";
 import { BusinessShell } from "@/components/business/layout/BusinessShell";
 import { Toaster } from "@/components/ui/toaster";
 import { headers } from "next/headers";
@@ -75,24 +75,24 @@ export default async function ProtectedBusinessLayout({
     );
   }
 
-  const [billingSummary, currentReleaseVersion] = await Promise.all([
-    getBusinessBillingSummary(business.id),
+  const canBill = business.ownerUserId === user.id && business.verificationStatus === "APPROVED";
+  const [businessBalanceBYN, currentReleaseVersion] = await Promise.all([
+    canBill ? getBusinessAdvertisingBalance(business.id) : null,
     getCurrentAppVersion(),
   ]);
-  const businessBalanceBYN =
-    billingSummary?.account.depositBalance?.toNumber() ?? 0;
   const buildInfo = { ...getBuildInfo(), currentReleaseVersion };
 
   return (
     <BackofficeProviders>
       <BusinessShell
+        canBill={canBill}
         buildInfo={buildInfo}
         user={{
           id: user.id,
           email: user.email,
           role: user.role,
           hasApprovedBusinessProfile: true,
-          businessBalanceBYN,
+          businessBalanceBYN: canBill ? businessBalanceBYN ?? 0 : undefined,
         }}
       >
         {children}

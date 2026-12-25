@@ -103,4 +103,9 @@ assert.match(planFeedbackCard, /if \(activeCardId\.startsWith\("r:"\)\) onChange
 assert.match(planFeedbackCard, /if \(cards\.length === 0\) return null/);
 assert.doesNotMatch(planFeedbackCard, /feedbackV1 && !comment\.trim\(\)/);
 
+
+const confirmation = service.slice(service.indexOf("export async function confirmPlanExperience("), service.indexOf("export async function correctUnratedExperienceAttendance("));
+assert.equal(confirmation.match(/planScopeFor\(/g)?.length, 1);
+assert.doesNotMatch(confirmation, /activePlanScopeFor\(/);
+assert.match(confirmation, /where: \{ id: input.planItemId, \.\.\.scope, \.\.\.NOT_CANCELLED \}/);
 console.log("experience.contract.test.ts: OK");

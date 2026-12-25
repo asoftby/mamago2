@@ -95,7 +95,9 @@ export async function POST(request: NextRequest) {
   // The sender only receives a minimal reply. No link token or internal data enters logs.
   const response = await fetch(`https://api.telegram.org/bot${config.botToken}/sendMessage`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: msg.chat.id, text: accepted
+    body: JSON.stringify({ chat_id: msg.chat.id, text: accepted === "chat_in_use"
+      ? "Этот Telegram уже подключён к другому аккаунту mamaGo. Отключите его там и откройте ссылку ещё раз."
+      : accepted
       ? "Добро пожаловать в mamaGo Business!\n\nВаш Telegram успешно подключён к бизнес-кабинету mamaGo.\n\nЗдесь вы сможете получать уведомления о новых заявках, бронированиях и важных изменениях, а также подтверждать заявки прямо в Telegram.\n\nНастроить уведомления можно в бизнес-кабинете: Настройки → Уведомления."
       : "Ссылка недействительна или срок её действия истёк. Создайте новую в бизнес-кабинете." }),
     cache: "no-store",

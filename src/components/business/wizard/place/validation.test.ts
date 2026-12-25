@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { AgePolicy } from "@prisma/client";
 
-import { validateStep1 } from "./validation";
+import { validateForSubmit, validateReviewStep, validateStep1, validateStep2 } from "./validation";
 import { getDefaultFormData } from "./defaults";
 import type { PlaceFormData } from "./types";
 
@@ -31,7 +32,7 @@ function testEmptyAgeTagsIsValid() {
 }
 
 function testSpecificAgeTagsAreValid() {
-  const result = validateStep1(completeStep1Fixture({ ageTags: ["3-5", "5-7"] }));
+  const result = validateStep1(completeStep1Fixture({ agePolicy: AgePolicy.SPECIFIC, ageTags: ["3-5", "5-7"] }));
   assert.equal(result.isValid, true);
   assert.deepEqual(result.errors, []);
 }
@@ -55,7 +56,22 @@ function testOtherRequiredFieldsStillEnforced() {
   assert.ok(result.errors.includes("Название обязательно"));
 }
 
+/** #1562: a map pin without a readable address must not pass the submit/review gates. */
+function testLocationRequiresReadableAddressAndPin() {
+  const pinOnly = completeStep1Fixture({ lat: 53.9, lng: 27.5 });
+  for (const formattedAddr of [null, "Координаты: 53.900000, 27.500000"]) {
+    const data = { ...pinOnly, formattedAddr };
+    assert.deepEqual(validateStep2(data).errors, ["Укажите адрес"]);
+    assert.ok(validateForSubmit(data).errors.includes("Укажите адрес"));
+    assert.equal(validateReviewStep(data).isComplete, false);
+  }
+  assert.equal(validateStep2({ ...pinOnly, formattedAddr: "ул. Новая, 15" }).isComplete, true);
+  assert.equal(validateStep2({ ...pinOnly, customAddress: "ул. Новая, 15" }).isComplete, true);
+  assert.equal(validateStep2({ ...pinOnly, lat: null, formattedAddr: "ул. Новая, 15" }).isComplete, false);
+}
+
 function main() {
+  testLocationRequiresReadableAddressAndPin();
   testEmptyAgeTagsIsValid();
   testSpecificAgeTagsAreValid();
   testUnknownAgeTagIsRejected();

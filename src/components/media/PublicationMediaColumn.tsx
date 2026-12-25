@@ -13,6 +13,7 @@ export type PublicationMediaColumnProps = {
   media: EventPageMedia;
   galleryItems?: MediaGalleryItem[];
   galleryMaxVisible?: number;
+  fullPoster?: boolean;
   className?: string;
 };
 
@@ -42,17 +43,19 @@ function GalleryImage({
   item,
   priority,
   thumbnail = false,
+  posterSize,
 }: {
   item: MediaGalleryItem;
   priority: boolean;
   thumbnail?: boolean;
+  posterSize?: { width: number; height: number };
 }) {
   const originalPoster = itemPoster(item);
   const [src, setSrc] = useState(
     highQualityPoster(item) ?? (item.type === "image" ? "/og-default.jpg" : ""),
   );
   const alt = item.type === "image" ? (item.alt ?? "Фото") : "";
-  const className = "absolute inset-0 h-full w-full object-cover";
+  const className = posterSize ? "block h-auto w-full object-contain" : "absolute inset-0 h-full w-full object-cover";
   const onError = () =>
     setSrc((current) => {
       if (item.type === "youtube" && originalPoster && current !== originalPoster) {
@@ -69,10 +72,12 @@ function GalleryImage({
       <Image
         src={src}
         alt={alt}
-        fill
+        {...(posterSize ?? { fill: true })}
         className={className}
         sizes={thumbnail ? "192px" : "(min-width: 1024px) 440px, 100vw"}
         priority={priority}
+        // Next 16 preloads a priority image but no longer raises its fetch priority.
+        fetchPriority={priority ? "high" : undefined}
         onError={onError}
       />
     );
@@ -85,7 +90,9 @@ function GalleryImage({
       src={src}
       alt={alt}
       className={className}
+      {...posterSize}
       loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : undefined}
       onError={onError}
     />
   );
@@ -95,6 +102,7 @@ function GalleryImage({
 export function PublicationMediaColumn({
   media,
   galleryItems,
+  fullPoster = false,
   className,
 }: PublicationMediaColumnProps) {
   const items = useMemo<MediaGalleryItem[]>(() => {
@@ -189,6 +197,10 @@ export function PublicationMediaColumn({
 
   if (items.length === 0) return null;
 
+  // Reserve the known ratio, then let the actual cover determine the slide height.
+  const posterSize = fullPoster && media.posterUrl?.trim()
+    ? { width: media.posterWidth || 1200, height: media.posterHeight || 630 }
+    : undefined;
   const secondaryItems = items.slice(1);
 
   return (
@@ -230,7 +242,7 @@ export function PublicationMediaColumn({
               <button
                 key={item.id}
                 type="button"
-                className="group relative aspect-[4/5] w-full shrink-0 snap-start overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#EF8759]"
+                className={cn(!posterSize && "aspect-[4/5]", "group relative w-full shrink-0 snap-start overflow-hidden text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#EF8759]")}
                 onClick={() => setLightboxIndex(index)}
                 aria-label={
                   isVideo
@@ -238,7 +250,11 @@ export function PublicationMediaColumn({
                     : `Открыть фото ${index + 1}`
                 }
               >
-                <GalleryImage item={item} priority={index === 0} />
+                {posterSize && index === 0 ? (
+                  <GalleryImage item={item} priority posterSize={posterSize} />
+                ) : (
+                  <GalleryImage item={item} priority={index === 0} />
+                )}
                 {isVideo ? (
                   <span className="absolute inset-0 flex items-center justify-center bg-black/25">
                     <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/25 backdrop-blur-sm transition-transform group-hover:scale-105">

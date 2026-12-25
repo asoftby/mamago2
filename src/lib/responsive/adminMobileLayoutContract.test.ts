@@ -32,6 +32,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { summarizeNotificationDeliveries, formatBoundedFailures, describeSmsTestMode, describeSmsChannelStatus, describeTelegramWebhookOk } from "../admin/notificationDiagnosticsSummary";
 
 const read = (path: string) => readFileSync(path, "utf8");
 
@@ -121,6 +122,11 @@ assert.match(
   /<AdminSidebar\s+moderationCounts=\{moderationCounts\}\s*\n\s*b2bPendingVerificationCount=\{b2bPendingVerificationCount\}\s*\n\s*importPendingReviewCount=\{importPendingReviewCount\}\s*\n\s*reviewsPendingCount=\{reviewsPendingCount\}/,
   "Mobile AdminSidebar (inside the drawer) must receive the same badge counts as the desktop sidebar",
 );
+
+// Both desktop and mobile must receive the authenticated staff role.
+assert.match(layout, /<AdminHeader\b[^>]*role=\{user\.role\}/);
+assert.match(layout, /<AdminSidebar\b[^>]*role=\{user\.role\}/);
+assert.match(header, /<AdminSidebar\b[^>]*role=\{role\}/);
 
 // --- Shared BottomSheet: dynamic viewport + safe area ---------------------
 
@@ -347,4 +353,50 @@ assert.match(
   "UI Lab's AdminPageContainer example must demonstrate the current mobile-first contract",
 );
 
+// System diagnostics use the same role-aware sidebar on both surfaces.
+const sidebarConfig = read("src/lib/admin/adminSidebarConfig.ts");
+const sidebar = read("src/components/admin/AdminSidebar.tsx");
+const systemNav = sidebarConfig.slice(sidebarConfig.indexOf("export const GROUP_SYSTEM"), sidebarConfig.indexOf("export const GROUP_SECURITY"));
+assert.match(systemNav, /id: "system-notifications",[\s\S]*?href: adminPath\("\/system\/notifications"\),[\s\S]*?adminOnly: true/);
+assert.match(sidebar, /if \(item\.adminOnly && role !== "ADMIN"\) return null/);
+const diagnostics = read("src/app/admin/system/notifications/page.tsx");
+const testButtons = read("src/app/admin/system/notifications/AdminNotificationsDiagnosticsClient.tsx");
+assert.match(diagnostics, /viewer\.role !== "ADMIN"/);
+assert.match(diagnostics, /p-4 sm:p-6/);
+assert.match(diagnostics, /<AdminPageHeader\b/);
+assert.match(diagnostics, /<details>[\s\S]*?Расширенная диагностика/);
+assert.equal((diagnostics.match(/<TableContainer\b/g) ?? []).length, 2);
+assert.match(testButtons, /grid min-w-0 gap-3 xl:grid-cols-3/);
+assert.match(testButtons, /handleTest\("sms-status"\)/);
+assert.match(testButtons, /disabled=\{!canCheck \|\| pending !== null\}/);
+
+// KPI counts describe exactly the rows displayed in delivery history, not
+// a separate capped error query or unfiltered queue.
+assert.deepEqual(summarizeNotificationDeliveries([]), { SENT: 0, PENDING: 0, FAILED: 0, SKIPPED: 0 });
+assert.deepEqual(summarizeNotificationDeliveries([
+  { status: "SENT" }, { status: "FAILED" }, { status: "PENDING" },
+  { status: "SENT" }, { status: "SKIPPED" },
+]), { SENT: 2, PENDING: 1, FAILED: 1, SKIPPED: 1 });
+assert.equal(summarizeNotificationDeliveries(Array.from({ length: 80 }, () => ({ status: "FAILED" as const }))).FAILED, 80);
+assert.equal(formatBoundedFailures(0, 20), "0");
+assert.equal(formatBoundedFailures(19, 20), "19");
+assert.equal(formatBoundedFailures(20, 20), "Не менее 20");
+assert.match(describeSmsTestMode(false, true), /симуляция/);
+assert.match(describeSmsTestMode(false, false), /без отправки/);
+assert.match(describeSmsTestMode(true, true), /реальная отправка/);
+assert.match(describeSmsTestMode(true, false), /требуется настройка/);
+assert.match(diagnostics, /summarizeNotificationDeliveries\(deliveries\)/);
+const visibleHealth = diagnostics.slice(diagnostics.indexOf('aria-labelledby="system-health"'), diagnostics.indexOf('aria-labelledby="delivery-summary"'));
+assert.match(visibleHealth, /Последний зарегистрированный сбой SMS/);
+assert.match(visibleHealth, /party\.telegram_delivery_failed/);
+assert.match(visibleHealth, /Диагностика недоступна/);
+assert.match(visibleHealth, /reconciledCount > 0/);
+// The primary cards must not hide live registration SMS or Telegram backlog/errors.
+assert.match(describeSmsChannelStatus({ registrationLive: true, isProduction: false, tokenConfigured: true }), /^Регистрация: реальная отправка · Ручной тест: симуляция/);
+assert.match(describeSmsChannelStatus({ registrationLive: true, isProduction: true, tokenConfigured: false }), /^Регистрация: требуется настройка токена/);
+assert.match(describeSmsChannelStatus({ registrationLive: false, isProduction: false, tokenConfigured: false }), /^Регистрация: симуляция/);
+assert.equal(describeTelegramWebhookOk(0, null), "Бот и webhook проверены");
+assert.equal(describeTelegramWebhookOk(3, "timeout"), "Бот и webhook проверены · в очереди обновлений: 3 · последняя ошибка: timeout");
+assert.match(diagnostics, /sms: describeSmsChannelStatus\(/);
+assert.match(diagnostics, /describeTelegramWebhookOk\(telegramLive\.webhook\?\.pendingUpdateCount/);
 console.log("adminMobileLayoutContract.test.ts: OK");

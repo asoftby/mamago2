@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { adminPath } from "@/lib/routing/surface";
 import {
   approveBusinessAccessRequest,
+  BusinessAccessRequestReviewError,
   rejectBusinessAccessRequest,
 } from "@/server/business/businessAccessRequest.service";
 
@@ -17,24 +18,30 @@ async function requireAdmin() {
   return user;
 }
 
-export async function approveAccessRequestAction(formData: FormData) {
+async function reviewAccessRequestAction(
+  formData: FormData,
+  review: typeof approveBusinessAccessRequest,
+) {
   const user = await requireAdmin();
   const requestId = String(formData.get("requestId") ?? "");
+  const detailPath = adminPath(`/b2b/access-requests/${requestId}`);
+  try {
+    await review(requestId, user.id);
+  } catch (error) {
+    if (!(error instanceof BusinessAccessRequestReviewError)) throw error;
+    if (error.code === "MEMBERSHIP_REVOKED") redirect(`${detailPath}?membership=revoked`);
+    if (error.code !== "REQUEST_NOT_PENDING") throw error;
+  }
 
-  await approveBusinessAccessRequest(requestId, user.id);
-
-  revalidatePath(adminPath(`/b2b/access-requests/${requestId}`));
+  revalidatePath(detailPath);
   revalidatePath(adminPath("/b2b/access-requests"));
-  redirect(adminPath(`/b2b/access-requests/${requestId}`));
+  redirect(detailPath);
+}
+
+export async function approveAccessRequestAction(formData: FormData) {
+  await reviewAccessRequestAction(formData, approveBusinessAccessRequest);
 }
 
 export async function rejectAccessRequestAction(formData: FormData) {
-  const user = await requireAdmin();
-  const requestId = String(formData.get("requestId") ?? "");
-
-  await rejectBusinessAccessRequest(requestId, user.id);
-
-  revalidatePath(adminPath(`/b2b/access-requests/${requestId}`));
-  revalidatePath(adminPath("/b2b/access-requests"));
-  redirect(adminPath(`/b2b/access-requests/${requestId}`));
+  await reviewAccessRequestAction(formData, rejectBusinessAccessRequest);
 }

@@ -2,6 +2,7 @@ import { AgePolicy } from "@prisma/client";
 import type { PlaceFormData, StepValidation } from "./types";
 import { getPlaceWizardTotalSteps, getStepKey } from "./config";
 import { isValidAgeKey } from "@/lib/config/ages";
+import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { isPlaceAgeSelectionComplete } from "./isPlaceAgeChipActive";
 
 export function validateStep1(data: PlaceFormData): StepValidation {
@@ -48,7 +49,14 @@ export function validateStep1(data: PlaceFormData): StepValidation {
 export function validateStep2(data: PlaceFormData): StepValidation {
   const errors: string[] = [];
 
-  if (data.lat === null || data.lng === null) {
+  // The single source of truth for the location step: review, submit and the step config.
+  if (!pickReadableAddress(data.formattedAddr, data.customAddress)) {
+    errors.push("Укажите адрес");
+  }
+  if (
+    data.lat === null || !Number.isFinite(data.lat) || Math.abs(data.lat) > 90 ||
+    data.lng === null || !Number.isFinite(data.lng) || Math.abs(data.lng) > 180
+  ) {
     errors.push("Укажите местоположение на карте");
   }
 

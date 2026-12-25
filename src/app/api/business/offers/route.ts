@@ -1,4 +1,5 @@
 import { packageComponentInputSchema, PackageComponentsError, savePackageComponents } from "@/server/offers/packageComponents";
+import { sanitizePartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -26,12 +27,15 @@ import {
   mapProductTypeToLegacyKind,
 } from "@/lib/offers/offerPersistenceCompatibility";
 import { syncOfferPersistenceLayer } from "@/server/offers/offerPersistence";
+import { approveRequestedBirthdayPlacementInTx } from "@/server/offers/birthdayPlacementModeration";
 import { checkInterestSlugs } from "@/lib/offers/offerInterests";
 import { OfferCategoriesError, syncOfferCategories } from "@/server/offers/offerCategories";
 import { projectCampSessions } from "@/server/offers/campSessionProjection";
 import { syncOfferMediaUsage } from "@/server/services/media/media-usage.service";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { formatZodErrorResponse } from "@/lib/validation/zodErrorResponse";
+import { PartyOfferMoneyError, assertPartyOfferPayloadMoney, assertPartyOfferSubmittablePrice } from "@/lib/offers/partyOfferMoney";
+import { PartyOfferMediaError, assertPartyOfferPayloadMedia, assertPartyOfferSubmittableMedia } from "@/lib/offers/partyOfferMedia";
 import { shouldRejectUnlinkedPlaceForOfferMutation } from "@/lib/offers/offerLinkedBusinessAccess";
 import { notifyAdminsPublicationSubmitted } from "@/server/services/notification.service";
 import { offerScheduleInputSchema } from "@/lib/offers/offerSchedule";
@@ -337,6 +341,15 @@ export async function POST(request: NextRequest) {
               ? "REGULAR_ACTIVITY"
               : inferOfferProductType({ kind: "SERVICE" }));
       const dbKind = mapProductTypeToLegacyKind(productType);
+      // Party offers: strict money on every save (draft included), exact kopecks, no zero main price.
+      assertPartyOfferPayloadMoney({
+        productType,
+        singlePrice: data.singlePrice,
+        partyPriceMode: data.partyPriceMode,
+        pricingOptions: data.pricingMode === "MULTIPLE" ? data.pricingOptions : undefined,
+      });
+      // Party offers: safe media URLs on every save; a cover to submit or publish.
+      assertPartyOfferPayloadMedia({ productType, coverImage: data.coverImage, gallery: data.gallery, videoUrl: data.videoUrl });
 
       // Calculate price fields
       let priceFrom: number | null = null;
@@ -374,7 +387,16 @@ export async function POST(request: NextRequest) {
         const normalized = normalizePublicationPrice({ mode: data.partyPriceMode, min: data.singlePrice });
         priceFrom = normalized.min; priceTo = normalized.max; priceMode = normalized.mode;
       }
+      if (data.status === "PENDING" || data.status === "PUBLISHED") {
+        assertPartyOfferSubmittablePrice({ productType, priceMode, priceFrom, priceItems });
+        assertPartyOfferSubmittableMedia({ productType, coverImage: data.coverImage });
+      }
       if (data.packageComponents !== undefined && data.details) delete data.details.includedCategories;
+      // Category fields are descriptive only: keep known keys and allowed values, never trust the client shape.
+      if (data.details && "categoryFields" in data.details) {
+        const fields = productType === "PARTY_SERVICE" ? sanitizePartyCategoryFields(data.category, data.details.categoryFields) : {};
+        if (Object.keys(fields).length > 0) data.details.categoryFields = fields; else delete data.details.categoryFields;
+      }
       const offer = await prisma.$transaction(async (tx) => {
         const createdOffer = await tx.offer.create({
           data: {
@@ -470,6 +492,10 @@ export async function POST(request: NextRequest) {
           productType,
           requestedPlacements: data.requestedPlacements,
         });
+        if (canPublishContentDirectly(user.role)) {
+          // Staff publication is the moderation decision (LX-01).
+          await approveRequestedBirthdayPlacementInTx(tx, createdOffer.id, { id: user.id, role: user.role }, "offer.direct_publish");
+        }
 
         if (data.packageComponents !== undefined) {
           await savePackageComponents(tx, createdOffer.id, data.packageComponents, [], true);
@@ -572,6 +598,9 @@ export async function POST(request: NextRequest) {
     console.error("Create offer error:", error);
     
     if (error instanceof PackageComponentsError) return NextResponse.json({ error: error.message }, { status: 409 });
+    if (error instanceof PartyOfferMoneyError || error instanceof PartyOfferMediaError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
+    }
 
     if (error instanceof OfferCategoriesError) {
       return NextResponse.json(

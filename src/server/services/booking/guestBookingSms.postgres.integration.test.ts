@@ -215,7 +215,8 @@ test("existing SMS.by integration is reused with a mocked network and no PII in 
     calls += 1;
     assert.equal(String(input), "https://sms-provider.invalid/api/v1/sendQuickSms");
     const body = new URLSearchParams(String(init?.body));
-    assert.deepEqual([...body.keys()].sort(), ["message", "phone", "token"]);
+    assert.deepEqual([...body.keys()].sort(), ["alphaname_id", "message", "phone", "token"]);
+    assert.equal(body.get("alphaname_id"), "4720");
     assert.equal(body.get("phone"), "375291112233");
     return new Response(JSON.stringify(reject
       ? { status: "ERROR", error: "sensitive-provider-body-375291112233" }

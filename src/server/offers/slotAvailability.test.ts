@@ -83,7 +83,39 @@ test("opening hours continue across midnight and honor closed exceptions", () =>
   assert.equal(slots({ ...snapshot, openingHours: {
     ...snapshot.openingHours!,
     exceptions: [{ date: "2026-03-24", isClosed: true, allDay: false, intervals: [] }],
-  } }, "2026-03-23T00:00:00Z", "2026-03-25T00:00:00Z").length, 4);
+  } }, "2026-03-23T00:00:00Z", "2026-03-25T00:00:00Z").length, 1);
+});
+
+test("opening-hours slots follow date exceptions over overnight carry, like the public status", () => {
+  // Sunday 2026-03-22 18:00-02:00; Monday 2026-03-23 has a one-off exception.
+  const withException = (
+    exception: NonNullable<SlotSnapshot["openingHours"]>["exceptions"][number] | null,
+    mode: "WEEKLY" | "ALWAYS_OPEN" = "WEEKLY",
+  ) => slots(base({
+    scheduleKind: ScheduleKind.OPENING_HOURS,
+    openingHours: {
+      mode, timezone: "Europe/Minsk",
+      rules: [{ dayOfWeek: "SUN", isOpen: true, allDay: false, intervals: [{ startTime: "18:00", endTime: "02:00" }] }],
+      exceptions: exception ? [exception] : [],
+    },
+  }), "2026-03-22T15:00:00Z", "2026-03-23T21:00:00Z").map((slot) => slot.startsAt.toISOString());
+  const special = { date: "2026-03-23", isClosed: false, allDay: false, intervals: [{ startTime: "09:00", endTime: "12:00" }] };
+
+  // Without an exception the last overnight start is Monday 01:00 Minsk.
+  assert.equal(withException(null).at(-1), "2026-03-22T22:00:00.000Z");
+
+  const result = withException(special);
+  // Last Sunday start 23:00 ends at midnight; nothing until Monday 09:00.
+  assert.deepEqual(result.filter((iso) => iso > "2026-03-22T20:00:00.000Z" && iso < "2026-03-23T06:00:00.000Z"), []);
+  assert.ok(result.includes("2026-03-22T20:00:00.000Z"));
+  assert.ok(result.includes("2026-03-23T06:00:00.000Z"));
+  assert.equal(result.at(-1), "2026-03-23T08:00:00.000Z");
+
+  const closed = withException({ date: "2026-03-23", isClosed: true, allDay: false, intervals: [] });
+  assert.equal(closed.at(-1), "2026-03-22T20:00:00.000Z");
+
+  const alwaysOpen = withException({ date: "2026-03-23", isClosed: true, allDay: false, intervals: [] }, "ALWAYS_OPEN");
+  assert.equal(alwaysOpen.at(-1), "2026-03-22T20:00:00.000Z");
 });
 
 test("lead time and horizon clip the preview", () => {

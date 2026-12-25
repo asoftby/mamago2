@@ -110,6 +110,18 @@ export interface OfferPageData {
   offerType: OfferType;
   productType?: OfferProductType | null;
   classSlotBookingEnabled?: boolean;
+  /** Set for PARTY_* offers while the builder is public: the primary CTA opens it with this offer as the base. */
+  partyBuilderHref?: string | null;
+  /**
+   * PARTY_PACKAGE only: the active component rows and legacy included categories
+   * the party order is built from, so the published composition equals the order.
+   */
+  /** Category fields of a party service (characters, fillings, allergens…): label + text rows. */
+  partyServiceDetails?: Array<{ label: string; value: string }>;
+  packageComposition?: {
+    included: Array<{ id: string; title: string; ruleLabel: string }>;
+    addons: Array<{ id: string; title: string; priceDeltaLabel: string | null }>;
+  };
   citySlug: string;
   slug: string;
   title: string;

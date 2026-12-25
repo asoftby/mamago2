@@ -18,6 +18,13 @@ export function PartyPackageBrief({ scope }: { scope: PackageChangeScope }) {
         {component.requiresQuote ? " · изменение требует согласования стоимости" : ""}
       </li>)}
     </ul>
+    {scope.packageAddons ? <div>
+      <p className="font-medium">Дополнения владельца пакета</p>
+      <ul>{scope.packageAddons.lines.map(line => <li key={line.addonId} className="break-words">
+        {line.title} × {line.quantity} · {line.linePriceByn === null ? "Цена по согласованию" : line.linePriceByn + " BYN"}
+        {" · "}{line.lineDurationMinutes === null ? "Длительность уточняется" : "+" + line.lineDurationMinutes + " мин"}
+      </li>)}</ul>
+    </div> : null}
     <p>Оценка в исходном запросе: {price(scope.requestedPrice)}. Цена и условия пакета — в предложении исполнителя. Подтверждение бронирования выполняется отдельно.</p>
     {scope.standalone.length > 0 ? <div>
       <p className="font-medium">Самостоятельные услуги — отдельное согласование</p>

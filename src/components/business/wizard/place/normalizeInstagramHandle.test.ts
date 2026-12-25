@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import { normalizeInstagramHandle, shouldShowInstagramAvatarImport } from "./normalizeInstagramHandle";
+import { normalizeInstagramUsername } from "@/lib/instagram/extractUsername";
 
 function testAtPrefixedHandleIsStripped() {
   const result = normalizeInstagramHandle("@mamago.by");
@@ -36,6 +37,13 @@ function testEmptyInputYieldsNullUrl() {
   assert.equal(result.instagramUrl, null);
 }
 
+function testNonProfileInputKeepsTextWithoutUrl() {
+  for (const value of ["https://www.instagram.com/p/Cxyz/", "https://instagram.com/", "@", "имя профиля"]) {
+    assert.deepEqual(normalizeInstagramHandle(value), { instagramHandle: value, instagramUrl: null });
+    assert.equal(normalizeInstagramUsername(value), null, "client and server agree that this is not a profile");
+  }
+}
+
 function testFilledHandleAndSessionShowsImport() {
   assert.equal(
     shouldShowInstagramAvatarImport({ instagramHandle: "mamago.by", wizardSessionId: "sess-1" }),
@@ -51,6 +59,11 @@ function testEmptyHandleNeverShowsImport() {
   assert.equal(
     shouldShowInstagramAvatarImport({ instagramHandle: null, wizardSessionId: "sess-1" }),
     false,
+  );
+  assert.equal(
+    shouldShowInstagramAvatarImport({ instagramHandle: "https://www.instagram.com/p/Cxyz/", wizardSessionId: "sess-1" }),
+    false,
+    "a post link is not a profile to import an avatar from",
   );
   assert.equal(
     shouldShowInstagramAvatarImport({ instagramHandle: "   ", wizardSessionId: "sess-1" }),
@@ -98,8 +111,12 @@ function main() {
   testBareHandlePassesThrough();
   testFullUrlIsNormalizedToHandle();
   testFullUrlWithTrailingSlashAndQuery();
+  assert.deepEqual(normalizeInstagramHandle("https://instagram.com/example.profile?igsh=test"), {
+    instagramHandle: "example.profile", instagramUrl: "https://instagram.com/example.profile",
+  });
   testWhitespaceIsTrimmed();
   testEmptyInputYieldsNullUrl();
+  testNonProfileInputKeepsTextWithoutUrl();
   testFilledHandleAndSessionShowsImport();
   testEmptyHandleNeverShowsImport();
   testMissingSessionNeverShowsImportEvenWithHandle();

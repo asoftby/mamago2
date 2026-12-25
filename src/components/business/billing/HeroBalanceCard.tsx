@@ -1,7 +1,6 @@
-"use client";
-
-import { Wallet, AlertCircle, Download } from "lucide-react";
+import { Wallet, AlertCircle } from "lucide-react";
 import { formatPrice } from "@/lib/formatters/format-price";
+import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 
@@ -12,9 +11,6 @@ interface HeroBalanceCardProps {
   lastTopUpDate?: Date;
   lastTopUpAmount?: number;
   monthlySpend?: number;
-  hasUnpaidInvoice?: boolean;
-  onTopUp: () => void;
-  onDownloadInvoice?: () => void;
 }
 
 export function HeroBalanceCard({
@@ -24,9 +20,6 @@ export function HeroBalanceCard({
   lastTopUpDate,
   lastTopUpAmount,
   monthlySpend,
-  hasUnpaidInvoice = false,
-  onTopUp,
-  onDownloadInvoice,
 }: HeroBalanceCardProps) {
   const statusLabel =
     status === "SUSPENDED"
@@ -58,8 +51,7 @@ export function HeroBalanceCard({
         </div>
       )}
 
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-        {/* Left: Balance Info */}
+      <div className="flex flex-col gap-6">
         <div className="flex-1">
           <div className="mb-4 flex min-w-0 items-center gap-3 sm:gap-4">
             <div
@@ -72,15 +64,15 @@ export function HeroBalanceCard({
                 className={`w-8 h-8 ${isLowBalance ? "text-orange-700" : "text-green-700"}`}
               />
             </div>
-          <div>
-            <p className="text-sm font-medium text-stone-600 mb-1">Текущий баланс</p>
-            <p
+            <div>
+              <p className="mb-1 text-sm font-medium text-stone-600">Текущий баланс</p>
+              <p
                 className={`
                   break-words text-3xl font-bold tracking-tight sm:text-5xl
                   ${isLowBalance ? "text-orange-900" : "text-green-900"}
                 `}
               >
-                {formatPrice(balance, { hideZero: true })}
+                {renderCurrencyText(formatPrice(balance, { hideZero: true }), { iconSize: "sm" })}
               </p>
               <p className="mt-1 text-sm font-medium text-stone-600">{statusLabel}</p>
             </div>
@@ -104,36 +96,6 @@ export function HeroBalanceCard({
               </div>
             )}
           </div>
-        </div>
-
-        {/* Right: Actions */}
-        <div className="flex flex-col gap-3 md:items-end">
-          <button
-            onClick={onTopUp}
-            className="
-              inline-flex min-h-11 w-full items-center justify-center gap-2 px-6 py-3 md:w-auto
-              bg-[#EF8759] text-white font-medium rounded-xl
-              hover:bg-[#EF8759]/90 transition-colors
-              shadow-sm hover:shadow-md
-            "
-          >
-            <Wallet className="w-5 h-5" />
-            Пополнить баланс
-          </button>
-
-          {hasUnpaidInvoice && onDownloadInvoice && (
-            <button
-              onClick={onDownloadInvoice}
-              className="
-                inline-flex min-h-11 w-full items-center justify-center gap-2 px-6 py-3 md:w-auto
-                bg-white text-stone-700 font-medium rounded-xl
-                border border-stone-300 hover:bg-stone-50 transition-colors
-              "
-            >
-              <Download className="w-5 h-5" />
-              Скачать счет
-            </button>
-          )}
         </div>
       </div>
     </div>

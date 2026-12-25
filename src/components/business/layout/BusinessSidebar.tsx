@@ -16,13 +16,14 @@ import {
 import type { BuildInfo } from "@/lib/system/buildInfo";
 
 interface BusinessSidebarProps {
+  canBill?: boolean;
   onNavigate?: () => void;
   /** В bottomsheet убираем sticky top-16 */
   variant?: "sidebar" | "sheet";
   buildInfo?: BuildInfo;
 }
 
-export function BusinessSidebar({ onNavigate, variant = "sidebar", buildInfo }: BusinessSidebarProps) {
+export function BusinessSidebar({ canBill, onNavigate, variant = "sidebar", buildInfo }: BusinessSidebarProps) {
   const pathname = usePathname();
   const bookingsBadge = useBookingsMenuBadge();
   const businessPathname =
@@ -54,8 +55,8 @@ export function BusinessSidebar({ onNavigate, variant = "sidebar", buildInfo }: 
         />
         {businessNavigation
           .flatMap((item) => {
-            if (item.type === "item" && item.href.includes("/billing") && process.env.NEXT_PUBLIC_BILLING_ENABLED !== "true") {
-              return [{ type: "item" as const, label: "Реквизиты", href: BUSINESS_BILLING_REQUISITES_HREF, icon: Building2 }];
+            if (item.type === "item" && item.href.includes("/billing")) {
+              return [...(canBill ? [item] : []), { type: "item" as const, label: "Реквизиты", href: BUSINESS_BILLING_REQUISITES_HREF, icon: Building2 }];
             }
             return [item];
           })

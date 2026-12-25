@@ -104,6 +104,8 @@ export type PackageComponentFormRow = {
   category: PartyCategory;
   removalPolicy: "REQUIRED" | "REMOVABLE_NO_REFUND" | "REMOVABLE_FIXED_CREDIT" | "REMOVABLE_QUOTE_REQUIRED" | null;
   removalCreditByn: string | null;
+  isOptional?: true;
+  addon?: import("@/lib/birthday/packageAddonConfiguration").PackageAddonConfiguration;
 };
 
 export interface OfferFormData {
@@ -118,6 +120,10 @@ export interface OfferFormData {
   birthdayDetails: {
     locationType: BirthdayLocationType | null;
     durationMinutes: number | null;
+    /** Decor: optional setup time before the party, minutes. */
+    mountMinutes?: number | null;
+    /** Category-specific descriptive fields (prototype «О предложении»). */
+    categoryFields?: Record<string, string | string[] | number | boolean>;
     minChildren: number | null;
     maxChildren: number | null;
     included: string;

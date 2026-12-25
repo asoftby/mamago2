@@ -8,8 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { PlaceSearchInput } from "./PlaceSearchInput";
-import { PlaceMapPreview } from "./PlaceMapPreview";
-import { PlaceMapModal } from "./PlaceMapModal";
+import { EventLocationMapPreview as PlaceMapPreview } from "@/components/business/wizard/event/steps/location/EventLocationMapPreview";
+import { EventLocationMapModal as PlaceMapModal } from "@/components/business/wizard/event/steps/location/EventLocationMapModal";
 import { PlaceDuplicateBlock } from "./PlaceDuplicateBlock";
 import { formatDistance } from "@/lib/formatDistance";
 import { FilterSelect } from "@/components/ui/filter-select";
@@ -24,6 +24,8 @@ import {
   type GeoPoint,
 } from "./placeLocationGeoOverrides";
 import { buildGeoFilterOptions, getGeoFieldPresentation } from "./placeLocationPresentation";
+import { isCoordinatePlaceholderAddress } from "@/lib/place/placeAddressLabel";
+import { buildManualPlaceAddressPatch } from "./manualPlaceAddress";
 
 const DISTRICT_UNAVAILABLE_COPY = "Список районов для этого города пока недоступен.";
 const METRO_UNAVAILABLE_COPY = "Список станций метро для этого города пока недоступен.";
@@ -35,6 +37,7 @@ const GEO_METRO_FAILED_COPY = "Не удалось загрузить списо
 interface PlaceLocationPickerProps {
   placeId: string;
   placeTitle?: string;
+  initialAddress?: string | null;
   initialLocation?: {
     lat: number;
     lng: number;
@@ -83,6 +86,7 @@ type LocationState = {
 export function PlaceLocationPicker({
   placeId,
   placeTitle,
+  initialAddress,
   initialLocation,
   onUpdate,
   disabled = false,
@@ -93,13 +97,18 @@ export function PlaceLocationPicker({
   const [isSaved, setIsSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
+  const [addressText, setAddressText] = useState(() => {
+    const address = initialAddress ?? initialLocation?.formattedAddr;
+    return isCoordinatePlaceholderAddress(address) ? "" : address ?? "";
+  });
+
   // Single source of truth for location
   const [location, setLocation] = useState<LocationState | null>(() => {
-    if (initialLocation?.lat && initialLocation?.lng) {
+    if (initialLocation && Number.isFinite(initialLocation.lat) && Number.isFinite(initialLocation.lng)) {
       return {
         lat: initialLocation.lat,
         lng: initialLocation.lng,
-        address: initialLocation.formattedAddr || null,
+        address: isCoordinatePlaceholderAddress(initialAddress ?? initialLocation.formattedAddr) ? null : initialAddress ?? initialLocation.formattedAddr ?? null,
         placeId: null,
         source: "manual",
       };
@@ -125,6 +134,7 @@ export function PlaceLocationPicker({
    * auto-derived fields. See `isStaleEnrichmentResponse`.
    */
   const enrichmentRequestSeqRef = useRef(0);
+  const duplicateRequestSeqRef = useRef(0);
 
   // Sync geo enrichment state when initialLocation changes (e.g., after enrichment API call)
   useEffect(() => {
@@ -290,7 +300,11 @@ export function PlaceLocationPicker({
   // Check duplicates whenever location changes
   useEffect(() => {
     if (location) {
-      checkForDuplicates();
+      const timer = setTimeout(() => { void checkForDuplicates(); }, 350);
+      return () => {
+        clearTimeout(timer);
+        duplicateRequestSeqRef.current += 1;
+      };
     }
   }, [location]);
 
@@ -306,7 +320,8 @@ export function PlaceLocationPicker({
     const nextPoint: GeoPoint = { lat: data.lat, lng: data.lng };
     const clearManualOverrides = shouldClearManualGeoOverrides(previousPoint, nextPoint);
 
-    // Update location state
+    // An explicit suggestion selection replaces the address and point together.
+    setAddressText(data.formattedAddr);
     setLocation({
       lat: data.lat,
       lng: data.lng,
@@ -335,7 +350,9 @@ export function PlaceLocationPicker({
           lat: data.lat,
           lng: data.lng,
           googlePlaceId: data.googlePlaceId,
+          locationSource: "GOOGLE",
           formattedAddr: data.formattedAddr,
+          customAddress: null,
           addressJson: data.addressJson,
           googleReviewsJson: {
             meta: {
@@ -363,11 +380,12 @@ export function PlaceLocationPicker({
     const nextPoint: GeoPoint = { lat: data.lat, lng: data.lng };
     const clearManualOverrides = shouldClearManualGeoOverrides(previousPoint, nextPoint);
 
-    // Update location state
+    const addressPatch = buildManualPlaceAddressPatch(addressText);
+    // Moving the pin does not replace the human-readable address.
     setLocation({
       lat: data.lat,
       lng: data.lng,
-      address: null,
+      address: addressPatch.formattedAddr,
       placeId: null,
       source: "manual",
     });
@@ -380,10 +398,17 @@ export function PlaceLocationPicker({
     }
 
     // Pass to parent for manual save
-    onUpdate?.(buildLocationTransitionPatch({ lat: data.lat, lng: data.lng }, clearManualOverrides));
+    onUpdate?.(buildLocationTransitionPatch({ ...addressPatch, lat: data.lat, lng: data.lng }, clearManualOverrides));
 
     // Trigger geo enrichment (without addressJson) — auto-derived fields only.
     await enrichLocation(data.lat, data.lng, null);
+  };
+
+  const handleManualAddressChange = (value: string) => {
+    setAddressText(value);
+    const patch = buildManualPlaceAddressPatch(value);
+    setLocation((current) => current ? { ...current, address: patch.formattedAddr, placeId: null, source: "manual" } : null);
+    onUpdate?.(patch);
   };
 
   /**
@@ -472,6 +497,7 @@ export function PlaceLocationPicker({
 
   const checkForDuplicates = async () => {
     if (!location) return;
+    const requestSeq = ++duplicateRequestSeqRef.current;
 
     try {
       const params = new URLSearchParams({
@@ -499,6 +525,7 @@ export function PlaceLocationPicker({
 
       const result = await response.json();
 
+      if (requestSeq !== duplicateRequestSeqRef.current) return;
       if (result.exactDuplicate) {
         setDuplicatePlace(result.exactDuplicate);
       } else if (result.matches && result.matches.length > 0) {
@@ -845,8 +872,17 @@ export function PlaceLocationPicker({
           <PlaceSearchInput
             onPlaceSelect={handlePlaceSelect}
             disabled={isSaving || disabled}
-            initialValue={location?.address || initialLocation?.formattedAddr || ""}
+            initialValue={addressText}
           />
+          <Label htmlFor="place-manual-address">Адрес (можно ввести вручную)</Label>
+          <Input
+            id="place-manual-address"
+            value={addressText}
+            onChange={(event) => handleManualAddressChange(event.target.value)}
+            disabled={disabled || isSaving}
+            placeholder="Улица, дом, корпус"
+          />
+          <p className="text-xs text-muted-foreground">Если адреса нет в подсказках, введите его и укажите точку на карте.</p>
           <button
             type="button"
             onClick={() => setIsMapModalOpen(true)}
@@ -858,9 +894,7 @@ export function PlaceLocationPicker({
         </div>
       </div>
 
-      {/* Map (only once a location is set) — the readable address is the
-          primary label here; raw coordinates are only a fallback when no
-          address string is available at all. */}
+      {/* Coordinates belong to the map, never to the address label. */}
       {location && (
         <div className="space-y-2">
           <PlaceMapPreview
@@ -870,7 +904,7 @@ export function PlaceLocationPicker({
             actionLabel="Изменить точку"
           />
           <p className="text-sm text-gray-600">
-            {location.address || `${location.lat.toFixed(6)}, ${location.lng.toFixed(6)}`}
+            {location.address || "Адрес не указан"}
           </p>
         </div>
       )}

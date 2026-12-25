@@ -140,6 +140,36 @@ test("business resource lifecycle with optional offers and protected bookings", 
     assert.equal((await put({ ...edit, expectedUpdatedAt: current.updatedAt })).status, 200);
     assert.deepEqual((await (await read()).json()).unit.offers, []);
     assert.equal(await db.bookingAllocation.count({ where: { bookingUnitId: id } }), 1);
+
+    // Hall media: own resource only, safe URLs, independent of bookings and of the schedule lock.
+    const { PUT: saveMedia } = await import("./[id]/media/route");
+    const media = (body: unknown) => saveMedia(request("PUT", body, "/" + id + "/media"), context);
+    const before = await db.bookingUnit.findUniqueOrThrow({ where: { id }, select: { updatedAt: true } });
+    await db.bookingAllocation.update({ where: { id: allocation.id }, data: { status: "CONFIRMED" } });
+    const saved = await media({
+      coverImage: "/api/media/file/hall-cover.webp",
+      galleryImages: ["/api/media/file/hall-cover.webp", "https://cdn.example.test/hall-2.jpg"],
+      videoUrls: ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"],
+    });
+    assert.equal(saved.status, 200);
+    const stored2 = await db.bookingUnit.findUniqueOrThrow({ where: { id },
+      select: { coverImage: true, galleryImages: true, videoUrls: true, updatedAt: true } });
+    assert.equal(stored2.coverImage, "/api/media/file/hall-cover.webp");
+    assert.deepEqual(stored2.galleryImages, ["https://cdn.example.test/hall-2.jpg"], "cover is not repeated in the gallery");
+    assert.deepEqual(stored2.videoUrls, ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]);
+    assert.equal(stored2.updatedAt.toISOString(), before.updatedAt.toISOString(), "schedule lock version unchanged");
+    const listed = (await (await list()).json()).units.find((unit: { id: string }) => unit.id === id);
+    assert.equal(listed.coverImage, "/api/media/file/hall-cover.webp");
+    assert.equal((await media({ coverImage: "javascript:alert(1)", galleryImages: [], videoUrls: [] })).status, 422);
+    assert.equal((await media({ coverImage: null, galleryImages: ["data:image/png;base64,AA"], videoUrls: [] })).status, 422);
+    assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: ["https://vimeo.com/1"] })).status, 422);
+    assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [], extra: 1 })).status, 422);
+    assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [] })).status, 200);
+    assert.equal((await db.bookingUnit.findUniqueOrThrow({ where: { id } })).coverImage, null);
+    token = outsider.token;
+    assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [] })).status, 404);
+    token = null;
+    assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [] })).status, 401);
   } finally {
     moduleLoader._load = load;
     await db.$disconnect();

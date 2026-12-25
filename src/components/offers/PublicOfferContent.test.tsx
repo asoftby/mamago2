@@ -116,6 +116,18 @@ for (const text of [
   "Второму ребёнку",
 ])
   assert.ok(tariff.includes(text));
+// A party package shows the composition the order is built from: included items with their
+// change rule, paid add-ons with their price; nothing when the package has no composition.
+const pkg = render({
+  productType: "PARTY_PACKAGE",
+  packageComposition: {
+    included: [{ id: "c1", title: "Зал на 2 часа", ruleLabel: "Обязательный" }],
+    addons: [{ id: "a1", title: "Аквагрим", priceDeltaLabel: "+40,00 BYN за 1" }, { id: "a2", title: "Шоу", priceDeltaLabel: null }],
+  },
+});
+for (const text of ["Что входит в праздник", "Зал на 2 часа", "Обязательный", "Можно добавить", "+40,00", "за 1", "Цена по запросу"])
+  assert.ok(pkg.includes(text), text);
+assert.ok(!render({ productType: "PARTY_PACKAGE" }).includes("Что входит в праздник"));
 const noAction = render({ hasPrimaryAction: false });
 assert.ok(!noAction.includes(">Записаться</button>"));
 assert.match(noAction, /aria-label="Сохранить публикацию"/);
@@ -186,3 +198,14 @@ const linkedPricing = render({ pricing: {
 } });
 assert.match(linkedPricing, /href="https:\/\/example\.com\/participation"/);
 assert.match(linkedPricing, /href="https:\/\/example\.com\/promotion"/);
+
+// Party service category details appear on the public page, only when present.
+const partyDetailsHtml = render({ partyServiceDetails: [
+  { label: "Начинки", value: "Шоколадная, Ягодная" },
+  { label: "Аллергены", value: "Глютен" },
+] });
+assert.match(partyDetailsHtml, /Подробности/);
+assert.match(partyDetailsHtml, /Начинки/);
+assert.match(partyDetailsHtml, /Шоколадная, Ягодная/);
+assert.ok(!render({}).includes("party-service-details"));
+assert.ok(!render({ partyServiceDetails: [] }).includes("party-service-details"));

@@ -31,6 +31,7 @@ export type ArticleEditorSnapshot = {
   categoryId: string | null;
   occasionId?: string | null;
   seasonReviewedForStart?: string | null;
+  evergreenConfirmed?: boolean;
   additionalCategoryIds?: string[];
   additionalGeographyTargets?: ArticleGeographyTargetInput[];
   /** null in UI = охват ещё не выбран (черновик). */
@@ -76,6 +77,8 @@ export type ArticleSaveInput = {
   categoryId: string | null;
   occasionId?: string | null;
   seasonReviewRequested?: boolean;
+  /** Редактор подтвердил, что статья без повода намеренно постоянная. */
+  evergreenConfirmed?: boolean;
   /** Season start displayed to the editor during approval. */
   seasonReviewStartsAt?: string | null;
   additionalCategoryIds?: string[];

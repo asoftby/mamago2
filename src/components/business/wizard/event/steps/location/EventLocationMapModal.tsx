@@ -37,7 +37,8 @@ function initialPinFromProps(
     typeof initialLat !== "number" ||
     typeof initialLng !== "number" ||
     !Number.isFinite(initialLat) ||
-    !Number.isFinite(initialLng)
+    !Number.isFinite(initialLng) ||
+    Math.abs(initialLat) > 90 || Math.abs(initialLng) > 180
   ) {
     return null;
   }
@@ -85,7 +86,8 @@ function EventLocationMapModalOpen({
         typeof event.data.lat !== "number" ||
         typeof event.data.lng !== "number" ||
         !Number.isFinite(event.data.lat) ||
-        !Number.isFinite(event.data.lng)
+        !Number.isFinite(event.data.lng) ||
+        Math.abs(event.data.lat) > 90 || Math.abs(event.data.lng) > 180
       ) {
         return;
       }

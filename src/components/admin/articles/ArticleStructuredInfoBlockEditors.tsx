@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { OpeningHoursEditor } from "@/components/openingHours/OpeningHoursEditor";
-import { PlaceMapModal } from "@/components/business/place/PlaceMapModal";
+import { EventLocationMapModal as PlaceMapModal } from "@/components/business/wizard/event/steps/location/EventLocationMapModal";
 import { PlaceSearchInput } from "@/components/business/place/PlaceSearchInput";
 import { CONTACT_SOCIAL_KINDS, SharedContactsDataSchema, formatAddressFromGoogleComponents, type SharedContactsData } from "@/domain/contacts/structuredContacts";
 import { SharedPriceDataSchema, type SharedPriceData } from "@/domain/pricing/structuredPrice";
@@ -50,7 +50,7 @@ function ArticleInfoLocationEditor({ value, index, onChange, onRemove }: {
     <Field label="Адрес">
       <PlaceSearchInput
         initialValue={value.address ?? ""}
-        onInputChange={(address) => onChange({ ...value, address: clean(address), coordinates: undefined, mapUrl: undefined })}
+        onInputChange={(address) => onChange({ ...value, address: clean(address), mapUrl: undefined })}
         onPlaceSelect={({ placeName, lat, lng, formattedAddr, addressJson }) => onChange({
           ...value,
           address: clean(formatAddressFromGoogleComponents(addressJson, formattedAddr || placeName)),
@@ -106,7 +106,6 @@ export function ArticleContactsBlockEditor({ value, onChange, hideAddress = fals
         onInputChange={(address) => onChange({
           ...value,
           address: clean(address),
-          coordinates: undefined,
           mapUrl: undefined,
         })}
         onPlaceSelect={({ placeName, lat, lng, formattedAddr, addressJson }) => onChange({

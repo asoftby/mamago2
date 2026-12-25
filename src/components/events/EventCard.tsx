@@ -7,6 +7,7 @@ import { SaveHeart } from "@/features/save/SaveHeart";
 import type { HomePlanAttribution } from "@/features/save/planAttribution";
 import { resolvePosterFrame } from "@/lib/media/posterFrame";
 import type { EventCardCta } from "@/lib/event/eventCardCta";
+import type { PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import { EventCardCtaButton } from "./EventCardCtaButton";
 
 // ─── Public props ────────────────────────────────────────────────────────────
@@ -14,6 +15,8 @@ import { EventCardCtaButton } from "./EventCardCtaButton";
 export type EventCardProps = {
   id: string;
   title: string;
+  rating?: number;
+  reviewsCount?: number;
   isPromoted?: boolean;
   href: string;
   imageUrl?: string | null;
@@ -41,6 +44,8 @@ export type EventCardProps = {
   imageSizes?: string;
   /** Кнопка «Записаться» / «Купить билет» внизу карточки; null — без кнопки. */
   cta?: EventCardCta | null;
+  /** Optional occurrence when this card recommends one specific date and time. */
+  bookingOccurrence?: PlanBookingOccurrence;
   saveMeta?: {
     dateISO?: string | null;
     dateEndISO?: string | null;
@@ -56,6 +61,8 @@ export type EventCardProps = {
 export function EventCard({
   id,
   title,
+  rating,
+  reviewsCount,
   href,
   imageUrl,
   imagePriority = false,
@@ -70,6 +77,7 @@ export function EventCard({
   imageSizes,
   saveMeta,
   cta,
+  bookingOccurrence,
   className,
 }: EventCardProps) {
   const poster = framing === "poster" ? resolvePosterFrame(imageWidth, imageHeight) : null;
@@ -87,14 +95,14 @@ export function EventCard({
           placeholder={categoryLabel ? <PublicCatalogCardCategory label={categoryLabel} placeholder /> : null}
         />
 
-        <PublicCatalogCardDetails title={title} label={metaLabel} priceLabel={priceLabel}
+        <PublicCatalogCardDetails rating={rating} reviewsCount={reviewsCount} title={title} label={metaLabel} priceLabel={priceLabel}
           category={categoryLabel ? <PublicCatalogCardCategory label={categoryLabel} /> : null} />
       </Link>
 
       {/* CTA sits on the cover, bottom-right; outside Link so a tap opens the booking, not the card. */}
       {cta ? (
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-end justify-end p-3" style={{ aspectRatio }}>
-          <EventCardCtaButton eventId={id} eventTitle={title} cta={cta} variant="cover" />
+          <EventCardCtaButton eventId={id} eventTitle={title} cta={cta} citySlug={href.match(/^\/([^/]+)\/events\//)?.[1]} variant="cover" planAttribution={saveMeta?.planAttribution} planOccurrence={bookingOccurrence} />
         </div>
       ) : null}
 

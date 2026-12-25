@@ -1,4 +1,5 @@
 import { packageComponentInputSchema, PackageComponentsError, componentRows, savePackageComponents, validatePackageCredits } from "@/server/offers/packageComponents";
+import { sanitizePartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -29,6 +30,7 @@ import {
 import { checkInterestSlugs } from "@/lib/offers/offerInterests";
 import { OfferCategoriesError, syncOfferCategories } from "@/server/offers/offerCategories";
 import { syncOfferPersistenceLayer } from "@/server/offers/offerPersistence";
+import { approveRequestedBirthdayPlacementInTx } from "@/server/offers/birthdayPlacementModeration";
 import { projectCampSessions } from "@/server/offers/campSessionProjection";
 import { offerScheduleInputSchema } from "@/lib/offers/offerSchedule";
 import {
@@ -42,6 +44,8 @@ import {
 import { syncOfferMediaUsage } from "@/server/services/media/media-usage.service";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { formatZodErrorResponse } from "@/lib/validation/zodErrorResponse";
+import { PartyOfferMoneyError, assertPartyOfferPayloadMoney, assertPartyOfferSubmittablePrice } from "@/lib/offers/partyOfferMoney";
+import { HALL_COVER_REQUIRED_ERROR, PartyOfferMediaError, assertPartyOfferPayloadMedia, assertPartyOfferSubmittableMedia, partyOfferRequiresHallCovers } from "@/lib/offers/partyOfferMedia";
 import { shouldRejectUnlinkedPlaceForOfferMutation } from "@/lib/offers/offerLinkedBusinessAccess";
 import { notifyAdminsPublicationSubmitted } from "@/server/services/notification.service";
 import { offerOperationalVersion } from "@/lib/offers/offerOperationalVersion";
@@ -309,6 +313,8 @@ export async function PATCH(
         priceMode: true,
         priceItems: true,
         priceText: true,
+        coverImage: true,
+        category: true,
         agePolicy: true,
         ageMinMonths: true,
         ageMaxMonths: true,
@@ -371,6 +377,21 @@ export async function PATCH(
         { status: 422 },
       );
     }
+
+    // Party offers: strict money on every save (draft included), exact kopecks, no zero main price.
+    assertPartyOfferPayloadMoney({
+      productType: data.productType ?? existingOffer.productType,
+      singlePrice: data.singlePrice,
+      partyPriceMode: data.partyPriceMode,
+      pricingOptions: data.pricingMode === "MULTIPLE" ? data.pricingOptions : undefined,
+    });
+    // Party offers: safe media URLs on every save; a cover to submit or publish.
+    assertPartyOfferPayloadMedia({
+      productType: data.productType ?? existingOffer.productType,
+      coverImage: data.coverImage,
+      gallery: data.gallery,
+      videoUrl: data.videoUrl,
+    });
 
     // Calculate price fields if pricing data is provided
     let priceFrom: number | null = existingOffer.priceFrom;
@@ -441,6 +462,12 @@ export async function PATCH(
     if (data.classChipSlugs !== undefined) updateData.classChipSlugs = data.classChipSlugs;
     if (data.wizardCompletedSteps !== undefined) updateData.wizardCompletedSteps = data.wizardCompletedSteps;
     if (faqItems !== undefined) updateData.faqItems = faqItems as unknown as Prisma.InputJsonValue;
+    if (data.details && "categoryFields" in data.details) {
+      const effectiveType = data.productType ?? existingOffer.productType;
+      const effectiveCategory = data.category !== undefined ? data.category : existingOffer.category;
+      const fields = effectiveType === "PARTY_SERVICE" ? sanitizePartyCategoryFields(effectiveCategory, data.details.categoryFields) : {};
+      if (Object.keys(fields).length > 0) data.details.categoryFields = fields; else delete data.details.categoryFields;
+    }
     if (data.details !== undefined)
       updateData.details =
         data.details === null ? Prisma.DbNull : (data.details as Prisma.InputJsonValue);
@@ -558,6 +585,28 @@ export async function PATCH(
         (data.pricingMode === "SINGLE" || !Array.isArray(priceItems)) && data.partyPriceMode && data.partyPriceMode !== "RANGE") {
       const normalized = normalizePublicationPrice({ mode: data.partyPriceMode, min: data.singlePrice });
       priceFrom = normalized.min; priceTo = normalized.max; priceMode = normalized.mode;
+    }
+    if (data.status === "PENDING" || data.status === "PUBLISHED") {
+      assertPartyOfferSubmittablePrice({
+        productType: data.productType ?? existingOffer.productType,
+        priceMode,
+        priceFrom,
+        priceItems: priceItems === Prisma.DbNull ? null : priceItems,
+      });
+      assertPartyOfferSubmittableMedia({
+        productType: data.productType ?? existingOffer.productType,
+        coverImage: data.coverImage !== undefined ? data.coverImage : existingOffer.coverImage,
+      });
+      // Venue: every active hall linked to the offer needs its own cover (one count, submit only).
+      if (partyOfferRequiresHallCovers({
+        productType: data.productType ?? existingOffer.productType,
+        category: data.category !== undefined ? data.category : existingOffer.category,
+      })) {
+        const hallsWithoutCover = await prisma.bookingUnit.count({
+          where: { status: "ACTIVE", coverImage: null, offers: { some: { offerId: id } } },
+        });
+        if (hallsWithoutCover > 0) throw new PartyOfferMediaError(HALL_COVER_REQUIRED_ERROR);
+      }
     }
     if (priceFrom !== existingOffer.priceFrom) updateData.priceFrom = priceFrom;
     if (priceTo !== existingOffer.priceTo) updateData.priceTo = priceTo;
@@ -928,6 +977,10 @@ export async function PATCH(
         requestedPlacements: gate.skipRequestedPlacements ? undefined : data.requestedPlacements,
         requestedPlacementsProvided: !gate.skipRequestedPlacements && data.requestedPlacements !== undefined,
       });
+      if (!gateApplies) {
+        // Staff publication is the moderation decision (LX-01).
+        await approveRequestedBirthdayPlacementInTx(tx, id, { id: user.id, role: user.role }, "offer.direct_publish");
+      }
 
       if (data.categoryIds !== undefined) {
         if (!gate.skipCategories) {
@@ -1061,6 +1114,9 @@ export async function PATCH(
     console.error("Update offer error:", error);
 
     if (error instanceof PackageComponentsError) return NextResponse.json({ error: error.message }, { status: 409 });
+    if (error instanceof PartyOfferMoneyError || error instanceof PartyOfferMediaError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
+    }
 
     if (error instanceof OfferCategoriesError) {
       return NextResponse.json(

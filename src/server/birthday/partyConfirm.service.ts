@@ -1,5 +1,7 @@
+import { closeCompetingPartyRequests } from "./partyCompetingRequests";
 import { isAllocationOverlapError } from "@/server/services/booking/resourceAllocation";
 import { lockPartyRequestGroup } from "./partyRequestLock";
+import { requirePartyBusinessActor } from "./partyBusinessActor";
 import "server-only";
 import {
   BookingKind, BookingStatus, PartyItemRole, PartyItemStatus,
@@ -13,6 +15,7 @@ import {
 } from "./partyUnitAllocation";
 import { requestPartyAddonsAfterAnchor } from "./partyAddonFanout";
 import { assertPartyConfirmationEnabled } from "./partyConfirmationFlag";
+import { partyConfirmStatuses } from "./partyParallelAddons";
 
 export interface ConfirmPartyRequestInput {
   requestId: string;
@@ -36,6 +39,13 @@ export async function confirmPartyRequest(input: ConfirmPartyRequestInput) {
   const dedupeKey = `party:${requestId}:confirmed:${idempotencyKey}`;
   try {
     return await prisma.$transaction(async (tx) => {
+      // Actor and tenant are checked before any lock (AUDIT LX-14), and the
+      // actor's role is kept for the audit record below.
+      const actorRole = await requirePartyBusinessActor(tx, businessId, actorUserId);
+      const visible = await tx.bookingRequest.findFirst({
+        where: { id: requestId, businessId, kind: BookingKind.PARTY }, select: { id: true },
+      });
+      if (!visible) throw new PartyApiError(404, "Праздничная заявка не найдена");
       await lockPartyRequestGroup(tx, requestId);
       const now = new Date();
       const req = await tx.bookingRequest.findFirst({
@@ -85,8 +95,8 @@ export async function confirmPartyRequest(input: ConfirmPartyRequestInput) {
           !quote.includes || !req.responseDueAt || req.responseDueAt <= now) {
         throw new PartyApiError(409, "Подтверждение неактуально, обновите заявку");
       }
-      if (isAnchor && order.status !== PartyOrderStatus.ANCHOR_PENDING ||
-          !isAnchor && order.status !== PartyOrderStatus.ANCHOR_CONFIRMED) {
+      const confirmStatuses = partyConfirmStatuses(isAnchor);
+      if (!confirmStatuses.includes(order.status)) {
         throw new PartyApiError(409, "Сначала должна быть подтверждена основная услуга");
       }
       if (partyStartAt(order.eventDate, order.timeFrom) <= now) {
@@ -167,7 +177,7 @@ export async function confirmPartyRequest(input: ConfirmPartyRequestInput) {
 
       const advanced = await tx.partyOrder.updateMany({
         where: { id: order.id, version: order.version,
-          status: isAnchor ? PartyOrderStatus.ANCHOR_PENDING : PartyOrderStatus.ANCHOR_CONFIRMED },
+          status: { in: confirmStatuses } },
         data: {
           version: { increment: 1 },
           ...(isAnchor ? { status: PartyOrderStatus.ANCHOR_CONFIRMED } : {}),
@@ -182,38 +192,9 @@ export async function confirmPartyRequest(input: ConfirmPartyRequestInput) {
       // Close all competing invitations only after the winner is claimed.
       // The PartyOrderItem row is locked above: no subsequent wave can start
       // while we commit the winning booking and close its siblings.
-      const competing = await tx.bookingRequest.findMany({
-        where: { partyOrderItemId: item.id, kind: BookingKind.PARTY,
-          id: { not: requestId }, status: BookingStatus.NEW,
-          partyStage: { in: ["SENT", "QUOTED", "AWAITING_RECONFIRM"] } },
-        select: { id: true, partyStage: true },
+      await closeCompetingPartyRequests(tx, {
+        itemId: item.id, winnerRequestId: requestId, partyOrderId: order.id, now,
       });
-      for (const sibling of competing) {
-        const closed = await tx.bookingRequest.updateMany({
-          where: { id: sibling.id, status: BookingStatus.NEW,
-            partyStage: { in: ["SENT", "QUOTED", "AWAITING_RECONFIRM"] } },
-          data: { status: BookingStatus.CANCELLED, partyStage: "NOT_ACCEPTED",
-            partyCloseReason: "NOT_SELECTED", responseDueAt: null,
-            lastActivityAt: now },
-        });
-        if (closed.count !== 1) throw new PartyApiError(409, "Конкурирующая заявка изменилась");
-        await tx.partyQuote.updateMany({
-          where: { bookingRequestId: sibling.id, status: { in: ["ACTIVE", "ACCEPTED"] } },
-          data: { status: "WITHDRAWN", decidedAt: now },
-        });
-        await tx.bookingActivity.create({
-          data: { bookingId: sibling.id, type: "REQUEST_WITHDRAWN",
-            actorType: "SYSTEM",
-            payload: { reason: "NOT_SELECTED", winningRequestId: requestId } },
-        });
-        await tx.partyOutbox.create({
-          data: { eventType: "PARTY_REQUEST_CANCELLED",
-            aggregateId: sibling.id,
-            dedupeKey: "party:" + sibling.id + ":not-selected",
-            payload: { requestId: sibling.id, partyOrderId: order.id,
-              reason: "NOT_SELECTED" } },
-        });
-      }
       if (unit && window) {
         await allocatePartyUnit(tx, { unitId: unit.id, requestId, quoteId: quote.id, window });
       }
@@ -222,7 +203,7 @@ export async function confirmPartyRequest(input: ConfirmPartyRequestInput) {
         data: { bookingId: requestId, type: "STATUS_CHANGED", actorType: "BUSINESS",
           actorId: actorUserId,
           payload: { quoteId: quote.id, quoteVersion: quote.version,
-            toStage: "CONFIRMED", unitId: unit?.id ?? null } },
+            toStage: "CONFIRMED", unitId: unit?.id ?? null, actorRole } },
       });
       await tx.partyOutbox.create({
         data: { eventType: "PARTY_BOOKING_CONFIRMED", aggregateId: requestId,

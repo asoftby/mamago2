@@ -3,32 +3,14 @@ import {
   SEO_ROBOTS_INDEX_FOLLOW,
   SEO_ROBOTS_NOINDEX_FOLLOW,
 } from "@/lib/admin/seo/entities/robotsConstants";
-import {
-  computeSeoEditorCanonicalLive,
-  resolveSeoPublicBase,
-} from "@/lib/admin/seo/seoEditorCanonical";
+import { resolveSeoEditorCanonical } from "@/lib/admin/seo/seoEditorCanonical";
 import { cn } from "@/lib/utils";
-
-function absFromPath(publicPath: string): string | null {
-  if (typeof window === "undefined") return null;
-  return `${window.location.origin}${publicPath}`;
-}
 
 function formatRobotsDisplay(raw: string | null | undefined): string {
   const s = (raw ?? "").trim().toLowerCase();
   if (!s) return "—";
   if (s.includes("noindex")) return SEO_ROBOTS_NOINDEX_FOLLOW;
   return SEO_ROBOTS_INDEX_FOLLOW;
-}
-
-/** Один источник для редактора: черновик canonical = вручную, иначе из БД. */
-function canonicalSourceAutoManual(
-  d: SeoPageEntityDiagnostics,
-  canonicalDraftTrim: string,
-): "Авто" | "Вручную" {
-  if (canonicalDraftTrim.length > 0) return "Вручную";
-  if (d.seoCanonicalSource === "MANUAL") return "Вручную";
-  return "Авто";
 }
 
 function formatStatus(raw: string): string {
@@ -66,17 +48,11 @@ export function SeoEntityDiagnosticsCard({
   /** Черновик поля Canonical в SEO-редакторе (если задан — считаем effective от него) */
   canonicalDraft?: string | null;
 }) {
-  const abs = d.absolutePublicUrl ?? absFromPath(d.publicPath);
-  const draftForLive =
-    canonicalDraft !== undefined ? (canonicalDraft ?? "") : (canonicalUrl ?? "");
-  const draftTrim = draftForLive.trim();
-  const live = computeSeoEditorCanonicalLive(d, draftForLive, resolveSeoPublicBase());
-  const showLiveIdWarning =
-    live.canonicalUsesIdInsteadOfSlug &&
-    !d.issues.some((m) => /id в пути|id вместо slug/i.test(m));
-  const hasIssues = d.issues.length > 0 || showLiveIdWarning;
-
-  const sourceLabel = canonicalSourceAutoManual(d, draftTrim);
+  const candidate = canonicalDraft === undefined ? canonicalUrl : canonicalDraft;
+  const { effectiveUrl, candidateIgnored } = resolveSeoEditorCanonical(d, candidate);
+  const mismatch = "Сохранённый canonical не совпадает с публичным URL";
+  const issues = canonicalDraft === undefined ? d.issues : d.issues.filter((issue) => issue !== mismatch);
+  const hasIssues = issues.length > 0 || candidateIgnored;
 
   return (
     <div
@@ -104,11 +80,11 @@ export function SeoEntityDiagnosticsCard({
             variant === "compact" ? "text-[11px]" : "text-xs",
           )}
         >
-          {d.issues.map((msg) => (
+          {issues.map((msg) => (
             <li key={msg}>{msg}</li>
           ))}
-          {showLiveIdWarning ? (
-            <li key="canonical-id-warning">Canonical указывает на id вместо slug</li>
+          {candidateIgnored && !issues.includes(mismatch) ? (
+            <li>Этот canonical будет заменён публичным URL при выводе страницы</li>
           ) : null}
         </ul>
       ) : (
@@ -141,7 +117,7 @@ export function SeoEntityDiagnosticsCard({
             Public URL
           </dt>
           <dd className="min-w-0 break-all font-mono text-gray-900">
-            {abs ?? "—"}
+            {d.absolutePublicUrl ?? "—"}
           </dd>
         </div>
         <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
@@ -149,21 +125,7 @@ export function SeoEntityDiagnosticsCard({
             Canonical (effective)
           </dt>
           <dd className="min-w-0 break-all font-mono text-gray-900">
-            {live.effectiveCanonicalAbsolute ?? "—"}
-          </dd>
-        </div>
-        <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-          <dt className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-gray-500">
-            Canonical source
-          </dt>
-          <dd className="text-gray-900">{sourceLabel}</dd>
-        </div>
-        <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
-          <dt className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-gray-500">
-            Canonical matches public URL?
-          </dt>
-          <dd className="font-medium text-gray-900">
-            {live.canonicalMatchesPublicUrl === "yes" ? "yes" : "no"}
+            {effectiveUrl ?? "—"}
           </dd>
         </div>
         <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">

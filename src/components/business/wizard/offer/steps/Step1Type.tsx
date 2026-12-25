@@ -20,6 +20,7 @@ import {
   type OfferCreationCategory,
   type OfferCreationCategoryKey,
 } from "../offerTypeChoices";
+import { isSelectablePartyCategory } from "@/lib/offers/partyCategoryFields";
 
 interface Step1TypeProps {
   data: OfferFormData;
@@ -203,6 +204,10 @@ export function Step1Type({ data, onChange, isEditable, showCategories = false }
           productType={data.productType}
           value={data.categoryIds}
           maxSelected={data.productType === "PARTY_SERVICE" ? 1 : undefined}
+          isOptionHidden={data.productType === "PARTY_SERVICE" ? (option) => {
+            const category = partyCategoryFromOfferCategorySlug(option.slug);
+            return category !== null && !isSelectablePartyCategory(category, data.partyCategory);
+          } : undefined}
           onChange={(categoryIds, option) => {
             if (data.productType !== "PARTY_SERVICE") {
               onChange({ categoryIds });

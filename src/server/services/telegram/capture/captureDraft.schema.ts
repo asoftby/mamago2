@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CLARIFICATION_KINDS, type ClarificationKind } from "./schedulePilot";
 
 /**
  * CaptureDraft: the only shape the model may return (forward-to-plan spec
@@ -113,7 +114,34 @@ export function parseCaptureDraft(raw: string): ParseDraftResult {
   return parsed.success ? { ok: true, draft: parsed.data } : { ok: false, code: "INVALID_SCHEMA" };
 }
 
+/** Separate pilot-only envelope. Existing parser and persisted CaptureDraft stay strict. */
+export function parseSchedulePilotDraft(raw: string): { ok: true; draft: CaptureDraft; clarification: ClarificationKind | null } | { ok: false } {
+  const trimmed = raw.trim();
+  const unfenced = trimmed.startsWith("\x60\x60\x60")
+    ? trimmed.replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "")
+    : trimmed;
+  try {
+    const json: unknown = JSON.parse(unfenced);
+    if (!json || typeof json !== "object" || Array.isArray(json)) return { ok: false };
+    const { clarification, ...draft } = json as Record<string, unknown>;
+    const kind = z.enum(CLARIFICATION_KINDS).nullable().safeParse(clarification);
+    const parsed = CaptureDraftSchema.safeParse(draft);
+    return kind.success && parsed.success ? { ok: true, draft: parsed.data, clarification: kind.data } : { ok: false };
+  } catch {
+    return { ok: false };
+  }
+}
+
 /** JSON Schema for providers/models with structured-output support (opt-in). */
-export function captureDraftJsonSchema(): Record<string, unknown> {
-  return z.toJSONSchema(CaptureDraftSchema, { target: "draft-7" }) as Record<string, unknown>;
+export function captureDraftJsonSchema(pilot = false): Record<string, unknown> {
+  const schema = z.toJSONSchema(CaptureDraftSchema, { target: "draft-7" }) as Record<string, unknown>;
+  if (!pilot) return schema;
+  return {
+    ...schema,
+    properties: {
+      ...(schema.properties as Record<string, unknown>),
+      clarification: { anyOf: [{ type: "string", enum: [...CLARIFICATION_KINDS] }, { type: "null" }] },
+    },
+    required: [...(schema.required as string[]), "clarification"],
+  };
 }
