@@ -8,6 +8,7 @@
  * TRANSACTIONAL — always sent, ignore User.marketingEmailsEnabled:
  *   VERIFY_EMAIL    — account verification, critical
  *   RESET_PASSWORD  — password recovery, critical
+ *   BUSINESS_INVITE / FAMILY_INVITE — explicitly requested invitations
  *   WELCOME         — onboarding trigger, sent once at registration
  *                     (not a recurring marketing email; user cannot have opted out yet)
  *
@@ -19,16 +20,19 @@
  */
 
 import "server-only";
+import type { EmailTemplateType } from "@/features/email-studio/lib";
 
 export type EmailCategory = "marketing" | "transactional";
 
 export function getEmailCategory(
-  templateType: "WELCOME" | "VERIFY_EMAIL" | "RESET_PASSWORD" | "PLAN_REMINDER" | "WEEKLY_DIGEST" | "PROMO_CAMPAIGN" | "CUSTOM",
+  templateType: EmailTemplateType,
 ): EmailCategory {
   switch (templateType) {
     // Transactional: always sent regardless of user preferences
     case "VERIFY_EMAIL":
     case "RESET_PASSWORD":
+    case "BUSINESS_INVITE":
+    case "FAMILY_INVITE":
     case "WELCOME":
       return "transactional";
 
@@ -53,7 +57,7 @@ export function getEmailCategory(
  * Marketing emails return false if user has opted out.
  */
 export function shouldSendEmail(
-  templateType: "WELCOME" | "VERIFY_EMAIL" | "RESET_PASSWORD" | "PLAN_REMINDER" | "WEEKLY_DIGEST" | "PROMO_CAMPAIGN" | "CUSTOM",
+  templateType: EmailTemplateType,
   userMarketingEmailsEnabled: boolean,
 ): boolean {
   if (getEmailCategory(templateType) === "transactional") {
@@ -63,7 +67,7 @@ export function shouldSendEmail(
 }
 
 export function isTransactionalEmail(
-  templateType: "WELCOME" | "VERIFY_EMAIL" | "RESET_PASSWORD" | "PLAN_REMINDER" | "WEEKLY_DIGEST" | "PROMO_CAMPAIGN" | "CUSTOM",
+  templateType: EmailTemplateType,
 ): boolean {
   return getEmailCategory(templateType) === "transactional";
 }
