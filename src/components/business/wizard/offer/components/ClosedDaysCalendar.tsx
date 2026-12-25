@@ -10,6 +10,7 @@ interface ClosedDaysCalendarProps {
   value: string[];
   onChange: (dates: string[]) => void;
   disabled?: boolean;
+  numberOfMonths?: 1 | 2;
 }
 
 /** Локальная полночь для даты `YYYY-MM-DD` (так же, как строит даты сам Calendar). */
@@ -29,7 +30,7 @@ function formatKey(key: string): string {
 }
 
 /** Календарь месяца: клик закрывает день, повторный клик открывает. Список закрытых дат — чипами. */
-export function ClosedDaysCalendar({ value, onChange, disabled = false }: ClosedDaysCalendarProps) {
+export function ClosedDaysCalendar({ value, onChange, disabled = false, numberOfMonths = 1 }: ClosedDaysCalendarProps) {
   const selectedDates = useMemo(() => value.map(keyToDate), [value]);
 
   const chips: ChipItem[] = value.map((key) => ({
@@ -45,6 +46,7 @@ export function ClosedDaysCalendar({ value, onChange, disabled = false }: Closed
       <Calendar
         mode="multiple"
         size="compact"
+        numberOfMonths={numberOfMonths}
         disabled={disabled}
         selectedDates={selectedDates}
         onMultipleChange={(dates) => onChange(normalizeClosedDates(dates.map(dateToKey)))}

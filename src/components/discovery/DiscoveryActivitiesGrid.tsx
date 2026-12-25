@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { isScopedEventBrowsing } from "@/lib/city/scopedEventBrowsing";
 import { getCityNominativeName } from "@/lib/city/cityDisplayNames";
@@ -13,6 +14,7 @@ import {
   type ImplicitListingFilters,
 } from "@/features/filters/discovery/discoveryFilterParams";
 import { OfferCard } from "@/components/offers/OfferCard";
+import type { ClassQuickViewTarget } from "@/components/offers/class-card/ClassQuickView";
 import { AnalyticsCardViewTracker } from "@/components/analytics/AnalyticsCardViewTracker";
 import {
   useDiscoveryFilters,
@@ -34,6 +36,9 @@ import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import { formatCardAge } from "@/lib/discovery/formatCardAge";
 // NOTE: formatRuShortDayMonthRange, getActivityFormatLabel, publicActivityPath
 // are still used by the OfferCard branch below — do not remove.
+
+// Карточка нужна только после клика: в основной бандл каталога не входит.
+const ClassQuickView = dynamic(() => import("@/components/offers/class-card/ClassQuickView").then((module) => module.ClassQuickView), { ssr: false });
 
 type DiscoveryActivitiesGridProps = {
   activities: ActivityMock[];
@@ -100,6 +105,7 @@ export function DiscoveryActivitiesGrid({
   const ratio = coverRatio ?? "4/5";
   const { applied, actions, derived } = useDiscoveryFilters();
   const family = useFamilyPersona();
+  const [quickView, setQuickView] = useState<ClassQuickViewTarget | null>(null);
   const debounced = useDebouncedValue(applied, 400);
   const appliedFilterSummary = filtersSignature(applied);
   const filterSummary = filtersSignature(debounced);
@@ -177,6 +183,11 @@ export function DiscoveryActivitiesGrid({
             activity.href ??
             publicActivityPath(activity.id, activity.citySlug ?? citySlug, activity.slug)
           }
+          onOpen={activity.discoveryIntent === "classes" ? () => setQuickView({
+            id: activity.id,
+            title: activity.title,
+            href: activity.href ?? publicActivityPath(activity.id, activity.citySlug ?? citySlug, activity.slug),
+          }) : undefined}
           imageUrl={activity.image}
           categoryLabel={[
             activity.badge || null,
@@ -227,6 +238,7 @@ export function DiscoveryActivitiesGrid({
 
   return (
     <div className={cn("space-y-8", className)}>
+      {quickView ? <ClassQuickView key={quickView.id} target={quickView} citySlug={citySlug} onClose={() => setQuickView(null)} /> : null}
       {showEmpty && (
         <div className="rounded-2xl border border-dashed border-neutral-200 bg-neutral-50/90 px-5 py-12 text-center sm:px-8">
           <p className="text-[15px] font-semibold text-neutral-900">
