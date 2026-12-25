@@ -10,8 +10,10 @@ import { UnpVerificationSection } from "@/components/admin/business/UnpVerificat
 import { normalizeBusinessVisibilityStatus } from "@/lib/business/businessStatusModel";
 import { BusinessDangerZonePlaceholder } from "@/components/admin/business/BusinessDangerZonePlaceholder";
 import { PartnerFinanceSection } from "@/components/admin/business/PartnerFinanceSection";
+import { AdminProControl } from "@/components/admin/business/AdminProControl";
 import { TableContainer } from "@/components/ui/table";
 import { getBillingAccountByBusinessId } from "@/server/services/billing/billingAccount.service";
+import { getAdminProState } from "@/server/services/billing/adminPro.service";
 import {
   getBillingTransactions,
   getBillingTransactionsSummary,
@@ -153,6 +155,8 @@ export default async function PartnerDetailPage({
         },
       })
     : [];
+
+  const proState = user.role === "ADMIN" ? await getAdminProState(business.id) : null;
 
   let financeInitialState = {
     account: null,
@@ -608,8 +612,12 @@ export default async function PartnerDetailPage({
           )}
         </div>
 
+        {proState && <AdminProControl businessId={business.id} term={proState.term} plans={proState.plans} />}
+
         {user.role === "ADMIN" ? (
           <PartnerFinanceSection
+            // A confirmed PRO payment refreshes this page; remount to show the new entry.
+            key={financeInitialState.transactions[0]?.id ?? "empty"}
             businessId={business.id}
             initialState={financeInitialState}
           />

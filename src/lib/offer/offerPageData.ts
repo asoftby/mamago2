@@ -1,4 +1,6 @@
 import prisma from "@/lib/prisma";
+import { formatPartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
+import { isPartyCategoryFieldsEnabled } from "@/lib/offers/partyCategoryFields";
 import type { Prisma } from "@prisma/client";
 import type { OfferPageData, OfferType, OfferCtaType, OfferGalleryImage, OfferScheduleItem } from "./offerPageTypes";
 import { formatAgeRange, formatPrice, packageAddonDeltaLabel } from "./offerPageFormat";
@@ -390,6 +392,10 @@ async function buildOfferPageDataFromOffer(
           hasDiscounts: parsedDiscounts.length > 0,
         });
   
+  const partyServiceDetails = offer.productType === "PARTY_SERVICE" && isPartyCategoryFieldsEnabled()
+    ? formatPartyCategoryFields(offer.category, (offer.details as { categoryFields?: unknown } | null)?.categoryFields)
+    : [];
+
   // Map meta grid
   const partyProductType = isPartyProductType(offer.productType) ? offer.productType : null;
   // Party offers are ordered in the builder; without it they keep their own booking settings.
@@ -531,6 +537,7 @@ async function buildOfferPageDataFromOffer(
     metaGrid,
     openingHours,
     partyBuilderHref: partyOrderHref,
+    ...(partyServiceDetails.length > 0 ? { partyServiceDetails } : {}),
     ...(packageComposition && (packageComposition.included.length || packageComposition.addons.length)
       ? { packageComposition } : {}),
     hasPrimaryAction: partyOrderHref ? true : offer.bookingMode !== "NONE" &&

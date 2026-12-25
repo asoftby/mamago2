@@ -38,10 +38,10 @@ test("verified owners can ask for an invoice without activating PRO or moving mo
     members: { create: { userId: owner.id, role: "OWNER" } },
   } });
   const businessId = business.id;
-  await prisma.plan.createMany({ data: [
-    { code: "business_pro", price: "59.00", name: "PRO", interval: "MONTH" },
-    { code: "business_pro_yearly", price: "490.00", name: "PRO", interval: "YEAR" },
-  ] });
+  // Migrated PRO plans stay hidden until launch.
+  assert.deepEqual(await proOffers(), []);
+  await prisma.plan.update({ where: { code: "business_pro" }, data: { isVisible: true } });
+  await prisma.plan.update({ where: { code: "business_pro_yearly" }, data: { isVisible: true, price: "490.00" } });
   assert.equal((await currentPlan(businessId)).name, "FREE");
   assert.deepEqual((await proOffers()).map(o => o.price), ["59.00", "490.00"]);
   const payload = { businessId, requestKey: randomUUID(), invoice: { code: "business_pro", price: "59.00" } };
