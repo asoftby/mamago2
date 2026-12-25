@@ -1,6 +1,7 @@
 import "server-only";
 import { BookingKind, BookingStatus, PartyItemRole, PartyOrderStatus, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { assertPartyOrderWindow } from "./partyOrderWindow.service";
 import { PartyApiError, partyStartAt, validateSubmissionWindow } from "./partyDraft.validation";
 import { verifyPartyOffers } from "./partyDraft.service";
 import { offerPriceSnapshot, partyAnchorProblem, partyRequirementsProblem } from "./partySelection";
@@ -75,13 +76,15 @@ export async function choosePartyAlternative(input: {
         order.childrenCount === null || order.adultsCount === null) {
       throw new PartyApiError(422, "Укажите дату, время и количество гостей");
     }
-    const responseDueAt = validateSubmissionWindow(partyStartAt(order.eventDate, order.timeFrom), now);
+    const eventStart = partyStartAt(order.eventDate, order.timeFrom);
+    const responseDueAt = validateSubmissionWindow(eventStart, now);
 
     const offer = (await verifyPartyOffers(order.citySlug, [input.offerId], tx)).get(input.offerId);
     const businessId = offer?.place?.ownerBusinessId;
     if (!offer || !businessId || offer.category !== item.category) {
       throw new PartyApiError(422, "Это предложение не подходит для замены");
     }
+    await assertPartyOrderWindow(tx, offer.id, eventStart, now);
     if (item.requests.some((request) => request.businessId === businessId)) {
       throw new PartyApiError(422, "Этот исполнитель уже получал заявку. Выберите другого");
     }

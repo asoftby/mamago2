@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { publicPersonName } from "@/lib/feedback/publicPersonName";
 import { DEFAULT_CITY_SLUG } from "@/lib/city/resolveCityContext";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
 import { getAbsolutePlacePublicUrl } from "@/lib/placePublicUrl";
@@ -71,6 +72,8 @@ export async function loadBusinessReviews(businessId: string, filters: {
       const citySlug = review.placeId ? placeCity : DEFAULT_CITY_SLUG;
       return {
       ...review,
+      authorName: publicPersonName(review.authorName) ?? "Пользователь mamaGo",
+      ownerReplyAuthorName: publicPersonName(review.ownerReplyAuthorName),
       target: {
         title,
         href: review.targetType === "PLACE"

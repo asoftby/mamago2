@@ -100,8 +100,25 @@ async function assertPolicyAllows(publicationType: PublicationType) {
   }
 }
 
-/** Resolve publication → business and require it to match the booking's own business. */
+/** Existing event bookings retain their recipient even if the event is reassigned.
+ * The booking has already been loaded and authorized by each caller.
+ * Other publication types retain their existing canonical ownership check.
+ */
 async function resolveBookingPublication(booking: BookingForDirect) {
+  if (booking.publicationType === PublicationType.EVENT && booking.activityId) {
+    const [publication, business] = await Promise.all([
+      prisma.activity.findFirst({
+        where: { id: booking.activityId, type: "EVENT" }, select: { id: true, title: true },
+      }),
+      prisma.business.findUnique({
+        where: { id: booking.businessId }, select: { id: true, ownerUserId: true, name: true },
+      }),
+    ]);
+    if (!publication || !business) {
+      throw new BookingDirectError("PUBLICATION_MISMATCH", "Публикация заявки недоступна для чата");
+    }
+    return { type: booking.publicationType, publication, business, owner: { userId: business.ownerUserId } };
+  }
   const resolved = await resolvePublication({
     publicationType: booking.publicationType,
     offerId: booking.offerId,

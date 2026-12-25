@@ -1,5 +1,6 @@
 import "server-only";
 import prisma from "@/lib/prisma";
+import { resolvePartyOrderWindow } from "@/lib/offers/partyOrderWindow";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { getPublicBirthdayOfferWhere } from "./birthdayOfferVisibility";
 import { previewPartySlots } from "./partyPublicSlots";
@@ -16,7 +17,10 @@ export async function getPublicPartySlotPreview(params: {
   if (!city) return null;
   const offer = await prisma.offer.findFirst({
     where: { AND: [getPublicBirthdayOfferWhere(city.id), { id: params.offerId }] },
-    select: { id: true, place: { select: { ownerBusinessId: true } } },
+    select: {
+      id: true, place: { select: { ownerBusinessId: true } },
+      offerBooking: { select: { leadTimeHours: true, horizonDays: true } },
+    },
   });
   const businessId = offer?.place?.ownerBusinessId;
   if (!businessId) return null;
@@ -60,6 +64,7 @@ export async function getPublicPartySlotPreview(params: {
     slots: previewPartySlots({
       day: params.day, durationMinutes: params.durationMinutes,
       guestCount: params.guestCount, now, units,
+      orderWindow: resolvePartyOrderWindow(offer?.offerBooking),
     }),
   };
 }
