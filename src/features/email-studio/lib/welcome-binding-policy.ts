@@ -1,12 +1,14 @@
 import { EmailTemplateDocumentSchema, type EmailTemplateDocument } from "./domain";
 
 export const WELCOME_SCENARIO_KEY = "WELCOME_EMAIL";
-export const TRANSACTIONAL_SCENARIOS = ["WELCOME_EMAIL", "VERIFY_EMAIL", "RESET_PASSWORD"] as const;
+export const TRANSACTIONAL_SCENARIOS = ["WELCOME_EMAIL", "VERIFY_EMAIL", "RESET_PASSWORD", "BUSINESS_INVITE", "FAMILY_INVITE"] as const;
 export type TransactionalScenario = typeof TRANSACTIONAL_SCENARIOS[number];
 export const SCENARIO_TEMPLATE = {
   WELCOME_EMAIL: { type: "WELCOME", cta: "links.homeUrl", title: "Приветственное письмо" },
   VERIFY_EMAIL: { type: "VERIFY_EMAIL", cta: "links.verifyEmailUrl", title: "Подтверждение email" },
   RESET_PASSWORD: { type: "RESET_PASSWORD", cta: "links.resetPasswordUrl", title: "Восстановление пароля" },
+  BUSINESS_INVITE: { type: "BUSINESS_INVITE", cta: "links.businessInviteUrl", title: "Приглашение в команду бизнеса" },
+  FAMILY_INVITE: { type: "FAMILY_INVITE", cta: "links.familyInviteUrl", title: "Приглашение в семью" },
 } as const;
 const COMMON_TOKENS = ["links.homeUrl", "brand.name", "brand.supportEmail"];
 const HOME_TOKEN = /^\{\{\s*links\.homeUrl\s*\}\}$/;
@@ -41,7 +43,9 @@ function validTokens(value: string, allowed: ReadonlySet<string>): boolean {
 export function validateScenarioBinding(scenario: TransactionalScenario, candidate: WelcomeBindingCandidate): EmailTemplateDocument | null {
   const definition = SCENARIO_TEMPLATE[scenario];
   const welcome = scenario === WELCOME_SCENARIO_KEY;
-  const allowed = new Set([...COMMON_TOKENS, ...(welcome ? ["user.firstName", "user.fullName"] : [])]);
+  const allowed = new Set([...COMMON_TOKENS, ...(welcome ? ["user.firstName", "user.fullName"] :
+    scenario === "BUSINESS_INVITE" ? ["invite.inviterName", "invite.businessName", "invite.expiresInDays"] :
+      scenario === "FAMILY_INVITE" ? ["invite.inviterName"] : [])]);
   const ctaToken = (value: string) => /^\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}$/.exec(value)?.[1] === definition.cta;
   if (candidate.publishedType !== definition.type || candidate.template.type !== definition.type ||
       candidate.template.status === "ARCHIVED") return null;
