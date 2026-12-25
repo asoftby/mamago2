@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { publicPersonName } from "@/lib/feedback/publicPersonName";
 
 type InboxRow = {
   id: string; placeId: string; title: string; slug: string | null;
@@ -50,7 +51,12 @@ export async function loadBusinessPlaceReviews(businessId: string, filters: {
     `,
   ]);
   return {
-    reviews: reviews.map(({ title, slug, ...review }) => ({ ...review, place: { id: review.placeId, title, slug } })),
+    reviews: reviews.map(({ title, slug, ...review }) => ({
+      ...review,
+      authorName: publicPersonName(review.authorName) ?? "Пользователь mamaGo",
+      ownerReplyAuthorName: publicPersonName(review.ownerReplyAuthorName),
+      place: { id: review.placeId, title, slug },
+    })),
     stats: statsRows[0] ?? { total: 0, withoutReply: 0, averageRating: 0 },
   };
 }

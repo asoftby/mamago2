@@ -12,7 +12,6 @@ import { Container } from "@/components/ui/Container";
 import { OfferHero } from "./OfferHero";
 import { OfferEditorialInsights } from "./OfferEditorialInsights";
 import { OfferSchedule } from "./OfferSchedule";
-import { OfferReviews } from "./OfferReviews";
 import { OfferAccordion } from "./OfferAccordion";
 import { OfferPlace } from "./OfferPlace";
 import { OfferPromoCta } from "./OfferPromoCta";
@@ -64,7 +63,6 @@ export interface OfferPageViewProps {
   onSave?: () => void;
   onShiftCta?: (ctx: ShiftCtaContext) => void;
   sectionNotes?: {
-    reviews?: string;
     place?: string;
   };
   /** Direct "Отправить заявку" CTA — omitted when the offer has no resolvable owning Business (rule 5). */
@@ -431,7 +429,7 @@ export function OfferPageView({
   const isPublicPage = presentation === "public";
   const PageContainer = isPublicPage ? Fragment : "div";
   const hasSupportingContent = Boolean(
-    data.reviews?.length || data.place || otherOffers.length ||
+    data.place || otherOffers.length ||
     (hasReachablePrimaryAction && data.promoCta),
   );
   const placeBlock = data.place ? (
@@ -520,17 +518,6 @@ export function OfferPageView({
         ) : null}
 
         {(!isPublicPage || hasSupportingContent) && <OfferSupportingContentContainer publicPage={presentation === "public"}>
-        {data.reviews && (presentation === "preview" || data.reviews.length > 0) && (
-          <>
-            <OfferSectionNote text={sectionNotes?.reviews} />
-            <OfferReviews
-              reviews={data.reviews}
-              averageRating={data.averageRating}
-              totalCount={data.reviews.length}
-            />
-          </>
-        )}
-
         {placeBlock}
 
         {otherOffers.length > 0 && (

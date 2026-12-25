@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
+import { publicPersonName } from "@/lib/feedback/publicPersonName";
 
 /**
  * POST /api/admin/moderation/reviews/place-reviews/[id]/reply
@@ -34,7 +35,7 @@ export async function POST(
     // Check if review is from mamaGo
     const review = await prisma.placeReview.findUnique({
       where: { id },
-      select: { source: true },
+      select: { source: true, place: { select: { ownerBusiness: { select: { name: true } } } } },
     });
 
     if (!review) {
@@ -56,7 +57,7 @@ export async function POST(
       data: {
         ownerReplyText: text.trim(),
         ownerReplyAuthorId: user.id,
-        ownerReplyAuthorName: user.displayName || user.email,
+        ownerReplyAuthorName: publicPersonName(review.place.ownerBusiness?.name),
         ownerReplyCreatedAt: new Date(),
         ownerReplyUpdatedAt: new Date(),
       },

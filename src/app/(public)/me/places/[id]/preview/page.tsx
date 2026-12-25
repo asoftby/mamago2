@@ -1,3 +1,4 @@
+import { publicPersonName } from "@/lib/feedback/publicPersonName";
 import { loadRatingSummaries } from "@/server/services/feedback/publicReview.service";
 import { loadPublicReviews } from "@/server/services/feedback/publicEventReviews.service";
 import { selectPlaceRatingSummary } from "@/lib/place/placeRatingPolicy";
@@ -448,7 +449,12 @@ export default async function MePlacePreviewPage({ params }: PageProps) {
     ? mapStoredGoogleReviewsToPublicReviews(googleReviewsPayload?.reviews)
     : [];
 
-  const combinedReviews = [...nativeReviews, ...placeReviews, ...fallbackGoogleReviews].sort(
+  const safePlaceReviews = placeReviews.map((review) => ({
+    ...review,
+    authorName: publicPersonName(review.authorName) ?? "Пользователь mamaGo",
+    ownerReplyAuthorName: publicPersonName(review.ownerReplyAuthorName),
+  }));
+  const combinedReviews = [...nativeReviews, ...safePlaceReviews, ...fallbackGoogleReviews].sort(
     (left, right) =>
       new Date(right.publishedAt).getTime() - new Date(left.publishedAt).getTime(),
   );

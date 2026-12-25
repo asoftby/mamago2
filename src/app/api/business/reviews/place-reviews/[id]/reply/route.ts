@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import prisma from "@/lib/prisma";
+import { publicPersonName } from "@/lib/feedback/publicPersonName";
 import { setBusinessPublicPlaceReply } from "@/server/services/feedback/businessPlaceReviews.service";
 
 /**
@@ -94,7 +95,7 @@ export async function POST(
       data: {
         ownerReplyText: text.trim(),
         ownerReplyAuthorId: user.id,
-        ownerReplyAuthorName: user.displayName || user.email,
+        ownerReplyAuthorName: publicPersonName(business.name),
         ownerReplyCreatedAt: review.ownerReplyText ? review.ownerReplyCreatedAt : new Date(),
         ownerReplyUpdatedAt: new Date(),
       },
