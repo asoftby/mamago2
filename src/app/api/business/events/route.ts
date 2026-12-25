@@ -198,9 +198,7 @@ export async function POST(request: NextRequest) {
       placeOwnerBusinessId = placeRow.ownerBusinessId;
     }
 
-    const needsUserBusinessFallback =
-      placeOwnerBusinessId == null &&
-      requestedBusinessId == null;
+    const needsUserBusinessFallback = requestedBusinessId == null;
     // A platform editor can own an event without a Business. Only their own
     // Business (if any), not an unrelated partner account, is a valid fallback.
     const userBusinessId = !needsUserBusinessFallback
