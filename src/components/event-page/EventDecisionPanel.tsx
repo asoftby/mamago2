@@ -72,13 +72,15 @@ function useCountdown(targetIso?: string) {
   };
 }
 
-export function EventHeading({ data }: { data: Pick<EventPageData, "categoryLabel" | "ageFromBadge" | "title"> }) {
+export function EventHeading({ data }: { data: Pick<EventPageData, "categoryLabel" | "ageFromBadge" | "title"> & Partial<Pick<EventPageData, "factChips">> }) {
   const chip = "inline-flex h-[30px] items-center rounded-full px-3 text-[14px] font-semibold";
   return (
     <div className="min-w-0 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center gap-2">
         {data.categoryLabel && <span className={cn(chip, "bg-[#FFE8DC] text-[#A84A22]")}>{data.categoryLabel}</span>}
         {data.ageFromBadge && <span className={cn(chip, "bg-[#F6F1E9] text-[#141210]")}>{data.ageFromBadge}</span>}
+        {/* Формат, если событие не обычное офлайн. */}
+        {data.factChips?.[0] && <span className={cn(chip, "bg-[#F6F1E9] text-[#141210]")}>{data.factChips[0].label}</span>}
       </div>
       <h1 className="mt-3 font-sans text-[29px] font-semibold leading-[1.15] tracking-[-0.03em] text-[#141210]">{data.title}</h1>
     </div>

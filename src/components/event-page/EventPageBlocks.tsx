@@ -5,7 +5,7 @@ import { ArrowLeftIcon, HeartFilledIcon, HeartIcon, ShareIcon } from "@/componen
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
-import { resolveRouteHref } from "@/components/shared/LocationBlock";
+import { LocationMap, resolveRouteHref } from "@/components/shared/LocationBlock";
 import { ShareModal } from "@/components/shared/ShareModal";
 import { formatVenueAddressForPublicDisplay } from "@/lib/event/formatVenueAddressForDisplay";
 import type { EventPageData } from "@/lib/event/eventPageTypes";
@@ -92,6 +92,7 @@ export function EventVenueBlock({ venue }: { venue: NonNullable<EventPageData["v
           </div>
         </div>
       </div>
+      <LocationMap {...venue} className="mt-4 aspect-video rounded-[24px] border border-[rgba(20,18,16,0.1)] bg-[#F6F1E9]" />
     </EventBlock>
   );
 }

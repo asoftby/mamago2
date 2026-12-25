@@ -102,6 +102,32 @@ export function resolveRouteHref({ routeUrl, mapUrl, lat, lng, address }: Pick<L
   );
 }
 
+/** Карта места: живая по координатам, иначе сохранённая картинка; без данных ничего не рисует. */
+export function LocationMap({ name, lat, lng, mapUrl, className }: Pick<LocationBlockProps, "name" | "lat" | "lng" | "mapUrl" | "className">) {
+  const mapDoc = typeof lat === "number" && typeof lng === "number" ? buildMapHtml(lat, lng) : null;
+  const { mapImageUrl } = resolveLocationMapUrl(mapUrl);
+  if (!mapDoc && !mapImageUrl) return null;
+  return (
+    <div className={cn("relative overflow-hidden", className)}>
+      {mapDoc ? (
+        <iframe
+          srcDoc={mapDoc}
+          loading="lazy"
+          className="absolute inset-0 h-full w-full border-0"
+          title={`Карта: ${name}`}
+        />
+      ) : mapImageUrl ? (
+        <img
+          src={mapImageUrl}
+          loading="lazy"
+          alt={`Карта: ${name}`}
+          className="h-full w-full object-cover"
+        />
+      ) : null}
+    </div>
+  );
+}
+
 export function LocationBlock({
   name,
   logoUrl,
@@ -159,9 +185,7 @@ export function LocationBlock({
 
   const mapsHref = resolveRouteHref({ routeUrl, mapUrl, lat, lng, address });
 
-  const mapDoc = hasCoords ? buildMapHtml(lat!, lng!) : null;
-
-  const hasMap = mapDoc || mapImageUrl;
+  const hasMap = hasCoords || mapImageUrl;
 
   return (
     <section className={cn("py-14 md:py-16", className)}>
@@ -282,26 +306,7 @@ export function LocationBlock({
               className="relative rounded-[18px] border border-[rgba(20,18,16,0.10)] bg-[#FAF7F1] p-2"
               style={{ minHeight: 280 }}
             >
-              <div
-                className="relative overflow-hidden rounded-[14px]"
-                style={{ aspectRatio: "4/3", minHeight: 264 }}
-              >
-                {mapDoc ? (
-                  <iframe
-                    srcDoc={mapDoc}
-                    loading="lazy"
-                    className="absolute inset-0 h-full w-full border-0"
-                    title={`Карта: ${name}`}
-                  />
-                ) : mapImageUrl ? (
-                  <img
-                    src={mapImageUrl}
-                    loading="lazy"
-                    alt={`Карта: ${name}`}
-                    className="h-full w-full object-cover"
-                  />
-                ) : null}
-              </div>
+              <LocationMap name={name} lat={lat} lng={lng} mapUrl={mapUrl} className="aspect-[4/3] min-h-[264px] rounded-[14px]" />
             </div>
           )}
 
