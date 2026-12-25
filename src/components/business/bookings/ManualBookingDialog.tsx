@@ -10,6 +10,7 @@ import { ToneChips } from "@/components/business/shared/ToneChips";
 import { FIELD, LABEL, SELECT, SUBMIT } from "@/components/business/shared/modalFields";
 import { RsStepper } from "@/components/request/requestSheetKit";
 import { formatHHMM } from "@/lib/formatters/date";
+import { buildManualPlaceReservation, manualPlaceDurationChoices } from "./manualPlaceReservation";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +18,27 @@ type Publication = { id: string; title: string; offerBooking?: { id: string } | 
 type OfferSlot = { startsAt: string; endsAt: string; unitIds: string[] };
 type Tariff = { id: string; label: string };
 type OfferDetails = { id: string; timezone: string; tariffs: Tariff[]; units: Record<string, string>; groups: { id: string; title: string; tariffs: Tariff[] }[] };
-type Type = "EVENT" | "OFFER";
+type Type = "EVENT" | "PLACE" | "OFFER";
+type PlaceUnit = {
+  id: string;
+  name: string;
+  timezone: string;
+  minDurationMinutes: number | null;
+  prepMinutes: number;
+  cleanupMinutes: number;
+  stepMinutes: number;
+};
+function durationLabel(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours ? `${hours} ч${rest ? ` ${rest} мин` : ""}` : `${rest} мин`;
+}
+function dateTimeLabel(date: Date, timezone: string) {
+  return new Intl.DateTimeFormat("ru-BY", {
+    timeZone: timezone, day: "2-digit", month: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).format(date);
+}
 /** «28 декабря» из «2026-12-28». */
 const dayLabel = (date: string) => new Date(date + "T00:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
 type Availability = {
@@ -26,7 +47,7 @@ type Availability = {
   slots: { id: string; date: string; time: string }[];
 };
 
-const TYPES = [{ value: "EVENT", label: "Событие" }, { value: "OFFER", label: "Предложение" }] as const;
+const TYPES = [{ value: "EVENT", label: "Событие" }, { value: "PLACE", label: "Место" }, { value: "OFFER", label: "Предложение" }] as const;
 const STATUSES = [
   { value: "CONFIRMED", label: "Подтверждена", tone: "success" },
   { value: "NEW", label: "Ждёт ответа", tone: "muted" },
@@ -50,6 +71,13 @@ export function ManualBookingDialog({ onClose, onCreated }: {
   const [offerSlots, setOfferSlots] = useState<{ key: string; choices: OfferSlot[] }>();
   const [offerChoiceIndex, setOfferChoiceIndex] = useState("");
   const [offerDetails, setOfferDetails] = useState<OfferDetails>();
+  const [placeResourceList, setPlaceResourceList] = useState<{ placeId: string; units: PlaceUnit[] }>();
+  const [placeResourceError, setPlaceResourceError] = useState("");
+  const [reservePlaceResource, setReservePlaceResource] = useState(false);
+  const [placeResourceId, setPlaceResourceId] = useState("");
+  const [placeDate, setPlaceDate] = useState("");
+  const [placeTime, setPlaceTime] = useState("");
+  const [placeDuration, setPlaceDuration] = useState(60);
   const [phone, setPhone] = useState("");
   const [adults, setAdults] = useState(1);
   const [children, setChildren] = useState(0);
@@ -70,9 +98,25 @@ export function ManualBookingDialog({ onClose, onCreated }: {
   const hasGroups = Boolean(details?.groups.length);
   const selectedGroup = details?.groups.find((group) => group.id === groupId);
   const tariffs = hasGroups ? selectedGroup?.tariffs : details?.tariffs;
+  const placeUnits = placeResourceList?.placeId === publicationId ? placeResourceList.units : undefined;
+  const selectedPlaceUnit = placeUnits?.find((unit) => unit.id === placeResourceId) ??
+    (placeUnits?.length === 1 ? placeUnits[0] : undefined);
+  const durations = selectedPlaceUnit ? manualPlaceDurationChoices(selectedPlaceUnit.minDurationMinutes) : [];
+  const selectedDuration = durations.includes(placeDuration) ? placeDuration : (durations[0] ?? 0);
+  const placeReservation = reservePlaceResource && selectedPlaceUnit
+    ? buildManualPlaceReservation({
+        bookingUnitId: selectedPlaceUnit.id, date: placeDate, time: placeTime,
+        timezone: selectedPlaceUnit.timezone, durationMinutes: selectedDuration,
+        prepMinutes: selectedPlaceUnit.prepMinutes, cleanupMinutes: selectedPlaceUnit.cleanupMinutes,
+      }) : null;
+  const placeStart = placeReservation ? new Date(placeReservation.resourceReservation.startsAt) : null;
+  const placeResourceReady = !reservePlaceResource || (
+    type === "PLACE" && bookingStatus === "CONFIRMED" &&
+    Boolean(placeReservation && placeStart && placeStart > new Date())
+  );
   // Беларусь — ровно 9 цифр после кода; другие страны — полный международный номер.
   const phoneReady = /^\+(375\d{9}|(?!375)\d{10,15})$/.test(phone);
-  const ready = phoneReady && (!scheduledOffer || Boolean(choice)) && Boolean(publicationId &&
+  const ready = phoneReady && placeResourceReady && (!scheduledOffer || Boolean(choice)) && Boolean(publicationId &&
     (type !== "EVENT" || (options &&
       (options.mode === "REQUEST_ONLY" || options.slots.length || options.dates.length))));
 
@@ -115,6 +159,25 @@ export function ManualBookingDialog({ onClose, onCreated }: {
     return () => controller.abort();
   }, [scheduledOffer, publicationId, offerDate, offerKey, details, hasGroups, groupId]);
 
+  useEffect(() => {
+    if (type !== "PLACE" || !publicationId || !reservePlaceResource) return;
+    const controller = new AbortController();
+    setPlaceResourceError("");
+    fetch(endpoint + "?" + new URLSearchParams({ type: "PLACE", placeId: publicationId }), {
+      signal: controller.signal,
+      cache: "no-store",
+    }).then(async (response) => {
+      if (!response.ok) throw new Error("Не удалось загрузить ресурсы");
+      return response.json() as Promise<{ units: PlaceUnit[] }>;
+    }).then(({ units }) => {
+      if (!Array.isArray(units)) throw new Error("Резервирование ресурсов недоступно");
+      if (!controller.signal.aborted) setPlaceResourceList({ placeId: publicationId, units });
+    }).catch(() => {
+      if (!controller.signal.aborted) setPlaceResourceError("Не удалось загрузить ресурсы. Повторите выбор места.");
+    });
+    return () => controller.abort();
+  }, [type, publicationId, reservePlaceResource]);
+
   const needsResourcePicker = unitIds.length > 1;
   useEffect(() => {
     if (!scheduledOffer || !publicationId) return;
@@ -129,6 +192,10 @@ export function ManualBookingDialog({ onClose, onCreated }: {
     return () => controller.abort();
   }, [scheduledOffer, publicationId]);
 
+  const resetPlace = () => {
+    setReservePlaceResource(false); setPlaceResourceId(""); setPlaceDate(""); setPlaceTime("");
+  };
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!ready || inFlight.current) return;
@@ -138,6 +205,7 @@ export function ManualBookingDialog({ onClose, onCreated }: {
     const intent = {
       publicationType: type, publicationId,
       selectedSessionId: slot?.id,
+      resourceReservation: reservePlaceResource ? placeReservation?.resourceReservation : undefined,
       offerSlot: choice ? {
         startsAt: choice.startsAt, endsAt: choice.endsAt, groupId: groupId || undefined,
         tariffId: String(data.get("tariff") ?? "") || undefined,
@@ -197,7 +265,7 @@ export function ManualBookingDialog({ onClose, onCreated }: {
       <form id="manual-booking" onSubmit={submit} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
         <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3">
           <SegmentedControl aria-label="Что бронируем" options={TYPES} value={type} onChange={(next) => {
-            setType(next); setPublicationId(""); setSearch(""); setQuery(""); setError("");
+            setType(next); setPublicationId(""); setSearch(""); setQuery(""); setError(""); resetPlace();
           }} />
           {searchable ? (
             <div className="flex min-w-0 gap-2">
@@ -209,7 +277,7 @@ export function ManualBookingDialog({ onClose, onCreated }: {
             </div>
           ) : null}
           <select aria-label="Публикация" className={SELECT} required value={publicationId} onChange={(e) => {
-            setPublicationId(e.target.value); setOfferDate(""); setGroupId(""); setOfferChoiceIndex(""); setError("");
+            setPublicationId(e.target.value); setOfferDate(""); setGroupId(""); setOfferChoiceIndex(""); setError(""); resetPlace();
           }}>
             <option value="">{!items ? "Загружаем…" : items.length ? "Выберите публикацию" : "Публикаций нет"}</option>
             {items?.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
@@ -270,6 +338,51 @@ export function ManualBookingDialog({ onClose, onCreated }: {
                 </label> : null}
               </>
             ) : null}
+            {type === "PLACE" && publicationId ? (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className={LABEL}>Дата<Input type="date" name="date" className={FIELD} required={reservePlaceResource}
+                    value={placeDate} onChange={(event) => setPlaceDate(event.target.value)} /></label>
+                  <label className={LABEL}>Время<Input type="time" name="time" className={FIELD} required={reservePlaceResource}
+                    value={placeTime} onChange={(event) => setPlaceTime(event.target.value)} /></label>
+                </div>
+                {bookingStatus === "CONFIRMED" ? (
+                  <label className="flex min-h-14 items-center gap-3 rounded-2xl bg-white px-4 py-3 text-[16px] text-[#141210]">
+                    <input type="checkbox" className="h-5 w-5 shrink-0 accent-[#0369A1]"
+                      checked={reservePlaceResource} onChange={(event) => setReservePlaceResource(event.target.checked)} />
+                    Занять время исполнителя или зала
+                  </label>
+                ) : null}
+                {!reservePlaceResource ? (
+                  <p className="text-[13px] text-[#6F675F]">Без этого запись появится в списке и календаре, но время останется свободным для других.</p>
+                ) : placeResourceError ? <p role="alert" className="text-sm text-destructive">{placeResourceError}</p>
+                : !placeUnits ? <p role="status">Загружаем ресурсы…</p>
+                : placeUnits.length === 0 ? (
+                  <p role="alert" className="text-[13px] text-[#6F675F]">У этого места нет ресурсов. Создайте исполнителя или зал в разделе «Ресурсы и расписание».</p>
+                ) : (
+                  <>
+                    <label className={LABEL}>Исполнитель или зал
+                      <select className={SELECT} required value={selectedPlaceUnit?.id ?? ""} onChange={(event) => setPlaceResourceId(event.target.value)}>
+                        <option value="">Выберите ресурс</option>
+                        {placeUnits.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
+                      </select>
+                    </label>
+                    {selectedPlaceUnit ? <label className={LABEL}>Продолжительность
+                      <select className={SELECT} required value={selectedDuration} onChange={(event) => setPlaceDuration(Number(event.target.value))}>
+                        {durations.map((minutes) => <option key={minutes} value={minutes}>{durationLabel(minutes)}</option>)}
+                      </select>
+                    </label> : null}
+                    {selectedPlaceUnit && placeReservation ? (
+                      <p className="text-[13px] text-[#6F675F]">
+                        {placeResourceReady
+                          ? `Займём с ${dateTimeLabel(placeReservation.blockStart, selectedPlaceUnit.timezone)} до ${dateTimeLabel(placeReservation.blockEnd, selectedPlaceUnit.timezone)}, вместе с подготовкой и уборкой.`
+                          : "Это время уже прошло. Выберите другое."}
+                      </p>
+                    ) : null}
+                  </>
+                )}
+              </>
+            ) : null}
             {type === "OFFER" && publicationId && !scheduledOffer ? (
               <div className="grid grid-cols-2 gap-2">
                 <label className={LABEL}>Дата<Input type="date" name="date" className={FIELD} /></label>
@@ -293,7 +406,11 @@ export function ManualBookingDialog({ onClose, onCreated }: {
               <Textarea name="comment" aria-label="Комментарий" placeholder="Комментарий" maxLength={500} className={cn(FIELD, "h-24 py-3")} />
             </div>
           </details>
-          <ToneChips label="Статус записи" options={STATUSES} value={bookingStatus} onChange={setBookingStatus} />
+          <ToneChips label="Статус записи" options={STATUSES} value={bookingStatus} onChange={(next) => {
+            setBookingStatus(next);
+            // Время ресурса занимает только подтверждённая запись.
+            if (next !== "CONFIRMED") setReservePlaceResource(false);
+          }} />
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
         </fieldset>
       </form>

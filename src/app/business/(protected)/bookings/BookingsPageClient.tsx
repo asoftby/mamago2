@@ -12,7 +12,7 @@ import { BookingRow } from "@/components/business/bookings/BookingRow";
 import type { ReactNode } from "react";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { BookingStatus } from "@prisma/client";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, PhoneIcon } from "@/components/icons/solar";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
@@ -22,11 +22,17 @@ import { cn } from "@/lib/utils";
 import { useNotificationStore } from "@/features/notifications/store";
 import { formatPriceBr } from "@/lib/formatters/formatPriceBr";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  CALENDAR_FILTERS, bookingDate, filterCalendarBookings, matchesCalendarFilter, parseCalendarFilter, type CalendarSort,
+} from "@/lib/business/bookingCalendarFilter";
 import { pluralize } from "@/lib/formatters/pluralize";
 import type { BusinessBookingItem } from "@/server/services/booking/bookingQuery.service";
 
 type BookingDecisionPreview = import("@/server/services/booking/bookingDecisionAvailability.service").BookingDecisionAvailability;
 
+/** Столько заявок сервер отдаёт за один раз. */
+const LIST_LIMIT = 200;
 const WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 
 const STATUS_LABEL: Record<BookingStatus, string> = {
@@ -158,6 +164,10 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
   });
   const [items, setItems] = useState<BusinessBookingItem[] | null>(null);
   const [slots, setSlots] = useState<EventCalendarSummary[]>([]);
+  const router = useRouter();
+  const pathname = usePathname();
+  const filter = parseCalendarFilter(searchParams.get("status"));
+  const sort: CalendarSort = searchParams.get("sort") === "oldest" ? "oldest" : "newest";
   const [refresh, setRefresh] = useState(0);
   const [roster, setRoster] = useState<EventCalendarSummary | null>(null);
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
@@ -286,6 +296,21 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
     .filter((item) => getBookingPrimaryDateKey(item) === key)
     .sort((a, b) => formatPanelTime(a).localeCompare(formatPanelTime(b)));
 
+  const listed = useMemo(() => (filter === "day" ? [] : filterCalendarBookings(items ?? [], filter, sort)), [items, filter, sort]);
+  // Отбор и порядок живут в адресе: ссылку можно открыть заново.
+  const show = (next: { status?: string; sort?: string }) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("view", "calendar");
+    for (const name of ["id", "request"]) params.delete(name);
+    for (const [name, value] of Object.entries(next)) params.set(name, value);
+    if (params.get("status") === "day") params.delete("status");
+    router.replace(`${pathname}?${params}`, { scroll: false });
+  };
+  const openDay = (date: Date) => {
+    setSelected(date);
+    if (filter !== "day") show({ status: "day" });
+  };
+
   const openMonth = (step: number) => {
     const first = new Date(selected.getFullYear(), selected.getMonth() + step, 1);
     const current = first.getFullYear() === today.getFullYear() && first.getMonth() === today.getMonth();
@@ -325,7 +350,7 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
             const info = days.get(dateKey);
             const active = dateKey === key;
             return (
-              <button key={dateKey} type="button" onClick={() => setSelected(date)} aria-pressed={active}
+              <button key={dateKey} type="button" onClick={() => openDay(date)} aria-pressed={active}
                 aria-label={`${date.getDate()}${info ? `, участников: ${info.people}` : ""}${info?.waiting ? ", есть новые" : ""}`}
                 className="flex h-12 flex-col items-center rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]">
                 <span className={cn(
@@ -345,6 +370,58 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
         </div>
       </section>
 
+      <div role="group" aria-label="Какие заявки показать" className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
+        {CALENDAR_FILTERS.map(({ value, label }) => {
+          const active = value === filter;
+          const count = value === "day" ? 0 : (items ?? []).filter((item) => matchesCalendarFilter(item, value)).length;
+          return (
+            <button key={value} type="button" aria-pressed={active} onClick={() => show({ status: value })}
+              className={cn("inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]",
+                active ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#141210]")}>
+              {label}
+              {count ? <span className="text-[13px] opacity-60">{count}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {filter !== "day" ? (
+        <section aria-label="Заявки за все даты">
+          <Select value={sort} onValueChange={(value) => show({ sort: value })}>
+            <SelectTrigger aria-label="Порядок" className="min-h-11 w-full rounded-full border-0 bg-[#F6F1E9] px-4 text-[15px] font-semibold text-[#141210] sm:w-auto sm:min-w-[160px]"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="newest">Сначала новые</SelectItem>
+              <SelectItem value="oldest">Сначала старые</SelectItem>
+            </SelectContent>
+          </Select>
+          {items === null ? (
+            <div className="mt-3 h-16 animate-pulse rounded-2xl bg-[#F6F1E9]" aria-hidden />
+          ) : listed.length === 0 ? (
+            <p className="py-8 text-center text-[15px] text-[#6F675F]">Таких заявок нет</p>
+          ) : (
+            <ul className="divide-y divide-[#ECE6DD]">
+              {listed.map((item) => {
+                const date = bookingDate(item);
+                return (
+                  <li key={item.id}>
+                    <BookingRow
+                      tile={date
+                        ? { main: new Date(date).getDate(), sub: new Date(date).toLocaleDateString("ru-RU", { month: "short" }).replace(".", "") }
+                        : { main: "—" }}
+                      title={item.display.title}
+                      details={getParticipantsValue(item)}
+                      tone={item.status === BookingStatus.NEW ? "alert" : item.status === BookingStatus.CONFIRMED ? "success" : "muted"}
+                      hint={date ? STATUS_LABEL[item.status] : `${STATUS_LABEL[item.status]} · дата не выбрана`}
+                      onOpen={() => setSelectedBookingId(item.id)}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {items && items.length >= LIST_LIMIT ? <p className="text-center text-[13px] text-[#6F675F]">Заявок много: показана часть, до {LIST_LIMIT}.</p> : null}
+        </section>
+      ) : (
       <section aria-label="Записи выбранного дня" className="border-t border-[#ECE6DD] pt-4">
         <h2 className="text-[19px] font-semibold text-[#141210] first-letter:uppercase">{dayTitle}</h2>
         {items === null ? (
@@ -380,6 +457,7 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
           </ul>
         )}
       </section>
+      )}
 
       {roster ? (
         <EventParticipantsDialog open onOpenChange={() => setRoster(null)} onChanged={() => setRefresh((value) => value + 1)}
