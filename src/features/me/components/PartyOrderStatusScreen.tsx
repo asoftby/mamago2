@@ -68,8 +68,8 @@ export type PartyOrderScreenData = {
     /** Set when the performer marked the prepayment as received. */
     prepaidAt?: string | null;
     category?: string;
-    /** CHOOSE: pick one other performer here; REBUILD: a package anchor is replaced in the builder. */
-    alternative?: "CHOOSE" | "REBUILD" | null;
+    /** CHOOSE: pick one other performer (a package is replaced as a whole). */
+    alternative?: "CHOOSE" | null;
     request: PartyScreenRequest | null;
     /** Live offers from other companies for the same service. */
     otherOffers?: Array<PartyScreenRequest & { title: string }>;
@@ -267,15 +267,6 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                 ) : null) : null}
                 {!cancelled && item.alternative === "CHOOSE" && item.category ? (
                   <PartyAlternativePicker partyId={party.id} itemId={item.id} category={item.category} version={party.version} />
-                ) : null}
-                {!cancelled && item.alternative === "REBUILD" ? (
-                  <p className="border-t border-border pt-3 text-sm text-muted-foreground">
-                    Пакет нельзя заменить внутри этого заказа.{" "}
-                    <Link href={"/" + (party.citySlug ?? "minsk") + "/birthday/make"} className="font-medium text-primary underline-offset-2 hover:underline">
-                      Выбрать другой пакет
-                    </Link>
-                    {". Этот праздник можно отменить ниже, исполнители ничего не подтверждали."}
-                  </p>
                 ) : null}
               </section>
             );

@@ -29,7 +29,7 @@ export function PartyAlternativePicker({ partyId, itemId, category, version }: {
     setState("loading");
     setError(null);
     try {
-      const response = await fetch(`/api/parent/parties/${encodeURIComponent(partyId)}/candidates?category=${encodeURIComponent(category)}`,
+      const response = await fetch(`/api/parent/parties/${encodeURIComponent(partyId)}/candidates?category=${encodeURIComponent(category)}&itemId=${encodeURIComponent(itemId)}`,
         { credentials: "same-origin" });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Не удалось подобрать исполнителей");

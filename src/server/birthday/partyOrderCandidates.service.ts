@@ -13,13 +13,15 @@ export async function findCandidatesForParty(
   partyId: string,
   category: PartyCategory,
   additionalExcludedBusinessIds: readonly string[] = [],
+  /** The service being replaced: a package anchor is searched among packages, not single services. */
+  itemId?: string,
 ) {
   const party = await prisma.partyOrder.findFirst({
     where: { id: partyId, ownerUserId },
     select: {
       id: true, version: true, citySlug: true, eventDate: true, timeFrom: true, timeTo: true,
       childrenCount: true, adultsCount: true, childAge: true, budgetByn: true,
-      items: { select: { businessId: true, category: true, role: true } },
+      items: { select: { id: true, businessId: true, category: true, role: true, parentItemId: true } },
     },
   });
   if (!party) throw new PartyApiError(404, "Праздник не найден");
@@ -27,6 +29,8 @@ export async function findCandidatesForParty(
       party.childrenCount === null || party.adultsCount === null)
     throw new PartyApiError(422, "Укажите дату, время и количество гостей");
 
+  const packageAnchor = itemId !== undefined && party.items.some(item => item.id === itemId && item.role === "ANCHOR") &&
+    party.items.some(item => item.parentItemId === itemId && item.role === "INCLUDED");
   // Exclude the already-selected businesses; never recommend the same company twice.
   const excludedBusinessIds = [...new Set([...additionalExcludedBusinessIds, ...party.items
     .map(item => item.businessId)
@@ -42,6 +46,7 @@ export async function findCandidatesForParty(
     childAge: party.childAge,
     budgetByn: party.budgetByn === null ? null : Number(party.budgetByn),
     excludedBusinessIds,
+    packages: packageAnchor,
   });
   return { partyId: party.id, partyVersion: party.version, category, candidates, finalConfirmationRequired: true };
 }
