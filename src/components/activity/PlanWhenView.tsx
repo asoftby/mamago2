@@ -1,13 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { HeartFilledIcon, HeartIcon } from "@/components/icons/solar";
+import { BellIcon, HeartFilledIcon, HeartIcon } from "@/components/icons/solar";
 import { ActivityTicketCard, type ActivityTicketSource } from "@/components/activity/ActivityTicketCard";
 import { fmtDateChip } from "@/components/save-flow/dateFormat";
 import { DatePicker } from "@/components/ui/date-picker";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { personaName } from "@/features/city-home/lib/homeFamily";
 import { addDaysLocal, getLocalDateKey } from "@/lib/date/localDateKey";
+import { getPlanReminderLabel, parsePlanDateTimeInTz } from "@/lib/plan/getPlanReminderLabel";
 import { cn } from "@/lib/utils";
 
 export type PlanSession = { id: string; time: string; title?: string };
@@ -106,6 +107,10 @@ export function PlanWhenView({
   const whoChosen = people.length === 0 || going.length > 0;
   const ready = timeChosen && whoChosen;
   const verb = moveMode || inPlan ? "Перенести" : "В план";
+  // Напоминания приходят только в аккаунт, поэтому гостю их не обещаем.
+  const reminder = day && timeChosen && family?.menuUser
+    ? getPlanReminderLabel({ eventDateTime: parsePlanDateTimeInTz(day, session?.time) })
+    : null;
   const chip = day ? fmtDateChip(day) : null;
   const submit = !day ? "Выберите день" : !timeChosen ? "Выберите сеанс" : !whoChosen ? "Выберите, кто идёт"
     : `${verb}: ${dayName(day).name}, ${session?.time ?? `${chip!.day} ${chip!.month}`}`;
@@ -195,6 +200,12 @@ export function PlanWhenView({
             className="mt-6 h-[60px] w-full rounded-full bg-[#EF8759] text-[17px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#141210] disabled:bg-[#8A8179]">
             {submit}
           </button>
+          {reminder && (
+            <p className="mt-2.5 flex items-center justify-center gap-2 text-[14px] text-[#5C544B]">
+              <BellIcon className="h-5 w-5 shrink-0 text-[#EF8759]" />
+              {reminder.charAt(0).toUpperCase() + reminder.slice(1)}
+            </p>
+          )}
         </>
       )}
 
