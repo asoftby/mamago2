@@ -290,28 +290,6 @@ async function buildOfferPageDataFromOffer(
     }))
     : undefined;
 
-  // 2. Fetch reviews from PlaceReview (only MAMAGO source). No Place yet
-  // (unassigned DRAFT) means no reviews to show.
-  const reviews = offer.placeId
-    ? await prisma.placeReview.findMany({
-        where: {
-          placeId: offer.placeId,
-          source: "MAMAGO",
-        },
-        orderBy: { publishedAt: "desc" },
-        take: 12,
-        select: {
-          id: true,
-          authorName: true,
-          authorAvatarUrl: true,
-          rating: true,
-          text: true,
-          publishedAt: true,
-          relativeTimeDescription: true,
-        },
-      })
-    : [];
-
   const selectedCampCharacteristics =
     offer.campProgramType && offer.discoverySignalIds.length > 0
       ? await prisma.signalDefinition.findMany({
@@ -609,23 +587,7 @@ async function buildOfferPageDataFromOffer(
         : undefined,
     } : undefined,
 
-    reviews: reviews.map(r => ({
-      id: r.id,
-      authorName: r.authorName,
-      authorAvatar: r.authorAvatarUrl || undefined,
-      rating: r.rating,
-      text: r.text || "",
-      date: r.relativeTimeDescription || new Date(r.publishedAt!).toLocaleDateString("ru-RU", { 
-        day: "numeric", 
-        month: "long", 
-        year: "numeric" 
-      }),
-    })),
     faqItems: normalizeFaqItems(offer.faqItems),
-    reviewsCount: reviews.length,
-    averageRating: reviews.length > 0 
-      ? reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length 
-      : undefined,
     perks:
       offerType === "CAMP" && selectedCampCharacteristics.length > 0
         ? selectedCampCharacteristics.slice(0, 5).map((signal) => ({
