@@ -33,6 +33,16 @@ assert.equal(
 
 assert.equal(
   resolveActivityBusinessIdForCreate({
+    placeOwnerBusinessId: "venue-owner",
+    requestedBusinessId: null,
+    userBusinessId: "business-user",
+  }),
+  "business-user",
+  "an owned venue must still fall back to the creating organizer business",
+);
+
+assert.equal(
+  resolveActivityBusinessIdForCreate({
     placeOwnerBusinessId: undefined,
     requestedBusinessId: null,
     userBusinessId: null,

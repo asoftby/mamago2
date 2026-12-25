@@ -44,7 +44,16 @@ export async function POST(req: NextRequest) {
       if (!(await canManagePlaceAsync(user, place))) {
         return NextResponse.json({ error: "You don't own this place" }, { status: 403 });
       }
-      resolvedBusinessId = coalesceActivityBusinessIdFromPlace(place, null);
+      // CLASS and other place-owned activities inherit the venue owner.
+      // EVENT organizers stay independent of the selected venue.
+      resolvedBusinessId = type === "EVENT"
+        ? (isPlatformContentStaff(user.role)
+          ? (await prisma.business.findUnique({
+              where: { ownerUserId: user.id },
+              select: { id: true },
+            }))?.id ?? null
+          : await getUserBusinessId(user.id))
+        : coalesceActivityBusinessIdFromPlace(place, null);
     } else if (type === "ROUTE") {
       resolvedBusinessId = await getUserBusinessId(user.id);
     }

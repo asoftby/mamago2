@@ -8,6 +8,7 @@ import { formatHHMM } from "@/lib/formatters/date";
 import { extractScheduleOccurrences } from "@/lib/event/materializeScheduleSessions";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { captureEventBookingQuotaState, assertEventBookingQuotaAfterMutation } from "@/server/services/booking/eventBookingQuota.service";
+import { hasForeignActiveSessionBookings } from "./foreignSessionBookings";
 
 type Action = { kind: "CANCEL" } | { kind: "TRANSFER"; newStartsAt: Date };
 export type EventSessionChangeCommand = {
@@ -21,7 +22,7 @@ export type EventSessionChangeCommand = {
 };
 
 export class EventSessionChangeError extends Error {
-  constructor(public readonly code: "FORBIDDEN" | "STALE" | "INVALID_CHANGE" | "KEY_REUSED" | "UNSUPPORTED") {
+  constructor(public readonly code: "FORBIDDEN" | "STALE" | "INVALID_CHANGE" | "KEY_REUSED" | "UNSUPPORTED" | "FOREIGN_SESSION_BOOKINGS") {
     super(code);
     this.name = "EventSessionChangeError";
   }
@@ -208,6 +209,9 @@ export async function executeEventSessionChange(
     const original = before.find(row => row.id === input.sessionId && !row.withdrawnAt);
     const now = new Date();
     if (!original || original.startsAt <= now) throw new EventSessionChangeError("STALE");
+    if (await hasForeignActiveSessionBookings(tx, {
+      activityId: input.activityId, sessionIds: [original.id], currentBusinessId: input.businessId,
+    })) throw new EventSessionChangeError("FOREIGN_SESSION_BOOKINGS");
     if (before.some(row => row.id !== original.id && !row.withdrawnAt && row.startsAt.getTime() === original.startsAt.getTime())) {
       throw new EventSessionChangeError("UNSUPPORTED");
     }

@@ -466,20 +466,22 @@ test("explicit session change commits exact schedule and journal atomically, rej
     assert.equal(cancel.newSessionId, null);
     assert.ok((await db.activitySession.findUniqueOrThrow({ where: { id: other.id } })).withdrawnAt);
     assert.equal(await db.eventSessionChange.count({ where: { activityId } }), 2);
-    // Keep the direct business ID, but transfer the Place to another business.
+    // Venue ownership is independent: transferring the Place must not revoke
+    // the organizer's session-change or booking-notice scope.
     const newOwner = await db.business.create({ data: { ownerUserId: outsider, name: "Other owner" } });
     const venue = await db.place.create({ data: {
       title: "Test venue", shortDesc: "Fixture", createdByUserId: outsider, ownerBusinessId: newOwner.id,
     } });
     try {
-      await db.activity.update({ where: { id: activityId }, data: { placeId: venue.id } });
-      await assert.rejects(executeEventSessionChange(db, command), errorCode("FORBIDDEN"));
-      const recipients = await listEventSessionChangeRecipients(db, {
-        businessId, activityId, sessionId: original.id, source: "booking",
+      const movedVenue = await db.activity.update({ where: { id: activityId }, data: { placeId: venue.id } });
+      await assert.rejects(executeEventSessionChange(db, {
+        ...command, actorUserId: outsider, businessId: newOwner.id,
+        expectedActivityUpdatedAt: movedVenue.updatedAt, requestKey: randomUUID(),
+      }), errorCode("FORBIDDEN"));
+      const venueOwnerRecipients = await listEventSessionChangeRecipients(db, {
+        businessId: newOwner.id, activityId, sessionId: original.id, source: "booking",
       });
-      assert.deepEqual(recipients, { userIds: [], unreachableBookings: 0, nextCursor: null });
-      assert.deepEqual(await processEventSessionNoticePage(db, { operationId: cancel.id }), { processed: true, inserted: 0 });
-      assert.equal((await db.eventSessionChange.findUniqueOrThrow({ where: { id: cancel.id } })).noticePhase, "SUPERSEDED");
+      assert.deepEqual(venueOwnerRecipients, { userIds: [], unreachableBookings: 0, nextCursor: null });
     } finally {
       await db.activity.update({ where: { id: activityId }, data: { placeId: null } });
       await db.place.delete({ where: { id: venue.id } });

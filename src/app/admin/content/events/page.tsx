@@ -180,10 +180,10 @@ async function getActivities(params: SearchParams) {
           city: { select: { name: true, slug: true } },
         },
       },
+      business: { select: { name: true } },
       owner: {
         select: {
           email: true,
-          business: { select: { name: true } },
         },
       },
     },
@@ -356,7 +356,7 @@ function ActivitiesTable({
       />
     );
 
-    const businessLabel = activity.owner?.business?.name || activity.owner?.email || "—";
+    const businessLabel = activity.business?.name || activity.owner?.email || "—";
 
     return { activity, cityLabel, businessLabel, statusBadge, actionsMenu, assignmentLink };
   });

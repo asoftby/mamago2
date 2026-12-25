@@ -4,7 +4,6 @@ import type { AuthActor } from "@/lib/auth/safeUser";
 import { BusinessMemberRole } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { checkUserBusinessPermission } from "@/server/permissions/business-permissions";
-import { resolveActivityBusinessIdForPatch } from "./activityBusinessResolution";
 
 export function resolveCanonicalActivityBusinessId(
   activity: { placeId: string | null; businessId: string | null },
@@ -18,11 +17,9 @@ export function coalesceActivityBusinessIdFromPlace(
   place: { ownerBusinessId: string | null } | null | undefined,
   previousBusinessId: string | null,
 ): string | null {
-  return resolveActivityBusinessIdForPatch({
-    existingBusinessId: previousBusinessId,
-    authorBusinessId: null,
-    submittedPlace: { ownerBusinessId: place?.ownerBusinessId ?? null },
-  });
+  // CLASS and other place-owned activities still inherit the venue owner.
+  // EVENT ownership is independent and must not use this helper on PATCH.
+  return place?.ownerBusinessId ?? previousBusinessId ?? null;
 }
 
 

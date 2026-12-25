@@ -182,12 +182,10 @@ export async function POST(request: NextRequest) {
       typeof body.businessId === "string" && body.businessId.trim().length > 0
         ? body.businessId.trim()
         : null;
-    let placeOwnerBusinessId: string | null | undefined;
-
     if (typeof mergedPlaceId === "string" && mergedPlaceId.length > 0) {
       const placeRow = await prisma.place.findUnique({
         where: { id: mergedPlaceId },
-        select: { ownerBusinessId: true },
+        select: { id: true },
       });
       if (!placeRow) {
         return NextResponse.json(
@@ -195,12 +193,9 @@ export async function POST(request: NextRequest) {
           { status: 404 },
         );
       }
-      placeOwnerBusinessId = placeRow.ownerBusinessId;
     }
 
-    const needsUserBusinessFallback =
-      placeOwnerBusinessId == null &&
-      requestedBusinessId == null;
+    const needsUserBusinessFallback = requestedBusinessId == null;
     // A platform editor can own an event without a Business. Only their own
     // Business (if any), not an unrelated partner account, is a valid fallback.
     const userBusinessId = !needsUserBusinessFallback
@@ -213,7 +208,7 @@ export async function POST(request: NextRequest) {
         : await getUserBusinessId(user.id);
 
     const resolvedBusinessId = resolveActivityBusinessIdForCreate({
-      placeOwnerBusinessId,
+      placeOwnerBusinessId: null,
       requestedBusinessId,
       userBusinessId,
     });

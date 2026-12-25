@@ -6,16 +6,9 @@ import { NOT_CANCELLED, familyReadsEnabled, sharedHistoryFromMembership } from "
 
 const PAGE_SIZE = 200;
 
-/** Require direct ownership and reject conflicts with the canonical Place owner. */
+/** Event session changes belong to the organizer Business, not the venue owner. */
 export function sessionChangeScope(businessId: string): Prisma.ActivityWhereInput {
-  return {
-    type: "EVENT", businessId,
-    OR: [
-      { placeId: null },
-      { place: { ownerBusinessId: null } },
-      { place: { ownerBusinessId: businessId } },
-    ],
-  };
+  return { type: "EVENT", businessId };
 }
 
 type Db = Pick<Prisma.TransactionClient, "activitySession" | "planItem" | "familyMembership" | "bookingRequest">;

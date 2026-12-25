@@ -9,10 +9,7 @@ import prisma from "@/lib/prisma";
 import { AgePolicy, ActivityType, ContentStatus, Prisma } from "@prisma/client";
 import { normalizeAgePolicy } from "@/lib/age/agePolicy";
 
-import {
-  canManageActivityById,
-  coalesceActivityBusinessIdFromPlace,
-} from "@/lib/auth/activityAccess";
+import { canManageActivityById } from "@/lib/auth/activityAccess";
 import {
   replaceActivitySessionsFromScheduleJson,
   eventSessionScheduleFingerprint,
@@ -68,6 +65,16 @@ import {
   EventBookingQuotaError,
   isEventBookingQuotaEnabled,
 } from "@/server/services/booking/eventBookingQuota.service";
+import {
+  assertNoForeignActiveSessionBookings,
+  ForeignSessionBookingsError,
+  withdrawnSessionIdsForSchedule,
+} from "@/server/services/events/foreignSessionBookings";
+import {
+  assertLockedEventBusiness,
+  EventBusinessChangedError,
+  lockEventBusinessForWrite,
+} from "@/server/services/events/eventBusinessLock";
 
 /**
  * GET /api/business/events/[id]
@@ -705,16 +712,24 @@ export async function PATCH(
     };
     const quotaRelevantWrite = isEventBookingQuotaEnabled() &&
       (activitySessionsNeedResync || scheduleJsonDirty || requestBookingPatch !== null || updateData.businessId !== undefined);
-    if (activitySessionsNeedResync || quotaRelevantWrite) {
-      // Index only committed activity/session data.
+    if (hasPrismaWrites || activitySessionsNeedResync || quotaRelevantWrite) {
+      // Index only committed activity/session data. Re-check organizer under the
+      // same Activity lock used by admin reassignment.
       saved = await prismaBase.$transaction(async (tx) => {
         const quotaBefore = quotaRelevantWrite ? await captureEventBookingQuotaState(tx, id) : null;
-        // Both configuration and sessions become visible to booking together.
-        if (activitySessionsNeedResync && !quotaBefore) {
-          await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
-        }
+        const locked = await lockEventBusinessForWrite(tx, id);
+        assertLockedEventBusiness(locked, existing.businessId);
         const activity = hasPrismaWrites ? await saveActivity(tx) : unchangedActivity;
         if (activitySessionsNeedResync) {
+          const activeSessions = await tx.activitySession.findMany({
+            where: { activityId: id, withdrawnAt: null },
+            select: { id: true, startsAt: true, withdrawnAt: true },
+          });
+          await assertNoForeignActiveSessionBookings(tx, {
+            activityId: id,
+            sessionIds: withdrawnSessionIdsForSchedule(activeSessions, nextScheduleJson),
+            currentBusinessId: existing.businessId,
+          });
           await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: id, scheduleJson: nextScheduleJson });
         }
         await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
@@ -722,7 +737,7 @@ export async function PATCH(
       });
       await searchIndexer.upsertActivity(id);
     } else {
-      saved = hasPrismaWrites ? await saveActivity(prisma) : unchangedActivity;
+      saved = unchangedActivity;
     }
     perf.mark("prisma-update");
 
@@ -970,6 +985,12 @@ export async function PATCH(
   } catch (error: unknown) {
     if (error instanceof EventBookingQuotaError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
+    }
+    if (error instanceof ForeignSessionBookingsError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
+    }
+    if (error instanceof EventBusinessChangedError) {
+      return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
     console.error("Update event error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

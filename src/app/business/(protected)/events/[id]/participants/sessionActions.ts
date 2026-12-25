@@ -43,6 +43,9 @@ export async function changeSession(_: string, form: FormData) {
     if (!(error instanceof EventSessionChangeError)) throw error;
     if (error.code === "UNSUPPORTED") return "Проверьте календарь записи и расписание. Должен остаться хотя бы один будущий сеанс.";
     if (error.code === "INVALID_CHANGE") return "Выберите свободное время в будущем.";
+    if (error.code === "FOREIGN_SESSION_BOOKINGS") {
+      return "Нельзя отменить или перенести сеанс, пока по нему есть активные заявки прежнего бизнеса.";
+    }
     return "Изменение не применено. Обновите расписание и проверьте доступ.";
   }
   await searchIndexer.upsertActivityStrict(activityId);

@@ -65,7 +65,7 @@ export async function PATCH(
     const { id } = await params;
     const existing = await prisma.activity.findUnique({
       where: { id },
-      select: { status: true, businessId: true },
+      select: { status: true, businessId: true, type: true },
     });
     if (!existing || existing.status === "DELETED") return NextResponse.json({ error: "Activity not found" }, { status: 404 });
     if (!(await canManageActivityById(user, id))) {
@@ -133,12 +133,15 @@ export async function PATCH(
         }
 
         updateData.place = { connect: { id: body.placeId } };
-        const resolvedBusinessId = coalesceActivityBusinessIdFromPlace(
-          place,
-          existing.businessId,
-        );
-        if (resolvedBusinessId) {
-          updateData.business = { connect: { id: resolvedBusinessId } };
+        const nextType = body.type ?? existing.type;
+        if (nextType !== "EVENT") {
+          const resolvedBusinessId = coalesceActivityBusinessIdFromPlace(
+            place,
+            existing.businessId,
+          );
+          if (resolvedBusinessId) {
+            updateData.business = { connect: { id: resolvedBusinessId } };
+          }
         }
       } else {
         updateData.place = { disconnect: true };
