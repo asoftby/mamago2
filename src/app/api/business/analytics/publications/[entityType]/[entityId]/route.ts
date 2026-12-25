@@ -21,6 +21,7 @@ import { resolveBusinessStatsRange } from "@/lib/business/publicationAnalyticsRa
 import { getPublicationPromotionPeriods, parsePromotionHistoryCursor } from "@/server/services/promotion/boostPerformance.service";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
+import { getPublicationAudience } from "@/server/services/business/businessPublicationAudience";
 import { businessOwnsPublication } from "@/server/services/business/businessAnalyticsAccess";
 
 // Business Analytics MVP only covers publication types a business can own.
@@ -76,7 +77,8 @@ export async function GET(
     }
 
     const data = await getPublicationReport({ entityType: entityType as ReportEntityType, entityId, businessId: business.id, range });
-    return NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
+    const audience = await getPublicationAudience(entityType as AnalyticsEntityType, entityId, range);
+    return NextResponse.json({ ...data, audience }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     console.error(
       "[GET /api/business/analytics/publications/[entityType]/[entityId]]",

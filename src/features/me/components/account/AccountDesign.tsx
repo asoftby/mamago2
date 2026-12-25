@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowRight, CalendarCheck, Plus } from "lucide-react";
-import { AccountCard, AccountPage } from "@/components/account/AccountPage";
-import { BodyMuted } from "@/components/ui/typography";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { AccountPage } from "@/components/account/AccountPage";
 import { AddParticipantModal, type ParticipantChildData } from "@/components/children/AddParticipantModal";
-import { FamilyMembersCard, type FamilyMembersCardProps } from "@/features/family/components/FamilyMembersCard";
-import { getGreetingForHour } from "@/features/me/lib/accountGreeting";
-
-/* Страница «Мой аккаунт»: общий каркас AccountPage + карточки эталона «Моя семья».
-   Данные приходят с сервера через props. */
+import { ChatIcon, ChevronRightIcon, ClockIcon, LightbulbIcon, LogoutIcon, NoteEditIcon, PencilIcon, PlusIcon, QuestionIcon, SettingsIcon, UsersIcon } from "@/components/icons/solar";
+import { AccountRow, ACCOUNT_ROW } from "@/components/account/AccountRow";
+import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
+import { PERSONA_TINTS } from "@/features/city-home/lib/homeFamily";
+import { resolveHasBusinessProfile } from "@/lib/account/isBusinessAccountRole";
+import { useProfileDropdownHandlers } from "@/lib/account/useProfileDropdownHandlers";
+import { isAdminRole } from "@/lib/account/accountMenuBuilders";
 
 export type AccountFamilyMember = {
   key: string;
@@ -18,228 +18,129 @@ export type AccountFamilyMember = {
   /** Adult only: children have no photo by product decision. */
   avatarUrl?: string | null;
   name: string;
-  role: string;
-  /** Italic helper line when the member has no interest chips. */
-  hint?: string;
-  /** Interest chips (children). When present, replaces `hint`. */
-  interests?: string[];
+  /** Строка под именем: «6 лет, праздник в феврале» или что любит взрослый. */
+  hint: string;
   /** "me" — текущий взрослый (правка через editAdult); "child" — ребёнок (childData). */
-  kind?: "me" | "child";
+  kind: "me" | "child";
   /** Полные данные ребёнка для модалки правки. */
   childData?: ParticipantChildData;
 };
 
-export type AccountRoute = {
-  id: string;
-  title: string;
-  points: number;
-  price: string;
-  status: "published" | "draft";
-  href: string;
-};
-
-export type AccountParty = {
-  id: string;
-  name: string;
-  dateTime: string;
-  confirmedOf: number;
-  total: number;
-  chips: { label: string; confirmed: boolean }[];
-  href: string;
-};
-
 export type AccountDesignProps = {
-  userName: string;
-  greeting: string;
   family: AccountFamilyMember[];
-  /** Блок «Взрослые в семье / Пригласить» — null при выключенных флагах семьи. */
-  familyBlock?: Omit<FamilyMembersCardProps, "variant"> | null;
-  bookingsHref: string;
-  routes: AccountRoute[];
-  createRouteHref: string;
-  parties: AccountParty[];
-  partiesHref: string;
-  createPartyHref: string;
+  /** Есть ли экран «Семья» (взрослые и приглашения): false при выключенных флагах. */
+  hasFamilyPage?: boolean;
 };
 
-const MEMBER =
-  "flex min-h-11 w-full flex-col gap-2 rounded-2xl border border-neutral-200 bg-white p-4 text-left transition-colors hover:border-neutral-300 disabled:cursor-default sm:w-56";
-const PRIMARY_BTN =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-800";
+const CIRCLE = "flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full text-[22px] font-semibold";
 
-export function AccountDesign(props: AccountDesignProps) {
-  const {
-    userName,
-    greeting,
-    family,
-    familyBlock,
-    bookingsHref,
-    routes,
-    createRouteHref,
-    parties,
-    partiesHref,
-    createPartyHref,
-  } = props;
+const ROWS = [
+  { href: "/me/bookings", label: "Мои записи", Icon: NoteEditIcon },
+  { href: "/me/ideas", label: "Идеи и коллекции", Icon: LightbulbIcon },
+  { href: "/me/direct", label: "Мои сообщения", Icon: ChatIcon },
+  { href: "/me/settings", label: "Настройки", Icon: SettingsIcon },
+  { href: "https://t.me/shapovalovalexey", label: "Помощь", Icon: QuestionIcon },
+];
 
-  const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
-  const [editingMember, setEditingMember] = useState<AccountFamilyMember | null>(null);
-  const closeMemberModal = () => {
-    setIsAddMemberOpen(false);
-    setEditingMember(null);
-  };
-  const editable = (m: AccountFamilyMember) => m.kind === "me" || (m.kind === "child" && !!m.childData);
-  const [localGreeting, setLocalGreeting] = useState(greeting);
-
-  useEffect(() => {
-    const updateGreeting = () => {
-      setLocalGreeting(getGreetingForHour(new Date().getHours()));
-    };
-    updateGreeting();
-    const intervalId = window.setInterval(updateGreeting, 60_000);
-    return () => window.clearInterval(intervalId);
-  }, []);
+/** «Профиль»: семья, разделы, отдельный блок для бизнеса. */
+export function AccountDesign({ family, hasFamilyPage }: AccountDesignProps) {
+  const router = useRouter();
+  const [member, setMember] = useState<AccountFamilyMember | "new" | null>(null);
+  const editing = member === "new" ? null : member;
 
   return (
-    <AccountPage
-      title={userName}
-      lead={`${localGreeting}! Семья, маршруты и праздники — всё в одном месте. Настройте профиль, чтобы рекомендации были точнее.`}
-    >
-      <div className="space-y-6">
-        <AccountCard title="Моя семья">
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            {family.map((m) => (
-              <button
-                key={m.key}
-                type="button"
-                className={MEMBER}
-                disabled={!editable(m)}
-                aria-label={`Редактировать: ${m.name}`}
-                onClick={() => {
-                  setEditingMember(m);
-                  setIsAddMemberOpen(true);
-                }}
-              >
-                <span className="flex items-center gap-3">
-                  {m.kind === "me" && m.avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={m.avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
-                  ) : (
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-100 text-base font-semibold text-primary">
-                      {m.initial}
-                    </span>
-                  )}
-                  <span className="min-w-0">
-                    <span className="block truncate text-base font-semibold text-neutral-900">{m.name}</span>
-                    <span className="block text-sm text-neutral-600">{m.role}</span>
-                  </span>
-                </span>
-                {m.interests && m.interests.length > 0 ? (
-                  <span className="flex flex-wrap gap-1.5">
-                    {m.interests.map((i, idx) => (
-                      <span key={idx} className="rounded-full border border-neutral-200 px-2.5 py-0.5 text-xs text-neutral-600">
-                        {i}
-                      </span>
-                    ))}
-                  </span>
+    <AccountPage title="Профиль" className="max-w-xl px-6 py-3 sm:px-6 lg:px-6 lg:py-10">
+      <ul className="space-y-2">
+        {family.map((m, index) => (
+          <li key={m.key}>
+            <button type="button" className={ACCOUNT_ROW} aria-label={`Изменить: ${m.name}`} onClick={() => setMember(m)}>
+              <span className="flex min-w-0 items-center gap-4">
+                {m.kind === "me" && m.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={m.avatarUrl} alt="" className={`${CIRCLE} object-cover`} />
                 ) : (
-                  <span className="text-sm text-neutral-500">{m.hint}</span>
+                  <span className={CIRCLE} style={PERSONA_TINTS[(m.kind === "me" ? 0 : index + 1) % PERSONA_TINTS.length]}>{m.initial}</span>
                 )}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-neutral-300 p-4 text-sm text-neutral-600 hover:border-neutral-400 hover:text-neutral-900 sm:w-44"
-              onClick={() => {
-                setEditingMember(null);
-                setIsAddMemberOpen(true);
-              }}
-              aria-label="Добавить ребёнка"
-            >
-              <Plus className="h-5 w-5" aria-hidden="true" />
-              Добавить ребёнка
+                <span className="min-w-0">
+                  <span className="block truncate">{m.name}</span>
+                  <span className="block truncate text-[14px] font-normal text-[#6F675F]">{m.hint}</span>
+                </span>
+              </span>
+              <PencilIcon className="mr-1 h-5 w-5 shrink-0 text-[#6F675F]" />
             </button>
-          </div>
-        </AccountCard>
-
-        {familyBlock ? <FamilyMembersCard {...familyBlock} /> : null}
-
-        <Link
-          href={bookingsHref}
-          className="block rounded-[var(--radius-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-        >
-          <AccountCard className="flex items-center gap-4 transition-colors hover:border-neutral-300">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-orange-50 text-primary">
-              <CalendarCheck className="h-6 w-6" aria-hidden="true" />
+          </li>
+        ))}
+        <li>
+          <button type="button" className={`${ACCOUNT_ROW} justify-start gap-4`} onClick={() => setMember("new")}>
+            <span className={`${CIRCLE} border-2 border-dashed border-[#EF8759] bg-[#FFF6F1] text-[#EF8759]`}>
+              <PlusIcon className="h-6 w-6" />
             </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-base font-semibold text-neutral-900">Заявки и бронирования</span>
-              <span className="mt-1 block text-sm text-neutral-600">Следите за статусом записей на занятия и события</span>
-            </span>
-            <ArrowRight className="h-5 w-5 shrink-0 text-neutral-500" aria-hidden="true" />
-          </AccountCard>
-        </Link>
+            Добавить ещё
+          </button>
+        </li>
+      </ul>
 
-        {/* Маршруты и праздники скрыты до релиза разделов. */}
-        {false && (
-          <AccountCard title="Мои маршруты" action={<Link href={createRouteHref} className="text-sm font-medium text-neutral-900 underline-offset-4 hover:underline">+ Создать</Link>}>
-            {routes.length === 0 ? (
-              <BodyMuted>У вас пока нет маршрутов</BodyMuted>
-            ) : (
-              <ul className="divide-y divide-neutral-100">
-                {routes.map((r) => (
-                  <li key={r.id}>
-                    <Link href={r.href} className="flex min-h-11 items-center justify-between gap-3 py-3">
-                      <span className="min-w-0">
-                        <span className="block truncate text-base font-semibold text-neutral-900">{r.title}</span>
-                        <span className="block text-sm text-neutral-600">
-                          {r.points} {r.points === 1 ? "точка" : "точки"} · {r.price} · {r.status === "published" ? "Опубликован" : "Черновик"}
-                        </span>
-                      </span>
-                      <ArrowRight className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </AccountCard>
-        )}
+      <nav aria-label="Разделы профиля" className="mt-5">
+        {hasFamilyPage ? <AccountRow href="/me/family" label="Семья и доступ" Icon={UsersIcon} /> : null}
+        {ROWS.map((row) => <AccountRow key={row.href} {...row} />)}
+      </nav>
 
-        {false && (
-          <AccountCard title="Мои праздники" action={<Link href={partiesHref} className="text-sm font-medium text-neutral-900 underline-offset-4 hover:underline">Смотреть все</Link>}>
-            {parties.length === 0 ? (
-              <div className="space-y-3">
-                <BodyMuted>Здесь появятся ваши праздники</BodyMuted>
-                <Link href={createPartyHref} className={PRIMARY_BTN}>Создать праздник</Link>
-              </div>
-            ) : (
-              <ul className="divide-y divide-neutral-100">
-                {parties.map((p) => (
-                  <li key={p.id} className="py-3">
-                    <Link href={p.href} className="flex min-h-11 items-center justify-between gap-3">
-                      <span className="min-w-0">
-                        <span className="block text-sm text-neutral-600">{p.dateTime}</span>
-                        <span className="block truncate text-base font-semibold text-neutral-900">{p.name}</span>
-                        <span className="block text-sm text-neutral-600">
-                          {p.total > 0 && p.confirmedOf === p.total ? "Все подтвердили" : `Подтвердили ${p.confirmedOf} из ${p.total}`}
-                        </span>
-                      </span>
-                      <ArrowRight className="h-4 w-4 shrink-0 text-neutral-500" aria-hidden="true" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </AccountCard>
-        )}
-      </div>
+      <AccountActions />
 
       <AddParticipantModal
-        isOpen={isAddMemberOpen}
-        onClose={closeMemberModal}
-        childData={editingMember?.kind === "child" ? editingMember.childData : undefined}
-        editAdult={editingMember?.kind === "me"}
-        childOnly={editingMember?.kind !== "me"}
+        isOpen={member !== null}
+        onClose={() => { setMember(null); router.refresh(); }}
+        childData={editing?.kind === "child" ? editing.childData : undefined}
+        editAdult={editing?.kind === "me"}
+        childOnly={editing?.kind !== "me"}
       />
     </AccountPage>
+  );
+}
+
+/** Бизнес, админка и выход: те же переходы, что и в меню профиля. */
+function AccountActions() {
+  const user = useFamilyPersona()?.menuUser;
+  const [loggingOut, setLoggingOut] = useState(false);
+  const handlers = useProfileDropdownHandlers({ user, loggingOut, setLoggingOut, closeMenu: () => {} });
+  if (!user) return null;
+  const hasBusiness = resolveHasBusinessProfile({ role: user.role, hasApprovedBusinessProfile: user.hasApprovedBusinessProfile });
+  const pending = !hasBusiness && user.businessVerificationStatus === "PENDING";
+
+  return (
+    <>
+      <section aria-label="Для бизнеса" className="mt-5 rounded-3xl bg-[#E0F2FE] p-5">
+        <h2 className="text-[18px] font-semibold text-[#141210]">Для бизнеса</h2>
+        {!pending && (
+          <p className="mt-1 text-[15px] text-[#4B5A66]">
+            {hasBusiness ? "Ваши предложения, заявки и клиенты." : "Расскажите семьям о своих занятиях и событиях."}
+          </p>
+        )}
+        {pending ? (
+          <button type="button" onClick={handlers.onGoToBusinessAccount}
+            className="relative mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-white px-10 text-[16px] font-semibold text-[#6F675F] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] focus-visible:ring-offset-2">
+            <ClockIcon className="h-5 w-5" />
+            Заявка на проверке
+            <ChevronRightIcon className="absolute right-4 h-5 w-5 text-[#0369A1]" />
+          </button>
+        ) : (
+          <button type="button" onClick={hasBusiness ? handlers.onGoToBusinessDashboard : handlers.onGoToBusinessAccount}
+            className="mt-4 min-h-12 w-full rounded-full bg-[#0369A1] px-5 text-[16px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] focus-visible:ring-offset-2">
+            {hasBusiness ? "Открыть кабинет" : "Подключить"}
+          </button>
+        )}
+        {pending && <p className="mt-2 text-center text-[13px] text-[#4B5A66]">Обычно 1–2 рабочих дня.</p>}
+      </section>
+
+      <div className="mt-3">
+        {isAdminRole(user.role) && (
+          <button type="button" className={ACCOUNT_ROW} onClick={handlers.onGoToAdminAccount}>Админ-панель</button>
+        )}
+        <button type="button" className={`${ACCOUNT_ROW} justify-start gap-4 text-[#6F675F]`} disabled={loggingOut} onClick={() => void handlers.onLogout()}>
+          <LogoutIcon className="h-6 w-6 shrink-0" />
+          Выйти
+        </button>
+      </div>
+    </>
   );
 }

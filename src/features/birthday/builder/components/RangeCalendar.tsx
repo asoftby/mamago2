@@ -91,10 +91,9 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
   return (
     <div
       style={{
-        background: "#FAF7F1",
-        border: "1px solid rgba(20,18,16,.10)",
-        borderRadius: 18,
-        padding: "16px 18px 18px",
+        background: "#F6F1E9",
+        borderRadius: 24,
+        padding: "20px 16px",
       }}
     >
       {/* Month nav */}
@@ -111,18 +110,7 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
           onClick={prevMonth}
           disabled={atCurrentMonth}
           aria-label="Предыдущий месяц"
-          style={{ ...navBtnStyle, ...(atCurrentMonth ? { opacity: 0.35, cursor: "not-allowed" } : {}) }}
-          onMouseEnter={(e) => {
-            if ((e.currentTarget as HTMLButtonElement).disabled) return;
-            (e.currentTarget as HTMLButtonElement).style.background = "#141210";
-            (e.currentTarget as HTMLButtonElement).style.color = "#FAF7F1";
-            (e.currentTarget as HTMLButtonElement).style.borderColor = "#141210";
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLButtonElement).style.background = "transparent";
-            (e.currentTarget as HTMLButtonElement).style.color = "#3A332B";
-            (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(20,18,16,.18)";
-          }}
+            style={{ ...navBtnStyle, ...(atCurrentMonth ? { opacity: 0.35, cursor: "not-allowed" } : {}) }}
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M15 18l-6-6 6-6" />
@@ -131,15 +119,15 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
 
         <span
           style={{
-            fontFamily: "var(--font-display)",
-            fontSize: 22,
+            fontSize: 19,
+            fontWeight: 600,
             letterSpacing: "-.01em",
             textTransform: "capitalize",
             color: "#141210",
           }}
         >
           {MONTHS_RU[view.m]}{" "}
-          <span style={{ color: "rgba(20,18,16,.55)" }}>{view.y}</span>
+          {view.y}
         </span>
 
         <button
@@ -147,16 +135,6 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
           onClick={nextMonth}
           aria-label="Следующий месяц"
           style={navBtnStyle}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLButtonElement).style.background = "#141210";
-            (e.currentTarget as HTMLButtonElement).style.color = "#FAF7F1";
-            (e.currentTarget as HTMLButtonElement).style.borderColor = "#141210";
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLButtonElement).style.background = "transparent";
-            (e.currentTarget as HTMLButtonElement).style.color = "#3A332B";
-            (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(20,18,16,.18)";
-          }}
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M9 18l6-6-6-6" />
@@ -177,12 +155,9 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
             key={d}
             style={{
               textAlign: "center",
-              fontFamily: "var(--font-mono, ui-monospace)",
-              fontSize: 11,
-              color: "rgba(20,18,16,.55)",
-              letterSpacing: ".08em",
-              textTransform: "uppercase",
-              paddingBottom: 4,
+              fontSize: 13,
+              color: "#6F675F",
+              paddingBottom: 8,
             }}
           >
             {d}
@@ -204,23 +179,15 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
               aria-label={past ? d + " " + MONTHS_RU[view.m] + ", дата уже прошла" : undefined}
               onClick={() => onPick(d)}
               style={{
-                height: 42,
-                borderRadius: end ? 14 : 10,
-                border: isNow && !end ? "1.5px solid #E86A3A" : "1px solid transparent",
-                background: end ? "#141210" : mid ? "#FFE8DC" : "transparent",
-                color: end ? "#FAF7F1" : past ? "rgba(20,18,16,.28)" : "#141210",
-                fontFamily: "var(--font-mono, ui-monospace)",
+                aspectRatio: "1/1",
+                borderRadius: 99,
+                border: isNow && !end ? "1.5px solid #EF8759" : "1px solid transparent",
+                background: end ? "#EF8759" : mid ? "#FFE8DC" : "transparent",
+                color: end ? "#fff" : past ? "rgba(20,18,16,.28)" : "#141210",
+                fontWeight: end ? 600 : 400,
                 fontSize: 16,
                 cursor: past ? "not-allowed" : "pointer",
                 transition: "all .12s",
-              }}
-              onMouseEnter={(e) => {
-                if (!end && !mid && !past)
-                  (e.currentTarget as HTMLButtonElement).style.background = "rgba(20,18,16,.05)";
-              }}
-              onMouseLeave={(e) => {
-                if (!end && !mid)
-                  (e.currentTarget as HTMLButtonElement).style.background = "transparent";
               }}
             >
               {d}

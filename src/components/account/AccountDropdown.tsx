@@ -15,7 +15,6 @@ export function AccountDropdown({
   onOpenChange,
   narrow,
   trigger,
-  sheetTitle,
   ...content
 }: AccountDropdownProps) {
   return (
@@ -24,7 +23,6 @@ export function AccountDropdown({
       onOpenChange={onOpenChange}
       narrow={narrow}
       trigger={trigger}
-      sheetTitle={sheetTitle}
     >
       <AccountDropdownContent {...content} sheetLayout={narrow} />
     </AccountDropdownSurface>

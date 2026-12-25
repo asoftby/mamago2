@@ -1,8 +1,7 @@
 "use client";
 
+import { EventBlock } from "@/components/event-page/EventBlock";
 import { isRichTextMeaningful } from "@/lib/richtext/utils";
-import { PublicationSection } from "@/components/publication-page/PublicationSection";
-import { PublicationSectionHeading } from "@/components/publication-page/PublicationSectionHeading";
 import { useState } from "react";
 import type { OfferPageData } from "@/lib/offer/offerPageTypes";
 import { RichContentRenderer } from "@/components/content/RichContentRenderer";
@@ -357,16 +356,14 @@ export function OfferUniqueSections({ data }: OfferAccordionProps) {
   return (
     <>
       {daySchedule.length > 0 && (
-        <PublicationSection className="py-14 md:py-16">
-          <PublicationSectionHeading kicker="Программа" title="Расписание дня" />
+        <EventBlock title="Расписание дня">
           <DayScheduleContent items={daySchedule} />
-        </PublicationSection>
+        </EventBlock>
       )}
       {housing.length > 0 && (
-        <PublicationSection className="py-14 md:py-16">
-          <PublicationSectionHeading kicker="Условия" title="Проживание и условия" />
+        <EventBlock title="Проживание и условия">
           <HousingContent entries={housing} />
-        </PublicationSection>
+        </EventBlock>
       )}
     </>
   );

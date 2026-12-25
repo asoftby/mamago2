@@ -68,7 +68,8 @@ export function shouldShowDesktopHeaderSearch(pathname: string): boolean {
   const citySlug = resolveRouteCitySlug(normalizedPathname);
   if (!citySlug) return false;
 
-  if (segments.length === 1) return true;
+  // The city home has only the search field in the header row.
+  if (segments.length === 1) return false;
 
   const section = segments[1]?.toLowerCase();
   if (!section || !LISTING_SECTIONS.has(section)) return false;

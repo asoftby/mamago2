@@ -23,8 +23,9 @@ assert.match(planFeedback, /aria-label="Закрыть вопрос о посе�
 assert.match(planFeedback, /Мы не ходили/);
 assert.match(planFeedback, /patchExperienceAttendanceCorrection/);
 assert.match(planFeedback, /canCorrectAttendance !== false/);
-assert.match(planFeedback, /PhoneVerificationModal/);
-assert.match(planFeedback, /PLAN_FACES/);
+assert.match(planFeedback, /<ReviewSheet/);
+assert.match(planFeedback, /StarRating/);
+assert.match(planFeedback, /postPublicReview/);
 
 assert.match(api, /export async function PATCH/);
 assert.match(api, /getCurrentUser/);

@@ -1,4 +1,6 @@
 import type { SaveToPlanResult } from "@/components/activity/SaveToPlanModal";
+import type { PlanSaveOutcome } from "./persistActivitySave";
+import { readPlanRestore } from "@/lib/my-plan/planUndo";
 
 export type PersistPlaceMeta = {
   placeId: string;
@@ -13,8 +15,8 @@ export type PersistPlaceMeta = {
 export async function persistPlaceSave(
   result: SaveToPlanResult,
   meta: PersistPlaceMeta,
-): Promise<void> {
-  if (result.action === "cancel") return;
+): Promise<PlanSaveOutcome> {
+  if (result.action === "cancel") return {};
 
   if (result.action === "plan") {
     const res = await fetch("/api/save/plan", {
@@ -31,7 +33,7 @@ export async function persistPlaceSave(
       }),
     });
     if (!res.ok) throw new Error("plan_save_failed");
-    return;
+    return { response: await res.json().catch(() => null) };
   }
 
   if (result.action === "ideas") {
@@ -41,7 +43,7 @@ export async function persistPlaceSave(
       body: JSON.stringify({ placeId: meta.placeId }),
     });
     if (!res.ok) throw new Error("idea_save_failed");
-    return;
+    return {};
   }
 
   if (result.action === "remove-idea") {
@@ -50,7 +52,7 @@ export async function persistPlaceSave(
       { method: "DELETE" },
     );
     if (!res.ok) throw new Error("idea_remove_failed");
-    return;
+    return {};
   }
 
   if (result.action === "remove-plan") {
@@ -59,5 +61,7 @@ export async function persistPlaceSave(
       { method: "DELETE" },
     );
     if (!res.ok) throw new Error("plan_remove_failed");
+    return { restore: await readPlanRestore(res) };
   }
+  return {};
 }

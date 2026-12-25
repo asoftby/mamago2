@@ -1,7 +1,9 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { BarChart3, Eye, CalendarDays, MousePointerClick, Save, TrendingUp, Zap } from "lucide-react";
+import { Zap } from "lucide-react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
+import { statisticsRows } from "@/lib/business/statisticsRows";
 import type { PromotionPeriod } from "@/server/services/promotion/boostPerformance.service";
 
 function formatNumber(value: number) {
@@ -22,79 +24,33 @@ function formatDuration(durationMs: number) {
   return `${days} ${suffix}`;
 }
 
-function formatElapsed(period: PromotionPeriod) {
-  const totalDays = Math.max(Math.ceil(period.durationMs / (24 * 60 * 60 * 1000)), 1);
-  const elapsedDays = Math.min(
-    Math.max(Math.ceil(period.elapsedMs / (24 * 60 * 60 * 1000)), 1),
-    totalDays,
-  );
-  return `Прошло ${elapsedDays} из ${totalDays} дн.`;
+// Сколько ещё идёт продвижение: до двух суток в часах, дальше в днях.
+function formatRemaining(period: PromotionPeriod) {
+  const leftMs = Math.max(period.durationMs - period.elapsedMs, 0);
+  const hours = Math.ceil(leftMs / (60 * 60 * 1000));
+  return `Осталось ${hours <= 48 ? `${hours} ч` : formatDuration(leftMs)}`;
 }
 
-function Metric({
-  label,
-  value,
-  icon: Icon,
-}: {
-  label: string;
-  value: number;
-  icon: typeof BarChart3;
-}) {
-  return (
-    <div className="rounded-xl bg-stone-50 px-3 py-3">
-      <Icon className="h-3.5 w-3.5 text-stone-400" />
-      <p className="mt-2 text-lg font-semibold tabular-nums text-stone-950">{formatNumber(value)}</p>
-      <p className="mt-0.5 text-xs text-stone-500">{label}</p>
-    </div>
-  );
+/** Те же строки, что в статистике, в две колонки: равный период до продвижения и само продвижение. */
+function comparisonRows(period: PromotionPeriod) {
+  const rows = (metrics: PromotionPeriod["metrics"], requests: number, actions: PromotionPeriod["actions"]) => [
+    { label: "Показы", value: metrics.views },
+    { label: "Просмотры", value: metrics.opens },
+    ...statisticsRows(metrics, requests, actions),
+  ];
+  const before = new Map(rows(period.baselineMetrics, period.baselineRequests, period.baselineActions).map(r => [r.label, r.value]));
+  const during = new Map(rows(period.metrics, period.requests, period.actions).map(r => [r.label, r.value]));
+  return [...new Set([...during.keys(), ...before.keys()])]
+    .map(label => ({ label, before: before.get(label) ?? 0, during: during.get(label) ?? 0 }));
 }
 
-function ComparedMetric({
-  label,
-  before,
-  during,
-  uplift,
-  multiplier,
-}: {
-  label: string;
-  before: number;
-  during: number;
-  uplift: number | null;
-  multiplier?: number | null;
-}) {
-  const comparison = multiplier != null
-    ? `×${multiplier.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`
-    : uplift != null
-      ? `${uplift > 0 ? "+" : ""}${Math.round(uplift)}%`
-      : null;
-
-  return (
-    <div className="rounded-xl bg-stone-50 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-stone-500">{label}</span>
-        {comparison ? (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-stone-700">
-            <TrendingUp className="h-3.5 w-3.5" />
-            {comparison}
-          </span>
-        ) : null}
-      </div>
-      <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
-        <div>
-          <p className="text-xs text-stone-400">До</p>
-          <p className="font-semibold tabular-nums text-stone-900">{formatNumber(before)}</p>
-        </div>
-        <div>
-          <p className="text-xs text-stone-400">Во время</p>
-          <p className="font-semibold tabular-nums text-stone-900">{formatNumber(during)}</p>
-        </div>
-      </div>
-      <p className="mt-2 text-xs text-stone-500">
-        {before > 0 ? "Сравнение с предыдущим равным периодом" : "До продвижения — 0"}
-      </p>
-    </div>
-  );
+function Change({ before, during }: { before: number; during: number }) {
+  const change = before > 0 ? Math.round(((during - before) / before) * 100) : 0;
+  if (change === 0) return null;
+  return <span className={"block text-[13px] font-normal " + (change > 0 ? "text-[#1E7A46]" : "text-[#9B1C31]")}>{change > 0 ? "+" : ""}{change}%</span>;
 }
+
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)_3.5rem_5rem] items-center gap-3";
 
 function PeriodCard({
   period,
@@ -108,11 +64,11 @@ function PeriodCard({
   const dateRange = `${format(period.startAt, "d MMMM", { locale: ru })} — ${format(period.endAt, "d MMMM", { locale: ru })}`;
 
   return (
-    <article className="rounded-2xl border border-stone-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+    <article>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h4 className="text-sm font-semibold text-stone-950">
+            <h4 className="text-sm font-semibold text-[#141210]">
               {index === 0 ? "Последнее продвижение" : `Продвижение ${index + 1}`}
             </h4>
             {period.isActive ? (
@@ -121,18 +77,18 @@ function PeriodCard({
                 Активно
               </span>
             ) : (
-              <span className="inline-flex rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-stone-600">
+              <span className="inline-flex rounded-full border border-[#ECE6DD] bg-[#FBF8F4] px-2.5 py-1 text-[11px] font-medium text-[#5C544B]">
                 Завершено
               </span>
             )}
           </div>
-          <p className="mt-1 text-xs text-stone-500">{dateRange} · {formatDuration(period.durationMs)}</p>
-          {period.isActive ? <p className="mt-1 text-xs text-amber-800">{formatElapsed(period)}</p> : null}
+          <p className="mt-1 text-xs text-[#6F675F]">{dateRange} · {formatDuration(period.durationMs)}</p>
+          {period.isActive ? <p className="mt-1 text-xs text-amber-800">{formatRemaining(period)}</p> : null}
         </div>
         {index === 0 && !period.isActive && repeatPromotionHref ? (
           <Link
             href={repeatPromotionHref}
-            className="inline-flex h-9 items-center rounded-xl border border-amber-300 bg-amber-50 px-3 text-sm font-semibold text-amber-950 transition hover:bg-amber-100"
+            className="inline-flex h-9 items-center rounded-[18px] border border-amber-300 bg-amber-50 px-3 text-sm font-semibold text-amber-950 transition hover:bg-amber-100"
           >
             <Zap className="mr-1.5 h-4 w-4 fill-amber-400 text-amber-500" />
             Продвинуть снова
@@ -140,29 +96,25 @@ function PeriodCard({
         ) : null}
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <Metric label="Показы" value={period.metrics.views} icon={BarChart3} />
-        <Metric label="Открытия" value={period.metrics.opens} icon={Eye} />
-        <Metric label="Добавили в план" value={period.metrics.planAdds} icon={CalendarDays} />
-        <Metric label="Сохранения" value={period.metrics.saves} icon={Save} />
-        <Metric label="Действия" value={period.metrics.ctaClicks} icon={MousePointerClick} />
-      </div>
-
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <ComparedMetric
-          label="Показы"
-          before={period.baselineMetrics.views}
-          during={period.metrics.views}
-          uplift={null}
-          multiplier={period.comparison.viewsMultiplier}
-        />
-        <ComparedMetric
-          label="Добавили в план"
-          before={period.baselineMetrics.planAdds}
-          during={period.metrics.planAdds}
-          uplift={period.comparison.planAddsPercentChange}
-        />
-      </div>
+      <table className="mt-3 block text-[15px] text-[#141210]">
+        <thead className="block text-[13px] text-[#6F675F]">
+          <tr className={COLUMNS}>
+            <th className="font-normal"><span className="sr-only">Показатель</span></th>
+            <th className="text-right font-normal">До</th>
+            <th className="text-right font-normal">Во время</th>
+          </tr>
+        </thead>
+        <tbody className="block divide-y divide-[#ECE6DD]">
+          {comparisonRows(period).map(({ label, before, during }) => (
+            <tr key={label} className={COLUMNS + " py-3"}>
+              <th scope="row" className="text-left font-normal">{label}</th>
+              <td className="text-right tabular-nums text-[#6F675F]">{formatNumber(before)}</td>
+              <td className="text-right text-[20px] font-semibold tabular-nums">{formatNumber(during)}<Change before={before} during={during} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-1 text-[13px] text-[#6F675F]">«До» — такой же по длине период перед продвижением.</p>
     </article>
   );
 }
@@ -171,22 +123,27 @@ export function PromotionResultsSection({
   periods,
   repeatPromotionHref,
   startIndex = 0,
+  hideHeading = false,
+  emptyAction,
 }: {
   periods: PromotionPeriod[];
   repeatPromotionHref?: string;
   startIndex?: number;
+  /** Заголовок уже есть у внешнего блока. */
+  hideHeading?: boolean;
+  emptyAction?: ReactNode;
 }) {
   return (
     <section className="space-y-3">
-      <div>
-        <h3 className="text-sm font-semibold text-stone-700">Результаты продвижения</h3>
-        <p className="mt-1 text-xs text-stone-500">
+      {hideHeading ? null : <div>
+        <h3 className="text-sm font-semibold text-[#3A342E]">Результаты продвижения</h3>
+        <p className="mt-1 text-xs text-[#6F675F]">
           Реальные действия пользователей за каждый период Boost. Сравнение использует равный период непосредственно до продвижения.
         </p>
-      </div>
+      </div>}
 
       {periods.length > 0 ? (
-        <div className="space-y-3">
+        <div className="space-y-6 divide-y divide-[#ECE6DD] [&>*+*]:pt-6">
           {periods.map((period, index) => (
             <PeriodCard
               key={period.id}
@@ -197,8 +154,9 @@ export function PromotionResultsSection({
           ))}
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-stone-200 bg-white px-5 py-6 text-sm text-stone-600">
-          Продвижений ещё не было. После первого Boost здесь появится отчёт по действиям пользователей за период продвижения.
+        <div className="rounded-[22px] border border-dashed border-[#ECE6DD] bg-white px-5 py-6 text-sm text-[#5C544B]">
+          <p className="text-center">Продвижения ещё не было</p>
+          {emptyAction}
         </div>
       )}
     </section>

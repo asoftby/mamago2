@@ -194,25 +194,25 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
     >
       <div className="space-y-7">
         {orderNotices[party.status] ? (
-          <p role="status" className="rounded-xl border border-border bg-muted/50 p-3 text-sm text-foreground">
+          <p role="status" className="rounded-[20px] bg-[#FFF4E0] p-4 text-[15px] text-[#8A4B00]">
             {orderNotices[party.status]}
           </p>
         ) : null}
         {party.cost && !cancelled ? <PartyCostCard cost={party.cost} /> : null}
         {party.continueHref ? (
           <Link href={party.continueHref}
-            className="inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:opacity-90">
+            className="inline-flex h-[52px] items-center justify-center rounded-full bg-primary px-6 text-[15px] font-semibold text-white">
             Продолжить в конструкторе
           </Link>
         ) : null}
         {["ANCHOR_CONFIRMED", "AGREED", "CHANGE_PENDING", "COMPLETED"].includes(party.status) ? (
           <Link href={`/me/birthdays/${encodeURIComponent(party.id)}/plan`}
-            className="inline-flex h-11 items-center justify-center rounded-xl border border-border px-5 text-sm font-semibold text-foreground hover:bg-muted/50">
+            className="inline-flex h-[46px] items-center justify-center rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]">
             План праздника
           </Link>
         ) : null}
         {showPlanSummary ? (
-          <section aria-label="Итоговый план" className="space-y-3 rounded-[var(--radius-card)] border border-primary/30 bg-card p-6 shadow-sm">
+          <section aria-label="Итоговый план" className="space-y-3 rounded-[24px] border border-[#ECE6DD] bg-white p-5">
             <h2 className="text-lg font-semibold text-foreground">Итоговый план</h2>
             {planServices.length > 0 ? (
               <ul className="space-y-1 text-sm">
@@ -238,14 +238,14 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                   новые заявки не отправляются, а оплата остаётся по условиям каждого исполнителя.
                 </p>
                 <button type="button" disabled={Boolean(pending)} onClick={() => void agreePlan()}
-                  className="inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+                  className="inline-flex h-[52px] items-center justify-center rounded-full bg-primary px-6 text-[15px] font-semibold text-white disabled:opacity-50">
                   {pending === "agree" ? "Подтверждаем…" : "Подтвердить план"}
                 </button>
               </>
             )}
           </section>
         ) : null}
-        {error ? <p role="alert" className="rounded-xl border border-destructive/20 p-3 text-sm text-destructive">{error}</p> : null}
+        {error ? <p role="alert" className="rounded-[20px] bg-[#FDECEB] p-4 text-sm text-[#B3261E]">{error}</p> : null}
         <div className="space-y-4">
           {party.items.filter((item) => item.role !== "INCLUDED").map((item) => {
             const stage = item.request?.partyStage;
@@ -256,10 +256,10 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
             const offerExpired = stage === "QUOTED" && quote?.canAccept !== true;
             const confirmed = stage === "CONFIRMED";
             return (
-              <section key={item.id} className="space-y-3 rounded-[var(--radius-card)] border border-border bg-card p-6 shadow-sm">
+              <section key={item.id} className="space-y-3 rounded-[24px] border border-[#ECE6DD] bg-white p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
-                    <h2 className="text-lg font-semibold text-foreground">{item.title}</h2>
+                    <h2 className="text-[19px] font-semibold text-[#141210]">{item.title}</h2>
                     <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                       {confirmed ? <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden /> :
                         <Clock3 className="h-4 w-4" aria-hidden />}
@@ -283,7 +283,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                   Причина отказа: {quote.declineComment || ({ DATE_BUSY: "Дата занята", BUDGET: "Не подходит бюджет", FORMAT: "Не подходит формат", NOT_ENOUGH_TIME: "Недостаточно времени на подготовку", OTHER: "Другие условия" } as Record<string, string>)[quote.declineReason ?? ""] || "Уточните у исполнителя"}
                 </p> : null}
                 {quote && (isAvailable || stage === "AWAITING_RECONFIRM" || confirmed) ? (
-                  <div className="space-y-2 rounded-xl bg-muted/50 p-3 text-sm">
+                  <div className="space-y-2 rounded-[20px] bg-[#F6F1E9] p-4 text-sm">
                     {quote.changeReason ? <p><span className="font-medium">Изменения исполнителя:</span> {quote.changeReason}</p> : null}
                     {quote.includes ? <p><span className="font-medium">Включено:</span> {quote.includes}</p> : null}
                     {quote.prepaymentTerms ? <p><span className="font-medium">Предоплата:</span> {quote.prepaymentTerms}</p> : null}
@@ -302,13 +302,13 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                   <div className="flex flex-wrap gap-2"><button
                     type="button"
                     disabled={Boolean(pending)}
-                    className={cn("inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground",
+                    className={cn("inline-flex h-[52px] items-center justify-center rounded-full bg-primary px-6 text-[15px] font-semibold text-white",
                       "hover:opacity-90 disabled:opacity-50")}
                     onClick={() => void accept(item.request!.id, quote.id, quote.version)}
                   >
                     {pending === quote.id ? "Принимаем…" : "Принять предложение"}
                   </button>
-                  <Button type="button" variant="outline" className="min-h-11" disabled={Boolean(pending)}
+                  <Button type="button" variant="ghost" className="inline-flex h-[46px] items-center justify-center rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]" disabled={Boolean(pending)}
                     onClick={() => void accept(item.request!.id, quote.id, quote.version, "reject")}>Отклонить предложение</Button></div>
                 ) : null}
                 {item.request && (item.request.chatThreadId || item.request.canStartChat) ? (
@@ -328,10 +328,10 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                     {other.quote.validUntil ? <p className="text-muted-foreground">
                       Предложение действительно до {new Date(other.quote.validUntil).toLocaleString("ru-RU")}</p> : null}
                     <div className="flex flex-wrap gap-2">
-                      <Button type="button" className="min-h-11" disabled={Boolean(pending)}
+                      <Button type="button" className="h-[46px] rounded-full px-5" disabled={Boolean(pending)}
                         onClick={() => void accept(other.id, other.quote!.id, other.quote!.version)}>
                         {pending === other.quote.id ? "Принимаем…" : "Принять это предложение"}</Button>
-                      <Button type="button" variant="outline" className="min-h-11" disabled={Boolean(pending)}
+                      <Button type="button" variant="ghost" className="inline-flex h-[46px] items-center justify-center rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]" disabled={Boolean(pending)}
                         onClick={() => void accept(other.id, other.quote!.id, other.quote!.version, "reject")}>Отклонить</Button>
                     </div>
                   </div>
@@ -344,15 +344,15 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
           })}
         </div>
         {party.savedOffers && party.savedOffers.length > 0 ? (
-          <section className="space-y-3 rounded-[var(--radius-card)] border border-border bg-card p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-foreground">Идеи для сценария</h2>
+          <section className="space-y-3 rounded-[24px] border border-[#ECE6DD] bg-white p-5">
+            <h2 className="text-[19px] font-semibold text-[#141210]">Идеи для сценария</h2>
             <p className="text-sm text-muted-foreground">
               Сохранённые предложения не забронированы и не включены в стоимость праздника.
             </p>
             <div className="space-y-2">
               {party.savedOffers.map(offer => (
                 <Link key={offer.id} href={offer.href}
-                  className="block rounded-xl border border-border px-4 py-3 text-sm font-medium hover:bg-muted/50">
+                  className="block rounded-[18px] bg-[#F6F1E9] px-4 py-3.5 text-[15px] font-medium hover:bg-[#ECE6DD]">
                   {offer.title}
                 </Link>
               ))}
@@ -361,13 +361,13 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
         ) : null}
         {!cancelled && party.giftsHref ? (
           <section className="space-y-2 border-t border-border pt-5">
-            <h2 className="text-lg font-semibold text-foreground">Подарки</h2>
+            <h2 className="text-[19px] font-semibold text-[#141210]">Подарки</h2>
             <p className="text-sm text-muted-foreground">
               Составьте список желаний и отправьте ссылку гостям: каждый отметит, что принесёт, без регистрации.
             </p>
             <Link
               href={party.giftsHref}
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-border px-5 text-sm font-semibold text-foreground hover:bg-muted/50"
+              className="inline-flex h-[46px] items-center justify-center rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]"
             >
               Список желаний
             </Link>
@@ -382,7 +382,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                 type="button"
                 disabled={Boolean(pending)}
                 onClick={() => void cancelParty()}
-                className="inline-flex h-11 items-center justify-center rounded-xl border border-destructive/40 px-5 text-sm font-semibold text-destructive hover:bg-destructive/5 disabled:opacity-50"
+                className="inline-flex h-[46px] items-center justify-center rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#B3261E] hover:bg-[#FDECEB] disabled:opacity-50"
               >
                 {pending === "cancel" ? "Отменяем…" : "Отменить праздник"}
               </button>
@@ -400,13 +400,13 @@ const money = (value: number) => value.toLocaleString("ru-RU") + " BYN";
 function PartyCostCard({ cost }: { cost: NonNullable<PartyOrderScreenData["cost"]> }) {
   const open = cost.unknownCount;
   return (
-    <section aria-label="Стоимость праздника" className="rounded-xl border border-border p-3 text-sm">
-      <p className="text-muted-foreground">Стоимость на сейчас</p>
-      <p className="mt-1 text-2xl font-bold">
+    <section aria-label="Стоимость праздника" className="rounded-[24px] border border-[#ECE6DD] bg-white p-5 text-[15px]">
+      <p className="text-[#6F675F]">Стоимость на сейчас</p>
+      <p className="mt-1 text-2xl font-semibold tracking-[-0.015em]">
         {cost.minimumByn > 0 ? money(cost.minimumByn) : open > 0 ? "Стоимость уточняется" : "Бесплатно"}
         {open > 0 && cost.minimumByn > 0 ? " + " + open + " " + pluralRu(open, "услуга", "услуги", "услуг") + " по запросу" : ""}
       </p>
-      <ul className="mt-2 space-y-0.5 text-muted-foreground">
+      <ul className="mt-2 space-y-0.5 text-[#6F675F]">
         <li>Подтверждено исполнителями: {money(cost.confirmedByn)}</li>
         {cost.expectedQuoteByn > 0 ? <li>Предложения, которые ещё не подтверждены: {money(cost.expectedQuoteByn)}</li> : null}
         {cost.catalogueByn > 0 ? <li>По ценам каталога, без предложения: {money(cost.catalogueByn)}</li> : null}

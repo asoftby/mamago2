@@ -43,6 +43,7 @@ export async function purchaseOfferBoostAction(input: z.input<typeof purchaseSch
     return {
       ok: true as const,
       boostId: result.boost.id,
+      endsAt: result.boost.endAt.toISOString(),
       idempotentReplay: result.idempotentReplay,
     };
   } catch (error) {

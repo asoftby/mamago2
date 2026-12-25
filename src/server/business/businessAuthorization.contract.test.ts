@@ -16,7 +16,6 @@ test("billing entry points require active owner membership", () => {
     "src/app/api/business/billing/transactions/route.ts",
     "src/app/business/(protected)/billing/page.tsx",
     "src/app/business/(protected)/billing/documents/page.tsx",
-    "src/app/business/(protected)/billing/plan/page.tsx",
   ]) {
     const code = source(path);
     assert.match(code, /ownerUserId: user\.id, members: \{ some: \{ userId: user\.id, isActive: true, role: "OWNER" \} \}/, path);
@@ -57,9 +56,10 @@ test("paid promotion requires active OWNER or MANAGER membership and an ACTIVE b
     "src/app/business/(protected)/offers/[id]/boost/page.tsx",
     "src/app/business/(protected)/events/[id]/boost/page.tsx",
   ]) {
-    assert.match(source(path), /canPurchasePaidBoost\(user\.id, business\.id\)/, path);
+    // Страницы только ведут в общее окно покупки, где права проверяет boost/actions.ts.
+    assert.match(source(path), /redirect\(`\/business\/boost\?/, path);
   }
-  const free = source("src/app/business/(protected)/dashboard/actions.ts");
-  assert.match(free, /getMyBusiness\(user\.id\)/);
-  assert.doesNotMatch(free, /PaidBoost/);
+  const dialog = source("src/app/business/(protected)/boost/actions.ts");
+  assert.match(dialog, /getMyBusiness\(user\.id\)/);
+  assert.match(dialog, /canPurchasePaidBoost\(user\.id, business\.id\)/);
 });

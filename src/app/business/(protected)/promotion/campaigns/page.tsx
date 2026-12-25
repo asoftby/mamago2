@@ -68,7 +68,7 @@ export default async function BusinessPromotionCampaignsPage() {
             {summary.promotions.map((promotion) => (
               <div
                 key={promotion.id}
-                className="rounded-[24px] border border-stone-200/90 bg-stone-50/70 p-4"
+                className="rounded-[24px] border border-[#ECE6DD]/90 bg-[#FBF8F4]/70 p-4"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <BusinessChip tone="muted" size="compact">
@@ -76,7 +76,7 @@ export default async function BusinessPromotionCampaignsPage() {
                   </BusinessChip>
                   <BusinessChip size="compact">{promotion.status}</BusinessChip>
                 </div>
-                <p className="mt-3 text-lg font-semibold tracking-tight text-stone-950">
+                <p className="mt-3 text-lg font-semibold tracking-tight text-[#141210]">
                   {promotion.publicationTitle}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">

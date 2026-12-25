@@ -14,7 +14,6 @@ export type AccountDropdownSurfaceProps = {
   onOpenChange: (open: boolean) => void;
   narrow: boolean;
   trigger: React.ReactNode;
-  sheetTitle?: string;
   children: React.ReactNode;
 };
 
@@ -26,7 +25,6 @@ export function AccountDropdownSurface({
   onOpenChange,
   narrow,
   trigger,
-  sheetTitle,
   children,
 }: AccountDropdownSurfaceProps) {
   if (narrow) {
@@ -36,11 +34,12 @@ export function AccountDropdownSurface({
         <BottomSheet
           open={open}
           onOpenChange={onOpenChange}
-          title={sheetTitle?.trim() || "Меню аккаунта"}
-          hideTitle={!sheetTitle?.trim()}
+          title="Меню аккаунта"
+          hideTitle
           showCloseButton={true}
           height="auto"
-          className="max-h-[min(90vh,calc(100dvh-1rem))]"
+          className="max-h-[min(90vh,calc(100dvh-1rem))] bg-[#FBF8F4] [&>div]:bg-[#FBF8F4]"
+          headerClassName="absolute inset-x-0 top-0 min-h-0 p-0"
         >
           {children}
         </BottomSheet>
@@ -55,7 +54,7 @@ export function AccountDropdownSurface({
         align="end"
         sideOffset={4}
         className={cn(
-          "border border-gray-200 bg-white p-0 shadow-md",
+          "overflow-hidden rounded-2xl border border-[#ECE6DD] bg-[#FBF8F4] p-0 shadow-md",
           ACCOUNT_DROPDOWN_WIDTH_CLASS,
         )}
       >

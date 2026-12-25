@@ -139,3 +139,22 @@ test("plan reminder for a family adult resolves the shared item through family A
     await prisma.$disconnect();
   }
 });
+
+test("«Сайт» выключен: уведомление с переключателем не показывается, остальные остаются", async () => {
+  const user = await prisma.user.create({ data: { email: "bell-off-" + randomUUID() + "@example.test" } });
+  try {
+    const make = (type: "REMINDER" | "SYSTEM_INFO", status: "SENT" | "SKIPPED") => prisma.notification.create({ data: {
+      userId: user.id, audience: "USER", type, title: type + status, body: "Synthetic",
+      deliveries: { create: { userId: user.id, channel: "IN_APP", status } },
+    } });
+    const shown = await make("REMINDER", "SENT");
+    await make("REMINDER", "SKIPPED");
+    const fixed = await make("SYSTEM_INFO", "SKIPPED");
+    const options = { accessibleSurfaces: ["USER" as const] };
+    assert.deepEqual((await getUserInbox(user.id, { options })).map((row) => row.id).sort(), [shown.id, fixed.id].sort());
+    assert.equal(await getUnreadCount(user.id, undefined, options), 2);
+  } finally {
+    await prisma.user.delete({ where: { id: user.id } });
+    await prisma.$disconnect();
+  }
+});

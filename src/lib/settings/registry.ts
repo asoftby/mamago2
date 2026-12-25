@@ -30,7 +30,7 @@ export const SETTINGS_SECTION_REGISTRY: readonly SettingsSectionDefinition[] = [
   },
   {
     id: "company",
-    title: "Название и реквизиты",
+    title: "Реквизиты",
     description: "Данные компании и статус верификации",
     group: "organization",
     order: 20,

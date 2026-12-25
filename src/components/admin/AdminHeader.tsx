@@ -68,8 +68,6 @@ export function AdminHeader({
         goToBusinessAccount: hasApprovedBusinessProfile
           ? () => goToBusinessAccount(true)
           : undefined,
-        hasBusinessProfile: hasApprovedBusinessProfile,
-        businessLabel: "MamaGo",
         onNavigate: () => setProfileOpen(false),
       }),
     [

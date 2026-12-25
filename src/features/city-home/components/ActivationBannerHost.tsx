@@ -40,18 +40,17 @@ function PersonalizationLink({ userId }: { userId: string }) {
   if (dismissed) return null;
 
   return (
-    // Inside the home `space-y-[53px]` stack: ~12px above and below, only when the link is shown.
-    <div className="!mt-3 flex items-center justify-between gap-2 [&+*]:!mt-3">
+    <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-[#F6F1E9] pl-5 pr-1.5 lg:max-w-md">
       <Link
         href="/me"
-        className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-foreground underline-offset-4 hover:underline"
+        className="inline-flex min-h-14 flex-1 items-center text-[15px] font-semibold text-[#141210]"
       >
         Настроить рекомендации
       </Link>
       <button
         type="button"
         aria-label="Скрыть настройку рекомендаций"
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-[#5C544B]"
         onClick={() => {
           dismissedInMemory.add(key);
           try { sessionStorage.setItem(key, "1"); } catch { /* in-memory state still dismisses */ }

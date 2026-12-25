@@ -1,40 +1,29 @@
 "use client";
 
-import { useRef, useEffect } from "react";
-import { Loader2, Search, X } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { CloseIcon, SearchIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 export function SearchInput({
   value,
   onChange,
   loading,
-  open,
 }: {
   value: string;
   onChange: (v: string) => void;
   loading: boolean;
-  open: boolean;
 }) {
-  const ref = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const id = requestAnimationFrame(() => {
-      ref.current?.focus();
-    });
-    return () => cancelAnimationFrame(id);
-  }, [open]);
-
   return (
     <div
       className={cn(
-        "flex w-full items-center gap-3 rounded-xl border border-neutral-200 bg-white px-5 py-4 shadow-sm",
-        "transition-[box-shadow,border-color] focus-within:border-neutral-300 focus-within:shadow-md",
+        "flex h-14 w-full items-center gap-3 rounded-full border border-[#CFC8BF] bg-white px-5",
+        "transition-colors focus-within:border-[#EF8759]",
       )}
     >
-      <Search className="h-5 w-5 shrink-0 text-neutral-400" aria-hidden />
+      <SearchIcon className="h-5 w-5 shrink-0 text-neutral-400" aria-hidden />
       <input
-        ref={ref}
+        // Поле монтируется вместе с окном, поэтому курсор стоит сразу при открытии.
+        autoFocus
         type="text"
         inputMode="search"
         enterKeyHint="search"
@@ -57,7 +46,7 @@ export function SearchInput({
           )}
           aria-label="Очистить поле"
         >
-          <X className="h-[18px] w-[18px] shrink-0" strokeWidth={2.5} aria-hidden />
+          <CloseIcon className="h-[18px] w-[18px] shrink-0" aria-hidden />
         </button>
       ) : null}
       {loading ? (

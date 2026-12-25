@@ -85,7 +85,7 @@ export function OfferSchedule({
 ───────────────────────────────────────── */
 function EmptySchedule({ onCta }: { onCta?: () => void }) {
   return (
-    <div className="rounded-3xl border border-gray-100 bg-white p-8 text-center shadow-sm">
+    <div className="rounded-[24px] bg-[#F6F1E9] p-8 text-center">
       <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100">
         <CalendarDays className="h-6 w-6 text-gray-400" />
       </div>

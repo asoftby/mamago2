@@ -6,8 +6,8 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "@/lib/toast";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SETTINGS_ERROR, SETTINGS_HINT, SETTINGS_INPUT, SETTINGS_LABEL, SETTINGS_PRIMARY } from "@/components/settings/settingsUi";
+import { cn } from "@/lib/utils";
 
 const changePasswordSchema = z
   .object({
@@ -35,33 +35,30 @@ function PasswordField(props: {
 
   return (
     <div className="space-y-2">
-      <label
-        htmlFor={props.id}
-        className="text-sm font-medium text-neutral-800"
-      >
+      <label htmlFor={props.id} className={SETTINGS_LABEL}>
         {props.label}
       </label>
       <div className="relative">
-        <Input
+        <input
           id={props.id}
           type={visible ? "text" : "password"}
           autoComplete={
             props.id === "currentPassword" ? "current-password" : "new-password"
           }
-          className="h-11 rounded-xl border-neutral-200 bg-white pr-11"
+          className={cn(SETTINGS_INPUT, "pr-14")}
           {...props.register(props.id)}
         />
         <button
           type="button"
           onClick={() => setVisible((value) => !value)}
-          className="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-700"
+          className="absolute inset-y-0 right-0 inline-flex w-14 cursor-pointer items-center justify-center rounded-2xl text-[#6F675F] outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]"
           aria-label={visible ? "Скрыть пароль" : "Показать пароль"}
         >
-          {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          {visible ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
         </button>
       </div>
       {props.error ? (
-        <p className="text-sm text-rose-600">{props.error}</p>
+        <p className={SETTINGS_ERROR}>{props.error}</p>
       ) : null}
     </div>
   );
@@ -117,7 +114,7 @@ export function ChangePasswordForm() {
   return (
     <form
       onSubmit={onSubmit}
-      className="rounded-2xl border border-neutral-100 bg-white p-5 shadow-sm sm:p-6"
+      className="space-y-6"
     >
       <div className="space-y-5">
         <PasswordField
@@ -142,18 +139,12 @@ export function ChangePasswordForm() {
         />
       </div>
 
-      <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-neutral-500">
-          После смены пароля все активные сеансы завершатся. Потребуется войти снова.
-        </p>
-        <Button
-          type="submit"
-          disabled={isSubmitting}
-          className="h-11 rounded-xl px-5"
-        >
-          {isSubmitting ? "Сохраняем…" : "Сохранить"}
-        </Button>
-      </div>
+      <p className={SETTINGS_HINT}>
+        После смены пароля все активные сеансы завершатся. Потребуется войти снова.
+      </p>
+      <button type="submit" disabled={isSubmitting} className={SETTINGS_PRIMARY}>
+        {isSubmitting ? "Сохраняем…" : "Сохранить"}
+      </button>
     </form>
   );
 }

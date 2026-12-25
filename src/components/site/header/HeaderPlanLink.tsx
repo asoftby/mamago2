@@ -1,42 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarDays } from "lucide-react";
-import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { CalendarIcon } from "@/components/icons/solar";
 import { MY_PLAN_FULL_PAGE_HREF } from "@/features/my-plan/lib/upcomingPlanItems";
+import { usePlanEntry } from "@/features/my-plan/hooks/usePlanEntry";
 
-/** Пункт шапки «Мой план» (десктоп): светло-коралловая плашка + счётчик событий на сегодня. */
+/** «Мой план» in the desktop header: time of the next item today, a dot for untimed ones. */
 export function HeaderPlanLink() {
-  const [todayCount, setTodayCount] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch(`/api/save/plan/day?date=${getLocalDateKey()}`, { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (cancelled || !json) return;
-        setTodayCount(Array.isArray(json.items) ? json.items.length : 0);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { text, dot, label } = usePlanEntry();
 
   return (
     <Link
       href={MY_PLAN_FULL_PAGE_HREF}
-      className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-brand-soft px-3 text-[14px] font-medium text-brand-active no-underline outline-none transition-colors hover:bg-brand-soft-hover focus-visible:ring-2 focus-visible:ring-brand-active"
-      aria-label={todayCount > 0 ? `Мой план, сегодня событий: ${todayCount}` : "Мой план"}
+      className="relative inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-primary px-[18px] text-[15px] font-semibold text-primary-foreground transition-colors hover:bg-primary-hover no-underline outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759] focus-visible:ring-offset-2"
+      aria-label={label}
     >
-      <CalendarDays className="h-4 w-4" aria-hidden />
-      <span>Мой план</span>
-      {todayCount > 0 ? (
-        <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand-active px-1 text-[11px] font-medium leading-none text-white">
-          {todayCount > 9 ? "9+" : todayCount}
-        </span>
-      ) : null}
+      <CalendarIcon className="h-5 w-5" />
+      {text}
+      {dot && (
+        <span className="absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-white bg-[#141210]" aria-hidden />
+      )}
     </Link>
   );
 }

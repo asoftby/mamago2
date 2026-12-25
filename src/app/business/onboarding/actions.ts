@@ -43,7 +43,7 @@ import {
 } from "@/lib/phone-verification/businessContactVerification";
 import { resolveBusinessUnpVerification } from "@/server/egr/resolveUnpVerification";
 
-import { registrationSchema } from "@/lib/business/registrationIdentity";
+import { defaultPublicName, registrationSchema } from "@/lib/business/registrationIdentity";
 
 type ActionState =
   | { ok: true }
@@ -105,7 +105,6 @@ export async function createBusinessAction(
   const payload = {
     subjectType: String(formData.get("subjectType") ?? ""),
     registrationFullName: String(formData.get("registrationFullName") ?? ""),
-    publicName: String(formData.get("publicName") ?? ""),
     unp: String(formData.get("unp") ?? ""),
     legalName: String(formData.get("legalName") ?? ""),
     phone: String(formData.get("phone") ?? ""),
@@ -160,8 +159,8 @@ export async function createBusinessAction(
       validated.legalName,
     );
 
-    // Public display name is independent of registration identity.
-    const businessName = validated.publicName;
+    // A name already set stays; registration identity never overwrites it.
+    const businessName = existing?.name || defaultPublicName(validated);
     const now = new Date();
     const contactPhoneVerifiedAt =
       existingPhoneStillVerified && existing?.contactPhoneVerifiedAt

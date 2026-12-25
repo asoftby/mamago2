@@ -25,13 +25,13 @@ export default async function PartyPlanPage({ params }: PageProps) {
       lead={<>{plan.childLine} · {date}{plan.time ? " · " + plan.time : ""}</>}>
       <div className="space-y-6">
         {plan.status === "ANCHOR_CONFIRMED" ? (
-          <p role="status" className="rounded-xl border border-border bg-muted/50 p-3 text-sm">
+          <p role="status" className="rounded-[20px] bg-[#FFF4E0] p-4 text-[15px] text-[#8A4B00]">
             {plan.pendingCount > 0
               ? `Это предварительный план: ещё не все исполнители ответили (осталось: ${plan.pendingCount}).`
               : "Все исполнители подтвердили услуги. Подтвердите план на странице праздника."}
           </p>
         ) : null}
-        <section className="grid gap-2 rounded-[var(--radius-card)] border border-border bg-card p-6 text-sm sm:grid-cols-2">
+        <section className="grid gap-2 rounded-[24px] border border-[#ECE6DD] bg-white p-5 text-[15px] sm:grid-cols-2">
           <p><span className="font-medium">Формат:</span> {plan.format}</p>
           {plan.durationMinutes ? <p><span className="font-medium">Длительность:</span> {Math.floor(plan.durationMinutes / 60)} ч {plan.durationMinutes % 60 ? `${plan.durationMinutes % 60} мин` : ""}</p> : null}
           {plan.guests ? <p><span className="font-medium">Гости:</span> {plan.guests}</p> : null}
@@ -39,17 +39,17 @@ export default async function PartyPlanPage({ params }: PageProps) {
         </section>
         <section className="space-y-3" aria-label="Программа и исполнители">
           <h2 className="text-lg font-semibold">Программа и исполнители</h2>
-          {plan.services.length === 0 ? <p className="text-sm text-muted-foreground">Подтверждённых услуг пока нет.</p> : (
+          {plan.services.length === 0 ? <p className="text-sm text-[#6F675F]">Подтверждённых услуг пока нет.</p> : (
             <ol className="space-y-3">
               {plan.services.map((service, index) => (
-                <li key={index} className="rounded-[var(--radius-card)] border border-border bg-card p-4 text-sm">
+                <li key={index} className="rounded-[24px] border border-[#ECE6DD] bg-white p-5 text-[15px]">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <p className="font-semibold">{service.time ? service.time + " · " : ""}{service.title}</p>
                     {service.priceByn != null ? <p className="tabular-nums">{service.priceByn.toLocaleString("ru-RU")} BYN</p> : null}
                   </div>
-                  {service.performer ? <p className="text-muted-foreground">{service.performer}</p> : null}
+                  {service.performer ? <p className="text-[#6F675F]">{service.performer}</p> : null}
                   {service.phone ? <p><a className="underline" href={"tel:" + service.phone.replace(/[^+\d]/g, "")}>{service.phone}</a></p> : null}
-                  <p className="text-muted-foreground">{service.prepaid ? "Предоплата получена" : "Оплата по условиям исполнителя"}</p>
+                  <p className="text-[#6F675F]">{service.prepaid ? "Предоплата получена" : "Оплата по условиям исполнителя"}</p>
                 </li>
               ))}
             </ol>

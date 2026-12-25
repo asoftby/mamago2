@@ -66,3 +66,17 @@
   border-color: var(--destructive);
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent);
 }
+
+/* Крупное кремовое поле на экранах настроек. */
+.international-phone-field--soft .PhoneInput {
+  height: 3.5rem;
+  border-color: transparent;
+  border-radius: 1rem;
+  background: #f6f1e9;
+  padding: 0 1rem;
+  box-shadow: none;
+}
+
+.international-phone-field--soft .PhoneInputInput {
+  font-size: 1.0625rem;
+}

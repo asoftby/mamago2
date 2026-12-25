@@ -4,29 +4,21 @@ import { HomeEventsBoundary } from "@/features/city-home/components/HomeEventsBo
 import { ActiveOccasionsProvider } from "@/components/discovery/FestiveOccasion";
 import { getActivePublicOccasions } from "@/lib/discovery/occasions";
 import { CityHomeGeneralEvents } from "@/features/city-home/components/CityHomeGeneralEvents";
-import { CityHomeSection } from "@/features/city-home/components/CityHomeSection";
 import { Suspense } from "react";
-import { Container } from "@/components/ui/Container";
-import { StoriesSection } from "@/features/stories/components/StoriesSection";
 import { CityHomeFamilyPicks } from "@/features/city-home/components/CityHomeFamilyPicks";
 import { CityHomeBirthdayCta } from "@/features/city-home/components/CityHomeBirthdayCta";
 import { CityHomeBirthdayOffers } from "@/features/city-home/components/CityHomeBirthdayOffers";
 import { getPublicBirthdayCatalog } from "@/server/birthday/catalog.service";
-import { ActivationBannerHost } from "@/features/city-home/components/ActivationBannerHost";
-import { getHeroContext } from "@/features/hero-weather/lib/get-hero-context";
-import { getCityCoordsBySlug, getDefaultBelarusFallbackCoords } from "@/features/hero-weather/lib/belarus-city-coordinates";
-import { buildWeatherStoryModel } from "@/features/hero-weather/lib/weather-story-model";
-import { WeatherStoryRing, WeatherStoryRingSkeleton } from "@/features/stories/components/WeatherStoryRing";
 import {
   CityHomeClassesSection,
-  CityHomeJournalSection,
   CityHomeRoutesSection,
 } from "@/features/city-home/components/CityHomeContentRows";
 import { getCurrentUser } from "@/lib/auth/server";
 import { listPublicRoutesByCity, listPublicRoutesByCityIds } from "@/server/services/route.service";
 import { getCityNominativeName, getCityLocativePhrase } from "@/lib/city/cityDisplayNames";
-import { listCityHomeArticles } from "@/server/article/listCityHomeArticles";
+import { listCityHomeArticles, listCityHomeNews } from "@/server/article/listCityHomeArticles";
 import { listPopulatedCityBlogCategories } from "@/server/article/cityBlogCategories";
+import { HomeJournalSection } from "@/features/city-home/components/HomeJournalSection";
 import { listNearbyCities, type NearbyCity } from "@/server/city/listNearbyCities";
 import { getClassesDiscoveryFeed } from "@/server/discovery/classesDiscoveryFeed";
 import { listPopulatedDiscoveryClassChips } from "@/server/discovery/classChips";
@@ -34,6 +26,12 @@ import type { PublicRouteCardModel } from "@/components/routes/types";
 import { summarizeRouteBudget } from "@/lib/routes/routeBudget";
 import { getHomeSectionAvailability } from "@/features/city-home/config/homeSectionAvailability";
 import { loadNearbyOnlyWhenEmpty } from "@/features/city-home/lib/loadNearbyOnlyWhenEmpty";
+import { ActivationBannerHost } from "@/features/city-home/components/ActivationBannerHost";
+import { HomeWhoRow } from "@/features/city-home/components/HomeWhoRow";
+import { HomeBirthdayBanner } from "@/features/city-home/components/HomeBirthdayBanner";
+import { BreakingNewsStories } from "@/components/journal/BreakingNewsStories";
+import { loadStories, StoriesSection } from "@/features/stories/components/StoriesSection";
+import { buildPublicPath } from "@/lib/routing/surface";
 
 // Wider local candidate pool for audience ranking, without inflating the visible carousel.
 const HOME_PERSONALIZATION_CANDIDATE_TAKE = 96;
@@ -52,55 +50,17 @@ interface CityHomePageProps {
   city: CityHomePageCity;
 }
 
-type HeroPersonaMode = "self" | "guest";
-
-/**
- * Weather is a slow, best-effort external call (Open-Meteo) — it must never
- * hold up the rest of the page. This is rendered inside a Suspense boundary
- * so a ring-sized skeleton streams immediately and the «Погода» story ring
- * swaps in once the real reading resolves (or disappears if there is none).
- */
-async function HeroWeatherSection({
-  cityId,
-  citySlug,
-  cityName,
-  cityCenterLat,
-  cityCenterLng,
-  userName,
-  personaMode,
-}: {
-  cityId: string;
-  citySlug: string;
-  cityName: string;
-  cityCenterLat?: number;
-  cityCenterLng?: number;
-  userName: string | null;
-  personaMode: HeroPersonaMode;
-}) {
-  const heroModel = await getHeroContext({
-    cityId,
-    citySlug,
-    cityName,
-    cityCenterLat,
-    cityCenterLng,
-    userName,
-    personaMode,
-  });
-  const timeZone = getCityCoordsBySlug(citySlug)?.timezone ?? getDefaultBelarusFallbackCoords().timezone;
-  // Weather lives in the Stories rail as its first ring; no text weather line on the home page.
-  return <WeatherStoryRing model={buildWeatherStoryModel(heroModel, { timeZone })} />;
-}
-
 export default async function CityHomePage({ city }: CityHomePageProps) {
   const sectionAvailability = getHomeSectionAvailability();
 
-  // Independent server work starts immediately; nothing here waits on the
-  // external weather call (see HeroWeatherSection below).
+  // Independent server work starts immediately.
   const userPromise = getCurrentUser();
   const localRoutesPromise = sectionAvailability.routes
     ? listPublicRoutesByCity(city.id).catch(() => [])
     : Promise.resolve([]);
-  const journalArticlesPromise = listCityHomeArticles(city);
+  const storiesPromise = loadStories({ cityId: city.id, citySlug: city.slug });
+  const newsPromise = listCityHomeNews(city).catch(() => []);
+  const articlesPromise = listCityHomeArticles(city).catch(() => []);
   const journalCategoriesPromise = listPopulatedCityBlogCategories(city).catch(() => []);
   const birthdayOffersPromise = sectionAvailability.birthday
     ? getPublicBirthdayCatalog(city.slug, 120).catch(() => [])
@@ -131,28 +91,28 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
     .catch(() => ({ mode: "error" as const, actorId: null }));
 
   const [
-    user,
+    , // пользователь нужен только потоку событий выше
     localRoutes,
-    journalArticles,
-    journalCategories,
     birthdayOffers,
     localClasses,
     classChips,
     nearbyRoutes,
     nearbyClasses,
+    news,
+    articles,
+    journalCategories,
   ] = await Promise.all([
     userPromise,
     localRoutesPromise,
-    journalArticlesPromise,
-    journalCategoriesPromise,
     birthdayOffersPromise,
     localClassesPromise,
     classChipsPromise,
     nearbyRoutesPromise,
     nearbyClassesPromise,
+    newsPromise,
+    articlesPromise,
+    journalCategoriesPromise,
   ]);
-
-  const personaMode: HeroPersonaMode = user ? "self" : "guest";
 
   const mapRoutePreview = (r: (typeof localRoutes)[number]): PublicRouteCardModel => {
     const budgetSummary = summarizeRouteBudget(r.stops);
@@ -194,38 +154,29 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
 
 
   return (
-    <div className="min-h-screen pb-20">
-      <Container className="pt-6 lg:pt-[30px]">
+    <div className="min-h-screen bg-white pb-11 lg:pb-16">
+      <div className="mx-auto w-full max-w-[1200px] px-6 pt-7 lg:px-8 lg:pt-8">
         {/* The sections below stream in and change with the visitor, so the page keeps its own stable H1. */}
         <h1 className="sr-only">{`Куда сходить с ребёнком или всей семьёй ${getCityLocativePhrase(city.slug)}`}</h1>
-        {/* Mobile: 40px above and below the stories row (≈28px box gap + the heading's own line-height offset). */}
-        <div className="space-y-[53px] max-lg:[&>*:first-child]:mb-[28px]">
-        <StoriesSection cityId={city.id} citySlug={city.slug}
-          leading={
-            <Suspense fallback={<WeatherStoryRingSkeleton />}>
-              <HeroWeatherSection
-                cityId={city.id}
-                citySlug={city.slug}
-                cityName={city.name}
-                cityCenterLat={city.centerLat ?? city.lat ?? undefined}
-                cityCenterLng={city.centerLng ?? city.lng ?? undefined}
-                userName={user?.displayName?.trim() || user?.email?.split("@")[0] || null}
-                personaMode={personaMode}
-              />
-            </Suspense>
-          }
-        />
-
+        {/* Family row, a birthday reminder, news, stories, events, journal. Weather lives in the header. */}
+        <div className="lg:flex lg:items-center lg:justify-between lg:gap-8">
+          <HomeWhoRow citySlug={city.slug} />
+          {sectionAvailability.birthday ? <HomeBirthdayBanner citySlug={city.slug} /> : null}
+        </div>
         <ActivationBannerHost />
-
-        <Suspense fallback={<CityHomeSection title={user
-          ? "События, которые подходят вашей семье"
-          : `Куда пойти с ребёнком ${getCityLocativePhrase(city.slug)}`}>
-          <div className="h-48 animate-pulse rounded-2xl bg-muted/30" role="status" aria-label="Загружаем события" />
-        </CityHomeSection>}>
-          <HomeEventsStream eventsPromise={eventsPromise} citySlug={city.slug} authenticated={Boolean(user)} />
+        <div className="mt-7 empty:hidden lg:mt-16">
+          <BreakingNewsStories news={news} basePath={buildPublicPath(`/${city.slug}/blog`)} citySlug={city.slug} section="home" />
+        </div>
+        <Suspense fallback={null}>
+          <StoriesSection storiesPromise={storiesPromise} hideNews={news.length > 0} />
         </Suspense>
 
+        <Suspense fallback={<div className="mt-11 h-48 animate-pulse rounded-2xl bg-muted/30" role="status" aria-label="Загружаем события" />}>
+          <HomeEventsStream eventsPromise={eventsPromise} citySlug={city.slug} />
+        </Suspense>
+
+        {/* Sections below the events: released ones. */}
+        <div className="mt-11 space-y-11 empty:hidden lg:mt-16 lg:space-y-16">
         {sectionAvailability.classes ? (
           <CityHomeClassesSection
             cityName={getCityNominativeName(city.slug)}
@@ -248,23 +199,22 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
             mode={routesMode}
           />
         ) : null}
-
-        <CityHomeJournalSection articles={journalArticles} categories={journalCategories} />
         </div>
-      </Container>
+
+        <HomeJournalSection articles={articles} categories={journalCategories} />
+      </div>
     </div>
   );
 }
 
 
 /** Streaming boundary: sparse geography fallback must not block first paint of
- * the header, Stories, article previews, or other independent home sections. */
+ * the header, family row, article previews, or other independent home sections. */
 async function HomeEventsStream({
-  eventsPromise, citySlug, authenticated,
+  eventsPromise, citySlug,
 }: {
   eventsPromise: Promise<Awaited<ReturnType<typeof loadHomeEvents>> | { mode: "error"; actorId: null }>;
   citySlug: string;
-  authenticated: boolean;
 }) {
   // Holiday chips (e.g. «Новый год») follow the admin date range; failures just hide them.
   const [events, activeOccasions, blockedLandings] = await Promise.all([
@@ -274,11 +224,11 @@ async function HomeEventsStream({
   ]);
   return (
     <ActiveOccasionsProvider occasions={activeOccasions}>
-        {events.mode === "error" ? <CityHomeSection title="Мероприятия для семьи"><p role="alert">Не удалось проверить профиль. Обновите страницу, чтобы повторить.</p></CityHomeSection> :
+        {events.mode === "error" ? <p role="alert" className="mt-7 text-sm text-muted-foreground">Не удалось проверить профиль. Обновите страницу, чтобы повторить.</p> :
           <HomeEventsBoundary key={`${events.actorId}:${citySlug}:${events.mode}`} actorId={events.actorId} citySlug={citySlug}>
             {events.mode === "personal" ? <CityHomeFamilyPicks citySlug={citySlug} initialContext={events.context} blockedLandings={blockedLandings} /> :
               <CityHomeGeneralEvents activities={events.activities} citySlug={citySlug}
-                periodLabel={events.periodLabel} authenticated={authenticated} blockedLandings={blockedLandings} />}
+                periodLabel={events.periodLabel} blockedLandings={blockedLandings} />}
           </HomeEventsBoundary>}
     </ActiveOccasionsProvider>
   );

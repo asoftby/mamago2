@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Check, Plus } from "lucide-react";
+import { DateField } from "@/components/ui/date-field";
 import { PhoneInputByMask } from "@/components/phone/PhoneInputByMask";
 import { RS, RsChip, RsChipRow, RsConfirmBar, RsDateCards, RsGhostLink, RsInput, RsSection, RsStepper, RsSuccess, RsTextarea, RequestSheetFrame } from "@/components/request/requestSheetKit";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
@@ -211,15 +212,13 @@ export function CollectionLeadSheet({ card, open, onOpenChange }: Props) {
               }
             />
             {anyDate || (form.eventDate && !dateChips.some((c) => c.iso === form.eventDate)) ? (
-              <input
-                type="date"
+              <DateField
                 aria-label="Другая дата"
-                value={form.eventDate}
+                className="mt-2"
+                defaultOpen={!form.eventDate}
                 min={earliestLeadDate()}
-                onChange={(e) => set("eventDate", e.target.value)}
-                aria-invalid={!!errors.eventDate}
-                className="mt-2 min-h-[52px] w-full rounded-[14px] border bg-[#FAF7F1] px-4 text-[15px] focus:border-[#E86A3A] focus:outline-none"
-                style={{ borderColor: RS.line }}
+                value={form.eventDate}
+                onChange={(value) => set("eventDate", value)}
               />
             ) : null}
           </RsSection>

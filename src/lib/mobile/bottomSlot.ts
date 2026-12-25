@@ -35,7 +35,8 @@ export function resolveMobileBottomSlot(pathname: string | null, resolvedEventDe
   if (!pathname) return "none";
   if (isMyPlanShellExcludedPath(pathname) || isBirthdayMakeWizardPath(pathname)) return "none";
   if (isPublicationDetailPath(pathname, resolvedEventDetail)) return "purchase";
-  if (isMyPlanFullPageRoute(pathname)) return "none";
+  // Сама страница «Мой план» — раздел нижнего меню, панель на ней остаётся.
+  if (pathname !== "/me/plan" && pathname !== "/me/plan/history" && isMyPlanFullPageRoute(pathname)) return "none";
   if (shouldHideMobileBottomNav(pathname)) return "none";
   return "plan";
 }

@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { ComponentType, SVGProps } from "react";
 
 /** Строка меню: ссылка или кнопка (в т.ч. акцентный контекстный переход). */
 export type AccountMenuRow =
@@ -7,9 +7,7 @@ export type AccountMenuRow =
       type: "link";
       href: string;
       label: string;
-      icon: LucideIcon;
-      /** accent — как контекстные переходы (админка, бизнес и т.д.) */
-      variant?: "default" | "accent";
+      icon: ComponentType<SVGProps<SVGSVGElement>>;
       /** Маршрут, на котором пункт считается активным; не задан — активным не бывает. */
       activeHref?: string;
       /** Только точное совпадение (для `/me`, иначе пункт активен на всех `/me/*`). */
@@ -19,10 +17,8 @@ export type AccountMenuRow =
       key: string;
       type: "button";
       label: string;
-      icon: LucideIcon;
+      icon: ComponentType<SVGProps<SVGSVGElement>>;
       onClick: () => void;
-      /** accent — контекстный переход (личный / админ и т.д.) */
-      variant?: "default" | "accent";
       activeHref?: string;
       activeExact?: boolean;
     };

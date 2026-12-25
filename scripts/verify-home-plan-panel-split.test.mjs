@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
 const route = "/(public)/[city]/page";
-const edge = "features/my-plan/components/MyPlanOverlay.tsx -> ./MyPlanPanelContent";
+const edge = "features/my-plan/components/dayScenario/DayScenarioOverlay.tsx -> ./DayScenarioScreen";
 
 function fixture(mode) {
   const dist = mkdtempSync(join(tmpdir(), "plan-split-test-"));

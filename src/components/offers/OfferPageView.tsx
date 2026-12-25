@@ -32,6 +32,8 @@ import {
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { persistIdeaCollectionSelection } from "@/features/save/persistIdeaCollectionSelection";
 import { toast } from "@/lib/toast";
+import { toastAddedToPlan } from "@/lib/my-plan/toastAddedToPlan";
+import { planAddUndo, readPlanRestore, toastRemovedFromPlan } from "@/lib/my-plan/planUndo";
 import { CallModal } from "@/components/shared/CallModal";
 import { FaqSection } from "@/components/public/FaqSection";
 import { DirectRequestCta } from "@/components/direct/DirectRequestCta";
@@ -351,7 +353,19 @@ export function OfferPageView({
       const id = planItemId ?? result.planItemId;
       if (!id) return;
       void fetch(`/api/save/plan?planItemId=${encodeURIComponent(id)}`, { method: "DELETE", credentials: "include" })
-        .then((res) => { if (!res.ok) throw new Error("offer_plan_remove_failed"); setLocalSave(null); setPlanItemId(null); window.dispatchEvent(new CustomEvent("publication-save-changed", { detail: { kind: "offer", id: data.id } })); toast("Убрано из плана"); })
+        .then(async (res) => {
+          if (!res.ok) throw new Error("offer_plan_remove_failed");
+          const restore = await readPlanRestore(res);
+          const changed = () => window.dispatchEvent(new CustomEvent("publication-save-changed", { detail: { kind: "offer", id: data.id } }));
+          setLocalSave(null);
+          setPlanItemId(null);
+          changed();
+          toastRemovedFromPlan(restore, () => {
+            setLocalSave(restore ? { kind: "plan", dateISO: restore.date } : null);
+            void loadIdeaStatus();
+            changed();
+          });
+        })
         .catch(() => toast.error("Не удалось удалить из плана"));
       return;
     }
@@ -411,9 +425,23 @@ export function OfferPageView({
       setLocalSave({ kind: "plan", dateISO: result.dateISO });
       window.dispatchEvent(new CustomEvent("publication-save-changed", { detail: { kind: "offer", id: data.id } }));
       void loadIdeaStatus();
-      toast.success("Добавлено в «Мой план»");
+      const previous = localSave?.kind === "plan" ? { date: localSave.dateISO ?? null } : null;
+      toastAddedToPlan(result.dateISO, {
+        time: result.time,
+        name: data.title,
+        undo: planAddUndo({
+          response: await response.json().catch(() => null),
+          target: { offerId: data.id },
+          previous,
+          date: result.dateISO,
+          onDone: () => {
+            setLocalSave(previous?.date ? { kind: "plan", dateISO: previous.date } : null);
+            void loadIdeaStatus();
+          },
+        }),
+      });
     }).catch(() => toast.error("Не удалось добавить предложение в «Мой план»"));
-  }, [data.id, planItemId, loadIdeaStatus]);
+  }, [data.id, data.title, planItemId, loadIdeaStatus, localSave]);
 
   // A primary button must lead somewhere. Without slots, a link, a request form, shifts or a
   // phone the click could only show an error, so the button is not offered at all.
@@ -451,7 +479,7 @@ export function OfferPageView({
   ) : null;
   const PageContainer = isPublicPage ? Fragment : "div";
   const hasSupportingContent = Boolean(
-    data.place || otherOffers.length ||
+    (!isPublicPage && data.place) || otherOffers.length ||
     (hasReachablePrimaryAction && data.promoCta),
   );
   const placeBlock = data.place ? (
@@ -483,8 +511,11 @@ export function OfferPageView({
             ctaRef={ctaRef}
             directSlot={directSlot}
             ownerEditSlot={canEditOffer ? <OwnerOfferEditDropdown offerId={data.id} offerType={data.offerType} productType={data.productType} /> : undefined}
+            afterAbout={<>
+              {placeBlock}
+              {publicReviews}
+            </>}
           />
-          {publicReviews}
           </>
         ) : (
           <>
@@ -542,7 +573,7 @@ export function OfferPageView({
         ) : null}
 
         {(!isPublicPage || hasSupportingContent) && <OfferSupportingContentContainer publicPage={presentation === "public"}>
-        {placeBlock}
+        {!isPublicPage && placeBlock}
 
         {otherOffers.length > 0 && (
           <RelatedOffersCarousel offers={otherOffers} citySlug={data.citySlug} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { monthMatrix, type DateKey } from "@/lib/date/dateKey";
 import type { PlanScopeFilter } from "@/features/my-plan/lib/planVisibilityView";
 import { DesktopWeek } from "./DesktopWeek";
@@ -20,6 +20,9 @@ export type PlanCalendarProps = {
   minDate?: DateKey;
   maxDate?: DateKey;
   className?: string;
+  /** Кнопка и подпись в строке месяца на узкой ленте. */
+  headerAction?: ReactNode;
+  headerNote?: ReactNode;
 };
 
 const NARROW_BREAKPOINT = 600;
@@ -30,7 +33,7 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
  * < 600px → swipe strip, otherwise week row. SSR renders the week row; the mode
  * is refined before first paint on the client. Row height is the same in both.
  */
-export function PlanCalendar({ value, onChange, variant, dayMarkers, markerScope = "all", minDate, maxDate, className }: PlanCalendarProps) {
+export function PlanCalendar({ value, onChange, variant, dayMarkers, markerScope = "all", minDate, maxDate, className, headerAction, headerNote }: PlanCalendarProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
   const focusAfterMove = useRef(false);
@@ -91,6 +94,9 @@ export function PlanCalendar({ value, onChange, variant, dayMarkers, markerScope
           maxDate={maxDate}
           calendar={calendar}
           onVisibleRange={onVisibleRange}
+          headerAction={headerAction}
+          headerNote={headerNote}
+          {...(variant === "page" ? { perView: 5, anchor: 0 } : null)}
         />
       ) : (
         <DesktopWeek

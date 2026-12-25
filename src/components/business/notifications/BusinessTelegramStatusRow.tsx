@@ -1,10 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { CheckCircle2, Info, Settings } from "lucide-react";
-import { TelegramIcon } from "@/components/icons/TelegramIcon";
-import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 
 type Status = {
@@ -15,12 +11,10 @@ type Status = {
 };
 
 type Props = {
-  location?: "dashboard" | "settings";
   onStatusChange?: (status: Status) => void;
 };
 
 export function BusinessTelegramStatusRow({
-  location = "settings",
   onStatusChange,
 }: Props) {
   const [status, setStatus] = useState<Status | null>(null);
@@ -100,72 +94,27 @@ export function BusinessTelegramStatusRow({
   };
 
   const description = error
-    ? "Не удалось загрузить статус подключения. Обновите страницу."
+    ? "Не удалось загрузить статус. Обновите страницу."
     : loading
-      ? "Загружаем подключение…"
+      ? "Загружаем…"
       : status?.linked
-        ? "Telegram подключён. Управляйте уведомлениями в настройках бизнеса."
+        ? status.username ? `Подключён @${status.username}` : "Подключён"
         : status?.configured
-          ? "Подключите отдельного бота для заявок и уведомлений бизнеса."
-          : "Подключение временно недоступно.";
+          ? "Не подключён"
+          : "Подключение временно недоступно";
 
   return (
-    <section
-      aria-label="Telegram для бизнеса"
-      className="rounded-[28px] border border-stone-200/80 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_14px_36px_rgba(15,23,42,0.04)] sm:p-6"
-    >
-      <div className="flex items-start gap-3 sm:gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sky-50 text-stone-900" aria-hidden="true">
-          <TelegramIcon className="h-5 w-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-stone-950">Telegram для бизнеса</h2>
-            {status?.linked && !error && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Подключён
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-sm leading-6 text-stone-600" aria-live="polite">{description}</p>
-          {status?.linked && status.username && !error && (
-            <p className="mt-1 text-xs text-stone-500">Аккаунт: @{status.username}</p>
-          )}
-        </div>
-        {location === "dashboard" && status?.linked && !error && (
-          <Button asChild variant="outline" size="sm" className="shrink-0 gap-2 rounded-xl bg-stone-50 px-2 text-stone-800 hover:bg-stone-100 sm:px-3">
-            <Link href="/business/settings/notifications" aria-label="Настроить уведомления"><Settings className="h-4 w-4" aria-hidden="true" /><span className="hidden sm:inline">Настроить уведомления</span></Link>
-          </Button>
-        )}
+    <section aria-label="Telegram для бизнеса" className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9DF] pb-4">
+      <div className="min-w-0 flex-1">
+        <p className="text-[16px] font-semibold text-[#141210]">Telegram для бизнеса</p>
+        <p className="mt-0.5 text-[14px] leading-5 text-[#8a8179]" aria-live="polite">{description}</p>
       </div>
-
-      {!error && (location !== "dashboard" || !status?.linked) && (
-        <div className="mt-4">
-          {status?.linked ? (
-            <Button type="button" variant="outline" className="w-full rounded-xl sm:w-auto" onClick={() => void disconnect()} disabled={busy}>
-              Отключить Telegram
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="business"
-              className="w-full rounded-xl sm:w-auto"
-              onClick={() => void connect()}
-              disabled={busy || loading || !status?.configured}
-            >
-              {busy ? "Открываем Telegram…" : "Подключить Telegram"}
-            </Button>
-          )}
-        </div>
-      )}
-
-      {!status?.linked && !loading && !error && status?.configured && (
-        <div className="mt-4 flex items-start gap-2 border-t border-stone-100 pt-3 text-xs leading-5 text-stone-500">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>После подключения уведомления можно настроить в разделе «Настройки → Уведомления».</span>
-        </div>
-      )}
+      {/* Кнопка видна всегда; пока подключить нельзя — она неактивна, причина написана слева. */}
+      <button type="button" disabled={busy || loading || error || !(status?.linked || status?.configured)}
+        onClick={() => void (status?.linked ? disconnect() : connect())}
+        className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#0369A1] px-5 text-[14px] font-semibold text-white disabled:bg-[#F6F1E9] disabled:text-[#8a8179]">
+        {status?.linked ? "Отключить" : busy ? "Открываем…" : "Подключить"}
+      </button>
     </section>
   );
 }

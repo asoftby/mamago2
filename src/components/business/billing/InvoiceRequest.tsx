@@ -2,10 +2,13 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { SUBMIT } from "@/components/business/shared/modalFields";
 import { BUSINESS_BILLING_REQUISITES_HREF } from "@/lib/business/navigation";
 import { buildBusinessPath } from "@/lib/routing/surface";
 
 type Offer = { code: string; price: string; period: string; description: string | null };
+
+const LINK = "font-semibold text-[#0369A1]";
 
 export function InvoiceRequest({ businessId, offers }: { businessId: string; offers?: Offer[] }) {
   const [thread, setThread] = useState("");
@@ -14,8 +17,8 @@ export function InvoiceRequest({ businessId, offers }: { businessId: string; off
   const key = useRef<string | null>(null);
   const offer = offers?.[index];
   const pending = status === "sending";
-  if (status === "sent") return <p role="status">Заявка отправлена. Ответ со счётом ожидайте в разделе <Link className="underline" href={buildBusinessPath("/support?thread=" + encodeURIComponent(thread))}>«Поддержка»</Link>. Деньги не списаны.</p>;
-  if (offers && !offer) return <Link className="underline" href={buildBusinessPath("/support")}>Уточнить условия PRO в поддержке</Link>;
+  if (status === "sent") return <p role="status" className="text-[16px] text-[#141210]">Заявка отправлена. Счёт придёт в <Link className={LINK} href={buildBusinessPath("/support?thread=" + encodeURIComponent(thread))}>«Поддержку»</Link>. Деньги не списаны.</p>;
+  if (offers && !offer) return <p className="text-[16px] text-[#141210]">Условия PRO подскажет <Link className={LINK} href={buildBusinessPath("/support")}>поддержка</Link>.</p>;
   async function send() {
     if (pending) return;
     setStatus("sending");
@@ -34,18 +37,20 @@ export function InvoiceRequest({ businessId, offers }: { businessId: string; off
       setStatus("sent");
     } catch { setStatus("failed"); }
   }
-  return <section className="space-y-4 rounded-2xl border bg-white p-5">
-    {offers && <fieldset disabled={pending} className="grid gap-3 sm:grid-cols-2">
-      <legend className="mb-3 text-lg font-semibold">Выберите срок PRO</legend>
-      {offers.map((item, i) => <label key={item.code} className="cursor-pointer rounded-xl border p-4 has-[:checked]:border-stone-900">
-        <input type="radio" name="period" checked={index === i} onChange={() => { setIndex(i); key.current = null; setStatus("idle"); }} />
-        <strong className="ml-2">{item.period} · {item.price.replace(".", ",")} BYN</strong>
-        <span className="block text-sm">{item.description}</span>
-        {item.code === "business_pro_yearly" && <span className="block text-sm text-emerald-800">+50 BYN на продвижение после оплаты</span>}
+  return <div className="space-y-3">
+    {offers && <fieldset disabled={pending} className="space-y-2">
+      <legend className="sr-only">Срок PRO</legend>
+      {offers.map((item, i) => <label key={item.code} className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 ring-[#0369A1] has-[:checked]:ring-2">
+        <input type="radio" name="period" checked={index === i} onChange={() => { setIndex(i); key.current = null; setStatus("idle"); }} className="mt-1 h-4 w-4 accent-[#0369A1]" />
+        <span className="min-w-0">
+          <strong className="block text-[16px] text-[#141210]">{item.period} · {item.price.replace(".", ",")} BYN</strong>
+          {item.description ? <span className="block text-[13px] text-[#6F675F]">{item.description}</span> : null}
+          {item.code === "business_pro_yearly" && <span className="block text-[13px] font-medium text-[#1E7A46]">+50 BYN на продвижение после оплаты</span>}
+        </span>
       </label>)}
     </fieldset>}
-    <p className="text-sm text-stone-600">Проверьте <Link className="underline" href={BUSINESS_BILLING_REQUISITES_HREF}>реквизиты</Link>. Поддержка {offers ? "подготовит счёт. Доступ активируем после подтверждения оплаты." : "уточнит сумму пополнения и подготовит счёт."}</p>
-    <button type="button" disabled={pending} onClick={send} className="rounded-xl bg-stone-950 px-5 py-3 text-sm font-semibold text-white disabled:opacity-60">{pending ? "Отправляем…" : offers ? "Получить счёт" : "Запросить пополнение"}</button>
-    {status === "failed" && <p role="alert">Отправку не удалось подтвердить. Проверьте обращения в поддержке или обновите страницу и уточните цену.</p>}
-  </section>;
+    <p className="text-[14px] text-[#6F675F]">{offers ? "Пришлём счёт по вашим" : "Поддержка уточнит сумму и пришлёт счёт по вашим"} <Link className={LINK} href={BUSINESS_BILLING_REQUISITES_HREF}>реквизитам</Link>.{offers ? " PRO включится после оплаты." : ""}</p>
+    <button type="button" disabled={pending} onClick={send} className={SUBMIT}>{pending ? "Отправляем…" : offers ? "Получить счёт" : "Запросить счёт"}</button>
+    {status === "failed" && <p role="alert" className="text-[14px] text-[#9B1C31]">Отправку не удалось подтвердить. Проверьте обращения в поддержке и повторите.</p>}
+  </div>;
 }

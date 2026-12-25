@@ -53,29 +53,20 @@ export function ArticleHeader({
   })();
 
   const showDek = Boolean(subtitleHtml?.trim() || subtitle?.trim());
-  const categoryLabel = category?.trim().toLocaleLowerCase("ru-RU") || null;
+  const categoryLabel = category?.trim() || null;
   const showMeta =
     Boolean(journalHref || categoryLabel || formattedDate || editHref);
 
   const journalClassName =
-    "inline-flex items-center text-primary font-medium uppercase tracking-wide text-xs leading-none transition-colors hover:text-primary/80";
-  const categoryClassName =
-    "inline-flex items-center font-mono font-normal lowercase text-[12px] md:text-[13px] leading-none whitespace-nowrap transition-opacity hover:opacity-70";
-  const metaPlainClassName = "inline-flex items-center text-sm leading-none";
-
-  const categoryNode = categoryLabel ? (
-    <>
-      <span className="text-primary">[</span>
-      <span className="text-primary">{categoryLabel}</span>
-      <span className="text-primary">]</span>
-    </>
-  ) : null;
+    "uppercase tracking-wide text-xs font-medium text-primary transition-colors hover:text-primary/80";
+  const categoryClassName = "text-foreground transition-colors hover:text-primary";
+  const dot = <span aria-hidden>·</span>;
 
   return (
     <header className="mb-5 md:mb-6">
-      {/* Journal · [section] · date · read time · edit */}
+      {/* Журнал · рубрика · дата — одной строкой */}
       {showMeta ? (
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 mb-5 text-sm text-muted-foreground font-sans">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 mb-5 text-[13px] leading-none text-muted-foreground font-sans">
           {journalHref ? (
             <Link href={journalHref} className={journalClassName}>
               {journalLabel}
@@ -83,25 +74,28 @@ export function ArticleHeader({
           ) : (
             <span className={journalClassName}>{journalLabel}</span>
           )}
-          {categoryNode ? (
-            categoryHref ? (
-              <Link href={categoryHref} className={categoryClassName}>
-                {categoryNode}
-              </Link>
-            ) : (
-              <span className={categoryClassName}>{categoryNode}</span>
-            )
+          {categoryLabel ? (
+            <>
+              {dot}
+              {categoryHref ? (
+                <Link href={categoryHref} className={categoryClassName}>
+                  {categoryLabel}
+                </Link>
+              ) : (
+                <span className={categoryClassName}>{categoryLabel}</span>
+              )}
+            </>
           ) : null}
           {formattedDate ? (
-            <span className={metaPlainClassName}>{formattedDate}</span>
+            <>
+              {dot}
+              <span className="text-foreground">{formattedDate}</span>
+            </>
           ) : null}
           {editHref ? (
             <Link
               href={editHref}
-              className={cn(
-                metaPlainClassName,
-                "font-medium text-foreground underline underline-offset-4 decoration-foreground/45 transition-colors hover:text-primary hover:decoration-primary",
-              )}
+              className="ml-1.5 font-medium text-foreground underline underline-offset-4 decoration-foreground/45 transition-colors hover:text-primary hover:decoration-primary"
             >
               Редактировать
             </Link>

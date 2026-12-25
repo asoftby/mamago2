@@ -47,24 +47,24 @@ export function TopPublicationList({
     <BusinessSurfaceCard className="p-6 md:p-7">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight text-stone-950">
+          <h2 className="text-xl font-semibold tracking-tight text-[#141210]">
             Лучшие публикации
           </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-7 text-stone-600">
+          <p className="mt-2 max-w-2xl text-sm leading-7 text-[#5C544B]">
             Список собран по реальным действиям: лиды, сохранения и интерес к публикации.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/business/analytics"
-            className="inline-flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-950"
+            className="inline-flex items-center gap-2 rounded-[22px] border border-[#ECE6DD] bg-white px-4 py-2.5 text-sm font-medium text-[#3A342E] transition hover:border-[#CFC8BF] hover:bg-[#FBF8F4] hover:text-[#141210]"
           >
             Вся аналитика
             <ArrowUpRight className="h-4 w-4" />
           </Link>
           <Link
             href={promotionHref}
-            className="inline-flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-950"
+            className="inline-flex items-center gap-2 rounded-[22px] border border-[#ECE6DD] bg-white px-4 py-2.5 text-sm font-medium text-[#3A342E] transition hover:border-[#CFC8BF] hover:bg-[#FBF8F4] hover:text-[#141210]"
           >
             Продвижение
             <Megaphone className="h-4 w-4" />
@@ -76,16 +76,16 @@ export function TopPublicationList({
         {items.map((item) => (
           <div
             key={`${item.type}:${item.id}`}
-            className="flex flex-col gap-4 rounded-[24px] border border-stone-200/90 bg-stone-50/70 p-4 transition hover:border-stone-300 hover:bg-white md:flex-row md:items-center md:justify-between"
+            className="flex flex-col gap-4 rounded-[24px] border border-[#ECE6DD]/90 bg-[#FBF8F4]/70 p-4 transition hover:border-[#CFC8BF] hover:bg-white md:flex-row md:items-center md:justify-between"
           >
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <BusinessChip tone="muted" size="compact">
                   {item.type === "event" ? "Event" : "Offer"}
                 </BusinessChip>
-                <span className="text-xs text-stone-400">{item.status}</span>
+                <span className="text-xs text-[#8B837A]">{item.status}</span>
               </div>
-              <p className="mt-2 truncate text-base font-semibold text-stone-950 md:text-lg">
+              <p className="mt-2 truncate text-base font-semibold text-[#141210] md:text-lg">
                 {item.title}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -99,7 +99,7 @@ export function TopPublicationList({
             <div className="flex items-center gap-3 self-start md:self-center">
               <Link
                 href={editorHref(item)}
-                className="inline-flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-950"
+                className="inline-flex items-center gap-2 rounded-[22px] border border-[#ECE6DD] bg-white px-4 py-2.5 text-sm font-medium text-[#3A342E] transition hover:border-[#CFC8BF] hover:bg-[#FBF8F4] hover:text-[#141210]"
               >
                 Редактировать
                 <ArrowUpRight className="h-4 w-4" />
@@ -108,9 +108,8 @@ export function TopPublicationList({
                 target={{
                   id: item.id,
                   publicationType: item.type === "event" ? "EVENT" : "OFFER",
-                  title: item.title,
                 }}
-                className="inline-flex items-center gap-2 rounded-2xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-stone-800"
+                className="inline-flex items-center gap-2 rounded-[22px] bg-[#0369A1] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#075985]"
               >
                 Продвинуть
                 <Megaphone className="h-4 w-4" />

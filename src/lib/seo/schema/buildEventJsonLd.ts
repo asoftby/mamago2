@@ -19,6 +19,7 @@ export type BuildEventJsonLdInput = {
     address?: string | null;
     addressLocality?: string | null;
   } | null;
+  organizerName?: string | null;
   pricing?: {
     mode?: EventPriceMode;
     priceFrom?: number | null;
@@ -127,9 +128,16 @@ export function pickEventStartDate(
   return (nextUpcoming ?? mostRecentPast)?.toISOString();
 }
 
+/** Minsk local time with its offset (Belarus has no DST), e.g. 2026-12-26T12:30:00+03:00. */
+function toMinskIso(date: Date): string {
+  return `${new Date(date.getTime() + 3 * 3_600_000).toISOString().slice(0, 19)}+03:00`;
+}
+
 function resolveEventStartDate(input: BuildEventJsonLdInput): string | undefined {
-  const explicitStartDate = normalizeSessionDate(input.startDate);
-  return explicitStartDate?.toISOString() ?? pickEventStartDate(input.sessions ?? []);
+  const value =
+    normalizeSessionDate(input.startDate) ??
+    normalizeSessionDate(pickEventStartDate(input.sessions ?? []));
+  return value ? toMinskIso(value) : undefined;
 }
 
 function mapAttendanceMode(format: EventAttendanceFormat): string | undefined {
@@ -202,6 +210,7 @@ export function buildEventJsonLd(input: BuildEventJsonLdInput): Record<string, u
   const locationName = input.location?.name?.trim() || undefined;
   const locationAddress = input.location?.address?.trim() || undefined;
   const addressLocality = input.location?.addressLocality?.trim() || undefined;
+  const organizerName = input.organizerName?.trim() || undefined;
   const offers = buildEventOffer(
     input.pricing,
     input.canonicalUrl,
@@ -234,8 +243,32 @@ export function buildEventJsonLd(input: BuildEventJsonLdInput): Record<string, u
           }
         : undefined,
     eventAttendanceMode: mapAttendanceMode(input.format),
+    organizer: organizerName ? { "@type": "Organization", name: organizerName } : undefined,
     offers,
   };
+}
+
+/** Google expects one Event per performance; 20 keeps the payload bounded. */
+const MAX_EVENT_NODES = 20;
+
+export function buildEventJsonLdList(input: BuildEventJsonLdInput): Record<string, unknown>[] {
+  const now = Date.now();
+  const upcoming = (input.sessions ?? [])
+    .map((session) => ({ session, date: normalizeSessionDate(session.startsAt) }))
+    .filter((item) => item.date !== null && item.date.getTime() >= now)
+    .sort((left, right) => left.date!.getTime() - right.date!.getTime())
+    .slice(0, MAX_EVENT_NODES);
+
+  if (upcoming.length < 2) {
+    const single = buildEventJsonLd(input);
+    return single ? [single] : [];
+  }
+
+  return upcoming.flatMap(({ session, date }, index) => {
+    const node = buildEventJsonLd({ ...input, startDate: date, sessions: [session] });
+    if (!node) return [];
+    return [index === 0 ? node : { ...node, "@id": `${input.canonicalUrl}#event-${index + 1}` }];
+  });
 }
 
 /**

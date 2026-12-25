@@ -237,30 +237,22 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
         onKeepManual={() => builder.resolvePostLoginChildChoice("manual")}
       />
 
-      {/* Grain overlay */}
+      {/* Правая панель «Ваш выбор» на широком экране */}
       <style>{`
-        @keyframes dm-fade{from{opacity:0}to{opacity:1}}
-        @keyframes dm-pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
         .pb-two-col{display:block}
         .pb-context-panel{display:none}
         @media (min-width:1024px){
           .pb-two-col{display:grid;grid-template-columns:minmax(0,640px) 320px;gap:56px;align-items:start}
-          .pb-context-panel{display:block;position:sticky;top:96px;border:1px solid rgba(20,18,16,.10);border-radius:18px;background:#FAF7F1;padding:20px 22px}
+          .pb-context-panel{display:block;position:sticky;top:96px;border-radius:24px;background:#F6F1E9;padding:20px}
         }
-        .pb-context-title{font-family:var(--font-mono,ui-monospace);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:rgba(20,18,16,.55);margin:0 0 12px}
-        .pb-context-empty{font-size:14px;color:#3A332B;margin:0}
+        .pb-context-title{font-size:19px;font-weight:600;color:#141210;margin:0 0 12px}
+        .pb-context-empty{font-size:14px;color:#5C544B;margin:0}
         .pb-context-list{margin:0;display:flex;flex-direction:column;gap:12px}
-        .pb-context-list dt{font-size:12px;color:rgba(20,18,16,.55)}
+        .pb-context-list dt{font-size:13px;color:#6F675F}
         .pb-context-list dd{margin:2px 0 0;font-size:15px;color:#141210;font-weight:500}
-        .pb-grain::before{
-          content:"";position:fixed;inset:0;pointer-events:none;z-index:1000;
-          background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .35 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
-          opacity:.04;mix-blend-mode:multiply;
-        }
       `}</style>
 
       <div
-        className="pb-grain"
         style={{
           minHeight: "100vh",
           background: "#fff",
@@ -288,7 +280,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              padding: "16px 28px",
+              padding: "10px 16px",
             }}
           >
             <button
@@ -296,26 +288,9 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
               onClick={handleClose}
               disabled={submissionBusy}
               aria-label="Закрыть"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                height: 36,
-                padding: "0 14px 0 10px",
-                borderRadius: 999,
-                border: "1px solid rgba(20,18,16,.18)",
-                fontSize: 13,
-                fontWeight: 500,
-                color: "#3A332B",
-                background: "transparent",
-                cursor: "pointer",
-                transition: "all .15s",
-              }}
+              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210] hover:bg-[#ECE6DD]"
             >
-              <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, borderRadius: 99, background: "rgba(20,18,16,.08)" }}>
-                <CloseIcon />
-              </span>
-              Закрыть
+              <CloseIcon />
             </button>
             <BuilderProgressDots currentStep={currentStep} />
           </div>
@@ -326,7 +301,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
           style={{
             maxWidth: 1180,
             margin: "0 auto",
-            padding: "24px 28px 48px",
+            padding: "24px 20px 48px",
           }}
         >
           {chosenBase && (currentStep === "when" || currentStep === "who" || currentStep === "format") && (

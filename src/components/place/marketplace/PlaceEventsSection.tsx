@@ -17,34 +17,9 @@ export function PlaceEventsSection({ activities, citySlug }: PlaceEventsSectionP
   if (activities.length === 0) return null;
 
   return (
-    <section
-      style={{
-        padding: "56px 0",
-        background: "#ffffff",
-      }}
-    >
-      <div
-        className="events-wrap mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7"
-        id="events"
-      >
-        {/* Кикер: линия на всю ширину блока */}
-        <div className="kicker-row" style={{ marginBottom: 14 }}>
-          <span className="text-kicker">Афиша</span>
-          <span className="kicker-line" />
-        </div>
-        <h2
-          style={{
-            fontSize: 30,
-            margin: 0,
-            marginBottom: 34,
-            letterSpacing: "-.02em",
-            color: "#141210",
-            fontFamily: "var(--font-sans)",
-            fontWeight: 400,
-          }}
-        >
-          События в этом месте
-        </h2>
+    <section className="bg-white py-5">
+      <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7" id="events">
+        <h2 className="mb-4 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">События в этом месте</h2>
 
         <HorizontalCardRow>
           {activities.slice(0, 4).map((activity) => (

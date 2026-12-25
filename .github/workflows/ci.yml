@@ -149,7 +149,6 @@ jobs:
           pnpm test:family-picks
           pnpm test:family-core-reads
           pnpm exec tsx src/features/city-home/lib/homeRecommendationLabel.test.ts
-          pnpm exec tsx src/features/city-home/components/HomeMoreEventsCard.test.tsx
 
       - name: My Plan and shared calendar regressions
         run: |
@@ -538,7 +537,7 @@ jobs:
           pnpm exec tsx src/features/my-plan/components/MyPlanOverlay.flicker.test.ts
           pnpm exec tsx src/features/my-plan/components/v3/PlanFeedbackCard.visibility.test.ts
           pnpm exec tsx src/features/my-plan/lib/filterPlanEntriesByPerson.test.ts
-          pnpm exec tsx "src/app/(public)/me/plan/PlanWeekSummary.contract.test.ts"
+          pnpm exec tsx src/features/my-plan/components/v3/PlanWeekSummary.contract.test.ts
           pnpm exec tsx "src/app/(public)/me/plan/ExperienceCheckIn.carousel.test.ts"
           pnpm test:experience-feedback
           pnpm test:plan-experience-contract

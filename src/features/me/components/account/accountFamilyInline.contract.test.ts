@@ -7,7 +7,10 @@ const read = (p: string) => readFileSync(resolve(process.cwd(), p), "utf8");
 // /me loads the family once via the shared loader and passes it down.
 const mePage = read("src/app/(public)/me/page.tsx");
 assert.match(mePage, /loadFamilyBlockData\(prisma, user, \{ includeChildren: false \}\)/, "/me loads family data once without re-reading children");
-assert.match(mePage, /familyBlock=\{familyBlockProps\}/, "/me passes the family block to AccountDesign");
+assert.match(mePage, /hasFamilyPage=\{familyBlock !== null\}/, "/me links to the family screen only when it exists");
+const familyPage = read("src/app/(public)/me/family/page.tsx");
+assert.match(familyPage, /loadFamilyBlockData/);
+assert.match(familyPage, /<FamilyMembersCard/, "adults, invites and owner role live on /me/family");
 assert.doesNotMatch(mePage, /manageFamilyHref/, "no more redirect to /me/profile");
 
 // The loader is the single place that checks the flags; null when reads are off.
@@ -24,8 +27,8 @@ const design = read("src/features/me/components/account/AccountDesign.tsx");
 assert.doesNotMatch(design, /Управлять/);
 assert.match(design, /editAdult=/);
 assert.match(design, /childData=/);
-assert.match(design, /\{familyBlock \? </, "invites block only when data is present");
-assert.match(design, /<FamilyMembersCard \{\.\.\.familyBlock\} \/>/, "family block uses the shared card variant");
+assert.match(design, /hasFamilyPage \? <AccountRow href="\/me\/family"/, "profile keeps one row for the family screen");
+assert.doesNotMatch(design, /FamilyMembersCard/, "the family block is not duplicated in the profile");
 assert.match(design, /<AccountPage/, "/me uses the shared account shell");
 assert.doesNotMatch(design, /fetch\(["'`]\/api\/family/, "no extra client family requests");
 console.log("accountFamilyInline.contract.test: ok");

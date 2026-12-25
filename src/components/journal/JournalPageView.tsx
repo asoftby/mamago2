@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 import { Archive, ArrowLeft } from "lucide-react";
-import { useEffect, useState } from "react";
-import { orderBreakingNewsBySeen, readSeenBreakingNews } from "@/features/stories/lib/seen";
+import { orderBreakingNewsBySeen } from "@/features/stories/lib/seen";
 import type { CityHomeJournalArticle } from "@/server/article/listCityHomeArticles";
 import { AnalyticsCardViewTracker } from "@/components/analytics/AnalyticsCardViewTracker";
-import { HorizontalCardRow } from "@/features/city-home/components/HorizontalCardRow";
 import { useArticleSaveStatusBatch } from "@/features/save/useArticleSaveStatusBatch";
 import {
   JOURNAL_TYPE_FILTER_TITLE,
@@ -15,8 +13,7 @@ import {
 } from "@/lib/journal/journalCardMeta";
 import { JournalMainCard, JournalNewsCard } from "./JournalCards";
 import { JournalFeedCards } from "./JournalFeedCards";
-
-const NEWS_CARD_SHELL = "shrink-0 snap-start w-[33.6vw] min-w-[112px] max-w-[160px] lg:w-[16%] lg:max-w-none";
+import { BreakingNewsStories, useSeenBreakingNews } from "./BreakingNewsStories";
 
 /**
  * Страница журнала: H1 + подзаголовок → «Breaking News» → «Главное»
@@ -49,25 +46,16 @@ export function JournalPageView({
   const typeHref = (type: JournalTypeFilter) => journalTypeFilterHref(basePath, type);
   const resetHref = basePath;
   const saveStatuses = useArticleSaveStatusBatch([...(main ? [main.id] : []), ...feed.map((a) => a.id)]);
-  const [seenNewsIds, setSeenNewsIds] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    const refresh = () => {
-      try { setSeenNewsIds(readSeenBreakingNews(window.localStorage)); }
-      catch { setSeenNewsIds(new Set()); }
-    };
-    refresh();
-    window.addEventListener("focus", refresh);
-    window.addEventListener("pageshow", refresh);
-    window.addEventListener("storage", refresh);
-    return () => { window.removeEventListener("focus", refresh); window.removeEventListener("pageshow", refresh); window.removeEventListener("storage", refresh); };
-  }, []);
+  const seenNewsIds = useSeenBreakingNews();
   const displayedNews = typeFilter === "BREAKING_NEWS" && !newsArchive ? orderBreakingNewsBySeen(feed, seenNewsIds) : feed;
+  // На телефоне в городе заголовок «Журнал» и чипы стоят в layout.
+  const compact = Boolean(citySlug) && !typeFilter;
   const empty = !main && news.length === 0 && feed.length === 0;
 
   return (
-    <div className="site-wrap space-y-10 px-4 pb-16 pt-6 sm:space-y-14 sm:px-7 sm:pt-10">
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="site-wrap space-y-10 px-4 pb-16 pt-6 max-md:space-y-4 max-md:px-6 max-md:pt-3 md:space-y-14 md:px-7 md:pt-10">
+      <header className={`space-y-3 ${compact && !intro ? "max-md:sr-only" : ""}`}>
+        <div className={`flex flex-wrap items-center justify-between gap-3 ${compact ? "max-md:sr-only" : ""}`}>
           <h1 className={`m-0 font-heading text-[34px] leading-[.98] tracking-[-0.03em] sm:text-[40px] ${newsArchive ? "text-muted-foreground" : ""}`}>
             {typeFilter === "BREAKING_NEWS" ? (newsArchive ? "Архив Breaking News" : "Breaking News") : typeFilter ? JOURNAL_TYPE_FILTER_TITLE[typeFilter] : title}
           </h1>
@@ -79,7 +67,7 @@ export function JournalPageView({
           )}
         </div>
         {typeFilter !== "BREAKING_NEWS" && (
-          <p className="max-w-3xl text-[16px] leading-relaxed text-muted-foreground sm:text-[17px]">
+          <p className={`max-w-3xl text-[16px] leading-relaxed text-muted-foreground sm:text-[17px] ${compact ? "max-md:sr-only" : ""}`}>
             {typeFilter ? (
               <Link href={resetHref} className="inline-flex min-h-11 items-center font-semibold text-brand-ink hover:underline">
                 ← Все материалы
@@ -90,39 +78,7 @@ export function JournalPageView({
         {intro}
       </header>
 
-      {news.length > 0 ? (
-        <section aria-labelledby="journal-news-title" className="space-y-4">
-          <HorizontalCardRow
-            headerTitle={
-              <h2 id="journal-news-title" className="m-0 font-heading text-[24px] leading-tight tracking-[-0.02em] sm:text-[28px]">
-                Breaking News
-              </h2>
-            }
-            navLeading={
-              <Link
-                href={typeHref("BREAKING_NEWS")}
-                className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-sm font-semibold text-brand-ink hover:underline"
-              >
-                Все →
-              </Link>
-            }
-          >
-            {orderBreakingNewsBySeen(news, seenNewsIds).map((article, index) => (
-              <div key={article.id} className={NEWS_CARD_SHELL}>
-                <AnalyticsCardViewTracker
-                  entityType="ARTICLE"
-                  entityId={article.id}
-                  vertical="CITY"
-                  citySlug={citySlug}
-                  meta={{ section: "journal", block: "news", position: index }}
-                >
-                  <JournalNewsCard article={article} />
-                </AnalyticsCardViewTracker>
-              </div>
-            ))}
-          </HorizontalCardRow>
-        </section>
-      ) : null}
+      <BreakingNewsStories news={news} basePath={basePath} citySlug={citySlug} section="journal" />
 
       {main ? (
         <section aria-label="Главное">
@@ -141,7 +97,7 @@ export function JournalPageView({
       {typeFilter === "BREAKING_NEWS" ? (
         <section aria-label={newsArchive ? "Архив Breaking News" : "Актуальные Breaking News"}>
           {displayedNews.length > 0 ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="flex flex-wrap gap-3">
               {displayedNews.map((article, index) => (
                 <AnalyticsCardViewTracker key={article.id} entityType="ARTICLE" entityId={article.id} vertical="CITY" citySlug={citySlug} meta={{ section: "journal", block: newsArchive ? "news-archive" : "news-current", position: index }}>
                   <JournalNewsCard article={article} />
@@ -166,14 +122,14 @@ export function JournalPageView({
 
       {typeFilter !== "BREAKING_NEWS" && feed.length > 0 ? (
         <section aria-labelledby="journal-feed-title" className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 max-md:sr-only">
             <h2 id="journal-feed-title" className="m-0 font-heading text-[24px] leading-tight tracking-[-0.02em] sm:text-[28px]">
               {typeFilter ? "Все материалы" : "Свежие материалы"}
             </h2>
             {!typeFilter && (
               <Link
                 href={typeHref("ARTICLE")}
-                className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-sm font-semibold text-brand-ink hover:underline"
+                className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-sm font-semibold text-brand-ink hover:underline max-md:hidden"
               >
                 Все статьи и обзоры →
               </Link>

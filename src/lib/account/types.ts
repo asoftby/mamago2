@@ -15,6 +15,8 @@ export type AccountMenuUser = {
     | null;
   /** Business deposit balance in BYN for account dropdown (business surface only) */
   businessBalanceBYN?: number;
+  /** Название бизнеса для меню аккаунта в кабинете */
+  businessName?: string | null;
   displayName?: string | null;
   avatarUrl?: string | null;
   /** Phone verification timestamp (ISO string) */

@@ -47,9 +47,9 @@ function CustomRangePicker({
   return (
     <div
       ref={ref}
-      className="absolute left-0 top-full z-50 mt-2 w-[min(320px,calc(100vw-2rem))] rounded-2xl border border-stone-200 bg-white p-4 shadow-xl sm:w-[624px]"
+      className="absolute left-0 top-full z-50 mt-2 w-[min(320px,calc(100vw-2rem))] rounded-[22px] border border-[#ECE6DD] bg-white p-4 shadow-xl sm:w-[624px]"
     >
-      <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-stone-400">
+      <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-[#8B837A]">
         Выберите период
       </p>
       <Calendar
@@ -62,8 +62,8 @@ function CustomRangePicker({
         numberOfMonths={2}
         collapseToOneMonthOnMobile
       />
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-stone-100 pt-3">
-        <p className="text-xs text-stone-400">
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#ECE6DD] pt-3">
+        <p className="text-xs text-[#8B837A]">
           {from && to
             ? `${formatShortDate(from)} — ${formatShortDate(to)}`
             : from ? `С ${formatShortDate(from)} — выберите конец` : "Выберите начало периода"}
@@ -73,8 +73,8 @@ function CustomRangePicker({
           disabled={!canApply}
           onClick={() => canApply && onApply(from!, to!)}
           className={cn(
-            "rounded-xl px-3 py-1.5 text-xs font-semibold transition",
-            canApply ? "bg-stone-900 text-white hover:bg-stone-800" : "cursor-not-allowed bg-stone-100 text-stone-400",
+            "rounded-[18px] px-3 py-1.5 text-xs font-semibold transition",
+            canApply ? "bg-[#0369A1] text-white hover:bg-[#075985]" : "cursor-not-allowed bg-[#F6F1E9] text-[#8B837A]",
           )}
         >
           Применить
@@ -85,17 +85,19 @@ function CustomRangePicker({
 }
 
 interface DashboardPeriodSwitcherProps {
-  value: DashboardPeriod;
+  value: DashboardPeriod | "custom";
+  customLabel?: string;
   onChange: (p: DashboardPeriod) => void;
   onCustomRange?: (from: Date, to: Date) => void;
 }
 
 export function DashboardPeriodSwitcher({
   value,
+  customLabel: initialLabel,
   onChange,
   onCustomRange,
 }: DashboardPeriodSwitcherProps) {
-  const [customLabel, setCustomLabel] = useState<string | undefined>();
+  const [customLabel, setCustomLabel] = useState(initialLabel);
   const [activePeriod, setActivePeriod] = useState<DashboardPeriod | "custom">(value);
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -113,17 +115,17 @@ export function DashboardPeriodSwitcher({
   }
 
   return (
-    <div className="relative flex flex-wrap items-center gap-1 rounded-2xl border border-stone-200 bg-white p-1 shadow-sm">
+    <div className="relative flex flex-wrap items-center gap-2">
       {PERIODS.map((p) => (
         <button
           key={p.value}
           type="button"
           onClick={() => handlePreset(p.value)}
           className={cn(
-            "rounded-xl px-3 py-1.5 text-sm font-medium transition-all",
+            "h-11 rounded-full px-4 text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]",
             !pickerOpen && activePeriod === p.value
-              ? "bg-stone-900 text-white shadow-sm"
-              : "text-stone-500 hover:bg-stone-100 hover:text-stone-800",
+              ? "bg-[#0369A1] text-white"
+              : "bg-[#F6F1E9] text-[#141210]",
           )}
         >
           {p.label}
@@ -134,10 +136,10 @@ export function DashboardPeriodSwitcher({
         type="button"
         onClick={() => setPickerOpen((v) => !v)}
         className={cn(
-          "inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-sm font-medium transition-all",
+          "inline-flex items-center gap-1 h-11 rounded-full px-4 text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]",
           pickerOpen || activePeriod === "custom"
-            ? "bg-stone-900 text-white shadow-sm"
-            : "text-stone-500 hover:bg-stone-100 hover:text-stone-800",
+            ? "bg-[#0369A1] text-white"
+            : "bg-[#F6F1E9] text-[#141210]",
         )}
       >
         {activePeriod === "custom" && customLabel ? customLabel : "Период"}

@@ -35,164 +35,36 @@ export function PlaceOffersSection({
   if (offers.length === 0) return null;
 
   return (
-    <section
-      style={{
-        padding: "56px 0",
-        background: "#ffffff",
-      }}
-    >
-      <div className="offers-wrap mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7">
-        {/* Header: линия кикера на всю ширину блока */}
-        <div className="kicker-row" style={{ marginBottom: 14 }}>
-          <span className="text-kicker">Предложения</span>
-          <span className="kicker-line" />
-        </div>
-        <h2
-          style={{
-            fontSize: 30,
-            margin: 0,
-            marginBottom: 34,
-            letterSpacing: "-.02em",
-            color: "#141210",
-            fontFamily: "var(--font-sans)",
-            fontWeight: 400,
-          }}
-        >
-          Чему{" "}
-          
-            научим
-          
-        </h2>
-
-        {/* 4-col card grid */}
-        <div
-          className="offers-grid"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(4, 1fr)",
-            gap: 14,
-          }}
-        >
+    <section className="bg-white py-5">
+      <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7">
+        <h2 className="mb-4 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">Что здесь есть</h2>
+        <div className="grid gap-x-8 md:grid-cols-2">
           {offers.slice(0, 4).map((offer) => (
-            <OfferCardEditorial
-              key={offer.id}
-              offer={offer}
-              href={getOfferPublicPath(offer, citySlug)}
-            />
+            <OfferRow key={offer.id} offer={offer} href={getOfferPublicPath(offer, citySlug)} />
           ))}
         </div>
       </div>
-
-      <style>{`
-        @media (max-width: 900px) {
-          .offers-grid { grid-template-columns: repeat(2, 1fr) !important; }
-        }
-        @media (max-width: 520px) {
-          .offers-grid { grid-template-columns: 1fr !important; }
-        }
-      `}</style>
     </section>
   );
 }
 
-function OfferCardEditorial({ offer, href }: { offer: Offer; href: string }) {
-  const categoryLabel = offer.category ?? offer.kind;
-
+function OfferRow({ offer, href }: { offer: Offer; href: string }) {
   return (
-    <Link
-      href={href}
-      style={{ display: "flex", flexDirection: "column", gap: 12, textDecoration: "none" }}
-    >
-      {/* Image */}
-      <div
-        style={{
-          aspectRatio: "4/5",
-          borderRadius: 14,
-          overflow: "hidden",
-          position: "relative",
-          background: "repeating-linear-gradient(135deg, rgba(20,18,16,.05) 0 1px, transparent 1px 12px), linear-gradient(180deg, #E9E2D6, #DDD3C2)",
-        }}
-      >
+    <Link href={href} className="flex min-w-0 items-center gap-3.5 py-2">
+      <span className="relative h-16 w-16 shrink-0 overflow-hidden rounded-2xl bg-[#F6F1E9]">
         {offer.imageUrl && (
-          isAppMediaUrl(offer.imageUrl) ? (
-            <img
-              src={offer.imageUrl}
-              alt={offer.title}
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
-            />
-          ) : (
-            <Image
-              src={offer.imageUrl}
-              alt={offer.title}
-              fill
-              sizes="(max-width: 520px) 100vw, (max-width: 900px) 50vw, 25vw"
-              className="object-cover"
-            />
-          )
+          isAppMediaUrl(offer.imageUrl)
+            ? <img src={offer.imageUrl} alt="" className="h-full w-full object-cover" />
+            : <Image src={offer.imageUrl} alt="" fill sizes="64px" className="object-cover" />
         )}
-        {/* Price badge */}
-        {offer.price && (
-          <span
-            style={{
-              position: "absolute",
-              top: 10,
-              right: 10,
-              height: 26,
-              padding: "0 10px",
-              borderRadius: 999,
-              background: "#E86A3A",
-              color: "#fff",
-              fontSize: 11,
-              fontWeight: 600,
-              display: "inline-flex",
-              alignItems: "center",
-            }}
-          >
-            от {offer.price} <BelarusianRubleIcon />
-          </span>
-        )}
-      </div>
-
-      {/* Meta */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {categoryLabel && (
-          <div
-            style={{
-              fontFamily: "var(--font-mono, monospace)",
-              textTransform: "uppercase",
-              fontSize: 10,
-              letterSpacing: ".12em",
-              color: "rgba(20,18,16,.55)",
-            }}
-          >
-            {categoryLabel}
-            {offer.rating != null && (offer.reviewsCount ?? 0) >= 5 ? <span className="float-right normal-case tracking-normal text-foreground">★ {offer.rating.toFixed(1)} ({offer.reviewsCount})</span> : null}
-          </div>
-        )}
-        <div
-          style={{
-            fontSize: 16,
-            fontWeight: 600,
-            letterSpacing: "-.01em",
-            lineHeight: 1.25,
-            color: "#141210",
-          }}
-        >
-          {offer.title}
-        </div>
-        {offer.price && (
-          <div
-            style={{
-              fontFamily: "var(--font-mono, monospace)",
-              fontSize: 12,
-              color: "rgba(20,18,16,.55)",
-              marginTop: 4,
-            }}
-          >
-            от {offer.price} <BelarusianRubleIcon />
-          </div>
-        )}
-      </div>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[17px] font-semibold leading-tight tracking-[-0.01em] text-[#141210]">{offer.title}</span>
+        <span className="mt-0.5 block text-[15px] text-[#5C544B]">
+          {offer.price ? <>от {offer.price} <BelarusianRubleIcon /></> : null}
+          {offer.rating != null && (offer.reviewsCount ?? 0) >= 5 ? ` · ★ ${offer.rating.toFixed(1)} (${offer.reviewsCount})` : ""}
+        </span>
+      </span>
     </Link>
   );
 }

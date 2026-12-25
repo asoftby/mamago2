@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { CheckCircle2, Loader2, Send, ShieldAlert } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { ChannelChips } from "@/components/settings/ChannelChips";
 import { toast } from "@/lib/toast";
 import type { NotificationChannel, NotificationType } from "@prisma/client";
-import { Toggle } from "@/components/ui/Toggle";
-import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,15 +41,14 @@ type SavePatch = {
   enabled: boolean;
 };
 
-const CHANNEL_OPTIONS: Array<{
-  key: ChannelKey;
-  title: string;
-  shortTitle: string;
-}> = [
-  { key: "IN_APP", title: "В приложении", shortTitle: "приложение" },
-  { key: "EMAIL", title: "Email", shortTitle: "email" },
-  { key: "TELEGRAM", title: "Telegram", shortTitle: "telegram" },
+const CHANNEL_OPTIONS: Array<{ key: ChannelKey; title: string }> = [
+  { key: "IN_APP", title: "Сайт" },
+  { key: "EMAIL", title: "Email" },
+  { key: "TELEGRAM", title: "Telegram" },
 ];
+
+const PILL_BUTTON =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#F6F1E9] px-4 text-[14px] font-medium text-[#141210] disabled:opacity-60";
 
 function buildRowsMap(data: NotificationSettingsSurfaceData): RowsMap {
   return new Map(data.rows.map((row) => [row.notificationType, row]));
@@ -206,7 +204,7 @@ export function NotificationPreferencesClient({
 
   async function handleTelegramConnect() {
     if (!telegramConfigured) {
-      toast.error("Telegram бот пока не настроен на сервере");
+      toast.error("Подключить Telegram пока нельзя. Попробуйте позже");
       return;
     }
 
@@ -316,236 +314,73 @@ export function NotificationPreferencesClient({
     }
   };
 
+  // Без настроенного бота канала Telegram нет; статус подключения виден всегда.
+  const channels = CHANNEL_OPTIONS.filter((channel) => channel.key !== "TELEGRAM" || telegramConfigured);
+
   return (
-    <div className={cn("flex flex-col", embedded ? "gap-5" : "gap-6")}>
-      <section
-          className={cn(
-            "rounded-[28px] border px-5 py-5 sm:px-6",
-            embedded && "rounded-2xl px-4 py-4 sm:px-5",
-            !telegramConfigured
-              ? "border-amber-200/80 bg-amber-50/70"
-              : telegramConnected
-              ? "border-[#24A1DE]/20 bg-[#24A1DE]/10"
-              : "border-sky-200/80 bg-sky-50/70",
-          )}
-        >
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <div
-                className={cn(
-                  "flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white shadow-sm",
-                  !telegramConfigured
-                    ? "text-amber-600"
-                    : telegramConnected
-                      ? "text-[#24A1DE]"
-                      : "text-sky-600",
-                )}
-              >
-                {!telegramConfigured ? (
-                  <ShieldAlert className="h-5 w-5" />
-                ) : telegramConnected ? (
-                  <CheckCircle2 className="h-5 w-5" />
-                ) : (
-                  <Send className="h-5 w-5" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-stone-950 sm:text-base">
-                  {!telegramConfigured
-                    ? "Telegram канал пока не настроен"
-                    : telegramConnected
-                      ? "Telegram подключён"
-                      : "Подключите Telegram"}
-                </p>
-                <p className="mt-1 text-sm leading-6 text-stone-600">
-                  {!telegramConfigured
-                    ? "Фронт уже готов, но серверный бот ещё не сконфигурирован. После настройки канал станет доступен без дополнительных изменений UI."
-                    : telegramConnected
-                    ? telegramUsername
-                      ? `Уведомления приходят в @${telegramUsername}`
-                      : "Уведомления приходят в ваш Telegram"
-                    : "Telegram нужен, чтобы получать важные уведомления и напоминания быстрее."}
-                </p>
-                {telegramConfigured && telegramBotUsername ? (
-                  <p className="mt-1 text-xs text-stone-500">
-                    Бот для подключения: @{telegramBotUsername}
-                  </p>
-                ) : null}
-                {telegramConfigured && !telegramConnected ? (
-                  <p className="mt-2 text-xs text-stone-500">
-                    После нажатия «Подключить» откройте бота, нажмите Start и вернитесь сюда. Статус обновится автоматически.
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
-            {!telegramConfigured ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="rounded-2xl bg-white"
-                disabled
-              >
-                Бот не настроен
-              </Button>
-            ) : !telegramConnected ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="rounded-2xl bg-white"
-                onClick={handleTelegramConnect}
-                disabled={isLinkingTelegram || isPollingTelegram}
-              >
-                {isLinkingTelegram || isPollingTelegram ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    {isLinkingTelegram ? "Открываем…" : "Ожидаем Start…"}
-                  </>
-                ) : (
-                  "Подключить"
-                )}
-              </Button>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                {!embedded ? <Button
-                  type="button"
-                  variant="outline"
-                  className="rounded-2xl bg-white"
-                  onClick={handleSendTelegramTest}
-                  disabled={isSendingTest}
-                >
-                  {isSendingTest ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Отправляем…
-                    </>
-                  ) : (
-                    "Отправить тест"
-                  )}
-                </Button> : null}
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="rounded-2xl bg-white"
-                  onClick={() => setDisconnectDialogOpen(true)}
-                >
-                  Отключить
-                </Button>
-              </div>
-            )}
+    <div className={cn("flex flex-col", embedded ? "gap-2" : "gap-4")}>
+      <section className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9DF] pb-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-[16px] font-semibold text-[#141210]">Telegram</p>
+          <p className="mt-0.5 text-[14px] leading-5 text-[#8a8179]">
+            {!telegramConnected
+              ? isPollingTelegram
+                ? "Нажмите Start в боте — статус обновится сам"
+                : "Не подключён"
+              : telegramUsername
+                ? `Подключён @${telegramUsername}`
+                : "Подключён"}
+          </p>
+        </div>
+        {!telegramConnected ? (
+          <button
+            type="button"
+            className={PILL_BUTTON}
+            onClick={handleTelegramConnect}
+            disabled={isLinkingTelegram || isPollingTelegram}
+          >
+            {isLinkingTelegram || isPollingTelegram ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            Подключить
+          </button>
+        ) : (
+          <div className="flex gap-2">
+            {!embedded ? (
+              <button type="button" className={PILL_BUTTON} onClick={handleSendTelegramTest} disabled={isSendingTest}>
+                {isSendingTest ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                Тест
+              </button>
+            ) : null}
+            <button type="button" className={PILL_BUTTON} onClick={() => setDisconnectDialogOpen(true)}>
+              Отключить
+            </button>
           </div>
-        </section>
-
-      <section className="rounded-[28px] border border-neutral-100 bg-white shadow-sm">
-        <div className="border-b border-neutral-100 px-5 py-4 sm:px-6">
-          <h2 className="text-sm font-semibold text-neutral-900">Уведомления</h2>
-        </div>
-
-        <div
-          className={cn(
-            "grid-cols-[minmax(0,1fr)_88px_88px_88px] gap-3 border-b border-neutral-100 px-6 py-3 text-xs font-medium uppercase tracking-[0.08em] text-neutral-400",
-            embedded ? "hidden" : "hidden md:grid",
-          )}
-        >
-          <span>Тип уведомлений</span>
-          {CHANNEL_OPTIONS.map((channel) => (
-            <span key={channel.key} className="text-center">
-              {channel.shortTitle}
-            </span>
-          ))}
-        </div>
-
-        <div className="divide-y divide-neutral-100">
-          {rowDefinitions.map((definition) => {
-            const row = prefs.get(definition.notificationType);
-            if (!row) return null;
-
-            const Icon = definition.icon;
-
-            return (
-              <div
-                key={definition.notificationType}
-                className="px-5 py-4 sm:px-6 sm:py-5"
-              >
-                <div
-                  className="grid gap-4 md:grid-cols-[minmax(0,1fr)_88px_88px_88px] md:items-center"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-start gap-3">
-                      <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-orange-50 text-orange-500">
-                        <Icon className="h-5 w-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-neutral-900 sm:text-[15px]">
-                          {definition.title}
-                        </p>
-                        <p className="mt-1 text-sm leading-6 text-neutral-500">
-                          {definition.description}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    className={cn(
-                      "grid grid-cols-3 gap-2",
-                      "md:contents",
-                    )}
-                  >
-                    {CHANNEL_OPTIONS.map((channel) => {
-                      const telegramToggleBlocked =
-                        channel.key === "TELEGRAM" &&
-                        !telegramConfigured &&
-                        row.channels.TELEGRAM !== true;
-                      const disabled =
-                        pending ||
-                        pendingKey === `${definition.notificationType}:${channel.key}` ||
-                        telegramToggleBlocked;
-
-                      return (
-                        <div
-                          key={channel.key}
-                          className={cn(
-                            "flex flex-col items-center gap-2 rounded-2xl bg-stone-50/70 px-3 py-3",
-                            "md:bg-transparent md:px-0 md:py-0",
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "text-[11px] font-medium text-neutral-500",
-                              "md:hidden",
-                            )}
-                          >
-                            {channel.shortTitle}
-                          </span>
-                          <Toggle
-                            checked={row.channels[channel.key]}
-                            onChange={(value) =>
-                              handleToggleChannel(
-                                definition.notificationType,
-                                channel.key,
-                                value,
-                              )}
-                            disabled={disabled}
-                            aria-label={`${definition.title}: ${channel.title}`}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-                {definition.notificationType === "REMINDER" ? (
-                  <PlanNotificationScheduleSettings />
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
+        )}
       </section>
 
-      <p className="text-sm text-stone-400">
-        Изменения сохраняются автоматически
-      </p>
+      <div className="divide-y divide-[#EFE9DF]">
+        {rowDefinitions.map((definition) => {
+          const row = prefs.get(definition.notificationType);
+          if (!row) return null;
+
+          return (
+            <section key={definition.notificationType} className="py-4 first:pt-2">
+              <h2 className="!m-0 !text-[16px] font-semibold text-[#141210]">{definition.title}</h2>
+              <p className="mt-0.5 text-[14px] leading-5 text-[#8a8179]">{definition.description}</p>
+              <ChannelChips
+                label={definition.title}
+                accentClassName="bg-[#EF8759]"
+                // Telegram без подключённого аккаунта не считается включённым; нажатие начнёт подключение.
+                channels={channels.map((channel) => ({ ...channel, on: row.channels[channel.key] && (channel.key !== "TELEGRAM" || telegramConnected) }))}
+                isDisabled={(key) => pending || pendingKey === `${definition.notificationType}:${key}`}
+                onToggle={(key, next) => handleToggleChannel(definition.notificationType, key, next)}
+              />
+              {definition.notificationType === "REMINDER" ? <PlanNotificationScheduleSettings /> : null}
+            </section>
+          );
+        })}
+      </div>
+
+      <p className="text-[13px] text-[#8a8179]">Изменения сохраняются автоматически</p>
 
       <AlertDialog
         open={disconnectDialogOpen}

@@ -166,7 +166,7 @@ function EventLocationMapModalOpen({
             disabled={!tempPin}
             size="default"
             className="min-h-11 shrink-0 shadow-sm"
-            style={{ backgroundColor: "#EF8759" }}
+            style={{ backgroundColor: "var(--brand)" }}
           >
             Подтвердить точку
           </Button>
@@ -204,7 +204,7 @@ function EventLocationMapModalOpen({
           disabled={!tempPin}
           size="lg"
           className="pointer-events-auto min-h-11 shadow-xl"
-          style={{ backgroundColor: "#EF8759" }}
+          style={{ backgroundColor: "var(--brand)" }}
         >
           Подтвердить точку
         </Button>

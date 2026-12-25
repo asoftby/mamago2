@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Heart, Share2 } from "lucide-react";
+import { HeartFilledIcon, HeartIcon, ShareIcon } from "@/components/icons/solar";
 import { getNavIconButtonClassName } from "@/components/mobile/NavIconButton";
 import { ShareModal } from "@/components/shared/ShareModal";
+import { LIQUID_GLASS } from "@/components/ui/liquid-glass";
 import type { HeaderSaveAction } from "@/contexts/PublicationIntentContext";
 import { cn } from "@/lib/utils";
 
-const buttonClass = getNavIconButtonClassName({ isActive: false, chrome: "dark", size: "compact" });
+const buttonClass = cn(getNavIconButtonClassName({ isActive: false, chrome: "dark", size: "compact" }), LIQUID_GLASS);
 
 /**
  * Единые действия мобильного хедера любой публикации (событие, место, оффер, статья…):
@@ -26,7 +27,7 @@ export function MobileEventActions({
   return (
     <div className="flex shrink-0 items-center gap-2">
       <button type="button" aria-label="Поделиться" onClick={() => setShareOpen(true)} className={buttonClass}>
-        <Share2 className="h-5 w-5 text-gray-400" strokeWidth={1.75} aria-hidden />
+        <ShareIcon className="h-5 w-5 text-[#141210]" />
       </button>
       {saveAction ? (
         <button
@@ -36,11 +37,11 @@ export function MobileEventActions({
           onClick={saveAction.onSave}
           className={buttonClass}
         >
-          <Heart
-            className={cn("h-5 w-5", saveAction.saved ? "fill-[#E86A3A] text-[#E86A3A]" : "text-gray-400")}
-            strokeWidth={1.75}
-            aria-hidden
-          />
+          {saveAction.saved ? (
+            <HeartFilledIcon className="h-5 w-5 text-[#E86A3A]" />
+          ) : (
+            <HeartIcon className="h-5 w-5 text-[#141210]" />
+          )}
         </button>
       ) : null}
       <ShareModal

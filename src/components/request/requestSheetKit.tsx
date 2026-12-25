@@ -150,10 +150,11 @@ export function RsDateCards({
   );
 }
 
-export function RsStepper({ value, onChange, min, max, label }: { value: number; onChange: (n: number) => void; min: number; max: number; label: string }) {
-  const btn = "flex size-11 items-center justify-center rounded-full hover:bg-[#F6F2EA] disabled:cursor-not-allowed disabled:text-[#B4ABA0]";
+/** soft — без общей рамки, с отдельными круглыми кремовыми кнопками. */
+export function RsStepper({ value, onChange, min, max, label, soft = false }: { value: number; onChange: (n: number) => void; min: number; max: number; label: string; soft?: boolean }) {
+  const btn = cn("flex size-11 items-center justify-center rounded-full hover:bg-[#F6F2EA] disabled:cursor-not-allowed disabled:text-[#B4ABA0]", soft && "bg-[#F6F1E9]");
   return (
-    <div className="flex items-center gap-1 rounded-full bg-white p-0.5" style={{ border: `1px solid ${RS.line2}` }}>
+    <div className="flex items-center gap-1 rounded-full bg-white p-0.5" style={soft ? undefined : { border: `1px solid ${RS.line2}` }}>
       <button type="button" aria-label={`${label}: меньше`} disabled={value <= min} onClick={() => onChange(value - 1)} className={btn}>
         <Minus className="size-[18px]" />
       </button>
