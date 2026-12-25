@@ -1,5 +1,6 @@
 "use server";
 
+import { FOREIGN_SESSION_BOOKINGS_MESSAGE } from "@/server/services/events/foreignSessionBookings";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -43,6 +44,7 @@ export async function changeSession(_: string, form: FormData) {
     if (!(error instanceof EventSessionChangeError)) throw error;
     if (error.code === "UNSUPPORTED") return "Проверьте календарь записи и расписание. Должен остаться хотя бы один будущий сеанс.";
     if (error.code === "INVALID_CHANGE") return "Выберите свободное время в будущем.";
+    if (error.code === "FOREIGN_SESSION_BOOKINGS") return FOREIGN_SESSION_BOOKINGS_MESSAGE;
     return "Изменение не применено. Обновите расписание и проверьте доступ.";
   }
   await searchIndexer.upsertActivityStrict(activityId);

@@ -9,7 +9,6 @@ import { lockPlanItemForBooking } from "@/server/family/planBooking.service";
 import { getBusinessBookingDecisionAvailability } from "../booking/bookingDecisionAvailability.service";
 import { getNotificationSurfaceDefaults, resolveNotificationSettingsSurfaceForType } from "@/lib/notifications/settingsDomain";
 import { EventSessionChangeError } from "./eventSessionChange.service";
-import { sessionChangeScope } from "./eventSessionChangeRecipients";
 
 export function sessionReplyId(operationId: string, bookingId: string) {
   return "session-reply-" + createHash("sha256").update(JSON.stringify([operationId, bookingId])).digest("hex");
@@ -24,7 +23,7 @@ export async function answerSessionTransfer(db: PrismaClient, input: {
     const op = await tx.eventSessionChange.findUnique({ where: { id: operationId } });
     if (!op || op.kind !== "TRANSFER" || !op.newSessionId || !op.newStartsAt) throw new EventSessionChangeError("STALE");
     const { activityId, businessId } = op;
-    await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${activityId} AND "businessId" = ${businessId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${activityId} FOR UPDATE`;
     const booking = await tx.bookingRequest.findFirst({
       where: { id: bookingId, userId, businessId, activityId, kind: "STANDARD", publicationType: "EVENT",
         user: { status: "ACTIVE", deletedAt: null }, createdAt: { lte: op.oldWithdrawnAt } },
@@ -44,7 +43,7 @@ export async function answerSessionTransfer(db: PrismaClient, input: {
         (booking.status === "NEW" && ((booking.responseDueAt && booking.responseDueAt <= now) ||
           (booking.holdUntil && booking.holdUntil <= now)))) throw new EventSessionChangeError("STALE");
     const activity = await tx.activity.findFirst({
-      where: { id: activityId, ...sessionChangeScope(businessId), status: { in: ["PUBLISHED", "PENDING_UPDATE"] },
+      where: { id: activityId, type: "EVENT", status: { in: ["PUBLISHED", "PENDING_UPDATE"] },
         business: { operationalStatus: "ACTIVE" }, AND: [
           { sessions: { some: { id: op.oldSessionId, startsAt: op.oldStartsAt, withdrawnAt: op.oldWithdrawnAt } } },
           { sessions: { some: { id: op.newSessionId, startsAt: op.newStartsAt, withdrawnAt: null, OR: [{ isSaleOpen: true }, { isSaleOpen: null }] } } },

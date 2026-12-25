@@ -28,8 +28,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Event not found" }, { status: 404 });
   }
 
-  // The wizard submits the selected Place even when unchanged. PATCH treats
-  // every supplied Place as authoritative, so preview must do the same.
+  // Validate the selected venue, but never derive organizer ownership from it.
   const place = placeId ? await prisma.place.findUnique({
     where: { id: placeId }, select: { ownerBusinessId: true },
   }) : null;
@@ -37,7 +36,7 @@ export async function GET(request: NextRequest) {
 
   let recipientId: string | null;
   if (event) {
-    const authorBusiness = !place && !event.businessId ? await prisma.business.findUnique({
+    const authorBusiness = !event.businessId ? await prisma.business.findUnique({
       where: { ownerUserId: event.ownerUserId }, select: { id: true },
     }) : null;
     recipientId = resolveActivityBusinessIdForPatch({
@@ -46,7 +45,7 @@ export async function GET(request: NextRequest) {
       ...(place ? { submittedPlace: place } : {}),
     });
   } else {
-    const authorBusiness = staff && !place?.ownerBusinessId ? await prisma.business.findUnique({
+    const authorBusiness = staff ? await prisma.business.findUnique({
       where: { ownerUserId: user.id }, select: { id: true },
     }) : null;
     recipientId = resolveActivityBusinessIdForCreate({
