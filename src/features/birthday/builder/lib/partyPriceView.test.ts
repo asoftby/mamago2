@@ -19,7 +19,9 @@ test("a starting price makes the total preliminary", () => {
 test("anything the organiser must price makes it a quote, never a firm number", () => {
   const withKnown = partyPriceView({ minimumByn: 300, hasFromPrices: false, unknownCount: 1 });
   assert.equal(withKnown.kind, "QUOTE");
-  assert.match(withKnown.amount, /^От 300/);
+  assert.equal(withKnown.amount, "300 BYN + 1 услуга по запросу");
+  assert.equal(partyPriceView({ minimumByn: 485, hasFromPrices: true, unknownCount: 3 }).amount,
+    "От 485 BYN + 3 услуги по запросу");
   const none = partyPriceView({ minimumByn: 0, hasFromPrices: false, unknownCount: 2 });
   assert.equal(none.amount, "Стоимость уточняется");
 });

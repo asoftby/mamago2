@@ -4,7 +4,7 @@ import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
 import { withDraftEstimate } from "./partyDraftEstimate";
 import { makePackageAddonSnapshot } from "./partyPackageAddons";
-import { PartyApiError, type UpdatePartyDraft } from "./partyDraft.validation";
+import { PartyApiError, localMinskDate, type UpdatePartyDraft } from "./partyDraft.validation";
 import {
   assertCompatibleSelection, includedCategories, isCompatiblePartyLocation, isVenueOffer, offerPriceSnapshot, type CatalogOffer,
 } from "./partySelection";
@@ -224,6 +224,11 @@ export async function updatePartyDraft(
     addons = (input.addonOfferIds ?? []).map((id) => verified.get(id)!);
   } else if (selectionChange && input.addonOfferIds?.length) {
     throw new PartyApiError(422, "Для дополнительных услуг выберите основную");
+  }
+
+  // A date that has already passed in Minsk is refused, whatever the client sends.
+  if (typeof input.eventDate === "string" && input.eventDate < localMinskDate(new Date())) {
+    throw new PartyApiError(422, "Дата праздника уже прошла. Выберите другую дату");
   }
 
   const packageChange = input.packageChange;
