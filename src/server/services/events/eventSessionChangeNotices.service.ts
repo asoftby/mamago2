@@ -5,7 +5,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { formatHHMM } from "@/lib/formatters/date";
 import { getNotificationSurfaceDefaults, resolveNotificationSettingsSurfaceForType } from "@/lib/notifications/settingsDomain";
-import { listEventSessionChangeRecipients, sessionChangeScope } from "./eventSessionChangeRecipients";
+import { listEventSessionChangeRecipients } from "./eventSessionChangeRecipients";
 
 const SOURCE = "EVENT_SESSION_CHANGE";
 const MAX_PAGES_PER_CRON = 4;
@@ -48,13 +48,13 @@ export async function processEventSessionNoticePage(
     const old = await tx.activitySession.findFirst({
       where: {
         id: operation.oldSessionId, activityId: operation.activityId,
-        activity: { ...sessionChangeScope(operation.businessId), status: { not: "DELETED" } },
+        activity: { type: "EVENT", status: { not: "DELETED" } },
       },
-      select: { startsAt: true, withdrawnAt: true, activity: { select: { title: true } } },
+      select: { startsAt: true, withdrawnAt: true, activity: { select: { title: true, businessId: true } } },
     });
 
     // A prior operation must not generate a notice after the occurrence has
-    // been restored, deleted, reassigned or withdrawn again under a new change.
+    // been restored, deleted or withdrawn again under a new change.
     if (!old || old.startsAt.getTime() !== operation.oldStartsAt.getTime() ||
         old.withdrawnAt?.getTime() !== operation.oldWithdrawnAt.getTime()) {
       await tx.eventSessionChange.update({ where: { id: operation.id },
@@ -72,10 +72,19 @@ export async function processEventSessionNoticePage(
         })
       : null;
     const source = operation.noticePhase === "BOOKING" ? "booking" : "plan";
+    // Already committed operations remain valid for the original booking
+    // tenant. After reassignment, do not discover fresh plan recipients on
+    // behalf of the former organizer.
+    const reassigned = old.activity.businessId !== operation.businessId;
+    if (reassigned && source === "plan") {
+      await tx.eventSessionChange.update({ where: { id: operation.id },
+        data: { noticePhase: "DONE", noticeCursor: null, noticeUpdatedAt: new Date() } });
+      return { processed: true, inserted: 0 };
+    }
     const recipients = await listEventSessionChangeRecipients(tx, {
       businessId: operation.businessId, activityId: operation.activityId, sessionId: operation.oldSessionId,
       source, afterId: operation.noticeCursor ?? undefined, familyReads: options.familyReads,
-      createdBefore: operation.oldWithdrawnAt,
+      createdBefore: operation.oldWithdrawnAt, historicalBookingNotice: reassigned && source === "booking",
     });
 
     const oldLabel = formatInstant(old.startsAt);

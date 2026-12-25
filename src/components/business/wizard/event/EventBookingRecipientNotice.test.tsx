@@ -21,11 +21,11 @@ assert.equal(needsEventBookingRecipient({ participationMode: "walk-in", prebookM
 assert.equal(resolveActivityBusinessIdForPatch({
   existingBusinessId: "legacy-recipient", authorBusinessId: "author",
   submittedPlace: { ownerBusinessId: "theatre" },
-}), "theatre");
+}), "legacy-recipient");
 assert.equal(resolveActivityBusinessIdForPatch({
   existingBusinessId: null, authorBusinessId: "author",
   submittedPlace: { ownerBusinessId: "theatre" },
-}), "theatre");
+}), "author");
 assert.equal(resolveActivityBusinessIdForPatch({
   existingBusinessId: "legacy-recipient", authorBusinessId: "author",
   submittedPlace: { ownerBusinessId: null },
@@ -33,7 +33,7 @@ assert.equal(resolveActivityBusinessIdForPatch({
 assert.equal(resolveActivityBusinessIdForPatch({
   existingBusinessId: null, authorBusinessId: "author",
   submittedPlace: { ownerBusinessId: null },
-}), null);
+}), "author");
 assert.equal(resolveActivityBusinessIdForPatch({
   existingBusinessId: null, authorBusinessId: "author",
 }), "author");

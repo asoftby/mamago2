@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { calendarKeyIsPast, minskCalendarToday } from "../lib/partyDate";
 
 const MONTHS_RU = [
   "январь","февраль","март","апрель","май","июнь",
@@ -24,8 +25,9 @@ function toMs(key: string): number {
 }
 
 export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
-  const now = new Date();
-  const [view, setView] = useState({ y: now.getFullYear(), m: now.getMonth() });
+  const today = minskCalendarToday();
+  const [view, setView] = useState({ y: today.y, m: today.m });
+  const atCurrentMonth = view.y === today.y && view.m === today.m;
 
   const firstDow = (new Date(view.y, view.m, 1).getDay() + 6) % 7; // Mon=0
   const daysIn = new Date(view.y, view.m + 1, 0).getDate();
@@ -36,7 +38,9 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
 
   const key = (d: number) => `${view.y}-${view.m}-${d}`;
 
+  const isPast = (d: number) => calendarKeyIsPast(key(d));
   const onPick = (d: number) => {
+    if (isPast(d)) return;
     const k = key(d);
     if (!range.from || (range.from && range.to)) {
       setRange({ from: k, to: null });
@@ -56,10 +60,10 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
 
   const isEnd = (d: number) => range.from === key(d) || range.to === key(d);
   const isToday = (d: number) =>
-    view.y === now.getFullYear() && view.m === now.getMonth() && d === now.getDate();
+    atCurrentMonth && d === today.d;
 
   const prevMonth = () =>
-    setView((v) => ({
+    atCurrentMonth ? undefined : setView((v) => ({
       y: v.m === 0 ? v.y - 1 : v.y,
       m: v.m === 0 ? 11 : v.m - 1,
     }));
@@ -70,8 +74,8 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
     }));
 
   const navBtnStyle: React.CSSProperties = {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: 99,
     border: "1px solid rgba(20,18,16,.18)",
     color: "#3A332B",
@@ -90,7 +94,7 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
         background: "#FAF7F1",
         border: "1px solid rgba(20,18,16,.10)",
         borderRadius: 18,
-        padding: "24px 26px 28px",
+        padding: "16px 18px 18px",
       }}
     >
       {/* Month nav */}
@@ -99,15 +103,17 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          marginBottom: 20,
+          marginBottom: 12,
         }}
       >
         <button
           type="button"
           onClick={prevMonth}
+          disabled={atCurrentMonth}
           aria-label="Предыдущий месяц"
-          style={navBtnStyle}
+          style={{ ...navBtnStyle, ...(atCurrentMonth ? { opacity: 0.35, cursor: "not-allowed" } : {}) }}
           onMouseEnter={(e) => {
+            if ((e.currentTarget as HTMLButtonElement).disabled) return;
             (e.currentTarget as HTMLButtonElement).style.background = "#141210";
             (e.currentTarget as HTMLButtonElement).style.color = "#FAF7F1";
             (e.currentTarget as HTMLButtonElement).style.borderColor = "#141210";
@@ -126,7 +132,7 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
         <span
           style={{
             fontFamily: "var(--font-display)",
-            fontSize: 24,
+            fontSize: 22,
             letterSpacing: "-.01em",
             textTransform: "capitalize",
             color: "#141210",
@@ -163,7 +169,7 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(7, 1fr)",
-          gap: 6,
+          gap: 4,
         }}
       >
         {DOW_RU.map((d) => (
@@ -176,7 +182,7 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
               color: "rgba(20,18,16,.55)",
               letterSpacing: ".08em",
               textTransform: "uppercase",
-              paddingBottom: 8,
+              paddingBottom: 4,
             }}
           >
             {d}
@@ -187,25 +193,29 @@ export function RangeCalendar({ range, setRange }: RangeCalendarProps) {
           if (d === null) return <div key={`e-${i}`} />;
           const end = isEnd(d);
           const mid = inRange(d);
-          const today = isToday(d);
+          const isNow = isToday(d);
+          const past = isPast(d);
           return (
             <button
               key={i}
               type="button"
+              disabled={past}
+              aria-disabled={past}
+              aria-label={past ? d + " " + MONTHS_RU[view.m] + ", дата уже прошла" : undefined}
               onClick={() => onPick(d)}
               style={{
-                aspectRatio: "1/1",
+                height: 42,
                 borderRadius: end ? 14 : 10,
-                border: today && !end ? "1.5px solid #E86A3A" : "1px solid transparent",
+                border: isNow && !end ? "1.5px solid #E86A3A" : "1px solid transparent",
                 background: end ? "#141210" : mid ? "#FFE8DC" : "transparent",
-                color: end ? "#FAF7F1" : "#141210",
+                color: end ? "#FAF7F1" : past ? "rgba(20,18,16,.28)" : "#141210",
                 fontFamily: "var(--font-mono, ui-monospace)",
                 fontSize: 16,
-                cursor: "pointer",
+                cursor: past ? "not-allowed" : "pointer",
                 transition: "all .12s",
               }}
               onMouseEnter={(e) => {
-                if (!end && !mid)
+                if (!end && !mid && !past)
                   (e.currentTarget as HTMLButtonElement).style.background = "rgba(20,18,16,.05)";
               }}
               onMouseLeave={(e) => {

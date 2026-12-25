@@ -502,7 +502,7 @@ export function StepDone({
   );
 
   const guestsLabel: Record<string, string> = {
-    up5: "до 5", "5-10": "5–10", "10-15": "10–15", "15plus": "15+",
+    up5: "до 5", "5-10": "6–10", "10-15": "11–15", "15plus": "16+",
   };
 
   // One string => one text node (the button is display:flex, JSX fragments would split into separate flex items).
