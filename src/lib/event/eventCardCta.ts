@@ -1,6 +1,7 @@
 import { decorateStoredTicketLink } from "@/lib/abws/saleframeUrl";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { getEventBookingSchedule } from "@/lib/event/eventBookingSchedule";
+import type { TrackUserEventInput } from "@/lib/analytics/types";
 
 const BOOKING: EventCardCta = { kind: "booking", label: "Записаться" };
 
@@ -30,6 +31,27 @@ export type EventCardCta =
        */
       planDate?: string;
     };
+
+/** First-party intent from a card cover; never a purchase or created booking. */
+export function buildEventCardExternalCtaEvent(input: {
+  eventId: string;
+  citySlug?: string;
+  cta: Extract<EventCardCta, { kind: "link" }>;
+}): TrackUserEventInput {
+  return {
+    eventType: "CTA_CLICK",
+    entityType: "EVENT",
+    entityId: input.eventId,
+    vertical: "CITY",
+    ...(input.citySlug ? { citySlug: input.citySlug } : {}),
+    meta: {
+      source: "listing",
+      targetAction: input.cta.label === "Купить билет" ? "buy" : "book",
+      ctaSurface: "event_card_cover",
+      external: true,
+    },
+  };
+}
 
 export type EventCardCtaSource = {
   bookingEnabled?: boolean | null;

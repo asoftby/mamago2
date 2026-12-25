@@ -120,6 +120,10 @@ export interface OfferFormData {
   birthdayDetails: {
     locationType: BirthdayLocationType | null;
     durationMinutes: number | null;
+    /** Decor: optional setup time before the party, minutes. */
+    mountMinutes?: number | null;
+    /** Category-specific descriptive fields (prototype «О предложении»). */
+    categoryFields?: Record<string, string | string[] | number | boolean>;
     minChildren: number | null;
     maxChildren: number | null;
     included: string;

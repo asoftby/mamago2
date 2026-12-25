@@ -75,6 +75,7 @@ jobs:
         run: |
           createdb -h 127.0.0.1 -p 5432 -U seo_redirect_test push_gate_test
           pnpm exec prisma migrate deploy
+          WELCOME_BINDING_TEST_ISOLATED=1 pnpm exec tsx --test src/features/email-studio/server/welcome-binding.integration.test.ts
           pnpm test:day-scenario-engine
           pnpm test:day-scenario-mocks
           pnpm test:gsc-dev-config
@@ -566,6 +567,8 @@ jobs:
         run: |
           pnpm exec tsx src/features/email/server/notificationEmailRequestOptions.test.ts
           pnpm exec tsx src/features/email/components/welcome-email.test.tsx
+          pnpm exec tsx --test src/features/email-studio/lib/email-scenario-registry.test.ts
+          pnpm exec tsx --test src/features/email-studio/lib/welcome-binding-policy.test.ts
           NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/services/telegram/telegramRequestTimeout.test.ts
           pnpm exec tsx src/lib/notifications/telegramAudienceRouting.test.ts
           NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/services/telegram/telegramNotificationBootstrap.service.test.ts

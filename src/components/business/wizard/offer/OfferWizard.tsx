@@ -38,7 +38,8 @@ import type { OfferFormData, OfferWizardMode, OfferWizardStepKey, OfferWizardVar
 import { describeContentColumns } from "@/lib/offers/offerPublishedEditGate";
 import { getDefaultFormData, hasMeaningfulContent } from "./defaults";
 import { getOfferTypeSelection } from "./offerTypeChoices";
-import { validateForSubmit, type ValidationResult } from "./validation";
+import { getPartyDraftMoneyError, validateForSubmit, type ValidationResult } from "./validation";
+import { usesPartyStrictMoney } from "@/lib/offers/partyOfferMoney";
 import {
   getStepsForOfferType,
   getStepNumber,
@@ -85,6 +86,7 @@ import { Step4Conditions } from "./steps/Step4Conditions";
 import { Step5Pricing } from "./steps/Step5Pricing";
 import { BookingServicesEditor } from "./components/BookingServicesEditor";
 import { PartyResourceSchedule } from "./components/PartyResourceSchedule";
+import { partyOfferRequiresHallCovers } from "@/lib/offers/partyOfferMedia";
 import { Step6Contacts } from "./steps/Step6Contacts";
 import { FaqStep } from "../shared/FaqStep";
 
@@ -612,6 +614,11 @@ export function OfferWizard({
   // Save as draft
   const handleSaveDraft = async (continueOnCurrentStep = false) => {
     if (isSaving || isSubmitting) return;
+    const draftMoneyError = getPartyDraftMoneyError(formData);
+    if (draftMoneyError) {
+      toast.error(draftMoneyError);
+      return;
+    }
     setIsSaving(true);
     
     try {
@@ -800,6 +807,8 @@ export function OfferWizard({
           offerKind: formData.productType === "ONE_TIME_ACTIVITY" ? "EVENT" : formData.offerKind,
           offerDurationType: formData.durationType,
           offerCampProgramType: formData.campProgramType,
+          offerProductType: formData.productType,
+          firstPublication: true,
         });
         return;
       }
@@ -858,6 +867,8 @@ export function OfferWizard({
         offerKind: formData.offerKind,
         offerDurationType: formData.durationType,
         offerCampProgramType: formData.campProgramType,
+        offerProductType: formData.productType,
+        firstPublication: !isPublishedEditMode && !revisionSentToModeration,
       });
     } catch (error: unknown) {
       console.error("Submit error:", error);
@@ -948,7 +959,7 @@ export function OfferWizard({
                       )}
                     </div>
                   ) : (
-                    <BookingServicesEditor offerId={offerId} />
+                    <BookingServicesEditor offerId={offerId} strictMoney={usesPartyStrictMoney(formData.productType)} />
                   )}
                 </div>
               )}
@@ -1031,7 +1042,8 @@ export function OfferWizard({
                     )}
                   </div>
                 ) : (
-                  <PartyResourceSchedule offerId={offerId} />
+                  <PartyResourceSchedule offerId={offerId}
+                    hallCoverRequired={partyOfferRequiresHallCovers({ productType: formData.productType, category: formData.partyCategory })} />
                 )}
               </div>
             )}
