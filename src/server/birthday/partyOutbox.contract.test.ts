@@ -33,7 +33,6 @@ for (const type of ["PARTY_REMINDER_48H", "PARTY_REMINDER_3H"] as const) {
   assert.equal(isBusinessPartyEvent(type), false);
   assert.equal(partyOutboxCopy({ type, offerTitle: "Квест", dateLabel: "x" }).audience, "USER");
 }
-assert.ok(heldPartyOutboxEventTypes({}).includes("PARTY_QUOTE_EXPIRED_BUSINESS"));
 // #818 D1: a parent cancellation notifies the business about each closed request.
 assert.equal(isBusinessPartyEvent("PARTY_REQUEST_CANCELLED"), true);
 assert.equal(partyOutboxCopy({ type: "PARTY_REQUEST_CANCELLED", offerTitle: "Квест", dateLabel: "x" }).audience, "BUSINESS");

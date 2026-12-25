@@ -12,6 +12,8 @@ import { after, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
 import { PartyApiError } from "./partyDraft.validation";
 import { agreePartyPlan } from "./partyAgreePlan.service";
+import { cancelConfirmedPartyRequest } from "./partyBusinessCancel.service";
+import { requestPartyCancellation } from "./partyCancelRequest.service";
 
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
 if (!["localhost", "127.0.0.1"].includes(url.hostname) || url.port !== "5434" ||
@@ -65,4 +67,34 @@ test("concurrent confirmations agree the plan exactly once", async () => {
   const results = await Promise.all([1, 2, 3].map(() => agreePartyPlan(ctx.parent.id, ctx.order.id, 4)));
   assert.equal(results.filter(result => !result.alreadyAgreed).length, 1);
   assert.equal((await db.partyOrder.findUniqueOrThrow({ where: { id: ctx.order.id } })).version, 5);
+});
+
+for (const [role, expected] of [["STANDALONE", "ANCHOR_CONFIRMED"], ["ANCHOR", "NEEDS_ALTERNATIVE"]] as const) {
+  test(`a performer leaving an agreed plan reopens it (${role})`, async () => {
+    const ctx = await fixture();
+    const owner = await db.user.create({ data: { email: `agree-owner-${randomUUID()}@example.test` } });
+    const business = await db.business.create({
+      data: { ownerUserId: owner.id, name: "Synthetic performer", verificationStatus: "APPROVED", operationalStatus: "ACTIVE" },
+    });
+    await db.businessMember.create({ data: { businessId: business.id, userId: owner.id, role: "OWNER", isActive: true } });
+    const item = await db.partyOrderItem.findFirstOrThrow({ where: { partyOrderId: ctx.order.id, role } });
+    const request = await db.bookingRequest.create({ data: {
+      businessId: business.id, userId: ctx.parent.id, publicationType: "OFFER", kind: "PARTY",
+      partyOrderItemId: item.id, status: "CONFIRMED", partyStage: "CONFIRMED",
+    } });
+    await db.partyOrderItem.update({ where: { id: item.id },
+      data: { status: "CONFIRMED", confirmedBookingRequestId: request.id } });
+    await db.partyOrder.update({ where: { id: ctx.order.id }, data: { status: "AGREED" } });
+
+    await cancelConfirmedPartyRequest({ businessId: business.id, actorUserId: owner.id, requestId: request.id, reason: "Synthetic" });
+    const stored = await db.partyOrder.findUniqueOrThrow({ where: { id: ctx.order.id } });
+    assert.equal(stored.status, expected);
+    assert.equal(stored.version, ctx.order.version + 1);
+  });
+}
+
+test("a finished party accepts no cancellation request", async () => {
+  const ctx = await fixture();
+  await db.partyOrder.update({ where: { id: ctx.order.id }, data: { status: "COMPLETED" } });
+  await assert.rejects(requestPartyCancellation({ ownerUserId: ctx.parent.id, partyId: ctx.order.id, comment: null }), isPartyError(409));
 });

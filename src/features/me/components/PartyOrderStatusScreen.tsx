@@ -375,7 +375,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
             </Link>
           </section>
         ) : null}
-        {!cancelled ? (
+        {!cancelled && party.status !== "COMPLETED" ? (
           <section className="space-y-2 border-t border-border pt-5">
             {party.cancelBlocker ? (
               <PartyCancelRequest partyId={party.id} blocker={party.cancelBlocker} contacts={party.contacts ?? []} />

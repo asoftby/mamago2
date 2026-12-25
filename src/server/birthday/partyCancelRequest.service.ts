@@ -32,6 +32,7 @@ export async function requestPartyCancellation(input: {
     });
     if (!order) throw new PartyApiError(404, "Праздник не найден");
     if (order.status === PartyOrderStatus.CANCELLED) throw new PartyApiError(409, "Праздник уже отменён");
+    if (order.status === PartyOrderStatus.COMPLETED) throw new PartyApiError(409, "Праздник уже прошёл");
     if (!partyCancelBlocker(order)) {
       throw new PartyApiError(409, "Подтверждённых услуг нет: праздник можно отменить сразу");
     }
