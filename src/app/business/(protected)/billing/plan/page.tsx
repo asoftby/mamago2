@@ -4,6 +4,8 @@ import { BusinessSectionHeader } from "@/components/business/sections/BusinessSe
 import { getCurrentUser } from "@/lib/auth/server";
 import { currentPlan, proOffers } from "@/server/services/billing/cabinet";
 import { InvoiceRequest } from "@/components/business/billing/InvoiceRequest";
+import { ProInvoiceForm } from "@/components/business/billing/ProInvoiceForm";
+import { getInvoiceTerms } from "@/server/services/billing/billingDocuments.service";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -20,9 +22,11 @@ export default async function BillingPlanPage() {
   });
   if (!business) redirect("/business/dashboard");
   const [plan, offers] = await Promise.all([currentPlan(business.id), proOffers()]);
+  // Until the seller data and the offer are published, invoices go through support as before.
+  const terms = offers.length ? await getInvoiceTerms(user.id) : null;
   return <div className="space-y-5">
     <BusinessSectionHeader eyebrow="ВАШ ТАРИФ" title={plan.name} description={plan.validity ?? "Бесплатный доступ"} />
     <p className="text-sm">PRO оплачивается на выбранный срок. Продвижение оплачивается отдельно с рекламного баланса. При нулевом балансе срок PRO сохраняется.</p>
-    <InvoiceRequest businessId={business.id} offers={offers} />
+    {terms ? <ProInvoiceForm offers={offers} terms={terms} /> : <InvoiceRequest businessId={business.id} offers={offers} />}
   </div>;
 }

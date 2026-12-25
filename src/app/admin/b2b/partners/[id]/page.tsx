@@ -14,6 +14,7 @@ import { AdminProControl } from "@/components/admin/business/AdminProControl";
 import { TableContainer } from "@/components/ui/table";
 import { getBillingAccountByBusinessId } from "@/server/services/billing/billingAccount.service";
 import { getAdminProState } from "@/server/services/billing/adminPro.service";
+import { listOpenInvoices } from "@/server/services/billing/billingDocuments.service";
 import {
   getBillingTransactions,
   getBillingTransactionsSummary,
@@ -156,7 +157,8 @@ export default async function PartnerDetailPage({
       })
     : [];
 
-  const proState = user.role === "ADMIN" ? await getAdminProState(business.id) : null;
+  const [proState, openInvoices] = user.role === "ADMIN"
+    ? await Promise.all([getAdminProState(business.id), listOpenInvoices(business.id)]) : [null, []];
 
   let financeInitialState = {
     account: null,
@@ -612,7 +614,7 @@ export default async function PartnerDetailPage({
           )}
         </div>
 
-        {proState && <AdminProControl businessId={business.id} term={proState.term} plans={proState.plans} />}
+        {proState && <AdminProControl businessId={business.id} term={proState.term} plans={proState.plans} invoices={openInvoices} />}
 
         {user.role === "ADMIN" ? (
           <PartnerFinanceSection
