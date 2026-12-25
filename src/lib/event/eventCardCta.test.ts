@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { getConfiguredFutureSlotStarts, resolveEventCardCta } from "./eventCardCta";
+import { buildEventCardExternalCtaEvent, getConfiguredFutureSlotStarts, resolveEventCardCta } from "./eventCardCta";
 import { restrictPlanBookingSlots } from "./planBookingOccurrence";
 import { minskPlanDate } from "../../features/city-home/lib/familyHome";
 
@@ -43,6 +43,22 @@ assert.deepEqual(resolveEventCardCta({ scheduleJson: { participationMode: "prebo
   { kind: "link", label: "Записаться", url: "https://forms.example/x" });
 assert.equal(resolveEventCardCta({ scheduleJson: { participationMode: "external-link", ticketLink: "javascript:alert(1)" } }), null);
 
+// External clicks are intent only; no external URL, personal details, or purchase event.
+const ticketEvent = buildEventCardExternalCtaEvent({
+  eventId: "e1", citySlug: "minsk", cta: { kind: "link", label: "Купить билет", url: "https://tickets.example/e/1" },
+});
+assert.deepEqual(ticketEvent, {
+  eventType: "CTA_CLICK", entityType: "EVENT", entityId: "e1", vertical: "CITY", citySlug: "minsk",
+  meta: { source: "listing", targetAction: "buy", ctaSurface: "event_card_cover", external: true },
+});
+const registrationEvent = buildEventCardExternalCtaEvent({
+  eventId: "e2", cta: { kind: "link", label: "Записаться", url: "https://forms.example/x" },
+});
+assert.deepEqual(registrationEvent, {
+  eventType: "CTA_CLICK", entityType: "EVENT", entityId: "e2", vertical: "CITY",
+  meta: { source: "listing", targetAction: "book", ctaSurface: "event_card_cover", external: true },
+});
+
 // No button: walk-in, info, phone pre-registration, booking switched off, no business.
 assert.equal(resolveEventCardCta({ ...own, bookingMode: "REQUEST_ONLY", scheduleJson: { participationMode: "walk-in" } }), null);
 assert.equal(resolveEventCardCta({ scheduleJson: { participationMode: "prebook", prebookMethod: "phone", prebookPhone: "+375" } }), null);
@@ -56,6 +72,9 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 const button = read("../../components/events/EventCardCtaButton.tsx");
 assert.match(button, /dynamic\(\s*\(\) => import\("\.\/EventCardBookingLauncher"\)/);
 assert.doesNotMatch(button, /EventSimpleBookingModal|fetch\(/);
+// Only the cover's link click emits the product event, once; no render-time request.
+assert.equal(button.match(/postProductTelemetryEvent\(buildEventCardExternalCtaEvent\(/g)?.length, 1);
+assert.match(button, /onClick=\{\(\) => \{[\s\S]*?if \(variant === "cover"\) \{\s*void postProductTelemetryEvent\(buildEventCardExternalCtaEvent\(\{ eventId, citySlug, cta \}\)\);/);
 assert.doesNotMatch(read("../../components/events/EventCard.tsx"), /EventSimpleBookingModal|fetch\(/);
 assert.match(read("../../components/events/EventCardBookingLauncher.tsx"), /\/api\/public\/events\/\$\{encodeURIComponent\(eventId\)\}\/booking/);
 

@@ -20,8 +20,9 @@ export function resolveActivityBusinessIdForCreate(input: {
 }
 
 /**
- * Existing events retain their booking business. If a legacy event lacks one,
- * its author's own Business is the only safe automatic recipient.
+ * A supplied Place follows the PATCH ownership rule, even when unchanged.
+ * Without a supplied Place, existing events retain their booking business;
+ * a legacy event may fall back to its author's own Business.
  *
  * The editor may be a moderator or an employee, not the author. Never adopt
  * the editor's business, and never infer the recipient from the Organizer.
@@ -29,6 +30,11 @@ export function resolveActivityBusinessIdForCreate(input: {
 export function resolveActivityBusinessIdForPatch(input: {
   existingBusinessId: string | null;
   authorBusinessId: string | null;
+  /** Present whenever PATCH submits a place, even if its ID is unchanged. */
+  submittedPlace?: { ownerBusinessId: string | null };
 }): string | null {
+  if (input.submittedPlace) {
+    return input.submittedPlace.ownerBusinessId ?? input.existingBusinessId ?? null;
+  }
   return input.existingBusinessId ?? input.authorBusinessId;
 }

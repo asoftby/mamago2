@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MONEY_FORMAT_ERROR, moneyFieldError, parseMoney } from "@/lib/money/parseMoney";
+import { PARTY_FREE_ADDON_PRICE, isFreeAddonPrice } from "@/lib/offers/partyOfferMoney";
 
 type EditorOption = {
   id?: string;
@@ -37,7 +39,33 @@ const formatOption = (o: Catalog["options"][number]): EditorOption => ({ ...o, k
  * The wizard's legacy catalog price, group tariffs and camp shift prices are
  * preserved; this edits only the actual booking price and optional extras.
  */
-export function BookingServicesEditor({ offerId }: { offerId: string | null }) {
+/** strictMoney (party offers): one money format, positive amounts, zero only via «Бесплатно». */
+function strictMoneyErrors(base: string, extensionHours: number, extensionRate: string, options: EditorOption[]) {
+  const errors: Record<string, string> = {};
+  const baseError = moneyFieldError(base);
+  if (baseError) errors.base = baseError;
+  if (extensionHours > 0) {
+    const rateError = moneyFieldError(extensionRate, { required: true });
+    if (rateError) errors.extensionRate = rateError;
+  }
+  for (const option of options) {
+    if (option.mode !== "OPTIONAL" || isFreeAddonPrice(option.priceByn)) continue;
+    const error = moneyFieldError(option.priceByn, { required: true });
+    if (error) errors[`option:${option.key}`] = error;
+  }
+  return errors;
+}
+
+const toDecimal = (raw: string, allowZero = false) => {
+  const result = parseMoney(raw, { allowZero });
+  return result.ok ? result.decimal : raw.trim().replace(",", ".");
+};
+
+function FieldError({ id, error }: { id: string; error?: string }) {
+  return error ? <p id={id} role="alert" className="text-sm text-destructive">{error}</p> : null;
+}
+
+export function BookingServicesEditor({ offerId, strictMoney = false }: { offerId: string | null; strictMoney?: boolean }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [base, setBase] = useState("");
   const [extensionHours, setExtensionHours] = useState(0);
@@ -84,20 +112,26 @@ export function BookingServicesEditor({ offerId }: { offerId: string | null }) {
     setOptions(old => old.map(o => o.key === key ? { ...o, ...updates } : o));
     setDirty(true); setMessage("");
   };
+  const moneyErrors = strictMoney ? strictMoneyErrors(base, extensionHours, extensionRate, options) : {};
   const save = async () => {
     if (!catalog || saving) return;
+    if (Object.keys(moneyErrors).length > 0) {
+      setError(MONEY_FORMAT_ERROR); setMessage("");
+      return;
+    }
     setSaving(true); setError(""); setMessage("");
     try {
       const response = await fetch(`/api/business/offers/${encodeURIComponent(offerId)}/booking-services`, {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           revision: catalog.revision,
-          basePriceByn: base.trim() === "" ? null : base.trim().replace(",", "."),
+          basePriceByn: base.trim() === "" ? null : strictMoney ? toDecimal(base) : base.trim().replace(",", "."),
           maxExtensionHours: extensionHours,
-          extensionHourPriceByn: extensionHours > 0 ? extensionRate.trim().replace(",", ".") : null,
+          extensionHourPriceByn: extensionHours > 0
+            ? strictMoney ? toDecimal(extensionRate) : extensionRate.trim().replace(",", ".") : null,
           extensionDiscountPercent: extensionHours > 0 ? extensionDiscount : 0,
           options: options.map(({ key: _key, ...option }) => ({
-            ...option, priceByn: option.priceByn.trim().replace(",", "."),
+            ...option, priceByn: strictMoney ? toDecimal(option.priceByn, true) : option.priceByn.trim().replace(",", "."),
           })),
         }),
       });
@@ -138,8 +172,11 @@ export function BookingServicesEditor({ offerId }: { offerId: string | null }) {
                 <Label htmlFor="booking-base-price">Базовая стоимость, BYN</Label>
                 <Input id="booking-base-price" inputMode="decimal" value={base}
                   placeholder="Цена по запросу"
+                  aria-invalid={moneyErrors.base ? true : undefined}
+                  aria-describedby={moneyErrors.base ? "booking-base-price-error" : undefined}
                   onChange={e => { setBase(e.target.value); setDirty(true); setMessage(""); }}
                   disabled={saving} />
+                <FieldError id="booking-base-price-error" error={moneyErrors.base} />
                 <p className="text-xs text-muted-foreground">
                   Пустое значение — цена по запросу. Для занятий используется тариф группы,
                   если он выбран; его стоимость редактируется в расписании группы.
@@ -172,7 +209,10 @@ export function BookingServicesEditor({ offerId }: { offerId: string | null }) {
                           <Label htmlFor="booking-extension-rate">За дополнительный час, BYN</Label>
                           <Input id="booking-extension-rate" value={extensionRate} inputMode="decimal"
                             disabled={saving} placeholder="Например, 30.00"
+                            aria-invalid={moneyErrors.extensionRate ? true : undefined}
+                            aria-describedby={moneyErrors.extensionRate ? "booking-extension-rate-error" : undefined}
                             onChange={event => { setExtensionRate(event.target.value); setDirty(true); }} />
+                          <FieldError id="booking-extension-rate-error" error={moneyErrors.extensionRate} />
                         </div>
                         <div className="space-y-1">
                           <Label htmlFor="booking-extension-discount">Скидка на доп. часы, %</Label>
@@ -198,8 +238,9 @@ export function BookingServicesEditor({ offerId }: { offerId: string | null }) {
                     disabled={saving || options.length >= 20}
                     onClick={() => {
                       const key = `draft-${Date.now()}-${Math.random()}`;
+                      // Strict mode: a new paid extra starts empty; zero needs «Бесплатно».
                       setOptions(old => [...old, { key, title: "", mode: "OPTIONAL",
-                        priceByn: "0.00", bookingUnitId: null, active: true }]);
+                        priceByn: strictMoney ? "" : "0.00", bookingUnitId: null, active: true }]);
                       setDirty(true);
                     }}>+ Допуслуга</Button>
                 </div>
@@ -229,6 +270,7 @@ export function BookingServicesEditor({ offerId }: { offerId: string | null }) {
                           onChange={e => setOption(option.key, {
                             mode: e.target.value as EditorOption["mode"],
                             ...(e.target.value === "INCLUDED" ? { priceByn: "0.00" } : {}),
+                            ...(strictMoney && e.target.value === "OPTIONAL" && option.mode === "INCLUDED" ? { priceByn: "" } : {}),
                             ...(e.target.value === "STANDALONE" ? { bookingUnitId: null } : {}),
                           })}>
                           <option value="INCLUDED">Включено в стоимость</option>
@@ -239,8 +281,17 @@ export function BookingServicesEditor({ offerId }: { offerId: string | null }) {
                       <div className="space-y-1">
                         <Label htmlFor={`option-price-${index}`}>Стоимость, BYN</Label>
                         <Input id={`option-price-${index}`} inputMode="decimal"
-                          value={option.priceByn} disabled={saving || option.mode === "INCLUDED"}
+                          value={option.priceByn}
+                          disabled={saving || option.mode === "INCLUDED" || (strictMoney && option.mode === "OPTIONAL" && isFreeAddonPrice(option.priceByn))}
+                          aria-invalid={moneyErrors[`option:${option.key}`] ? true : undefined}
+                          aria-describedby={moneyErrors[`option:${option.key}`] ? `option-price-${index}-error` : undefined}
                           onChange={e => setOption(option.key, { priceByn: e.target.value })} />
+                        <FieldError id={`option-price-${index}-error`} error={moneyErrors[`option:${option.key}`]} />
+                        {strictMoney && option.mode === "OPTIONAL" && <label className="flex items-center gap-2 text-sm">
+                          <input type="checkbox" checked={isFreeAddonPrice(option.priceByn)} disabled={saving}
+                            onChange={e => setOption(option.key, { priceByn: e.target.checked ? PARTY_FREE_ADDON_PRICE : "" })} />
+                          Бесплатно
+                        </label>}
                       </div>
                     </div>
                     {option.mode !== "STANDALONE" && catalog.resourceExtrasAllowed && (

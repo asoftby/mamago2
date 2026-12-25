@@ -37,12 +37,12 @@ loader._load = function (request: string, ...rest: unknown[]) {
   return originalLoad.apply(this, [request, ...rest]);
 };
 
-test("explicit welcome binding lifecycle, preview, admin guard and one transport attempt", async () => {
+test("explicit transactional binding lifecycle, preview, admin guard and one transport attempt", async () => {
   const { prisma } = await import("@/lib/prisma");
   const { createStarterTemplateDocument } = await import("@/features/email-studio/lib/domain");
   const { createTemplate, publishTemplate, updateTemplate, archiveTemplate, deleteTemplate } = await import("./email-template.service");
-  const { getWelcomeBinding, setWelcomeBinding } = await import("./welcome-binding.service");
-  const { resolveWelcomeStudioEmail } = await import("./welcome-binding-render.service");
+  const { getWelcomeBinding, setWelcomeBinding, getScenarioBinding } = await import("./welcome-binding.service");
+  const { resolveWelcomeStudioEmail, resolveScenarioStudioEmail } = await import("./welcome-binding-render.service");
   const { emailService } = await import("@/features/email/server/email-service");
   const { GET, POST } = await import("@/app/api/admin/email-templates/welcome-binding/route");
   const ids: string[] = [];
@@ -132,8 +132,80 @@ test("explicit welcome binding lifecycle, preview, admin guard and one transport
     assert.equal((await POST(request(null, v1.id))).status, 200);
     assert.equal(await getWelcomeBinding(), null);
     await archiveTemplate(template.id);
+    for (const scenario of ["VERIFY_EMAIL", "RESET_PASSWORD"] as const) {
+      assert.equal(await getScenarioBinding(scenario), null);
+      const token = "a".repeat(64);
+      const prefix = scenario === "VERIFY_EMAIL" ? "/api/auth/verify-email/" : "/reset-password/";
+      const ctaUrl = "https://mamago.by" + prefix + token;
+      const authSend = () => scenario === "VERIFY_EMAIL"
+        ? emailService.sendVerifyEmail({ to: "user@example.invalid", token })
+        : emailService.sendPasswordResetEmail({ to: "user@example.invalid", token });
+      const endpoint = "http://localhost/api/admin/email-templates/welcome-binding?scenario=" + scenario;
+      const mutation = (versionId: string | null, expectedVersionId: string | null, origin = "http://localhost") =>
+        new NextRequest(endpoint, { method: "POST", headers: { "content-type": "application/json", origin, "sec-fetch-site": "same-origin" },
+          body: JSON.stringify({ versionId, expectedVersionId }) });
+      const before: number = sends.length;
+      await authSend();
+      assert.ok(sends[before].react);
+      const authTemplate = await createTemplate({ type: scenario, name: "Synthetic " + scenario, subject: "Synthetic " + scenario, document: createStarterTemplateDocument(scenario) });
+      ids.push(authTemplate.id);
+      await publishTemplate(authTemplate.id);
+      const version = await prisma.emailTemplateVersion.findUniqueOrThrow({ where: { templateId_version: { templateId: authTemplate.id, version: 1 } } });
+      authorized = false;
+      assert.equal((await POST(mutation(version.id, null))).status, 403);
+      authorized = true;
+      assert.equal((await POST(mutation(version.id, null, "https://evil.invalid"))).status, 403);
+      assert.equal((await POST(request(version.id, null))).status, 400);
+      assert.equal((await POST(mutation(v1.id, null))).status, 400);
+      const preview = await GET(new NextRequest(endpoint + "&previewVersionId=" + version.id));
+      assert.equal(preview.status, 200);
+      const previewData = await preview.json();
+      assert.ok(previewData.html.includes(prefix + "demo-token"));
+      assert.ok(!previewData.html.includes(token));
+      process.env.APP_PUBLIC_URL = "https://dev.mamago.by";
+      try {
+        const devPreview = await GET(new NextRequest(endpoint + "&previewVersionId=" + version.id));
+        assert.equal(devPreview.status, 200);
+        assert.ok((await devPreview.json()).html.includes("https://dev.mamago.by" + prefix + "demo-token"));
+      } finally {
+        process.env.APP_PUBLIC_URL = "https://mamago.by";
+      }
+      assert.equal((await POST(mutation(version.id, null))).status, 200);
+      assert.equal((await POST(mutation(null, null))).status, 409);
+      const rendered = await resolveScenarioStudioEmail(scenario, { ctaUrl });
+      assert.ok(rendered);
+      assert.ok(rendered.html.includes('href="' + ctaUrl + '"'));
+      assert.ok(!rendered.html.split('href="' + ctaUrl + '"').join("").includes(token), "token must only appear as CTA href");
+      assert.ok(rendered.text.includes(ctaUrl));
+      assert.ok(!rendered.subject.includes(token));
+      for (const bad of [
+        "https://evil.invalid" + prefix + token, ctaUrl + "?x=1", ctaUrl + "#x",
+        "https://mamago.by/wrong/" + token, "https://mamago.by" + prefix + "demo-token",
+        ctaUrl.replace("https:", "http:"), ctaUrl.replace("https://", "https://user@"),
+        ctaUrl + "/extra", ctaUrl.replace(token, token.toUpperCase()),
+        "https://mamago.by" + (scenario === "VERIFY_EMAIL" ? "/reset-password/" : "/api/auth/verify-email/") + token,
+      ]) {
+        assert.equal(await resolveScenarioStudioEmail(scenario, { ctaUrl: bad }), null);
+      }
+      await authSend();
+      assert.equal(sends[before + 1].html, rendered.html);
+      assert.deepEqual(sends[before + 1].to, ["debug@example.invalid"]);
+      rejectSend = true;
+      await assert.rejects(authSend, /transactional delivery failed/);
+      assert.equal(sends.length, before + 3);
+      rejectSend = false;
+      process.env.EMAIL_ENABLED = "false";
+      await authSend();
+      assert.equal(sends.length, before + 3);
+      process.env.EMAIL_ENABLED = "true";
+      await assert.rejects(archiveTemplate(authTemplate.id), /отключите активную версию/);
+      assert.equal((await POST(mutation(null, version.id))).status, 200);
+      assert.equal(await resolveScenarioStudioEmail(scenario, { ctaUrl }), null);
+      await authSend();
+      assert.ok(sends[before + 3].react);
+    }
   } finally {
-    await prisma.emailScenarioBinding.deleteMany({ where: { scenarioKey: "WELCOME_EMAIL" } });
+    await prisma.emailScenarioBinding.deleteMany({ where: { scenarioKey: { in: ["WELCOME_EMAIL", "VERIFY_EMAIL", "RESET_PASSWORD"] } } });
     await prisma.emailTemplate.deleteMany({ where: { id: { in: ids } } });
     await prisma.$disconnect();
     loader._load = originalLoad;
