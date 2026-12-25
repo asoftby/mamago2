@@ -37,6 +37,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prisma generate
       - run: pnpm exec prisma migrate deploy
+      - name: Boost price by reach
+        run: pnpm exec tsx src/lib/billing/boostPrice.test.ts
       - name: Financial integration tests
         run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx --test src/server/services/billing/billingFinancial.integration.test.ts
       - name: Administrator PRO payment and grant PostgreSQL tests
