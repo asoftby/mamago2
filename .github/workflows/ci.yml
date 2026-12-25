@@ -345,7 +345,7 @@ jobs:
 
       - name: Type check
         # GitHub ubuntu runners abort TypeScript at Node's default heap ceiling.
-        run: NODE_OPTIONS=--max-old-space-size=6144 pnpm tsc --noEmit
+        run: NODE_OPTIONS=--max-old-space-size=8192 pnpm tsc --noEmit
 
       - name: WordPress excluded-user backfill safety regressions
         run: pnpm test:migration-user-exclusion-backfill
@@ -525,6 +525,7 @@ jobs:
         run: |
           pnpm exec tsx src/features/my-plan/components/PlanItemRow.test.tsx
           pnpm exec tsx src/features/my-plan/lib/planEventRowPresentation.test.ts
+          pnpm exec tsx src/features/work/client360Model.test.ts
           pnpm exec tsx src/features/my-plan/lib/familyCalendarNavigation.test.ts
           pnpm exec tsx src/features/my-plan/lib/familyCalendar.contract.test.ts
           pnpm exec tsx src/features/my-plan/components/v3/PlanEventScreen.test.tsx
@@ -567,6 +568,7 @@ jobs:
       - name: Telegram plan notification regressions
         run: |
           pnpm exec tsx src/features/email/server/notificationEmailRequestOptions.test.ts
+          pnpm exec tsx src/features/email/components/welcome-email.test.tsx
           pnpm exec tsx --test src/features/email-studio/lib/email-scenario-registry.test.ts
           pnpm exec tsx --test src/features/email-studio/lib/welcome-binding-policy.test.ts
           NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/services/telegram/telegramRequestTimeout.test.ts
@@ -732,6 +734,7 @@ jobs:
           pnpm exec prisma migrate deploy
           pnpm test:business-identity
           node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/placeClaimAssignment.integration.test.ts
+          node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/eventBusinessAssignment.integration.test.ts src/server/services/eventBusinessHistoricalBookings.integration.test.ts
 
       - name: Business Place revision PostgreSQL integration
         env:

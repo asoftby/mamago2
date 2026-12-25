@@ -140,7 +140,7 @@ test("participants action requires an owned event with at least one historical b
   const withHistory = await list();
   assert.equal(withHistory.get(ids.past)?.hasBookingHistory, true, "Past rejected requests preserve the action");
   assert.equal(withHistory.get(ids.future)?.hasBookingHistory, false);
-  assert.equal(withHistory.get(ids.foreignBusiness)?.hasBookingHistory, false, "Foreign tenant records are excluded even for author-owned event");
+  assert.equal(withHistory.has(ids.foreignBusiness), false, "Foreign event and its metrics must not be visible to its original author");
   assert.equal(withHistory.get(ids.noSessions)?.hasBookingHistory, false);
 });
 
@@ -233,10 +233,10 @@ test("no sessions: falls back to nextOccurrenceAt", async () => {
   assert.equal(row.temporalState, "UPCOMING");
 });
 
-test("event attached to another Business is listed but never gets free Boost", async () => {
-  const row = (await list()).get(ids.foreignBusiness)!;
-  assert.ok(row, "listed through ownerUserId");
-  assert.equal(row.boostDisabled, true);
+test("event assigned to another Business is visible only in that business cabinet", async () => {
+  assert.equal((await list()).has(ids.foreignBusiness), false);
+  const target = await getBusinessEventsList({ userId: foreignUserId, businessId: foreignBusinessId, view: "active", now });
+  assert.ok(target.some(row => row.id === ids.foreignBusiness));
 });
 
 test("active free Boost: timer on the boosted event only, quota blocks the rest", async () => {

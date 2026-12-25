@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { getBookingThreadIndicators, isDirectAvailableForBooking } from "@/server/services/direct/directBookingThread.service";
 import { canContinueDraft, partyDraftContinueHref } from "@/features/birthday/builder/lib/partyDraftRestore";
 import { getCurrentUser } from "@/lib/auth/server";
+import { submittedCostOf } from "@/server/birthday/partyDraftEstimate";
 import { readPartyOrder } from "@/server/birthday/partyDraft.service";
 import { PartyApiError } from "@/server/birthday/partyDraft.validation";
 import { partyCancelBlocker } from "@/server/birthday/partyCancelRules";
@@ -75,6 +76,14 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
       title: offer.place?.title ?? offer.title,
       phone: offer.bookingPhone?.trim() || offer.contactPhone?.trim() || offer.place?.phone?.trim() || null,
     })),
+    cost: (() => {
+      const cost = submittedCostOf(party);
+      return cost ? {
+        confirmedByn: cost.confirmedByn, expectedQuoteByn: cost.expectedQuoteByn,
+        catalogueByn: cost.exactByn + cost.fromByn, unknownCount: cost.unknownCount,
+        unresolvedCount: cost.unresolvedCount, minimumByn: cost.minimumByn,
+      } : null;
+    })(),
     date: party.eventDate?.toISOString().slice(0, 10) ?? null,
     time: party.timeFrom && party.timeTo ? `${party.timeFrom}–${party.timeTo}` : party.timeFrom,
     giftsHref: wishlistEnabled()
@@ -121,7 +130,6 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
       const alternativeBlocker = partyAlternativeBlocker({
         orderStatus: party.status, role: item.role, itemStatus: item.status,
         confirmed: item.confirmedBookingRequestId !== null,
-        hasIncludedItems: party.items.some((other) => other.parentItemId === item.id),
         hasActiveInvites: false, // rechecked on the server when the parent chooses
         openStages: item.requests.map((request) => request.partyStage),
       });
@@ -129,8 +137,7 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
         id: item.id, title: item.offer?.title ?? item.category,
         role: item.role, status: item.status, category: item.category,
         prepaidAt: item.prepaidAt?.toISOString() ?? null,
-        alternative: alternativeBlocker === null ? "CHOOSE" as const
-          : item.role === "ANCHOR" && party.status === "NEEDS_ALTERNATIVE" ? "REBUILD" as const : null,
+        alternative: alternativeBlocker === null ? "CHOOSE" as const : null,
         request: request ? toRequest(request) : null,
         otherOffers: settled ? [] : item.requests
           .filter((other) => other.id !== request?.id && canAccept(other))

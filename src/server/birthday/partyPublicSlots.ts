@@ -1,3 +1,4 @@
+import { PARTY_MIN_LEAD_TIME_HOURS, partyOrderWindowProblem, type PartyOrderWindow } from "@/lib/offers/partyOrderWindow";
 import { isWithinSchedule, minskBookingWindow } from "./partyConfirmationAvailability";
 
 export type PreviewUnit = {
@@ -17,6 +18,11 @@ export type PreviewUnit = {
 };
 
 export type PublicPartySlot = { start: string; end: string };
+
+/** DEV kill switch: PARTY_SLOT_ORDER_WINDOW=false ignores the offer settings; the platform minimum stays. */
+export function isPartySlotWindowEnabled(): boolean {
+  return process.env.PARTY_SLOT_ORDER_WINDOW !== "false";
+}
 
 function timeAt(minutes: number): string {
   return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" +
@@ -40,8 +46,12 @@ export function previewPartySlots(params: {
   guestCount: number;
   now: Date;
   units: PreviewUnit[];
+  /** Resolved offer settings; absent = the platform minimum only. */
+  orderWindow?: PartyOrderWindow;
 }): PublicPartySlot[] {
   const { day, durationMinutes, guestCount, now, units } = params;
+  const orderWindow = params.orderWindow && isPartySlotWindowEnabled()
+    ? params.orderWindow : { leadTimeHours: PARTY_MIN_LEAD_TIME_HOURS, horizonDays: Infinity };
   const dayDate = new Date(day + "T00:00:00.000Z");
   if (!Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes > 720 ||
       !Number.isInteger(guestCount) || guestCount < 1 || guestCount > 1000 ||
@@ -69,7 +79,7 @@ export function previewPartySlots(params: {
       const endTime = timeAt(end);
       const window = minskBookingWindow(dayDate, startTime, endTime,
         unit.prepMinutes, unit.cleanupMinutes);
-      if (window.serviceStart <= now ||
+      if (partyOrderWindowProblem(window.serviceStart, now, orderWindow) ||
           !isWithinSchedule(window, unit.rules, unit.exceptions)) continue;
       if (unit.blocks.some(block => overlaps(block.blockStart, block.blockEnd, window.blockStart, window.blockEnd)) ||
           unit.allocations.some(item => overlaps(item.blockStart, item.blockEnd, window.blockStart, window.blockEnd))) continue;

@@ -95,9 +95,15 @@ test("archive SEO, duplicate scopes and permanent URL reservation", async () => 
     const duplicate = await create(`duplicate-${marker}`,"DRAFT");
     const newDate = await create(`new-date-${marker}`,"DRAFT",new Date("2027-01-02T12:00:00Z"));
     const foreign = await create(`foreign-${marker}`,"PUBLISHED",startsAt,true);
+    // Organizer and venue are independent: own event at another venue is
+    // still discoverable in duplicate suggestions, venue visitor is not.
+    const ownForeignVenue = await create(`own-foreign-venue-${marker}`, "PUBLISHED");
+    await db.activity.update({ where: { id: ownForeignVenue.id }, data: { placeId: otherPlace.id } });
     const matches = await findBusinessEventSuggestions(db,{businessId:business.id,title,excludeId:duplicate.id});
     assert.ok(matches.some(match=>match.id===original.id && match.status==="ARCHIVED"));
     assert.ok(matches.every(match=>match.id!==foreign.id && match.id!==duplicate.id));
+    assert.ok(matches.some(match => match.id === ownForeignVenue.id));
+    await db.activity.update({ where: { id: ownForeignVenue.id }, data: { status: "DELETED" } });
     await assert.rejects(db.$transaction(async tx=>{
       await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${business.id} FOR UPDATE`;
       await tx.activity.update({where:{id:duplicate.id},data:{status:"PENDING"}});

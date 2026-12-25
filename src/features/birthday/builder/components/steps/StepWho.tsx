@@ -7,9 +7,9 @@ import { PartyForChildSection } from "../PartyForChildSection";
 
 const GUESTS_OPTIONS: { value: BirthdayGuestsGroup; label: string }[] = [
   { value: "up5", label: "до 5" },
-  { value: "5-10", label: "5–10" },
-  { value: "10-15", label: "10–15" },
-  { value: "15plus", label: "15+" },
+  { value: "5-10", label: "6–10" },
+  { value: "10-15", label: "11–15" },
+  { value: "15plus", label: "16 и больше" },
 ];
 
 function Chip({
@@ -74,7 +74,7 @@ export function StepWho({ builder, ageSignals }: Props) {
           fontFamily: "var(--font-sans, ui-sans-serif, system-ui, sans-serif)",
           fontWeight: 700,
           margin: "14px 0 0",
-          fontSize: 50,
+          fontSize: "clamp(30px, 3.4vw, 40px)",
           fontStyle: "normal",
           lineHeight: 0.98,
           letterSpacing: "-.025em",
@@ -89,7 +89,7 @@ export function StepWho({ builder, ageSignals }: Props) {
       </h2>
 
       <p style={{ maxWidth: 480, marginTop: 14, fontSize: 16, color: "#3A332B" }}>
-        Выберите человека и интересы — мы учтём их при подборе.
+        Выберите члена семьи или другого человека. Интересы можно изменить только для этого праздника.
       </p>
 
       <div style={{ marginTop: 24, maxWidth: 560 }}>
