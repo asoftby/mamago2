@@ -12,6 +12,8 @@ export type OfferCardProps = {
   reviewsCount?: number;
   isPromoted?: boolean;
   href: string;
+  /** Обычный клик открывает быстрый просмотр; ссылка остаётся для новой вкладки и поиска. */
+  onOpen?: () => void;
   imageUrl?: string | null;
   /** Label shown below image in mono caps, e.g. "Лагерь", "Курс" */
   categoryLabel?: string;
@@ -39,6 +41,7 @@ export function OfferCard({
   rating,
   reviewsCount,
   href,
+  onOpen,
   imageUrl,
   categoryLabel,
   placeholderLabel,
@@ -54,7 +57,12 @@ export function OfferCard({
 }: OfferCardProps) {
   return (
     <div className={cn("group relative flex flex-col gap-3", className)}>
-      <Link href={href} className="block focus:outline-none">
+      <Link href={href} className="block focus:outline-none"
+        onClick={onOpen ? (event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onOpen();
+        } : undefined}>
         <PublicCatalogCardCover imageUrl={imageUrl} title={title} imagePriority={imagePriority}
           animateOnHover
           placeholder={(placeholderLabel ?? categoryLabel) ? <PublicCatalogCardCategory label={placeholderLabel ?? categoryLabel ?? ""} placeholder /> : null}>

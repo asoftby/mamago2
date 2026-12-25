@@ -5,6 +5,8 @@
  * Consumer-facing — не содержит бизнес-данных (телефон, email клиента).
  */
 
+import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
+import { loadBookingReviewStates, type OwnOfferReview } from "@/server/services/feedback/offerReviewAccess";
 import { sessionReplyId } from "../events/eventSessionConsent.service";
 import prisma from "@/lib/prisma";
 import { BookingStatus, Prisma } from "@prisma/client";
@@ -80,6 +82,8 @@ export interface ParentBookingItem {
   // Feedback
   hasFeedback: boolean;
   feedbackRating: number | null;
+  /** Публичный отзыв о предложении: есть только у подтверждённой заявки, `status: null` — ещё не написан. */
+  offerReview?: OwnOfferReview;
 
   // Timestamps for sorting
   completedAt: string | null;
@@ -171,6 +175,8 @@ export const PARENT_BOOKING_SELECT = {
       slug: true,
       kind: true,
       campProgramType: true,
+      productType: true,
+      classFormat: true,
       coverImage: true,
       bookingPhone: true,
       contactPhone: true,
@@ -250,6 +256,8 @@ export function mapParentBookingRow(raw: {
         slug: string | null;
         kind: string;
         campProgramType: string | null;
+    productType: string | null;
+    classFormat: string | null;
         coverImage: string | null;
         bookingPhone: string | null;
         contactPhone: string | null;
@@ -408,14 +416,15 @@ export function mapParentBookingRow(raw: {
     raw.activity?.place?.googleMapsUri ??
     raw.place?.googleMapsUri ??
     null;
+  const offerCitySlug = raw.offer ? offerPublicCitySlug(raw.offer) : null;
   const publicHref = raw.activity
     ? publicActivityPath(
         raw.activity.id,
         raw.activity.place?.city?.slug ?? null,
         raw.activity.slug ?? null,
       )
-    : raw.offer && raw.offer.place?.city?.slug
-      ? getOfferPublicPath(raw.offer, raw.offer.place.city.slug)
+    : raw.offer && offerCitySlug
+      ? getOfferPublicPath(raw.offer, offerCitySlug)
       : raw.place
         ? getPlacePublicUrl(raw.place)
         : null;
@@ -554,6 +563,12 @@ export async function getParentBookings(userId: string): Promise<ParentBookingsR
   });
 
   const items = await withEventDates(rows.map(mapParentBookingRow), userId);
+
+  const reviewStates = await loadBookingReviewStates(userId, items.flatMap((item) => (item.offerId ? [item.id] : [])));
+  for (const item of items) {
+    const state = reviewStates.get(item.id);
+    if (state) item.offerReview = state;
+  }
 
   // Only withdrawn sessions need a lookup. Keep all reads bounded to the current page.
   const withdrawn = rows.filter(r => r.activityId && r.session?.withdrawnAt && (r.status === "NEW" || r.status === "CONFIRMED"));

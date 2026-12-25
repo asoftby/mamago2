@@ -18,6 +18,7 @@
  *    standard rather than introducing a new association pattern.
  */
 
+import { offerOwnerBusinessId } from "@/lib/offers/offerOwner";
 import prisma from "@/lib/prisma";
 import {
   DirectActorType,
@@ -101,18 +102,19 @@ export async function resolvePublication(
       }
       const offer = await prisma.offer.findUnique({
         where: { id: ref.offerId },
-        select: { id: true, title: true, place: { select: { ownerBusinessId: true } } },
+        select: { id: true, title: true, ownerBusinessId: true, place: { select: { ownerBusinessId: true } } },
       });
       if (!offer) {
         throw new DirectThreadError("Publication not found");
       }
-      if (!offer.place?.ownerBusinessId) {
+      const offerBusinessId = offerOwnerBusinessId(offer);
+      if (!offerBusinessId) {
         throw new DirectThreadError(
           "Publication is not owned by a Business — Direct cannot be created",
         );
       }
       publication = { id: offer.id, title: offer.title };
-      businessId = offer.place.ownerBusinessId;
+      businessId = offerBusinessId;
       break;
     }
 

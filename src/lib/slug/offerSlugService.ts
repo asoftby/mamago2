@@ -18,13 +18,13 @@ import { syncOfferCanonical } from "@/lib/seo/syncEntityCanonical";
 
 async function isSlugAvailable(slug: string, cityId: string | null | undefined, excludeOfferId?: string) {
   const existing = await prisma.offer.findFirst({
-    where: { slug, ...(cityId ? { cityId } : {}) },
+    where: { slug, ...(cityId ? { OR: [{ cityId }, { cityId: null }] } : {}) },
     select: { id: true },
   });
   if (existing && existing.id !== excludeOfferId) return false;
 
   const history = await prisma.offerSlugHistory.findFirst({
-    where: { slug, ...(cityId ? { cityId } : {}) },
+    where: { slug, ...(cityId ? { OR: [{ cityId }, { cityId: null }] } : {}) },
     select: { offerId: true },
   });
   if (history && history.offerId !== excludeOfferId) return false;
