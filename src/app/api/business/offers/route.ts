@@ -1,3 +1,4 @@
+import { assertOfferPublicationQuota, OfferPublicationQuotaError } from "@/server/offers/offerPublicationQuota";
 import { packageComponentInputSchema, PackageComponentsError, savePackageComponents } from "@/server/offers/packageComponents";
 import { sanitizePartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import { NextRequest, NextResponse } from "next/server";
@@ -414,6 +415,7 @@ export async function POST(request: NextRequest) {
         if (Object.keys(fields).length > 0) data.details.categoryFields = fields; else delete data.details.categoryFields;
       }
       const offer = await prisma.$transaction(async (tx) => {
+        if (data.status === "PUBLISHED") await assertOfferPublicationQuota(tx, { placeId: place.id, ownerBusinessId: place.ownerBusinessId });
         const createdOffer = await tx.offer.create({
           data: {
             ...(place.id ? { placeId: place.id } : { ownerBusinessId: place.ownerBusinessId }),
@@ -619,6 +621,7 @@ export async function POST(request: NextRequest) {
     timer.log({ error: 1 });
     console.error("Create offer error:", error);
     
+    if (error instanceof OfferPublicationQuotaError) return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
     if (error instanceof PackageComponentsError) return NextResponse.json({ error: error.message }, { status: 409 });
     if (error instanceof PartyOfferMoneyError || error instanceof PartyOfferMediaError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });

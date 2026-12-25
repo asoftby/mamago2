@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { approveOffer, rejectOffer } from "@/server/services/moderation.service";
@@ -57,6 +57,11 @@ before(async () => {
     title: `BP place ${run}`, shortDesc: "Test", createdByUserId: ownerId, ownerBusinessId: business.id,
     activityTypes: [], ageTags: [], visitFormats: [], status: "PUBLISHED", cityId,
   } })).id;
+});
+
+// The free plan allows one published offer: offers of earlier tests must not use up the limit.
+beforeEach(async () => {
+  await prisma.offer.updateMany({ where: { id: { in: offerIds } }, data: { archivedAt: new Date() } });
 });
 
 after(async () => {

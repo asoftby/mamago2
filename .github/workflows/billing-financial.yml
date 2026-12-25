@@ -71,3 +71,7 @@ jobs:
         env:
           NODE_ENV: test
         run: node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/billing/adminCredit.postgres.integration.test.ts
+      - name: Offer classification and publication quota
+        env:
+          NODE_ENV: test
+        run: node --conditions=react-server --import tsx --test src/server/offers/publicationClassification.test.ts src/server/offers/offerPublicationQuota.postgres.integration.test.ts

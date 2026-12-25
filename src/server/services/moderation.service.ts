@@ -1,8 +1,10 @@
 import { offerOwnerBusinessId } from "@/lib/offers/offerOwner";
 import { offerStatusRequiresPlace } from "@/lib/offers/offerPlaceRequirement";
+import { assertOfferPublicationQuota } from "@/server/offers/offerPublicationQuota";
 import prisma, { prismaBase, searchIndexer } from "@/lib/prisma";
 import { ContentStatus, ModerationEntityType, ModerationAction, Prisma } from "@prisma/client";
 import { createPublishTimer } from "@/server/utils/publishPipeline";
+import { classifyPublication } from "@/server/offers/publicationClassification";
 import { resolveCanonicalActivityBusinessId } from "@/lib/auth/activityAccess";
 import { assertNoDuplicateEventOccurrence } from "@/server/services/business/businessEventDuplicates";
 
@@ -352,8 +354,12 @@ export async function approveActivity(
   const { placeId: resolvedPlaceId, placeCreated, updatedScheduleJson } =
     await prismaBase.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Activity" WHERE id = ${activityId} FOR UPDATE`;
-      const current = await tx.activity.findUnique({where:{id:activityId},select:{status:true}});
+      const current = await tx.activity.findUnique({where:{id:activityId},select:{status:true,title:true,description:true}});
       if (!current || current.status !== activity.status) throw new Error("Статус события изменился. Обновите страницу.");
+      if (activity.type === "EVENT" && current.status === "PENDING") {
+        const classification = classifyPublication({ title: current.title, description: current.description, hasFixedSession: true });
+        if (classification.type === "OFFER" && classification.confidence === "HIGH") throw new Error(`OFFER_CLASSIFICATION_REVIEW_REQUIRED: ${classification.reason}. Оформите услугу как Offer.`);
+      }
       const result = await resolvePendingLocationOnPublish(
         tx,
         activityId,
@@ -615,6 +621,10 @@ export async function approveOffer(
   // the moderator can simply retry.
   const { approveRequestedBirthdayPlacementInTx } = await import("@/server/offers/birthdayPlacementModeration");
   await prismaBase.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Offer" WHERE id = ${offerId} FOR UPDATE`;
+    const live = await tx.offer.findUniqueOrThrow({ where: { id: offerId }, select: { status: true, archivedAt: true, placeId: true, ownerBusinessId: true } });
+    if (live.status !== "PENDING" || live.archivedAt || live.placeId !== offer.placeId) throw new Error("Предложение изменилось. Обновите страницу.");
+    await assertOfferPublicationQuota(tx, live, offerId);
     await tx.offer.update({
       where: { id: offerId },
       data: { status: "PUBLISHED", publishedAt: new Date() },

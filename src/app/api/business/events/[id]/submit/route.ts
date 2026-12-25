@@ -1,3 +1,4 @@
+import { classifyPublication } from "@/server/offers/publicationClassification";
 import { recordBusinessContentActivity } from "@/server/services/business/businessContentAssistantActivity.service";
 import { deriveEventRequestBookingColumns } from "@/lib/event/eventRequestBookingColumns";
 import {
@@ -251,6 +252,13 @@ export async function POST(
       perf.mark("slug-pre-tx");
     } else {
       perf.mark("slug-pre-tx");
+    }
+
+    if (existing.status !== ContentStatus.PUBLISHED && existing.status !== ContentStatus.PENDING_UPDATE) {
+      const classification = classifyPublication({ title: existing.title, description: existing.description, hasFixedSession: true });
+      if (classification.type === "OFFER" && classification.confidence === "HIGH") {
+        return NextResponse.json({ error: classification.reason + ". Оформите услугу как предложение.", code: "OFFER_CLASSIFICATION_REVIEW_REQUIRED" }, { status: 422 });
+      }
     }
 
     const nextStatus = canPublishContentDirectly(user.role)
