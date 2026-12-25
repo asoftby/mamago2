@@ -55,6 +55,6 @@ for (const guard of [
 ]) assert.ok(ui.includes(guard), "Missing functional UI element: " + guard);
 assert.ok(page.includes('place: { ownerBusinessId: business.id }'), "offer choices must be business-scoped");
 assert.ok(page.includes('"PARTY_SERVICE", "PARTY_PACKAGE"'), "must only offer birthday products");
-assert.ok(navigation.includes('label: "Ресурсы и расписание"'), "the page must be discoverable from business sidebar");
+assert.ok(navigation.includes('label: "Расписание", href: BUSINESS_BOOKING_UNITS_HREF'), "the page must be discoverable from business sidebar");
 assert.ok(navigation.includes('BUSINESS_BOOKING_UNITS_HREF'), "the route must be declared in business navigation");
 console.log("bookingUnitForm.test.ts: OK");
