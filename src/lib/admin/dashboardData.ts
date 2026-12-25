@@ -1,5 +1,6 @@
 import { BillingTransactionType } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { countPendingReviews } from "@/lib/admin/getReviewsPendingCount";
 
 export interface ActionCenterItem {
   id: string;
@@ -147,7 +148,7 @@ export async function getActionCenterData(): Promise<ActionCenterItem[]> {
     const [pendingPlaces, pendingReviews, pendingRevisions, pendingClaims] =
       await Promise.all([
         prisma.place.count({ where: { status: "PENDING" } }),
-        prisma.placeReview.count({ where: { status: "PENDING" } }),
+        countPendingReviews(),
         prisma.placeRevision.count({ where: { status: "PENDING" } }),
         prisma.placeClaimRequest.count({ where: { status: "PENDING" } }),
       ]);
@@ -317,7 +318,7 @@ export async function getContentQueuesData(): Promise<ContentQueueItem[]> {
       await Promise.all([
         prisma.place.count({ where: { status: "PENDING" } }),
         prisma.placeRevision.count({ where: { status: "PENDING" } }),
-        prisma.placeReview.count({ where: { status: "PENDING" } }),
+        countPendingReviews(),
       ]);
 
     return [
