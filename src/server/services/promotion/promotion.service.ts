@@ -32,10 +32,7 @@ async function findPromotionTarget(
       where: {
         id: params.publicationId,
         type: "EVENT",
-        OR: [
-          { businessId: params.businessId },
-          { place: { ownerBusinessId: params.businessId } },
-        ],
+        businessId: params.businessId,
       },
       select: { id: true, title: true, status: true },
     });

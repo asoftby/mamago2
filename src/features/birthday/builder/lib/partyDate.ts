@@ -57,3 +57,31 @@ export function partyDurationMinutes(timeFrom: string, timeTo: string): number {
   const minutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
   return minutes(timeTo) - minutes(timeFrom);
 }
+
+/** Calendar day in Minsk (zero-based month, like the range calendar keys). The server counts days the same way. */
+export function minskCalendarToday(now: Date = new Date()): { y: number; m: number; d: number } {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Minsk", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(now);
+  const part = (kind: string) => Number(parts.find(item => item.type === kind)?.value);
+  return { y: part("year"), m: part("month") - 1, d: part("day") };
+}
+
+const dayNumber = (y: number, m: number, d: number) => Math.floor(Date.UTC(y, m, d) / 86_400_000);
+
+/** True when the calendar key (YYYY-month0-D) is before today in Minsk; an unreadable key counts as past. */
+export function calendarKeyIsPast(key: string | null, now: Date = new Date()): boolean {
+  if (!key) return false;
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(key);
+  if (!match) return true;
+  const today = minskCalendarToday(now);
+  return dayNumber(Number(match[1]), Number(match[2]), Number(match[3])) < dayNumber(today.y, today.m, today.d);
+}
+
+/** A saved range that starts in the past is dropped: the parent picks the dates again. */
+export function dropPastRange<T extends { dateRangeFrom: string | null; dateRangeTo: string | null }>(
+  quiz: T, now: Date = new Date(),
+): T {
+  return calendarKeyIsPast(quiz.dateRangeFrom, now) || calendarKeyIsPast(quiz.dateRangeTo, now)
+    ? { ...quiz, dateRangeFrom: null, dateRangeTo: null } : quiz;
+}

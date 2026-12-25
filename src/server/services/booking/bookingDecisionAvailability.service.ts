@@ -177,8 +177,12 @@ export async function getBusinessBookingDecisionAvailability(
     return options.reoffer ? unavailable("Повторное предложение пока доступно только для событий")
       : { canConfirm: true, code: "NOT_APPLICABLE", message: "Для этой заявки учёт мест по сеансам не применяется", remaining: null, capacity: null };
   }
+  // The authenticated booking tenant is already established above. For an
+  // existing request, validate the shared event capacity without requiring
+  // current publication ownership. A reoffer is a new reservation and still
+  // requires current ownership.
   const activity = await db.activity.findFirst({
-    where: { ...(options.reoffer ? getPublicActivityDetailWhere() : {}), id: request.activityId, businessId, type: "EVENT" },
+    where: { ...(options.reoffer ? getPublicActivityDetailWhere() : {}), id: request.activityId, ...(options.reoffer ? { businessId } : {}), type: "EVENT" },
     select: { bookingEnabled: true, bookingMode: true, scheduleJson: true, bookingCapacityPerSlot: true },
   });
   if (!activity) return unavailable("Событие не найдено");
