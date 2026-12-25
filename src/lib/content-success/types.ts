@@ -33,6 +33,10 @@ export type ContentSuccessPayload = {
   offerKind?: string | null;
   offerDurationType?: string | null;
   offerCampProgramType?: string | null;
+  /** Party offers get the «Что дальше» steps on their first publication. */
+  offerProductType?: string | null;
+  /** False when a published offer is edited: the steps are not shown again. */
+  firstPublication?: boolean;
 };
 
 export type ResolvedContentLinks = {
@@ -58,4 +62,6 @@ export type ResolvedContentSuccessState = {
     label: string;
     href: string;
   } | null;
+  nextSteps?: { title: string; text: string }[] | null;
+  nextStepsAction?: { label: string; href: string } | null;
 };
