@@ -111,6 +111,7 @@ export async function getBillingTransactionsSummary(filters?: BillingTransaction
         type: true,
         status: true,
         amount: true,
+        affectsAdvertisingDeposit: true,
       },
     }),
     prisma.billingTransaction.count({ where }),
@@ -120,7 +121,8 @@ export async function getBillingTransactionsSummary(filters?: BillingTransaction
     (summary, row) => {
       const amount = row.amount;
 
-      if (row.status === BillingTransactionStatus.SUCCEEDED) {
+      // Totals explain the advertising balance next to them, so PRO payments stay only in the history.
+      if (row.status === BillingTransactionStatus.SUCCEEDED && row.affectsAdvertisingDeposit) {
         summary.netChange = summary.netChange.plus(amount);
 
         if (row.type === BillingTransactionType.DEPOSIT_TOPUP) {
