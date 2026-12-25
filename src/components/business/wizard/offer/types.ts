@@ -5,6 +5,7 @@ import type { PartyCategory, PartyOccasion } from "@prisma/client";
 import type { PublicationAccess } from "@/features/publication-access";
 import type { FaqItem } from "@/lib/faq/faqItems";
 import type { OfferScheduleForm } from "@/lib/offers/offerSchedule";
+import type { ClassConditionsForm, ClassContentForm } from "./classOfferForm";
 
 export type { PartyCategory, PartyOccasion };
 
@@ -88,6 +89,10 @@ export type OfferWizardStepKey =
   | "openingHours"
   | "classSchedule"
   | "bookingMethod"
+  | "classPlace"
+  | "classGroups"
+  | "classTeachers"
+  | "classTerms"
   | "review";
 
 /** Internal compatibility for legacy step validation; rendered offer wizard always uses v2. */
@@ -170,6 +175,10 @@ export interface OfferFormData {
   classDuration: string;
   classGroupSize: string;
   classFormat: "trial" | "course" | "subscription" | null;
+  /** Занятия: формат, языки, направления, возраст групп, педагоги. */
+  classContent: ClassContentForm;
+  /** Занятия: свой раздел и условия для родителя. */
+  classConditions: ClassConditionsForm;
   
   // Camp schedule fields (CAMP only): JSON в БД (campSessions)
   campSessions: CampSessionEntry[];

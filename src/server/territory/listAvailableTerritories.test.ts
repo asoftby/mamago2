@@ -80,10 +80,13 @@ async function counting() {
   assert.equal((seen.activity as unknown[]).length, 1, "events: one EVENT-activity query, as in the kuda feed");
   const offerQueries = (seen.offer as unknown[]).map((q) => JSON.stringify(q));
   assert.equal(offerQueries.length, 3);
-  assert.ok(offerQueries[0].includes('"kind":"SERVICE"'), "classes = SERVICE offers, as in classesDiscoveryFeed");
+  assert.ok(offerQueries[0].includes('"kind":"SERVICE"'), "classes = the classesDiscoveryFeed membership");
+  assert.ok(offerQueries[0].includes('"REGULAR_ACTIVITY"') && offerQueries[0].includes('"ONE_TIME_ACTIVITY"'), "classes = regular and one-off classes");
+  assert.ok(!offerQueries[0].includes("PLACE_VISIT") && !offerQueries[0].includes('"CAMP"'), "place visits and camps are not classes");
   assert.ok(offerQueries[1].includes('"placements"') && offerQueries[1].includes('"BIRTHDAY"'), "birthday = approved BIRTHDAY placements, as in birthdayDiscoveryFeed");
   assert.ok(offerQueries[1].includes('"territoryId":{"in":["t1"]}'), "birthday is scoped through the place territory");
-  assert.ok(offerQueries[2].includes('"kind":{"not":"SERVICE"}'));
+  assert.ok(offerQueries[2].includes('"productType":{"in":["PLACE_VISIT","CAMP"]}'), "offers = place visits and camps outside the section feeds");
+  assert.ok(offerQueries[2].includes('{"kind":"EVENT","productType":null}'), "untyped legacy EVENT offers stay counted");
   assert.ok(!JSON.stringify(seen.activity).includes("COURSE"), "classes are not counted from activities");
   const articleWhere = JSON.stringify(seen.article);
   assert.ok(articleWhere.includes("additionalGeographyTargets") && articleWhere.includes("regionTerritoryId"));

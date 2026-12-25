@@ -31,6 +31,9 @@ export function ClassesChipBar({
           const params = new URLSearchParams(searchParams.toString());
           params.delete("chip");
           params.delete("page");
+          // Язык и направление относятся к своему разделу.
+          params.delete("lang");
+          params.delete("dir");
           const basePath = pathname.replace(/\/classes(?:\/[^/]+)?$/, "/classes");
           const destination = chip.slug === "all" ? basePath : `${basePath}/${encodeURIComponent(chip.slug)}`;
           const next = params.toString();

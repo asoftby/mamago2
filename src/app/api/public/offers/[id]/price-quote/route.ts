@@ -40,7 +40,8 @@ export async function POST(request: NextRequest, { params }: {
       id: true, currency: true, priceItems: true,
       place: { select: { ownerBusinessId: true } },
       classGroups: { include: { tariffs: true } },
-      offerBooking: { select: { basePriceByn: true, options: true, durationMin: true, scheduleKind: true, maxExtensionHours: true, extensionHourPriceByn: true, extensionDiscountPercent: true } },
+      offerBooking: { select: { basePriceByn: true, options: true, durationMin: true, scheduleKind: true, maxExtensionHours: true, extensionHourPriceByn: true, extensionDiscountPercent: true,
+        rules: { select: { classGroupId: true, startMinutes: true, endMinutes: true } } } },
     },
   });
   if (!offer?.place?.ownerBusinessId || !offer.offerBooking) {
@@ -60,7 +61,10 @@ export async function POST(request: NextRequest, { params }: {
       return NextResponse.json({ error: "Продолжительность недоступна" }, { status: 422 });
     }
   } else if (offer.offerBooking.durationMin !== null &&
-      durationMinutes !== offer.offerBooking.durationMin) {
+      durationMinutes !== offer.offerBooking.durationMin &&
+      // A class group may last longer or shorter than the shared value.
+      !(input.data.classGroupId && offer.offerBooking.rules.some((rule) =>
+        rule.classGroupId === input.data.classGroupId && rule.endMinutes - rule.startMinutes === durationMinutes))) {
     return NextResponse.json({ error: "Продолжительность недоступна" }, { status: 422 });
   }
   const groups = offer.classGroups.filter(group => group.active);

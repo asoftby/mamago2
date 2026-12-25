@@ -22,8 +22,10 @@ export async function submitPublicReview(tx: Prisma.TransactionClient, input: {
   user: { id: string; displayName: string | null; email: string; phoneVerifiedAt: Date };
   target: { type: ReviewTargetType; id: string };
   rating: number; text: string; visit?: { sentiment: "LIKE" | "NEUTRAL" | "DISLIKE"; familyId: string | null };
+  /** Заявка завершена организатором: визит подтверждён не только словами родителя. */
+  visitCompleted?: boolean;
 }) {
-  const { user, target, rating, text, visit } = input;
+  const { user, target, rating, text, visit, visitCompleted } = input;
   if (target.type === "PLACE") {
     const sourceReviewId = `user:${createHash("sha256").update(user.id).digest("hex")}`;
     const legacy = await tx.placeReview.findFirst({ where: { placeId: target.id, source: "MAMAGO", OR: [{ sourceReviewId }, { sourceReviewId: null, authorName: user.displayName || user.email }] }, select: { id: true } });
@@ -31,7 +33,7 @@ export async function submitPublicReview(tx: Prisma.TransactionClient, input: {
   }
   const reaction = await tx.feedbackReaction.upsert({
     where: { actorKey_targetType_targetId_occurrenceKey: { actorKey: `user:${user.id}`, targetType: target.type, targetId: target.id, occurrenceKey: PUBLIC_REVIEW_KEY } },
-    create: { actorKey: `user:${user.id}`, userId: user.id, targetType: target.type, targetId: target.id, occurrenceKey: PUBLIC_REVIEW_KEY, value: visit ? experienceSentimentToValue(visit.sentiment) : legacyStarsToFeedbackValue(rating), visitStatus: visit ? "SELF_REPORTED" : "NONE", source: visit ? "PLAN" : "CARD", isPublicEligible: false },
+    create: { actorKey: `user:${user.id}`, userId: user.id, targetType: target.type, targetId: target.id, occurrenceKey: PUBLIC_REVIEW_KEY, value: visit ? experienceSentimentToValue(visit.sentiment) : legacyStarsToFeedbackValue(rating), visitStatus: visitCompleted ? "VERIFIED" : visit ? "SELF_REPORTED" : "NONE", source: visit ? "PLAN" : "CARD", isPublicEligible: false },
     update: {}, select: { id: true },
   });
   const existing = await tx.feedbackReview.findUnique({ where: { reactionId: reaction.id } });

@@ -6368,3 +6368,42 @@ distributor_company_id=550) и хотели бы уточнить несколь
 - Dependencies: agreed date semantics and recipient-change policy; synthetic DB / integration tests.
 - Acceptance criteria: public preview, business manual selection and write validation agree on supported legacy dates; recipient changes preserve tenant isolation and existing bookings, or reject unsafe mutation atomically; no new publication entity.
 - Source: docs/audits/event-booking-recipient-20261219.md.
+
+## [BACKLOG-258] Уведомления бизнесу о решении модерации по предложению не доставляются
+
+- Status: OPEN
+- Priority: P1
+- Area: Модерация / уведомления бизнеса
+- Added: 2026-12-22
+- Reason deferred: ошибка была до занятий без места и касается всех предложений; исправление меняет получателей уведомлений и требует отдельной проверки.
+- Context: `approveOffer`, `needsRevisionOffer`, `rejectOffer` в `src/server/services/moderation.service.ts` передают в `notifyOffer*` ID бизнеса (`ownerBusinessId`), а функции пишут его в `Notification.userId`.
+- Current state: на временной базе создание уведомления падает с нарушением внешнего ключа `Notification_userId_fkey`, ошибка только пишется в лог. Модерация при этом проходит.
+- Dependencies: решить, кому слать: владельцу бизнеса или всем участникам с доступом.
+- Acceptance criteria: после одобрения, возврата и отклонения предложения получатель бизнеса видит уведомление; тест на реальной базе.
+- Source: проверка занятий только онлайн без места.
+
+## [BACKLOG-259] Восстановление фильтров каталога запрашивает страницу много раз
+
+- Status: OPEN
+- Priority: P2
+- Area: Каталог / фильтры / нагрузка на сервер
+- Added: 2026-12-22
+- Reason deferred: поведение общего хранилища фильтров, затрагивает «Куда пойти» и все каталоги.
+- Context: `useDiscoveryFilters` в `src/features/filters/discovery/filters.store.ts` восстанавливает сохранённые фильтры в адрес в своём эффекте. Хук вызывают несколько компонентов страницы.
+- Current state: локально в режиме разработки открытие `/minsk/classes` с сохранённым форматом дало 18 одинаковых запросов страницы подряд. Причина (по одному `router.replace` от каждого вызова хука) предположена по коду, в production-сборке не измерялось.
+- Dependencies: нет.
+- Acceptance criteria: восстановление фильтров делает один переход и один запрос страницы; замер до и после в production-сборке.
+- Source: сквозная проверка занятий.
+
+## [BACKLOG-260] Выбор продолжительности при онлайн-записи всегда отклоняется
+
+- Status: OPEN
+- Priority: P2
+- Area: Онлайн-запись / слоты предложения
+- Added: 2026-12-22
+- Reason deferred: ошибка была до отзывов и относится к предложениям с продлением времени.
+- Context: `src/app/api/public/offers/[id]/slots/route.ts` проверяет `durationMinutes` выражением `/^\\d+$/`, где обратная косая черта удвоена.
+- Current state: найдено чтением кода. Число не проходит проверку, поэтому ответ с выбранной продолжительностью будет 422. Запросом не воспроизводилось.
+- Dependencies: нет.
+- Acceptance criteria: разрешённая продолжительность возвращает слоты, неразрешённая даёт 422; есть тест маршрута.
+- Source: сквозная проверка занятий.

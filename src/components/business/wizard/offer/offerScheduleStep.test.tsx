@@ -47,7 +47,11 @@ const bookingPlace = booking(form("PLACE_VISIT"));
 for (const text of ["Без записи", "По заявке", "Своя ссылка", "3. Как к вам записываются", "Календаре кабинета"]) {
   assert.ok(bookingPlace.includes(text), text);
 }
-assert.ok(booking(form("REGULAR_ACTIVITY")).includes("3. Как к вам записываются"));
+const classBooking = booking(form("REGULAR_ACTIVITY"));
+assert.ok(classBooking.includes("Приём заявок"));
+assert.ok(!classBooking.includes("Онлайн-запись на время"), "online slots are not offered for new classes");
+assert.ok(booking(form("REGULAR_ACTIVITY", { bookingMethod: "USE_PUBLICATION_SLOTS" })).includes("Онлайн-запись на время"),
+  "an already enabled online booking stays visible");
 assert.ok(booking(form("CAMP")).includes("1. Как к вам записываются"));
 const campBookingHtml = booking(form("CAMP", { bookingMethod: "EXTERNAL", externalUrl: "https://example.by" }));
 assert.ok(campBookingHtml.includes("Отправить заявку"));
@@ -68,24 +72,25 @@ assert.ok(legacy.includes("По расписанию: выбор времени"
 assert.ok(legacy.includes("сохранены"));
 
 // расписание занятий: регулярные группы и список дат
-const classHtml = (data: OfferFormData) =>
-  renderToStaticMarkup(createElement(StepClassSchedule, { data, onChange: noop, isEditable: true }));
+const classHtml = (data: OfferFormData, activeGroupId?: string) =>
+  renderToStaticMarkup(createElement(StepClassSchedule, {
+    data, onChange: noop, isEditable: true, onActiveGroupChange: noop,
+    activeGroupId: activeGroupId ?? data.schedule.classSchedule.groups[0]?.id ?? null,
+  }));
 const regularForm = form("REGULAR_ACTIVITY");
 regularForm.classDuration = "60 минут";
 regularForm.schedule.classSchedule.groups = [{ id: "g1", days: [2, 4], time: "17:30", seats: "8" }];
 const regularHtml = classHtml(regularForm);
-for (const text of ["1. Когда проходят занятия", "Группа 1", "Добавить группу", "Курс с началом и концом", "Длительность занятия: 60 мин", "2. Выходные и особые дни"]) {
+for (const text of ["Расписание группы", "Группа 1", "Дни занятий", "Даты курса", "60 мин", "Выходные и особые дни"]) {
   assert.ok(regularHtml.includes(text), text);
 }
-const noDuration = classHtml(form("REGULAR_ACTIVITY"));
-assert.ok(noDuration.includes("продолжительность занятия числом"));
 const onceForm = form("ONE_TIME_ACTIVITY");
 onceForm.classDuration = "90";
 onceForm.schedule.classSchedule.dates = [{ id: "d1", date: "2026-10-17", time: "12:00", seats: "" }];
 const onceHtml = classHtml(onceForm);
-assert.ok(onceHtml.includes("1. Даты занятий"));
+assert.ok(onceHtml.includes("Даты занятий"));
 assert.ok(onceHtml.includes("Добавить дату"));
-assert.ok(!onceHtml.includes("Добавить группу"));
+assert.ok(!onceHtml.includes("Расписание группы"));
 
 console.log("offerScheduleStep tests passed");
 
@@ -98,12 +103,13 @@ mixed.schedule.classSchedule.groups = [
   { id: "until", days: [3], time: "17:00", seats: "10", period: { from: null, to: "2026-12-31" } },
   { id: "forever", days: [5], time: "17:00", seats: "10", period: null },
 ];
-const mixedHtml = classHtml(mixed);
-for (const id of ["oct", "nov", "until", "forever"]) assert.ok(mixedHtml.includes(`id="class-period-${id}"`));
-assert.ok(!mixedHtml.includes('id="class-period"'));
+for (const id of ["oct", "nov", "until", "forever"]) {
+  assert.ok(classHtml(mixed, id).includes(`id="class-period-${id}"`), "each group opens with its own period");
+}
 const endOnlyLabel = `… — ${new Date(2026, 11, 31).toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" })}`;
-assert.ok(mixedHtml.includes(endOnlyLabel), "end-only period should display its date, not an empty placeholder");
-assert.equal((mixedHtml.match(/Без ограничения по датам/g) ?? []).length, 1);
+assert.ok(classHtml(mixed, "until").includes(endOnlyLabel), "end-only period should display its date, not an empty placeholder");
+assert.ok(classHtml(mixed, "forever").includes("Без ограничения по датам"));
+assert.ok(!classHtml(mixed, "oct").includes("Без ограничения по датам"));
 console.log("mixed class period display tests passed");
 
 const savedClass = {

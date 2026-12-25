@@ -16,7 +16,7 @@ export async function countPublicClassesCategory(cityId: string, citySlug: strin
   const placeWhere = scope ? placeInTerritoryScopeWhere(scope.territoryIds) : { cityId };
   const where = buildClassesDiscoveryWhere({
     publicWhereParts, cityId, placeWhere, targetRegionId,
-    chipSlug, now: new Date(), free: false, priceMax: null,
+    chipSlug, now: new Date(), free: false, priceMax: null, localOnly: true,
   });
   try {
     return await prisma.offer.count({ where });
