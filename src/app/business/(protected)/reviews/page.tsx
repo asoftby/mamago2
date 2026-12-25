@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { Badge } from "@/components/ui/badge";
 import { BusinessSurfaceCard } from "@/components/business/ui/BusinessSurfaceCard";
-import { getAbsolutePlacePublicUrl } from "@/lib/placePublicUrl";
 import Link from "next/link";
 import {
   Select,
@@ -19,7 +18,6 @@ import {
 
 interface Review {
   id: string;
-  placeId: string;
   source: "MAMAGO" | "GOOGLE";
   authorName: string;
   rating: number;
@@ -29,11 +27,8 @@ interface Review {
   ownerReplyText: string | null;
   ownerReplyAuthorName: string | null;
   ownerReplyCreatedAt: string | null;
-  place: {
-    id: string;
-    title: string;
-    slug: string | null;
-  };
+  targetType: "PLACE" | "OFFER";
+  target: { title: string; href: string | null };
 }
 
 type FilterSource = "all" | "mamago" | "google";
@@ -284,17 +279,18 @@ export default function BusinessReviewsPage() {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="space-y-1 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-semibold text-lg">{review.place.title}</h3>
-                    <Link
-                      href={getAbsolutePlacePublicUrl({
-                        slug: review.place.slug,
-                        id: review.place.id,
-                      }) ?? "#"}
-                      target="_blank"
-                      className="text-blue-600 hover:text-blue-700"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                    </Link>
+                    <h3 className="font-semibold text-lg">{review.target.title}</h3>
+                    {review.target.href ? (
+                      <Link
+                        href={review.target.href}
+                        target="_blank"
+                        aria-label="Открыть публикацию"
+                        className="text-blue-600 hover:text-blue-700"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                      </Link>
+                    ) : null}
+                    {review.targetType === "OFFER" ? <Badge variant="outline">Предложение</Badge> : null}
                     <Badge variant={review.source === "MAMAGO" ? "default" : "secondary"}>
                       {review.source === "MAMAGO" ? "mamaGo" : "Google"}
                     </Badge>
@@ -401,7 +397,7 @@ export default function BusinessReviewsPage() {
                   <div className="text-sm text-gray-600">
                     Отзыв из Google Maps.{" "}
                     <a
-                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(review.place.title)}`}
+                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(review.target.title)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-blue-600 hover:underline"

@@ -23,7 +23,6 @@ import {
   type GroupConfig,
   type SignalGroup,
 } from "../../shared/StructuredDiscoverySignalPicker";
-import { OfferClassChipPicker } from "../components/OfferClassChipPicker";
 import { OfferCategoryPicker } from "../components/OfferCategoryPicker";
 import { AgePolicy, SignalEntityType } from "@prisma/client";
 import { getProgramTypeLabel } from "@/lib/public/publicVerticalResolver";
@@ -171,8 +170,8 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
         </p>
       </div>
 
-      {v2 && (isClassOffer || data.productType === "PLACE_VISIT") && (
-        <section className="space-y-3" aria-label={isClassOffer ? "Разделы занятий" : "Категория посещения"}>
+      {v2 && data.productType === "PLACE_VISIT" && (
+        <section className="space-y-3" aria-label="Категория посещения">
           <OfferCategoryPicker
             productType={data.productType!}
             value={data.categoryIds}
@@ -321,8 +320,8 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
         </div>
       )}
 
-      {/* Age Groups */}
-      <div className="space-y-2">
+      {/* Age Groups; у занятий возраст задаётся в настройках группы */}
+      {isClassOffer ? null : <div className="space-y-2">
         <Label>Возрастные группы</Label>
         <ChipsRow
           layout="masonry"
@@ -344,7 +343,7 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
         <p className="text-xs text-muted-foreground">
           Для кого подходит это предложение
         </p>
-      </div>
+      </div>}
 
       <Collapsible open={moreOpen} onOpenChange={setMoreOpen}>
         <CollapsibleTrigger asChild>
@@ -416,6 +415,7 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
             />
             <p className="text-xs text-muted-foreground">Одна фраза от вас. Показывается как цитата в подборках журнала. {140 - (data.venuePitch ?? "").length} симв.</p>
           </div>
+          {isClassOffer ? null : <>
           <div className="space-y-2">
             <Label htmlFor="visitorNote">Учтите <span className="font-normal text-muted-foreground">— необязательно</span></Label>
             <Input
@@ -433,16 +433,7 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
             value={data.faqItems}
             onChange={(faqItems) => onChange({ faqItems })}
           />
-          {isClassOffer && (
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold">Разделы занятий</h3>
-              <OfferClassChipPicker
-                value={data.classChipSlugs ?? []}
-                onChange={(classChipSlugs) => onChange({ classChipSlugs })}
-                disabled={!isEditable}
-              />
-            </div>
-          )}
+          </>}
         </div>
         </CollapsibleContent>
       </Collapsible>

@@ -80,6 +80,7 @@ async function getQueueItems(): Promise<QueueItem[]> {
           id: true,
           title: true,
           createdAt: true,
+          ownerBusiness: { select: { name: true } },
           place: {
             select: {
               city: { select: { name: true } },
@@ -131,7 +132,7 @@ async function getQueueItems(): Promise<QueueItem[]> {
     title: offer.title,
     cityName: offer.place?.city?.name ?? null,
     businessName:
-      offer.place?.createdBy.business?.name || offer.place?.createdBy.email || "—",
+      offer.place?.createdBy.business?.name || offer.place?.createdBy.email || offer.ownerBusiness?.name || "—",
     submittedAt: offer.createdAt,
     submittedAtLabel: formatDistanceToNow(offer.createdAt, { addSuffix: true, locale: ru }),
     reviewHref: `/editor/offer/${offer.id}/edit?returnTo=${encodeURIComponent(QUEUE_RETURN)}`,

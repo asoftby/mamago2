@@ -44,8 +44,9 @@ test("place visit offer uses the existing OFFER model and editor", () => {
   }
   assert.match(wizard, /creationIntent === "place" \? "PLACE_VISIT"/);
   const info = readFileSync("src/components/business/wizard/offer/steps/Step2Information.tsx", "utf8");
-  assert.match(info, /isClassOffer \|\| data\.productType === "PLACE_VISIT"/);
-  assert.match(info, /<OfferCategoryPicker/);
+  assert.match(info, /data\.productType === "PLACE_VISIT" && \([\s\S]*?<OfferCategoryPicker/);
+  // Classes choose their section on step one, next to the class type.
+  assert.match(readFileSync("src/components/business/wizard/offer/steps/Step1Type.tsx", "utf8"), /offerIsClass\(data\.productType\) && \([\s\S]*?<ClassSectionFields/);
   assert.ok(wizard.includes("...getOfferTypeSelection(selectedType)"));
   assert.match(wizard, /if \(mode !== "edit" \|\| !offer \|\| initialStepNumber == null \|\| initialStepNumber < 1\) \{[\s\S]*?return "type";/);
 });

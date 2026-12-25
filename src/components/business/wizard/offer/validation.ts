@@ -1,10 +1,12 @@
 // Offer Wizard Validation
 // Inherits Event Wizard architecture 1-to-1
 
+import { classMayOmitPlace } from "./classOfferForm";
 import type { OfferFormData, OfferWizardVariant } from "./types";
 import { getStepsForOfferType, getV2StepMembers } from "./offerWizardSteps.config";
 import { getScheduleMissingFields } from "@/lib/offers/offerSchedule";
-import { getClassScheduleMissingFields } from "@/lib/offers/offerClassSchedule";
+import { getClassScheduleMissingFields, offerIsClass } from "@/lib/offers/offerClassSchedule";
+import { getClassChecks } from "./classOfferForm";
 import { validatePublicationAccess } from "@/features/publication-access";
 import { showCampLodgingFormFields } from "./campOfferModel";
 import { isOfferContactsComplete, isValidPhone, isValidUrl } from "./contacts";
@@ -376,7 +378,7 @@ function validateStep6(data: OfferFormData): ValidationResult {
   const warnings: string[] = [];
   const isComplete = isOfferContactsComplete(data);
 
-  if (!data.placeId && data.contactSource !== "place") {
+  if (!data.placeId && data.contactSource !== "place" && !classMayOmitPlace(data)) {
     errors.push("Выберите место для предложения");
   }
 
@@ -519,6 +521,15 @@ function validateBookingSettings(booking: OfferFormData["bookingSettings"]): boo
   return false;
 }
 
+/** Занятия: единый список обязательных полей плюс правила расписания, которые проверит сервер. */
+function validateClassForSubmit(data: OfferFormData): ValidationResult {
+  const missing = getClassChecks(data).filter((check) => !check.ok).map((check) => check.label);
+  const errors = missing.length > 0
+    ? missing.map((label) => `Не заполнено: ${label}`)
+    : getClassScheduleMissingFields(data.schedule.classSchedule, data.productType, data.classDuration);
+  return { isValid: errors.length === 0, isComplete: errors.length === 0, errors, warnings: [] };
+}
+
 /**
  * Final validation for submit (strict)
  */
@@ -526,6 +537,7 @@ export function validateForSubmit(
   data: OfferFormData,
   variant: OfferWizardVariant = "v1",
 ): ValidationResult {
+  if (variant === "v2" && offerIsClass(data.productType)) return validateClassForSubmit(data);
   const allErrors: string[] = [];
   const allWarnings: string[] = [];
   const steps = getStepsForOfferType(data.offerWizardType, data.productType, variant).filter(
