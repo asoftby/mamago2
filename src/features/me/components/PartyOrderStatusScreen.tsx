@@ -50,6 +50,8 @@ export type PartyOrderScreenData = {
   cancelBlocker: string | null;
   /** Confirmed performers to contact about changes or cancellation. */
   contacts?: Array<{ title: string; phone: string | null }>;
+  /** Why the plan cannot be confirmed yet; null when it can (only while ANCHOR_CONFIRMED). */
+  planBlocker?: string | null;
   date: string | null;
   time: string | null;
   /** Known cost after submission: confirmed money, live quotes and catalogue prices apart. */
@@ -68,8 +70,8 @@ export type PartyOrderScreenData = {
     /** Set when the performer marked the prepayment as received. */
     prepaidAt?: string | null;
     category?: string;
-    /** CHOOSE: pick one other performer here; REBUILD: a package anchor is replaced in the builder. */
-    alternative?: "CHOOSE" | "REBUILD" | null;
+    /** CHOOSE: pick one other performer (a package is replaced as a whole). */
+    alternative?: "CHOOSE" | null;
     request: PartyScreenRequest | null;
     /** Live offers from other companies for the same service. */
     otherOffers?: Array<PartyScreenRequest & { title: string }>;
@@ -90,6 +92,8 @@ const stageLabels: Record<string, string> = {
 const orderNotices: Record<string, string> = {
   NEEDS_ALTERNATIVE: "Основная услуга не подтверждена. Можно выбрать другой вариант или отменить праздник.",
   CANCELLED: "Праздник отменён. Заявки исполнителям закрыты.",
+  AGREED: "План праздника подтверждён. Все выбранные исполнители подтвердили свои услуги.",
+  COMPLETED: "Праздник прошёл.",
 };
 
 export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData }) {
@@ -119,6 +123,33 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
       setPending(null);
     }
   };
+
+  const agreePlan = async () => {
+    if (pending) return;
+    setPending("agree");
+    setError(null);
+    try {
+      const res = await fetch(`/api/parent/parties/${encodeURIComponent(party.id)}/agree-plan`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version: party.version }),
+      });
+      if (!res.ok) {
+        const result = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(result.error || "Не удалось подтвердить план");
+      }
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось подтвердить план");
+    } finally {
+      setPending(null);
+    }
+  };
+
+  // Services the parent actually agreed with performers, for the plan summary.
+  const planServices = party.items.filter((item) => item.role !== "INCLUDED" && item.request?.partyStage === "CONFIRMED");
+  const planTotal = planServices.reduce((sum, item) => sum + Number(item.request?.quote?.priceByn ?? 0), 0);
+  const showPlanSummary = party.status === "ANCHOR_CONFIRMED";
 
   const accept = async (requestId: string, quoteId: string, expectedVersion: number, decision = "accept") => {
     if (pending) return;
@@ -173,6 +204,46 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
             className="inline-flex h-[52px] items-center justify-center rounded-full bg-primary px-6 text-[15px] font-semibold text-white">
             Продолжить в конструкторе
           </Link>
+        ) : null}
+        {["ANCHOR_CONFIRMED", "AGREED", "CHANGE_PENDING", "COMPLETED"].includes(party.status) ? (
+          <Link href={`/me/birthdays/${encodeURIComponent(party.id)}/plan`}
+            className="inline-flex h-[46px] items-center justify-center rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]">
+            План праздника
+          </Link>
+        ) : null}
+        {showPlanSummary ? (
+          <section aria-label="Итоговый план" className="space-y-3 rounded-[24px] border border-[#ECE6DD] bg-white p-5">
+            <h2 className="text-lg font-semibold text-foreground">Итоговый план</h2>
+            {planServices.length > 0 ? (
+              <ul className="space-y-1 text-sm">
+                {planServices.map((item) => (
+                  <li key={item.id} className="flex justify-between gap-3">
+                    <span>{item.title}</span>
+                    {item.request?.quote?.priceByn ? (
+                      <span className="tabular-nums">{Number(item.request.quote.priceByn).toLocaleString("ru-RU")} BYN</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {planTotal > 0 ? (
+              <p className="text-sm font-semibold">Итого по подтверждённым услугам: {planTotal.toLocaleString("ru-RU")} BYN</p>
+            ) : null}
+            {party.planBlocker ? (
+              <p className="text-sm text-muted-foreground">{party.planBlocker}. План можно будет подтвердить после этого.</p>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Все выбранные исполнители подтвердили услуги. Проверьте состав и подтвердите план: после этого
+                  новые заявки не отправляются, а оплата остаётся по условиям каждого исполнителя.
+                </p>
+                <button type="button" disabled={Boolean(pending)} onClick={() => void agreePlan()}
+                  className="inline-flex h-[52px] items-center justify-center rounded-full bg-primary px-6 text-[15px] font-semibold text-white disabled:opacity-50">
+                  {pending === "agree" ? "Подтверждаем…" : "Подтвердить план"}
+                </button>
+              </>
+            )}
+          </section>
         ) : null}
         {error ? <p role="alert" className="rounded-[20px] bg-[#FDECEB] p-4 text-sm text-[#B3261E]">{error}</p> : null}
         <div className="space-y-4">
@@ -268,15 +339,6 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
                 {!cancelled && item.alternative === "CHOOSE" && item.category ? (
                   <PartyAlternativePicker partyId={party.id} itemId={item.id} category={item.category} version={party.version} />
                 ) : null}
-                {!cancelled && item.alternative === "REBUILD" ? (
-                  <p className="border-t border-border pt-3 text-sm text-muted-foreground">
-                    Пакет нельзя заменить внутри этого заказа.{" "}
-                    <Link href={"/" + (party.citySlug ?? "minsk") + "/birthday/make"} className="font-medium text-primary underline-offset-2 hover:underline">
-                      Выбрать другой пакет
-                    </Link>
-                    {". Этот праздник можно отменить ниже, исполнители ничего не подтверждали."}
-                  </p>
-                ) : null}
               </section>
             );
           })}
@@ -311,7 +373,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
             </Link>
           </section>
         ) : null}
-        {!cancelled ? (
+        {!cancelled && party.status !== "COMPLETED" ? (
           <section className="space-y-2 border-t border-border pt-5">
             {party.cancelBlocker ? (
               <PartyCancelRequest partyId={party.id} blocker={party.cancelBlocker} contacts={party.contacts ?? []} />

@@ -2,7 +2,7 @@ import type { OfferPageData } from "./offerPageTypes";
 import { extractPartyDetails, type PartyCategoryKey } from "@/features/birthday/builder/lib/realCatalog";
 import { packageComponentRuleLabel } from "@/lib/birthday/packageComponentRules";
 
-const LEGACY_PARTY_CATEGORY_LABELS: Record<PartyCategoryKey, string> = {
+export const PARTY_CATEGORY_LABELS: Record<PartyCategoryKey, string> = {
   VENUE: "Площадка", ANIMATOR: "Аниматор", SHOW: "Шоу", MASTER_CLASS: "Мастер-класс",
   CAKE: "Торт", FOOD: "Угощения", DECOR: "Декор", PHOTO: "Фото",
   PROGRAM: "Программа", OTHER: "Услуга для праздника",
@@ -19,6 +19,6 @@ export function projectPackageIncludedItems(rows: readonly {
   const legacyCategories = extractPartyDetails(details, rows).includedCategories.filter(category => !represented.has(category));
   return [
     ...included.map(row => ({ id: row.id, title: row.title, ruleLabel: packageComponentRuleLabel(row.removalPolicy) })),
-    ...legacyCategories.map(category => ({ id: `legacy:${category}`, title: LEGACY_PARTY_CATEGORY_LABELS[category], ruleLabel: packageComponentRuleLabel(null) })),
+    ...legacyCategories.map(category => ({ id: `legacy:${category}`, title: PARTY_CATEGORY_LABELS[category], ruleLabel: packageComponentRuleLabel(null) })),
   ];
 }

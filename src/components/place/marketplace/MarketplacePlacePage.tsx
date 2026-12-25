@@ -20,6 +20,7 @@ import type { FaqItem } from "@/lib/faq/faqItems";
 import type { NormalizedPlacePhone } from "@/lib/place/placePhones";
 import type { MediaGalleryItem } from "@/lib/media/galleryTypes";
 import type { CanonicalCtaObject } from "@/lib/cta-platform";
+import { LocationMap } from "@/components/shared/LocationBlock";
 
 interface MarketplacePlacePageProps {
   place: {
@@ -231,6 +232,16 @@ export function MarketplacePlacePage({
       {place.workingHoursSummary && (
         <WorkingHoursSection summary={place.workingHoursSummary} />
       )}
+
+      {place.latitude != null && place.longitude != null ? (
+        <section className="bg-white py-5" aria-label="Карта">
+          <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7">
+            <h2 className="mb-4 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">Где находится</h2>
+            <LocationMap name={place.title} lat={place.latitude} lng={place.longitude}
+              className="aspect-video max-w-[760px] rounded-[24px] border border-[rgba(20,18,16,0.1)] bg-[#F6F1E9]" />
+          </div>
+        </section>
+      ) : null}
 
       {/* Price list */}
       {place.priceData && (place.priceData.items.length > 0 || place.priceData.note.trim()) && (

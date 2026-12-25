@@ -85,7 +85,8 @@ export function PlanWhenView({
   const [calendar, setCalendar] = React.useState(false);
   // Кто идёт — только про эту запись: общий выбор «Для кого ищем» не меняется.
   const [attendees, setAttendees] = React.useState(readLastAttendees);
-  const people = family?.menuUser && !family.loading && family.personas.length > 1 ? family.personas : [];
+  // Перенос меняет только день: состав записи остаётся прежним, спрашивать его незачем.
+  const people = !moveMode && family?.menuUser && !family.loading && family.personas.length > 1 ? family.personas : [];
   const going = attendees.filter((id) => people.some((p) => p.id === id));
 
   const pickDay = (iso: string) => {

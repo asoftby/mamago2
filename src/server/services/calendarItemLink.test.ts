@@ -23,5 +23,8 @@ assert.match(page, /headingMenu=\{dayScenario\.menu\}/, "the saved day keeps its
 assert.match(page, /footer=\{dayScenario\.entry\}/, "a member can build or extend the day");
 assert.equal((read("GuestPlan.tsx").match(/<GuestDayScenario \/>/g) ?? []).length, 2, "a guest can build a day with and without saved entries");
 assert.match(read("PlanItemCard.tsx"), /Перенести/, "an entry can be moved to another day");
+const whenView = readFileSync(new URL("../../components/activity/PlanWhenView.tsx", import.meta.url), "utf8");
+assert.match(whenView, /const people = !moveMode &&/, "moving keeps who goes, so it is not asked again");
+assert.match(readFileSync(new URL("../../components/place/marketplace/MarketplacePlacePage.tsx", import.meta.url), "utf8"), /<LocationMap /, "a place page shows the map");
 
 console.log("calendar item link and plan page entries: OK");
