@@ -1,3 +1,6 @@
+import { pluralRu } from "@/components/save-flow/dateFormat";
+import { PARTY_CATEGORY_LABELS } from "@/lib/offer/offerPagePackageComposition";
+
 /**
  * Wave 3.4: the «План праздника» is derived from the order and its confirmed
  * requests on every read, never stored separately, so it cannot drift from
@@ -56,6 +59,10 @@ const FORMAT_LABELS: Record<string, string> = {
   VENUE: "На площадке", PACKAGE: "Готовый праздник", HOME: "Дома", OUTDOOR: "На природе",
 };
 
+function categoryLabel(category: string): string {
+  return PARTY_CATEGORY_LABELS[category as keyof typeof PARTY_CATEGORY_LABELS] ?? "Услуга для праздника";
+}
+
 function minutes(value: string): number {
   const [h, m] = value.split(":").map(Number);
   return h * 60 + m;
@@ -73,7 +80,7 @@ export function buildPartyPlan(source: PartyPlanSource): PartyPlan {
   const services = confirmed.map((item): PartyPlanService => {
     const price = item.confirmedPriceByn == null ? null : Number(item.confirmedPriceByn);
     return {
-      title: item.offer?.title ?? item.category,
+      title: item.offer?.title ?? categoryLabel(item.category),
       performer: item.offer?.place?.title ?? null,
       phone: item.offer?.bookingPhone?.trim() || item.offer?.contactPhone?.trim() || item.offer?.place?.phone?.trim() || null,
       priceByn: Number.isFinite(price) ? price : null,
@@ -84,17 +91,17 @@ export function buildPartyPlan(source: PartyPlanSource): PartyPlan {
   const anchorConfirmed = source.items.some(item => item.role === "ANCHOR" && item.status === "CONFIRMED");
   const packageParts = anchorConfirmed
     ? source.items.filter(item => item.role === "INCLUDED" && item.status === "CONFIRMED")
-      .map(item => item.packageTitle ?? item.category)
+      .map(item => item.packageTitle ?? categoryLabel(item.category))
     : [];
   const pendingCount = source.items.filter(item => item.role !== "INCLUDED" &&
     ["PLANNED", "REQUESTED", "NEEDS_DECISION"].includes(item.status)).length;
   const duration = source.timeFrom && source.timeTo ? minutes(source.timeTo) - minutes(source.timeFrom) : null;
   const guestParts = [
-    source.childrenCount != null ? `${source.childrenCount} детей` : null,
-    source.adultsCount ? `${source.adultsCount} взрослых` : null,
+    source.childrenCount != null ? `${source.childrenCount} ${pluralRu(source.childrenCount, ["ребёнок", "ребёнка", "детей"])}` : null,
+    source.adultsCount ? `${source.adultsCount} ${pluralRu(source.adultsCount, ["взрослый", "взрослых", "взрослых"])}` : null,
   ].filter(Boolean);
   return {
-    childLine: (source.childName || "Именинник") + (source.childAge != null ? `, ${source.childAge} лет` : ""),
+    childLine: (source.childName || "Именинник") + (source.childAge != null ? `, ${source.childAge} ${pluralRu(source.childAge, ["год", "года", "лет"])}` : ""),
     dateIso: source.eventDate?.toISOString().slice(0, 10) ?? null,
     time: source.timeFrom && source.timeTo ? `${source.timeFrom}–${source.timeTo}` : source.timeFrom,
     durationMinutes: duration != null && duration > 0 ? duration : null,

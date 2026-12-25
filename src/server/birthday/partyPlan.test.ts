@@ -35,4 +35,13 @@ assert.equal(plan.totalByn, 450);
 assert.equal(plan.pendingCount, 1, "cancelled services are not pending");
 assert.equal(plan.wishes, "Тема: пираты");
 
+const small = buildPartyPlan({
+  status: "AGREED", childName: null, childAge: 3, venueMode: "PACKAGE", eventDate: null, timeFrom: null, timeTo: null,
+  childrenCount: 21, adultsCount: 1,
+  items: [item({ role: "ANCHOR", position: 0 }), item({ role: "INCLUDED", category: "ANIMATOR", position: 1 })],
+});
+assert.deepEqual(small.packageParts, ["Аниматор"], "parents see a name, not the category code");
+assert.equal(small.childLine, "Именинник, 3 года");
+assert.equal(small.guests, "21 ребёнок, 1 взрослый");
+
 console.log("partyPlan.test.ts: OK");
