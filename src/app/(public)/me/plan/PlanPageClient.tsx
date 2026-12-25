@@ -15,6 +15,7 @@ import { PlanPersonFilter, planPersonFilterOptions } from "@/features/my-plan/co
 import { useSharedPlanAudienceFilters } from "@/features/my-plan/hooks/useSharedPlanAudienceFilters";
 import { filterVisiblePlanEntries, type PlanPersonSelection } from "@/features/my-plan/lib/filterPlanEntriesByPerson";
 import { PlanDayList } from "./PlanDayList";
+import { useGuestDayRecovery, useMemberDayScenario } from "./PlanDayScenario";
 import { PlanNextCard, PlanStatusView, sortUpcoming, useUpcomingItems } from "./PlanUpcoming";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Calendar } from "@/components/ui/calendar";
@@ -66,6 +67,8 @@ export type SerializedPlanItem = {
   recurrenceSeriesId?: string | null;
   recurrenceDate?: string | null;
   offer?: { id: string; slug: string | null; title: string; place: { city: { slug: string } | null } | null } | null;
+  /** Место, маршрут, предложение или статья; у записей, добавленных на клиенте, до перезагрузки нет. */
+  link?: { kind: "place" | "route" | "offer" | "article"; href: string | null } | null;
   title: string | null;
   childId: string | null;
   assigneeUserId?: string | null;
@@ -305,6 +308,11 @@ export function PlanPageClient({
     setView("date");
   };
 
+  const dayScenario = useMemberDayScenario({
+    date: selectedDate, items: itemsByDate[selectedDate] ?? [], selectedPeople: includedPeople, familyChildren, onOpenDate: selectDate,
+  });
+  useGuestDayRecovery(openDay);
+
   const replaceCachedItem = useCallback((saved: SerializedPlanItem) => {
     setItemsByWeek((current) => upsertCalendarWeekItem(current, saved));
     invalidatePlanDayMarkers();
@@ -427,6 +435,8 @@ export function PlanPageClient({
                     onEditManual={openEdit}
                     conflictIds={conflictIds}
                     scenarioStatus={scenarioStatuses[selectedDate]}
+                    headingMenu={dayScenario.menu}
+                    footer={dayScenario.entry}
                   />
                   {laterDays.map((date) => (
                     <PlanDayList

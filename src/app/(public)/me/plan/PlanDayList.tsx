@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import type { SerializedPlanItem } from "./PlanPageClient";
 import { PlanItemCard, type VisibilityChange } from "./PlanItemCard";
@@ -10,6 +10,9 @@ import { DayHeading } from "./PlanTimeline";
 import { resolveScenarioCtaState, resolveScenarioCtaLabel } from "@/features/my-plan/lib/canOpenDayScenario";
 
 type Props = {
+  /** Меню у заголовка дня и кнопка под записями: только у выбранного дня. */
+  headingMenu?: ReactNode;
+  footer?: ReactNode;
   date: string;
   items: SerializedPlanItem[];
   focusItemId?: string | null;
@@ -68,7 +71,7 @@ function conflictNote(item: SerializedPlanItem, items: SerializedPlanItem[], con
   return `В это же время: ${other.activity?.title ?? other.title}${name ? ` (${name})` : ""}`;
 }
 
-export function PlanDayList({ date, items, focusItemId, participantNameById, onRemove, familyView, onVisibilityChange, onEditManual, conflictIds, scenarioStatus }: Props) {
+export function PlanDayList({ headingMenu, footer, date, items, focusItemId, participantNameById, onRemove, familyView, onVisibilityChange, onEditManual, conflictIds, scenarioStatus }: Props) {
   const today = todayKey();
   const focusedRef = useRef<HTMLDivElement>(null);
   const hasFocusedItem = items.some((item) => item.id === focusItemId);
@@ -78,7 +81,7 @@ export function PlanDayList({ date, items, focusItemId, participantNameById, onR
 
   return (
     <div>
-      <DayHeading date={date} />
+      <DayHeading date={date}>{headingMenu}</DayHeading>
       <ScenarioCta date={date} itemCount={items.length} scenarioStatus={scenarioStatus} />
 
       {/* Items or empty state */}
@@ -105,6 +108,7 @@ export function PlanDayList({ date, items, focusItemId, participantNameById, onR
           На {date === today ? "сегодня" : date === addDays(today, 1) ? "завтра" : "этот день"} планов нет.
         </p>
       )}
+      {footer ? <div className="mt-4">{footer}</div> : null}
     </div>
   );
 }

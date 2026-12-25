@@ -1,3 +1,4 @@
+import { DEFAULT_CITY_SLUG } from "@/lib/city/resolveCityContext";
 import { PlanEntryType, PlanItemSource, Prisma } from "@prisma/client";
 import { resolveEventCardCta, type EventCardCta } from "@/lib/event/eventCardCta";
 import { externalParticipationKind, externalRequiresSession, type ExternalParticipationKind, type ExternalParticipationState } from "@/features/my-plan/lib/externalParticipation";
@@ -142,7 +143,14 @@ const calendarItemSelect = {
   recurrenceDate: true,
   activityId: true,
   offerId: true,
-  offer: { select: { id: true, slug: true, title: true, place: { select: { city: { select: { slug: true } } } } } },
+  offer: { select: { id: true, slug: true, title: true, status: true, archivedAt: true, place: { select: { city: { select: { slug: true } } } } } },
+  placeId: true,
+  planPlaceSlug: true,
+  place: { select: { slug: true, status: true, archivedAt: true, ownerBusiness: { select: { operationalStatus: true } }, city: { select: { slug: true } } } },
+  routeId: true,
+  planRouteSlug: true,
+  articleId: true,
+  article: { select: { slug: true, status: true, city: { select: { slug: true } } } },
   coverImageUrl: true,
   createdAt: true,
   userId: true,
@@ -181,6 +189,8 @@ export type FamilyCalendarItemDto = {
   activityId: string | null;
   offerId: string | null;
   offer: { id: string; slug: string | null; title: string; place: { city: { slug: string } | null } | null } | null;
+  /** What a catalog entry without an event points at; ids stay on the server. `href` is null when it has no public page. */
+  link: { kind: "place" | "route" | "offer" | "article"; href: string | null } | null;
   coverImageUrl: string | null;
   visibility: "PRIVATE" | "FAMILY";
   status: "PROPOSED" | "CONFIRMED" | "CANCELLED";
@@ -561,11 +571,32 @@ export async function listFamilyCalendarItems(input: {
   return rows.map((row) => toFamilyCalendarItemDto(row, names.get(row.userId) ?? null, row.activityId != null && bookable.has(row.activityId)));
 }
 
+export function calendarItemLink(
+  row: Pick<CalendarRow, "activityId" | "articleId" | "article" | "placeId" | "planPlaceSlug" | "place" | "offerId" | "offer" | "routeId" | "planRouteSlug">,
+): { kind: "place" | "route" | "offer" | "article"; href: string | null; published: boolean } | null {
+  if (row.activityId) return null;
+  const link = (kind: "place" | "offer" | "article", section: string, published: boolean, slug: string | null | undefined, city: string | null | undefined) => ({
+    kind, published,
+    href: published && slug && /^[A-Za-z0-9_-]+$/.test(slug) ? `/${city ?? DEFAULT_CITY_SLUG}/${section}/${slug}` : null,
+  });
+  if (row.articleId) return link("article", "blog", row.article?.status === "PUBLISHED", row.article?.slug, row.article?.city?.slug);
+  if (row.placeId || row.planPlaceSlug) {
+    const place = row.place;
+    // An entry saved by slug alone has no Place row to check.
+    const published = !place || (place.status === "PUBLISHED" && !place.archivedAt && (place.ownerBusiness?.operationalStatus ?? "ACTIVE") === "ACTIVE");
+    return link("place", "places", published, place?.slug ?? row.planPlaceSlug, place?.city?.slug);
+  }
+  if (row.offerId) return link("offer", "offers", row.offer?.status === "PUBLISHED" && !row.offer.archivedAt, row.offer?.slug, row.offer?.place?.city?.slug);
+  if (row.routeId || row.planRouteSlug) return { kind: "route", href: null, published: true };
+  return null;
+}
+
 export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | null = null, hasBookableSlot = false): FamilyCalendarItemDto {
   if (row.date == null) {
     throw new ManualPlanEntryError("NOT_FOUND", "calendar_item_has_no_date");
   }
   const presentation = row.activity ? buildPlanCardPresentation(row.activity) : null;
+  const link = calendarItemLink(row);
   return {
     id: row.id,
     visibility: row.visibility,
@@ -595,9 +626,10 @@ export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | n
     reminderEnabled: row.reminderEnabled,
     activityId: row.activityId,
     offerId: row.offerId,
-    offer: row.offer,
+    offer: row.offer && { id: row.offer.id, slug: row.offer.slug, title: row.offer.title, place: row.offer.place },
+    link: link && { kind: link.kind, href: link.href },
     coverImageUrl: row.coverImageUrl,
-    planAvailability: getPlanActivityPublicAvailability(row.activity),
+    planAvailability: link ? (link.published ? "ok" : "missing_activity") : getPlanActivityPublicAvailability(row.activity),
     activity: row.activity ? {
       id: row.activity.id,
       slug: row.activity.slug,

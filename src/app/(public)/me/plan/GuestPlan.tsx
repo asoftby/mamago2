@@ -11,6 +11,7 @@ import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import { todayKey } from "@/lib/date/dateKey";
 import { GUEST_PLAN_EVENT, readGuestPlan, removeFromGuestPlan } from "@/lib/my-plan/guestPlan";
 import type { SerializedPlanItem } from "./PlanPageClient";
+import { GuestDayScenario } from "./PlanDayScenario";
 import { appear, PlanPreview } from "./PlanPreview";
 import { DayHeading, TimelineRow } from "./PlanTimeline";
 import { sortUpcoming } from "./PlanUpcoming";
@@ -79,6 +80,7 @@ export function GuestPlan() {
           ) : items.length === 0 ? (
             <div className="flex flex-col items-start gap-5">
               <p className="m-0 text-[17px] leading-relaxed text-[#5C544B]">Нажмите на сердце у события и выберите день — план соберётся сам.</p>
+              <GuestDayScenario />
               <PlanPreview />
               <div className="flex w-full flex-col items-center gap-1">
                 <Link href="/minsk/events" style={appear(1).style} className={`flex h-12 w-full items-center justify-center rounded-full bg-primary text-[16px] font-semibold text-white ${appear(1).className}`}>Выбрать событие</Link>
@@ -93,6 +95,7 @@ export function GuestPlan() {
               {[selectedDate, ...new Set(items.map((item) => item.date).filter((date) => date > selectedDate))].map((date) => (
                 <GuestDay key={date} date={date} items={items.filter((item) => item.date === date)} />
               ))}
+              <GuestDayScenario />
             </>
           )}
         </div>

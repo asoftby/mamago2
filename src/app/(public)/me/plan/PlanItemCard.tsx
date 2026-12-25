@@ -25,6 +25,8 @@ import { planCardCta } from "@/features/my-plan/lib/planCardCta";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import type { SerializedPlanItem } from "./PlanPageClient";
 import { StatusPill, TimelineRow } from "./PlanTimeline";
+import { PlanMoveSheet } from "@/features/my-plan/components/v3/PlanMoveSheet";
+import { invalidatePlanDayMarkers } from "@/features/plan-calendar";
 import { planStatusOf } from "@/features/my-plan/lib/planStatus";
 import { buildFamilyCalendarItemPresentation } from "@/features/my-plan/lib/familyCalendar";
 
@@ -54,6 +56,7 @@ export function PlanItemCard({
 }) {
   const router = useRouter();
   const [removing, setRemoving] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [changingVisibility, setChangingVisibility] = useState(false);
   const [recurrenceOpen, setRecurrenceOpen] = useState(false);
   const [recurrencePending, setRecurrencePending] = useState(false);
@@ -66,7 +69,7 @@ export function PlanItemCard({
   const entryDisplay = planEntryDisplay(item);
   const title = entryDisplay.title;
   const time = entryDisplay.time;
-  const venueName = presentation.isCatalog ? item.activity?.venueName ?? null : presentation.locationLabel;
+  const venueName = presentation.isCatalog ? item.activity?.venueName ?? (item.activityId ? null : item.locationText) : presentation.locationLabel;
   const venueAddress = presentation.isCatalog ? item.activity?.venueAddress ?? null : null;
   /** Under-title meta: start time (always) · place · price. Booking badge is separate status. */
   const placeLabel = venueName ?? (publicAddress(venueAddress) || null);
@@ -75,11 +78,11 @@ export function PlanItemCard({
     item.planAvailability === "missing_activity"
   );
 
-  const href = item.offerId && item.offer?.slug
+  const href = item.offerId && item.offer?.slug && !unavailable
     ? `/${item.offer.place?.city?.slug ?? "minsk"}/offers/${item.offer.slug}`
     : item.activityId && !unavailable
       ? publicActivityPath(item.activityId, "minsk", item.activity?.slug)
-      : null;
+      : item.link?.href ?? null;
 
   const bookingConfirmed = item.booking?.status === "CONFIRMED" && !item.booking.sessionUnavailable;
   const now = useExternalParticipationNow(item.date, item.externalParticipation);
@@ -184,6 +187,9 @@ export function PlanItemCard({
   const who = participantName?.trim() || presentation.personLabel;
   const address = publicAddress(venueAddress) || placeLabel;
   const titleClass = "m-0 line-clamp-2 text-[17px] font-semibold leading-6 text-[#141210]";
+  // Дела переносятся через «Изменить»; статья читается в любой день.
+  const canMove = !presentation.canEdit && item.status !== "PROPOSED" && item.status !== "CANCELLED" && item.date >= today && !unavailable
+    && (Boolean(item.activityId) || (item.link != null && item.link.kind !== "article"));
   const action = "min-h-9 text-[13px] font-medium disabled:opacity-60";
 
   return (
@@ -236,6 +242,9 @@ export function PlanItemCard({
           {presentation.canEdit && item.status !== "PROPOSED" && onEdit ? (
             <button type="button" onClick={() => onEdit(item)} className={`${action} text-primary`}>Изменить</button>
           ) : null}
+          {canMove ? (
+            <button type="button" onClick={() => setMoving(true)} className={`${action} text-primary`}>Перенести</button>
+          ) : null}
           {familyUi && isOwn && item.status !== "PROPOSED" ? (
             <button type="button" onClick={handleVisibility} disabled={changingVisibility} className={`${action} text-primary`}>
               {changingVisibility ? "…" : isPrivate ? "Поделиться с семьёй" : "Сделать личным"}
@@ -253,6 +262,9 @@ export function PlanItemCard({
           ) : null}
         </div>
       </TimelineRow>
+      {moving ? (
+        <PlanMoveSheet item={{ ...item, linkedEntity: !item.activityId && item.link != null }} onClose={() => setMoving(false)} onMoved={() => { setMoving(false); invalidatePlanDayMarkers(); }} />
+      ) : null}
       <Dialog open={recurrenceOpen} onOpenChange={setRecurrenceOpen}>
         <DialogContent className="max-w-md rounded-2xl">
           <DialogHeader>

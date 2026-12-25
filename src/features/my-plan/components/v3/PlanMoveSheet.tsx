@@ -14,6 +14,14 @@ export { canMovePlanItem } from "../../lib/planMoveEligibility";
 /** Заметке доступны любые даты — берём ближайшие два месяца, остальное листается в «Показать все даты». */
 const NOTE_DATE_HORIZON_DAYS = 60;
 
+/** What the sheet needs of an entry. The plan page has no catalog ids, so it says itself that the entry is a linked one. */
+export type PlanMoveItem = Pick<PlanItemWithActivity, "id" | "source" | "date" | "activityId"> &
+  Partial<Pick<PlanItemWithActivity, "articleId" | "routeId" | "planRouteSlug" | "placeId" | "planPlaceSlug" | "offerId" | "title" | "coverImageUrl">> & {
+    activity?: { title: string } | null;
+    updatedAt?: Date | string | null;
+    linkedEntity?: boolean;
+  };
+
 type SessionsByDate = Record<string, Array<{ id: string; time: string }>>;
 
 function formatMovedTo(dateISO: string): string {
@@ -30,11 +38,11 @@ export function PlanMoveSheet({
   onClose,
   onMoved,
 }: {
-  item: PlanItemWithActivity | null;
+  item: PlanMoveItem | null;
   onClose: () => void;
   onMoved: (dateISO: string) => void;
 }) {
-  const isEntity = item ? isLinkedEntityMove(item) : false;
+  const isEntity = item ? (item.linkedEntity ?? isLinkedEntityMove({ articleId: null, routeId: null, planRouteSlug: null, placeId: null, planPlaceSlug: null, ...item })) : false;
   // A note and a place/offer/route entry accept any date; an event moves along its sessions.
   const isNote = item?.source === "MANUAL" || isEntity;
   const itemId = item?.id ?? null;
