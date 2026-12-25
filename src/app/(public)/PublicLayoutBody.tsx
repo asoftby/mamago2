@@ -5,6 +5,7 @@ import { useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { PublicFooter } from "@/components/shell/PublicFooter";
+import type { FooterLegalLink } from "@/lib/pages/footerLegalLinks";
 import { BetaTipMobile } from "@/components/shared/BetaTip";
 import { shouldHideMobileBottomNav } from "@/lib/intent";
 import { isMyPlanFullPageRoute, resolveMobileBottomSlot } from "@/lib/mobile/bottomSlot";
@@ -46,7 +47,10 @@ function isContentEditDestination(url: URL): boolean {
  * Обёртка (public): нижний бар только там, где не страница публикации;
  * иначе убираем отступ под бар и сам бар.
  */
-export function PublicLayoutBody({ children }: { children: React.ReactNode }) {
+export function PublicLayoutBody({ children, legalLinks }: {
+  children: React.ReactNode;
+  legalLinks: FooterLegalLink[];
+}) {
   const pathname = usePathname();
   const resolvedEventDetail = useResolvedEventDetail(pathname);
   const hideBottomBar = shouldHideMobileBottomNav(pathname, resolvedEventDetail);
@@ -126,7 +130,7 @@ export function PublicLayoutBody({ children }: { children: React.ReactNode }) {
 
       {/* Подложка под отступом — того же цвета, что футер, иначе под ним остаётся белая полоса. */}
       <div className={cn("bg-[#F6F2EA]", hasMobilePlanWidget ? MOBILE_MAIN_BOTTOM : "pb-0 lg:pb-0")}>
-        <PublicFooter withStickyCtaClearance={hideBottomBar} withPlanStickyClearance={isFullPlanPage} />
+        <PublicFooter legalLinks={legalLinks} withStickyCtaClearance={hideBottomBar} withPlanStickyClearance={isFullPlanPage} />
       </div>
 
       {/* When the plan pill is mounted, beta tip rides in MobilePlanBottomStack (shared scroll). */}
