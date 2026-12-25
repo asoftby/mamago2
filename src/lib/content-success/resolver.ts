@@ -13,6 +13,12 @@ import {
 } from "@/lib/content-editor/types";
 import { getAbsolutePlacePublicUrl } from "@/lib/placePublicUrl";
 import { getOfferPublicUrl } from "@/lib/offers/offerPublicUrl";
+import { isPartyProductType } from "@/lib/birthday/partyOfferCta";
+import {
+  PARTY_BOOKINGS_ACTION_LABEL,
+  PARTY_BOOKINGS_CALENDAR_HREF,
+  getPartyNextSteps,
+} from "@/lib/offers/partyNextSteps";
 import {
   publicActivityPath,
   toAbsolutePublicUrl,
@@ -331,6 +337,26 @@ function resolveDescription(
 }
 
 export function resolveContentSuccessState(
+  payload: ContentSuccessPayload,
+): ResolvedContentSuccessState | null {
+  const base = resolveBaseContentSuccessState(payload);
+  if (!base) return base;
+  const partyStage = payload.kind === "offer" && payload.surface !== "admin" &&
+    payload.firstPublication === true && isPartyProductType(payload.offerProductType)
+    ? payload.outcome === "submitted" ? "submitted" : payload.outcome === "published" ? "published" : null
+    : null;
+  if (!partyStage) return base;
+  return {
+    ...base,
+    description: partyStage === "submitted"
+      ? "Предложение отправлено на проверку. Вот что будет дальше."
+      : "Предложение опубликовано. Вот что дальше.",
+    nextSteps: getPartyNextSteps(partyStage),
+    nextStepsAction: { label: PARTY_BOOKINGS_ACTION_LABEL, href: PARTY_BOOKINGS_CALENDAR_HREF },
+  };
+}
+
+function resolveBaseContentSuccessState(
   payload: ContentSuccessPayload,
 ): ResolvedContentSuccessState | null {
   const links = resolveContentLinks(payload);

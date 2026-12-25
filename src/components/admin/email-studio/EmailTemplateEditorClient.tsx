@@ -705,6 +705,10 @@ export function EmailTemplateEditorClient({ templateId }: { templateId: string }
   function handleInsertBlock(index: number) {
     patchDocument((document) => {
       const newBlock = createDefaultEmailBlock(newBlockType);
+      if (newBlock.type === "hero" || newBlock.type === "cta") {
+        if (editor?.type === "VERIFY_EMAIL") newBlock.buttonUrl = "{{links.verifyEmailUrl}}";
+        if (editor?.type === "RESET_PASSWORD") newBlock.buttonUrl = "{{links.resetPasswordUrl}}";
+      }
       const blocks = [...document.blocks];
       blocks.splice(index, 0, newBlock);
       return {

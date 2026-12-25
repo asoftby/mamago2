@@ -67,8 +67,9 @@ for (const productType of ["PARTY_PACKAGE", "PARTY_SERVICE"] as const) {
 
 for (const [category, locationText, duration, children] of [
   ["CAKE", "Как получить заказ?", false, false],
-  ["FOOD", "Как получить заказ?", false, false],
-  ["DECOR", "Где проходит?", false, false],
+  // Spec 9.1: food keeps «На сколько детей»; decor has no «Где проходит».
+  ["FOOD", "Как получить заказ?", false, true],
+  ["DECOR", null, false, false],
   ["PHOTO", "Где проходит съёмка?", true, false],
   ["ANIMATOR", "Где проходит?", true, true],
   ["VENUE", "Где проходит?", true, true],
@@ -84,7 +85,8 @@ for (const [category, locationText, duration, children] of [
   const html = renderToStaticMarkup(createElement(Step2Placements, {
     data, onChange: () => undefined, isEditable: true, v2: true,
   }));
-  assert.ok(html.includes(locationText), `${category}: contextual location question`);
+  if (locationText) assert.ok(html.includes(locationText), `${category}: contextual location question`);
+  else assert.ok(!html.includes("Где проходит"), `${category}: no location question`);
   assert.ok(!html.includes("Какая услуга?"), `${category}: V2 does not repeat the category selected on step 1`);
   assert.equal(html.includes("Продолжительность"), duration, `${category}: duration relevance`);
   assert.equal(html.includes("Количество детей"), children, `${category}: children relevance`);

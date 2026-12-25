@@ -198,3 +198,14 @@ const linkedPricing = render({ pricing: {
 } });
 assert.match(linkedPricing, /href="https:\/\/example\.com\/participation"/);
 assert.match(linkedPricing, /href="https:\/\/example\.com\/promotion"/);
+
+// Party service category details appear on the public page, only when present.
+const partyDetailsHtml = render({ partyServiceDetails: [
+  { label: "Начинки", value: "Шоколадная, Ягодная" },
+  { label: "Аллергены", value: "Глютен" },
+] });
+assert.match(partyDetailsHtml, /Подробности/);
+assert.match(partyDetailsHtml, /Начинки/);
+assert.match(partyDetailsHtml, /Шоколадная, Ягодная/);
+assert.ok(!render({}).includes("party-service-details"));
+assert.ok(!render({ partyServiceDetails: [] }).includes("party-service-details"));
