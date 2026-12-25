@@ -1,12 +1,11 @@
 import {
-  CalendarDays,
-  CalendarCheck,
-  Lightbulb,
-  MessageCircle,
-  Settings,
-  Shield,
-  UserCircle,
-} from "lucide-react";
+  CalendarDatesIcon,
+  CalendarIcon,
+  ChatIcon,
+  LightbulbIcon,
+  SettingsIcon,
+  UsersIcon,
+} from "@/components/icons/solar";
 import type { AccountMenuUser } from "@/lib/account/types";
 import { mapFamilyRoleToLabel } from "@/lib/account/mapFamilyRoleToLabel";
 import type { AccountMode } from "@/contexts/AccountModeContext";
@@ -88,7 +87,7 @@ export function buildPublicSiteAccountModel(input: {
         key: "account",
         type: "button",
         label: "Моя семья",
-        icon: UserCircle,
+        icon: UsersIcon,
         activeHref: "/me",
         activeExact: true,
         onClick: () => {
@@ -99,7 +98,7 @@ export function buildPublicSiteAccountModel(input: {
         key: "ideas",
         type: "button",
         label: "Мои идеи и коллекции",
-        icon: Lightbulb,
+        icon: LightbulbIcon,
         activeHref: "/me/ideas",
         onClick: () => {
           onGoToPersonalIdeas();
@@ -109,7 +108,7 @@ export function buildPublicSiteAccountModel(input: {
         key: "plan",
         type: "button",
         label: "Мой план",
-        icon: CalendarDays,
+        icon: CalendarDatesIcon,
         activeHref: "/me/plan",
         onClick: () => {
           onGoToPersonalPlan();
@@ -119,7 +118,7 @@ export function buildPublicSiteAccountModel(input: {
         key: "bookings",
         type: "button",
         label: "Мои записи",
-        icon: CalendarCheck,
+        icon: CalendarIcon,
         activeHref: "/me/bookings",
         onClick: () => {
           onGoToPersonalBookings();
@@ -129,7 +128,7 @@ export function buildPublicSiteAccountModel(input: {
         key: "direct",
         type: "button",
         label: "Мои сообщения",
-        icon: MessageCircle,
+        icon: ChatIcon,
         activeHref: "/me/direct",
         onClick: () => {
           onGoToPersonalDirect();
@@ -140,7 +139,7 @@ export function buildPublicSiteAccountModel(input: {
         key: "settings",
         type: "button",
         label: "Настройки",
-        icon: Settings,
+        icon: SettingsIcon,
         activeHref: "/me/settings",
         onClick: () => {
           onGoToSettings();
@@ -148,29 +147,13 @@ export function buildPublicSiteAccountModel(input: {
       },
     ];
 
-    const contextItems: AccountMenuRow[] | undefined = isAdminRole(user.role)
-      ? [
-          {
-            key: "admin",
-            type: "button",
-            label: "Перейти в админ-панель",
-            icon: Shield,
-            variant: "accent",
-            onClick: () => {
-              onGoToAdminAccount();
-            },
-          },
-        ]
-      : undefined;
-
     return {
       header,
       mainItems,
-      contextItems,
+      onGoToAdmin: isAdminRole(user.role) ? onGoToAdminAccount : undefined,
       mode,
       onSwitchMode,
       businessModeAvailable: hasBusinessProfile,
-      businessLabel: "MamaGo",
       ctaBlock: hasBusinessProfile
         ? undefined
         : user.businessVerificationStatus === "PENDING"
@@ -195,8 +178,7 @@ export function buildPublicSiteAccountModel(input: {
 
   // business mode
   return {
-    sheetTitle: "Бизнес-аккаунт",
-    header,
+    header: { ...header, displayName: user.businessName?.trim() || displayName },
     // Настройки бизнеса (/business/settings) отдельны от личных (/me/settings):
     // onGoToSettings в режиме business ведёт на поверхность business.
     mainItems: [
@@ -204,37 +186,21 @@ export function buildPublicSiteAccountModel(input: {
         key: "settings",
         type: "button",
         label: "Настройки",
-        icon: Settings,
+        icon: SettingsIcon,
         activeHref: "/settings",
         onClick: () => {
           onGoToSettings();
         },
       },
     ],
-    contextItems: isAdminRole(user.role)
-      ? [
-          {
-            key: "admin",
-            type: "button",
-            label: "Перейти в админ-панель",
-            icon: Shield,
-            variant: "accent",
-            onClick: () => {
-              onGoToAdminAccount();
-            },
-          },
-        ]
-      : undefined,
+    onGoToAdmin: isAdminRole(user.role) ? onGoToAdminAccount : undefined,
     mode,
     onSwitchMode,
     businessModeAvailable: true,
-    businessLabel: "MamaGo",
     businessBalanceBYN,
     onTopUpBalance: () => {
       onGoToBusinessBilling();
     },
-    // Тот же флаг, что скрывает раздел «Финансы»: без него пополнение недоработано.
-    topUpDisabled: typeof businessBalanceBYN !== "number",
     onLogout,
     logoutMode: "fetch",
     loggingOut,
@@ -243,7 +209,7 @@ export function buildPublicSiteAccountModel(input: {
 }
 
 /**
- * Админка: переключатель режимов (Личный / Админ / Бизнес) + выход (form POST).
+ * Админка: переключатель режимов (Личный / Бизнес / Админ) + выход (form POST).
  */
 export function buildAdminAccountModel(input: {
   userEmail: string;
@@ -252,78 +218,25 @@ export function buildAdminAccountModel(input: {
   goToPersonalAccount: () => void;
   goToAdminHome: () => void;
   goToBusinessAccount?: () => void;
-  hasBusinessProfile?: boolean;
-  businessLabel?: string;
   onNavigate: () => void;
 }): AccountDropdownModel {
-  const {
-    userEmail,
-    userDisplayName,
-    initials,
-    goToPersonalAccount,
-    goToAdminHome,
-    goToBusinessAccount,
-    hasBusinessProfile = false,
-    businessLabel = "MamaGo",
-    onNavigate,
-  } = input;
+  const { userEmail, userDisplayName, initials, goToPersonalAccount, goToAdminHome, goToBusinessAccount, onNavigate } = input;
 
-  const emailPrefix = userEmail.split("@")[0] ?? userEmail;
-  const displayName = userDisplayName?.trim() || emailPrefix;
-
-  // Если у админа есть бизнес-профиль, используем полный переключатель с тремя режимами
-  if (hasBusinessProfile && goToBusinessAccount) {
-    return {
-      sheetTitle: "Мой аккаунт",
-      header: {
-        email: userEmail,
-        displayName,
-        initials,
-        roleLabel: "Администратор",
-        avatarUrl: null,
-      },
-      mainItems: [],
-      mode: "personal", // Текущий режим определяется в AdminHeader
-      onSwitchMode: (next) => {
-        if (next === "personal") {
-          goToPersonalAccount();
-        } else if (next === "business") {
-          goToBusinessAccount();
-        }
-      },
-      businessModeAvailable: true,
-      businessLabel,
-      contextItems: [
-        {
-          key: "admin",
-          type: "button",
-          icon: Shield,
-          label: "Админ-панель",
-          variant: "default",
-          onClick: goToAdminHome,
-        },
-      ],
-      logoutMode: "form",
-      loggingOut: false,
-      onNavigate,
-    };
-  }
-
-  // Для админов без бизнес-профиля - упрощённый переключатель
   return {
-    sheetTitle: "Мой аккаунт",
     header: {
       email: userEmail,
-      displayName,
+      displayName: userDisplayName?.trim() || (userEmail.split("@")[0] ?? userEmail),
       initials,
       roleLabel: "Администратор",
       avatarUrl: null,
     },
     mainItems: [],
-    adminPersonalSwitcher: {
-      onGoPersonal: goToPersonalAccount,
-      onGoAdmin: goToAdminHome,
+    onSwitchMode: (next) => {
+      if (next === "business") goToBusinessAccount?.();
+      else goToPersonalAccount();
     },
+    businessModeAvailable: Boolean(goToBusinessAccount),
+    onGoToAdmin: goToAdminHome,
     logoutMode: "form",
     loggingOut: false,
     onNavigate,

@@ -92,6 +92,7 @@ export default async function ProtectedBusinessLayout({
           email: user.email,
           role: user.role,
           hasApprovedBusinessProfile: true,
+          businessName: business.name,
           businessBalanceBYN: canBill ? businessBalanceBYN ?? 0 : undefined,
         }}
       >
