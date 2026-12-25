@@ -14,11 +14,14 @@ export type EmailTemplateRenderContext = {
     homeUrl?: string | null;
     verifyEmailUrl?: string | null;
     resetPasswordUrl?: string | null;
+    businessInviteUrl?: string | null;
+    familyInviteUrl?: string | null;
     unsubscribeUrl?: string | null;
   };
   plan: {
     date?: string | null;
   };
+  invite?: { inviterName?: string | null; businessName?: string | null; expiresInDays?: string | null };
   brand: {
     name?: string | null;
     supportEmail?: string | null;
@@ -52,9 +55,12 @@ export function buildEmailPreviewData(
           homeUrl,
           verifyEmailUrl: `${homeUrl}/verify-email/demo-token`,
           resetPasswordUrl: `${homeUrl}/reset-password/demo-token`,
+          businessInviteUrl: `${homeUrl}/invite/business?token=demo-token`,
+          familyInviteUrl: `${homeUrl}/invite/family?token=demo-token`,
           unsubscribeUrl: `${homeUrl}/unsubscribe/demo`,
         },
         plan: { date: "в субботу, 12 апреля" },
+        invite: { inviterName: "Аня", businessName: "Демо-команда", expiresInDays: "7" },
         brand: { name: "mamaGo", supportEmail },
       };
     case "user-with-child":
@@ -65,9 +71,12 @@ export function buildEmailPreviewData(
           homeUrl: `${homeUrl}/me/plan`,
           verifyEmailUrl: `${homeUrl}/verify-email/demo-token`,
           resetPasswordUrl: `${homeUrl}/reset-password/demo-token`,
+          businessInviteUrl: `${homeUrl}/invite/business?token=demo-token`,
+          familyInviteUrl: `${homeUrl}/invite/family?token=demo-token`,
           unsubscribeUrl: `${homeUrl}/unsubscribe/demo`,
         },
         plan: { date: "на этих выходных" },
+        invite: { inviterName: "Аня", businessName: "Демо-команда", expiresInDays: "7" },
         brand: { name: "mamaGo", supportEmail },
       };
     case "plan-reminder":
@@ -78,9 +87,12 @@ export function buildEmailPreviewData(
           homeUrl: `${homeUrl}/me/plan`,
           verifyEmailUrl: `${homeUrl}/verify-email/demo-token`,
           resetPasswordUrl: `${homeUrl}/reset-password/demo-token`,
+          businessInviteUrl: `${homeUrl}/invite/business?token=demo-token`,
+          familyInviteUrl: `${homeUrl}/invite/family?token=demo-token`,
           unsubscribeUrl: `${homeUrl}/unsubscribe/demo`,
         },
         plan: { date: "воскресенье, 13 апреля" },
+        invite: { inviterName: "Аня", businessName: "Демо-команда", expiresInDays: "7" },
         brand: { name: "mamaGo", supportEmail },
       };
     case "empty-state":
@@ -91,9 +103,12 @@ export function buildEmailPreviewData(
           homeUrl,
           verifyEmailUrl: `${homeUrl}/verify-email/demo-token`,
           resetPasswordUrl: `${homeUrl}/reset-password/demo-token`,
+          businessInviteUrl: `${homeUrl}/invite/business?token=demo-token`,
+          familyInviteUrl: `${homeUrl}/invite/family?token=demo-token`,
           unsubscribeUrl: `${homeUrl}/unsubscribe/demo`,
         },
         plan: { date: "" },
+        invite: { inviterName: "Аня", businessName: "Демо-команда", expiresInDays: "7" },
         brand: { name: "mamaGo", supportEmail },
       };
     default: {

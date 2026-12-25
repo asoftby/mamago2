@@ -11,6 +11,7 @@ export const EMAIL_TEMPLATE_DOCUMENT_SCHEMA_VERSION = 1 as const;
  * Transactional (always sent, ignore User.marketingEmailsEnabled):
  *   - VERIFY_EMAIL     — account verification
  *   - RESET_PASSWORD   — password recovery
+ *   - BUSINESS_INVITE / FAMILY_INVITE — explicitly requested invitations
  *   - WELCOME          — onboarding trigger at registration (not recurring marketing)
  *
  * Marketing (respect User.marketingEmailsEnabled):
@@ -25,6 +26,8 @@ export const EmailTemplateTypeSchema = z.enum([
   "WELCOME",
   "VERIFY_EMAIL",
   "RESET_PASSWORD",
+  "BUSINESS_INVITE",
+  "FAMILY_INVITE",
   "PLAN_REMINDER",
   "WEEKLY_DIGEST",
   "PROMO_CAMPAIGN",
@@ -247,6 +250,20 @@ function createStarterBlocksByType(
           buttonLabel: "Reset password",
           buttonUrl: "{{links.resetPasswordUrl}}",
         },
+        createDefaultEmailBlock("footer", idFactory),
+      ];
+    case "BUSINESS_INVITE":
+      return [
+        createDefaultEmailBlock("header", idFactory),
+        { ...createDefaultEmailBlock("hero", idFactory), title: "Приглашение в команду бизнеса", text: "Вас пригласили в команду {{invite.businessName}} на mamaGo. Приглашение действует {{invite.expiresInDays}} дней.", buttonLabel: "Принять приглашение", buttonUrl: "{{links.businessInviteUrl}}" },
+        { ...createDefaultEmailBlock("text", idFactory), content: "Если вы не ожидали это приглашение, просто проигнорируйте письмо." },
+        createDefaultEmailBlock("footer", idFactory),
+      ];
+    case "FAMILY_INVITE":
+      return [
+        createDefaultEmailBlock("header", idFactory),
+        { ...createDefaultEmailBlock("hero", idFactory), title: "Приглашение в семью", text: "Вас пригласили вместе планировать семейный досуг на mamaGo. Ссылка одноразовая, срок действия ограничен.", buttonLabel: "Открыть приглашение", buttonUrl: "{{links.familyInviteUrl}}" },
+        { ...createDefaultEmailBlock("text", idFactory), content: "Не пересылайте ссылку посторонним. Если вы не ожидали письмо, просто проигнорируйте его." },
         createDefaultEmailBlock("footer", idFactory),
       ];
     case "PLAN_REMINDER":
