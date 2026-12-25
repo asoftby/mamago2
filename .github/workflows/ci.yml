@@ -286,6 +286,7 @@ jobs:
           pnpm exec tsx src/server/discovery/birthdayDiscoveryFeed.contract.test.ts
           NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/discovery/classesDiscoveryFeed.test.ts
           pnpm exec tsx src/server/discovery/classesDiscoveryWhere.contract.test.ts
+          pnpm exec tsx src/server/discovery/classesFamilyRanking.test.ts
           pnpm exec tsx src/server/discovery/classesListing.contract.test.ts
 
       - name: Classes schedule and capacity regressions

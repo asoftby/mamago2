@@ -34,6 +34,8 @@ type OfferIdeaDelegate = {
           slug: true;
           kind: true;
           campProgramType: true;
+          productType: true;
+          classFormat: true;
           place: {
             select: {
               title: true;
@@ -67,6 +69,8 @@ export type OfferIdeaListRow = {
     slug: string | null;
     kind: string | null;
     campProgramType: string | null;
+    productType: string | null;
+    classFormat: string | null;
     place: {
       title: string;
       formattedAddr: string | null;
@@ -119,6 +123,8 @@ export async function listOfferIdeas(userId: string) {
             slug: true,
             kind: true,
             campProgramType: true,
+            productType: true,
+            classFormat: true,
             place: {
               select: {
                 title: true,

@@ -1,3 +1,4 @@
+import { classMayOmitPlace } from "./classOfferForm";
 import { isValidOfferPhone } from "@/lib/offers/offerPhone";
 import type { OfferFormData } from "./types";
 
@@ -28,6 +29,7 @@ export function isOfferManualContactsValid(data: OfferFormData): boolean {
 
 export function isOfferContactsComplete(data: OfferFormData): boolean {
   if (!data.placeId) {
+    if (classMayOmitPlace(data)) return isOfferManualContactsValid(data);
     return false;
   }
 

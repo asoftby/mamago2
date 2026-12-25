@@ -53,7 +53,7 @@ export async function businessOwnsPublication(params: {
     const row = await prisma.offer.findFirst({
       where: {
         id: entityId,
-        place: analyticsPlaceOwnerWhere(userId, businessId),
+        OR: [{ place: analyticsPlaceOwnerWhere(userId, businessId) }, { placeId: null, ownerBusinessId: businessId }],
       },
       select: { id: true },
     });

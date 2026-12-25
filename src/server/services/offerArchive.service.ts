@@ -5,6 +5,7 @@
  * OfferStatus is preserved across archive / restore.
  */
 
+import { offerAccessTarget } from "@/lib/offers/offerOwner";
 import type { Role } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { canManagePlaceAsync } from "@/lib/auth/placeAccess";
@@ -63,6 +64,7 @@ async function loadOfferForArchive(offerId: string) {
       archivedAt: true,
       archivedByUserId: true,
       archiveReason: true,
+      ownerBusinessId: true,
       place: {
         select: {
           ownerBusinessId: true,
@@ -88,7 +90,7 @@ async function assertOfferArchiveAccess(
   }
 
   if (!isPrivilegedActor(actor.role)) {
-    const canManage = await canManagePlaceAsync(actor, offer.place);
+    const canManage = await canManagePlaceAsync(actor, offerAccessTarget(offer));
     if (!canManage) {
       throw new OfferArchiveError({
         code: "OFFER_ACCESS_DENIED",

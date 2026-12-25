@@ -1,3 +1,4 @@
+import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
 import { prisma } from "@/lib/prisma";
 import { attachIdeaImageDimensions } from "@/server/media/attachIdeaImageDimensions";
 import type { IdeaItem } from "@/app/(public)/me/ideas/types";
@@ -372,7 +373,8 @@ export async function getUserIdeas(userId: string): Promise<IdeaItem[]> {
   const offerIdeaItems = offerIdeas
     .map((idea) => {
       const offer = idea.offer;
-      if (!offer?.slug || !offer.place?.city?.slug) return null;
+      const citySlug = offer ? offerPublicCitySlug(offer) : null;
+      if (!offer?.slug || !citySlug) return null;
 
       return {
         id: idea.id,
@@ -388,12 +390,12 @@ export async function getUserIdeas(userId: string): Promise<IdeaItem[]> {
           dateEnd: offer.dateTo?.toISOString().split("T")[0] ?? null,
           priceFrom: offer.priceFrom ?? null,
           currency: "BYN" as const,
-          publicHref: getOfferPublicPath(offer as never, offer.place.city.slug),
-          placeTitle: offer.place.title,
-          addressLabel: offer.place.formattedAddr ?? offer.place.shortAddress ?? null,
+          publicHref: getOfferPublicPath(offer as never, citySlug),
+          placeTitle: offer.place?.title ?? null,
+          addressLabel: offer.place?.formattedAddr ?? offer.place?.shortAddress ?? null,
           dateLabel: getOfferDateMetaLabel(offer),
           priceText: getOfferPriceLabel({ ...offer, currency: "BYN" }),
-          categoryLabel: [getOfferKindLabel(offer), "ОФЛАЙН"].filter(Boolean).join(" · ") || null,
+          categoryLabel: [getOfferKindLabel(offer), offer.place ? "ОФЛАЙН" : "ОНЛАЙН"].filter(Boolean).join(" · ") || null,
           kind: offer.kind ?? null,
           campProgramType: offer.campProgramType ?? null,
         },

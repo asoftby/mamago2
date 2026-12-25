@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { publicReviewInput } from "@/lib/feedback/publicReview";
 import { planReviewTarget, REVIEW_TARGET_TYPES } from "@/lib/feedback/reviewTarget";
 import { submitPublicReview, LegacyPlaceReviewExists, visibleReviewPlan } from "@/server/services/feedback/publicReview.service";
+import { canReviewOffer } from "@/server/services/feedback/offerReviewAccess";
 import { Prisma } from "@prisma/client";
 
 // A separate write: neither a private emoji nor a legacy comment implies public consent.
@@ -25,9 +26,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       const plan = await visibleReviewPlan(tx, user.id, visit.sourcePlanItemId);
       const target = plan && planReviewTarget(plan);
       if (!plan || !target || target.type !== visit.entityType || target.id !== visit.entityId) return null;
+      if (target.type === "OFFER" && !await canReviewOffer(tx, user.id, target.id)) return "NOT_CONFIRMED" as const;
       return submitPublicReview(tx, { user: { ...user, phoneVerifiedAt }, target, rating: parsed.data.rating, text: parsed.data.text, visit: { sentiment: visit.feedbackSentiment, familyId: plan.familyId } });
     });
     if (!result) return NextResponse.json({ error: "VISIT_NOT_FOUND" }, { status: 404 });
+    if (result === "NOT_CONFIRMED") return NextResponse.json({ error: "BOOKING_NOT_CONFIRMED" }, { status: 403 });
     if (result.conflict) return NextResponse.json({ error: "REVIEW_CONFLICT", status: result.status }, { status: 409 });
     return NextResponse.json({ status: result.status, rating: result.rating });
   } catch (error) {
