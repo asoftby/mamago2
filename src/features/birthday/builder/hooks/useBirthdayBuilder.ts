@@ -25,6 +25,7 @@ import {
 export type { ProfileChildPayload } from "../lib/profileChildSelection";
 import { BUILDER_STEP_ORDER } from "../lib/stepOrder";
 import { birthdayOffers } from "../../data/birthdayOffers";
+import { dropPastRange } from "../lib/partyDate";
 import { revalidateAddons } from "../lib/compatibility";
 import { compatibleCatalogSelection } from "../lib/catalogSelection";
 import type { BirthdayCatalogItem } from "../lib/realCatalog";
@@ -533,7 +534,9 @@ export function useBirthdayBuilder(init?: { ageGroup?: BirthdayAgeGroup | null }
   /** Полная подмена состояния (восстановление из localStorage и т.п.) */
   const replaceState = useCallback((next: BirthdayBuilderState) => {
     const copy = JSON.parse(JSON.stringify(next)) as BirthdayBuilderState;
-    setState(mergeLoadedState(copy));
+    const merged = mergeLoadedState(copy);
+    // A saved date that has already passed is not offered again.
+    setState({ ...merged, quiz: dropPastRange(merged.quiz) });
   }, []);
 
   const setPartyPlanning = useCallback((partial: Partial<PartyPlanning>) => {

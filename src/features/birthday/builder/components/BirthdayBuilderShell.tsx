@@ -20,10 +20,11 @@ import {
   catalogPriceSummary, compatibleCatalogSelection, eligibleAddons, hasValidCatalogAnchor,
   isLocationCompatible, placeTypeForBase, selectedCatalogOffers,
 } from "../lib/catalogSelection";
-import { ageMonthsOnDate, calendarDateKeyToIso } from "../lib/partyDate";
+import { ageMonthsOnDate, calendarDateKeyToIso, calendarKeyIsPast } from "../lib/partyDate";
 import { budgetMaxByn } from "../lib/budgetRanges";
 import { BuilderProgressDots } from "./BuilderProgressDots";
 import { BuilderSummaryBar } from "./BuilderSummaryBar";
+import { BuilderContextPanel } from "./BuilderContextPanel";
 import type { BuilderStep, PlaceType } from "../types/builder";
 import { partyRequest } from "../lib/partySubmitFlow";
 import {
@@ -39,8 +40,8 @@ const NEXT_LABELS: Partial<Record<BuilderStep, string>> = {
 };
 
 const GUESTS_RANGE: Record<string, { min: number; max: number | null }> = {
-  up5: { min: 1, max: 5 }, "5-10": { min: 5, max: 10 },
-  "10-15": { min: 10, max: 15 }, "15plus": { min: 15, max: null },
+  up5: { min: 1, max: 5 }, "5-10": { min: 6, max: 10 },
+  "10-15": { min: 11, max: 15 }, "15plus": { min: 16, max: null },
 };
 
 function canProceedFromStep(
@@ -49,7 +50,7 @@ function canProceedFromStep(
 ): boolean {
   switch (step) {
     case "when":
-      return Boolean(state.quiz.dateRangeFrom);
+      return Boolean(state.quiz.dateRangeFrom) && !calendarKeyIsPast(state.quiz.dateRangeFrom) && !calendarKeyIsPast(state.quiz.dateRangeTo);
     case "who":
       return Boolean(state.quiz.guestsGroup);
     case "format":
@@ -240,6 +241,17 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
       <style>{`
         @keyframes dm-fade{from{opacity:0}to{opacity:1}}
         @keyframes dm-pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+        .pb-two-col{display:block}
+        .pb-context-panel{display:none}
+        @media (min-width:1024px){
+          .pb-two-col{display:grid;grid-template-columns:minmax(0,640px) 320px;gap:56px;align-items:start}
+          .pb-context-panel{display:block;position:sticky;top:96px;border:1px solid rgba(20,18,16,.10);border-radius:18px;background:#FAF7F1;padding:20px 22px}
+        }
+        .pb-context-title{font-family:var(--font-mono,ui-monospace);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:rgba(20,18,16,.55);margin:0 0 12px}
+        .pb-context-empty{font-size:14px;color:#3A332B;margin:0}
+        .pb-context-list{margin:0;display:flex;flex-direction:column;gap:12px}
+        .pb-context-list dt{font-size:12px;color:rgba(20,18,16,.55)}
+        .pb-context-list dd{margin:2px 0 0;font-size:15px;color:#141210;font-weight:500}
         .pb-grain::before{
           content:"";position:fixed;inset:0;pointer-events:none;z-index:1000;
           background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .35 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
@@ -314,7 +326,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
           style={{
             maxWidth: 1180,
             margin: "0 auto",
-            padding: "36px 28px 48px",
+            padding: "24px 28px 48px",
           }}
         >
           {chosenBase && (currentStep === "when" || currentStep === "who" || currentStep === "format") && (
@@ -322,9 +334,16 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
               Вы выбрали «{chosenBase.title}». Уточните дату, гостей и формат, и перейдём к оформлению заявки.
             </p>
           )}
-          {currentStep === "when" && <StepWhen builder={builder} />}
-          {currentStep === "who" && <StepWho builder={builder} ageSignals={ageSignals} />}
-          {currentStep === "format" && <StepFormat builder={builder} />}
+          {(currentStep === "when" || currentStep === "who" || currentStep === "format") && (
+            <div className="pb-two-col">
+              <div>
+                {currentStep === "when" && <StepWhen builder={builder} />}
+                {currentStep === "who" && <StepWho builder={builder} ageSignals={ageSignals} />}
+                {currentStep === "format" && <StepFormat builder={builder} />}
+              </div>
+              <BuilderContextPanel state={state} baseTitle={chosenBase?.title ?? null} />
+            </div>
+          )}
           {currentStep === "pick" && (
             <StepPick
               citySlug={citySlug}

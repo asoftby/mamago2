@@ -117,7 +117,7 @@ export function StepFormat({ builder }: Props) {
           fontFamily: "var(--font-sans, ui-sans-serif, system-ui, sans-serif)",
           fontWeight: 700,
           margin: "14px 0 0",
-          fontSize: 50,
+          fontSize: "clamp(30px, 3.4vw, 40px)",
           fontStyle: "normal",
           lineHeight: 0.98,
           letterSpacing: "-.025em",

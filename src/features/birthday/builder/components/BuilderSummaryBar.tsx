@@ -16,9 +16,9 @@ function fmtDate(key: string | null): string | null {
 
 const GUESTS_LABELS: Record<string, string> = {
   up5: "до 5",
-  "5-10": "5–10",
-  "10-15": "10–15",
-  "15plus": "15+",
+  "5-10": "6–10",
+  "10-15": "11–15",
+  "15plus": "16+",
 };
 
 const BUDGET_LABELS: Record<string, string> = {
