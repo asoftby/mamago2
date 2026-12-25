@@ -348,7 +348,7 @@ jobs:
 
       - name: Type check
         # GitHub ubuntu runners abort TypeScript at Node's default heap ceiling.
-        run: NODE_OPTIONS=--max-old-space-size=6144 pnpm tsc --noEmit
+        run: NODE_OPTIONS=--max-old-space-size=8192 pnpm tsc --noEmit
 
       - name: WordPress excluded-user backfill safety regressions
         run: pnpm test:migration-user-exclusion-backfill
@@ -528,6 +528,7 @@ jobs:
         run: |
           pnpm exec tsx src/features/my-plan/components/PlanItemRow.test.tsx
           pnpm exec tsx src/features/my-plan/lib/planEventRowPresentation.test.ts
+          pnpm exec tsx src/features/work/client360Model.test.ts
           pnpm exec tsx src/features/my-plan/lib/familyCalendarNavigation.test.ts
           pnpm exec tsx src/features/my-plan/lib/familyCalendar.contract.test.ts
           pnpm exec tsx src/features/my-plan/components/v3/PlanEventScreen.test.tsx
