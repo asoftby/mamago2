@@ -8,6 +8,7 @@ import {
   FooterPrimaryNavigation,
 } from "@/components/shell/FooterPrimaryNavigation";
 import { Container } from "@/components/ui/Container";
+import type { FooterLegalLink } from "@/lib/pages/footerLegalLinks";
 import { cn } from "@/lib/utils";
 
 /** Высота PlaceStickyActionBar / EventStickyActionBar mobile + 45px зазор до копирайта */
@@ -33,13 +34,15 @@ const FOOTER_LINK_CLASS =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-[#F6F2EA]";
 
 type PublicFooterProps = {
+  /** Только опубликованные документы: без публикации ссылки в подвале нет. */
+  legalLinks?: FooterLegalLink[];
   /** Детальная страница со sticky CTA снизу — ровно 45px между копирайтом и баром */
   withStickyCtaClearance?: boolean;
   /** Full My Plan page has a fixed add-task bar on both desktop and mobile. */
   withPlanStickyClearance?: boolean;
 };
 
-export function PublicFooter({ withStickyCtaClearance = false, withPlanStickyClearance = false }: PublicFooterProps) {
+export function PublicFooter({ legalLinks = [], withStickyCtaClearance = false, withPlanStickyClearance = false }: PublicFooterProps) {
   const currentYear = new Date().getFullYear();
 
   return (
@@ -97,8 +100,9 @@ export function PublicFooter({ withStickyCtaClearance = false, withPlanStickyCle
           <div className="flex flex-col gap-3.5">
             <h2 className={FOOTER_HEADING_CLASS}>Информация</h2>
             <div className="flex flex-col md:gap-2.5">
-              <Link href="#" className={FOOTER_LINK_CLASS}>Политика конфиденциальности</Link>
-              <Link href="#" className={FOOTER_LINK_CLASS}>Пользовательское соглашение</Link>
+              {legalLinks.map((link) => (
+                <Link key={link.href} href={link.href} className={FOOTER_LINK_CLASS}>{link.title}</Link>
+              ))}
               <CookieSettingsFooterLink className={FOOTER_LINK_CLASS} />
             </div>
           </div>
