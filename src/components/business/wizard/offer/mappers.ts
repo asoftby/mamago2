@@ -16,6 +16,7 @@ import {
   classDetails as classDetailsSchema,
   serviceDetails as serviceDetailsSchema,
 } from "@/lib/offers/offer-types/details-schemas";
+import { sanitizePartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import type { PublicationAccess } from "@/features/publication-access";
 import {
   bookingMethodFromColumns,
@@ -83,6 +84,8 @@ function parseServiceDetailsFromDb(details: unknown): {
   included: string;
   note: string;
   durationMinutes: number | null;
+  mountMinutes: number | null;
+  categoryFields: unknown;
   prepaymentTerms: string;
   cancellationTerms: string;
   includedCategories: PartyCategory[];
@@ -101,6 +104,8 @@ function parseServiceDetailsFromDb(details: unknown): {
     included: d?.included ?? "",
     note: d?.note ?? "",
     durationMinutes: d?.durationMinutes ?? null,
+    mountMinutes: d?.mountMinutes ?? null,
+    categoryFields: d?.categoryFields,
     prepaymentTerms: d?.prepaymentTerms ?? "",
     cancellationTerms: d?.cancellationTerms ?? "",
     includedCategories: Array.isArray(raw.includedCategories)
@@ -800,6 +805,13 @@ function buildTypeDetails(
     const bd = data.birthdayDetails;
     const result: Record<string, unknown> = {};
     if (bd.durationMinutes != null) result.durationMinutes = bd.durationMinutes;
+    if (data.productType === "PARTY_SERVICE" && data.partyCategory === "DECOR" && bd.mountMinutes != null) {
+      result.mountMinutes = bd.mountMinutes;
+    }
+    if (data.productType === "PARTY_SERVICE") {
+      const fields = sanitizePartyCategoryFields(data.partyCategory, bd.categoryFields);
+      if (Object.keys(fields).length > 0) result.categoryFields = fields;
+    }
     if (bd.program.trim()) result.program = bd.program.trim();
     if (bd.included.trim()) result.included = bd.included.trim();
     if (bd.note.trim()) result.note = bd.note.trim();
@@ -1319,6 +1331,8 @@ export function mapOfferToFormData(offer: {
     birthdayDetails: {
       locationType: usesPartyColumns ? (offer.partyLocationType ?? null) : null,
       durationMinutes: usesPartyColumns ? (serviceDetails?.durationMinutes ?? null) : null,
+      mountMinutes: usesPartyColumns ? (serviceDetails?.mountMinutes ?? null) : null,
+      categoryFields: isPartyService ? sanitizePartyCategoryFields(offer.category, serviceDetails?.categoryFields) : {},
       minChildren: usesPartyColumns ? (offer.minChildren ?? null) : null,
       maxChildren: usesPartyColumns ? (offer.maxChildren ?? null) : null,
       included: usesPartyColumns ? (serviceDetails?.included ?? "") : "",

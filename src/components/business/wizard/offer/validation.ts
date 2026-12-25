@@ -9,6 +9,7 @@ import { validatePublicationAccess } from "@/features/publication-access";
 import { showCampLodgingFormFields } from "./campOfferModel";
 import { isOfferContactsComplete, isValidPhone, isValidUrl } from "./contacts";
 import { getRichTextLength } from "@/lib/richtext/utils";
+import { getPartyFieldRules } from "@/lib/offers/partyCategoryFields";
 import { MONEY_FORMAT_ERROR } from "@/lib/money/parseMoney";
 import { getPartyMoneyFieldErrors } from "@/lib/offers/partyOfferMoney";
 import { PARTY_COVER_REQUIRED_ERROR, usesPartyStrictMedia } from "@/lib/offers/partyOfferMedia";
@@ -122,7 +123,7 @@ function validatePlacementsStep(data: OfferFormData): ValidationResult {
   // "Организовать праздник" checkbox on other product types has no extra
   // fields to fill, so no extra requirements apply there.
   if (data.productType === "PARTY_SERVICE" || data.productType === "PARTY_PACKAGE") {
-    if (!data.birthdayDetails.locationType) {
+    if (!data.birthdayDetails.locationType && getPartyFieldRules(data.productType, data.partyCategory).askLocation) {
       errors.push("Укажите, где проходит праздник");
     }
     if (data.productType === "PARTY_SERVICE" && !data.partyCategory) {
