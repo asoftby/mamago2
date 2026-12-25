@@ -23,6 +23,7 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { editorEventEditHref } from "@/lib/content-editor/types";
 import {
   buildEventJsonLd,
+  buildEventJsonLdList,
   eventJsonLdOverrideHasMissingStartDate,
   fillEventJsonLdOverrideAddress,
 } from "@/lib/seo/schema/buildEventJsonLd";
@@ -82,6 +83,18 @@ const loadEventRouteData = cache(async (city: string, slugOrId: string) => {
   ]);
   return { deleted, archived, fromDb: archived ? null : live };
 });
+
+function eventBreadcrumbJsonLd(city: string, title: string, slugOrId: string) {
+  return buildBreadcrumbJsonLd(
+    [
+      { name: "Главная", path: "/" },
+      { name: getCityNominativeName(city), path: `/${city}` },
+      { name: "Афиша", path: `/${city}/events` },
+      { name: title, path: `/${city}/events/${slugOrId}` },
+    ],
+    getCanonicalPublicAppUrl(),
+  );
+}
 
 function HistoricalEventPage({ id, title, description, cover, lastSessionAt, citySlug, cityId, completed, similar = [] }: {
   id: string; title: string; description: string; cover: string | null;
@@ -184,7 +197,7 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
         activityId: fromDb.id, cityId: fromDb.cityId, citySlug: city,
         eventCategoryId: fromDb.eventCategory.id, limit: 12, sameCategoryOnly: true, userId: null,
       }) : { similar: [] };
-      return <>{detailMarker}<HistoricalEventPage id={fromDb.id} title={fromDb.title} description={fromDb.description || fromDb.shortDesc}
+      return <>{detailMarker}<JsonLd data={[eventBreadcrumbJsonLd(city, fromDb.title, fromDb.slug ?? fromDb.id)].filter(Boolean) as Record<string, unknown>[]}/><HistoricalEventPage id={fromDb.id} title={fromDb.title} description={fromDb.description || fromDb.shortDesc}
         cover={fromDb.coverImageUrl} lastSessionAt={fromDb.schemaStartDate} citySlug={city} cityId={fromDb.cityId}
         completed={true} similar={similar.similar}/></>;
     }
@@ -218,7 +231,7 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
       fromDb.venue?.city?.slug ||
       fromDb.place?.city?.slug ||
       undefined;
-    const generatedJsonLd = buildEventJsonLd({
+    const jsonLdInput = {
       canonicalUrl,
       title: fromDb.title,
       description: fromDb.shortDesc,
@@ -242,24 +255,8 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
         currency: fromDb.currency,
       },
       publicBaseUrl: publicBase,
-    });
-    const overrideJsonLd =
-      fromDb.seoJsonLdOverride && typeof fromDb.seoJsonLdOverride === "object"
-        ? (fromDb.seoJsonLdOverride as Record<string, unknown>)
-        : null;
-    const jsonLd =
-      overrideJsonLd && !eventJsonLdOverrideHasMissingStartDate(overrideJsonLd)
-        ? fillEventJsonLdOverrideAddress(overrideJsonLd, generatedJsonLd)
-        : generatedJsonLd;
-    const breadcrumbJsonLd = buildBreadcrumbJsonLd(
-      [
-        { name: "Главная", path: "/" },
-        { name: getCityNominativeName(city), path: `/${city}` },
-        { name: "Афиша", path: `/${city}/events` },
-        { name: fromDb.title, path: `/${city}/events/${fromDb.slug ?? fromDb.id}` },
-      ],
-      publicBase,
-    );
+    };
+    const breadcrumbJsonLd = eventBreadcrumbJsonLd(city, fromDb.title, fromDb.slug ?? fromDb.id);
 
     const user = await getCurrentUser();
     // The public Edit control must use the same authorization as the editor.
@@ -316,6 +313,17 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
       ),
       similarRunId: similarResult.recommendationRunId,
     };
+    // Built after page data so the organizer in the markup is the one shown on the page.
+    const eventInput = { ...jsonLdInput, organizerName: data.organizer?.name };
+    const generatedJsonLd = buildEventJsonLd(eventInput);
+    const overrideJsonLd =
+      fromDb.seoJsonLdOverride && typeof fromDb.seoJsonLdOverride === "object"
+        ? (fromDb.seoJsonLdOverride as Record<string, unknown>)
+        : null;
+    const jsonLd =
+      overrideJsonLd && !eventJsonLdOverrideHasMissingStartDate(overrideJsonLd)
+        ? [fillEventJsonLdOverrideAddress(overrideJsonLd, generatedJsonLd)]
+        : buildEventJsonLdList(eventInput);
     const faqJsonLd = buildFaqJsonLd(data.faqItems);
 
     return (
@@ -329,7 +337,7 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
           citySlug={city}
         />
         <JsonLd
-          data={[jsonLd, breadcrumbJsonLd, faqJsonLd].filter(Boolean) as Record<string, unknown>[]}
+          data={[...jsonLd, breadcrumbJsonLd, faqJsonLd].filter(Boolean) as Record<string, unknown>[]}
         />
         <EventPageView data={data} publicReviews={previewBannerLabel ? undefined : <Suspense fallback={null}><PublicEventReviews eventId={fromDb.id} /></Suspense>} />
       </>
@@ -339,7 +347,7 @@ export default async function CityEventPublicPage({ params, searchParams }: Even
   if (archived) {
     const path = `/${archived.citySlug}/events/${archived.slug}`;
     if (path !== `/${city}/events/${slugOrId}`) permanentRedirect(path + searchParamsToSuffix(sp));
-    return <>{detailMarker}<HistoricalEventPage id={archived.activityId} title={archived.title}
+    return <>{detailMarker}<JsonLd data={[eventBreadcrumbJsonLd(archived.citySlug, archived.title, archived.slug)].filter(Boolean) as Record<string, unknown>[]}/><HistoricalEventPage id={archived.activityId} title={archived.title}
       description={archived.description || archived.shortDesc} cover={archived.coverImageUrl}
       lastSessionAt={archived.lastSessionAt} citySlug={archived.citySlug} cityId={archived.cityId}
       completed={false}/></>;

@@ -41,8 +41,8 @@ test("My Plan uses bounded calendar ranges, URL date state, cached weeks, and vi
 test("plan day cards keep start time even without a booking badge", () => {
   const card = read("src/app/(public)/me/plan/PlanItemCard.tsx");
   assert.match(card, /entryDisplay\.time/);
-  assert.match(card, /const timeLabel = time/);
-  assert.match(card, /metaParts = \[timeLabel, placeLabel\]/);
+  // Время — своя колонка таймлайна и не зависит от статуса брони.
+  assert.match(card, /time=\{time \?\?/);
   assert.match(card, /bookingCaption\(item\.booking\)/);
 });
 

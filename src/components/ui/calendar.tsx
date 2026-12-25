@@ -2,8 +2,9 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { MonthHeader } from "@/components/ui/month-header";
 import { getTodayStart } from "@/lib/date/getTodayStart";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
 
 export interface CalendarProps {
   value?: Date | null;
@@ -31,6 +32,16 @@ export interface CalendarProps {
   collapseToOneMonthOnMobile?: boolean;
   /** Event counts keyed by YYYY-MM-DD; rendered as intensity dots. */
   density?: Record<string, number>;
+  /** Только эти дни доступны (YYYY-MM-DD). */
+  allowedDateKeys?: string[] | null;
+  /** Дни с делами (YYYY-MM-DD → цвета точек): кремовый фон и точка. */
+  markers?: Record<string, string[]>;
+  /** Без строки с месяцем и стрелками (месяц выбирают снаружи). */
+  hideHeader?: boolean;
+  /** Кнопка рядом со стрелками. */
+  headerAction?: React.ReactNode;
+  /** Строка под названием месяца. */
+  headerNote?: React.ReactNode;
 }
 
 export function Calendar({
@@ -53,6 +64,11 @@ export function Calendar({
   numberOfMonths = 1,
   collapseToOneMonthOnMobile = false,
   density = {},
+  allowedDateKeys,
+  markers = {},
+  hideHeader = false,
+  headerAction,
+  headerNote,
 }: CalendarProps) {
   const compact = size === "compact";
   const now = React.useMemo(() => new Date(), []);
@@ -91,19 +107,13 @@ export function Calendar({
     return date <= min; // Cannot select date before or equal to minDate
   };
 
-  const isInDisabledDates = (day: number, displayMonth: number, displayYear: number): boolean => {
-    if (disabledDates.length === 0) return false;
-    const date = new Date(displayYear, displayMonth, day);
-    const isoDate = date.toISOString().split('T')[0];
-    return disabledDates.includes(isoDate);
-  };
-
   const isDisabledDate = (day: number, displayMonth: number, displayYear: number): boolean => {
     const key = `${displayYear}-${String(displayMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     return Boolean(dateBounds && (key < dateBounds.from || key > dateBounds.to))
+      || Boolean(allowedDateKeys?.length && !allowedDateKeys.includes(key))
       || isPastDate(day, displayMonth, displayYear)
       || isBeforeMinDate(day, displayMonth, displayYear)
-      || isInDisabledDates(day, displayMonth, displayYear);
+      || disabledDates.includes(key);
   };
 
   const handleDateClick = (day: number, displayMonth: number, displayYear: number) => {
@@ -135,7 +145,8 @@ export function Calendar({
   };
 
   const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-  const prevDisabled = Boolean(dateBounds && monthKey(new Date(year, month - 1, 1)) < dateBounds.from.slice(0, 7));
+  const prevDisabled = Boolean(dateBounds && monthKey(new Date(year, month - 1, 1)) < dateBounds.from.slice(0, 7))
+    || (disablePast && monthKey(new Date(year, month - 1, 1)) < monthKey(todayStart));
   const nextDisabled = Boolean(dateBounds && monthKey(new Date(year, month + numberOfMonths, 1)) > dateBounds.to.slice(0, 7));
 
   const handlePrevMonth = () => {
@@ -158,14 +169,6 @@ export function Calendar({
     } else {
       setMonth(month + 1);
     }
-  };
-
-  const isToday = (day: number, displayMonth: number, displayYear: number) => {
-    return (
-      day === now.getDate() &&
-      displayMonth === now.getMonth() &&
-      displayYear === now.getFullYear()
-    );
   };
 
   const isSelected = (day: number, displayMonth: number, displayYear: number) => {
@@ -216,126 +219,93 @@ export function Calendar({
   };
 
   return (
-    <div
-      className={cn(
-        "bg-white w-full",
-        compact ? "space-y-2" : "space-y-5",
-        className
-      )}
-    >
+    <div className={cn("w-full bg-white", className)}>
       <div className={cn("grid gap-6", numberOfMonths === 2 && "sm:grid-cols-2")}>
-      {visibleMonths.map((visibleMonth, index) => {
-        const displayMonth = visibleMonth.getMonth();
-        const displayYear = visibleMonth.getFullYear();
-        const firstDay = new Date(displayYear, displayMonth, 1);
-        const startOffset = (firstDay.getDay() === 0 ? 7 : firstDay.getDay()) - 1;
-        const daysInMonth = new Date(displayYear, displayMonth + 1, 0).getDate();
-
-        return (
-        <div
-          key={`${displayYear}-${displayMonth}`}
-          className={cn(
-            compact ? "space-y-2" : "space-y-5",
-            index === 1 && collapseToOneMonthOnMobile && "hidden sm:block"
-          )}
-        >
-      {/* Month Navigation */}
-      <div className="flex items-center justify-between px-0.5">
-        <button
-          type="button"
-          onClick={handlePrevMonth}
-          disabled={disabled || prevDisabled}
-          aria-label="Предыдущий месяц"
-          className={cn(
-            "rounded-full hover:bg-muted/40 flex items-center justify-center transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
-            compact ? "h-8 w-8" : "h-11 w-11",
-            index > 0 && "invisible"
-          )}
-        >
-          <ChevronLeft className={compact ? "h-4 w-4" : "h-6 w-6"} />
-        </button>
-        <div
-          className={cn(
-            "font-semibold",
-            compact ? "text-sm leading-tight" : "text-xl"
-          )}
-        >
-          {formatMonthTitle(visibleMonth)}
-        </div>
-        <button
-          type="button"
-          onClick={handleNextMonth}
-          disabled={disabled || nextDisabled}
-          aria-label="Следующий месяц"
-          className={cn(
-            "rounded-full hover:bg-muted/40 flex items-center justify-center transition-colors disabled:opacity-50 disabled:cursor-not-allowed",
-            compact ? "h-8 w-8" : "h-11 w-11",
-            index < numberOfMonths - 1 && "invisible",
-            collapseToOneMonthOnMobile && index === 0 && numberOfMonths === 2 && "visible sm:invisible"
-          )}
-        >
-          <ChevronRight className={compact ? "h-4 w-4" : "h-6 w-6"} />
-        </button>
-      </div>
-
-      {/* Weekday Headers */}
-      <div
-        className={cn(
-          "grid grid-cols-7 text-center text-muted-foreground font-medium",
-          compact ? "text-[11px] leading-none" : "text-base"
-        )}
-      >
-        {["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"].map((day, i) => (
-          <div key={i} className={compact ? "py-0.5" : "py-2"}>
-            {day}
-          </div>
-        ))}
-      </div>
-
-      {/* Calendar Grid */}
-      <div className={cn("grid grid-cols-7", compact ? "gap-0.5" : "gap-2")}>
-        {Array.from({ length: startOffset }).map((_, i) => (
-          <div key={`empty-${i}`} className={compact ? "h-8" : "h-14"} />
-        ))}
-        {Array.from({ length: daysInMonth }).map((_, i) => {
-          const day = i + 1;
-          const today = isToday(day, displayMonth, displayYear);
-          const selected = isSelected(day, displayMonth, displayYear);
-          const dateDisabled = isDisabledDate(day, displayMonth, displayYear);
-          const inRange = isInRange(day, displayMonth, displayYear);
-          const rangeStartDay = isRangeStart(day, displayMonth, displayYear);
-          const rangeEndDay = isRangeEnd(day, displayMonth, displayYear);
-          const dateKey = `${displayYear}-${String(displayMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-          const dayDensity = density[dateKey] ?? 0;
+        {visibleMonths.map((visibleMonth, index) => {
+          const displayMonth = visibleMonth.getMonth();
+          const displayYear = visibleMonth.getFullYear();
+          const startOffset = (new Date(displayYear, displayMonth, 1).getDay() + 6) % 7;
+          const daysInMonth = new Date(displayYear, displayMonth + 1, 0).getDate();
 
           return (
-            <button
-              key={day}
-              type="button"
-              className={cn(
-                "font-medium transition-all",
-                compact
-                  ? "h-8 rounded-md text-xs"
-                  : "h-14 rounded-xl text-lg",
-                "hover:bg-muted/50 active:scale-95",
-                "disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent",
-                today && !selected && !rangeStartDay && !rangeEndDay && "ring-1 ring-primary/30 text-primary",
-                (selected || rangeStartDay || rangeEndDay) && "bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm",
-                inRange && !rangeStartDay && !rangeEndDay && "bg-primary/10 text-primary",
-                dateDisabled && "text-gray-300 cursor-not-allowed hover:bg-transparent"
-              )}
-              onClick={() => handleDateClick(day, displayMonth, displayYear)}
-              disabled={disabled || dateDisabled}
+            <div
+              key={`${displayYear}-${displayMonth}`}
+              role="group"
+              aria-label={formatMonthTitle(visibleMonth)}
+              className={cn(index === 1 && collapseToOneMonthOnMobile && "hidden sm:block")}
             >
-              <span>{day}</span>
-              {dayDensity > 0 ? <span aria-label={`${dayDensity} событий`} className={cn("mx-auto mt-0.5 block rounded-full bg-current", dayDensity > 8 ? "h-1.5 w-1.5" : dayDensity > 2 ? "h-1 w-1" : "h-0.5 w-0.5")} /> : null}
-            </button>
+              {hideHeader ? null : (
+                <MonthHeader
+                  title={formatMonthTitle(visibleMonth).replace(" г.", "")}
+                  compact={compact}
+                  onPrev={handlePrevMonth}
+                  onNext={handleNextMonth}
+                  prevDisabled={disabled || prevDisabled}
+                  nextDisabled={disabled || nextDisabled}
+                  prevLabel="Предыдущий месяц"
+                  nextLabel="Следующий месяц"
+                  prevClassName={cn(index > 0 && "hidden")}
+                  nextClassName={cn(
+                    index < numberOfMonths - 1 && !(collapseToOneMonthOnMobile && index === 0) && "hidden",
+                    collapseToOneMonthOnMobile && index === 0 && numberOfMonths === 2 && "sm:hidden",
+                  )}
+                  note={index === 0 ? headerNote : null}
+                  action={index === 0 ? headerAction : null}
+                />
+              )}
+
+              <div className="grid grid-cols-7 text-center text-[13px] text-[#5C544B]">
+                {["пн", "вт", "ср", "чт", "пт", "сб", "вс"].map((day) => (
+                  <div key={day} className="py-1.5">{day}</div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1">
+                {Array.from({ length: startOffset }).map((_, i) => (
+                  <div key={`empty-${i}`} />
+                ))}
+                {Array.from({ length: daysInMonth }).map((_, i) => {
+                  const day = i + 1;
+                  const edge = isSelected(day, displayMonth, displayYear)
+                    || isRangeStart(day, displayMonth, displayYear)
+                    || isRangeEnd(day, displayMonth, displayYear);
+                  const inRange = isInRange(day, displayMonth, displayYear);
+                  const dateDisabled = isDisabledDate(day, displayMonth, displayYear);
+                  const dateKey = `${displayYear}-${String(displayMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                  const dayDensity = density[dateKey] ?? 0;
+                  const dot = markers[dateKey]?.[0];
+
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      data-date={dateKey}
+                      aria-pressed={edge}
+                      aria-current={dateKey === getLocalDateKey(now) ? "date" : undefined}
+                      onClick={() => handleDateClick(day, displayMonth, displayYear)}
+                      disabled={disabled || dateDisabled}
+                      className={cn(
+                        "flex flex-col items-center justify-center gap-0.5 rounded-[14px] font-semibold leading-none text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-brand",
+                        compact ? "h-9 text-[14px]" : "h-11 text-[16px]",
+                        dot && "bg-[#F6F1E9]",
+                        inRange && "bg-[color-mix(in_srgb,var(--brand)_18%,white)]",
+                        edge && "bg-brand text-white",
+                        dateDisabled && !edge && "cursor-not-allowed text-[#b3aba3]",
+                      )}
+                    >
+                      <span>{day}</span>
+                      {dot ? (
+                        <span aria-hidden className="h-[5px] w-[5px] rounded-full" style={{ background: edge ? "#fff" : dot }} />
+                      ) : dayDensity > 0 ? (
+                        <span aria-label={`${dayDensity} событий`} className={cn("rounded-full bg-current", dayDensity > 8 ? "h-1.5 w-1.5" : dayDensity > 2 ? "h-1 w-1" : "h-0.5 w-0.5")} />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           );
         })}
-      </div>
-        </div>
-        );
-      })}
       </div>
     </div>
   );

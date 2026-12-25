@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CircleUser } from "lucide-react";
+import { AccountIcon } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { DefaultAuthModal } from "@/components/auth/DefaultAuthModal";
 import type { AccountMenuUser } from "@/lib/account/types";
@@ -17,6 +17,9 @@ import { notifyAuthStateChanged } from "@/lib/auth/client";
 import { resolveHasBusinessProfile } from "@/lib/account/isBusinessAccountRole";
 import { useProfileDropdownHandlers } from "@/lib/account/useProfileDropdownHandlers";
 import { useCurrentPath } from "@/hooks/useCurrentPath";
+
+/** The 44px sand circle of the header avatar. */
+const AVATAR_BUTTON_CLASS = cn(HEADER_CHROME_ICON_BUTTON_CLASS, "h-11 w-11 border-0 bg-[#F6F1E9] shadow-none hover:bg-[#ECE6DD]");
 
 export function HeaderAccountMenu() {
   const narrow = useNarrowViewport();
@@ -62,7 +65,7 @@ export function HeaderAccountMenu() {
           variant="ghost"
           size="icon"
           disabled
-          className={cn(HEADER_CHROME_ICON_BUTTON_CLASS, "pointer-events-none opacity-60")}
+          className={cn(AVATAR_BUTTON_CLASS, "pointer-events-none opacity-60")}
           aria-label="Загрузка профиля"
           aria-busy="true"
         >
@@ -79,13 +82,13 @@ export function HeaderAccountMenu() {
           type="button"
           variant="ghost"
           size="icon"
-          className={HEADER_CHROME_ICON_BUTTON_CLASS}
+          className={AVATAR_BUTTON_CLASS}
           aria-label="Войти или зарегистрироваться"
           aria-haspopup="dialog"
           aria-expanded={guestAuthOpen}
           onClick={() => setGuestAuthOpen(true)}
         >
-          <CircleUser className="h-4 w-4" aria-hidden />
+          <AccountIcon className="size-5" aria-hidden />
         </Button>
         <DefaultAuthModal
           open={guestAuthOpen}
@@ -122,7 +125,7 @@ export function HeaderAccountMenu() {
       type="button"
       variant="ghost"
       size="icon"
-      className={cn(HEADER_CHROME_ICON_BUTTON_CLASS, "overflow-hidden p-0")}
+      className={cn(AVATAR_BUTTON_CLASS, "overflow-hidden p-0")}
       aria-label="Меню аккаунта"
       aria-haspopup="dialog"
       aria-expanded={userMenuOpen}
@@ -131,7 +134,7 @@ export function HeaderAccountMenu() {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={user.avatarUrl} alt="" className="h-full w-full rounded-full object-cover" />
       ) : (
-        <span className="flex h-full w-full items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+        <span className="flex h-full w-full items-center justify-center rounded-full text-[15px] font-semibold text-[#141210]">
           {avatarLetter}
         </span>
       )}
@@ -143,7 +146,7 @@ export function HeaderAccountMenu() {
       {user && (
         <NotificationsDropdown
           context={notificationContext}
-          triggerClassName={cn("inline-flex", HEADER_CHROME_ICON_BUTTON_CLASS)}
+          triggerClassName={cn("inline-flex", AVATAR_BUTTON_CLASS)}
         />
       )}
       <ProfileDropdown

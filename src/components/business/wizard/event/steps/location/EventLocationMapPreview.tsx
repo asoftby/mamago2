@@ -31,7 +31,7 @@ export function EventLocationMapPreview({ lat, lng, onOpenMap, actionLabel = "О
         onClick={onOpenMap}
         className="absolute bottom-4 right-4 rounded-full shadow-lg"
         size="sm"
-        style={{ backgroundColor: "#EF8759" }}
+        style={{ backgroundColor: "var(--brand)" }}
       >
         <Maximize2 className="mr-2 h-4 w-4" />
         {actionLabel}

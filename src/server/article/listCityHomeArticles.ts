@@ -313,6 +313,24 @@ export async function listCityHomeArticles(
   )();
 }
 
+/** Актуальные Breaking News для ленты на главной (срок — `expiresAt`, по умолчанию 14 дней). */
+export async function listCityHomeNews(
+  city: CityHomeArticleCity,
+): Promise<CityHomeJournalArticle[]> {
+  return unstable_cache(
+    () => queryJournalArticles(city, {
+      additionalWhere: { publicationType: "BREAKING_NEWS" },
+      seasonalPriority: false,
+      take: 5,
+    }),
+    ["public-article-list:city:home-news", city.id, city.slug, city.regionId ?? ""],
+    {
+      tags: PUBLIC_ARTICLE_LIST_CACHE_TAGS,
+      revalidate: PUBLIC_ARTICLE_LIST_REVALIDATE_SECONDS,
+    },
+  )();
+}
+
 async function queryNationalBlogArticles(
   options: { skip?: number; take?: number } = {},
 ): Promise<CityHomeJournalArticle[]> {

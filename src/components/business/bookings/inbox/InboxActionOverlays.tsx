@@ -18,8 +18,8 @@ interface OverlayProps {
 }
 
 const fieldClass =
-  "w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-base text-stone-900 outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100";
-const labelClass = "mb-1 block text-sm font-medium text-stone-700";
+  "w-full rounded-[18px] border border-[#ECE6DD] bg-white px-3 py-2 text-base text-[#141210] outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100";
+const labelClass = "mb-1 block text-sm font-medium text-[#3A342E]";
 
 type ReplyType = "AS_REQUESTED" | "MODIFIED" | "DECLINED";
 const REPLY_OPTIONS: Array<{ value: ReplyType; label: string; hint: string }> = [
@@ -136,12 +136,12 @@ function PartyReplyForm({ item, onClose, onDone }: { item: InboxItem; onClose: (
               role="radio"
               aria-checked={type === opt.value}
               onClick={() => setType(opt.value)}
-              className={`rounded-2xl border px-3 py-2.5 text-left transition ${
-                type === opt.value ? "border-sky-400 bg-sky-50" : "border-stone-200 bg-white hover:border-stone-300"
+              className={`rounded-[22px] border px-3 py-2.5 text-left transition ${
+                type === opt.value ? "border-sky-400 bg-sky-50" : "border-[#ECE6DD] bg-white hover:border-[#CFC8BF]"
               }`}
             >
-              <span className="block text-sm font-semibold text-stone-900">{opt.label}</span>
-              <span className="block text-xs text-stone-500">{opt.hint}</span>
+              <span className="block text-sm font-semibold text-[#141210]">{opt.label}</span>
+              <span className="block text-xs text-[#6F675F]">{opt.hint}</span>
             </button>
           ))}
         </div>
@@ -191,12 +191,12 @@ function PartyReplyForm({ item, onClose, onDone }: { item: InboxItem; onClose: (
             </div>
           </>
         )}
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-[#6F675F]">
           Контакты родителя откроются после подтверждения праздника.
         </p>
         {error ? <p role="alert" className="text-sm font-medium text-red-600">{error}</p> : null}
       </div>
-      <div className="flex shrink-0 gap-2 border-t border-stone-200 px-4 py-3 sm:px-5">
+      <div className="flex shrink-0 gap-2 border-t border-[#ECE6DD] px-4 py-3 sm:px-5">
         <Button type="button" variant="outline" className="h-11 flex-1" onClick={onClose} disabled={submitting}>Отмена</Button>
         <Button variant="business" type="button" className="h-11 flex-1" onClick={submit} disabled={submitting}>
           {submitting ? "Отправляем…" : type === "DECLINED" ? "Отправить отказ" : "Отправить ответ"}
@@ -261,7 +261,7 @@ function PartyResolveForm({ item, onClose, onDone }: { item: InboxItem; onClose:
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
-        <p className="text-sm text-stone-600">
+        <p className="text-sm text-[#5C544B]">
           Клиент не ответил вовремя. Продлите предложение ещё на срок до 24 часов или закройте заявку.
         </p>
         {canExtend ? (
@@ -277,11 +277,11 @@ function PartyResolveForm({ item, onClose, onDone }: { item: InboxItem; onClose:
             />
           </div>
         ) : (
-          <p className="text-sm text-stone-500">До праздника осталось слишком мало времени для продления.</p>
+          <p className="text-sm text-[#6F675F]">До праздника осталось слишком мало времени для продления.</p>
         )}
         {error ? <p role="alert" className="text-sm font-medium text-red-600">{error}</p> : null}
       </div>
-      <div className="flex shrink-0 flex-col gap-2 border-t border-stone-200 px-4 py-3 sm:flex-row sm:px-5">
+      <div className="flex shrink-0 flex-col gap-2 border-t border-[#ECE6DD] px-4 py-3 sm:flex-row sm:px-5">
         <Button type="button" variant="outline" className="h-11 flex-1" onClick={() => run("CLOSE")} disabled={submitting}>
           Закрыть заявку
         </Button>
@@ -334,7 +334,7 @@ export function VisitOutcomeOverlay({ item, onClose, onDone }: OverlayProps) {
         <Button variant="business" type="button" className="h-12 w-full" onClick={() => run("HELD")} disabled={submitting}>
           Да, состоялся
         </Button>
-        <div className="space-y-2 rounded-2xl border border-stone-200 p-3">
+        <div className="space-y-2 rounded-[22px] border border-[#ECE6DD] p-3">
           <label className={labelClass} htmlFor="not-held-reason">Не состоялся — почему?</label>
           <select id="not-held-reason" className={fieldClass} value={reason} onChange={(e) => setReason(e.target.value as NotHeldReason)}>
             <option value="CLIENT_NO_SHOW">Клиент не пришёл</option>
@@ -343,7 +343,7 @@ export function VisitOutcomeOverlay({ item, onClose, onDone }: OverlayProps) {
           <Button type="button" variant="outline" className="h-11 w-full" onClick={() => run("NOT_HELD")} disabled={submitting}>
             Не состоялся
           </Button>
-          <p className="text-xs text-stone-500">Клиенту сообщение об отмене не отправляется.</p>
+          <p className="text-xs text-[#6F675F]">Клиенту сообщение об отмене не отправляется.</p>
         </div>
         {error ? <p role="alert" className="text-sm font-medium text-red-600">{error}</p> : null}
       </div>
@@ -393,7 +393,7 @@ function PartyCancelForm({ item, onClose, onDone }: { item: InboxItem; onClose: 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
-        <p className="text-sm text-stone-600">
+        <p className="text-sm text-[#5C544B]">
           Время и ресурс освободятся, а родитель сможет выбрать другого исполнителя. Вернуть бронь будет нельзя.
           Предоплата не возвращается автоматически: договоритесь о ней с клиентом.
         </p>
@@ -403,7 +403,7 @@ function PartyCancelForm({ item, onClose, onDone }: { item: InboxItem; onClose: 
         </div>
         {error ? <p role="alert" className="text-sm font-medium text-red-600">{error}</p> : null}
       </div>
-      <div className="flex shrink-0 gap-2 border-t border-stone-200 px-4 py-3 sm:px-5">
+      <div className="flex shrink-0 gap-2 border-t border-[#ECE6DD] px-4 py-3 sm:px-5">
         <Button type="button" variant="outline" className="h-11 flex-1" onClick={onClose} disabled={submitting}>Не отменять</Button>
         <Button variant="business" type="button" className="h-11 flex-1" onClick={submit} disabled={submitting}>
           {submitting ? "Отменяем…" : "Отменить бронь"}

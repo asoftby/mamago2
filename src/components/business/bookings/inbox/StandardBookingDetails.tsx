@@ -10,10 +10,12 @@ interface Props {
   id: string | null;
   onClose: () => void;
   onDone: () => void;
+  /** Показать заявку внутри уже открытого окна, без собственной панели. */
+  embedded?: boolean;
 }
 
 /** Load one STANDARD request independently of the calendar's 200-row limit. */
-export function StandardBookingDetails({ id, onClose, onDone }: Props) {
+export function StandardBookingDetails({ id, onClose, onDone, embedded = false }: Props) {
   const [item, setItem] = useState<BusinessBookingItem | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,19 +71,16 @@ export function StandardBookingDetails({ id, onClose, onDone }: Props) {
   return (
     <>
       {id && (loading || error) ? (
-        <div className="rounded-xl border bg-white p-4" role="status">
+        <div className="rounded-[18px] border bg-white p-4" role="status">
           {error ?? "Загружаем заявку…"}
           {error ? <button type="button" className="ml-2 underline" onClick={onClose}>Закрыть</button> : null}
         </div>
       ) : null}
       <BookingDetailsDrawer
+        embedded={embedded}
         open={Boolean(id && selected)}
         booking={selected}
-        selectedIndex={0}
-        total={1}
         onOpenChange={(open) => { if (!open) onClose(); }}
-        onSelectPrev={() => {}}
-        onSelectNext={() => {}}
         onStatusChange={handleStatusChange}
       />
     </>

@@ -1,9 +1,6 @@
 import type { ShiftCtaContext } from "@/lib/offer/offerPageTypes";
 import { PublicOfferHero, type PublicOfferHeroProps } from "./PublicOfferHero";
-import { PublicationFactsStrip } from "@/components/publication-page/PublicationFactsStrip";
-import { PublicationAboutSection } from "@/components/publication-page/PublicationAboutSection";
-import { PublicationSection } from "@/components/publication-page/PublicationSection";
-import { PublicationSectionHeading } from "@/components/publication-page/PublicationSectionHeading";
+import { EventBlock } from "@/components/event-page/EventBlock";
 import { EventRichDescription } from "@/components/event-page/EventRichDescription";
 import { RichContentRenderer } from "@/components/content/RichContentRenderer";
 import { PriceListBlock } from "@/components/shared/PriceListBlock";
@@ -19,6 +16,8 @@ type Props = PublicOfferHeroProps & {
   onShiftCta: (ctx: ShiftCtaContext) => void;
   onSaveShift: (ctx: ShiftCtaContext) => void;
   onItemCta: (itemId: string) => void;
+  /** «Где» and reviews, supplied by the page so they sit in the reading column. */
+  afterAbout?: React.ReactNode;
 };
 
 /** Adapts existing presentation data only. No booking, save or CTA policy lives here. */
@@ -50,56 +49,56 @@ export function PublicOfferContent(props: Props) {
   const facts = data.metaGrid.filter((fact) => fact.value?.trim());
   const priceLabel = publicOfferPriceLabel(data.pricing, props.priceLabel);
   const hours = data.openingHours;
-  return (
+  const details = (
     <>
-      <PublicOfferHero {...props} priceLabel={priceLabel} />
-      <PublicationFactsStrip facts={facts} />
-      {isRichTextMeaningful(description) && (
-        <PublicationAboutSection
-          kicker="О предложении"
-          title="Описание предложения"
-        >
-          <EventRichDescription
-            htmlContent={description}
-            collapsedHeight={960}
-            className="border-t-0 pt-0"
-          />
-        </PublicationAboutSection>
+      {facts.length > 0 && (
+        <dl className="mt-6 grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {facts.map((fact) => (
+            <div key={fact.id} className="rounded-[18px] bg-[#F6F1E9] px-3.5 py-3">
+              <dt className="text-[13px] text-[#6F675F]">{fact.label}</dt>
+              <dd className="m-0 mt-0.5 text-[15px] font-semibold leading-snug text-[#141210]">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
       )}
+      {isRichTextMeaningful(description) && (
+        <EventBlock title="О предложении">
+          <EventRichDescription htmlContent={description} collapsedHeight={264} appearance="plain" />
+        </EventBlock>
+      )}
+      {props.afterAbout}
       {data.partyServiceDetails && data.partyServiceDetails.length > 0 && (
-        <PublicationSection className="py-14 md:py-16">
-          <PublicationSectionHeading kicker="Об услуге" title="Подробности" />
-          <dl className="divide-y divide-border/70 border-y border-border/70" data-testid="party-service-details">
+        <EventBlock title="Подробности">
+          <dl className="m-0" data-testid="party-service-details">
             {data.partyServiceDetails.map((row) => (
-              <div key={row.label} className="grid gap-1 py-3 sm:grid-cols-[minmax(0,14rem)_1fr] sm:gap-6">
-                <dt className="text-sm text-text-muted">{row.label}</dt>
-                <dd className="min-w-0 break-words text-base text-text-main">{row.value}</dd>
+              <div key={row.label} className="border-b border-[#ECE6DD] py-3">
+                <dt className="text-[14px] text-[#6F675F]">{row.label}</dt>
+                <dd className="m-0 min-w-0 break-words text-[16px] text-[#141210]">{row.value}</dd>
               </div>
             ))}
           </dl>
-        </PublicationSection>
+        </EventBlock>
       )}
       {data.packageComposition && (
-        <PublicationSection className="py-14 md:py-16">
-          <PublicationSectionHeading kicker="Состав пакета" title="Что входит в праздник" />
+        <EventBlock title="Что входит в праздник">
           {data.packageComposition.included.length > 0 && (
-            <ul className="divide-y divide-border/70 border-y border-border/70">
+            <ul>
               {data.packageComposition.included.map((item) => (
-                <li key={item.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
-                  <span className="min-w-0 break-words text-base text-text-main">{item.title}</span>
-                  <span className="text-sm text-text-muted">{item.ruleLabel}</span>
+                <li key={item.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[#ECE6DD] py-3">
+                  <span className="min-w-0 break-words text-[16px] text-[#141210]">{item.title}</span>
+                  <span className="text-[14px] text-[#6F675F]">{item.ruleLabel}</span>
                 </li>
               ))}
             </ul>
           )}
           {data.packageComposition.addons.length > 0 && (
-            <div className="mt-8 space-y-3">
-              <h3 className="text-base font-semibold text-text-main">Можно добавить</h3>
-              <ul className="divide-y divide-border/70 border-y border-border/70">
+            <div className="mt-6">
+              <h3 className="text-[16px] font-semibold text-[#141210]">Можно добавить</h3>
+              <ul>
                 {data.packageComposition.addons.map((addon) => (
-                  <li key={addon.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
-                    <span className="min-w-0 break-words text-base text-text-main">{addon.title}</span>
-                    <span className="text-sm text-text-muted">
+                  <li key={addon.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[#ECE6DD] py-3">
+                    <span className="min-w-0 break-words text-[16px] text-[#141210]">{addon.title}</span>
+                    <span className="text-[14px] text-[#6F675F]">
                       {addon.priceDeltaLabel ? renderCurrencyText(addon.priceDeltaLabel) : "Цена по запросу"}
                     </span>
                   </li>
@@ -107,72 +106,45 @@ export function PublicOfferContent(props: Props) {
               </ul>
             </div>
           )}
-          <p className="mt-4 text-sm text-text-muted">
+          <p className="mt-4 text-[14px] text-[#6F675F]">
             Состав можно изменить при заказе по правилам организатора. Итоговую цену покажем перед отправкой заявки.
           </p>
-        </PublicationSection>
+        </EventBlock>
       )}
       {data.perks && data.perks.length > 0 && (
-        <PublicationSection className="py-14 md:py-16">
-          <PublicationSectionHeading
-            kicker="Особенности"
-            title="Что вас ждёт"
-          />
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <EventBlock title="Что вас ждёт">
+          <div className="grid gap-2 sm:grid-cols-2">
             {data.perks.map((perk, index) => (
-              <div key={index} className="space-y-2">
-                <p className="text-xl font-semibold text-text-main">
-                  {perk.stat}
-                </p>
-                <p className="text-base text-text-main">{perk.label}</p>
-                {perk.desc && (
-                  <p className="text-sm text-text-muted">{perk.desc}</p>
-                )}
+              <div key={index} className="rounded-[20px] bg-[#F6F1E9] p-4">
+                <p className="text-[19px] font-semibold text-[#141210]">{perk.stat}</p>
+                <p className="text-[16px] text-[#141210]">{perk.label}</p>
+                {perk.desc && <p className="text-[14px] text-[#6F675F]">{perk.desc}</p>}
               </div>
             ))}
           </div>
-        </PublicationSection>
+        </EventBlock>
       )}
       {priceItems.length > 0 ||
       isRichTextMeaningful(priceDetails) ||
       priceData.note.trim() ||
       (showTariffs && data.pricing.discounts?.length) ? (
-        <PublicationSection className="py-14 md:py-16">
-          <PublicationSectionHeading
-            kicker="Стоимость"
-            title="Сколько это стоит"
-          />
-          <PriceListBlock
-            items={priceItems}
-            note={priceData.note}
-            showHeader={false}
-          />
+        <EventBlock title="Сколько стоит">
+          <PriceListBlock items={priceItems} note={priceData.note} showHeader={false} />
           {isRichTextMeaningful(priceDetails) && <RichContentRenderer html={priceDetails} />}
           {showTariffs &&
             data.pricing.discounts?.map((discount, index) => (
-              <p key={index} className="my-3 text-sm text-text-main">
+              <p key={index} className="my-3 text-[14px] text-[#141210]">
                 <strong className="mr-3 text-brand">{discount.rate}</strong>
                 {discount.label}
               </p>
             ))}
           {data.pricing.promotionSubtitle && (
-            <p className="text-sm text-text-muted">
-              {data.pricing.promotionSubtitle}
-            </p>
+            <p className="text-[14px] text-[#6F675F]">{data.pricing.promotionSubtitle}</p>
           )}
-        </PublicationSection>
+        </EventBlock>
       ) : null}
-      <FaqSection items={data.faqItems} className="!border-t-0" />
       {data.schedule && data.schedule.items.length > 0 && (
-        <PublicationSection className="py-14 md:py-16">
-          <PublicationSectionHeading
-            kicker="Расписание"
-            title={
-              data.schedule.type === "shifts"
-                ? "Выберите удобную смену"
-                : "Выберите подходящую группу"
-            }
-          />
+        <EventBlock title={data.schedule.type === "shifts" ? "Выберите удобную смену" : "Выберите подходящую группу"}>
           <OfferSchedule
             showHeading={false}
             type={data.schedule.type}
@@ -181,30 +153,25 @@ export function PublicOfferContent(props: Props) {
             onSaveShift={onSaveShift}
             onItemCta={onItemCta}
           />
-        </PublicationSection>
+        </EventBlock>
       )}
       {hours && (hours.lines.length > 0 || hours.closedDates.length > 0) && (
-        <PublicationSection className="py-14 md:py-16">
-          <PublicationSectionHeading
-            kicker="Когда можно прийти"
-            title="Режим работы"
-          />
-          <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-text-main">
+        <EventBlock title="Режим работы">
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-[15px] text-[#141210]">
             {hours.lines.map((line) => (
               <span key={line}>{line}</span>
             ))}
           </div>
           {hours.closedDates.length > 0 && (
-            <p className="mt-3 text-sm text-text-muted">
-              Выходные даты:{" "}
-              {hours.closedDates
-                .map((date) => date.split("-").reverse().join("."))
-                .join(", ")}
+            <p className="mt-3 text-[14px] text-[#6F675F]">
+              Выходные даты: {hours.closedDates.map((date) => date.split("-").reverse().join(".")).join(", ")}
             </p>
           )}
-        </PublicationSection>
+        </EventBlock>
       )}
       <OfferUniqueSections data={data} />
+      <FaqSection items={data.faqItems} className="!border-t-0" />
     </>
   );
+  return <PublicOfferHero {...props} priceLabel={priceLabel} details={details} />;
 }

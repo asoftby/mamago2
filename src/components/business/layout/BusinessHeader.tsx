@@ -64,24 +64,24 @@ export function BusinessHeader({ canBill, user, buildInfo }: BusinessHeaderProps
 
   return (
     <>
-      <header className="sticky top-0 z-50 w-full border-b border-stone-200/80 bg-white/90 backdrop-blur">
+      <header className="sticky top-0 z-50 w-full border-b border-[#ECE6DD]/80 bg-white/90 backdrop-blur">
         <div className="flex h-16 items-center gap-3 px-4 lg:px-6">
           <button
             type="button"
             onClick={() => setMobileNavOpen(!mobileNavOpen)}
-            className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl hover:bg-stone-100 lg:hidden"
+            className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-[18px] hover:bg-[#F6F1E9] lg:hidden"
             aria-label={mobileNavOpen ? "Закрыть навигацию" : "Открыть навигацию"}
             data-business-tour-target="mobile-navigation"
           >
             {mobileNavOpen ? (
-              <X className="h-5 w-5 text-stone-600" />
+              <X className="h-5 w-5 text-[#5C544B]" />
             ) : (
-              <Menu className="h-5 w-5 text-stone-600" />
+              <Menu className="h-5 w-5 text-[#5C544B]" />
             )}
           </button>
 
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="truncate text-base lg:text-lg font-semibold tracking-tight text-stone-950">
+            <span className="truncate text-base lg:text-lg font-semibold tracking-tight text-[#141210]">
               mamaGo Business
             </span>
           </div>

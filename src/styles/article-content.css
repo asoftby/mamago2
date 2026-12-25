@@ -74,14 +74,29 @@
   margin-bottom: 0.4em;
 }
 
-.article-body blockquote {
-  border-left: 3px solid var(--primary);
-  margin: 2em 0;
-  padding: 0.75em 1.5em;
-  background: var(--muted);
-  border-radius: 0 0.75rem 0.75rem 0;
+/* Цитата — как в макете: тонкая рамка и кавычка на её линии. */
+.article-body blockquote:not(.instagram-media) {
+  position: relative;
+  margin: 2.25em 0;
+  padding: 18px 20px 16px;
+  border: 1px solid #ef8759;
+  border-radius: 24px;
   font-style: italic;
-  color: var(--muted-foreground);
+  line-height: 1.45;
+  color: #141210;
+}
+
+.article-body blockquote:not(.instagram-media)::before {
+  content: "\201C";
+  position: absolute;
+  top: -14px;
+  left: 16px;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--background);
+  font-size: 44px;
+  font-style: normal;
+  line-height: 44px;
 }
 
 .article-body blockquote p {
@@ -91,6 +106,10 @@
 .article-body strong {
   font-weight: 600;
   color: var(--foreground);
+}
+
+.article-body blockquote strong {
+  color: inherit;
 }
 
 .article-body a {

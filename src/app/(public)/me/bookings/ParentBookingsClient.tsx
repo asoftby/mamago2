@@ -1,131 +1,92 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { AccountPage } from "@/components/account/AccountPage";
+import { PlanTabs } from "@/components/account/PlanTabs";
+import { FilterButton, FilterSheet, filterChipClass } from "@/components/shared/ListFilter";
+import { ChevronDownIcon, NoteEditIcon } from "@/components/icons/solar";
 import type { ParentBookingsResult, ParentBookingItem } from "@/server/services/booking/parentBookings.service";
-import { IcCalendar } from "./components/icons";
 import { BookingRecordCard } from "./components/BookingRecordCard";
 import { BookingEmptyStateActions } from "./BookingEmptyStateActions";
-import styles from "./bookings.module.css";
 
 interface Props {
   bookings: ParentBookingsResult;
 }
 
-type Filter = "ALL" | "ACTIVE" | "COMPLETED" | "CANCELLED";
+const TITLE = "mb-1 mt-5 text-[21px] font-semibold tracking-tight text-[#141210]";
 
-const FILTERS: { value: Filter; label: string }[] = [
-  { value: "ALL", label: "Все" },
-  { value: "ACTIVE", label: "Активные" },
-  { value: "COMPLETED", label: "Завершённые" },
-  { value: "CANCELLED", label: "Отменённые" },
-];
+const FILTERS = [
+  { value: "all", label: "Все" },
+  { value: "active", label: "Активные" },
+  { value: "completed", label: "Завершённые" },
+  { value: "cancelled", label: "Отменённые" },
+] as const;
 
-function pluralBookings(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return "запись";
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "записи";
-  return "записей";
+function Cards({ items }: { items: ParentBookingItem[] }) {
+  return items.map((booking) => <BookingRecordCard key={booking.id} booking={booking} />);
 }
 
+/** «Мои записи»: что впереди, где спросить отзыв и свёрнутый архив. */
 export function ParentBookingsClient({ bookings }: Props) {
   const { active, completed, cancelled } = bookings;
-  const [filter, setFilter] = useState<Filter>("ALL");
-
-  const counts = useMemo(
-    () => ({
-      ALL: active.length + completed.length + cancelled.length,
-      ACTIVE: active.length,
-      COMPLETED: completed.length,
-      CANCELLED: cancelled.length,
-    }),
-    [active.length, completed.length, cancelled.length],
-  );
-
-  const visible: ParentBookingItem[] = useMemo(() => {
-    switch (filter) {
-      case "ACTIVE":
-        return active;
-      case "COMPLETED":
-        return completed;
-      case "CANCELLED":
-        return cancelled;
-      default:
-        return [...active, ...completed, ...cancelled];
-    }
-  }, [filter, active, completed, cancelled]);
-
-  const total = counts.ALL;
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>("all");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const toRate = completed.filter((b) => !b.hasFeedback);
+  const archive = [...completed.filter((b) => b.hasFeedback), ...cancelled];
+  const empty = active.length + completed.length + cancelled.length === 0;
 
   return (
-    <AccountPage
-      title="Мои записи"
-      lead={
-        total > 0
-          ? `Заявки на занятия, лагеря и мероприятия. Всего ${total} ${pluralBookings(total)}. Активных: ${counts.ACTIVE}, завершённых: ${counts.COMPLETED}. О решении организатора придёт уведомление.`
-          : "Заявки на занятия, лагеря и мероприятия. О решении организатора придёт уведомление."
-      }
-    >
-      <div className={styles.page}>
-        {total > 0 ? (
-          <div className={styles.filters}>
-            {FILTERS.map((f) => (
-              <button
-                key={f.value}
-                type="button"
-                onClick={() => setFilter(f.value)}
-                className={`${styles.pill} ${f.value === filter ? styles.pillSolid : ""}`.trim()}
-              >
-                {f.label}
-                <span className={styles.count}>{counts[f.value]}</span>
+    <AccountPage heading={<PlanTabs current="bookings" />} className="max-w-xl px-6 py-3 sm:px-6 lg:px-6 lg:py-10"
+      actions={empty ? null : <FilterButton label="Отбор записей" active={filter !== "all"} onClick={() => setFilterOpen(true)} />}>
+      {empty ? (
+        <div className="flex flex-col items-center px-2 py-10 text-center">
+          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210]">
+            <NoteEditIcon className="h-9 w-9" />
+          </span>
+          <h2 className="mt-5 text-[21px] font-semibold text-[#141210]">Здесь будут ваши записи</h2>
+          <p className="mt-2 text-[16px] text-[#5C544B]">О решении организатора придёт уведомление.</p>
+          <div className="mt-6 flex w-full flex-col gap-2">
+            <BookingEmptyStateActions
+              classesButtonClassName="flex min-h-14 items-center justify-center rounded-full bg-[#F6F1E9] text-[16px] font-semibold text-[#141210]"
+              kudaButtonClassName="flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#EF8759] text-[16px] font-semibold text-white"
+            />
+          </div>
+        </div>
+      ) : filter !== "all" ? (
+        <>
+          <h2 className={TITLE}>{FILTERS.find((item) => item.value === filter)!.label}</h2>
+          {bookings[filter].length ? <Cards items={bookings[filter]} /> : <p className="py-4 text-[16px] text-[#6F675F]">Таких записей нет.</p>}
+        </>
+      ) : (
+        <>
+          {active.length ? <><h2 className={TITLE}>Скоро</h2><Cards items={active} /></> : null}
+          {toRate.length ? <><h2 className={TITLE}>Как сходили?</h2><Cards items={toRate} /></> : null}
+          {archive.length ? (
+            <div className="-mx-3 mt-4 rounded-3xl bg-[#FAFAFA] px-3">
+              <button type="button" aria-expanded={archiveOpen} onClick={() => setArchiveOpen(!archiveOpen)}
+                className="flex min-h-14 w-full items-center justify-between rounded-2xl text-[17px] font-medium text-[#5C544B] outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]">
+                Архив
+                <span className="flex items-center gap-2 text-[15px]">
+                  {archive.length}
+                  <ChevronDownIcon className={`h-5 w-5 ${archiveOpen ? "rotate-180" : ""}`} />
+                </span>
               </button>
-            ))}
-          </div>
-        ) : null}
-
-        {visible.length > 0 ? (
-          <div className={styles.recList}>
-            {visible.map((b) => (
-              <BookingRecordCard key={b.id} booking={b} />
-            ))}
-          </div>
-        ) : (
-          <EmptyState empty={total === 0} />
-        )}
-      </div>
+              {archiveOpen ? <Cards items={archive} /> : null}
+            </div>
+          ) : null}
+        </>
+      )}
+      <FilterSheet open={filterOpen} onOpenChange={setFilterOpen}>
+        <div role="group" aria-label="Какие записи" className="flex flex-wrap gap-2">
+          {FILTERS.map(({ value, label }) => (
+            <button key={value} type="button" aria-pressed={filter === value} className={filterChipClass(filter === value)}
+              onClick={() => { setFilter(value); setFilterOpen(false); }}>
+              {label}
+            </button>
+          ))}
+        </div>
+      </FilterSheet>
     </AccountPage>
-  );
-}
-
-function EmptyState({ empty }: { empty: boolean }) {
-  return (
-    <div className={styles.empty}>
-      <div className={styles.emptySpark}>
-        <IcCalendar />
-      </div>
-      <h2 className={styles.emptyTitle}>
-        {empty ? (
-          <>
-            Здесь будут ваши записи
-          </>
-        ) : (
-          <>
-            В этой группе пока пусто
-          </>
-        )}
-      </h2>
-      <p className={styles.emptyLead}>
-        {empty
-          ? "Когда вы запишетесь на занятие, лагерь или мероприятие — всё появится здесь."
-          : "Записей с таким статусом нет. Загляните в другие вкладки или найдите новые занятия."}
-      </p>
-      <div className={styles.emptyActions}>
-        <BookingEmptyStateActions
-          classesButtonClassName={`${styles.btn} ${styles.btnAccent}`}
-          kudaButtonClassName={`${styles.btn} ${styles.btnGhost}`}
-        />
-      </div>
-    </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { StepHeading } from "../StepHeading";
 import { forgetGuestReviewForm, readGuestReviewForm, saveGuestReviewForm } from "../../lib/guestReviewForm";
 import { partyReviewScope, partyReviewStorageKey } from "../../lib/partyDraftRestore";
 import Link from "next/link";
@@ -443,11 +444,11 @@ export function StepReview({
     // Read from the parent-owned ref so a remounted review step still links the same order.
     const partyId = submittedPartyId(flowStateRef.current);
     return <section role="status" className="mx-auto max-w-3xl space-y-4 py-10">
-      <h2 className="text-2xl font-semibold">Заявка основному исполнителю отправлена</h2>
+      <h2 className="text-[19px] font-semibold text-[#141210]">Заявка основному исполнителю отправлена</h2>
       <p>На ответ исполнителю отводится 2 рабочих часа (с 9:00 до 21:00), а если до праздника меньше трёх дней, то 1 час. Если он не ответит в срок, заявка закроется. Мы пришлём уведомление.</p>
       <p>Остальные выбранные услуги сохранены в празднике. Заявки по ним отправим автоматически, как только основной исполнитель подтвердит праздник.</p>
       <Link href={partyId ? "/me/birthdays/" + encodeURIComponent(partyId) : "/me/birthdays"}
-        className="inline-flex rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground">
+        className="inline-flex rounded-full bg-primary px-6 py-3 font-semibold text-white">
         {partyId ? "Открыть праздник" : "Мои праздники"}
       </Link>
     </section>;
@@ -456,8 +457,7 @@ export function StepReview({
   return (
     <section className="mx-auto w-full min-w-0 max-w-3xl space-y-7">
       <header className="space-y-3">
-        <p className="text-xs uppercase tracking-widest text-primary">Шаг 5 · предварительный план</p>
-        <h2 className="text-3xl font-semibold sm:text-5xl">Вы выбрали услуги</h2>
+        <StepHeading title="Вы выбрали услуги" />
         <p className="text-stone-600">
           Сначала отправим заявку основному исполнителю. Остальные услуги сохранятся в празднике;
           дата и стоимость будут подтверждены исполнителем.
@@ -503,13 +503,13 @@ export function StepReview({
         selections={packageAddonSelections} disabled={!scope || busy || restoreState !== "ready" ||
           !anchor?.packageAddonRevision || Boolean(flowStateRef.current.pending)}
         onChange={selections => void changePackageAddons(selections)} />}
-      {stalePackageAddons && <div role="alert" data-testid="stale-package-addons" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+      {stalePackageAddons && <div role="alert" data-testid="stale-package-addons" className="space-y-2 rounded-[20px] bg-[#FFF4E0] p-4 text-sm text-amber-900">
         <p>Условия выбранных дополнений изменились. Прежний выбор сохранён, но отправить заявку по нему нельзя.</p>
         <Button type="button" variant="outline" disabled={!scope || !review || !flowStateRef.current.draft || busy || restoreState !== "ready"}
           onClick={() => void changePackageAddons([])}>Очистить прежний выбор</Button>
         <Button type="button" variant="ghost" onClick={() => window.location.reload()}>Обновить каталог</Button>
       </div>}
-      {packageAddonSnapshot && <div className="space-y-1 rounded-xl border border-stone-200 p-3 text-sm">
+      {packageAddonSnapshot && <div className="space-y-1 rounded-[20px] border border-[#ECE6DD] p-3 text-sm">
         <p className="font-semibold">Дополнения владельца пакета</p>
         {stalePackageAddons && <ul>{packageAddonSnapshot.lines.map(line => <li key={line.addonId}>
           {line.title} × {line.quantity} · {line.linePriceByn === null ? "Цена по запросу" : line.linePriceByn + " BYN"}
@@ -553,7 +553,7 @@ export function StepReview({
         <div className="grid min-w-0 grid-cols-1 gap-2">
           <label className="grid min-w-0 grid-cols-1 gap-2">
             {replacementId ? "Новая услуга взамен выбранной" : "Дополнительная услуга"}
-            <select className="min-w-0 w-full rounded-md border border-border bg-background p-2 text-base"
+            <select className="min-w-0 block min-h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 py-3 text-base"
               value={candidateId} onChange={event => setCandidateId(event.target.value)} disabled={busy || restoreState !== "ready"}>
               <option value="">Выберите услугу</option>
               {candidates.filter(offer => !offers.some(selected => selected.id === offer.id)).map(offer => (
@@ -575,10 +575,10 @@ export function StepReview({
       )}
       {scope && anchor && !review && <Button type="button" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal" disabled={busy || restoreState !== "ready"}
         onClick={() => void changeComposition(offers.slice(1).map(offer => offer.id))}>Сохранить состав</Button>}
-      {addonCategories.length > 0 && <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-stone-800">
+      {addonCategories.length > 0 && <div className="rounded-[20px] bg-[#F6F1E9] p-4 text-[14px] text-[#141210]">
         Дополнительно подберём исполнителей: {addonCategories.join(", ")}. Приглашения отправим после подтверждения основной услуги.
       </div>}
-      <div className="rounded-xl bg-stone-100 p-5">
+      <div className="rounded-[24px] bg-[#F6F1E9] p-5">
         <p className="text-sm text-stone-600" data-price-kind={priceView.kind}>{priceView.title}</p>
         {estimate && hasExactPrice && <p className="mt-1 text-sm">
           Фиксированные цены: {estimate.exactByn.toLocaleString("ru-RU")} BYN
@@ -592,43 +592,43 @@ export function StepReview({
           <p className="mt-2 text-sm text-stone-600">Некоторые услуги рассчитываются индивидуально и в эту сумму не включены, поэтому окончательная сумма пока неизвестна.</p>
         )}
         {budgetWarning && (
-          <p role="note" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{budgetWarning}</p>
+          <p role="note" className="mt-3 rounded-[20px] bg-[#FFF4E0] p-4 text-sm text-[#8A4B00]">{budgetWarning}</p>
         )}
       </div>
       <form className="space-y-4" onSubmit={handleSubmit}>
-        <h3 className="font-semibold">Данные для заявки</h3>
+        <h3 className="text-[19px] font-semibold text-[#141210]">Данные для заявки</h3>
         <fieldset disabled={busy || Boolean(scope && restoreState !== "ready")} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="text-sm">Дата праздника<input required type="date" value={date} onChange={e => { setDate(e.target.value); setUpdatedAge(""); }} className="block w-full rounded-lg border p-3" /></label>
+          <label className="text-sm">Дата праздника<input required type="date" value={date} onChange={e => { setDate(e.target.value); setUpdatedAge(""); }} className="mt-1.5 block min-h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 py-3 text-base" /></label>
           {needsNameInput && <label className="text-sm">
             Имя ребёнка
             <input required maxLength={120} value={updatedName}
-              onChange={event => setUpdatedName(event.target.value)} className="block w-full rounded-lg border p-3 text-base" />
+              onChange={event => setUpdatedName(event.target.value)} className="mt-1.5 block min-h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 py-3 text-base" />
           </label>}
           {needsAgeInput && <label className="text-sm">
             Возраст ребёнка на дату праздника
             <input required type="number" min="0" max="20" value={updatedAge}
-              onChange={event => setUpdatedAge(event.target.value)} className="block w-full rounded-lg border p-3 text-base" />
+              onChange={event => setUpdatedAge(event.target.value)} className="mt-1.5 block min-h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 py-3 text-base" />
           </label>}
-          <label className="text-sm">Количество детей<input required type="number" min="1" max="500" value={children} onChange={e => setChildren(e.target.value)} className="block w-full rounded-lg border p-3" />
+          <label className="text-sm">Количество детей<input required type="number" min="1" max="500" value={children} onChange={e => setChildren(e.target.value)} className="mt-1.5 block min-h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 py-3 text-base" />
             {guestsGroup && <span className="mt-1 block text-xs text-muted-foreground">
               Вы указали {GUESTS_GROUP_LABELS[guestsGroup]} детей. {guestsGroup === "15plus" ? "Укажите точное число" : "Уточните, если знаете точнее"}
             </span>}</label>
-          <label className="text-sm">Начало<input required type="time" value={timeFrom} onChange={e => setTimeFrom(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
-          <label className="text-sm">Окончание<input required type="time" value={timeTo} onChange={e => setTimeTo(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
-          <label className="text-sm">Количество взрослых<input required type="number" min="0" max="500" value={adults} onChange={e => setAdults(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
-          <label className="text-sm">Ваше имя<input required maxLength={120} value={name} onChange={e => setName(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
-          <label className="text-sm sm:col-span-2">Телефон<input required type="tel" maxLength={40} value={phone} onChange={e => setPhone(e.target.value)} className="block w-full rounded-lg border p-3" /></label>
+          <label className="text-sm">Начало<input required type="time" value={timeFrom} onChange={e => setTimeFrom(e.target.value)} className="mt-1.5 block min-h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 py-3 text-base" /></label>
+          <label className="text-sm">Окончание<input required type="time" value={timeTo} onChange={e => setTimeTo(e.target.value)} className="mt-1.5 block min-h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 py-3 text-base" /></label>
+          <label className="text-sm">Количество взрослых<input required type="number" min="0" max="500" value={adults} onChange={e => setAdults(e.target.value)} className="mt-1.5 block min-h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 py-3 text-base" /></label>
+          <label className="text-sm">Ваше имя<input required maxLength={120} value={name} onChange={e => setName(e.target.value)} className="mt-1.5 block min-h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 py-3 text-base" /></label>
+          <label className="text-sm sm:col-span-2">Телефон<input required type="tel" maxLength={40} value={phone} onChange={e => setPhone(e.target.value)} className="mt-1.5 block min-h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 py-3 text-base" /></label>
           <label className="text-sm sm:col-span-2">Пожелания для исполнителей <span className="text-muted-foreground">(необязательно)</span>
             <textarea maxLength={500} rows={3} value={wishes} onChange={e => setWishes(e.target.value)}
               placeholder="Тема праздника, любимые герои, аллергии, особенности детей"
-              className="block w-full rounded-lg border p-3 text-base" />
+              className="mt-1.5 block min-h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 py-3 text-base" />
             <span className="mt-1 block text-xs text-muted-foreground">
               Увидят все выбранные исполнители. Телефон и ссылки не пишите: контакты откроются после подтверждения.
             </span>
           </label>
           {needsAddress && <label className="text-sm sm:col-span-2">Адрес праздника
             <input required maxLength={300} autoComplete="street-address" value={address} onChange={e => setAddress(e.target.value)}
-              placeholder="Улица, дом, квартира или место в парке" className="block w-full rounded-lg border p-3 text-base" />
+              placeholder="Улица, дом, квартира или место в парке" className="mt-1.5 block min-h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 py-3 text-base" />
           </label>}
           <p className="text-xs text-muted-foreground sm:col-span-2">
             Исполнитель увидит ваше имя, телефон{needsAddress ? " и адрес" : ""} только после того, как подтвердит заказ.
@@ -636,7 +636,7 @@ export function StepReview({
         </fieldset>
         {checkVenue && slotsKey === [citySlug, anchorOfferId, date, slotDurationMinutes, slotGuests].join("|") &&
           suggestedSlots.length > 0 && (
-          <div className="rounded-xl border border-stone-200 p-4">
+          <div className="rounded-[20px] border border-[#ECE6DD] p-4">
             <p className="mb-2 text-sm font-semibold">Возможное время праздника</p>
             <div className="flex flex-wrap gap-2">
               {suggestedSlots.map(slot => <button key={slot.start} type="button"
@@ -653,7 +653,7 @@ export function StepReview({
           <p className="text-xs text-stone-500">Можно отправить запрос на выбранное время — исполнитель уточнит доступность.</p>
         )}
         {checkVenue && visibleAvailability && (
-          <p role="status" className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-stone-700">
+          <p role="status" className="rounded-[20px] bg-[#F6F1E9] p-4 text-sm text-stone-700">
             {visibleAvailability === "LOADING" ? "Проверяем доступность выбранного времени…" :
              visibleAvailability === "AVAILABLE" ? "Предварительно свободно на выбранное время. Окончательно подтвердит исполнитель." :
              visibleAvailability === "UNAVAILABLE" ? "По текущему расписанию время занято. Можно изменить дату или отправить запрос исполнителю для уточнения." :
@@ -662,7 +662,7 @@ export function StepReview({
         )}
         {packageTimeTooShort && <p role="alert" className="text-sm text-destructive">Увеличьте длительность праздника: нужно не менее {minPackageMinutes} мин.</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <button type="submit" disabled={busy || unsupportedPackageChanges || stalePackageAddons || packageTimeTooShort || authLoading || !offers.length || hasUnavailableSelection || Boolean(scope && restoreState !== "ready")} className="w-full rounded-xl bg-primary p-4 font-semibold text-primary-foreground disabled:opacity-50">
+        <button type="submit" disabled={busy || unsupportedPackageChanges || stalePackageAddons || packageTimeTooShort || authLoading || !offers.length || hasUnavailableSelection || Boolean(scope && restoreState !== "ready")} className="h-14 w-full rounded-full bg-primary px-4 text-[17px] font-semibold text-white disabled:bg-[#ECE6DD] disabled:text-[#6F675F]">
           {busy ? "Отправляем…" : authenticated ? unsupportedPackageChanges ? "Отправка с изменённым составом недоступна" : (hasPackageChanges || hasPackageAddons) ? "Запросить согласование пакета" : "Отправить заявку основному исполнителю" : "Войти и отправить заявку"}
         </button>
         <p className="text-center text-xs text-muted-foreground">Сначала заявку получит основной исполнитель. Остальным отправим автоматически после его подтверждения. Бронь и оплата появятся только после подтверждения исполнителем.</p>

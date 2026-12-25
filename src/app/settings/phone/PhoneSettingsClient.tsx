@@ -6,9 +6,7 @@ import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "@/lib/toast";
-import { AlertTriangle, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { SETTINGS_DANGER, SETTINGS_ERROR, SETTINGS_HINT, SETTINGS_LABEL, SETTINGS_PRIMARY, SETTINGS_SECONDARY } from "@/components/settings/settingsUi";
 import { InternationalPhoneInput } from "@/components/phone/InternationalPhoneInput";
 import { sameOriginUrl } from "@/lib/client/sameOriginUrl";
 import { formatPhoneForDisplay, maskPhoneForDisplay } from "@/lib/phone/display";
@@ -249,193 +247,111 @@ export function PhoneSettingsClient(props: {
     setValue("phone", props.initialPhoneE164 ?? "");
   }
 
+  const link = "min-h-11 cursor-pointer text-left text-[15px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759] disabled:cursor-default disabled:text-[#8A8179]";
+
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-amber-100 bg-amber-50/70 p-5">
-        <p className="text-sm font-medium text-neutral-900">
-          Номер телефона используется для:
-        </p>
-        <ul className="mt-3 space-y-2 text-sm text-neutral-700">
-          <li>Отзывов — чтобы подтвердить, что вы были на мероприятии</li>
-          <li>Заявок — автозаполнение контактной информации при бронировании</li>
-        </ul>
-      </div>
+      <p className={SETTINGS_HINT}>Нужен для отзывов и чтобы не вводить его в каждой заявке.</p>
 
-      <div className="relative rounded-2xl border border-neutral-100 bg-white p-5 shadow-sm sm:p-6">
-        {isBusy ? (
-          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-white/75 backdrop-blur-[1px]">
-            <div className="flex items-center gap-3 rounded-full border border-neutral-200 bg-white px-4 py-2 text-sm font-medium text-neutral-700 shadow-sm">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              {isSending ? "Отправляем код…" : "Проверяем код…"}
-            </div>
-          </div>
-        ) : null}
+      {step === "linked" && linkedMaskedPhone ? (
+        <div className="space-y-3">
+          <p className="pb-3 text-[20px] font-semibold text-[#141210]">{linkedMaskedPhone}</p>
+          <button type="button" className={SETTINGS_SECONDARY} onClick={restartFlow}>Изменить номер</button>
+          <button type="button" className={SETTINGS_DANGER} onClick={() => setConfirmOpen(true)}>Отвязать</button>
+        </div>
+      ) : step === "confirm" && sentPhoneE164 ? (
+        <div className="space-y-5">
+          <p className={SETTINGS_HINT}>
+            {deliveryWarning ? "Код мог быть отправлен на " : "Код отправлен на "}
+            {formatPhoneForDisplay(sentPhoneE164)}
+          </p>
 
-        {step === "linked" && linkedMaskedPhone ? (
-          <div className="space-y-6">
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-neutral-800">Текущий номер</p>
-              <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-base font-medium text-neutral-900">
-                {linkedMaskedPhone}
-              </div>
-            </div>
+          {deliveryWarning ? (
+            <p role="status" className="text-[15px] text-[#A84A22]">{deliveryWarning}</p>
+          ) : null}
 
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <Button
-                type="button"
-                className="h-11 rounded-xl px-5"
-                onClick={restartFlow}
-              >
-                Изменить номер
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 rounded-xl px-5 text-rose-600 hover:text-rose-700"
-                onClick={() => setConfirmOpen(true)}
-              >
-                Отвязать
-              </Button>
-            </div>
-          </div>
-        ) : step === "confirm" && sentPhoneE164 ? (
-          <div className="space-y-6">
-            <div className="space-y-1">
-              <h2 className="text-lg font-semibold text-neutral-900">
-                Подтвердите номер
-              </h2>
-              <p className="text-sm text-neutral-500">
-                {deliveryWarning ? "Код мог быть отправлен на " : "Код отправлен на "}
-                {formatPhoneForDisplay(sentPhoneE164)}
-              </p>
-            </div>
-
-            {deliveryWarning ? (
-              <p role="status" className="text-sm text-amber-700">{deliveryWarning}</p>
-            ) : null}
-
-            <div className="space-y-3">
-              <div className="flex gap-3">
-                {otpDigits.map((digit, index) => (
-                  <input
-                    key={index}
-                    ref={otpInputRefs[index]}
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={1}
-                    value={digit}
-                    onChange={(event) => handleOtpChange(index, event.target.value)}
-                    onKeyDown={(event) => handleOtpKeyDown(index, event)}
-                    className="h-14 w-12 rounded-2xl border border-neutral-200 bg-white text-center text-lg font-semibold text-neutral-900 outline-none transition-colors focus:border-neutral-400"
-                    aria-label={`Цифра ${index + 1}`}
-                    disabled={isVerifying}
-                  />
-                ))}
-              </div>
-
-              {otpError ? (
-                <p className="text-sm text-rose-600">{otpError}</p>
-              ) : (
-                <p className="text-sm text-neutral-500">
-                  {isVerifying
-                    ? "Проверяем код, это может занять несколько секунд."
-                    : "Введите 4-значный код из SMS."}
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-              <button
-                type="button"
-                onClick={restartFlow}
-                disabled={isBusy}
-                className="text-left text-neutral-500 transition-colors hover:text-neutral-900"
-              >
-                Изменить номер
-              </button>
-              <button
-                type="button"
-                onClick={handleResend}
-                disabled={cooldown > 0 || isBusy}
-                className="text-left text-primary transition-colors hover:text-primary/80 disabled:text-neutral-400"
-              >
-                {cooldown > 0
-                  ? `Отправить код повторно через ${cooldown} сек.`
-                  : isSending
-                    ? "Отправляем..."
-                    : "Отправить код повторно"}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit(handleSendOtp)} className="space-y-6">
-            <div className="space-y-2">
-              <Label htmlFor="phone" className="text-sm font-medium text-neutral-800">
-                Номер телефона
-              </Label>
-              <Controller
-                control={control}
-                name="phone"
-                render={({ field }) => (
-                  <InternationalPhoneInput
-                    id="phone"
-                    value={field.value}
-                    onChange={(value) => {
-                      field.onChange(value);
-                      if (errors.phone) {
-                        clearErrors("phone");
-                      }
-                    }}
-                    aria-invalid={Boolean(errors.phone)}
-                  />
-                )}
+          <div className="flex gap-3">
+            {otpDigits.map((digit, index) => (
+              <input
+                key={index}
+                ref={otpInputRefs[index]}
+                type="text"
+                inputMode="numeric"
+                maxLength={1}
+                value={digit}
+                onChange={(event) => handleOtpChange(index, event.target.value)}
+                onKeyDown={(event) => handleOtpKeyDown(index, event)}
+                className="h-16 w-14 rounded-2xl bg-[#F6F1E9] text-center text-[22px] font-semibold text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]"
+                aria-label={`Цифра ${index + 1}`}
+                disabled={isVerifying}
               />
-              {errors.phone?.message ? (
-                <p className="text-sm text-rose-600">{errors.phone.message}</p>
-              ) : (
-                <p className="text-sm text-neutral-500">
-                  Используйте номер в формате +375 XX XXX-XX-XX.
-                </p>
-              )}
-            </div>
+            ))}
+          </div>
 
-            <div className="flex justify-end">
-                <Button
-                  type="submit"
-                  disabled={isSending}
-                  className="h-11 rounded-xl px-5"
-                >
-                {isSending ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Отправляем код…
-                  </>
-                ) : (
-                  "Привязать номер"
-                )}
-                </Button>
-              </div>
-          </form>
-        )}
-      </div>
+          {otpError ? (
+            <p className={SETTINGS_ERROR}>{otpError}</p>
+          ) : (
+            <p role="status" className={SETTINGS_HINT}>
+              {isVerifying ? "Проверяем код…" : "Введите 4-значный код из SMS."}
+            </p>
+          )}
+
+          <div className="flex flex-wrap justify-between gap-x-4">
+            <button type="button" onClick={restartFlow} disabled={isBusy} className={`${link} text-[#6F675F]`}>
+              Изменить номер
+            </button>
+            <button type="button" onClick={handleResend} disabled={cooldown > 0 || isBusy} className={`${link} text-[#A84A22]`}>
+              {cooldown > 0
+                ? `Отправить код повторно через ${cooldown} сек.`
+                : isSending
+                  ? "Отправляем…"
+                  : "Отправить код повторно"}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={handleSubmit(handleSendOtp)} className="space-y-5">
+          <div className="space-y-2">
+            <label htmlFor="phone" className={SETTINGS_LABEL}>Номер телефона</label>
+            <Controller
+              control={control}
+              name="phone"
+              render={({ field }) => (
+                <InternationalPhoneInput
+                  id="phone"
+                  className="international-phone-field--soft"
+                  value={field.value}
+                  onChange={(value) => {
+                    field.onChange(value);
+                    if (errors.phone) {
+                      clearErrors("phone");
+                    }
+                  }}
+                  aria-invalid={Boolean(errors.phone)}
+                />
+              )}
+            />
+            {errors.phone?.message ? <p className={SETTINGS_ERROR}>{errors.phone.message}</p> : null}
+          </div>
+
+          <button type="submit" disabled={isSending} className={SETTINGS_PRIMARY}>
+            {isSending ? "Отправляем код…" : "Привязать номер"}
+          </button>
+        </form>
+      )}
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent className="rounded-2xl border-neutral-200">
+        <AlertDialogContent className="rounded-3xl border-0">
           <AlertDialogHeader>
             <AlertDialogTitle>Отвязать номер?</AlertDialogTitle>
-            <AlertDialogDescription className="text-sm text-neutral-500">
-              Номер перестанет использоваться для подтверждения отзывов и
-              автозаполнения заявок.
+            <AlertDialogDescription className={SETTINGS_HINT}>
+              Он перестанет подтверждать отзывы и подставляться в заявки. Новый можно привязать здесь же.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <div className="flex items-start gap-3 rounded-xl border border-amber-100 bg-amber-50 p-4 text-sm text-neutral-700">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-            <p>Позже вы сможете привязать новый номер в этом же разделе.</p>
-          </div>
           <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-xl">Отмена</AlertDialogCancel>
+            <AlertDialogCancel className="min-h-12 rounded-full border-0 bg-[#F6F1E9]">Отмена</AlertDialogCancel>
             <AlertDialogAction
-              className="rounded-xl bg-rose-600 hover:bg-rose-700"
+              className="min-h-12 rounded-full bg-[#B42318] hover:bg-[#912018]"
               onClick={handleUnlink}
               disabled={isUnlinking}
             >

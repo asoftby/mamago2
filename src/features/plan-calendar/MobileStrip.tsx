@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { addDays, diffDays, type DateKey } from "@/lib/date/dateKey";
 import { DayCell } from "./DayCell";
-import { monthYearLabel } from "./lib/labels";
+import { MonthHeader } from "@/components/ui/month-header";
+import { monthName, yearOf } from "@/lib/date/dateKey";
 import type { PlanDayMarkers } from "./usePlanDayCounts";
 import type { usePlanCalendar } from "./usePlanCalendar";
 import styles from "./plan-calendar.module.css";
@@ -12,7 +13,6 @@ const WINDOW_DAYS = 60;
 const LOAD_DAYS = 30;
 const EDGE_DAYS = 10;
 const MAX_PAST_DAYS = 90;
-const CENTER_INDEX = 3;
 const WHEEL_THROTTLE_MS = 120;
 
 type Props = {
@@ -22,6 +22,12 @@ type Props = {
   maxDate?: DateKey;
   calendar: ReturnType<typeof usePlanCalendar>;
   onVisibleRange?: (from: DateKey, to: DateKey) => void;
+  /** Сколько дней на экране. */
+  perView?: number;
+  /** Позиция выбранного дня при открытии: 3 — по центру недели, 0 — первым. */
+  anchor?: number;
+  headerAction?: ReactNode;
+  headerNote?: ReactNode;
 };
 
 type Range = { start: DateKey; end: DateKey; token: number };
@@ -32,9 +38,9 @@ function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** Swipeable strip: exactly 7 days per screen, scroll-snap, windowed (±60 days) with edge loading. */
-export function MobileStrip({ value, markers, minDate, maxDate, calendar, onVisibleRange }: Props) {
-  const { today, select, goToday, onKeyDown } = calendar;
+/** Swipeable strip: `perView` days per screen, scroll-snap, windowed (±60 days) with edge loading. */
+export function MobileStrip({ value, markers, minDate, maxDate, calendar, onVisibleRange, perView = 7, anchor = 3, headerAction, headerNote }: Props) {
+  const { today, select, onKeyDown } = calendar;
   const stripRef = useRef<HTMLDivElement>(null);
 
   // 90 days of history, but never hide the selected day.
@@ -83,25 +89,29 @@ export function MobileStrip({ value, markers, minDate, maxDate, calendar, onVisi
     const el = stripRef.current;
     const anchor = anchorRef.current;
     if (el && anchor && prevToken.current === range.token && prevStart.current !== range.start) {
-      el.scrollLeft = ((diffDays(range.start, anchor.day) + anchor.frac) * el.clientWidth) / 7;
+      el.scrollLeft = ((diffDays(range.start, anchor.day) + anchor.frac) * el.clientWidth) / perView;
     }
     anchorRef.current = null;
     prevStart.current = range.start;
   }, [range.start, range.token]);
 
-  // Keep the selected day on the 4th position: instant on mount/rebuild, smooth otherwise.
+  // Keep the selected day on the `anchor` position: instant on mount/rebuild, smooth otherwise.
   useIsoLayoutEffect(() => {
     const el = stripRef.current;
     if (!el) return;
-    const itemW = el.clientWidth / 7;
-    const left = Math.max(0, (diffDays(range.start, value) - CENTER_INDEX) * itemW);
+    const itemW = el.clientWidth / perView;
+    const left = Math.max(0, (diffDays(range.start, value) - anchor) * itemW);
     const instant = !mounted.current || prevToken.current !== range.token || prefersReducedMotion();
-    el.scrollTo({ left, behavior: instant ? "auto" : "smooth" });
+    // Лента «с выбранного дня»: нажатие на уже видимый день не двигает её.
+    const index = diffDays(range.start, value);
+    const first = el.scrollLeft / itemW;
+    const visible = anchor === 0 && !instant && index >= first - 0.1 && index <= first + perView - 0.9;
+    if (!visible) el.scrollTo({ left, behavior: instant ? "auto" : "smooth" });
     prevToken.current = range.token;
     mounted.current = true;
     setCenter(value);
     // range.start is read for the index only; edge loading must not re-center.
-  }, [value, range.token]);
+  }, [value, range.token, perView, anchor]);
 
   useEffect(() => {
     onVisibleRange?.(range.start, range.end);
@@ -115,10 +125,10 @@ export function MobileStrip({ value, markers, minDate, maxDate, calendar, onVisi
       frame.current = 0;
       const el = stripRef.current;
       if (!el) return;
-      const itemW = el.clientWidth / 7;
+      const itemW = el.clientWidth / perView;
       if (itemW <= 0) return;
       const index = Math.round(el.scrollLeft / itemW);
-      const key = addDays(rangeRef.current.start, index + CENTER_INDEX);
+      const key = addDays(rangeRef.current.start, index + anchor);
       setCenter((c) => (c === key ? c : key));
       const nearStart = el.scrollLeft < EDGE_DAYS * itemW;
       const nearEnd = el.scrollWidth - el.scrollLeft - el.clientWidth < EDGE_DAYS * itemW;
@@ -142,7 +152,7 @@ export function MobileStrip({ value, markers, minDate, maxDate, calendar, onVisi
         return next;
       });
     });
-  }, [lower, upper]);
+  }, [lower, upper, perView, anchor]);
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
@@ -157,29 +167,27 @@ export function MobileStrip({ value, markers, minDate, maxDate, calendar, onVisi
       const now = performance.now();
       if (now - last < WHEEL_THROTTLE_MS) return;
       last = now;
-      el.scrollBy({ left: Math.sign(e.deltaY) * (el.clientWidth / 7), behavior: "smooth" });
+      el.scrollBy({ left: Math.sign(e.deltaY) * (el.clientWidth / perView), behavior: "smooth" });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [perView]);
 
-  const left = addDays(center, -CENTER_INDEX);
-  const todayVisible = today >= left && today <= addDays(left, 6);
+  const title = monthName(center);
 
   return (
     <>
-      <div className={styles.header}>
-        <span className={styles.monthLabel} aria-live="polite">{monthYearLabel(center)}</span>
-        <span className={styles.rule} />
-        <button
-          type="button"
-          className={`${styles.todayPill}${value !== today ? ` ${styles.todayPillAway}` : ""}`}
-          onClick={goToday}
-          disabled={value === today && todayVisible}
-        >
-          Сегодня
-        </button>
-      </div>
+      <MonthHeader
+        title={`${title.charAt(0).toUpperCase()}${title.slice(1)} ${yearOf(center)}`}
+        onPrev={() => select(addDays(value, -perView))}
+        onNext={() => select(addDays(value, perView))}
+        prevDisabled={value <= lower}
+        nextDisabled={Boolean(upper && value >= upper)}
+        prevLabel="Предыдущие дни"
+        nextLabel="Следующие дни"
+        note={headerNote}
+        action={headerAction}
+      />
       <div
         ref={stripRef}
         role="tablist"
@@ -191,7 +199,7 @@ export function MobileStrip({ value, markers, minDate, maxDate, calendar, onVisi
         onKeyDown={onKeyDown}
       >
         {days.map((day) => (
-          <div key={day} className={styles.stripItem}>
+          <div key={day} className={styles.stripItem} style={{ flexBasis: `${100 / perView}%` }}>
             <DayCell
               dateKey={day}
               today={today}

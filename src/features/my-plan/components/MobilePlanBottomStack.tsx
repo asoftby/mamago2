@@ -1,23 +1,14 @@
 "use client";
 
-import { usePathname } from "next/navigation";
 import { BetaTipMobile } from "@/components/shared/BetaTip";
-import { useScrollDirection } from "@/hooks/useScrollDirection";
-import { MyPlanMobileWidget } from "./MyPlanMobileWidget";
+import { MobileBottomNav } from "@/components/mobile/MobileBottomNav";
 
-/**
- * Shared scroll chrome for the mobile plan pill + beta tip: one scroll signal so
- * both move together. Plan tucks fully off-screen; beta slides down but stays visible.
- */
-export function MobilePlanBottomStack({ keepVisible = false }: { keepVisible?: boolean }) {
-  const pathname = usePathname();
-  const scrollingDown = useScrollDirection({ resetKey: pathname });
-  const tucked = scrollingDown && !keepVisible;
-
+/** Everything pinned to the bottom of a phone screen: the beta tip rides above the bottom bar. */
+export function MobilePlanBottomStack() {
   return (
     <>
-      <BetaTipMobile tucked={tucked} />
-      <MyPlanMobileWidget hidden={tucked} />
+      <BetaTipMobile />
+      <MobileBottomNav />
     </>
   );
 }

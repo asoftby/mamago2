@@ -11,3 +11,7 @@ export const EVENT_LISTING_IMAGE_SIZES =
 export const EVENT_CARD_IMAGE_SIZES =
   "(min-width: 1200px) 266px, (min-width: 1024px) calc((100vw - 136px) / 4), " +
   "(min-width: 568px) 250px, 44vw";
+
+/** Home rows: square cards of one size for every offer type. */
+export const HOME_CARD_SHELL = "w-40 shrink-0 snap-start lg:w-52";
+export const HOME_CARD_IMAGE_SIZES = "(min-width: 1024px) 208px, 160px";

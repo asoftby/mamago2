@@ -16,7 +16,7 @@ function PrimarySubmitButton() {
     <button
       type="submit"
       disabled={pending}
-      className="h-12 w-full rounded-xl bg-[#EF8759] font-medium text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+      className="h-14 w-full rounded-full bg-[#EF8759] text-[16px] font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
     >
       {pending ? "Отправляем..." : "Отправить инструкции"}
     </button>
@@ -68,14 +68,14 @@ export function ForgotPasswordForm() {
     return (
       <div className="space-y-5" aria-live="polite">
         <div className="space-y-1.5">
-          <h1 className="text-xl font-semibold text-neutral-900">Проверьте почту</h1>
-          <p className="text-sm leading-6 text-neutral-500">
+          <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">Проверьте почту</h1>
+          <p className="text-[15px] leading-6 text-[#6F675F]">
             Если аккаунт <span className="font-medium text-neutral-700">{state.email}</span> существует,
             мы отправили на него ссылку для восстановления пароля.
           </p>
         </div>
 
-        <div className="space-y-2 text-sm leading-6 text-neutral-500">
+        <div className="space-y-2 text-[15px] leading-6 text-[#6F675F]">
           <p>Письмо может прийти в папку «Спам». Ссылка для восстановления действует 1 час.</p>
           <p>
             Не получили письмо? Проверьте правильность email. Если вы ещё не зарегистрированы в mamaGo,
@@ -86,13 +86,13 @@ export function ForgotPasswordForm() {
         <div className="space-y-3">
           <a
             href="/forgot-password"
-            className="flex h-12 w-full items-center justify-center rounded-xl border border-neutral-200 font-medium text-neutral-800 transition-colors hover:bg-neutral-50"
+            className="flex h-14 w-full items-center justify-center rounded-full bg-[#F6F1E9] text-[16px] font-semibold text-[#141210] transition-colors hover:bg-[#ECE6DD]"
           >
             Попробовать другой email
           </a>
           <Link
             href="/register"
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-[#EF8759] font-medium text-white transition-colors hover:bg-primary-hover"
+            className="flex h-14 w-full items-center justify-center rounded-full bg-[#EF8759] text-[16px] font-semibold text-white transition-colors hover:bg-primary-hover"
           >
             Зарегистрироваться
           </Link>
@@ -110,8 +110,8 @@ export function ForgotPasswordForm() {
   return (
     <div className="space-y-5">
       <div className="space-y-1.5">
-        <h1 className="text-xl font-semibold text-neutral-900">Восстановление пароля</h1>
-        <p className="text-sm leading-6 text-neutral-500">
+        <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">Восстановление пароля</h1>
+        <p className="text-[15px] leading-6 text-[#6F675F]">
           Введите email, и мы пришлём ссылку для восстановления пароля.
         </p>
       </div>
@@ -131,7 +131,7 @@ export function ForgotPasswordForm() {
             placeholder="Email"
             aria-invalid={!state.ok && Boolean(state.fieldErrors?.email)}
             aria-describedby={!state.ok && state.fieldErrors?.email ? "forgot-email-error" : undefined}
-            className="h-12 w-full rounded-xl border border-neutral-200 bg-white px-4 text-sm transition-shadow placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#EF8759]"
+            className="h-14 w-full rounded-[18px] border border-transparent bg-[#F6F1E9] px-5 text-[16px] transition-shadow placeholder:text-[#6F675F] focus:outline-none focus:ring-2 focus:ring-[#EF8759]"
           />
           {!state.ok && state.fieldErrors?.email && (
             <p id="forgot-email-error" className="mt-1.5 text-sm text-red-500">

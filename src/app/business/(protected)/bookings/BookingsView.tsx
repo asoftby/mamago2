@@ -1,14 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { StickyAddButton } from "@/components/business/shared/StickyAddButton";
 import { requestBookingsBadgeRefresh } from "@/components/business/bookings/bookingsBadgeEvents";
 import { ManualBookingDialog } from "@/components/business/bookings/ManualBookingDialog";
 import { BookingsInbox } from "@/components/business/bookings/inbox/BookingsInbox";
 import { isLegacyCalendarView } from "@/lib/business/bookingsInbox";
-import { cn } from "@/lib/utils";
 import { BookingsPageClient } from "./BookingsPageClient";
 
 /**
@@ -22,26 +21,16 @@ export function BookingsView() {
   const [revision, setRevision] = useState(0);
   const calendar = isLegacyCalendarView(searchParams);
 
-  const tabClass = (active: boolean) =>
-    cn(
-      "inline-flex h-10 items-center rounded-full px-4 text-sm font-semibold transition",
-      active ? "bg-stone-900 text-white" : "text-stone-600 hover:bg-stone-100",
-    );
-
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <nav aria-label="Вид списка" className="flex gap-1 rounded-full border border-stone-200 bg-white p-1 w-fit">
-          <Link href="?tab=action&kind=all" className={tabClass(!calendar)} aria-current={!calendar ? "page" : undefined}>
-            Входящие
-          </Link>
-          <Link href="?view=calendar" className={tabClass(calendar)} aria-current={calendar ? "page" : undefined}>
-            Календарь
-          </Link>
-        </nav>
-        <Button variant="business" type="button" className="min-h-11" onClick={() => setManualOpen(true)}>+ Новая запись</Button>
-      </div>
+      <SegmentedControl
+        aria-label="Вид списка"
+        options={[{ value: "inbox", label: "Входящие" }, { value: "calendar", label: "Календарь" }]}
+        value={calendar ? "calendar" : "inbox"}
+        onChange={(view) => router.push(view === "calendar" ? "?view=calendar" : "?tab=action&kind=all")}
+      />
       {calendar ? <BookingsPageClient revision={revision} /> : <BookingsInbox />}
+      <StickyAddButton label="Новая запись" onClick={() => setManualOpen(true)} />
       {manualOpen ? <ManualBookingDialog
         onClose={() => setManualOpen(false)}
         onCreated={({ bookingId, status, date }) => {

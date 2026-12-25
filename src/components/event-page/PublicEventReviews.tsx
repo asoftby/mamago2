@@ -1,5 +1,6 @@
 import { loadPublicReviews } from "@/server/services/feedback/publicEventReviews.service";
 import { PublicationReviewsSection, type PublicationReview } from "@/components/publication-page/PublicationReviewsSection";
+import { EventReviewsCard } from "./EventReviewsCard";
 
 export async function PublicEventReviews({ eventId, targetType = "EVENT" }: { eventId: string; targetType?: "EVENT" | "OFFER" }) {
   const result = await loadPublicReviews(targetType, eventId).catch(error => {
@@ -16,6 +17,9 @@ export async function PublicEventReviews({ eventId, targetType = "EVENT" }: { ev
     text: review.text,
     publishedAt: review.date || null,
   }));
+  if (targetType === "EVENT") {
+    return <EventReviewsCard reviews={reviews} eventId={eventId} rating={result.average ?? undefined} count={result.count} />;
+  }
   return <PublicationReviewsSection
     reviews={reviews}
     placeId={`${targetType.toLowerCase()}-${eventId}`}

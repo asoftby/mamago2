@@ -5,7 +5,7 @@ import type { ArticleSaveStatus } from "@/features/save/ArticleSaveHeart";
 import { useArticleSaveStatusBatch } from "@/features/save/useArticleSaveStatusBatch";
 import { AnalyticsCardViewTracker } from "@/components/analytics/AnalyticsCardViewTracker";
 import { journalTypeFilterHref, type JournalTypeFilter } from "@/lib/journal/journalCardMeta";
-import { JournalFeedGridCard, JournalFeedRow, JournalMobileCard } from "./JournalCards";
+import { JournalFeedGridCard, JournalFeedRow, JournalListRow } from "./JournalCards";
 
 /**
  * The journal's single responsive article feed, reused on journal and topic pages.
@@ -30,7 +30,7 @@ export function JournalFeedCards({
 
   return (
     <>
-          <div className="flex flex-col gap-12 pt-5 md:hidden">
+          <div className="flex flex-col md:hidden">
             {articles.map((article, index) => (
               <AnalyticsCardViewTracker
                 key={article.id}
@@ -40,7 +40,7 @@ export function JournalFeedCards({
                 citySlug={citySlug}
                 meta={{ section: trackingSection, block: "feed-mobile", position: index + 1 }}
               >
-                <JournalMobileCard article={article} index={index + 1} saveStatus={saveStatuses[article.id]} />
+                <JournalListRow article={article} index={index + 1} />
               </AnalyticsCardViewTracker>
             ))}
           </div>

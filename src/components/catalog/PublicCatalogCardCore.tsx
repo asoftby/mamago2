@@ -56,7 +56,7 @@ export function PublicCatalogCardCategory({ label, placeholder = false }: {
   label: string; placeholder?: boolean;
 }) {
   const parts = label.split(" · ").map(part => part.trim()).filter(Boolean);
-  return <div className={cn("font-mono font-medium uppercase",
+  return <div className={cn("font-medium uppercase",
     placeholder ? "text-[11px] tracking-[0.18em] text-[rgba(20,18,16,0.30)]"
       : "text-[10px] tracking-[0.14em] text-[rgba(20,18,16,0.55)]")}>
     {parts.map((part, index) => {
@@ -75,7 +75,7 @@ export function PublicCatalogCardMeta({ label, priceLabel }: {
 }) {
   if (!label && !priceLabel) return null;
   const isFree = Boolean(priceLabel && /бесплатно|^free$/i.test(priceLabel.trim()));
-  return <div className="mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-1 font-mono text-[12px] leading-[1.5] text-[rgba(20,18,16,0.55)]">
+  return <div className="mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-1 text-[12px] leading-[1.5] text-[rgba(20,18,16,0.55)]">
     {label && <span className="inline-flex items-center leading-[1.5]">{label}</span>}
     {label && priceLabel && <span className="inline-flex items-center leading-[1.5]" aria-hidden="true">·</span>}
     {priceLabel && <span className={cn("inline-flex items-center leading-[1.5]",

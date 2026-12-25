@@ -67,7 +67,6 @@ interface Offer {
   isPromoted?: boolean;
   /** Server-computed free Boost quota and target eligibility. */
   boostDisabled?: boolean;
-  boostNextFreeAt?: string | null;
   boostEndsAt?: Date | string | null;
   metrics: {
     views: number;
@@ -239,9 +238,8 @@ export function OfferCardHorizontal({
                 <PublicationBoostActiveButton endsAt={offer.boostEndsAt} />
               ) : canShowPromote ? (
                 <BoostLauncher
-                  target={{ id: offer.id, publicationType: "OFFER", title: offer.title }}
+                  target={{ id: offer.id, publicationType: "OFFER" }}
                   disabled={offer.boostDisabled !== false}
-                  cooldownUntil={offer.boostNextFreeAt}
                   className={cn(
                     BUSINESS_PUBLICATION_ACTION_BUTTON,
                     BUSINESS_PUBLICATION_ACTION_PROMOTE,

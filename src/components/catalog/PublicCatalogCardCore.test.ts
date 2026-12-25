@@ -19,8 +19,8 @@ test("event and offer use identical canonical meta and price alignment", () => {
     event({ metaLabel: "4–8 · 10 ноя.", priceLabel: "10,00 Б" }),
     offer({ dateLabel: "2+", priceLabel: "от 120,00 Б" }),
   ]) {
-    assert.match(html, /font-mono text-\[12px\] leading-none/);
-    assert.match(html, /inline-flex items-center leading-none/);
+    assert.match(html, /text-\[12px\] leading-\[1\.5\]/);
+    assert.match(html, /inline-flex items-center leading-\[1\.5\]/);
     assert.match(html, /Название (события|занятия)/);
     assert.match(html, /data-masonry-media/);
   }

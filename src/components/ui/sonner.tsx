@@ -10,9 +10,13 @@ const toastBase =
 export function Sonner() {
   return (
     <Toaster
-      position="top-center"
+      // Снизу, над нижней панелью: действие достаётся большим пальцем.
+      position="bottom-center"
+      offset={24}
+      mobileOffset={{ bottom: "calc(88px + env(safe-area-inset-bottom))", left: 12, right: 12 }}
+      // Шрифт сайта, а не системный шрифт библиотеки.
+      style={{ fontFamily: "inherit" }}
       richColors={false}
-      closeButton
       duration={2500}
       toastOptions={{
         unstyled: true,
@@ -24,10 +28,6 @@ export function Sonner() {
 
           // Иконка — просто иконка, без фонового кружка
           icon: "!mt-0 flex size-5 shrink-0 items-center justify-center self-center",
-
-          // Крестик — лёгкий, без фона
-          closeButton:
-            "!static !left-auto !right-auto !top-auto !translate-x-0 !translate-y-0 flex size-7 shrink-0 items-center justify-center rounded-full text-neutral-400 hover:text-neutral-700 hover:bg-black/5 transition-colors",
 
           actionButton:
             "ml-1 shrink-0 rounded-full bg-neutral-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-neutral-700",

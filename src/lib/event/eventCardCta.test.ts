@@ -74,7 +74,7 @@ assert.match(button, /dynamic\(\s*\(\) => import\("\.\/EventCardBookingLauncher"
 assert.doesNotMatch(button, /EventSimpleBookingModal|fetch\(/);
 // Only the cover's link click emits the product event, once; no render-time request.
 assert.equal(button.match(/postProductTelemetryEvent\(buildEventCardExternalCtaEvent\(/g)?.length, 1);
-assert.match(button, /onClick=\{\(\) => \{[\s\S]*?if \(variant === "cover"\) \{\s*void postProductTelemetryEvent\(buildEventCardExternalCtaEvent\(\{ eventId, citySlug, cta \}\)\);/);
+assert.match(button, /onClick=\{\(\) => \{[\s\S]*?if \(variant === "cover" \|\| variant === "row"\) \{\s*void postProductTelemetryEvent\(buildEventCardExternalCtaEvent\(\{ eventId, citySlug, cta \}\)\);/);
 assert.doesNotMatch(read("../../components/events/EventCard.tsx"), /EventSimpleBookingModal|fetch\(/);
 assert.match(read("../../components/events/EventCardBookingLauncher.tsx"), /\/api\/public\/events\/\$\{encodeURIComponent\(eventId\)\}\/booking/);
 
@@ -97,9 +97,9 @@ assert.equal(resolveEventCardCta({ ...selected, scheduleJson: timeSlots("2026-12
 assert.equal(resolveEventCardCta({ ...selected, scheduleJson: timeSlots("2026-12-19", "10:00") }, now)?.kind, "booking");
 assert.equal(resolveEventCardCta({ ...selected, bookingMode: "USE_PUBLICATION_DATES", scheduleJson: timeSlots("2026-12-20", "") }, now), null);
 
-// A personalized card is tied to its recommended occurrence, not the earliest available session.
-const home = read("../../features/city-home/components/CityHomeFamilyPicks.tsx");
-assert.match(home, /bookingOccurrence=\{item\.cta\?\.kind === "booking" \? \{ date: minskPlanDate\(item\.startsAt\), startsAt: item\.startsAt \} : undefined\}/);
+// A poster card given a recommended occurrence books that session, not the earliest one.
+// The home list has no booking button at all: booking starts on the event page.
+assert.doesNotMatch(read("../../features/city-home/components/CityHomeFamilyPicks.tsx"), /EventCardCtaButton|BookingLauncher/);
 assert.match(card, /<EventCardCtaButton[^>]*planOccurrence=\{bookingOccurrence\}/);
 assert.match(button, /<EventCardBookingLauncher[^>]*planOccurrence=\{planOccurrence\}/);
 assert.match(read("../../components/events/EventCardBookingLauncher.tsx"), /<EventSimpleBookingModal[\s\S]*?planOccurrence=\{planOccurrence\}/);
@@ -118,3 +118,19 @@ assert.deepEqual(restrictPlanBookingSlots(bookingSlots), bookingSlots, "generic 
 assert.deepEqual(restrictPlanBookingSlots([{ id: "day", isoDate: "2030-11-03", startTime: "" }], recommendedOccurrence).map(slot => slot.id), ["day"]);
 
 console.log("event card CTA tests: OK");
+
+// Билеты по ссылкам сеансов: карточка предлагает то же, что и страница события.
+{
+  const now = new Date("2026-12-23T09:00:00Z");
+  const session = (day: string, buyUrl: string | null, isSaleOpen = true) =>
+    ({ startsAt: new Date(`${day}T10:00:00Z`), buyUrl, isSaleOpen });
+  const source = { scheduleJson: { participationMode: "external-link" }, sessions: [
+    session("2026-12-30", "https://example.com/b"),
+    session("2026-12-20", "https://example.com/past"),
+    session("2026-12-26", "https://example.com/closed", false),
+    session("2026-12-27", "https://example.com/a"),
+  ] };
+  const cta = resolveEventCardCta(source, now);
+  assert.equal(cta?.kind === "link" && cta.url.startsWith("https://example.com/a"), true);
+  assert.equal(resolveEventCardCta({ ...source, sessions: [] }, now), null);
+}

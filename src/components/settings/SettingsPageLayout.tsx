@@ -15,7 +15,7 @@ export function SettingsPageLayout(props: {
       title={props.title}
       backHref={props.backHref === null ? undefined : (props.backHref ?? "/me/settings")}
       backLabel={props.backLabel ?? "К настройкам"}
-      className={props.maxWidthClassName ?? "max-w-2xl"}
+      className={props.maxWidthClassName ?? "max-w-xl px-6 py-3 sm:px-6 lg:px-6 lg:py-10"}
     >
       {props.children}
     </AccountPage>

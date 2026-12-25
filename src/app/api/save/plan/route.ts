@@ -382,7 +382,11 @@ export async function DELETE(request: NextRequest) {
 
     const existing = await prisma.planItem.findFirst({
       where: { id: planItemId, ...(await planScopeFor(user.id)) },
-      select: { activityId: true, offerId: true, placeId: true, routeId: true, date: true },
+      select: {
+        activityId: true, offerId: true, placeId: true, routeId: true, date: true,
+        startsAt: true, visibility: true, title: true, coverImageUrl: true,
+        planRouteSlug: true, planPlaceSlug: true,
+      },
     });
 
     await removePlanItem(user.id, planItemId);
@@ -474,7 +478,12 @@ export async function DELETE(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ success: true });
+    // Для «Вернуть»: тело повторного POST с той же датой, временем и аудиторией.
+    const restore = existing?.date && (existing.activityId || existing.offerId || existing.placeId || existing.routeId)
+      ? Object.fromEntries(Object.entries(existing).filter(([, value]) => value != null))
+      : null;
+
+    return NextResponse.json({ success: true, restore });
   } catch (error) {
     console.error("Remove plan item error:", error);
     return NextResponse.json(

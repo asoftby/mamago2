@@ -14,14 +14,12 @@ test("home journal shows linked image-led pills from actual categories", () => {
   assert.match(html, /\/minsk\/blog\/category\/routes/);
   assert.match(html, /\/minsk\/blog\/category\/reviews/);
   assert.match(html, /\/_next\/image\?url=%2Froutes\.jpg&amp;w=(?:48|96)&amp;q=75/);
-  assert.match(html, /Все/);
+  assert.doesNotMatch(html, />Все</, "the section arrow already leads to all articles");
 });
 
-test("empty category source still shows the All entry", () => {
+test("empty category source renders no strip", () => {
   const html = renderToStaticMarkup(<HomeJournalCategoryChips citySlug="minsk" categories={[]} />);
-  assert.match(html, /Категории журнала/);
-  assert.match(html, /\/minsk\/blog/);
-  assert.match(html, /Все/);
+  assert.equal(html, "");
 });
 
 test("home journal thumbnails use the same small lazy optimized sources for local covers", () => {
@@ -29,7 +27,7 @@ test("home journal thumbnails use the same small lazy optimized sources for loca
     { id: "a", slug: "routes", name: "Маршруты", thumbnailUrl: "/api/media/file/cover.webp", hasNewArticle: false },
   ]} />);
   const images = html.match(/<img\b[^>]*>/g) ?? [];
-  assert.equal(images.length, 5);
+  assert.equal(images.length, 1);
   for (const image of images) {
     assert.match(image, /loading="lazy"/);
     assert.match(image, /width="36"/);
@@ -37,7 +35,6 @@ test("home journal thumbnails use the same small lazy optimized sources for loca
     assert.match(image, /srcSet="[^"]*\/_next\/image\?url=%2Fapi%2Fmedia%2Ffile%2Fcover.webp/);
     assert.doesNotMatch(image, /\bsrc="\/api\/media\/file\/cover.webp"/);
   }
-  assert.equal(new Set(images.map(image => image.match(/\bsrc="([^"]+)"/)?.[1])).size, 1);
 });
 
 test("external thumbnail URLs retain direct loading", () => {

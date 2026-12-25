@@ -22,9 +22,7 @@ export default async function BusinessBookingsPage() {
   return (
     <div className="space-y-6">
       <BusinessSectionHeader
-        eyebrow="КАБИНЕТ"
         title="Записи и заказы"
-        description="Заявки от клиентов по вашим событиям, местам и предложениям"
       />
       <BookingsView />
     </div>

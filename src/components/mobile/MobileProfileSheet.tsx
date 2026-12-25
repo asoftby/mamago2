@@ -29,6 +29,8 @@ export type MobileProfileSheetProps = {
   compact?: boolean;
   chrome?: NavIconChrome;
   variant?: NavIconVariant;
+  /** Own look for the button (the bottom bar tab); the menu and sign-in behaviour stay the same. */
+  trigger?: { className: string; children: React.ReactNode };
 };
 
 export function MobileProfileSheet({
@@ -40,6 +42,7 @@ export function MobileProfileSheet({
   compact = false,
   chrome = "light",
   variant = "pill",
+  trigger,
 }: MobileProfileSheetProps) {
   const { mode, hydrated } = useAccountMode();
   const family = useFamilyPersona();
@@ -88,7 +91,7 @@ export function MobileProfileSheet({
     </span>
   ) : null;
 
-  const inner = resolvedProfileAvatar ? (
+  const inner = trigger ? trigger.children : resolvedProfileAvatar ? (
     // eslint-disable-next-line @next/next/no-img-element -- remote avatar URLs may be arbitrary
     <img
       src={resolvedProfileAvatar}
@@ -126,14 +129,14 @@ export function MobileProfileSheet({
     </span>
   );
 
-  const triggerClass = getNavIconButtonClassName({
+  const triggerClass = trigger?.className ?? getNavIconButtonClassName({
     isActive: isProfileActive,
     size,
     chrome,
     variant,
   });
 
-  if (user === undefined) {
+  if (user === undefined && !trigger) {
     return (
       <div className={triggerClass} aria-hidden>
         <span
@@ -146,9 +149,11 @@ export function MobileProfileSheet({
     );
   }
 
+  const wrapper = trigger ? "relative flex flex-1" : "relative flex shrink-0 items-center justify-center";
+
   if (!user) {
     return (
-      <div className="relative flex shrink-0 items-center justify-center">
+      <div className={wrapper}>
         <button
           type="button"
           aria-label="Войти или зарегистрироваться"
@@ -193,7 +198,7 @@ export function MobileProfileSheet({
   });
 
   return (
-    <div className="relative flex shrink-0 items-center justify-center">
+    <div className={wrapper}>
       <button
         type="button"
         aria-label="Мой аккаунт"

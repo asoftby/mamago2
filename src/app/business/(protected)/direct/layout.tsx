@@ -21,12 +21,11 @@ export default async function BusinessDirectLayout({ children }: { children: Rea
   const counts = countConversationsByTab(all);
 
   return (
-    <div className="space-y-6">
-      <BusinessSectionHeader
-        eyebrow="КАБИНЕТ"
-        title="Сообщения"
-        description="Переписка с клиентами по вашим событиям, местам и предложениям"
-      />
+    <div className="group space-y-4">
+      {/* На телефоне открытый диалог занимает экран целиком: у него своя шапка с «назад». */}
+      <div className="max-lg:group-has-[[data-has-thread=true]]:hidden">
+        <BusinessSectionHeader title="Сообщения" />
+      </div>
       <DirectInbox variant="business" initialConversations={all} initialCounts={counts}>
         {children}
       </DirectInbox>

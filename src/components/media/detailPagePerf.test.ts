@@ -31,7 +31,8 @@ assert.match(eventPage, /heading=\{<EventHeading data=\{data\} \/>\}/);
 assert.match(eventPage, /<PublicationMediaColumn\s+fullPoster/);
 assert.match(gallery, /posterSize \? "block h-auto w-full object-contain"/);
 assert.match(gallery, /posterSize && index === 0/);
-assert.doesNotMatch(read("src/components/offers/PublicOfferHero.tsx"), /fullPoster/);
+// Redesign: offer pages show the cover the same way as event pages.
+assert.match(read("src/components/offers/PublicOfferHero.tsx"), /fullPoster/);
 const layout = read("src/components/publication-page/PublicationHeroLayout.tsx");
 assert.match(layout, /\{media\}[\s\S]*\{heading\}[\s\S]*\{decision\}/);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/ui/date-field";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -96,10 +97,10 @@ export function CreateWishlistForm({
           maxLength={120}
         />
       </label>
-      <label className="block text-sm text-neutral-700">
+      <div className="block text-sm text-neutral-700">
         Дата праздника
-        <input className={`${field} mt-1`} type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
-      </label>
+        <DateField aria-label="Дата праздника" clearable className="mt-1" value={eventDate} onChange={setEventDate} />
+      </div>
       <button type="submit" className={btnPrimary} disabled={busy}>
         Создать
       </button>

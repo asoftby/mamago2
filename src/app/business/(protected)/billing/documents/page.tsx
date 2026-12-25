@@ -2,7 +2,8 @@ import { getCurrentUser } from "@/lib/auth/server";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
-import Link from "next/link";
+import { AccountRow } from "@/components/account/AccountRow";
+import { ClipboardIcon } from "@/components/icons/solar";
 import { businessRoute } from "@/lib/business/navigation";
 
 // Force dynamic rendering
@@ -33,18 +34,19 @@ export default async function BillingDocumentsPage() {
   });
 
   return (
-    <div className="space-y-6">
-      <BusinessSectionHeader
-        eyebrow="КАБИНЕТ"
-        title="Документы"
-        description="Счета оформляет поддержка. Здесь можно открыть переписку по заявкам."
-      />
-      {requests.length === 0 && <p>Заявок на счёт пока нет.</p>}
-      {requests.map(item => (
-        <Link key={item.id} className="block rounded-xl border bg-white p-4" href={businessRoute("/support?thread=" + encodeURIComponent(item.id))}>
-          {item.subject} · {item.createdAt.toLocaleDateString("ru-BY", { timeZone: "Europe/Minsk" })} →
-        </Link>
-      ))}
+    <div>
+      <BusinessSectionHeader title="Счета и документы" />
+      {requests.length === 0 ? (
+        <p className="py-10 text-center text-[15px] text-[#8a8179]">Здесь появятся ваши заявки на счёт.</p>
+      ) : (
+        <nav aria-label="Заявки на счёт" className="mt-2">
+          {requests.map((item) => (
+            <AccountRow key={item.id} href={businessRoute("/support?thread=" + encodeURIComponent(item.id))} Icon={ClipboardIcon}
+              label={item.subject.replace(/^Счёт на /, "")}
+              value={item.createdAt.toLocaleDateString("ru-BY", { timeZone: "Europe/Minsk" })} />
+          ))}
+        </nav>
+      )}
     </div>
   );
 }

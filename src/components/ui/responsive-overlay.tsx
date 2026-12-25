@@ -98,7 +98,7 @@ export function ResponsiveOverlay({
 
   const framedHeader =
     variant === "framed" && (title != null || subtitle != null || showCloseButton) ? (
-      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-neutral-200/90 px-4 pb-3 pt-4 sm:px-5">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-200/90 px-4 py-3 sm:px-5">
         <div className="min-w-0 flex-1 space-y-0.5">
           {title != null ? (
             <h2 className="text-lg font-semibold leading-snug text-neutral-900">{title}</h2>

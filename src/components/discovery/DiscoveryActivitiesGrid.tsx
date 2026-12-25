@@ -25,6 +25,7 @@ import { formatRuShortDayMonthRange } from "@/lib/formatters/date";
 import { formatPublicCardPrice } from "@/domain/pricing/publicCardPrice";
 import type { ActivityMock } from "@/types/activity";
 import { cn } from "@/lib/utils";
+import { SearchIcon } from "@/components/icons/solar";
 import { Button } from "@/components/ui/button";
 import { useOptionalCity } from "@/contexts/CityContext";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
@@ -88,7 +89,7 @@ export function DiscoveryActivitiesGrid({
   className,
   coverRatio,
   emptyTitle = "Пока нет событий по вашему запросу",
-  emptyDescription = "В этом городе пока нет подходящих опубликованных событий — или стоит ослабить фильтры.",
+  emptyDescription,
   kudaListing,
   implicitFilters,
 }: DiscoveryActivitiesGridProps) {
@@ -228,17 +229,21 @@ export function DiscoveryActivitiesGrid({
   return (
     <div className={cn("space-y-8", className)}>
       {showEmpty && (
-        <div className="rounded-2xl border border-dashed border-neutral-200 bg-neutral-50/90 px-5 py-12 text-center sm:px-8">
-          <p className="text-[15px] font-semibold text-neutral-900">
+        <div className="flex flex-col items-center rounded-[24px] bg-[#F6F1E9]/50 px-6 py-9 text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[#EF8759]">
+            <SearchIcon className="h-7 w-7" />
+          </span>
+          <p className="mt-4 text-[14px] font-normal leading-snug text-[#6F675F]">
             {emptyTitle}
           </p>
-          <p className="mt-2 text-sm leading-relaxed text-neutral-600">
-            {emptyDescription}
-          </p>
+          {emptyDescription && (
+            <p className="mt-2 max-w-md text-[15px] leading-relaxed text-[#6F675F]">
+              {emptyDescription}
+            </p>
+          )}
           <Button
             type="button"
-            variant="secondary"
-            className="mt-5"
+            className="mt-6 h-12 rounded-full border border-[#EF8759] bg-white px-7 text-[15px] font-semibold text-[#EF8759] shadow-none hover:bg-[#FFE8DC] hover:text-[#EF8759]"
             onClick={() => actions.resetAll()}
           >
             {derived.isDirty ? "Сбросить фильтры" : "Показать все"}
@@ -248,9 +253,9 @@ export function DiscoveryActivitiesGrid({
 
       {kudaListing && !showEmpty && (
         isPending ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-5" aria-hidden>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-4 lg:gap-5" aria-hidden>
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className={cn("overflow-hidden rounded-[18px] bg-neutral-100 animate-pulse", masonrySkeletonAspect(i))} />
+              <div key={i} className={cn("overflow-hidden rounded-[18px] bg-neutral-100 animate-pulse max-sm:!aspect-auto max-sm:h-[140px]", masonrySkeletonAspect(i))} />
             ))}
           </div>
         ) : (

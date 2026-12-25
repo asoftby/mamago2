@@ -1,9 +1,12 @@
 "use client";
 
+import { GUEST_PLAN_EVENT, guestPlanEntry } from "@/lib/my-plan/guestPlan";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { cn } from "@/lib/utils";
-import { Heart } from "lucide-react";
+import { HeartFilledIcon, HeartIcon } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
+import { toastAddedToPlan } from "@/lib/my-plan/toastAddedToPlan";
+import { planAddUndo, toastRemovedFromPlan } from "@/lib/my-plan/planUndo";
 import { SaveActivityFlowAdaptive } from "@/components/activity/SaveActivityFlowAdaptive";
 import type { SaveToPlanResult } from "@/components/activity/SaveToPlanModal";
 import type { ActivityTicketSource } from "@/components/activity/ActivityTicketCard";
@@ -11,7 +14,6 @@ import type { HomePlanAttribution } from "./planAttribution";
 import { persistActivitySave } from "@/features/save/persistActivitySave";
 import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
-import { formatPlanTargetDateRu } from "@/lib/date/formatPlanTargetDateRu";
 import { shouldFetchOwnSaveStatus, shouldRefetchAfterFlowClose, shouldFetchEventPlanDates } from "@/features/save/saveStatusFetchGuard";
 import { getEventSaveStatusLabel } from "@/lib/event/eventSaveStatusLabel";
 
@@ -79,16 +81,19 @@ export function SaveHeart({
   });
 
   const isSaved = saveStatus.isIdea || saveStatus.inPlan || saveStatus.inBirthday;
+  const SaveIcon = isSaved ? HeartFilledIcon : HeartIcon;
   const specificSavedLabel = offerId ? null : getEventSaveStatusLabel(saveStatus);
   const normalizedEventPlanDateISO = normalizePlanDateISO(eventPlanDateISO);
 
   const checkSaveStatus = useCallback(async () => {
     if (!shouldFetchOwnSaveStatus(isAuthenticated)) {
+      // Гость: «в плане» берётся из записей этого браузера.
+      const guest = offerId ? null : guestPlanEntry(activityId);
       setSaveStatus({
         isIdea: false,
-        inPlan: false,
+        inPlan: Boolean(guest),
         inBirthday: false,
-        planDate: null,
+        planDate: guest?.date ?? null,
         planStartsAt: null,
         planItemId: null,
       });
@@ -117,6 +122,8 @@ export function SaveHeart({
 
   useEffect(() => {
     void checkSaveStatus();
+    window.addEventListener(GUEST_PLAN_EVENT, checkSaveStatus);
+    return () => window.removeEventListener(GUEST_PLAN_EVENT, checkSaveStatus);
   }, [checkSaveStatus]);
 
   // Обновляем статус только после того, как пользователь реально открыл и закрыл модалку.
@@ -158,7 +165,7 @@ export function SaveHeart({
     async (result: SaveToPlanResult) => {
       setIsLoading(true);
       try {
-        await persistActivitySave(result, {
+        const outcome = await persistActivitySave(result, {
           activityId,
           offerId,
           planAttribution,
@@ -167,8 +174,16 @@ export function SaveHeart({
         });
 
         if (result.action === "plan") {
-          toast.success("Добавлено в план", {
-            description: `На ${formatPlanTargetDateRu(result.dateISO)}`,
+          toastAddedToPlan(result.dateISO, {
+            time: result.time,
+            name: activityTitle,
+            undo: planAddUndo({
+              response: outcome.response ?? null,
+              target: offerId ? { offerId } : { activityId, title: activityTitle, coverImageUrl },
+              previous: saveStatus.inPlan ? { date: saveStatus.planDate, startsAt: saveStatus.planStartsAt } : null,
+              date: result.dateISO,
+              onDone: checkSaveStatus,
+            }),
           });
         } else if (result.action === "ideas") {
           toast.success("Сохранено в идеи", {
@@ -177,7 +192,7 @@ export function SaveHeart({
         } else if (result.action === "remove-idea") {
           toast.success("Убрано из идей");
         } else if (result.action === "remove-plan") {
-          toast.success("Убрано из плана");
+          toastRemovedFromPlan(outcome.restore, checkSaveStatus);
         }
 
         // checkSaveStatus вызывается через useEffect когда flowOpen станет false —
@@ -193,7 +208,7 @@ export function SaveHeart({
         setIsLoading(false);
       }
     },
-    [activityId, offerId, activityTitle, coverImageUrl, onSaveChange, planAttribution],
+    [activityId, offerId, activityTitle, coverImageUrl, onSaveChange, planAttribution, saveStatus, checkSaveStatus],
   );
 
   const triggerAnimation = () => {
@@ -222,7 +237,7 @@ export function SaveHeart({
             className,
           )}
         >
-          {triggerLabel === "Сохранить" ? <Heart aria-hidden="true" className={cn("h-5 w-5 shrink-0", isSaved && "fill-current")} /> : null}
+          {triggerLabel === "Сохранить" ? <SaveIcon className="h-5 w-5 shrink-0" /> : null}
           {saveStatus.inPlan || (isSaved && triggerLabel === "Сохранить") ? (specificSavedLabel ?? "Сохранено") : triggerLabel}
         </button>
       ) : (
@@ -239,10 +254,9 @@ export function SaveHeart({
           className,
         )}
       >
-        <Heart
+        <SaveIcon
           className={cn(
             "h-5 w-5 transition-all duration-300",
-            isSaved && "fill-current",
             isAnimating && "scale-125",
             iconClassName,
           )}

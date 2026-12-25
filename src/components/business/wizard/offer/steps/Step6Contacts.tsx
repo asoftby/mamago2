@@ -263,8 +263,8 @@ export function Step6Contacts({ data, onChange, isEditable }: Step6ContactsProps
             disabled={!isEditable}
             className={`rounded-2xl border bg-white p-4 text-left transition-colors ${
               data.contactSource === "manual"
-                ? "border-[#EF8759] ring-2 ring-[#EF8759]/15"
-                : "border-border hover:border-[#EF8759]/50"
+                ? "border-brand ring-2 ring-brand/15"
+                : "border-border hover:border-brand/50"
             } ${!isEditable ? "opacity-60 cursor-not-allowed" : ""}`}
           >
             <div className="font-medium text-foreground">Ввести вручную</div>
@@ -279,8 +279,8 @@ export function Step6Contacts({ data, onChange, isEditable }: Step6ContactsProps
             disabled={!isEditable}
             className={`rounded-2xl border bg-white p-4 text-left transition-colors ${
               data.contactSource === "place"
-                ? "border-[#EF8759] ring-2 ring-[#EF8759]/15"
-                : "border-border hover:border-[#EF8759]/50"
+                ? "border-brand ring-2 ring-brand/15"
+                : "border-border hover:border-brand/50"
             } ${!isEditable ? "opacity-60 cursor-not-allowed" : ""}`}
           >
             <div className="font-medium text-foreground">Использовать контакты места</div>
@@ -308,7 +308,7 @@ export function Step6Contacts({ data, onChange, isEditable }: Step6ContactsProps
                   <Button variant="business"
                     type="button"
                     size="sm"
-                    className="bg-[#EF8759] text-white hover:bg-[#e37443]"
+                    className="bg-brand text-white hover:bg-[#e37443]"
                     onClick={handleUsePlaceContacts}
                   >
                     Использовать данные места
@@ -352,7 +352,7 @@ export function Step6Contacts({ data, onChange, isEditable }: Step6ContactsProps
             {isEditable ? (
               <Button variant="business"
                 type="button"
-                className="bg-[#EF8759] text-white hover:bg-[#e37443]"
+                className="bg-brand text-white hover:bg-[#e37443]"
                 onClick={() => setIsPickerOpen((prev) => !prev)}
               >
                 Выбрать место

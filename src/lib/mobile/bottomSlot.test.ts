@@ -7,7 +7,7 @@ const cases: Array<[string, ReturnType<typeof resolveMobileBottomSlot>]> = [
   ["/blog", "plan"],
   ["/minsk/events/some-event", "purchase"],
   ["/minsk/offers/some-offer", "purchase"],
-  ["/me/plan", "none"],
+  ["/me/plan", "plan"],
   ["/minsk/my-plan/2026-10-10/scenario", "none"],
   ["/blog/some-article", "none"],
   ["/places/some-place", "none"],

@@ -41,9 +41,9 @@ function getSatisfactionLabel(positiveRate: number): {
 
 function FeedbackSkeleton() {
   return (
-    <div className="rounded-2xl border border-stone-200 bg-white px-5 py-4 space-y-2">
-      <div className="h-2.5 w-20 animate-pulse rounded bg-stone-100" />
-      <div className="h-5 w-32 animate-pulse rounded bg-stone-100" />
+    <div className="rounded-[22px] border border-[#ECE6DD] bg-white px-5 py-4 space-y-2">
+      <div className="h-2.5 w-20 animate-pulse rounded bg-[#F6F1E9]" />
+      <div className="h-5 w-32 animate-pulse rounded bg-[#F6F1E9]" />
     </div>
   );
 }
@@ -70,8 +70,8 @@ export function BookingFeedbackSummary() {
   const satisfaction = getSatisfactionLabel(data.positiveRate);
 
   return (
-    <div className="rounded-2xl border border-stone-200 bg-white px-5 py-4">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400 mb-3">
+    <div className="rounded-[22px] border border-[#ECE6DD] bg-white px-5 py-4">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8B837A] mb-3">
         Отзывы клиентов
       </p>
 
@@ -79,10 +79,10 @@ export function BookingFeedbackSummary() {
         {/* Average rating */}
         <div className="flex items-center gap-2">
           <StarDisplay rating={data.averageRating ?? 0} />
-          <span className="text-[18px] font-bold tabular-nums text-stone-900">
+          <span className="text-[18px] font-bold tabular-nums text-[#141210]">
             {data.averageRating?.toFixed(1) ?? "—"}
           </span>
-          <span className="text-[12px] text-stone-400">
+          <span className="text-[12px] text-[#8B837A]">
             ({data.feedbackCount} {pluralFeedback(data.feedbackCount)})
           </span>
         </div>
@@ -98,14 +98,14 @@ export function BookingFeedbackSummary() {
         <div className="mt-3 flex items-center gap-4">
           <div className="flex items-center gap-1.5">
             <div className="h-2 w-2 rounded-full bg-emerald-400" />
-            <span className="text-[12px] text-stone-500">
+            <span className="text-[12px] text-[#6F675F]">
               {data.positiveRate}% положительных
             </span>
           </div>
           {data.negativeRate > 0 && (
             <div className="flex items-center gap-1.5">
               <div className="h-2 w-2 rounded-full bg-red-400" />
-              <span className="text-[12px] text-stone-500">
+              <span className="text-[12px] text-[#6F675F]">
                 {data.negativeRate}% отрицательных
               </span>
             </div>

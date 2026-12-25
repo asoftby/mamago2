@@ -12,8 +12,10 @@ assert.ok(step.includes("calendarSettings={seatModeFields}"), "Shared CTA gets e
 assert.ok(step.includes("const seatModeFields = ("), "The seat mode editor is reusable across both CTA variants");
 assert.ok(access.includes('{method === "timeslots" ? timeSlotSettings : null}'));
 assert.ok(cta.includes("{calendarSettings}"));
-assert.ok(card.includes("activity.hasBookingHistory ?"));
+assert.ok(card.includes("activity.participants != null"));
+assert.ok(loader.includes("ownedIds.has(activity.id)"));
 assert.ok(loader.includes("publicationType: PublicationType.EVENT"));
 assert.ok(loader.includes("activityId: { in: ownedActivityIds }"));
-assert.ok(!loader.includes("status: { in: ["), "Historical booking eligibility must include every status");
+const history = loader.slice(loader.indexOf("Historical eligibility"), loader.indexOf("Число на значке"));
+assert.ok(history && !history.includes("status"), "Historical booking eligibility must include every status");
 console.log("Event booking seat mode placement and participants action: PASS");

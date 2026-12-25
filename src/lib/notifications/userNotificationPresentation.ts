@@ -1,10 +1,4 @@
 import type { NotificationChannel, NotificationType } from "@prisma/client";
-import type { LucideIcon } from "lucide-react";
-import {
-  BellRing,
-  Lock,
-  Sparkles,
-} from "lucide-react";
 
 export const SYSTEM_NOTIFICATION_GUARD_MESSAGE =
   "Уведомления аккаунта должны быть включены хотя бы в одном канале";
@@ -13,7 +7,6 @@ export type UserNotificationMatrixDefinition = {
   notificationType: NotificationType;
   title: string;
   description: string;
-  icon: LucideIcon;
 };
 
 /**
@@ -29,19 +22,16 @@ export const USER_NOTIFICATION_MATRIX_DEFINITIONS: readonly UserNotificationMatr
     notificationType: "REMINDER",
     title: "План",
     description: "Напоминания о событиях и изменениях в вашем плане",
-    icon: BellRing,
   },
   {
     notificationType: "NEWS",
     title: "Новое и интересное",
     description: "Новые события, места и предложения",
-    icon: Sparkles,
   },
   {
     notificationType: "SYSTEM",
     title: "Аккаунт",
     description: "Email, пароль, Telegram и безопасность аккаунта",
-    icon: Lock,
   },
 ] as const;
 

@@ -1,51 +1,29 @@
 "use client";
 
-import { formatPrice, formatPriceFrom, normalizeUiCurrencyText } from "@/lib/formatters/format-price";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import {
-  Pencil,
-  Eye,
-  Archive,
-  ArchiveRestore,
-  Trash2,
-  Calendar,
-  BarChart3,
-  Users,
-  Zap,
-} from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ContentStatus, ActivityType, ScheduleMode } from "@prisma/client";
-import { cn } from "@/lib/utils";
-import { BusinessChip } from "@/components/business/ui/BusinessChip";
-import { buildPromotionLaunchHref } from "@/lib/promotion/shared";
-import { PublicationStatisticsDialog } from "@/components/business/shared/PublicationStatisticsDialog";
-import { BusinessPublicationCard } from "@/components/business/shared/BusinessPublicationCard";
-import {
-  BUSINESS_PUBLICATION_ACTION_BUTTON,
-  BUSINESS_PUBLICATION_ACTION_DANGER_ICON,
-  BUSINESS_PUBLICATION_ACTION_ICON,
-  BUSINESS_PUBLICATION_ACTION_NEUTRAL,
-  BUSINESS_PUBLICATION_ACTION_PROMOTE,
-  BUSINESS_PUBLICATION_ACTIONS_ICON_ROW,
-  BUSINESS_PUBLICATION_ACTIONS_PRIMARY_ROW,
-} from "@/components/business/shared/BusinessPublicationCard";
-import { formatUpdatedAgo } from "@/lib/date/formatUpdatedAgo";
-import { PublicationStatusChip } from "@/components/business/shared/PublicationStatusChip";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
-import { publicActivityPath, toAbsolutePublicUrl } from "@/lib/business/eventPublicLink";
-import { activityTypeLabelRu } from "@/lib/activity/activityTypeLabelsRu";
-import { BUSINESS_DASHBOARD_MVP } from "@/config/businessDashboardMvp";
-import { BoostLauncher } from "@/components/business/promotion/BoostLauncher";
-import { EVENT_PROMOTE_BLOCK_TITLE, getEventPromoteBlockReason } from "@/lib/promotion/canPromoteEvent";
-import type { EventTemporalState } from "@/lib/events/eventTemporalState";
-import { getPlaceSearchAddressMetaLine } from "@/lib/placeLocationString";
-import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
+import { toast } from "@/lib/toast";
+import { ArchiveIcon, EyeIcon, PencilIcon, TrashIcon, UnarchiveIcon, UsersIcon } from "@/components/icons/solar";
+import { EventParticipantsDialog } from "@/components/business/events/EventParticipantsDialog";
+import { PublicationStatisticsDialog } from "@/components/business/shared/PublicationStatisticsDialog";
 import {
-  PublicationBoostActiveButton,
-  PublicationBoostLightningBadge,
-} from "@/components/business/shared/PublicationBoostActiveUi";
+  PublicationMenu,
+  PublicationPromote,
+  PublicationRow,
+  PublicationStatusLine,
+  type PublicationMenuItem,
+  type PublicationRowStatus,
+} from "@/components/business/shared/PublicationRow";
+import { DASHBOARD_PILL } from "@/components/business/dashboard/dashboardPill";
+import { needsPublicationEdit } from "@/lib/business/dashboardPublications";
+import { publicActivityPath, toAbsolutePublicUrl } from "@/lib/business/eventPublicLink";
+import { getEventPromoteBlockReason } from "@/lib/promotion/canPromoteEvent";
+import { resolvePublicationDisplayStatus } from "@/lib/publication/displayStatus";
+import type { EventTemporalState } from "@/lib/events/eventTemporalState";
 
 interface Activity {
   id: string;
@@ -93,16 +71,10 @@ interface Activity {
   isPromoted?: boolean;
   /** Eligibility must come from the server, not from client-side status. */
   boostDisabled?: boolean;
-  boostNextFreeAt?: string | null;
   boostEndsAt?: Date | string | null;
   /** Historical EVENT bookings, including cancelled/rejected ones. */
   hasBookingHistory?: boolean;
-  metrics?: {
-    views: number;
-    saves: number;
-    planAdds: number;
-    ctaClicks: number;
-  };
+  participants?: number | null;
 }
 
 interface EventCardHorizontalProps {
@@ -128,311 +100,91 @@ export function canShowEventArchiveAction(status: ContentStatus): boolean {
   return archivableStatuses.includes(status);
 }
 
-function buildEventAddressLine(activity: Activity): string | null {
-  if (activity.place) {
-    const formatted = getPlaceSearchAddressMetaLine({
-      city: activity.place.city?.name ? { name: activity.place.city.name } : null,
-      shortAddress: activity.place.shortAddress,
-      formattedAddr: activity.place.formattedAddr,
-      customAddress: activity.place.customAddress,
-    });
-    if (formatted && formatted !== "Место") {
-      return `Адрес: ${formatted}`;
-    }
-    if (activity.place.title?.trim()) {
-      return `Адрес: ${activity.place.title.trim()}`;
-    }
-  }
-  const venueAddress = activity.venue?.addressLine?.trim();
-  if (venueAddress) {
-    return `Адрес: ${venueAddress}`;
-  }
-  const venueTitle = activity.venue?.title?.trim();
-  if (venueTitle) {
-    return `Адрес: ${venueTitle}`;
-  }
-  return null;
-}
-
-function buildEventSubtitle(activity: Activity): ReactNode {
-  const addressLine = buildEventAddressLine(activity);
-
-  const datePriceParts: string[] = [];
-  const displayedDate = activity.displayOccurrenceAt ?? activity.nextOccurrenceAt;
-  if (displayedDate) {
-    datePriceParts.push(
-      format(new Date(displayedDate), "d MMM yyyy", {
-        locale: ru,
-      }),
-    );
-  }
-  if (activity.priceText) {
-    datePriceParts.push(formatPrice(activity.priceText));
-  } else if (activity.priceFrom != null) {
-    datePriceParts.push(formatPriceFrom(activity.priceFrom, { hideZero: true }));
-  }
-  const datePriceLine =
-    datePriceParts.length > 0
-      ? datePriceParts.join(" · ")
-      : null;
-
-  if (!addressLine && !datePriceLine) {
-    return activity.shortDesc?.trim() || "Место и время уточняются";
-  }
-
-  return (
-    <>
-      {addressLine ? <p className="w-full truncate">{addressLine}</p> : null}
-      {datePriceLine ? (
-        <p className="w-full">
-          {renderCurrencyText(normalizeUiCurrencyText(datePriceLine), { iconSize: "sm" })}
-        </p>
-      ) : null}
-    </>
-  );
-}
-
 export function EventCardHorizontal({
   activity,
   onDelete,
   onArchive,
   onUnarchive,
 }: EventCardHorizontalProps) {
+  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [isArchiving, setIsArchiving] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [statisticsOpen, setStatisticsOpen] = useState(false);
+  const [participantsOpen, setParticipantsOpen] = useState(false);
 
-  const coverImageUrl =
-    activity.coverImage?.publicUrl ??
-    activity.coverImageUrl ??
-    activity.images[0]?.url ??
-    null;
   const currentSearch = searchParams.toString();
   const returnTo = `${pathname}${currentSearch ? `?${currentSearch}` : ""}`;
-  const publicEventHref =
+  const editHref = `/business/events/${activity.id}/edit?returnTo=${encodeURIComponent(returnTo)}`;
+  const isLive =
     activity.status === ContentStatus.PUBLISHED ||
     activity.status === ContentStatus.PENDING_UPDATE ||
-    activity.status === ContentStatus.SCHEDULED
-      ? toAbsolutePublicUrl(
-          publicActivityPath(
-            activity.id,
-            activity.city?.slug ?? activity.place?.city?.slug ?? null,
-            activity.slug ?? null,
-          ),
-        )
-      : `/me/events/${activity.id}/preview`;
+    activity.status === ContentStatus.SCHEDULED;
+  const preview = `/me/events/${activity.id}/preview`;
+  const viewHref = isLive
+    ? toAbsolutePublicUrl(publicActivityPath(activity.id, activity.city?.slug ?? activity.place?.city?.slug ?? null, activity.slug ?? null)) ?? preview
+    : preview;
 
-  const canDeleteEvent = canShowEventDeleteAction(activity.status);
-  const canArchiveEvent = canShowEventArchiveAction(activity.status);
-  const promoteBlockReason = getEventPromoteBlockReason(activity.status, activity.temporalState);
-  const getErrorMessage = (error: unknown, fallback: string) =>
-    error instanceof Error ? error.message : fallback;
-
-  const handleArchive = async () => {
-    if (!onArchive) return;
-
-    setIsArchiving(true);
+  const run = async (action: (id: string) => Promise<void>, fallback: string) => {
+    setBusy(true);
     try {
-      await onArchive(activity.id);
+      await action(activity.id);
     } catch (error: unknown) {
-      alert(getErrorMessage(error, "Не удалось архивировать событие"));
-      setIsArchiving(false);
+      toast.error(error instanceof Error ? error.message : fallback);
+      setBusy(false);
     }
   };
 
-  const handleUnarchive = async () => {
-    if (!onUnarchive) return;
+  const display = resolvePublicationDisplayStatus({ status: activity.status, temporalState: activity.temporalState });
+  const fix = needsPublicationEdit(activity.status);
+  const date = activity.displayOccurrenceAt ?? activity.nextOccurrenceAt;
+  const status: PublicationRowStatus = { label: display.label, tone: display.tone === "success" ? "success" : display.tone === "muted" ? "muted" : "alert" };
+  const meta = date ? format(new Date(date), "d MMMM", { locale: ru }) : null;
 
-    setIsArchiving(true);
-    try {
-      await onUnarchive(activity.id);
-    } catch (error: unknown) {
-      alert(getErrorMessage(error, "Не удалось восстановить событие"));
-      setIsArchiving(false);
-    }
-  };
-
-  const updatedLine = formatUpdatedAgo(activity.updatedAt, activity.createdAt);
-  const createdLine = `Создано: ${format(new Date(activity.createdAt), "d MMMM yyyy", { locale: ru })}`;
-
-  // Card metrics are strictly TODAY. Historical Boost comparisons must not be
-  // shown as deltas under today's figures; they remain in the Boost report.
-  const cardMetrics = activity.metrics
-    ? {
-        views: activity.metrics.views,
-        saves: activity.metrics.saves,
-        planAdds: activity.metrics.planAdds,
-        ctaClicks: activity.metrics.ctaClicks,
-      }
-    : null;
-
-  const boostEndsAt = activity.boostEndsAt ?? null;
-  const isBoostActive = Boolean(activity.isPromoted);
-
-  const statusRow = (
-    <PublicationStatusChip
-      status={activity.status}
-      temporalState={activity.temporalState}
-    />
-  );
+  const menu: PublicationMenuItem[] = [
+    { label: "Посмотреть", icon: EyeIcon, href: viewHref, newTab: true },
+    { label: "Изменить", icon: PencilIcon, href: editHref },
+    ...(onArchive && canShowEventArchiveAction(activity.status)
+      ? [{ label: "В архив", icon: ArchiveIcon, disabled: busy, onClick: () => void run(onArchive, "Не удалось архивировать событие") }]
+      : []),
+    ...(onUnarchive ? [{ label: "Восстановить", icon: UnarchiveIcon, disabled: busy, onClick: () => void run(onUnarchive, "Не удалось восстановить событие") }] : []),
+    ...(canShowEventDeleteAction(activity.status)
+      ? [{ label: activity.status === ContentStatus.ARCHIVED ? "Удалить навсегда" : "Удалить черновик", icon: TrashIcon, danger: true, onClick: () => void onDelete(activity.id) }]
+      : []),
+  ];
 
   return (
     <>
-      <BusinessPublicationCard
-        type="event"
-        imageUrl={coverImageUrl}
-        imageAlt={activity.title}
-        placeholderIcon={Calendar}
+      <PublicationRow
+        id={`event-${activity.id}`}
         title={activity.title}
-        isPromoted={isBoostActive}
-        typeChip={
-          <BusinessChip tone="muted" size="default" className="text-stone-700">
-            {activityTypeLabelRu(activity.type)}
-          </BusinessChip>
-        }
-        subtitle={buildEventSubtitle(activity)}
-        statusRow={statusRow}
-        statusTrailing={
-          isBoostActive ? <PublicationBoostLightningBadge /> : null
-        }
-        updatedLine={updatedLine}
-        createdLine={createdLine}
-        metrics={cardMetrics}
-        metricsPeriodLabel="сегодня"
-        actions={
-          <>
-            <div className={BUSINESS_PUBLICATION_ACTIONS_PRIMARY_ROW}>
-              {activity.hasBookingHistory ? (
-                <Link
-                  href={`/business/events/${activity.id}/participants`}
-                  className={cn(BUSINESS_PUBLICATION_ACTION_BUTTON, BUSINESS_PUBLICATION_ACTION_NEUTRAL)}
-                >
-                  <Users className="h-4 w-4 shrink-0" />
-                  Участники
-                </Link>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => setStatisticsOpen(true)}
-                className={cn(
-                  BUSINESS_PUBLICATION_ACTION_BUTTON,
-                  BUSINESS_PUBLICATION_ACTION_NEUTRAL,
-                )}
-              >
-                <BarChart3 className="h-4 w-4 shrink-0" />
-                Статистика
-              </button>
+        coverUrl={activity.coverImage?.publicUrl ?? activity.coverImageUrl ?? activity.images[0]?.url ?? null}
+        status={status}
+        meta={meta}
+        open={{ label: `Открыть страницу: ${activity.title}`, href: viewHref, newTab: true }}
+        menu={<PublicationMenu title={activity.title} subtitle={<PublicationStatusLine status={status} meta={meta} />} items={menu} />}
+      >
+        {fix
+          ? <Link href={editHref} className={`relative z-10 ${DASHBOARD_PILL}`}>Исправить</Link>
+          : <button type="button" onClick={() => setStatisticsOpen(true)} className={`relative z-10 ${DASHBOARD_PILL}`}>Статистика</button>}
+        {activity.participants != null && (
+          <button type="button" aria-label={`Участники: ${activity.participants}`} onClick={() => setParticipantsOpen(true)}
+            className={`relative z-10 gap-1 !px-3 tabular-nums ${DASHBOARD_PILL}`}>
+            <UsersIcon className="h-5 w-5" />
+            {activity.participants}
+          </button>
+        )}
+        <PublicationPromote
+          target={{ id: activity.id, publicationType: "EVENT" }}
+          endsAt={activity.isPromoted ? (activity.boostEndsAt ?? null) : null}
+          available={!getEventPromoteBlockReason(activity.status, activity.temporalState) && activity.boostDisabled === false}
+        />
+      </PublicationRow>
 
-              {isBoostActive ? (
-                <PublicationBoostActiveButton endsAt={boostEndsAt} />
-              ) : promoteBlockReason ? (
-                <button
-                  type="button"
-                  disabled
-                  title={EVENT_PROMOTE_BLOCK_TITLE[promoteBlockReason]}
-                  className={cn(
-                    BUSINESS_PUBLICATION_ACTION_BUTTON,
-                    BUSINESS_PUBLICATION_ACTION_PROMOTE,
-                  )}
-                >
-                  <Zap className="h-4 w-4 shrink-0" />
-                  Продвинуть
-                </button>
-              ) : (
-                <BoostLauncher
-                  target={{ id: activity.id, publicationType: "EVENT", title: activity.title }}
-                  disabled={activity.boostDisabled !== false}
-                  cooldownUntil={activity.boostNextFreeAt}
-                  className={cn(
-                    BUSINESS_PUBLICATION_ACTION_BUTTON,
-                    BUSINESS_PUBLICATION_ACTION_PROMOTE,
-                  )}
-                >
-                  <Zap className="h-4 w-4 shrink-0" />
-                  Продвигать
-                </BoostLauncher>
-              )}
-
-              {BUSINESS_DASHBOARD_MVP.businessPaidPromotionUiEnabled ? (
-                <Link
-                  href={buildPromotionLaunchHref({
-                    publicationType: "EVENT",
-                    publicationId: activity.id,
-                  })}
-                  className={cn(
-                    BUSINESS_PUBLICATION_ACTION_BUTTON,
-                    BUSINESS_PUBLICATION_ACTION_PROMOTE,
-                  )}
-                >
-                  <Zap className="h-4 w-4 shrink-0 fill-stone-950" />
-                  Promotion выключен
-                </Link>
-              ) : null}
-            </div>
-
-            <div className={BUSINESS_PUBLICATION_ACTIONS_ICON_ROW}>
-              <Link
-                href={publicEventHref ?? `/me/events/${activity.id}/preview`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={BUSINESS_PUBLICATION_ACTION_ICON}
-                title="Просмотр"
-                aria-label="Просмотр"
-              >
-                <Eye className="h-4 w-4" />
-              </Link>
-
-              <Link
-                href={`/business/events/${activity.id}/edit?returnTo=${encodeURIComponent(returnTo)}`}
-                className={BUSINESS_PUBLICATION_ACTION_ICON}
-                title="Редактировать"
-                aria-label="Редактировать"
-              >
-                <Pencil className="h-4 w-4" />
-              </Link>
-
-              {onArchive && canArchiveEvent ? (
-                <button
-                  type="button"
-                  onClick={handleArchive}
-                  disabled={isArchiving}
-                  className={BUSINESS_PUBLICATION_ACTION_ICON}
-                  title="В архив"
-                  aria-label="В архив"
-                >
-                  <Archive className="h-4 w-4" />
-                </button>
-              ) : null}
-
-              {onUnarchive ? (
-                <button
-                  type="button"
-                  onClick={handleUnarchive}
-                  disabled={isArchiving}
-                  className={BUSINESS_PUBLICATION_ACTION_ICON}
-                  title="Восстановить"
-                  aria-label="Восстановить"
-                >
-                  <ArchiveRestore className="h-4 w-4" />
-                </button>
-              ) : null}
-
-              {canDeleteEvent ? (
-                <button
-                  type="button"
-                  onClick={() => void onDelete(activity.id)}
-                  className={BUSINESS_PUBLICATION_ACTION_DANGER_ICON}
-                  title={activity.status === ContentStatus.ARCHIVED ? "Удалить навсегда" : "Удалить черновик"}
-                  aria-label={activity.status === ContentStatus.ARCHIVED ? "Удалить навсегда" : "Удалить черновик"}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              ) : null}
-            </div>
-          </>
-        }
-      />
+      {participantsOpen && (
+        <EventParticipantsDialog open onOpenChange={setParticipantsOpen} onChanged={() => router.refresh()} activityId={activity.id} title={activity.title}
+          subtitle={<PublicationStatusLine status={status} meta={meta} />} />
+      )}
 
       <PublicationStatisticsDialog
         open={statisticsOpen}

@@ -14,7 +14,7 @@ interface BusinessShellProps {
 
 export function BusinessShell({ canBill, children, user, buildInfo }: BusinessShellProps) {
   return (
-    <div className="min-h-dvh bg-[linear-gradient(180deg,#f9f7f3_0%,#f5f5f4_100%)]">
+    <div className="biz-cabinet min-h-dvh bg-white">
       <NotificationSurfaceBootstrap surface="business" />
       <BusinessHeader canBill={canBill} user={user} buildInfo={buildInfo} />
 

@@ -7,7 +7,7 @@ import { getCurrentRequestRoutingContext } from "@/lib/routing/requestContext";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { getPerformanceMetricsByEntity } from "@/server/services/business/businessWorkspace.service";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
-import { getFreeBoostDialogState } from "@/server/services/promotion/dailyFreeBoost.service";
+import { getFreeBoostCandidates } from "@/server/services/promotion/dailyFreeBoost.service";
 import { isOfferBoostSurfacePublic } from "@/server/services/promotion/boostEligibility";
 
 interface SearchParams {
@@ -111,7 +111,7 @@ export default async function OffersPage({
     return { ...offer, placeId: offer.place.id, place: offer.place };
   });
 
-  const [metricsByEntity, freeBoost] = await Promise.all([getPerformanceMetricsByEntity({
+  const [metricsByEntity, boostList] = await Promise.all([getPerformanceMetricsByEntity({
     events: [],
     offers: placedOffers.map((offer) => ({
       id: offer.id,
@@ -119,15 +119,14 @@ export default async function OffersPage({
       updatedAt: offer.createdAt,
       status: offer.status,
     })),
-  }), getFreeBoostDialogState({ businessId: business.id, userId: user.id })]);
+  }), getFreeBoostCandidates({ businessId: business.id, userId: user.id })]);
   const boostCandidates = new Map(
-    freeBoost.candidates.filter((candidate) => candidate.publicationType === "OFFER").map((candidate) => [candidate.id, candidate]),
+    boostList.filter((candidate) => candidate.publicationType === "OFFER").map((candidate) => [candidate.id, candidate]),
   );
 
   const offersWithMetrics = placedOffers.map((offer) => ({
     ...offer,
-    boostDisabled: !freeBoost.availableToday || !boostCandidates.get(offer.id)?.eligible || Boolean(boostCandidates.get(offer.id)?.activeBoostUntil),
-    boostNextFreeAt: boostCandidates.get(offer.id)?.activeFreeBoostUntil ?? null,
+    boostDisabled: !boostCandidates.get(offer.id)?.eligible || Boolean(boostCandidates.get(offer.id)?.activeBoostUntil),
     // Both free and paid active Boost end times come from the persisted Boost record.
     isPromoted: Boolean(boostCandidates.get(offer.id)?.activeBoostUntil),
     boostEndsAt: boostCandidates.get(offer.id)?.activeBoostUntil ?? null,

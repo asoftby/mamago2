@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/popover";
 import { NotificationsModal } from "@/components/business/notifications/NotificationsModal";
 import { NotificationsMenuContent } from "@/components/site/header/NotificationsMenuContent";
-import { useUserNotificationBadgeCount } from "@/features/notifications/hooks/useUserNotificationBadgeCount";
+import { BellBadge, useBellBadge } from "@/components/site/header/BellBadge";
 import { useNotificationStore } from "@/features/notifications/store";
 import type { HeaderChromeContext } from "@/lib/header/chromeContext";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -152,37 +152,27 @@ function UserNotificationsDropdown({
   };
   triggerClassName?: string;
 }) {
-  const {
-    displayUnreadCount,
-    refreshUnreadCount,
-  } = useUserNotificationBadgeCount();
-
-  const badge =
-    displayUnreadCount > 0 ? (
-      <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-xs font-bold text-white">
-        {displayUnreadCount > 9 ? "9+" : displayUnreadCount}
-      </span>
-    ) : null;
+  const bell = useBellBadge();
 
   const triggerProps = {
     type: "button" as const,
     variant: "ghost" as const,
     size: "sm" as const,
     className: cn("relative", triggerClassName),
-    "aria-label": "Уведомления",
+    "aria-label": bell.label,
     "aria-expanded": open,
     "aria-haspopup": "dialog" as const,
     children: (
       <>
         <Bell className="h-4 w-4" />
-        {badge}
+        <BellBadge count={bell.count} className="-right-0.5 -top-0.5" />
       </>
     ),
   };
 
   const resolvedPanelProps = {
     ...panelProps,
-    onNotificationRead: refreshUnreadCount,
+    onNotificationRead: bell.refreshUnreadCount,
   };
 
   if (isDesktop) {

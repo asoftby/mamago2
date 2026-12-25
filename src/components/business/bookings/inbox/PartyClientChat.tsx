@@ -47,9 +47,9 @@ export function PartyClientChat({ requestId, threadId }: { requestId: string; th
   }
   return (
     <div className="w-full space-y-2">
-      <label className="block text-sm text-stone-600">Сообщение клиенту
+      <label className="block text-sm text-[#5C544B]">Сообщение клиенту
         <textarea rows={3} maxLength={2000} value={message} onChange={(event) => setMessage(event.target.value)}
-          className="mt-1 block w-full rounded-2xl border border-stone-200 bg-stone-50 p-3 text-base text-stone-900" />
+          className="mt-1 block w-full rounded-[22px] border border-[#ECE6DD] bg-[#FBF8F4] p-3 text-base text-[#141210]" />
       </label>
       {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
       <Button variant="business" className="h-11" disabled={busy} onClick={() => void send()}>Отправить</Button>

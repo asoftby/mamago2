@@ -6,12 +6,24 @@ export const registrationSchema = z.object({
   unp: z.string().trim().regex(/^\d{9}$/, "УНП должен содержать 9 цифр"),
   legalName: z.string().trim().max(200).default(""),
   registrationFullName: z.string().trim().max(200).default(""),
-  publicName: z.string().trim().min(2).max(200),
   phone: z.string().min(1),
 }).superRefine((value, ctx) => {
   const field = value.subjectType === "SELF_EMPLOYED_NPD" ? "registrationFullName" : "legalName";
   if (value[field].length < 2) ctx.addIssue({ code: "custom", path: [field], message: "Минимум 2 символа" });
 });
+
+// ИП — это и есть его публичное имя. Самозанятый остаётся частным лицом: «Имя Ф.».
+export function defaultPublicName(value: z.output<typeof registrationSchema>) {
+  if (value.subjectType === "COMPANY") return value.legalName;
+  const selfEmployed = value.subjectType === "SELF_EMPLOYED_NPD";
+  const fullName = (selfEmployed ? value.registrationFullName : value.legalName)
+    .replace(/^\s*(ИП|Индивидуальный предприниматель)\s+/i, "")
+    .trim();
+  if (!selfEmployed) return `ИП ${fullName}`;
+  const [surname, first] = fullName.split(/\s+/);
+  return first ? `${first} ${surname[0]}.` : surname;
+}
+
 export type RegistrationIdentity = {
   subjectType: string; unp: string | null; legalName: string | null; registrationFullName: string | null;
 };

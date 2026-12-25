@@ -99,7 +99,7 @@ export function PlacesList({ places, currentView }: PlacesListProps) {
     <BusinessContentList
       items={places}
       currentView={currentView}
-      emptyIcon={<MapPin className="w-8 h-8 text-gray-400" />}
+      emptyIcon={<MapPin className="w-8 h-8 text-[#8B837A]" />}
       emptyTitle="Мест пока нет"
       emptyDescription="Добавьте первое место, чтобы пользователи могли находить вашу локацию и связывать с ней события, предложения и маршруты."
       addButtonText="Добавить место"

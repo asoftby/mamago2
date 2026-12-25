@@ -2,44 +2,37 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Input } from "@/components/ui/input";
+import { PhoneInputByMask } from "@/components/phone/PhoneInputByMask";
+import { ToneChips } from "@/components/business/shared/ToneChips";
+import { FIELD, LABEL, SELECT, SUBMIT } from "@/components/business/shared/modalFields";
+import { RsStepper } from "@/components/request/requestSheetKit";
 import { formatHHMM } from "@/lib/formatters/date";
-import { buildManualPlaceReservation, manualPlaceDurationChoices } from "./manualPlaceReservation";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 type Publication = { id: string; title: string; offerBooking?: { id: string } | null };
 type OfferSlot = { startsAt: string; endsAt: string; unitIds: string[] };
 type Tariff = { id: string; label: string };
 type OfferDetails = { id: string; timezone: string; tariffs: Tariff[]; units: Record<string, string>; groups: { id: string; title: string; tariffs: Tariff[] }[] };
-type Type = "EVENT" | "PLACE" | "OFFER";
-type PlaceUnit = {
-  id: string;
-  name: string;
-  timezone: string;
-  minDurationMinutes: number | null;
-  prepMinutes: number;
-  cleanupMinutes: number;
-  stepMinutes: number;
-};
-function durationLabel(minutes: number) {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return hours ? `${hours} ч${rest ? ` ${rest} мин` : ""}` : `${rest} мин`;
-}
-function dateTimeLabel(date: Date, timezone: string) {
-  return new Intl.DateTimeFormat("ru-BY", {
-    timeZone: timezone, day: "2-digit", month: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).format(date);
-}
+type Type = "EVENT" | "OFFER";
+/** «28 декабря» из «2026-12-28». */
+const dayLabel = (date: string) => new Date(date + "T00:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
 type Availability = {
   mode: "REQUEST_ONLY" | "USE_PUBLICATION_SLOTS" | "USE_PUBLICATION_DATES";
   dates: string[];
   slots: { id: string; date: string; time: string }[];
 };
 
-const selectClass = "min-h-11 w-full rounded-md border border-input bg-background px-3 text-base focus-visible:outline-2 focus-visible:outline-ring";
+const TYPES = [{ value: "EVENT", label: "Событие" }, { value: "OFFER", label: "Предложение" }] as const;
+const STATUSES = [
+  { value: "CONFIRMED", label: "Подтверждена", tone: "success" },
+  { value: "NEW", label: "Ждёт ответа", tone: "muted" },
+] as const;
+/** Сервер отдаёт не больше стольких публикаций: только тогда нужен поиск. */
+const LIST_LIMIT = 30;
 const endpoint = "/api/business/bookings/manual";
 
 export function ManualBookingDialog({ onClose, onCreated }: {
@@ -57,13 +50,9 @@ export function ManualBookingDialog({ onClose, onCreated }: {
   const [offerSlots, setOfferSlots] = useState<{ key: string; choices: OfferSlot[] }>();
   const [offerChoiceIndex, setOfferChoiceIndex] = useState("");
   const [offerDetails, setOfferDetails] = useState<OfferDetails>();
-  const [placeResourceList, setPlaceResourceList] = useState<{ placeId: string; units: PlaceUnit[] }>();
-  const [placeResourceError, setPlaceResourceError] = useState("");
-  const [reservePlaceResource, setReservePlaceResource] = useState(false);
-  const [placeResourceId, setPlaceResourceId] = useState("");
-  const [placeDate, setPlaceDate] = useState("");
-  const [placeTime, setPlaceTime] = useState("");
-  const [placeDuration, setPlaceDuration] = useState(60);
+  const [phone, setPhone] = useState("");
+  const [adults, setAdults] = useState(1);
+  const [children, setChildren] = useState(0);
   const [bookingStatus, setBookingStatus] = useState<"NEW" | "CONFIRMED">("CONFIRMED");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -81,24 +70,9 @@ export function ManualBookingDialog({ onClose, onCreated }: {
   const hasGroups = Boolean(details?.groups.length);
   const selectedGroup = details?.groups.find((group) => group.id === groupId);
   const tariffs = hasGroups ? selectedGroup?.tariffs : details?.tariffs;
-  const placeUnits = placeResourceList?.placeId === publicationId ? placeResourceList.units : undefined;
-  const selectedPlaceUnit = placeUnits?.find((unit) => unit.id === placeResourceId) ??
-    (placeUnits?.length === 1 ? placeUnits[0] : undefined);
-  const durations = selectedPlaceUnit ? manualPlaceDurationChoices(selectedPlaceUnit.minDurationMinutes) : [];
-  const selectedDuration = durations.includes(placeDuration) ? placeDuration : (durations[0] ?? 0);
-  const placeReservation = reservePlaceResource && selectedPlaceUnit
-    ? buildManualPlaceReservation({
-        bookingUnitId: selectedPlaceUnit.id, date: placeDate, time: placeTime,
-        timezone: selectedPlaceUnit.timezone, durationMinutes: selectedDuration,
-        prepMinutes: selectedPlaceUnit.prepMinutes, cleanupMinutes: selectedPlaceUnit.cleanupMinutes,
-      }) : null;
-  const placeStart = placeReservation ? new Date(placeReservation.resourceReservation.startsAt) : null;
-  const placeEnd = placeReservation ? new Date(placeReservation.resourceReservation.endsAt) : null;
-  const placeResourceReady = !reservePlaceResource || (
-    type === "PLACE" && bookingStatus === "CONFIRMED" &&
-    Boolean(placeReservation && placeStart && placeStart > new Date())
-  );
-  const ready = placeResourceReady && (!scheduledOffer || Boolean(choice)) && Boolean(publicationId &&
+  // Беларусь — ровно 9 цифр после кода; другие страны — полный международный номер.
+  const phoneReady = /^\+(375\d{9}|(?!375)\d{10,15})$/.test(phone);
+  const ready = phoneReady && (!scheduledOffer || Boolean(choice)) && Boolean(publicationId &&
     (type !== "EVENT" || (options &&
       (options.mode === "REQUEST_ONLY" || options.slots.length || options.dates.length))));
 
@@ -141,25 +115,6 @@ export function ManualBookingDialog({ onClose, onCreated }: {
     return () => controller.abort();
   }, [scheduledOffer, publicationId, offerDate, offerKey, details, hasGroups, groupId]);
 
-  useEffect(() => {
-    if (type !== "PLACE" || !publicationId || !reservePlaceResource) return;
-    const controller = new AbortController();
-    setPlaceResourceError("");
-    fetch(endpoint + "?" + new URLSearchParams({ type: "PLACE", placeId: publicationId }), {
-      signal: controller.signal,
-      cache: "no-store",
-    }).then(async (response) => {
-      if (!response.ok) throw new Error("Не удалось загрузить ресурсы");
-      return response.json() as Promise<{ units: PlaceUnit[] }>;
-    }).then(({ units }) => {
-      if (!Array.isArray(units)) throw new Error("Резервирование ресурсов недоступно");
-      if (!controller.signal.aborted) setPlaceResourceList({ placeId: publicationId, units });
-    }).catch(() => {
-      if (!controller.signal.aborted) setPlaceResourceError("Не удалось загрузить ресурсы. Повторите выбор места.");
-    });
-    return () => controller.abort();
-  }, [type, publicationId, reservePlaceResource]);
-
   const needsResourcePicker = unitIds.length > 1;
   useEffect(() => {
     if (!scheduledOffer || !publicationId) return;
@@ -180,15 +135,9 @@ export function ManualBookingDialog({ onClose, onCreated }: {
     const data = new FormData(event.currentTarget);
     const slot = options?.slots.find(({ id }) => id === data.get("slot"));
     const requestedDate = (scheduledOffer ? offerDate : slot?.date) || String(data.get("date") ?? "") || undefined;
-    if (reservePlaceResource && (!selectedPlaceUnit || !placeReservation ||
-        bookingStatus !== "CONFIRMED")) {
-      setError("Выберите ресурс, дату, время и продолжительность записи.");
-      return;
-    }
     const intent = {
       publicationType: type, publicationId,
       selectedSessionId: slot?.id,
-      resourceReservation: reservePlaceResource ? placeReservation?.resourceReservation : undefined,
       offerSlot: choice ? {
         startsAt: choice.startsAt, endsAt: choice.endsAt, groupId: groupId || undefined,
         tariffId: String(data.get("tariff") ?? "") || undefined,
@@ -197,12 +146,12 @@ export function ManualBookingDialog({ onClose, onCreated }: {
       requestedDate,
       requestedTime: slot?.time || String(data.get("time") ?? "") || undefined,
       customerName: String(data.get("name")),
-      customerPhone: String(data.get("phone")),
+      customerPhone: phone,
       customerEmail: String(data.get("email") ?? "").trim() || undefined,
       customerComment: String(data.get("comment") ?? "").trim() || undefined,
-      adultsCount: Number(data.get("adults")),
-      childrenCount: Number(data.get("children")),
-      status: String(data.get("status")),
+      adultsCount: adults,
+      childrenCount: children,
+      status: bookingStatus,
     };
     const serialized = JSON.stringify(intent);
     if (request.current?.intent !== serialized) request.current = { key: crypto.randomUUID(), intent: serialized };
@@ -225,86 +174,80 @@ export function ManualBookingDialog({ onClose, onCreated }: {
     }
   }
 
+  const searchable = Boolean(search) || (items?.length ?? 0) >= LIST_LIMIT;
+
   return (
-    <Sheet open onOpenChange={(open) => { if (!open && !inFlight.current) onClose(); }}>
-      <SheetContent side="right" className="h-dvh w-full !max-w-[min(100vw,680px)] gap-3 overflow-y-auto p-4 sm:p-6" dismissible={!busy} showCloseButton={!busy}>
-        <SheetHeader className="pr-10 text-left">
-          <SheetTitle>Новая запись</SheetTitle>
-          <SheetDescription>
-            Выберите публикацию и укажите клиента. Запись с датой будет видна и в календаре.
-          </SheetDescription>
-        </SheetHeader>
-        <form onSubmit={submit}>
-          <fieldset disabled={busy} className="grid gap-4">
-            <h3 className="text-sm font-semibold text-stone-950">1. Что бронируем</h3>
-            <label className="grid gap-1 text-sm">Раздел
-              <select className={selectClass} value={type} onChange={(e) => {
-                setType(e.target.value as Type); setPublicationId(""); setSearch(""); setQuery(""); setError("");
-                setReservePlaceResource(false); setPlaceResourceId(""); setPlaceDate(""); setPlaceTime("");
-              }}>
-                <option value="EVENT">Событие</option>
-                <option value="PLACE">Место</option>
-                <option value="OFFER">Занятие или услуга</option>
-              </select>
-            </label>
-            <label className="grid gap-1 text-sm">Выберите публикацию
-              <select className={selectClass} required value={publicationId} onChange={(e) => {
-                setPublicationId(e.target.value); setOfferDate(""); setGroupId(""); setOfferChoiceIndex(""); setError("");
-                setReservePlaceResource(false); setPlaceResourceId(""); setPlaceDate(""); setPlaceTime("");
-              }}>
-                <option value="">{!items ? "Загружаем…" : items.length ? "Выберите публикацию" : "Публикаций нет"}</option>
-                {items?.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-              </select>
-            </label>
-            <details className="rounded-xl border border-stone-200 bg-stone-50/60 px-3 py-3">
-              <summary className="cursor-pointer text-sm font-medium text-stone-700">
-                Не нашли нужное в списке? Поиск по названию
-              </summary>
-              <div className="mt-3">
-                <div className="flex min-w-0 items-end gap-2">
-                  <label className="grid min-w-0 flex-1 gap-1 text-sm">Название
-                    <Input className="min-h-11 text-base" value={query} onChange={(e) => setQuery(e.target.value)} maxLength={100} />
-                  </label>
-                  <Button type="button" variant="outline" className="min-h-11" onClick={() => {
-                  if (query.trim() !== search) { setSearch(query.trim()); setPublicationId(""); setError(""); }
-                  }}>Найти</Button>
-                </div>
-              </div>
-            </details>
+    <ResponsiveOverlay
+      open
+      onOpenChange={(open) => { if (!open && !inFlight.current) onClose(); }}
+      a11yTitle="Новая запись"
+      title="Новая запись"
+      dismissible={!busy}
+      showCloseButton={!busy}
+      sheetContentClassName="bg-[#FBF8F4]"
+      dialogContentClassName="bg-[#FBF8F4]"
+      footer={
+        <div className="p-3">
+          <button type="submit" form="manual-booking" disabled={!ready || busy} className={SUBMIT}>
+            {busy ? "Сохраняем…" : "Добавить запись"}
+          </button>
+        </div>
+      }
+    >
+      <form id="manual-booking" onSubmit={submit} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+        <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3">
+          <SegmentedControl aria-label="Что бронируем" options={TYPES} value={type} onChange={(next) => {
+            setType(next); setPublicationId(""); setSearch(""); setQuery(""); setError("");
+          }} />
+          {searchable ? (
+            <div className="flex min-w-0 gap-2">
+              <Input aria-label="Поиск по названию" placeholder="Поиск по названию" className={FIELD}
+                value={query} onChange={(e) => setQuery(e.target.value)} maxLength={100} />
+              <Button type="button" variant="outline" className="h-14 rounded-2xl" onClick={() => {
+                if (query.trim() !== search) { setSearch(query.trim()); setPublicationId(""); setError(""); }
+              }}>Найти</Button>
+            </div>
+          ) : null}
+          <select aria-label="Публикация" className={SELECT} required value={publicationId} onChange={(e) => {
+            setPublicationId(e.target.value); setOfferDate(""); setGroupId(""); setOfferChoiceIndex(""); setError("");
+          }}>
+            <option value="">{!items ? "Загружаем…" : items.length ? "Выберите публикацию" : "Публикаций нет"}</option>
+            {items?.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+          </select>
             {type === "EVENT" && publicationId && !options && !error ? <p role="status">Загружаем расписание…</p> : null}
             {options?.mode === "USE_PUBLICATION_SLOTS" ? (
-              <label className="grid gap-1 text-sm" key={publicationId}>Дата и время
-                <select className={selectClass} name="slot" required defaultValue="">
+              <label className={LABEL} key={publicationId}>Дата и время
+                <select className={SELECT} name="slot" required defaultValue="">
                   <option value="">{options.slots.length ? "Выберите слот" : "Доступных слотов нет"}</option>
-                  {options.slots.map((slot) => <option key={slot.id} value={slot.id}>{slot.date} · {slot.time}</option>)}
+                  {options.slots.map((slot) => <option key={slot.id} value={slot.id}>{dayLabel(slot.date)} · {slot.time}</option>)}
                 </select>
               </label>
             ) : null}
             {options?.mode === "USE_PUBLICATION_DATES" ? (
-              <label className="grid gap-1 text-sm" key={publicationId}>Дата
-                <select className={selectClass} name="date" required defaultValue="">
+              <label className={LABEL} key={publicationId}>Дата
+                <select className={SELECT} name="date" required defaultValue="">
                   <option value="">{options.dates.length ? "Выберите дату" : "Доступных дат нет"}</option>
-                  {options.dates.map((date) => <option key={date}>{date}</option>)}
+                  {options.dates.map((date) => <option key={date} value={date}>{dayLabel(date)}</option>)}
                 </select>
               </label>
             ) : null}
             {scheduledOffer && !details && !error ? <p role="status">Загружаем параметры предложения…</p> : null}
             {scheduledOffer && details ? (
               <>
-                {hasGroups ? <label className="grid gap-1 text-sm">Группа
-                  <select className={selectClass} required value={groupId} onChange={(event) => {
+                {hasGroups ? <label className={LABEL}>Группа
+                  <select className={SELECT} required value={groupId} onChange={(event) => {
                     setGroupId(event.target.value); setOfferChoiceIndex(""); setError("");
                   }}>
                     <option value="">Выберите группу</option>
                     {details.groups.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
                   </select>
                 </label> : null}
-                {(!hasGroups || groupId) ? <label className="grid gap-1 text-sm">Дата
-                  <Input type="date" required className="min-h-11 text-base" value={offerDate}
+                {(!hasGroups || groupId) ? <label className={LABEL}>Дата
+                  <Input type="date" required className={FIELD} value={offerDate}
                     onChange={(event) => { setOfferDate(event.target.value); setOfferChoiceIndex(""); setError(""); }} />
                 </label> : null}
-                {offerDate && (!hasGroups || groupId) ? <label className="grid gap-1 text-sm">Время
-                  <select className={selectClass} required value={offerChoiceIndex} onChange={(event) => setOfferChoiceIndex(event.target.value)}>
+                {offerDate && (!hasGroups || groupId) ? <label className={LABEL}>Время
+                  <select className={SELECT} required value={offerChoiceIndex} onChange={(event) => setOfferChoiceIndex(event.target.value)}>
                     <option value="">{!choices ? "Загружаем…" : choices.length ? "Выберите слот" : "Доступных слотов нет"}</option>
                     {choices?.map((option, index) => (
                       <option value={index} key={option.startsAt + option.endsAt}>
@@ -313,128 +256,47 @@ export function ManualBookingDialog({ onClose, onCreated }: {
                     ))}
                   </select>
                 </label> : null}
-                {choice && tariffs?.length ? <label className="grid gap-1 text-sm" key={"tariff:" + offerChoiceIndex}>Тариф
-                  <select className={selectClass} required name="tariff" defaultValue="">
+                {choice && tariffs?.length ? <label className={LABEL} key={"tariff:" + offerChoiceIndex}>Тариф
+                  <select className={SELECT} required name="tariff" defaultValue="">
                     <option value="">Выберите тариф</option>
                     {tariffs.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
                   </select>
                 </label> : null}
-                {needsResourcePicker ? <label className="grid gap-1 text-sm" key={"unit:" + offerChoiceIndex}>Ресурс
-                  <select className={selectClass} required name="unit" defaultValue="">
+                {needsResourcePicker ? <label className={LABEL} key={"unit:" + offerChoiceIndex}>Ресурс
+                  <select className={SELECT} required name="unit" defaultValue="">
                     <option value="">Выберите ресурс</option>
                     {unitIds.map((id, index) => <option key={id} value={id}>{details?.units[id] ?? `Ресурс ${index + 1}`}</option>)}
                   </select>
                 </label> : null}
               </>
             ) : null}
-            {type === "PLACE" && publicationId ? (
-              <>
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="grid min-w-0 gap-1 text-sm">Дата
-                    <Input type="date" name="date" className="min-h-11 text-base"
-                      required={reservePlaceResource} value={placeDate} onChange={(event) => setPlaceDate(event.target.value)} />
-                  </label>
-                  <label className="grid min-w-0 gap-1 text-sm">Время
-                    <Input type="time" name="time" className="min-h-11 text-base"
-                      required={reservePlaceResource} value={placeTime} onChange={(event) => setPlaceTime(event.target.value)} />
-                  </label>
-                </div>
-                {placeUnits === undefined && reservePlaceResource && !placeResourceError
-                  ? <p role="status" className="text-xs text-stone-500">Загружаем доступные ресурсы…</p> : null}
-                {placeResourceError && reservePlaceResource
-                  ? <p role="alert" className="text-sm text-destructive">{placeResourceError}</p> : null}
-                {bookingStatus === "CONFIRMED" ? (
-                  <label className="flex items-start gap-3 rounded-xl border border-stone-200 p-3 text-sm">
-                    <input type="checkbox" className="mt-1 size-4 shrink-0 accent-orange-500"
-                      checked={reservePlaceResource} onChange={(event) => setReservePlaceResource(event.target.checked)} />
-                    <span>
-                      <span className="block font-semibold text-stone-900">Занять время исполнителя или зала</span>
-                      <span className="mt-1 block text-xs leading-5 text-stone-500">
-                        Проверим доступность и закроем время для других записей.
-                      </span>
-                    </span>
-                  </label>
-                ) : null}
-                {reservePlaceResource && placeUnits?.length === 0 ? (
-                  <p role="alert" className="text-xs leading-5 text-stone-600">
-                    Для этого места нет доступных ресурсов. Создайте исполнителя или зал в разделе
-                    «Ресурсы и расписание» либо снимите выбор «Занять время», чтобы добавить заявку без блокировки.
-                  </p>
-                ) : null}
-                {reservePlaceResource && bookingStatus === "CONFIRMED" ? (
-                  <div className="grid gap-3 rounded-xl border border-stone-200 bg-stone-50/50 p-3">
-                    <label className="grid gap-1 text-sm">Исполнитель или зал
-                      <select className={selectClass} required
-                        value={selectedPlaceUnit?.id ?? ""}
-                        onChange={(event) => setPlaceResourceId(event.target.value)}>
-                        <option value="">Выберите ресурс</option>
-                        {placeUnits?.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
-                      </select>
-                    </label>
-                    <label className="grid gap-1 text-sm">Продолжительность
-                      <select className={selectClass} required value={selectedDuration}
-                        onChange={(event) => setPlaceDuration(Number(event.target.value))}>
-                        {durations.map((minutes) =>
-                          <option key={minutes} value={minutes}>{durationLabel(minutes)}</option>)}
-                      </select>
-                    </label>
-                    {selectedPlaceUnit && placeReservation && placeStart && placeEnd ? (
-                      <p className="text-xs leading-5 text-stone-600">
-                        Ресурс будет занят с {dateTimeLabel(
-                          placeReservation.blockStart, selectedPlaceUnit.timezone,
-                        )} до {dateTimeLabel(
-                          placeReservation.blockEnd, selectedPlaceUnit.timezone,
-                        )} (включая подготовку и уборку).
-                        Окончательную доступность проверим при сохранении.
-                      </p>
-                    ) : null}
-                  </div>
-                ) : (
-                  <p className="text-xs leading-5 text-stone-500">
-                    Без выбора ресурса запись появится в списке и, при наличии даты, в календаре,
-                    но не закроет время исполнителя или зала.
-                  </p>
-                )}
-              </>
-            ) : type === "OFFER" && publicationId && !scheduledOffer ? (
+            {type === "OFFER" && publicationId && !scheduledOffer ? (
               <div className="grid grid-cols-2 gap-2">
-                <label className="grid min-w-0 gap-1 text-sm">Дата<Input type="date" name="date" className="min-h-11 text-base" /></label>
-                <label className="grid min-w-0 gap-1 text-sm">Время<Input type="time" name="time" className="min-h-11 text-base" /></label>
+                <label className={LABEL}>Дата<Input type="date" name="date" className={FIELD} /></label>
+                <label className={LABEL}>Время<Input type="time" name="time" className={FIELD} /></label>
               </div>
             ) : null}
-            <h3 className="border-t border-stone-200 pt-4 text-sm font-semibold text-stone-950">2. Данные клиента</h3>
-            <label className="grid gap-1 text-sm">Имя клиента<Input name="name" required minLength={2} maxLength={120} className="min-h-11 text-base" /></label>
-            <label className="grid gap-1 text-sm">Телефон<Input name="phone" type="tel" required minLength={7} maxLength={20} className="min-h-11 text-base" /></label>
-            <details className="rounded-xl border border-stone-200 px-3 py-3">
-              <summary className="cursor-pointer text-sm font-medium text-stone-700">
-                Дополнительно: email, участники, комментарий
-              </summary>
-              <div className="mt-3 grid gap-3">
-                <label className="grid gap-1 text-sm">Email, необязательно<Input name="email" type="email" maxLength={254} className="min-h-11 text-base" /></label>
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="grid gap-1 text-sm">Взрослые<Input name="adults" type="number" min={0} max={100} defaultValue={1} required className="min-h-11 text-base" /></label>
-                  <label className="grid gap-1 text-sm">Дети<Input name="children" type="number" min={0} max={100} defaultValue={0} required className="min-h-11 text-base" /></label>
-                </div>
-                <label className="grid gap-1 text-sm">Комментарий, необязательно<Textarea name="comment" maxLength={500} className="text-base" /></label>
-              </div>
-            </details>
-            <label className="grid gap-1 text-sm">Создать как
-              <select className={selectClass} name="status" value={bookingStatus} onChange={(event) => {
-                const next = event.target.value as "NEW" | "CONFIRMED";
-                setBookingStatus(next);
-                if (next !== "CONFIRMED") setReservePlaceResource(false);
-              }}>
-                <option value="CONFIRMED">Подтверждена</option>
-                <option value="NEW">Требует подтверждения</option>
-              </select>
-            </label>
-            {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-            <Button variant="business" type="submit" className="min-h-11" disabled={!ready || busy}>
-              {busy ? "Сохраняем…" : "Добавить запись"}
-            </Button>
-          </fieldset>
-        </form>
-      </SheetContent>
-    </Sheet>
+          <Input name="name" aria-label="Имя клиента" placeholder="Имя клиента" required minLength={2} maxLength={120} className={FIELD} />
+          <PhoneInputByMask valueE164={phone} onChangeE164={setPhone} aria-label="Телефон" className={FIELD} />
+          {([["Взрослые", adults, setAdults], ["Дети", children, setChildren]] as const).map(([label, value, set]) => (
+            <div key={label} className="flex h-14 items-center justify-between rounded-2xl bg-white pl-4 pr-2 text-[16px] text-[#141210]">
+              {label}
+              <RsStepper soft label={label} value={value} onChange={set} min={0} max={100} />
+            </div>
+          ))}
+          <details>
+            <summary className="flex min-h-11 cursor-pointer items-center text-[15px] font-semibold text-[#0369A1]">
+              Email и комментарий
+            </summary>
+            <div className="grid gap-3 pt-1">
+              <Input name="email" type="email" aria-label="Email" placeholder="Email" maxLength={254} className={FIELD} />
+              <Textarea name="comment" aria-label="Комментарий" placeholder="Комментарий" maxLength={500} className={cn(FIELD, "h-24 py-3")} />
+            </div>
+          </details>
+          <ToneChips label="Статус записи" options={STATUSES} value={bookingStatus} onChange={setBookingStatus} />
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+        </fieldset>
+      </form>
+    </ResponsiveOverlay>
   );
 }

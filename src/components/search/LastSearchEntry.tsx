@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock3 } from "lucide-react";
+import { ClockIcon } from "@/components/icons/solar";
 import type { LastPublicSearchResult } from "@/lib/search/recentPublicSearch";
 
 const RESULT_TYPES: Record<LastPublicSearchResult["type"], string> = {
@@ -38,7 +38,7 @@ export function LastSearchEntry({
           className="flex w-full items-start gap-2.5 rounded-xl bg-neutral-50/70 px-3 py-3 text-left text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-700"
           title={result.title}
         >
-          <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" aria-hidden />
+          <ClockIcon className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" aria-hidden />
           <span className="min-w-0 flex-1">
             <span className="block line-clamp-2 text-sm font-medium leading-snug">{result.title}</span>
             <span className="mt-1 block truncate text-xs text-neutral-400">

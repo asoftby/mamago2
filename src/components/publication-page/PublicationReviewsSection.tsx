@@ -1,5 +1,6 @@
 "use client";
 
+import { ReviewStars } from "@/components/ui/stars";
 import { useLayoutEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
@@ -300,9 +301,7 @@ function ReviewCard({
             </div>
           </div>
         </div>
-        <div style={{ color: "#E86A3A", letterSpacing: ".05em", fontSize: 13, flexShrink: 0 }}>
-          {"★".repeat(Math.min(review.rating, 5))}
-        </div>
+        <ReviewStars rating={review.rating} />
       </div>
 
       {/* Quote text in serif */}

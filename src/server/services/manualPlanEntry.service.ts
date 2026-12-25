@@ -615,3 +615,45 @@ export function toFamilyCalendarItemDto(row: CalendarRow, authorName: string | n
     } : null,
   };
 }
+
+/** План гостя: те же карточки, что и у вошедшего, из списка, который хранит браузер. */
+export async function loadGuestPlanItems(
+  entries: Array<{ activityId: string; date: string; timeSlotId: string | null }>,
+): Promise<FamilyCalendarItemDto[]> {
+  if (entries.length === 0) return [];
+  const [activities, sessions] = await Promise.all([
+    prisma.activity.findMany({
+      where: { id: { in: entries.map((e) => e.activityId) } },
+      select: { ...calendarActivitySelect },
+    }),
+    prisma.activitySession.findMany({
+      where: { id: { in: entries.flatMap((e) => e.timeSlotId ?? []) } },
+      select: { id: true, activityId: true, startsAt: true },
+    }),
+  ]);
+  const activityById = new Map(activities.map((a) => [a.id, a]));
+  return entries.flatMap((entry) => {
+    const activity = activityById.get(entry.activityId);
+    // Снятые с публикации гостю не отдаём.
+    if (!activity || !isPublicActivityDetailVisible(activity) || getPlanActivityPublicAvailability(activity) !== "ok") return [];
+    const session = sessions.find((s) => s.id === entry.timeSlotId && s.activityId === entry.activityId);
+    const row = {
+      id: `guest-${activity.id}`,
+      userId: "",
+      visibility: "PRIVATE",
+      status: "CONFIRMED",
+      updatedAt: new Date(),
+      source: "CATALOG",
+      entryType: activity.type === "EVENT" ? "EVENT" : "ACTIVITY",
+      date: entry.date,
+      startsAt: session?.startsAt ?? null,
+      endsAt: null,
+      dueAt: null,
+      dueHasTime: false,
+      tags: [],
+      activityId: activity.id,
+      activity,
+    } as unknown as CalendarRow;
+    return [toFamilyCalendarItemDto(row)];
+  });
+}

@@ -1,15 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { MessageSquare, Search } from "lucide-react";
 import type {
   ConversationTab,
   UnifiedConversationListItem,
 } from "@/server/services/direct/directConversation.service";
-import { UnreadBadge } from "@/components/direct/UnreadBadge";
-import { StatusBadge, type DirectDisplayStatus } from "@/components/direct/StatusBadge";
-import styles from "@/components/direct/direct.module.css";
+import { ChatIcon } from "@/components/icons/solar";
+import { cn } from "@/lib/utils";
 
 interface Props {
   initialConversations: UnifiedConversationListItem[];
@@ -26,154 +24,103 @@ const TABS: { value: ConversationTab; label: string }[] = [
   { value: "ARCHIVE", label: "Архив" },
 ];
 
-function toDisplayStatus(tab: UnifiedConversationListItem["tab"]): DirectDisplayStatus {
-  return tab;
-}
+const NOTE: Partial<Record<UnifiedConversationListItem["tab"], string>> = {
+  WAITING: "Ждём ответа",
+  COMPLETED: "Завершена",
+  ARCHIVE: "Архив",
+};
 
-function formatRelativeTime(date: Date | string): string {
-  const d = typeof date === "string" ? new Date(date) : date;
-  const diffMs = Date.now() - d.getTime();
-  const diffMin = Math.floor(diffMs / 60_000);
-  if (diffMin < 1) return "только что";
-  if (diffMin < 60) return `${diffMin} мин назад`;
-  const diffH = Math.floor(diffMin / 60);
-  if (diffH < 24) return `${diffH} ч назад`;
-  const diffD = Math.floor(diffH / 24);
-  if (diffD === 1) return "вчера";
-  if (diffD < 7) return `${diffD} дн назад`;
-  return d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
-}
-
-function pluralOccasions(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return "обращение";
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "обращения";
-  return "обращений";
+/** Сегодня — время, иначе короткая дата. */
+function formatWhen(value: Date | string): string {
+  const date = new Date(value);
+  return date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }).replace(".", "");
 }
 
 export function DirectListClient({ initialConversations, initialCounts, selectedThreadId = null }: Props) {
   const [tab, setTab] = useState<ConversationTab>("ALL");
-  const [search, setSearch] = useState("");
-
-  const visible = useMemo(() => {
-    let items = tab === "ALL" ? initialConversations : initialConversations.filter((item) => item.tab === tab);
-    const needle = search.trim().toLowerCase();
-    if (needle) {
-      items = items.filter(
-        (item) =>
-          item.counterpartyName.toLowerCase().includes(needle) ||
-          item.latestPublicationTitle.toLowerCase().includes(needle) ||
-          String(item.latestThreadNumber).includes(needle.replace(/^d-?/i, "")),
-      );
-    }
-    return items;
-  }, [initialConversations, tab, search]);
-
-  const total = initialCounts.ALL;
+  const visible = tab === "ALL" ? initialConversations : initialConversations.filter((item) => item.tab === tab);
+  // Чипы нужны, только когда есть что разделять.
+  const tabs = TABS.filter((t) => t.value === "ALL" || initialCounts[t.value] > 0);
 
   return (
     <>
-    <h1 className="mb-6 text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl">Мои сообщения</h1>
-    <div className={styles.page}>
-      {total > 0 ? (
-        <section style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-          <div className={styles.filters}>
-            {TABS.map((t) => (
-              <button
-                key={t.value}
-                type="button"
-                onClick={() => setTab(t.value)}
-                className={`${styles.pill} ${t.value === tab ? styles.pillSolid : ""}`.trim()}
-              >
-                {t.label}
-                <span className={styles.count}>{initialCounts[t.value]}</span>
-              </button>
-            ))}
-          </div>
+      <h1 className="mb-4 text-[30px] font-semibold leading-tight tracking-[-0.025em] text-[#141210]">Мои сообщения</h1>
 
-          <div className={styles.searchBox}>
-            <Search size={15} style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: "var(--ink-3)" }} />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Номер, организация, имя..."
-              style={{
-                height: 42, width: "100%", paddingLeft: 38, paddingRight: 14, borderRadius: 99,
-                border: "1px solid var(--line-2)", background: "#fff", fontSize: 13, outline: "none", fontFamily: "inherit",
-              }}
-            />
-          </div>
-        </section>
+      {tabs.length > 2 ? (
+        <div role="group" aria-label="Фильтр переписок" className="-mx-4 mb-2 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+          {tabs.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              aria-pressed={t.value === tab}
+              onClick={() => setTab(t.value)}
+              className={cn(
+                "h-11 shrink-0 rounded-full px-4 text-[15px] font-medium",
+                t.value === tab ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9] text-[#141210]",
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       ) : null}
 
-      <section>
-        {visible.length > 0 ? (
-          <div className={styles.recList}>
-            {visible.map((item) => (
-              <Link
-                key={item.key}
-                href={`/me/direct/${item.latestThreadId}`}
-                className={`${styles.recCard} ${selectedThreadId && item.threadIds.includes(selectedThreadId) ? styles.recCardActive : ""}`.trim()}
-                aria-current={selectedThreadId && item.threadIds.includes(selectedThreadId) ? "page" : undefined}
-              >
-                <div className={styles.recMain}>
-                  <div className={styles.brandAvatar}>
+      {initialConversations.length === 0 ? (
+        <div className="flex flex-col items-center px-4 py-16 text-center">
+          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#F6F1E9]">
+            <ChatIcon className="h-8 w-8" />
+          </span>
+          <h2 className="mt-5 text-[20px] font-semibold text-[#141210]">Сообщений пока нет</h2>
+          <p className="mt-2 text-[15px] text-[#5C544B]">Здесь будут переписки с организациями.</p>
+        </div>
+      ) : (
+        <ul className="divide-y divide-[#EFE9DF]">
+          {visible.map((item) => {
+            const active = Boolean(selectedThreadId && item.threadIds.includes(selectedThreadId));
+            const unread = item.unreadCount > 0;
+            const note = NOTE[item.tab];
+            return (
+              <li key={item.key}>
+                <Link
+                  href={`/me/direct/${item.latestThreadId}`}
+                  aria-current={active ? "page" : undefined}
+                  className={cn("-mx-2 flex gap-3 rounded-[18px] px-2 py-4", active && "bg-[#F6F1E9]")}
+                >
+                  <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#FFE8DC] text-[20px] font-semibold text-[#A84A22]">
                     {item.counterpartyLogoUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={item.counterpartyLogoUrl} alt="" width={52} height={52} />
+                      <img src={item.counterpartyLogoUrl} alt="" className="h-full w-full object-cover" />
                     ) : (
                       item.counterpartyName.slice(0, 1).toUpperCase()
                     )}
-                  </div>
-
-                  <div className={styles.recBody}>
-                    <span className={styles.recTitle}>{item.counterpartyName}</span>
-                    <div className={styles.recBrand}>
-                      {item.viewerRole === "BUSINESS" && <span className={styles.roleHint}>Вы — организация · </span>}
-                      {item.occasionCount > 1 && `${item.occasionCount} ${pluralOccasions(item.occasionCount)}`}
-                    </div>
-                    {item.lastMessagePreview && (
-                      <div className={styles.recPreview}>{item.lastMessagePreview}</div>
-                    )}
-                  </div>
-
-                  <div className={styles.recRail}>
-                    <StatusBadge status={toDisplayStatus(item.tab)} />
-                    <span className={styles.lastActivity}>{formatRelativeTime(item.lastMessageAt)}</span>
-                    <UnreadBadge count={item.unreadCount} />
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <EmptyState hasAnyConversations={total > 0} />
-        )}
-      </section>
-    </div>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="truncate text-[17px] font-semibold text-[#141210]">{item.counterpartyName}</span>
+                      <span className="shrink-0 text-[13px] text-[#8a8179]">{formatWhen(item.lastMessageAt)}</span>
+                    </span>
+                    <span className="block truncate text-[13px] text-[#8a8179]">
+                      {note ? `${note} · ` : ""}{item.latestPublicationTitle}
+                    </span>
+                    <span className="mt-0.5 flex items-center justify-between gap-3">
+                      <span className={cn("truncate text-[15px]", unread ? "font-semibold text-[#141210]" : "text-[#5C544B]")}>
+                        {item.lastMessagePreview}
+                      </span>
+                      {unread ? (
+                        <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#EF8759] px-1.5 text-[12px] font-semibold text-white">
+                          {item.unreadCount}
+                        </span>
+                      ) : null}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </>
-  );
-}
-
-function EmptyState({ hasAnyConversations }: { hasAnyConversations: boolean }) {
-  return (
-    <div className={styles.empty}>
-      <div className={styles.emptySpark}>
-        <MessageSquare size={32} />
-      </div>
-      <h2 className={styles.emptyTitle}>
-        {hasAnyConversations ? (
-          <>Ничего не найдено</>
-        ) : (
-          <>Здесь будут ваши сообщения</>
-        )}
-      </h2>
-      <p className={styles.emptyLead}>
-        {hasAnyConversations
-          ? "Переписок с таким статусом или именем нет. Попробуйте другой фильтр или запрос."
-          : "Здесь будут ваши переписки с организациями."}
-      </p>
-    </div>
   );
 }

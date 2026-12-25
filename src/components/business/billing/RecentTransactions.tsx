@@ -25,15 +25,15 @@ const statusConfig = {
   completed: { label: "Успешно", className: "bg-green-100 text-green-700" },
   pending: { label: "В обработке", className: "bg-yellow-100 text-yellow-700" },
   failed: { label: "Ошибка", className: "bg-red-100 text-red-700" },
-  refunded: { label: "Возвращено", className: "bg-gray-100 text-gray-700" },
+  refunded: { label: "Возвращено", className: "bg-[#F6F1E9] text-[#3A342E]" },
 };
 
 export function RecentTransactions({ transactions }: RecentTransactionsProps) {
   if (transactions.length === 0) {
     return (
-      <div className="rounded-3xl border border-stone-200 bg-white p-8 text-center">
-        <p className="text-stone-600 mb-2">Операций пока нет</p>
-        <p className="text-sm text-stone-500">
+      <div className="rounded-[24px] border border-[#ECE6DD] bg-white p-8 text-center">
+        <p className="text-[#5C544B] mb-2">Операций пока нет</p>
+        <p className="text-sm text-[#6F675F]">
           После пополнения баланса здесь появится история операций
         </p>
       </div>
@@ -41,14 +41,14 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
   }
 
   return (
-    <div className="rounded-3xl border border-stone-200 bg-white p-4 sm:p-6">
+    <div className="rounded-[24px] border border-[#ECE6DD] bg-white p-4 sm:p-6">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-stone-950">Последние операции</h3>
+        <h3 className="text-lg font-semibold text-[#141210]">Последние операции</h3>
         <Link
           href={BUSINESS_BILLING_HISTORY_HREF}
           className="
-            inline-flex items-center gap-1 text-sm font-medium text-[#EF8759]
-            hover:text-[#EF8759]/80 transition-colors
+            inline-flex items-center gap-1 text-sm font-medium text-brand
+            hover:text-brand/80 transition-colors
           "
         >
           Все операции
@@ -64,14 +64,14 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
             <div
               key={transaction.id}
               className="
-                flex min-w-0 flex-col gap-3 p-4 rounded-2xl sm:flex-row sm:items-center sm:justify-between
-                border border-stone-200 bg-stone-50/50
-                hover:bg-white hover:border-stone-300 transition-colors
+                flex min-w-0 flex-col gap-3 p-4 rounded-[22px] sm:flex-row sm:items-center sm:justify-between
+                border border-[#ECE6DD] bg-[#FBF8F4]/50
+                hover:bg-white hover:border-[#CFC8BF] transition-colors
               "
             >
               <div className="flex-1 min-w-0">
                 <div className="mb-1 flex flex-wrap items-center gap-2">
-                  <span className="break-words text-sm font-medium text-stone-950">
+                  <span className="break-words text-sm font-medium text-[#141210]">
                     {transaction.typeLabel}
                   </span>
                   <span
@@ -83,8 +83,8 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
                     {statusInfo.label}
                   </span>
                 </div>
-                <p className="break-words text-sm text-stone-600">{transaction.description}</p>
-                <p className="text-xs text-stone-500 mt-1">
+                <p className="break-words text-sm text-[#5C544B]">{transaction.description}</p>
+                <p className="text-xs text-[#6F675F] mt-1">
                   {format(transaction.occurredAt, "d MMMM yyyy, HH:mm", { locale: ru })}
                 </p>
               </div>
@@ -92,7 +92,7 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
                 <p
                   className={`
                     text-lg font-bold
-                    ${transaction.amount > 0 ? "text-green-600" : "text-stone-950"}
+                    ${transaction.amount > 0 ? "text-green-600" : "text-[#141210]"}
                   `}
                 >
                   {transaction.amount > 0 ? "+" : ""}

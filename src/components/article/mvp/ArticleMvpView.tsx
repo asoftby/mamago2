@@ -70,7 +70,7 @@ function ArticleInlineToc({ branches }: { branches: ArticleTocBranch[] }) {
   if (branches.length === 0) return null;
   return (
     <nav aria-label="Содержание статьи" className="not-prose max-w-[720px] mb-8 md:mb-10 font-sans">
-      <p className="text-[20px] font-bold tracking-tight text-foreground mb-2.5">Содержание</p>
+      <p className="text-[20px] font-bold leading-none tracking-tight text-foreground mb-2.5">Содержание</p>
       <ul className="list-none m-0 p-0 space-y-0.5 text-[18px] font-normal leading-snug tracking-tight text-foreground/90">
         {branches.map((branch) => (
           <li key={branch.entry.id}>
@@ -228,7 +228,7 @@ export function ArticleMvpView({
       <article
         className={cn(
           "max-w-3xl mx-auto px-4 sm:px-6 scroll-smooth",
-          isContinuation ? "pt-2 md:pt-4 pb-6 md:pb-10" : "py-10 md:py-16",
+          isContinuation ? "pt-2 md:pt-4 pb-6 md:pb-10" : "pt-3 pb-10 md:py-16",
         )}
         aria-label={articleAriaLabel?.trim() || title}
       >
@@ -258,7 +258,7 @@ export function ArticleMvpView({
         />
 
         {coverImageUrl && (
-          <figure className="mb-6 md:mb-8">
+          <figure className="mb-4 md:mb-3">
             <img {...responsiveMediaImg(coverImageUrl, ARTICLE_IMAGE_SIZES, optimizeImages)} fetchPriority="high" alt={title} className="aspect-[4/3] w-full rounded-2xl object-cover sm:aspect-[16/10]" />
             {coverCaption?.trim() && (
               <figcaption className="mt-2 text-sm text-muted-foreground">{coverCaption.trim()}</figcaption>
@@ -274,7 +274,7 @@ export function ArticleMvpView({
           coverImageUrl={coverImageUrl}
           source={`article-detail-${continuousVariant}`}
           citySlug={citySlug}
-          className="py-2 md:py-3"
+          className="mb-3 py-2 md:py-3"
         />
 
         <ArticlePerformanceProvider articleId={articleId}>
@@ -338,15 +338,14 @@ export function ArticleMvpView({
                 }
                 if (block.type === "quote") {
                   return (
-                    <blockquote className="not-prose flex gap-4 my-8 md:my-10">
-                      <div className="w-[3px] shrink-0 self-stretch rounded-full bg-primary" />
-                      <div className="min-w-0 flex-1 py-1">
+                    <blockquote className="not-prose">
+                      <div className="min-w-0">
                         <div
-                          className="text-xl leading-relaxed font-serif [&_em]:italic [&_i]:italic [&_p]:mb-3 [&_p:last-child]:mb-0"
+                          className="font-serif [&_em]:italic [&_i]:italic [&_p]:mb-3 [&_p:last-child]:mb-0"
                           dangerouslySetInnerHTML={{ __html: articleBlockHtmlForEditor(block.text, "quote") }}
                         />
                         {(block.attribution || block.authorRole) ? (
-                          <footer className="mt-4 text-sm font-normal text-muted-foreground font-sans">
+                          <footer className="mt-3 text-sm font-normal not-italic text-muted-foreground font-sans">
                             {block.attribution && <span>— {block.attribution}</span>}
                             {block.attribution && block.authorRole && <span className="mx-1.5">·</span>}
                             {block.authorRole && <span>{block.authorRole}</span>}

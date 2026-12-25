@@ -32,12 +32,8 @@ export default async function BusinessAnalyticsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <BusinessSectionHeader
-        eyebrow="Analytics"
-        title="Аналитика"
-        description="Показы, открытия, сохранения и целевые действия по вашим публикациям."
-      />
+    <div className="mx-auto max-w-2xl space-y-3">
+      <BusinessSectionHeader title="Аналитика" />
       <BusinessAnalyticsClient />
     </div>
   );

@@ -16,11 +16,11 @@ export function ValueMetricCard(props: {
         "p-5 md:p-6"
       )}
     >
-      <p className="text-sm font-medium text-stone-500">{props.label}</p>
-      <p className="mt-4 text-3xl font-semibold tracking-tight text-stone-950 md:text-[2rem]">
+      <p className="text-sm font-medium text-[#6F675F]">{props.label}</p>
+      <p className="mt-4 text-3xl font-semibold tracking-tight text-[#141210] md:text-[2rem]">
         {props.value}
       </p>
-      <p className="mt-3 max-w-[26rem] text-sm leading-7 text-stone-600">{props.hint}</p>
+      <p className="mt-3 max-w-[26rem] text-sm leading-7 text-[#5C544B]">{props.hint}</p>
     </BusinessSurfaceCard>
   );
 }

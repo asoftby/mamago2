@@ -33,6 +33,10 @@ const planFeedbackCard = readFileSync(
   new URL("../../../features/my-plan/components/v3/PlanFeedbackCard.tsx", import.meta.url),
   "utf8",
 );
+const reviewSheet = readFileSync(
+  new URL("../../../features/my-plan/components/v3/ReviewSheet.tsx", import.meta.url),
+  "utf8",
+);
 const attendanceRoute = readFileSync(
   new URL("../../../app/api/plan/experiences/route.ts", import.meta.url),
   "utf8",
@@ -71,9 +75,9 @@ assert.match(ui, /feedbackV1Enabled/);
 assert.match(ui, /canCorrectAttendance/);
 assert.doesNotMatch(ui, /<dialog/i);
 assert.match(planFeedbackCard, /Как прошло\?/);
-assert.match(planFeedbackCard, /MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH/);
-assert.match(planFeedbackCard, /PhoneVerificationModal/);
-assert.match(planFeedbackCard, /onVerified/);
+assert.match(reviewSheet, /MAX_FEEDBACK_REVIEW_LENGTH/);
+assert.match(reviewSheet, /PhoneVerificationModal/);
+assert.match(reviewSheet, /onVerified/);
 assert.match(planFeedbackCard, /3000/);
 assert.match(planFeedbackCard, /min-h-11/);
 assert.match(attendanceRoute, /getCurrentUser/);
@@ -92,10 +96,10 @@ assert.match(service, /const canEdit = input\.allowEditing \|\| canCompleteComme
 assert.match(schema, /feedbackComment\s+String\?/);
 assert.doesNotMatch(engagementWeights, /ATTENDED|EXPERIENCE_FEEDBACK/);
 
-assert.match(planFeedbackCard, /await persistRating\(experience\.id, sentiment, comment\.trim\(\)\)/);
-assert.match(planFeedbackCard, /await persistRating\(current\.experienceId, sentiment, comment\.trim\(\)\)/);
-assert.match(planFeedbackCard, /result === "phone"/);
-assert.match(planFeedbackCard, /onVerified=\{\(\) => \{/);
+assert.match(planFeedbackCard, /postExperienceFeedback\(experienceId, sentimentOf\(value\), ""\)/);
+assert.match(planFeedbackCard, /postPublicReview\(current\.kind === "rate" \? current\.experienceId : "", rating, text\)/);
+assert.match(reviewSheet, /result\.kind === "phone"/);
+assert.match(reviewSheet, /onVerified=\{\(\) => \{/);
 assert.match(planFeedbackCard, /aria-label="Закрыть вопрос о посещении"/);
 assert.match(planFeedbackCard, /mamago:plan-feedback-snooze:/);
 assert.match(planFeedbackCard, /new Set\(\[card\.id, activeCardId\]\)/);

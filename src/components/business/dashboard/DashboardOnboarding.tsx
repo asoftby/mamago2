@@ -65,13 +65,13 @@ export function DashboardOnboarding({ data }: DashboardOnboardingProps) {
 
         {/* Hero block */}
         <BusinessSurfaceCard className="p-7">
-          <p className="text-xs font-semibold uppercase tracking-widest text-stone-400 mb-4">
+          <p className="text-xs font-semibold uppercase tracking-widest text-[#8B837A] mb-4">
             С чего начать
           </p>
-          <h2 className="text-2xl font-semibold tracking-tight text-stone-950">
+          <h2 className="text-2xl font-semibold tracking-tight text-[#141210]">
             Создайте первое объявление
           </h2>
-          <p className="mt-2 max-w-lg text-sm leading-relaxed text-stone-500">
+          <p className="mt-2 max-w-lg text-sm leading-relaxed text-[#6F675F]">
             Добавьте первую публикацию, чтобы пользователи увидели ваш бизнес, а вы начали получать просмотры, сохранения и обращения.
           </p>
 
@@ -82,7 +82,7 @@ export function DashboardOnboarding({ data }: DashboardOnboardingProps) {
                 <button
                   type="button"
                   onClick={onClick}
-                  className="rounded-2xl bg-stone-900 px-6 py-3 text-sm font-semibold text-white transition hover:bg-stone-800 active:scale-[0.98]"
+                  className="rounded-[22px] bg-[#0369A1] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#075985] active:scale-[0.98]"
                 >
                   Создать объявление
                 </button>
@@ -90,7 +90,7 @@ export function DashboardOnboarding({ data }: DashboardOnboardingProps) {
             />
             <Link
               href={data.hrefs.promotion}
-              className="rounded-2xl border border-stone-200 bg-white px-6 py-3 text-sm font-medium text-stone-600 transition hover:bg-stone-50"
+              className="rounded-[22px] border border-[#ECE6DD] bg-white px-6 py-3 text-sm font-medium text-[#5C544B] transition hover:bg-[#FBF8F4]"
             >
               Как это работает
             </Link>
@@ -99,16 +99,16 @@ export function DashboardOnboarding({ data }: DashboardOnboardingProps) {
 
         {/* Steps */}
         <BusinessSurfaceCard className="p-6">
-          <p className="mb-5 text-sm font-semibold text-stone-800">Три шага для старта</p>
+          <p className="mb-5 text-sm font-semibold text-[#141210]">Три шага для старта</p>
           <div className="space-y-4">
             {STEPS.map((step) => (
               <div key={step.num} className="flex items-start gap-4">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-stone-100 text-xs font-semibold text-stone-600">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] text-xs font-semibold text-[#5C544B]">
                   {step.num}
                 </span>
                 <div>
-                  <p className="text-sm font-semibold text-stone-800">{step.title}</p>
-                  <p className="mt-0.5 text-sm text-stone-500">{step.text}</p>
+                  <p className="text-sm font-semibold text-[#141210]">{step.title}</p>
+                  <p className="mt-0.5 text-sm text-[#6F675F]">{step.text}</p>
                 </div>
               </div>
             ))}
@@ -120,8 +120,8 @@ export function DashboardOnboarding({ data }: DashboardOnboardingProps) {
           {PREVIEW_CARDS.map((card) => (
             <BusinessSurfaceCard key={card.title} className="p-5">
               <span className="text-xl">{card.icon}</span>
-              <p className="mt-3 text-sm font-semibold text-stone-800">{card.title}</p>
-              <p className="mt-1 text-xs leading-relaxed text-stone-500">{card.text}</p>
+              <p className="mt-3 text-sm font-semibold text-[#141210]">{card.title}</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#6F675F]">{card.text}</p>
             </BusinessSurfaceCard>
           ))}
         </div>
@@ -130,8 +130,8 @@ export function DashboardOnboarding({ data }: DashboardOnboardingProps) {
         {hasInbox && (
           <BusinessSurfaceCard className="p-6">
             <div className="mb-4 flex items-center justify-between">
-              <p className="text-sm font-semibold text-stone-800">Что нового в mamaGo</p>
-              <Link href={data.hrefs.bookings} className="text-xs text-stone-400 hover:text-stone-600 transition">
+              <p className="text-sm font-semibold text-[#141210]">Что нового в mamaGo</p>
+              <Link href={data.hrefs.bookings} className="text-xs text-[#8B837A] hover:text-[#5C544B] transition">
                 Все входящие →
               </Link>
             </div>
@@ -142,10 +142,10 @@ export function DashboardOnboarding({ data }: DashboardOnboardingProps) {
                     {item.type === "NEWS" ? "📰" : "📣"}
                   </span>
                   <div className="min-w-0">
-                    <p className={cn("text-sm leading-snug text-stone-800 line-clamp-1", !item.seenAt && "font-semibold")}>
+                    <p className={cn("text-sm leading-snug text-[#141210] line-clamp-1", !item.seenAt && "font-semibold")}>
                       {item.title}
                     </p>
-                    <p className="mt-0.5 text-xs text-stone-400">
+                    <p className="mt-0.5 text-xs text-[#8B837A]">
                       {formatDistanceToNow(new Date(item.createdAt), { addSuffix: true, locale: ru })}
                     </p>
                   </div>
@@ -157,16 +157,16 @@ export function DashboardOnboarding({ data }: DashboardOnboardingProps) {
       </div>
 
       {/* ── RIGHT: balance + create action ───────────────────────────── */}
-      <div className="hidden lg:block w-[300px] shrink-0 border-l border-stone-200/70 pl-6">
+      <div className="hidden lg:block w-[300px] shrink-0 border-l border-[#ECE6DD]/70 pl-6">
         <div className="sticky top-6 space-y-3">
           {/* Balance — neutral tone for onboarding */}
           <BusinessSurfaceCard className="flex flex-col gap-4 p-6">
-            <p className="text-xs font-semibold uppercase tracking-widest text-stone-400">Баланс</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#8B837A]">Баланс</p>
             <div>
-              <p className="text-4xl font-semibold tracking-tight text-stone-950">
+              <p className="text-4xl font-semibold tracking-tight text-[#141210]">
                 {formatPrice(data.depositBalance)}
               </p>
-              <p className="mt-2 text-sm text-stone-400">
+              <p className="mt-2 text-sm text-[#8B837A]">
                 Пополните баланс, когда будете готовы запускать продвижение
               </p>
             </div>
@@ -187,7 +187,7 @@ export function DashboardOnboarding({ data }: DashboardOnboardingProps) {
               <button
                 type="button"
                 onClick={onClick}
-                className="w-full rounded-2xl bg-stone-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-stone-800 active:scale-[0.98]"
+                className="w-full rounded-[22px] bg-[#0369A1] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#075985] active:scale-[0.98]"
               >
                 Создать объявление
               </button>
@@ -199,12 +199,12 @@ export function DashboardOnboarding({ data }: DashboardOnboardingProps) {
       {/* Mobile: balance below content */}
       <div className="lg:hidden space-y-3">
         <BusinessSurfaceCard className="flex flex-col gap-4 p-6">
-          <p className="text-xs font-semibold uppercase tracking-widest text-stone-400">Баланс</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-[#8B837A]">Баланс</p>
           <div>
-            <p className="text-4xl font-semibold tracking-tight text-stone-950">
+            <p className="text-4xl font-semibold tracking-tight text-[#141210]">
               {formatPrice(data.depositBalance)}
             </p>
-            <p className="mt-2 text-sm text-stone-400">
+            <p className="mt-2 text-sm text-[#8B837A]">
               Пополните баланс, когда будете готовы запускать продвижение
             </p>
           </div>

@@ -33,11 +33,11 @@ export function DepositTopUpTrigger({
         className={cn(
           "inline-flex items-center justify-center gap-1.5 text-sm transition",
           variant === "primary" &&
-            cn("rounded-2xl px-5 py-3 font-semibold active:scale-[0.98]", BUSINESS_CTA_SOLID),
+            cn("rounded-[22px] px-5 py-3 font-semibold active:scale-[0.98]", BUSINESS_CTA_SOLID),
           variant === "warning" &&
-            cn("rounded-2xl px-5 py-3 font-semibold active:scale-[0.98]", BUSINESS_CTA_SOLID),
+            cn("rounded-[22px] px-5 py-3 font-semibold active:scale-[0.98]", BUSINESS_CTA_SOLID),
           variant === "ghost" &&
-            "text-stone-500 hover:text-stone-800 underline underline-offset-2",
+            "text-[#6F675F] hover:text-[#141210] underline underline-offset-2",
           className,
         )}
       >

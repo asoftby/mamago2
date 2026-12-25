@@ -8,7 +8,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { CalendarCheck, CalendarDays, CalendarClock, Bookmark, ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
-import { DatePicker } from "@/components/ui/date-picker";
+import { DateField } from "@/components/ui/date-field";
 import { useSaveRouteOnboarding } from "@/hooks/useSaveRouteOnboarding";
 import { SaveRouteOnboarding } from "@/components/onboarding/SaveRouteOnboarding";
 import { useRouter } from "next/navigation";
@@ -71,7 +71,7 @@ function PlanContent({
           description: `Сохранено на ${formatLocalPlanDate(result.date, "ru-RU")}`,
           action: {
             label: "Открыть план",
-            onClick: () => router.push("/?myPlan=open"),
+            onClick: () => router.push("/me/plan"),
           },
           duration: 4000,
         });
@@ -148,11 +148,11 @@ function PlanContent({
           <p className="text-xs text-neutral-500 mt-0.5">Маршрут будет добавлен в ваш план</p>
         </div>
         
-        <DatePicker
-          value={selectedDate}
-          onDateChange={setSelectedDate}
-          disablePast={true}
-          placeholder="Выберите дату"
+        <DateField
+          aria-label="Дата"
+          defaultOpen={!selectedDate}
+          value={selectedDate ? getLocalDateKey(selectedDate) : ""}
+          onChange={(value) => setSelectedDate(new Date(`${value}T00:00:00`))}
         />
         
         <div className="flex gap-2.5">

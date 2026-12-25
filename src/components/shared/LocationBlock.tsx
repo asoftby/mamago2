@@ -1,7 +1,7 @@
 "use client";
 
 import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
-import { Copy } from "lucide-react";
+import { CopyIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { resolveLocationMapUrl } from "@/lib/maps/locationMapUrl";
@@ -89,6 +89,19 @@ export interface LocationBlockProps {
   className?: string;
 }
 
+/** One rule for the «Маршрут» link, shared with compact venue rows. */
+export function resolveRouteHref({ routeUrl, mapUrl, lat, lng, address }: Pick<LocationBlockProps, "routeUrl" | "mapUrl" | "lat" | "lng" | "address">): string | undefined {
+  return (
+    routeUrl ??
+    resolveLocationMapUrl(mapUrl).navigationUrl ??
+    (typeof lat === "number" && typeof lng === "number"
+      ? `https://www.google.com/maps?q=${lat},${lng}`
+      : address
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+      : undefined)
+  );
+}
+
 export function LocationBlock({
   name,
   logoUrl,
@@ -110,7 +123,7 @@ export function LocationBlock({
     ? `${lat!.toFixed(4)}° N, ${lng!.toFixed(4)}° E`
     : null;
   const coordsClipboard = hasCoords ? `${lat}, ${lng}` : null;
-  const { mapImageUrl, navigationUrl: legacyMapNavigationUrl } = resolveLocationMapUrl(mapUrl);
+  const { mapImageUrl } = resolveLocationMapUrl(mapUrl);
 
   const copyCoords = async () => {
     if (!coordsClipboard) return;
@@ -144,14 +157,7 @@ export function LocationBlock({
     }
   };
 
-  const mapsHref =
-    routeUrl ??
-    legacyMapNavigationUrl ??
-    (hasCoords
-      ? `https://www.google.com/maps?q=${lat},${lng}`
-      : address
-      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
-      : undefined);
+  const mapsHref = resolveRouteHref({ routeUrl, mapUrl, lat, lng, address });
 
   const mapDoc = hasCoords ? buildMapHtml(lat!, lng!) : null;
 
@@ -240,7 +246,7 @@ export function LocationBlock({
                 aria-label="Скопировать координаты"
               >
                 <span>{coordsLabel}</span>
-                <Copy className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
+                <CopyIcon className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
               </button>
             )}
 

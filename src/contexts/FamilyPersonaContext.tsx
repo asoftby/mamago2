@@ -15,6 +15,8 @@ import type { FamilyPersona } from "@/lib/family/familyPersonaTypes";
 import {
   FAMILY_PERSONAS_CHANGED_EVENT,
 } from "@/lib/family/familyPersonaEvents";
+import { transferGuestPlan } from "@/lib/my-plan/guestPlan";
+import { guestPersonas, readGuestFamily, transferGuestFamily } from "@/lib/family/guestFamily";
 import {
   computeWholeFamilyPresetIds,
   MAX_ACTIVE_FAMILY_PERSONAS,
@@ -83,7 +85,7 @@ function normalizeStoredSelection(
 type FamilyPersonaContextValue = {
   /** Загрузка me+children */
   loading: boolean;
-  /** Все персоны: взрослый первый, затем дети */
+  /** Все персоны: взрослый первый, затем дети. У гостя — из этого браузера (`guestFamily`). */
   personas: FamilyPersona[];
   /** = текущий пользователь (единственный взрослый в MVP) */
   primaryAdultPersonaId: string | null;
@@ -126,14 +128,16 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
     FamilyChildRow[]
   >([]);
   const [childrenLoading, setChildrenLoading] = useState(false);
+  const [guests, setGuests] = useState<FamilyPersona[]>([]);
   const [selectedPersonaIds, setSelectedPersonaIdsState] = useState<string[]>([]);
   const hasUserTouchedSelectionRef = useRef(false);
+  const loadedUserRef = useRef<string | null>(null);
   const me = status === "authenticated" ? (user as MeApiUser) : null;
   const loading = authLoading || (status === "authenticated" && childrenLoading);
 
   const personas = useMemo(
-    () => (me ? buildPersonas(me, childRows) : []),
-    [me, childRows],
+    () => (me ? buildPersonas(me, childRows) : guests),
+    [me, childRows, guests],
   );
 
   const allowedIds = useMemo(() => new Set(personas.map((p) => p.id)), [personas]);
@@ -141,7 +145,8 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
   const primaryAdultPersonaId = me?.id ?? null;
 
   const applyAuthenticatedState = useCallback(async (authUser: MeApiUser) => {
-    setChildrenLoading(true);
+    // «Загрузка» только в первый раз: при обновлении старая семья остаётся на экране.
+    if (loadedUserRef.current !== authUser.id) setChildrenLoading(true);
     try {
       if (process.env.NODE_ENV !== "production") {
         console.debug("[FamilyPersona] auth resolved", {
@@ -151,7 +156,14 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
         });
       }
 
-      const children = await fetchChildrenRows();
+      void transferGuestPlan();
+      let children = await fetchChildrenRows();
+      const guest = readGuestFamily();
+      if (guest.kids.length || guest.me) {
+        await transferGuestFamily(children, authUser);
+        children = await fetchChildrenRows();
+        if (guest.me) await refetchAuth();
+      }
       if (process.env.NODE_ENV !== "production") {
         console.debug("[FamilyPersona] personas refreshed", {
           userId: authUser.id,
@@ -160,6 +172,7 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
         });
       }
       setChildRows(children);
+      loadedUserRef.current = authUser.id;
 
       const built = buildPersonas(authUser, children);
       const allIds = built.map((p) => p.id);
@@ -187,17 +200,25 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
     } finally {
       setChildrenLoading(false);
     }
+  }, [refetchAuth]);
+
+  const loadGuests = useCallback(() => {
+    const next = guestPersonas(readGuestFamily());
+    const allowed = new Set(next.map((p) => p.id));
+    loadedUserRef.current = null;
+    setChildRows([]);
+    setGuests(next);
+    setSelectedPersonaIdsState(readStoredIds().filter((id) => allowed.has(id)));
   }, []);
 
   const loadChildren = useCallback(async () => {
     if (status !== "authenticated" || !user) {
-      setChildRows([]);
-      setSelectedPersonaIdsState([]);
+      loadGuests();
       return;
     }
 
     await applyAuthenticatedState(user as MeApiUser);
-  }, [status, user, applyAuthenticatedState]);
+  }, [status, user, applyAuthenticatedState, loadGuests]);
 
   useEffect(() => {
     // Skip children fetch on /me/* and /admin/* — data not needed for discovery filters
@@ -207,25 +228,28 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
       }
       return;
     }
-    if (status !== "authenticated") {
-      setChildRows([]);
-      setSelectedPersonaIdsState([]);
-      return;
-    }
+    // Пока вход не определён, ничего не трогаем: иначе на миг покажется гостевая семья.
+    if (authLoading) return;
     void loadChildren();
-  }, [status, user?.id, loadChildren, pathname]);
+  }, [authLoading, status, user?.id, loadChildren, pathname]);
 
-  /** Новые персоны: добавляем только если есть место (до 3), иначе оставляем ручной выбор. */
+  /**
+   * Добавленного только что участника выбираем, если есть место (до 3). Те, кто уже был
+   * при загрузке, остаются как в сохранённом выборе: снятых не возвращаем.
+   */
+  const knownIdsRef = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (loading || allowedIds.size === 0) return;
-    if (hasUserTouchedSelectionRef.current) return;
+    const known = knownIdsRef.current;
+    knownIdsRef.current = new Set(allowedIds);
+    if (!known || hasUserTouchedSelectionRef.current) return;
     setSelectedPersonaIdsState((prev) => {
       const prevFiltered = prev.filter((id) => allowedIds.has(id));
       /** Явный свободный режим (ничего не выбрано) — не подмешиваем новых персон */
       if (prevFiltered.length === 0 && prev.length === 0) {
         return prev;
       }
-      const missing = [...allowedIds].filter((id) => !prevFiltered.includes(id));
+      const missing = [...allowedIds].filter((id) => !known.has(id) && !prevFiltered.includes(id));
       if (missing.length === 0) {
         return prevFiltered.length === prev.length ? prev : prevFiltered;
       }
@@ -326,15 +350,10 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
   );
 
   const childPersonasForFilter = useMemo(
-    () => {
-      const normalized = buildChildPersonas(childRows);
-      return childRows.map((c, index) => ({
-        id: c.id,
-        name: normalized[index]!.displayName,
-        ...(c.birthDate ? { birthDate: c.birthDate } : {}),
-      }));
-    },
-    [childRows],
+    () => personas
+      .filter((p) => p.kind === "child")
+      .map((p) => ({ id: p.id, name: p.displayName, ...(p.birthDate ? { birthDate: p.birthDate } : {}) })),
+    [personas],
   );
 
   const value = useMemo(
@@ -349,8 +368,7 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
       refresh: async () => {
         const nextUser = await refetchAuth();
         if (!nextUser) {
-          setChildRows([]);
-          setSelectedPersonaIdsState([]);
+          loadGuests();
           return;
         }
         await applyAuthenticatedState(nextUser as MeApiUser);
@@ -366,6 +384,7 @@ export function FamilyPersonaProvider({ children }: { children: React.ReactNode 
       childPersonasForFilter,
       refetchAuth,
       applyAuthenticatedState,
+      loadGuests,
     ],
   );
 

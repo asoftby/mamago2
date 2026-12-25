@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { ChevronLeft, ChevronRight, Play } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, PlayIcon } from "@/components/icons/solar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MediaLightbox } from "@/components/media/MediaLightbox";
 import type { EventPageMedia } from "@/lib/event/eventPageTypes";
@@ -14,6 +14,8 @@ export type PublicationMediaColumnProps = {
   galleryItems?: MediaGalleryItem[];
   galleryMaxVisible?: number;
   fullPoster?: boolean;
+  /** `tiles`: large cover with up to three media beside it (event page); phones swipe through all. */
+  layout?: "carousel" | "tiles";
   className?: string;
 };
 
@@ -44,18 +46,22 @@ function GalleryImage({
   priority,
   thumbnail = false,
   posterSize,
+  imageClassName,
+  sizes,
 }: {
   item: MediaGalleryItem;
   priority: boolean;
   thumbnail?: boolean;
   posterSize?: { width: number; height: number };
+  imageClassName?: string;
+  sizes?: string;
 }) {
   const originalPoster = itemPoster(item);
   const [src, setSrc] = useState(
     highQualityPoster(item) ?? (item.type === "image" ? "/og-default.jpg" : ""),
   );
   const alt = item.type === "image" ? (item.alt ?? "Фото") : "";
-  const className = posterSize ? "block h-auto w-full object-contain" : "absolute inset-0 h-full w-full object-cover";
+  const className = cn(posterSize ? "block h-auto w-full object-contain" : "absolute inset-0 h-full w-full object-cover", imageClassName);
   const onError = () =>
     setSrc((current) => {
       if (item.type === "youtube" && originalPoster && current !== originalPoster) {
@@ -74,7 +80,7 @@ function GalleryImage({
         alt={alt}
         {...(posterSize ?? { fill: true })}
         className={className}
-        sizes={thumbnail ? "192px" : "(min-width: 1024px) 440px, 100vw"}
+        sizes={sizes ?? (thumbnail ? "192px" : "(min-width: 1024px) 440px, 100vw")}
         priority={priority}
         // Next 16 preloads a priority image but no longer raises its fetch priority.
         fetchPriority={priority ? "high" : undefined}
@@ -103,6 +109,7 @@ export function PublicationMediaColumn({
   media,
   galleryItems,
   fullPoster = false,
+  layout = "carousel",
   className,
 }: PublicationMediaColumnProps) {
   const items = useMemo<MediaGalleryItem[]>(() => {
@@ -202,6 +209,91 @@ export function PublicationMediaColumn({
     ? { width: media.posterWidth || 1200, height: media.posterHeight || 630 }
     : undefined;
   const secondaryItems = items.slice(1);
+  const lightbox = lightboxIndex !== null ? (
+    <MediaLightbox items={items} startIndex={lightboxIndex} onClose={() => setLightboxIndex(null)} />
+  ) : null;
+
+  if (layout === "tiles") {
+    const openLabel = (item: MediaGalleryItem, index: number) =>
+      item.type === "image" ? `Открыть фото ${index + 1}` : `Смотреть ${videoProviderLabel(item)}`;
+    // Slides are separated by a gap, so scroll to the slide itself rather than by viewport widths.
+    const slideTo = (index: number) => {
+      const viewport = viewportRef.current;
+      const slide = viewport?.children[index] as HTMLElement | undefined;
+      if (viewport && slide) viewport.scrollTo({ left: slide.offsetLeft, behavior: "smooth" });
+    };
+    const arrow = "absolute top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#141210] shadow-sm lg:hidden";
+    return (
+      <div className={cn("relative min-w-0", className)}>
+        {/* One list: a swipe slider on phones, a portrait cover with three tiles beside it on desktop. */}
+        <div
+          ref={viewportRef}
+          className="relative flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain [scrollbar-width:none] lg:grid lg:grid-cols-[65fr_35fr] lg:grid-rows-3 lg:overflow-visible [&::-webkit-scrollbar]:hidden"
+          onScroll={(event) => {
+            const node = event.currentTarget;
+            const range = node.scrollWidth - node.clientWidth;
+            if (range > 0) setActiveIndex(Math.round((node.scrollLeft / range) * (items.length - 1)));
+          }}
+        >
+          {items.map((item, index) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setLightboxIndex(index)}
+              aria-label={openLabel(item, index)}
+              className={cn(
+                "group relative w-full shrink-0 snap-start overflow-hidden rounded-[28px] bg-[#F6F1E9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#EF8759]",
+                // Phones show the whole cover and it sets the slide height; a video-only lead has no size of its own.
+                index === 0 && !posterSize && "max-lg:aspect-[4/5]",
+                index === 0 && "lg:row-span-3 lg:aspect-[2/3]",
+                index > 0 && "lg:col-start-2",
+                index > 3 && "lg:hidden",
+              )}
+            >
+              <GalleryImage
+                item={item}
+                priority={index === 0}
+                posterSize={index === 0 ? posterSize : undefined}
+                imageClassName={index === 0 && posterSize ? "lg:absolute lg:inset-0 lg:h-full lg:object-cover" : undefined}
+                sizes={index === 0 ? undefined : "(min-width: 1024px) 220px, 100vw"}
+              />
+              {item.type !== "image" ? (
+                <span className="absolute inset-0 flex items-center justify-center">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#EF8759] shadow-sm transition-transform group-hover:scale-105">
+                    <PlayIcon className="h-5 w-5 translate-x-px" aria-hidden />
+                  </span>
+                </span>
+              ) : null}
+              {index === 3 && items.length > 4 ? (
+                <span className="absolute bottom-3 right-3 rounded-full bg-black/55 px-2.5 py-1 text-[12px] text-white max-lg:hidden">Ещё {items.length - 4}</span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+        {items.length > 1 ? (
+          <>
+            {activeIndex > 0 && (
+              <button type="button" onClick={() => slideTo(activeIndex - 1)} aria-label="Предыдущее медиа" className={cn(arrow, "left-3")}>
+                <ChevronLeftIcon className="h-5 w-5" aria-hidden />
+              </button>
+            )}
+            {activeIndex < items.length - 1 && (
+              <button type="button" onClick={() => slideTo(activeIndex + 1)} aria-label="Следующее медиа" className={cn(arrow, "right-3")}>
+                <ChevronRightIcon className="h-5 w-5" aria-hidden />
+              </button>
+            )}
+            <div role="status" className="pointer-events-none absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5 rounded-full bg-black/35 px-2 py-1.5 lg:hidden">
+              <span className="sr-only">{activeIndex + 1} из {items.length}</span>
+              {items.map((item, index) => (
+                <span key={item.id} aria-hidden className={cn("h-1.5 w-1.5 rounded-full", index === activeIndex ? "bg-white" : "bg-white/50")} />
+              ))}
+            </div>
+          </>
+        ) : null}
+        {lightbox}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -258,8 +350,8 @@ export function PublicationMediaColumn({
                 {isVideo ? (
                   <span className="absolute inset-0 flex items-center justify-center bg-black/25">
                     <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/25 backdrop-blur-sm transition-transform group-hover:scale-105">
-                      <Play
-                        className="h-6 w-6 translate-x-px fill-white text-white"
+                      <PlayIcon
+                        className="h-6 w-6 translate-x-px text-white"
                         aria-hidden
                       />
                     </span>
@@ -279,7 +371,7 @@ export function PublicationMediaColumn({
               aria-label="Предыдущее медиа"
               className="absolute left-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#141210] shadow-sm backdrop-blur-sm transition hover:bg-white disabled:pointer-events-none disabled:opacity-35"
             >
-              <ChevronLeft className="h-5 w-5" aria-hidden />
+              <ChevronLeftIcon className="h-5 w-5" aria-hidden />
             </button>
             <button
               type="button"
@@ -288,7 +380,7 @@ export function PublicationMediaColumn({
               aria-label="Следующее медиа"
               className="absolute right-3 top-1/2 z-10 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-[#141210] shadow-sm backdrop-blur-sm transition hover:bg-white disabled:pointer-events-none disabled:opacity-35"
             >
-              <ChevronRight className="h-5 w-5" aria-hidden />
+              <ChevronRightIcon className="h-5 w-5" aria-hidden />
             </button>
 
             <div
@@ -340,8 +432,8 @@ export function PublicationMediaColumn({
                   <>
                     <span className="absolute inset-0 bg-black/25" />
                     <span className="absolute inset-0 flex items-center justify-center">
-                      <Play
-                        className="h-5 w-5 translate-x-px fill-white text-white"
+                      <PlayIcon
+                        className="h-5 w-5 translate-x-px text-white"
                         aria-hidden
                       />
                     </span>
@@ -356,13 +448,7 @@ export function PublicationMediaColumn({
         </div>
       ) : null}
 
-      {lightboxIndex !== null ? (
-        <MediaLightbox
-          items={items}
-          startIndex={lightboxIndex}
-          onClose={() => setLightboxIndex(null)}
-        />
-      ) : null}
+      {lightbox}
     </div>
   );
 }

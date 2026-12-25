@@ -18,6 +18,7 @@ interface UnpLookupFieldProps {
   disabled?: boolean;
   placeholder?: string;
   inputClassName?: string;
+  labelClassName?: string;
   helperText?: string;
   fieldError?: string;
   debounceMs?: number;
@@ -35,6 +36,7 @@ export function UnpLookupField({
   disabled = false,
   placeholder = "123456789",
   inputClassName,
+  labelClassName,
   helperText = "9 цифр",
   fieldError,
   debounceMs = 700,
@@ -151,7 +153,7 @@ export function UnpLookupField({
 
   return (
     <div>
-      <label htmlFor={id} className="mb-2 block text-sm font-medium text-gray-700">
+      <label htmlFor={id} className={cn("mb-2 block text-sm font-medium text-gray-700", labelClassName)}>
         {label}
       </label>
       <div className="relative">

@@ -24,16 +24,16 @@ const TIER_CONFIG: Record<
   SILVER: {
     label: "Серебро",
     barColor: "bg-stone-400",
-    scoreColor: "text-stone-600",
-    borderColor: "border-stone-200",
-    bgColor: "bg-stone-50/60",
+    scoreColor: "text-[#5C544B]",
+    borderColor: "border-[#ECE6DD]",
+    bgColor: "bg-[#FBF8F4]/60",
   },
   GOLD: {
     label: "Золото",
-    barColor: "bg-[#EF8759]",
+    barColor: "bg-brand",
     scoreColor: "text-[#C65D2E]",
-    borderColor: "border-[#EF8759]/30",
-    bgColor: "bg-[#EF8759]/5",
+    borderColor: "border-brand/30",
+    bgColor: "bg-brand/5",
   },
 };
 
@@ -42,7 +42,7 @@ const TIER_CONFIG: Record<
 const BADGE_CHIP_CLASS: Record<ReputationBadgeType, string> = {
   FAST_RESPONSE:       "border-emerald-200 bg-emerald-50 text-emerald-700",
   CONFIRMS_MOST:       "border-blue-200 bg-blue-50 text-blue-700",
-  RELIABLE_ORGANIZER:  "border-[#EF8759]/30 bg-[#EF8759]/5 text-[#C65D2E]",
+  RELIABLE_ORGANIZER:  "border-brand/30 bg-brand/5 text-[#C65D2E]",
   ACTIVELY_PROCESSING: "border-violet-200 bg-violet-50 text-violet-700",
 };
 
@@ -80,7 +80,7 @@ function ScoreBar({
   const cfg = TIER_CONFIG[tier];
   return (
     <div className="flex items-center gap-3">
-      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-stone-100">
+      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-[#F6F1E9]">
         <div
           className={cn("h-full rounded-full transition-all duration-700", cfg.barColor)}
           style={{ width: `${score}%` }}
@@ -98,8 +98,8 @@ function ScoreBar({
 function MetricRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className="text-[12px] text-stone-500">{label}</span>
-      <span className="text-[12px] font-semibold tabular-nums text-stone-700">{value}</span>
+      <span className="text-[12px] text-[#6F675F]">{label}</span>
+      <span className="text-[12px] font-semibold tabular-nums text-[#3A342E]">{value}</span>
     </div>
   );
 }
@@ -116,12 +116,12 @@ function fmtMinutes(m: number | null): string {
 
 function ReputationSkeleton() {
   return (
-    <div className="rounded-2xl border border-stone-200 bg-white p-5 space-y-3">
-      <div className="h-3 w-24 animate-pulse rounded bg-stone-100" />
-      <div className="h-2 w-full animate-pulse rounded-full bg-stone-100" />
+    <div className="rounded-[22px] border border-[#ECE6DD] bg-white p-5 space-y-3">
+      <div className="h-3 w-24 animate-pulse rounded bg-[#F6F1E9]" />
+      <div className="h-2 w-full animate-pulse rounded-full bg-[#F6F1E9]" />
       <div className="flex gap-2">
-        <div className="h-6 w-28 animate-pulse rounded-full bg-stone-100" />
-        <div className="h-6 w-24 animate-pulse rounded-full bg-stone-100" />
+        <div className="h-6 w-28 animate-pulse rounded-full bg-[#F6F1E9]" />
+        <div className="h-6 w-24 animate-pulse rounded-full bg-[#F6F1E9]" />
       </div>
     </div>
   );
@@ -132,22 +132,22 @@ function ReputationSkeleton() {
 function InsufficientData({ bookingCount }: { bookingCount: number }) {
   const needed = Math.max(0, 5 - bookingCount);
   return (
-    <div className="rounded-2xl border border-stone-200 bg-white p-5">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400 mb-2">
+    <div className="rounded-[22px] border border-[#ECE6DD] bg-white p-5">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8B837A] mb-2">
         Репутация
       </p>
-      <p className="text-[13px] text-stone-500 leading-relaxed">
+      <p className="text-[13px] text-[#6F675F] leading-relaxed">
         {bookingCount === 0
           ? "Получите первые заявки, чтобы начать формировать репутацию."
           : `Ещё ${needed} ${needed === 1 ? "заявка" : needed < 5 ? "заявки" : "заявок"} — и репутация начнёт считаться.`}
       </p>
-      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-stone-100">
+      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#F6F1E9]">
         <div
-          className="h-full rounded-full bg-stone-300 transition-all"
+          className="h-full rounded-full bg-[#CFC8BF] transition-all"
           style={{ width: `${Math.min(100, (bookingCount / 5) * 100)}%` }}
         />
       </div>
-      <p className="mt-1.5 text-[11px] text-stone-400">
+      <p className="mt-1.5 text-[11px] text-[#8B837A]">
         {bookingCount} / 5 заявок за 30 дней
       </p>
     </div>
@@ -185,14 +185,14 @@ export function BusinessReputationBlock() {
   return (
     <div
       className={cn(
-        "rounded-2xl border p-5 space-y-4",
+        "rounded-[22px] border p-5 space-y-4",
         cfg.borderColor,
         cfg.bgColor,
       )}
     >
       {/* ── Header ── */}
       <div className="flex items-center justify-between">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8B837A]">
           Репутация
         </p>
         <span
@@ -219,7 +219,7 @@ export function BusinessReputationBlock() {
       )}
 
       {/* ── Metrics ── */}
-      <div className="space-y-1.5 border-t border-stone-100 pt-3">
+      <div className="space-y-1.5 border-t border-[#ECE6DD] pt-3">
         <MetricRow
           label="Заявок за 30 дней"
           value={String(data.metrics.bookingCount)}
@@ -239,7 +239,7 @@ export function BusinessReputationBlock() {
       </div>
 
       {/* ── Period label ── */}
-      <p className="text-[11px] text-stone-400">За последние {data.periodDays} дней</p>
+      <p className="text-[11px] text-[#8B837A]">За последние {data.periodDays} дней</p>
     </div>
   );
 }

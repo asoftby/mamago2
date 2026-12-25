@@ -30,9 +30,9 @@ function inboxRows(businessId: string) {
 }
 
 export async function loadBusinessPlaceReviews(businessId: string, filters: {
-  source?: string | null; hasReply?: string | null; status?: string | null;
+  source?: string | null; hasReply?: string | null; status?: string | null; limit?: number;
 } = {}) {
-  const { source, hasReply, status } = filters;
+  const { source, hasReply, status, limit = 100 } = filters;
   const rows = inboxRows(businessId);
   const [reviews, statsRows] = await Promise.all([
     prisma.$queryRaw<InboxRow[]>`
@@ -40,7 +40,7 @@ export async function loadBusinessPlaceReviews(businessId: string, filters: {
       ${source && source !== "all" ? Prisma.sql`AND source = ${source.toUpperCase()}` : Prisma.empty}
       ${status && status !== "all" ? Prisma.sql`AND status = ${status.toUpperCase()}` : Prisma.empty}
       ${hasReply === "true" ? Prisma.sql`AND "ownerReplyText" IS NOT NULL` : hasReply === "false" ? Prisma.sql`AND "ownerReplyText" IS NULL` : Prisma.empty}
-      ORDER BY "createdAt" DESC, id DESC LIMIT 100
+      ORDER BY "createdAt" DESC, id DESC LIMIT ${limit}
     `,
     prisma.$queryRaw<{ total: number; withoutReply: number; averageRating: number }[]>`
       SELECT COUNT(*)::int AS total,
@@ -53,6 +53,15 @@ export async function loadBusinessPlaceReviews(businessId: string, filters: {
     reviews: reviews.map(({ title, slug, ...review }) => ({ ...review, place: { id: review.placeId, title, slug } })),
     stats: statsRows[0] ?? { total: 0, withoutReply: 0, averageRating: 0 },
   };
+}
+
+/** Только отзывы, на которые можно ответить в кабинете. */
+export async function countUnansweredPlaceReviews(businessId: string): Promise<number> {
+  const [row] = await prisma.$queryRaw<{ count: number }[]>`
+    SELECT COUNT(*)::int AS count FROM (${inboxRows(businessId)}) inbox
+    WHERE status = 'PUBLISHED' AND source = 'MAMAGO' AND "ownerReplyText" IS NULL
+  `;
+  return row?.count ?? 0;
 }
 
 /** The owner/status/consent checks are part of the write, not a stale preflight. */
