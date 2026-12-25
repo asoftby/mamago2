@@ -46,6 +46,7 @@ import {
   getEmailTemplateClassificationLabel,
   getEmailTemplateTypeRuLabel,
 } from "@/features/email-studio/lib/presentation";
+import { SCENARIO_TEMPLATE } from "@/features/email-studio/lib/welcome-binding-policy";
 import { useUnsavedChangesNavigationGuard } from "@/hooks/use-unsaved-changes-navigation-guard";
 
 type EmailTemplateEditorRecord = {
@@ -78,6 +79,8 @@ const TEMPLATE_TYPE_OPTIONS: EmailTemplateType[] = [
   "WELCOME",
   "VERIFY_EMAIL",
   "RESET_PASSWORD",
+  "BUSINESS_INVITE",
+  "FAMILY_INVITE",
   "PLAN_REMINDER",
   "WEEKLY_DIGEST",
   "PROMO_CAMPAIGN",
@@ -706,8 +709,8 @@ export function EmailTemplateEditorClient({ templateId }: { templateId: string }
     patchDocument((document) => {
       const newBlock = createDefaultEmailBlock(newBlockType);
       if (newBlock.type === "hero" || newBlock.type === "cta") {
-        if (editor?.type === "VERIFY_EMAIL") newBlock.buttonUrl = "{{links.verifyEmailUrl}}";
-        if (editor?.type === "RESET_PASSWORD") newBlock.buttonUrl = "{{links.resetPasswordUrl}}";
+        const definition = Object.values(SCENARIO_TEMPLATE).find((item) => item.type === editor?.type);
+        if (definition) newBlock.buttonUrl = "{{" + definition.cta + "}}";
       }
       const blocks = [...document.blocks];
       blocks.splice(index, 0, newBlock);

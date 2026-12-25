@@ -31,6 +31,11 @@ test("mapped scenario overrides exist, direct-only codes stay distinct", () => {
     "MIGRATED_ACCOUNT_ACTIVATION", "WISHLIST_RELEASED", "WISHLIST_THANKS", "BROADCAST_EMAIL",
   ].sort());
   assert.equal(DIRECT_EMAIL_SCENARIOS.find((row) => row.id === "WELCOME_EMAIL")?.studioType, "WELCOME");
+  for (const id of ["BUSINESS_INVITE", "FAMILY_INVITE"]) {
+    const row = DIRECT_EMAIL_SCENARIOS.find((item) => item.id === id);
+    assert.equal(row?.studioType, id);
+    assert.equal(row?.scenarioKey, null, "direct delivery is not a NotificationTemplate override");
+  }
   assert.ok(EMAIL_SCENARIO_REGISTRY.some((row) => row.id === "NOTIFICATION:WELCOME"));
   assert.ok(EMAIL_SCENARIO_REGISTRY.some((row) => row.id === "PLAN:PLAN_TOMORROW_DIGEST"));
   assert.equal(DIRECT_EMAIL_SCENARIOS.find((row) => row.id === "MIGRATED_ACCOUNT_ACTIVATION")?.scenarioKey, null);
