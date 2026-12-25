@@ -66,6 +66,19 @@ export function PublicOfferContent(props: Props) {
           />
         </PublicationAboutSection>
       )}
+      {data.partyServiceDetails && data.partyServiceDetails.length > 0 && (
+        <PublicationSection className="py-14 md:py-16">
+          <PublicationSectionHeading kicker="Об услуге" title="Подробности" />
+          <dl className="divide-y divide-border/70 border-y border-border/70" data-testid="party-service-details">
+            {data.partyServiceDetails.map((row) => (
+              <div key={row.label} className="grid gap-1 py-3 sm:grid-cols-[minmax(0,14rem)_1fr] sm:gap-6">
+                <dt className="text-sm text-text-muted">{row.label}</dt>
+                <dd className="min-w-0 break-words text-base text-text-main">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </PublicationSection>
+      )}
       {data.packageComposition && (
         <PublicationSection className="py-14 md:py-16">
           <PublicationSectionHeading kicker="Состав пакета" title="Что входит в праздник" />

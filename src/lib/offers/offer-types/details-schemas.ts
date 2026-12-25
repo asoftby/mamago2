@@ -41,6 +41,10 @@ export const serviceDetails = z.object({
   included: z.string().optional(),
   note: z.string().optional(),
   durationMinutes: z.number().int().nonnegative().optional(),
+  /** Decor: setup time before the party, minutes. */
+  mountMinutes: z.number().int().nonnegative().max(480).optional(),
+  /** Category fields of the wizard (see partyCategoryDetails); sanitised on write and on read. */
+  categoryFields: z.record(z.string(), z.unknown()).optional(),
   prepaymentTerms: z.string().optional(),
   cancellationTerms: z.string().optional(),
 });
