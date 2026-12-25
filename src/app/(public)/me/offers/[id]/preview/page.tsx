@@ -53,7 +53,6 @@ export default async function MeOfferPreviewPage({ params }: PageProps) {
         canEditOffer
         sectionNotes={{
           place: "Место показано по опубликованной версии",
-          reviews: "Отзывы показаны по опубликованной версии",
         }}
       />
     </>

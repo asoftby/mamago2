@@ -12,7 +12,6 @@ import { Container } from "@/components/ui/Container";
 import { OfferHero } from "./OfferHero";
 import { OfferEditorialInsights } from "./OfferEditorialInsights";
 import { OfferSchedule } from "./OfferSchedule";
-import { OfferReviews } from "./OfferReviews";
 import { OfferAccordion } from "./OfferAccordion";
 import { OfferPlace } from "./OfferPlace";
 import { OfferPromoCta } from "./OfferPromoCta";
@@ -70,7 +69,6 @@ export interface OfferPageViewProps {
   onSave?: () => void;
   onShiftCta?: (ctx: ShiftCtaContext) => void;
   sectionNotes?: {
-    reviews?: string;
     place?: string;
   };
   /** Direct "Отправить заявку" CTA — omitted when the offer has no resolvable owning Business (rule 5). */
@@ -481,7 +479,7 @@ export function OfferPageView({
   ) : null;
   const PageContainer = isPublicPage ? Fragment : "div";
   const hasSupportingContent = Boolean(
-    (!isPublicPage && (data.reviews?.length || data.place)) || otherOffers.length ||
+    (!isPublicPage && data.place) || otherOffers.length ||
     (hasReachablePrimaryAction && data.promoCta),
   );
   const placeBlock = data.place ? (
@@ -516,7 +514,6 @@ export function OfferPageView({
             afterAbout={<>
               {placeBlock}
               {publicReviews}
-              {data.reviews?.length ? <OfferReviews reviews={data.reviews} averageRating={data.averageRating} totalCount={data.reviews.length} /> : null}
             </>}
           />
           </>
@@ -576,17 +573,6 @@ export function OfferPageView({
         ) : null}
 
         {(!isPublicPage || hasSupportingContent) && <OfferSupportingContentContainer publicPage={presentation === "public"}>
-        {!isPublicPage && data.reviews && (
-          <>
-            <OfferSectionNote text={sectionNotes?.reviews} />
-            <OfferReviews
-              reviews={data.reviews}
-              averageRating={data.averageRating}
-              totalCount={data.reviews.length}
-            />
-          </>
-        )}
-
         {!isPublicPage && placeBlock}
 
         {otherOffers.length > 0 && (
