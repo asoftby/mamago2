@@ -4,34 +4,15 @@ import type { AuthActor } from "@/lib/auth/safeUser";
 import { BusinessMemberRole } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { checkUserBusinessPermission } from "@/server/permissions/business-permissions";
-import { resolveActivityBusinessIdForPatch } from "./activityBusinessResolution";
 
 export function resolveCanonicalActivityBusinessId(
   activity: { placeId: string | null; businessId: string | null },
-  place: { ownerBusinessId: string | null } | null | undefined,
+  _place: { ownerBusinessId: string | null } | null | undefined,
 ): string | null {
-  if (activity.placeId && place?.ownerBusinessId) return place.ownerBusinessId;
+  // Retain the former resolver argument for existing callers; venue ownership
+  // never grants access to another business event.
+  void _place;
   return activity.businessId ?? null;
-}
-
-export function coalesceActivityBusinessIdFromPlace(
-  place: { ownerBusinessId: string | null } | null | undefined,
-  previousBusinessId: string | null,
-): string | null {
-  return resolveActivityBusinessIdForPatch({
-    existingBusinessId: previousBusinessId,
-    authorBusinessId: null,
-    submittedPlace: { ownerBusinessId: place?.ownerBusinessId ?? null },
-  });
-}
-
-
-export function isActivityBusinessIdAlignedWithPlace(
-  place: { ownerBusinessId: string | null } | null | undefined,
-  activityBusinessId: string | null,
-): boolean {
-  if (!place?.ownerBusinessId || !activityBusinessId) return true;
-  return activityBusinessId === place.ownerBusinessId;
 }
 
 /** Canonical business scopes available through active OWNER/MANAGER memberships. */
@@ -86,7 +67,6 @@ export function buildActivityManageWhereForUser(
   return {
     OR: [
       { businessId: { in: businessIds } },
-      { place: { ownerBusinessId: { in: businessIds } } },
     ],
   };
 }

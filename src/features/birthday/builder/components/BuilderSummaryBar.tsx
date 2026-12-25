@@ -47,6 +47,10 @@ function ArrowLeft({ c = "currentColor" }: { c?: string }) {
 interface Props {
   state: BirthdayBuilderState;
   totalPrice: number;
+  /** «От» only while some known price is a starting price. */
+  priceIsFrom?: boolean;
+  /** Services without a price: shown as «+ N по запросу», never as zero. */
+  unknownCount?: number;
   overBudget: boolean;
   currentStep: BuilderStep;
   onBack: () => void;
@@ -60,6 +64,8 @@ interface Props {
 export function BuilderSummaryBar({
   state,
   totalPrice,
+  priceIsFrom = true,
+  unknownCount = 0,
   overBudget,
   currentStep,
   onBack,
@@ -158,7 +164,7 @@ export function BuilderSummaryBar({
                   fontWeight: overBudget ? 700 : 500,
                 }}
               >
-                От {Math.round(totalPrice)} <BelarusianRubleIcon />{overBudget ? " ● превышен бюджет" : ""}
+                {priceIsFrom ? "От " : ""}{Math.round(totalPrice)} <BelarusianRubleIcon />{unknownCount > 0 ? ` + ${unknownCount} по запросу` : ""}{overBudget ? " ● превышен бюджет" : ""}
               </span>
               {!overBudget && (
                 <span style={{ color: "#1F8A5B" }}>●</span>

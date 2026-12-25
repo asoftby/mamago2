@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { swapKeyboardLayout } from "@/lib/search/keyboardLayout";
-import { getPublicActivityDetailWhere, getPublicPublishedPlaceWhere, getReleaseScopedPublicOfferWhere, getPublicPublishedArticleWhere, getPublicRouteIndexWhere } from "@/server/public/publicContentVisibility";
+import { getPublicActivityDetailWhere, getSearchableActivityDateWhere, getPublicPublishedPlaceWhere, getReleaseScopedPublicOfferWhere, getPublicPublishedArticleWhere, getPublicRouteIndexWhere } from "@/server/public/publicContentVisibility";
 import prisma from "@/lib/prisma";
 import { notMockActivityWhere, notMockPlaceWhere } from "@/lib/devMock/devMockContent";
 import type { SearchResultItem, SearchResultType } from "@/lib/search/types";
@@ -91,6 +91,7 @@ export async function GET(request: Request) {
         : null;
       // Validate bounded batches against canonical source visibility.
       const batchSize = 200;
+      const now = new Date();
       type Where = import("@prisma/client").Prisma.SearchDocumentWhereInput;
 
       const findDocs = (where: Where, cursor?: string) =>
@@ -111,7 +112,7 @@ export async function GET(request: Request) {
 
         const [activities, places, offers, articles, routes] =
           await Promise.all([
-            tx.activity.findMany({ where: { id: { in: ids("activity") }, AND: [getPublicActivityDetailWhere(), notMockActivityWhere()] }, select: selectId }),
+            tx.activity.findMany({ where: { id: { in: ids("activity") }, AND: [getPublicActivityDetailWhere(), getSearchableActivityDateWhere(now), notMockActivityWhere()] }, select: selectId }),
             tx.place.findMany({ where: { id: { in: ids("place") }, AND: [getPublicPublishedPlaceWhere(), notMockPlaceWhere()] }, select: selectId }),
             tx.offer.findMany({ where: { id: { in: ids("offer") }, ...getReleaseScopedPublicOfferWhere() }, select: { id: true, kind: true, campProgramType: true } }),
             tx.article.findMany({ where: { id: { in: ids("article") }, slug: { not: null }, ...getPublicPublishedArticleWhere() }, select: selectId }),

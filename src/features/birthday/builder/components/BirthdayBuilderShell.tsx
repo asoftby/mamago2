@@ -405,6 +405,8 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
         <BuilderSummaryBar
           state={state}
           totalPrice={currentStep === "done" ? 0 : totalPrice}
+          priceIsFrom={prices.hasFromPrices}
+          unknownCount={prices.unknownCount}
           overBudget={overBudget}
           currentStep={currentStep}
           onBack={() => { if (!submissionBusy && !submissionSent && !reviewLocked) prevStep(); }}

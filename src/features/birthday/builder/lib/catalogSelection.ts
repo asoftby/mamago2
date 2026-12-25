@@ -110,9 +110,14 @@ export function compatibleCatalogSelection(
 
 /** Lower bound only; an unknown price must never be displayed as zero. */
 export function catalogPriceSummary(offers: readonly BirthdayCatalogItem[]) {
+  const known = offers.filter((offer) => offer.priceFrom != null && offer.currency === "BYN");
   return {
-    minimumByn: offers.reduce((sum, offer) => sum + (offer.currency === "BYN" ? (offer.priceFrom ?? 0) : 0), 0),
+    minimumByn: known.reduce((sum, offer) => sum + (offer.priceFrom ?? 0), 0),
     hasUnknownPrices: offers.some((offer) => offer.priceFrom == null || offer.currency !== "BYN"),
+    /** Services the organiser has to price: shown as «+ N по запросу», never as zero. */
+    unknownCount: offers.length - known.length,
+    /** True when at least one known price is a starting price, so the total is not firm. */
+    hasFromPrices: known.some((offer) => offer.priceMode !== "EXACT" && offer.priceMode !== "FREE"),
   };
 }
 

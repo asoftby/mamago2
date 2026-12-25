@@ -671,7 +671,7 @@ export async function updateBookingStatus(
     // an Activity lock even when the status change does not change capacity.
     if (existing.publicationType === PublicationType.EVENT && existing.activityId) {
       await tx.$queryRaw`SELECT "id" FROM "Activity"
-        WHERE "id" = ${existing.activityId} AND "businessId" = ${businessId} FOR UPDATE`;
+        WHERE "id" = ${existing.activityId} FOR UPDATE`;
     }
     if (newStatus === BookingStatus.CONFIRMED) {
       if (existing.classGroupId) {
