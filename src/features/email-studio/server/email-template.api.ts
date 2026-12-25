@@ -24,11 +24,14 @@ export const EmailTemplateRenderContextSchema = z.object({
     homeUrl: z.string().nullable().optional(),
     verifyEmailUrl: z.string().nullable().optional(),
     resetPasswordUrl: z.string().nullable().optional(),
+    businessInviteUrl: z.string().nullable().optional(),
+    familyInviteUrl: z.string().nullable().optional(),
     unsubscribeUrl: z.string().nullable().optional(),
   }),
   plan: z.object({
     date: z.string().nullable().optional(),
   }),
+  invite: z.object({ inviterName: z.string().nullable().optional(), businessName: z.string().nullable().optional(), expiresInDays: z.string().nullable().optional() }).optional(),
   brand: z.object({
     name: z.string().nullable().optional(),
     supportEmail: z.string().nullable().optional(),
