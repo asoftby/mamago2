@@ -17,6 +17,10 @@ import { OfferPlace } from "./OfferPlace";
 import { OfferPromoCta } from "./OfferPromoCta";
 import { CampShiftBookingOverlay } from "./CampShiftBookingOverlay";
 import { ClassBookingOverlay } from "./ClassBookingOverlay";
+import { ClassGroupsSection } from "./class-card/ClassGroupsSection";
+import { ClassRequestOverlay } from "./class-card/ClassRequestOverlay";
+import { Button } from "@/components/ui/button";
+import type { ClassCard, ClassCardGroup } from "@/lib/offers/classCard";
 import { EventStickyActionBar } from "@/components/event-page/EventStickyActionBar";
 import { hasReachableOfferPrimaryAction, offerStickyPriceSuffix } from "./offerPrimaryAction";
 import type { OfferPageData, OfferScheduleItem, ShiftCtaContext } from "@/lib/offer/offerPageTypes";
@@ -67,6 +71,8 @@ export interface OfferPageViewProps {
   };
   /** Direct "Отправить заявку" CTA — omitted when the offer has no resolvable owning Business (rule 5). */
   direct?: OfferDirectCtaInfo;
+  /** Группы, педагоги и тарифы занятия (только публичная страница занятия). */
+  classCard?: ClassCard | null;
 }
 
 type LocalOfferSaveState = {
@@ -128,6 +134,7 @@ export function OfferPageView({
   sectionNotes,
   otherOffers = [],
   direct,
+  classCard = null,
 }: OfferPageViewProps) {
   const { isAuthenticated } = useAuthMe();
   const ctaRef = useRef<HTMLElement | null>(null);
@@ -136,6 +143,9 @@ export function OfferPageView({
   const [bookingShift, setBookingShift] = useState<ShiftCtaContext | null>(null);
   const [classBookingOpen, setClassBookingOpen] = useState(false);
   const [classRequestOpen, setClassRequestOpen] = useState(false);
+  const [classBookingGroupId, setClassBookingGroupId] = useState<string | null>(null);
+  const [classFormOpen, setClassFormOpen] = useState(false);
+  const takesClassRequests = classCard?.action === "REQUEST";
   const router = useRouter();
   // A party offer with a builder link is ordered there, never as a class or a Direct
   // request. Without the link (builder off, or an add-on) its own settings apply.
@@ -264,6 +274,10 @@ export function OfferPageView({
       setClassBookingOpen(true);
       return;
     }
+    if (takesClassRequests) {
+      setClassFormOpen(true);
+      return;
+    }
     if (data.resolvedCta?.actionKind === "EXTERNAL") {
       const url = data.resolvedCta.externalTarget?.href;
       if (url && typeof window !== "undefined") window.open(url, "_blank", "noopener,noreferrer");
@@ -293,7 +307,7 @@ export function OfferPageView({
       return;
     }
     toast.error("Организатор пока не подключил приём заявок. Попробуйте связаться с ним позже.");
-  }, [data.citySlug, data.cta.phone, data.cta.phones, data.hasPrimaryAction, data.classSlotBookingEnabled, data.id, data.resolvedCta, direct, isClassOffer, onPrimary, openBookingForShift, partyHref, router, shiftOptions]);
+  }, [data.citySlug, data.cta.phone, data.cta.phones, data.hasPrimaryAction, data.classSlotBookingEnabled, data.id, data.resolvedCta, direct, isClassOffer, onPrimary, openBookingForShift, partyHref, takesClassRequests, router, shiftOptions]);
 
   const handleStickyPrimary = useCallback(() => {
     // Sticky bar renders a real external anchor; the browser follows it.
@@ -405,7 +419,7 @@ export function OfferPageView({
   // phone the click could only show an error, so the button is not offered at all.
   const hasReachablePrimaryAction = hasReachableOfferPrimaryAction({
     data, partyHref, isClassOffer, hasDirectRequest: Boolean(direct),
-    hasCustomPrimary: Boolean(onPrimary), shiftCount: shiftOptions.length,
+    hasCustomPrimary: Boolean(onPrimary) || takesClassRequests, shiftCount: shiftOptions.length,
   });
   const actionData = hasReachablePrimaryAction || data.hasPrimaryAction === false
     ? data : { ...data, hasPrimaryAction: false };
@@ -427,6 +441,14 @@ export function OfferPageView({
       </DirectRequestCta>
     ) : null;
   const isPublicPage = presentation === "public";
+  const renderGroupCta = (group: ClassCardGroup | null) => hasReachablePrimaryAction ? (
+    <Button type="button" className="rounded-full" onClick={() => {
+      setClassBookingGroupId(group?.id || null);
+      handlePrimary();
+    }}>
+      {data.resolvedCta?.actionKind === "EXTERNAL" ? "Записаться на сайте" : "Отправить заявку"}
+    </Button>
+  ) : null;
   const PageContainer = isPublicPage ? Fragment : "div";
   const hasSupportingContent = Boolean(
     data.place || otherOffers.length ||
@@ -456,6 +478,8 @@ export function OfferPageView({
             onShiftCta={handleShiftCta}
             onSaveShift={openSaveForShift}
             onItemCta={handleItemCta}
+            classGroupsSlot={classCard && classCard.groups.length > 0
+              ? <ClassGroupsSection card={classCard} renderCta={renderGroupCta} /> : undefined}
             ctaRef={ctaRef}
             directSlot={directSlot}
             ownerEditSlot={canEditOffer ? <OwnerOfferEditDropdown offerId={data.id} offerType={data.offerType} productType={data.productType} /> : undefined}
@@ -555,12 +579,22 @@ export function OfferPageView({
       )}
       <ClassBookingOverlay
         open={classBookingOpen}
-        onOpenChange={setClassBookingOpen}
+        onOpenChange={(open) => { setClassBookingOpen(open); if (!open) setClassBookingGroupId(null); }}
+        initialGroupId={classBookingGroupId ?? undefined}
         offerId={data.id}
         offerTitle={data.title}
         onRequestInstead={isClassOffer && direct ? () => { setClassBookingOpen(false); setClassRequestOpen(true); } : undefined}
         tariffs={parsePriceData(data.pricing.rawPriceItems).items}
       />
+
+      {classCard && takesClassRequests ? (
+        <ClassRequestOverlay
+          open={classFormOpen}
+          onOpenChange={(open) => { setClassFormOpen(open); if (!open) setClassBookingGroupId(null); }}
+          card={classCard}
+          groupId={classBookingGroupId}
+        />
+      ) : null}
 
       <CampShiftBookingOverlay
         open={Boolean(bookingShift)}

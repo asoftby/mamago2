@@ -669,6 +669,13 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
         const empty = isScopedEventBrowsing(path, searchParams.get("explore"))
           ? new URLSearchParams({ explore: "1" })
           : new URLSearchParams();
+        // Язык и направление занятий живут вне окна «Фильтры»: «Готово» не должно их сбрасывать.
+        if (path === pathname) {
+          for (const key of ["lang", "dir"]) {
+            const value = searchParams.get(key);
+            if (value) empty.set(key, value);
+          }
+        }
         writeAppliedToUrl(
           router,
           path,

@@ -8,6 +8,9 @@ on:
       - 'src/server/services/feedback/**'
       - 'src/server/services/experience/**'
       - 'src/app/api/plan/experiences/**'
+      - 'src/app/api/bookings/**'
+      - 'src/server/offers/classCard.service.ts'
+      - 'src/server/services/booking/parentBookings.service.ts'
       - 'src/app/api/places/**'
       - 'src/app/api/admin/moderation/reviews/**'
   push:
@@ -52,3 +55,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prisma migrate deploy
       - run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/services/feedback/publicReview.postgres.integration.test.ts
+      - run: APP_ENV=test NODE_OPTIONS=--conditions=react-server pnpm exec tsx --test src/server/services/feedback/offerReviews.postgres.integration.test.ts

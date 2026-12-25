@@ -1,3 +1,4 @@
+import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
 import { Prisma, type PrismaClient } from "@prisma/client";
 
 import { prisma as defaultPrisma } from "@/lib/prisma";
@@ -462,6 +463,8 @@ async function resolvePublicOffer(c: Ctx, offerId: string): Promise<{ id: string
       slug: true,
       status: true,
       productType: true,
+      classFormat: true,
+      ownerBusiness: { select: { operationalStatus: true } },
       archivedAt: true,
       place: {
         select: {
@@ -473,10 +476,11 @@ async function resolvePublicOffer(c: Ctx, offerId: string): Promise<{ id: string
       },
     },
   });
-  if (!offer || !offer.slug || !offer.place?.city?.slug || !isReleaseScopedOfferPubliclyVisible(offer)) {
+  const citySlug = offer ? offerPublicCitySlug(offer) : null;
+  if (!offer || !offer.slug || !citySlug || !isReleaseScopedOfferPubliclyVisible(offer)) {
     throw new WishlistError("invalid_input", "Это предложение недоступно");
   }
-  return { id: offer.id, url: `${getBaseUrl()}${getOfferPublicPath(offer, offer.place.city.slug)}` };
+  return { id: offer.id, url: `${getBaseUrl()}${getOfferPublicPath(offer, citySlug)}` };
 }
 
 export async function addWishlistItem(

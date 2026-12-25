@@ -334,7 +334,8 @@ export function calculateSlots(
         if (rule.weekday !== isoWeekday(date) || (rule.validFrom && date < rule.validFrom) ||
             (rule.validTo && date > rule.validTo)) continue;
         const start = localMinuteToUtc(date, rule.startMinutes, snapshot.timezone);
-        const end = snapshot.durationMin
+        // Class groups keep their own duration in the rule; the shared value is only the first group's.
+        const end = snapshot.durationMin && !snapshot.hasClassGroups
           ? start && new Date(start.getTime() + snapshot.durationMin * MINUTE_MS)
           : localMinuteToUtc(date, rule.endMinutes, snapshot.timezone);
         if (!start || !end) continue;
