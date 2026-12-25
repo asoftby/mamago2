@@ -111,12 +111,13 @@ export function StepReview({
       : catalogPriceLabel(offer);
   }
   const total = estimate
-    ? { minimumByn: estimate.minimumByn, hasUnknownPrices: estimate.unknownCount > 0 }
+    ? { minimumByn: estimate.minimumByn, hasUnknownPrices: estimate.unknownCount > 0,
+      unknownCount: estimate.unknownCount, hasFromPrices: Boolean(hasFromPrice) }
     : catalogPriceSummary(offers);
   const priceView = partyPriceView(estimate
     ? { minimumByn: estimate.minimumByn, hasFromPrices: Boolean(hasFromPrice), unknownCount: estimate.unknownCount }
-    // Before a draft exists only catalogue prices are known: never call them exact.
-    : { minimumByn: total.minimumByn, hasFromPrices: true, unknownCount: total.hasUnknownPrices ? 1 : 0 });
+    // Before a draft exists only catalogue prices are known; a starting price keeps the total preliminary.
+    : { minimumByn: total.minimumByn, hasFromPrices: total.hasFromPrices, unknownCount: total.unknownCount });
   const budgetWarning = partyBudgetWarning(total, maxBudget, priceView.kind === "EXACT");
   const anchorLine = anchor ? priceByOffer.get(anchor.id) : undefined;
   // A zero after changes never reads as a firm "0 BYN".

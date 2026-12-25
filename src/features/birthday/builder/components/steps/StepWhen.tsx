@@ -3,6 +3,7 @@
 import { StepHeading, stepChipClass } from "../StepHeading";
 import type { BirthdayBuilderWithGate } from "../../hooks/useBirthdayBuilderWithGate";
 import { RangeCalendar } from "../RangeCalendar";
+import { minskCalendarToday } from "../../lib/partyDate";
 
 const MONTHS_RU = [
   "январь","февраль","март","апрель","май","июнь",
@@ -29,13 +30,15 @@ export function StepWhen({ builder }: Props) {
     setBasics({ dateRangeFrom: r.from, dateRangeTo: r.to });
   };
 
-  const now = new Date();
-  const nearestSat = new Date(now);
-  nearestSat.setDate(now.getDate() + ((6 - now.getDay() + 7) % 7 || 7));
-  const nearestSun = new Date(nearestSat);
-  nearestSun.setDate(nearestSat.getDate() + 1);
-  const wkFrom = `${nearestSat.getFullYear()}-${nearestSat.getMonth()}-${nearestSat.getDate()}`;
-  const wkTo = `${nearestSun.getFullYear()}-${nearestSun.getMonth()}-${nearestSun.getDate()}`;
+  // The nearest Saturday and Sunday by the Minsk calendar, as range keys (zero-based month).
+  const today = minskCalendarToday();
+  const todayUtc = new Date(Date.UTC(today.y, today.m, today.d));
+  const saturday = new Date(todayUtc);
+  saturday.setUTCDate(todayUtc.getUTCDate() + ((6 - todayUtc.getUTCDay() + 7) % 7 || 7));
+  const sunday = new Date(saturday);
+  sunday.setUTCDate(saturday.getUTCDate() + 1);
+  const wkFrom = `${saturday.getUTCFullYear()}-${saturday.getUTCMonth()}-${saturday.getUTCDate()}`;
+  const wkTo = `${sunday.getUTCFullYear()}-${sunday.getUTCMonth()}-${sunday.getUTCDate()}`;
 
   const isWeekendQuick = from === wkFrom && to === wkTo;
 

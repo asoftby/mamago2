@@ -813,14 +813,6 @@ function PartyForChildSectionInner({
   return (
     <>
       <div className="space-y-3">
-        <div>
-          <h2 className="text-sm font-semibold text-foreground">
-            Для кого праздник?
-          </h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Выберите члена семьи или укажите другого человека. Интересы можно изменить для этого праздника.
-          </p>
-        </div>
 
 
         {adults.length > 0 && (

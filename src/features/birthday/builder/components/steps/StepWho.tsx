@@ -8,9 +8,9 @@ import { PartyForChildSection } from "../PartyForChildSection";
 
 const GUESTS_OPTIONS: { value: BirthdayGuestsGroup; label: string }[] = [
   { value: "up5", label: "до 5" },
-  { value: "5-10", label: "5–10" },
-  { value: "10-15", label: "10–15" },
-  { value: "15plus", label: "15+" },
+  { value: "5-10", label: "6–10" },
+  { value: "10-15", label: "11–15" },
+  { value: "15plus", label: "16 и больше" },
 ];
 
 function Chip({
