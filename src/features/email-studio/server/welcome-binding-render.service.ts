@@ -1,12 +1,19 @@
 import "server-only";
 import { render } from "@react-email/render";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
+import { getBusinessInvitePublicBaseUrl } from "@/features/email/lib/business-invite-url";
 import { resolveEmailCtaUrl } from "@/features/email/lib/email-cta-url";
 import { validateScenarioBinding, SCENARIO_TEMPLATE, type TransactionalScenario, type WelcomeBindingCandidate } from "@/features/email-studio/lib/welcome-binding-policy";
 import { getScenarioBinding } from "./welcome-binding.service";
 import { renderEmailSubject, renderEmailTextTokens, renderEmailTemplateToReact, type EmailTemplateRenderContext } from "./email-template-renderer";
 
-export type WelcomeRenderInput = { userName?: string | null; ctaUrl: string };
+export type WelcomeRenderInput = {
+  userName?: string | null;
+  ctaUrl: string;
+  inviterName?: string | null;
+  businessName?: string;
+  expiresInDays?: number;
+};
 export type RenderedWelcomeEmail = { subject: string; html: string; text: string };
 
 export function buildWelcomeRenderContext(input: WelcomeRenderInput): EmailTemplateRenderContext | null {
@@ -17,24 +24,31 @@ export function buildWelcomeRenderContext(input: WelcomeRenderInput): EmailTempl
     const origin = new URL(getCanonicalPublicAppUrl()).origin;
     if (url.protocol !== "https:" || url.username || url.password ||
         (url.origin !== origin && url.origin !== "https://mamago.by")) return null;
-    const name = input.userName?.trim() || null;
-    const replyTo = process.env.EMAIL_REPLY_TO?.trim() ?? "";
-    return {
-      user: { firstName: name?.split(/\s+/)[0] ?? null, fullName: name },
-      city: { name: null },
-      links: { homeUrl: url.href },
-      plan: { date: null },
-      brand: { name: "mamaGo", supportEmail: /^[^\s<>@]+@[^\s<>@]+$/.test(replyTo) ? replyTo : "support@mamago.by" },
-    };
+    return buildBaseContext(url.href, input.userName);
   } catch {
     return null;
   }
 }
 
+/** Create only non-secret fields after validating the scenario URL. */
+function buildBaseContext(homeUrl: string, userName?: string | null): EmailTemplateRenderContext {
+  const name = userName?.trim() || null;
+  const replyTo = process.env.EMAIL_REPLY_TO?.trim() ?? "";
+  return {
+    user: { firstName: name?.split(/\s+/)[0] ?? null, fullName: name },
+    city: { name: null },
+    links: { homeUrl },
+    plan: { date: null },
+    brand: { name: "mamaGo", supportEmail: /^[^\s<>@]+@[^\s<>@]+$/.test(replyTo) ? replyTo : "support@mamago.by" },
+  };
+}
+
 /** Shared by actual delivery and immutable snapshot preview. */
 export async function renderBoundScenarioVersion(scenario: TransactionalScenario, candidate: WelcomeBindingCandidate, input: WelcomeRenderInput, preview = false): Promise<RenderedWelcomeEmail | null> {
   const document = validateScenarioBinding(scenario, candidate);
-  const context = scenario === "WELCOME_EMAIL" ? buildWelcomeRenderContext(input) : buildAuthContext(scenario, input.ctaUrl, preview);
+  const context = scenario === "WELCOME_EMAIL" ? buildWelcomeRenderContext(input) :
+    scenario === "BUSINESS_INVITE" || scenario === "FAMILY_INVITE" ? buildInviteContext(scenario, input, preview) :
+      buildAuthContext(scenario, input.ctaUrl, preview);
   if (!document || !context) return null;
   if (!document.blocks.some((block) => (block.type === "hero" || block.type === "cta") &&
       /^\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}$/.exec(block.buttonUrl)?.[1] === SCENARIO_TEMPLATE[scenario].cta && renderEmailTextTokens(block.buttonLabel, context))) return null;
@@ -58,9 +72,9 @@ export async function resolveScenarioStudioEmail(scenario: TransactionalScenario
 }
 
 /** The local HTTP editor uses a synthetic HTTPS preview; DEV/PROD use their own origin. */
-export function getScenarioPreviewOrigin(): string {
+export function getScenarioPreviewOrigin(scenario?: TransactionalScenario): string {
   try {
-    const url = new URL(getCanonicalPublicAppUrl());
+    const url = new URL(scenario === "BUSINESS_INVITE" ? getBusinessInvitePublicBaseUrl() : getCanonicalPublicAppUrl());
     if (url.protocol === "https:" && !url.username && !url.password) return url.origin;
   } catch {
     // Keep preview available when the local public URL is not configured.
@@ -85,6 +99,32 @@ function buildAuthContext(scenario: "VERIFY_EMAIL" | "RESET_PASSWORD", ctaUrl: s
     return null;
   }
 }
+function buildInviteContext(scenario: "BUSINESS_INVITE" | "FAMILY_INVITE", input: WelcomeRenderInput, preview: boolean): EmailTemplateRenderContext | null {
+  try {
+    const url = new URL(input.ctaUrl);
+    const business = scenario === "BUSINESS_INVITE";
+    const origin = preview ? getScenarioPreviewOrigin(scenario) : new URL(business ? getBusinessInvitePublicBaseUrl() : getCanonicalPublicAppUrl()).origin;
+    const path = business ? "/invite/business" : "/invite/family";
+    const token = url.searchParams.get("token");
+    const validToken = token && (preview ? token === "demo-token" :
+      business ? /^[a-f0-9]{64}$/.test(token) : /^[A-Za-z0-9_-]{43}$/.test(token));
+    if (url.protocol !== "https:" || url.origin !== origin || url.username || url.password ||
+        url.pathname !== path || url.hash || !validToken || url.search !== "?token=" + token) return null;
+    const context = buildBaseContext(origin);
+    context.links = { homeUrl: origin, ...(business ? { businessInviteUrl: url.href } : { familyInviteUrl: url.href }) };
+    const inviterName = input.inviterName?.trim() || null;
+    if (business) {
+      if (!input.businessName?.trim() || !Number.isSafeInteger(input.expiresInDays) || (input.expiresInDays ?? 0) <= 0) return null;
+      context.invite = { inviterName, businessName: input.businessName.trim(), expiresInDays: String(input.expiresInDays) };
+    } else {
+      context.invite = { inviterName };
+    }
+    return context;
+  } catch {
+    return null;
+  }
+}
+
 export const renderBoundWelcomeVersion = (candidate: WelcomeBindingCandidate, input: WelcomeRenderInput) =>
   renderBoundScenarioVersion("WELCOME_EMAIL", candidate, input);
 export const resolveWelcomeStudioEmail = (input: WelcomeRenderInput) => resolveScenarioStudioEmail("WELCOME_EMAIL", input);
