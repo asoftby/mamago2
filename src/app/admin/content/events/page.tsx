@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { AdminPublicationStatisticsButton } from "@/components/admin/analytics/AdminPublicationStatisticsButton";
 import prisma from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth/server";
 import type { Prisma } from "@prisma/client";
 import { ActivityType, ContentStatus, ScheduleMode } from "@prisma/client";
 import { formatDistanceToNow } from "date-fns";
@@ -179,12 +181,7 @@ async function getActivities(params: SearchParams) {
           city: { select: { name: true, slug: true } },
         },
       },
-      owner: {
-        select: {
-          email: true,
-          business: { select: { name: true } },
-        },
-      },
+      business: { select: { name: true } },
     },
     orderBy: { createdAt: "desc" },
     skip: pagination.skip,
@@ -213,11 +210,13 @@ function ActivitiesTable({
   cityNameById,
   activityMetaById,
   returnTo,
+  canAssign,
 }: {
   activities: ActivityListItem[];
   cityNameById: Map<string, string>;
   activityMetaById: Map<string, ActivityRowMeta>;
   returnTo: string;
+  canAssign: boolean;
 }) {
   if (activities.length === 0) {
     return (
@@ -306,6 +305,10 @@ function ActivitiesTable({
       />
     );
 
+    const assignmentLink = canAssign ? (
+      <Link href={`/admin/content/events/${activity.id}/assign-business`}
+        className="text-sm underline">Назначить бизнес</Link>
+    ) : null;
     const actionsMenu = (
       <ContentLifecycleActionsMenu
         viewModel={lifecycleViewModel}
@@ -351,9 +354,9 @@ function ActivitiesTable({
       />
     );
 
-    const businessLabel = activity.owner?.business?.name || activity.owner?.email || "—";
+    const businessLabel = activity.business?.name ?? "—";
 
-    return { activity, cityLabel, businessLabel, statusBadge, actionsMenu };
+    return { activity, cityLabel, businessLabel, statusBadge, actionsMenu, assignmentLink };
   });
 
   return (
@@ -375,7 +378,7 @@ function ActivitiesTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {rows.map(({ activity, cityLabel, businessLabel, statusBadge, actionsMenu }) => (
+              {rows.map(({ activity, cityLabel, businessLabel, statusBadge, actionsMenu, assignmentLink }) => (
                 <tr key={activity.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3 font-medium text-gray-900">{activity.title}</td>
                   <td className="px-4 py-3 text-gray-600">{cityLabel}</td>
@@ -384,7 +387,7 @@ function ActivitiesTable({
                   <td className="px-4 py-3 text-gray-600">
                     {formatDistanceToNow(activity.createdAt, { addSuffix: true, locale: ru })}
                   </td>
-                  <td className="px-4 py-3"><AdminPublicationStatisticsButton entityType="EVENT" entityId={activity.id} title={activity.title} />{actionsMenu}</td>
+                  <td className="px-4 py-3"><AdminPublicationStatisticsButton entityType="EVENT" entityId={activity.id} title={activity.title} />{actionsMenu}{assignmentLink}</td>
                 </tr>
               ))}
             </tbody>
@@ -393,7 +396,7 @@ function ActivitiesTable({
       </div>
 
       <DataCardList>
-        {rows.map(({ activity, cityLabel, businessLabel, statusBadge, actionsMenu }) => (
+        {rows.map(({ activity, cityLabel, businessLabel, statusBadge, actionsMenu, assignmentLink }) => (
           <DataCard key={activity.id}>
             <DataCardHeader
               title={activity.title}
@@ -413,7 +416,7 @@ function ActivitiesTable({
                 })}
               />
             </DataCardBody>
-            <DataCardActions><AdminPublicationStatisticsButton entityType="EVENT" entityId={activity.id} title={activity.title} />{actionsMenu}</DataCardActions>
+            <DataCardActions><AdminPublicationStatisticsButton entityType="EVENT" entityId={activity.id} title={activity.title} />{actionsMenu}{assignmentLink}</DataCardActions>
           </DataCard>
         ))}
       </DataCardList>
@@ -428,9 +431,10 @@ export default async function ModerationEventsPage({
 }) {
   const params = await searchParams;
 
-  const [activitiesResult, cities] = await Promise.all([
+  const [activitiesResult, cities, user] = await Promise.all([
     getActivities(params),
     getModerationFilterCities(),
+    getCurrentUser(),
   ]);
   const { items: activities, pagination } = activitiesResult;
 
@@ -486,6 +490,7 @@ export default async function ModerationEventsPage({
           cityNameById={cityNameById}
           activityMetaById={activityMetaById}
           returnTo={returnTo}
+          canAssign={user?.role === "ADMIN"}
         />
       </Suspense>
 

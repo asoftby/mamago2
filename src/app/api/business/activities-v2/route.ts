@@ -6,7 +6,6 @@ import prisma from "@/lib/prisma";
 import { ActivityType, ContentStatus, Prisma } from "@prisma/client";
 import {
   buildActivityManageWhereForUser,
-  coalesceActivityBusinessIdFromPlace,
   getBusinessIdsUserCanAccess,
 } from "@/lib/auth/activityAccess";
 import { canManagePlaceAsync, getUserBusinessId } from "@/lib/auth/placeAccess";
@@ -41,10 +40,10 @@ export async function POST(req: NextRequest) {
         select: { createdByUserId: true, ownerBusinessId: true },
       });
       if (!place) return NextResponse.json({ error: "Place not found" }, { status: 404 });
-      if (!(await canManagePlaceAsync(user, place))) {
+      if (type !== "EVENT" && !(await canManagePlaceAsync(user, place))) {
         return NextResponse.json({ error: "You don't own this place" }, { status: 403 });
       }
-      resolvedBusinessId = coalesceActivityBusinessIdFromPlace(place, null);
+      resolvedBusinessId = type === "EVENT" ? await getUserBusinessId(user.id) : place.ownerBusinessId;
     } else if (type === "ROUTE") {
       resolvedBusinessId = await getUserBusinessId(user.id);
     }

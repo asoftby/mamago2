@@ -80,3 +80,9 @@ const withoutRecipient = deriveEventRequestBookingColumns({
 assert.equal(withoutRecipient, null, "No Business recipient must never enable booking");
 
 console.log("activityBusinessResolution: ok");
+
+// An existing event keeps its recipient when its venue changes.
+assert.equal(resolveActivityBusinessIdForPatch({
+  existingBusinessId: "theatre", authorBusinessId: null,
+  submittedPlace: { ownerBusinessId: "venue-owner" },
+}), "theatre");
