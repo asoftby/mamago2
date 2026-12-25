@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { publicPersonName } from "@/lib/feedback/publicPersonName";
 import { getCurrentUser } from "@/lib/auth/server";
 
 interface RouteContext {
@@ -62,6 +63,7 @@ export async function POST(
         id: true, 
         source: true,
         ownerReplyText: true,
+        place: { select: { ownerBusiness: { select: { name: true } } } },
       },
     });
 
@@ -92,7 +94,7 @@ export async function POST(
       data: {
         ownerReplyText: text.trim(),
         ownerReplyAuthorId: user.id,
-        ownerReplyAuthorName: user.displayName || user.email,
+        ownerReplyAuthorName: publicPersonName(review.place.ownerBusiness?.name),
         ownerReplyCreatedAt: isUpdate ? undefined : now,
         ownerReplyUpdatedAt: now,
       },

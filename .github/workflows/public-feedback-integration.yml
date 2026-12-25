@@ -55,4 +55,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec prisma migrate deploy
       - run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/services/feedback/publicReview.postgres.integration.test.ts
+      - run: NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/lib/admin/getReviewsPendingCount.postgres.integration.test.ts
       - run: APP_ENV=test NODE_OPTIONS=--conditions=react-server pnpm exec tsx --test src/server/services/feedback/offerReviews.postgres.integration.test.ts
