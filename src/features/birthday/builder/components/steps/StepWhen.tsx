@@ -2,6 +2,7 @@
 
 import type { BirthdayBuilderWithGate } from "../../hooks/useBirthdayBuilderWithGate";
 import { RangeCalendar } from "../RangeCalendar";
+import { minskCalendarToday } from "../../lib/partyDate";
 
 const MONTHS_RU = [
   "январь","февраль","март","апрель","май","июнь",
@@ -28,13 +29,15 @@ export function StepWhen({ builder }: Props) {
     setBasics({ dateRangeFrom: r.from, dateRangeTo: r.to });
   };
 
-  const now = new Date();
-  const nearestSat = new Date(now);
-  nearestSat.setDate(now.getDate() + ((6 - now.getDay() + 7) % 7 || 7));
-  const nearestSun = new Date(nearestSat);
-  nearestSun.setDate(nearestSat.getDate() + 1);
-  const wkFrom = `${nearestSat.getFullYear()}-${nearestSat.getMonth()}-${nearestSat.getDate()}`;
-  const wkTo = `${nearestSun.getFullYear()}-${nearestSun.getMonth()}-${nearestSun.getDate()}`;
+  // The nearest Saturday and Sunday by the Minsk calendar, as range keys (zero-based month).
+  const today = minskCalendarToday();
+  const todayUtc = new Date(Date.UTC(today.y, today.m, today.d));
+  const saturday = new Date(todayUtc);
+  saturday.setUTCDate(todayUtc.getUTCDate() + ((6 - todayUtc.getUTCDay() + 7) % 7 || 7));
+  const sunday = new Date(saturday);
+  sunday.setUTCDate(saturday.getUTCDate() + 1);
+  const wkFrom = `${saturday.getUTCFullYear()}-${saturday.getUTCMonth()}-${saturday.getUTCDate()}`;
+  const wkTo = `${sunday.getUTCFullYear()}-${sunday.getUTCMonth()}-${sunday.getUTCDate()}`;
 
   const isWeekendQuick = from === wkFrom && to === wkTo;
 
@@ -56,8 +59,8 @@ export function StepWhen({ builder }: Props) {
         style={{
           fontFamily: "var(--font-sans, ui-sans-serif, system-ui, sans-serif)",
           fontWeight: 700,
-          margin: "14px 0 0",
-          fontSize: 50,
+          margin: "10px 0 0",
+          fontSize: "clamp(30px, 3.4vw, 40px)",
           fontStyle: "normal",
           lineHeight: 0.98,
           letterSpacing: "-.025em",
@@ -72,81 +75,36 @@ export function StepWhen({ builder }: Props) {
 
       <p
         style={{
-          maxWidth: 520,
-          marginTop: 16,
-          fontSize: 17,
+          maxWidth: 560,
+          marginTop: 10,
+          fontSize: 16,
           lineHeight: 1.5,
           color: "#3A332B",
         }}
       >
-        Выберите удобный диапазон дат. Точную дату и время уточним при оформлении,
-        а свободно ли время, подтвердит исполнитель.
+        Выберите диапазон дат. Время подтвердит исполнитель.
       </p>
 
-      <div style={{ marginTop: 28, display: "flex", flexDirection: "column", gap: 18, maxWidth: 560 }}>
-        {/* Hint */}
-        <div
-          style={{
-            padding: "16px 18px",
-            background: "#FFE8DC",
-            borderRadius: 14,
-          }}
-        >
-          <div
-            style={{
-              fontFamily: "var(--font-mono, ui-monospace)",
-              fontSize: 11,
-              letterSpacing: ".14em",
-              textTransform: "uppercase",
-              color: "#C24E22",
-              marginBottom: 6,
-            }}
-          >
-            ● как выбрать
-          </div>
-          {from && !to ? (
-            <div style={{ fontSize: 14, color: "#C24E22" }}>
-              Теперь выберите дату окончания диапазона
-            </div>
-          ) : from && to ? (
-            <div style={{ fontSize: 14, color: "#3A332B" }}>
-              Выбрано: {fmtShort(from)} — {fmtShort(to)}
-            </div>
-          ) : (
-            <div style={{ fontSize: 14, color: "#3A332B" }}>
-              Кликните дату начала, затем дату окончания.
-            </div>
-          )}
-        </div>
-
-        {/* Quick pick */}
-        <div>
-          <div
-            style={{
-              fontFamily: "var(--font-mono, ui-monospace)",
-              fontSize: 11,
-              letterSpacing: ".14em",
-              textTransform: "uppercase",
-              color: "rgba(20,18,16,.55)",
-              marginBottom: 10,
-            }}
-          >
-            Быстрый выбор
+      <div style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: 14, maxWidth: 560 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <div aria-live="polite" style={{ fontSize: 14, color: from && !to ? "#C24E22" : "#3A332B" }}>
+            {from && !to ? "Теперь выберите дату окончания"
+              : from && to ? `Выбрано: ${fmtShort(from)} — ${fmtShort(to)}`
+              : "Выберите дату начала, затем дату окончания"}
           </div>
           <button
             type="button"
             onClick={() => setRange({ from: wkFrom, to: wkTo })}
             style={{
-              height: 44,
-              padding: "0 18px",
+              height: 36,
+              padding: "0 14px",
               borderRadius: 99,
               background: isWeekendQuick ? "#141210" : "#FAF7F1",
               color: isWeekendQuick ? "#FAF7F1" : "#141210",
               border: `1px solid ${isWeekendQuick ? "#141210" : "rgba(20,18,16,.10)"}`,
-              fontSize: 14,
+              fontSize: 13,
               fontWeight: isWeekendQuick ? 600 : 500,
               cursor: "pointer",
-              transition: "all .15s",
               whiteSpace: "nowrap",
             }}
           >

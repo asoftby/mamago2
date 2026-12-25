@@ -15,7 +15,7 @@ export function childrenCountFromGuestsGroup(group: BirthdayGuestsGroup | null |
 
 export const GUESTS_GROUP_LABELS: Record<BirthdayGuestsGroup, string> = {
   up5: "до 5",
-  "5-10": "5–10",
-  "10-15": "10–15",
-  "15plus": "15+",
+  "5-10": "6–10",
+  "10-15": "11–15",
+  "15plus": "16+",
 };
