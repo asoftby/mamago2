@@ -31,7 +31,7 @@ export default function FamilyInviteTemplate({
         <span style={{ color: "#1a1a1a", wordBreak: "break-all" as const }}>{acceptUrl}</span>
       </Text>
       <Text style={{ color: "#5c5c5c", fontSize: 14, lineHeight: 1.5, margin: "0 0 16px" }}>
-        Ссылка одноразовая и без срока действия: не пересылайте её посторонним. Отозвать её можно в профиле, в разделе «Семья».
+        Ссылка одноразовая и действует 7 дней: не пересылайте её посторонним. Отозвать её можно в профиле, в разделе «Семья».
       </Text>
       <Text style={{ fontSize: 14, lineHeight: 1.5, margin: 0 }}>
         Если вы не ожидали это письмо, просто проигнорируйте его.
