@@ -6,6 +6,7 @@ import { PartyOrderStatus, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { isNewRequestSectionPaused, NEW_REQUESTS_PAUSED_MESSAGE } from "@/lib/release/newRequestPause";
 import { PartyApiError, partyStartAt, validateSubmissionWindow } from "./partyDraft.validation";
+import { assertPartyOrderWindow } from "./partyOrderWindow.service";
 import { verifyPartyOffers } from "./partyDraft.service";
 import { partyAnchorProblem, partyRequirementsProblem } from "./partySelection";
 import { redactPartyContacts } from "./partyPrivacy";
@@ -78,6 +79,7 @@ export async function submitPartyAnchor(
   if (!published || published.place?.ownerBusinessId !== anchor.businessId) {
     throw new PartyApiError(422, "Выбранный исполнитель больше не доступен");
   }
+  await assertPartyOrderWindow(prisma, anchor.offerId, eventStart, now);
   const anchorProblem = partyAnchorProblem(party.venueMode, published);
   if (anchorProblem) throw new PartyApiError(422, anchorProblem);
   // The builder filters by age and guests on the client; the server must not rely on it.

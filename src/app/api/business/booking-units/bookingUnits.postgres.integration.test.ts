@@ -166,7 +166,37 @@ test("business resource lifecycle with optional offers and protected bookings", 
     assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [], extra: 1 })).status, 422);
     assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [] })).status, 200);
     assert.equal((await db.bookingUnit.findUniqueOrThrow({ where: { id } })).coverImage, null);
+    // Order window of the offer (lead time and horizon): own party offer only, fixed option values.
+    const { GET: readWindow, PUT: saveWindow } = await import("../offers/[id]/booking-window/route");
+    const windowCtx = (offerId: string) => ({ params: Promise.resolve({ id: offerId }) });
+    const putWindow = (offerId: string, body: unknown) =>
+      saveWindow(new NextRequest("http://localhost/api/business/offers/" + offerId + "/booking-window", { method: "PUT", body: JSON.stringify(body) }), windowCtx(offerId));
+    const getWindow = (offerId: string) =>
+      readWindow(new NextRequest("http://localhost/api/business/offers/" + offerId + "/booking-window"), windowCtx(offerId));
+    assert.deepEqual(await (await getWindow(ownOffer.id)).json(), { leadTimeHours: 24, horizonDays: 60 }, "defaults without a booking row");
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 72, horizonDays: 90 })).status, 200);
+    const savedWindow = await db.offerBooking.findUniqueOrThrow({ where: { offerId: ownOffer.id }, select: { leadTimeHours: true, horizonDays: true } });
+    assert.deepEqual(savedWindow, { leadTimeHours: 72, horizonDays: 90 });
+    // Submission follows the same window as the public preview.
+    const { assertPartyOrderWindow } = await import("@/server/birthday/partyOrderWindow.service");
+    const windowNow = new Date();
+    const inHours = (hours: number) => new Date(windowNow.getTime() + hours * 3_600_000);
+    // Without a calendar resource there is no public preview, so only the platform rule applies.
+    await db.bookingUnitOffer.deleteMany({ where: { offerId: ownOffer.id } });
+    await assertPartyOrderWindow(db, ownOffer.id, inHours(48), windowNow);
+    await db.bookingUnitOffer.create({ data: { bookingUnitId: id, offerId: ownOffer.id } });
+    await assert.rejects(assertPartyOrderWindow(db, ownOffer.id, inHours(48), windowNow), /не позже чем за 72/);
+    await assert.rejects(assertPartyOrderWindow(db, ownOffer.id, inHours(91 * 24), windowNow), /не дальше чем на 90/);
+    await assertPartyOrderWindow(db, ownOffer.id, inHours(80), windowNow);
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 12, horizonDays: 90 })).status, 422, "below what submission accepts");
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 72, horizonDays: 45 })).status, 422);
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 72, horizonDays: 90, extra: 1 })).status, 422);
+    assert.equal((await putWindow(foreignOffer.id, { leadTimeHours: 72, horizonDays: 90 })).status, 404, "another business's offer");
+    assert.equal((await db.offerBooking.count({ where: { offerId: foreignOffer.id } })), 0);
+    token = null;
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 72, horizonDays: 90 })).status, 401);
     token = outsider.token;
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 24, horizonDays: 30 })).status, 404);
     assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [] })).status, 404);
     token = null;
     assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [] })).status, 401);
