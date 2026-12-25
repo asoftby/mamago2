@@ -6364,6 +6364,10 @@ model BookingUnit {
   stepMinutes Int @default(30)
   type BookingUnitType @default(EXCLUSIVE)
   status BookingUnitStatus @default(ACTIVE)
+  /// Hall media for the party wizard: cover, gallery and video links (YouTube/Instagram).
+  coverImage String?
+  galleryImages String[] @default([])
+  videoUrls String[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

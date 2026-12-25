@@ -5,8 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PartyResourceEditor } from "./PartyResourceEditor";
+import { PartyUnitMediaEditor } from "./PartyUnitMediaEditor";
 
-type Unit = { id: string; name: string; status: string; offers: { offerId: string }[] };
+type Unit = {
+  id: string; name: string; status: string; offers: { offerId: string }[];
+  coverImage: string | null; galleryImages: string[]; videoUrls: string[];
+};
 const days = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const minutes = (time: string): number => {
   const [hour, minute] = time.split(":").map(Number);
@@ -16,7 +20,11 @@ const minutes = (time: string): number => {
 /** Uses the business booking inventory, not publication opening hours.
  * Existing resources are only listed, never silently overwritten.
  */
-export function PartyResourceSchedule({ offerId }: { offerId: string | null }) {
+export function PartyResourceSchedule({ offerId, hallCoverRequired = false }: {
+  offerId: string | null;
+  /** Venue offers: each active hall needs its own cover to submit. */
+  hallCoverRequired?: boolean;
+}) {
   const [units, setUnits] = useState<Unit[]>([]);
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<number[]>([1, 2, 3, 4, 5]);
@@ -94,7 +102,7 @@ export function PartyResourceSchedule({ offerId }: { offerId: string | null }) {
         <>
           {units.length > 0 && <div className="space-y-1 text-sm">
             <p className="font-medium">Привязанные ресурсы</p>
-            {units.map(unit => <div key={unit.id} className="space-y-2"><div className="flex items-center gap-2"><span>{unit.name} — {unit.status}</span><Button type="button" variant="outline" size="sm" onClick={() => setEditingId(current => current === unit.id ? null : unit.id)}>Изменить</Button></div>{editingId === unit.id && <PartyResourceEditor unitId={unit.id} offerId={offerId!} onSaved={() => void refresh()} />}</div>)}
+            {units.map(unit => <div key={unit.id} className="space-y-2"><div className="flex items-center gap-2"><span>{unit.name} — {unit.status}</span><Button type="button" variant="outline" size="sm" onClick={() => setEditingId(current => current === unit.id ? null : unit.id)}>Изменить</Button></div>{editingId === unit.id && <PartyResourceEditor unitId={unit.id} offerId={offerId!} onSaved={() => void refresh()} />}<PartyUnitMediaEditor unitId={unit.id} unitName={unit.name} required={hallCoverRequired && unit.status === "ACTIVE"} initial={{ coverImage: unit.coverImage ?? null, galleryImages: unit.galleryImages ?? [], videoUrls: unit.videoUrls ?? [] }} onSaved={(media) => setUnits(list => list.map(item => item.id === unit.id ? { ...item, ...media } : item))} /></div>)}
           </div>}
           <div className="space-y-2 rounded-xl border p-3">
             <Button type="button" variant="outline" disabled={previewLoading} onClick={async () => {
