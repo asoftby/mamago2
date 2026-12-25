@@ -58,10 +58,9 @@ export default async function PublicationsOffersPage({
   const placeIds = userPlaces.map(p => p.id);
 
   const now = new Date();
-  const offers = placeIds.length > 0
-    ? await prisma.offer.findMany({
+  const offers = await prisma.offer.findMany({
         where: {
-          placeId: { in: placeIds },
+          OR: [{ placeId: { in: placeIds } }, { placeId: null, ownerBusinessId: business.id }],
           ...(view === "archived"
             ? { archivedAt: { not: null } }
             : { archivedAt: null }),
@@ -82,6 +81,8 @@ export default async function PublicationsOffersPage({
           createdAt: true,
           slug: true,
           campProgramType: true,
+          productType: true,
+          classFormat: true,
           boosts: {
             where: { startAt: { lte: now }, endAt: { gt: now } },
             orderBy: { endAt: "desc" },
@@ -103,20 +104,11 @@ export default async function PublicationsOffersPage({
           },
         },
         orderBy: { createdAt: "desc" },
-      })
-    : [];
-  // offers was filtered by placeId: { in: placeIds } above, so place can
-  // never be null here — this narrows the type without a blind assertion.
-  const placedOffers = offers.map((offer) => {
-    if (!offer.place) {
-      throw new Error(`Offer ${offer.id} matched the business's placeId filter but has no place`);
-    }
-    return { ...offer, placeId: offer.place.id, place: offer.place };
-  });
+      });
 
   const metricsByEntity = await getPerformanceMetricsByEntity({
     events: [],
-    offers: placedOffers.map((offer) => ({
+    offers: offers.map((offer) => ({
       id: offer.id,
       title: offer.title,
       updatedAt: offer.createdAt,
@@ -124,7 +116,7 @@ export default async function PublicationsOffersPage({
     })),
   });
 
-  const offersWithMetrics = placedOffers.map(({ boosts, ...offer }) => ({
+  const offersWithMetrics = offers.map(({ boosts, ...offer }) => ({
     ...offer,
     isPromoted: boosts.length > 0,
     boostEndsAt: boosts[0]?.endAt ?? null,
