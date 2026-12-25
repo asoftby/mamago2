@@ -1,3 +1,4 @@
+import { classifyPublication } from "@/server/offers/publicationClassification";
 /**
  * Пакетные действия очереди ревью: «Опубликовать» и «Отклонить».
  *
@@ -94,6 +95,8 @@ export function checkBulkPublishEligibility(
 
   const nd = record.normalizedData as NormalizedEventImport | null;
   if (!hasRequiredEventFields(nd)) return { ok: false, reason: "incomplete" };
+  const classification = classifyPublication({ title: nd?.title ?? "", description: nd?.description, hasFixedSession: true });
+  if (classification.type === "OFFER" && classification.confidence === "HIGH") return { ok: false, reason: "has_conflict" };
 
   const flags = asTelegramFlags(record.qualityFlags);
   if (flags?.hasConflict) return { ok: false, reason: "has_conflict" };
