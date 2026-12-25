@@ -1,3 +1,4 @@
+import { TRANSACTIONAL_SCENARIOS } from "@/features/email-studio/lib/welcome-binding-policy";
 import { EMAIL_SCENARIO_REGISTRY } from "@/features/email-studio/lib/email-scenario-registry";
 import { EmailTemplatesPageClient } from "@/components/admin/email-studio/EmailTemplatesPageClient";
 
@@ -21,7 +22,7 @@ export default async function AdminChannelsEmailPage() {
   return (
     <>
       <EmailTemplatesPageClient />
-      {user?.role === "ADMIN" && <><WelcomeBindingPanel /><WelcomeBindingPanel scenario="VERIFY_EMAIL" /><WelcomeBindingPanel scenario="RESET_PASSWORD" /></>}
+      {user?.role === "ADMIN" && TRANSACTIONAL_SCENARIOS.map((scenario) => <WelcomeBindingPanel key={scenario} scenario={scenario} />)}
       <section className="mx-auto w-full max-w-7xl px-4 pb-8" aria-labelledby="email-scenarios-heading">
         <h2 id="email-scenarios-heading" className="text-xl font-semibold">Реестр email-сценариев</h2>
         <p className="mb-4 mt-2 text-sm text-muted-foreground">
@@ -46,7 +47,7 @@ export default async function AdminChannelsEmailPage() {
                     <p className="text-muted-foreground">{item.policy}</p>
                     <p>{item.template}{item.scenarioKey ? ` · ${item.scenarioKey}` : ""}</p>
                     <p className="text-muted-foreground">
-                      {["WELCOME_EMAIL", "VERIFY_EMAIL", "RESET_PASSWORD"].includes(item.id) ? "Управление активной версией — в блоке этого письма" : item.studioType ? `Тип в редакторе: ${item.studioType} (не связан с отправкой)` : "Прямая связь с редактором не подтверждена"}
+                      {TRANSACTIONAL_SCENARIOS.some((scenario) => scenario === item.id) ? "Управление активной версией — в блоке этого письма" : item.studioType ? `Тип в редакторе: ${item.studioType} (не связан с отправкой)` : "Прямая связь с редактором не подтверждена"}
                     </p>
                     <p className="break-all font-mono text-xs text-muted-foreground">{item.source}</p>
                   </div>

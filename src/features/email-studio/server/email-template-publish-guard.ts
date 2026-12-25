@@ -35,6 +35,8 @@ function getUnsubscribeRequirement(type: EmailTemplateType): UnsubscribeRequirem
     // Transactional — unsubscribe не нужен
     case "VERIFY_EMAIL":
     case "RESET_PASSWORD":
+    case "BUSINESS_INVITE":
+    case "FAMILY_INVITE":
     case "WELCOME":
       return "not_required";
 
