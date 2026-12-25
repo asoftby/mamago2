@@ -4,10 +4,9 @@ import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import {
-  PARTY_DEFAULT_HORIZON_DAYS,
-  PARTY_DEFAULT_LEAD_TIME_HOURS,
   isPartyHorizonDays,
   isPartyLeadTimeHours,
+  resolvePartyOrderWindow,
 } from "@/lib/offers/partyOrderWindow";
 
 export const runtime = "nodejs";
@@ -39,7 +38,7 @@ export async function GET(_request: NextRequest, { params }: Context) {
   const found = await ownedOffer(id);
   if (found.error) return found.error;
   return NextResponse.json(
-    { leadTimeHours: found.offer.offerBooking?.leadTimeHours ?? PARTY_DEFAULT_LEAD_TIME_HOURS, horizonDays: found.offer.offerBooking?.horizonDays ?? PARTY_DEFAULT_HORIZON_DAYS },
+    resolvePartyOrderWindow(found.offer.offerBooking),
     { headers: { "Cache-Control": "private, no-store" } },
   );
 }

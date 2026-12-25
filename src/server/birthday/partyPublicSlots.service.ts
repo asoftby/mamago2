@@ -1,5 +1,6 @@
 import "server-only";
 import prisma from "@/lib/prisma";
+import { resolvePartyOrderWindow } from "@/lib/offers/partyOrderWindow";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { getPublicBirthdayOfferWhere } from "./birthdayOfferVisibility";
 import { previewPartySlots } from "./partyPublicSlots";
@@ -63,8 +64,7 @@ export async function getPublicPartySlotPreview(params: {
     slots: previewPartySlots({
       day: params.day, durationMinutes: params.durationMinutes,
       guestCount: params.guestCount, now, units,
-      leadTimeHours: offer?.offerBooking?.leadTimeHours ?? null,
-      horizonDays: offer?.offerBooking?.horizonDays ?? null,
+      orderWindow: resolvePartyOrderWindow(offer?.offerBooking),
     }),
   };
 }
