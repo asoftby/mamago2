@@ -19,6 +19,8 @@ import { formatCityTitle } from "@/lib/city/cityDisplayNames";
 import { useDiscoveryFilters } from "@/features/filters/discovery/filters.store";
 import { kudaDateRangeTitleSuffix, whenPresetPageTitleSuffix } from "@/features/filters/discovery/whenLabel";
 import { ClassesChipBar } from "./ClassesChipBar";
+import { ClassesFilterChips } from "./ClassesFilterChips";
+import type { ClassesFacets } from "@/server/discovery/classesFilters";
 import type { PublicRouteCardModel } from "@/components/routes/types";
 import type { ActivityMock } from "@/types/activity";
 import type { BudgetConfig } from "./CityShell";
@@ -97,6 +99,7 @@ interface CityDiscoveryShellProps {
   discoveryActivities?: ActivityMock[];
   birthdayPagination?: { page: number; totalPages: number; total: number };
   classesPagination?: { page: number; totalPages: number; total: number };
+  classesFacets?: ClassesFacets;
   classChips?: Array<{ id: string; title: string; slug: string }>;
   activeClassChipSlug?: string;
   /** Конфигурация бюджетного фильтра; null = фильтр выключен в админке. */
@@ -124,6 +127,7 @@ export function CityDiscoveryShell({
   discoveryActivities,
   birthdayPagination,
   classesPagination,
+  classesFacets,
   classChips,
   activeClassChipSlug,
   budgetConfig,
@@ -247,6 +251,7 @@ export function CityDiscoveryShell({
         {intent === "classes" && classChips && classChips.length > 0 && activeClassChipSlug ? (
           <ClassesChipBar chips={classChips} activeChipSlug={activeClassChipSlug} />
         ) : null}
+        {intent === "classes" && classesFacets ? <ClassesFilterChips facets={classesFacets} /> : null}
         <DiscoveryActivitiesGrid
           listingCitySlug={city}
           activities={discoveryActivities ?? []}

@@ -14,6 +14,14 @@ import { hoursFromSimple } from "@/lib/offers/offerSchedule";
 import { BookingValidationError, createPublicBooking } from "@/server/services/booking/booking.service";
 import { getSlots } from "@/server/offers/getSlots";
 import { reserveSlot, SlotReservationError } from "@/server/offers/reserveSlot";
+import { buildClassesMembershipWhere } from "@/server/discovery/classesMembership";
+import {
+  archiveBusinessTeacher,
+  createBusinessTeacher,
+  listBusinessTeachers,
+  updateBusinessTeacher,
+} from "@/server/business/businessTeachers.service";
+import { classContentInputSchema, classContentOfferColumns, readClassTeachers } from "@/lib/offers/offerClassContent";
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl || !["127.0.0.1", "localhost"].includes(new URL(databaseUrl).hostname)) {
@@ -402,6 +410,33 @@ test("одинаковое время с разными end-only периода�
 });
 
 
+test("у групп разная длительность: слоты и занятия заканчиваются по своей группе", async () => {
+  const offerId = await newOffer({
+    productType: "REGULAR_ACTIVITY", status: "PUBLISHED", bookingEnabled: true,
+    bookingMode: "USE_PUBLICATION_SLOTS", publishedAt: new Date(),
+  });
+  const day = [1, 2, 3, 4, 5, 6, 7];
+  const groups = [
+    { id: `short-${run}`, tariffs: [], days: day, time: "10:00", seats: 5, durationMin: 45 },
+    { id: `long-${run}`, tariffs: [], days: day, time: "12:00", seats: 5, durationMin: 90 },
+  ];
+  const apply = (next: typeof groups) => db.$transaction(tx => applyOfferSchedule({ db: tx, offerId, externalUrlNeedsModeration: false,
+    input: { bookingMethod: "USE_PUBLICATION_SLOTS", classSchedule: { kind: "recurring", durationMin: 45, groups: next, dates: [], period: null, closedDates: [] } } }));
+  await apply(groups);
+  const minutes = async (classGroupId: string) => {
+    const from = new Date(Date.now() + 3 * 86_400_000);
+    const result = await getSlots({ offerId, classGroupId, from, to: new Date(from.getTime() + 2 * 86_400_000), requestedSeats: 1 });
+    const slots = Array.isArray(result) ? result : (result as { slots: Array<{ startsAt: Date; endsAt: Date }> }).slots;
+    assert.ok(slots.length > 0);
+    return [...new Set(slots.map(slot => (new Date(slot.endsAt).getTime() - new Date(slot.startsAt).getTime()) / 60_000))];
+  };
+  assert.deepEqual(await minutes(groups[0].id), [45]);
+  assert.deepEqual(await minutes(groups[1].id), [90]);
+  await apply([groups[0], { ...groups[1], durationMin: 120 }]);
+  assert.deepEqual(await minutes(groups[0].id), [45]);
+  assert.deepEqual(await minutes(groups[1].id), [120]);
+});
+
 test("две группы одновременно: собственные тарифы, квоты и транзакционное бронирование", async () => {
   const offerId = await newOffer({
     productType: "REGULAR_ACTIVITY", status: "PUBLISHED", bookingEnabled: true,
@@ -498,13 +533,15 @@ test("повторное сохранение регулярного распи�
   // Понедельники, 17:00 по Минску.
   const booked = await db.offerSession.create({ data: { offerId, startAt: new Date("2027-02-01T14:00Z"), endAt: new Date("2027-02-01T15:00Z"), capacity: 8 } });
   const empty = await db.offerSession.create({ data: { offerId, startAt: new Date("2027-02-08T14:00Z"), endAt: new Date("2027-02-08T15:00Z"), capacity: 8 } });
-  await db.bookingRequest.create({ data: { businessId, publicationType: "OFFER", offerId, offerSessionId: booked.id, customerName: "Parent", customerPhone: "+375291112233" } });
+  const request = await db.bookingRequest.create({ data: { businessId, publicationType: "OFFER", offerId, offerSessionId: booked.id, customerName: "Parent", customerPhone: "+375291112233" } });
   const state = () => db.offerSession.findUniqueOrThrow({ where: { id: booked.id }, select: { isCancelled: true, capacity: true } });
 
   await save([{ ...group, seats: 12 }]);
   assert.deepEqual(await state(), { isCancelled: false, capacity: 12 });
   assert.equal(await db.offerSession.count({ where: { id: empty.id } }), 0, "пустая сессия пересчитывается из правил");
 
+  // Закрытая заявка место не держит: старое занятие скрывается, но не удаляется.
+  await db.bookingRequest.update({ where: { id: request.id }, data: { status: "REJECTED" } });
   await save([group], ["2027-02-01"]);
   assert.equal((await state()).isCancelled, true, "закрытый день");
   await save([group]);
@@ -512,6 +549,63 @@ test("повторное сохранение регулярного распи�
   await save([{ ...group, time: "18:00" }]);
   assert.equal((await state()).isCancelled, true, "времени больше нет в расписании");
   assert.equal((await db.bookingRequest.count({ where: { offerSessionId: booked.id } })), 1);
+});
+
+test("регулярное расписание: занятое место нельзя убрать молча", async () => {
+  const offerId = await newOffer({ productType: "REGULAR_ACTIVITY" });
+  const group = { id: `hold-${run}`, tariffs: [], days: [1], time: "17:00", seats: 8 };
+  const twin = { ...group, id: `hold-twin-${run}` };
+  type Extra = { closedDates?: string[]; period?: { from: string | null; to: string | null } | null; durationMin?: number };
+  const save = (groups: Array<typeof group>, { closedDates = [], period = null, durationMin = 60 }: Extra = {}) => db.$transaction(tx => applyOfferSchedule({
+    db: tx, offerId, externalUrlNeedsModeration: false,
+    input: { classSchedule: { kind: "recurring", durationMin, groups, dates: [], period, closedDates } },
+  }));
+  await save([group, twin]);
+  const startsAt = new Date("2027-02-01T14:00Z"), endsAt = new Date("2027-02-01T15:00Z");
+  const session = await db.offerSession.create({ data: { offerId, startAt: startsAt, endAt: endsAt, capacity: 8 } });
+  const request = await db.bookingRequest.create({ data: {
+    businessId, publicationType: "OFFER", offerId, offerSessionId: session.id, classGroupId: group.id, startsAt, endsAt,
+    status: "CONFIRMED", customerName: "Parent", customerPhone: "+375291112233",
+  } });
+  const refused = async (attempt: Promise<void>) => {
+    await assert.rejects(attempt, (error: unknown) =>
+      error instanceof OfferScheduleValidationError && /1 февраля.*17:00 \(записей: 1\)/.test(error.message) && !error.message.includes("Parent"));
+    assert.equal((await db.offerSession.findUniqueOrThrow({ where: { id: session.id } })).isCancelled, false);
+    assert.equal((await db.offerClassGroup.findUniqueOrThrow({ where: { id: group.id } })).active, true, "отказ откатывает всё");
+  };
+  await refused(save([{ ...group, time: "18:00" }, twin]));
+  await refused(save([{ ...group, days: [2] }, twin]));
+  await refused(save([twin]));
+  await refused(save([group, twin], { closedDates: ["2027-02-01"] }));
+  await refused(save([group, twin], { period: { from: null, to: "2027-01-31" } }));
+  await refused(save([group, twin], { durationMin: 90 }));
+  await refused(db.$transaction(tx => applyOfferSchedule({ db: tx, offerId, externalUrlNeedsModeration: false, input: { classSchedule: {
+    kind: "dated", durationMin: 60, groups: [], period: null, closedDates: [], dates: [{ date: "2027-02-08", time: "17:00", seats: 5 }],
+  } } })));
+
+  await save([{ ...group, seats: 12, days: [1, 3] }]);
+  // Неподтверждённая заявка держит место, только пока не истёк срок удержания.
+  await db.bookingRequest.update({ where: { id: request.id }, data: { status: "NEW", holdUntil: new Date(Date.now() + 3_600_000) } });
+  await refused(save([{ ...group, time: "18:00" }]));
+  await db.bookingRequest.update({ where: { id: request.id }, data: { holdUntil: new Date(Date.now() - 1000) } });
+  await save([{ ...group, time: "18:00" }]);
+});
+
+test("разовые занятия: дату с записью нельзя убрать молча", async () => {
+  const offerId = await newOffer({ productType: "ONE_TIME_ACTIVITY" });
+  const save = (dates: Array<{ date: string; time: string; seats: number | null }>, durationMin = 60) => db.$transaction(tx => applyOfferSchedule({
+    db: tx, offerId, externalUrlNeedsModeration: false,
+    input: { classSchedule: { kind: "dated", durationMin, groups: [], dates, period: null, closedDates: [] } },
+  }));
+  const kept = { date: "2027-02-06", time: "12:00", seats: 5 }, other = { date: "2027-02-13", time: "12:00", seats: 5 };
+  await save([kept, other]);
+  const session = await db.offerSession.findFirstOrThrow({ where: { offerId }, orderBy: { startAt: "asc" } });
+  await db.bookingRequest.create({ data: { businessId, publicationType: "OFFER", offerId, offerSessionId: session.id, status: "CONFIRMED", customerName: "Parent", customerPhone: "+375291112233" } });
+  await assert.rejects(save([other]), OfferScheduleValidationError);
+  await assert.rejects(save([kept, other], 90), OfferScheduleValidationError);
+  assert.equal(await db.offerSession.count({ where: { offerId, isCancelled: false } }), 2);
+  await save([kept]);
+  assert.equal(await db.offerSession.count({ where: { offerId } }), 1, "свободную дату убрать можно");
 });
 
 test("две группы с одним временем и общим периодом сохраняются", async () => {
@@ -522,4 +616,72 @@ test("две группы с одним временем и общим пери�
   } } }));
   const booking = await db.offerBooking.findUniqueOrThrow({ where: { offerId } });
   assert.equal(await db.offerScheduleRule.count({ where: { offerBookingId: booking.id } }), 2);
+});
+
+test("«Занятия»: курс уходит из каталога, когда закончились все группы, лагеря и места туда не попадают", async () => {
+  const now = new Date("2026-12-22T09:00:00Z");
+  const rule = (validTo: string | null) => ({ weekday: 1, startMinutes: 600, endMinutes: 660, validTo: validTo ? new Date(`${validTo}T00:00:00Z`) : null });
+  const withRules = (rules: ReturnType<typeof rule>[]) => ({ productType: "REGULAR_ACTIVITY", offerBooking: { create: { rules: { create: rules } } } });
+  const listed = {
+    noSchedule: await newOffer({ productType: "REGULAR_ACTIVITY" }),
+    noRules: await newOffer(withRules([])),
+    openEnded: await newOffer(withRules([rule("2026-12-01"), rule(null)])),
+    lastDayToday: await newOffer(withRules([rule("2026-12-22")])),
+    legacyUntyped: await newOffer({ productType: null }),
+  };
+  const hidden = {
+    ended: await newOffer(withRules([rule("2026-12-01"), rule("2026-12-21")])),
+    placeVisit: await newOffer({ productType: "PLACE_VISIT" }),
+    camp: await newOffer({ productType: "CAMP" }),
+    legacyCamp: await newOffer({ productType: null, campProgramType: "городской" }),
+    party: await newOffer({ productType: "PARTY_SERVICE" }),
+  };
+  const rows = await db.offer.findMany({
+    where: { AND: [buildClassesMembershipWhere(now), { id: { in: [...Object.values(listed), ...Object.values(hidden)] } }] },
+    select: { id: true },
+  });
+  assert.deepEqual(rows.map((row) => row.id).sort(), Object.values(listed).sort());
+});
+
+test("вид тарифа сохраняется, а старый мастер без этого поля его не стирает", async () => {
+  const offerId = await newOffer({ productType: "REGULAR_ACTIVITY" });
+  const save = (kind?: "TRIAL" | null) => db.$transaction(tx => applyOfferSchedule({ db: tx, offerId, externalUrlNeedsModeration: false, input: { classSchedule: {
+    kind: "recurring", durationMin: 60, dates: [], closedDates: [], period: null,
+    groups: [{ id: `kind-${run}`, days: [1], time: "17:00", seats: 10,
+      tariffs: [{ id: `kind-tariff-${run}`, title: "Пробное", price: "0", unit: "занятие", ...(kind !== undefined ? { kind } : {}) }] }],
+  } } }));
+  const stored = async () => (await db.offerClassTariff.findUniqueOrThrow({ where: { id: `kind-tariff-${run}` } })).kind;
+  await save("TRIAL");
+  assert.equal(await stored(), "TRIAL");
+  await save();
+  assert.equal(await stored(), "TRIAL");
+  await save(null);
+  assert.equal(await stored(), null);
+});
+
+test("контент занятия пишется в колонки, старое предложение открывается с пустыми значениями", async () => {
+  const offerId = await newOffer({ productType: "REGULAR_ACTIVITY", agePolicy: "SPECIFIC", ageMinMonths: 48, ageMaxMonths: 96 });
+  const old = await db.offer.findUniqueOrThrow({ where: { id: offerId } });
+  assert.deepEqual([old.classFormat, old.classLanguages, old.classAgeGroups, old.classGroupProfiles, old.classTeachers], [null, [], [], null, null]);
+  assert.deepEqual([old.ageMinMonths, old.ageMaxMonths], [48, 96]);
+
+  const save = (value: unknown) => db.offer.update({
+    where: { id: offerId }, data: classContentOfferColumns(classContentInputSchema.parse(value), "REGULAR_ACTIVITY"),
+  });
+  const saved = await save({ format: "HYBRID", languages: ["english"], groups: [{ id: "g1", ageGroups: ["3-5"], format: "ONLINE" }], teachers: [{ id: "t1", name: "Анна", groupIds: ["g1"] }] });
+  assert.deepEqual([saved.classFormat, saved.classAgeGroups, saved.ageMinMonths, saved.ageMaxMonths], ["HYBRID", ["3-5"], 36, 60]);
+  assert.equal(readClassTeachers(saved.classTeachers)[0].name, "Анна");
+  assert.equal((await save({ teachers: [] })).classTeachers, null);
+});
+
+test("база педагогов: чужой бизнес не видит, не меняет и не удаляет", async () => {
+  await newOffer();
+  const input = { name: "Анна", role: null, experienceMonths: 18, photoUrl: null, directions: [] };
+  const teacher = await createBusinessTeacher(businessId, input);
+  assert.deepEqual(await listBusinessTeachers("other-business"), []);
+  assert.equal(await updateBusinessTeacher("other-business", teacher.id, { ...input, name: "Чужая" }), null);
+  assert.equal(await archiveBusinessTeacher("other-business", teacher.id), false);
+  assert.equal((await updateBusinessTeacher(businessId, teacher.id, { ...input, name: "Анна К." }))?.name, "Анна К.");
+  assert.equal(await archiveBusinessTeacher(businessId, teacher.id), true);
+  assert.deepEqual(await listBusinessTeachers(businessId), []);
 });

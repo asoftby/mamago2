@@ -16,6 +16,10 @@ export function offerIsClass(productType: string | null | undefined): boolean {
   return productType === "ONE_TIME_ACTIVITY" || productType === "REGULAR_ACTIVITY";
 }
 
+/** Вид тарифа. `null` — старый тариф, у которого вид не указан. */
+export const CLASS_TARIFF_KINDS = ["TRIAL", "SINGLE", "PASS"] as const;
+export type ClassTariffKind = (typeof CLASS_TARIFF_KINDS)[number];
+
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -23,10 +27,12 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export interface ClassSessionGroup {
   id: string;
   title?: string;
-  tariffs?: Array<{ id: string; title: string; price: string; unit: string; periodDays?: number | null; visitsCount?: number | null }>;
+  tariffs?: Array<{ id: string; kind?: ClassTariffKind | null; title: string; price: string; unit: string; periodDays?: number | null; visitsCount?: number | null }>;
   days: number[];
   time: string;
   seats: string;
+  /** Длительность группы в минутах; undefined — общая длительность предложения. */
+  durationMin?: number;
   /** Отдельный период группы; undefined наследует общий период, null — без границ. */
   period?: { from: string | null; to: string | null } | null;
 }
@@ -89,8 +95,10 @@ const classPricingDraftGroupSchema = z.object({
   days: z.array(z.number().finite()).max(7),
   time: z.string().max(32),
   seats: z.string().max(4096),
+  durationMin: z.number().finite().optional(),
   tariffs: z.array(z.object({
     id: z.string().min(1).max(128),
+    kind: z.enum(CLASS_TARIFF_KINDS).nullable().optional(),
     title: z.string().max(4096),
     price: z.string().max(4096),
     unit: z.string().max(4096),
@@ -170,6 +178,7 @@ export const classScheduleInputSchema = z
           title: z.string().trim().max(120).optional(),
           tariffs: z.array(z.object({
             id: z.string().min(1).max(128),
+            kind: z.enum(CLASS_TARIFF_KINDS).nullable().optional(),
             title: z.string().trim().min(1).max(120),
             price: z.string().trim().regex(/^\d+(?:[.,]\d{1,2})?$/, "Цена должна быть числом в BYN с точностью до двух знаков"),
             unit: z.string().trim().min(1).max(80),
@@ -179,6 +188,7 @@ export const classScheduleInputSchema = z
           days: z.array(z.number().int().min(1).max(7)).min(1).max(7),
           time: z.string().regex(TIME_RE),
           seats: seatsSchema,
+          durationMin: z.number().int().min(15).max(720).optional(),
           period: periodSchema.optional(),
         }),
       )
@@ -212,7 +222,7 @@ export const classScheduleInputSchema = z
         ctx.addIssue({ code: "custom", path: ["groups", i, "period"], message: "Конец курса раньше начала" });
       }
       const start = timeToMinutes(group.time);
-      if (start !== null && start + value.durationMin > 1440) {
+      if (start !== null && start + (group.durationMin ?? value.durationMin) > 1440) {
         ctx.addIssue({ code: "custom", path: ["groups", i, "time"], message: "Занятие не должно заканчиваться после полуночи" });
       }
     }
@@ -237,7 +247,9 @@ export function buildClassScheduleInput(
   classDuration: string | null | undefined,
 ): ClassScheduleInput | null {
   if (!offerIsClass(productType)) return null;
-  const durationMin = parseClassDurationMinutes(classDuration);
+  // Общая длительность нужна старым предложениям; у групп со своей она берётся из первой.
+  const durationMin = parseClassDurationMinutes(classDuration) ??
+    (productType === "REGULAR_ACTIVITY" ? form.groups.find((group) => group.durationMin)?.durationMin ?? null : null);
   if (durationMin === null) return null;
   const kind = productType === "REGULAR_ACTIVITY" ? "recurring" : "dated";
   const hasPeriod = Boolean(form.periodFrom || form.periodTo);
@@ -250,6 +262,7 @@ export function buildClassScheduleInput(
             .filter((group) => group.days.length > 0 && TIME_RE.test(group.time))
             .map((group) => ({
               id: group.id, ...(group.title !== undefined ? { title: group.title } : {}), tariffs: group.tariffs ?? [], days: [...new Set(group.days)].sort(), time: group.time, seats: parseSeats(group.seats),
+              ...(group.durationMin !== undefined ? { durationMin: group.durationMin } : {}),
               ...(group.period !== undefined ? { period: group.period } : {}),
             }))
         : [],
@@ -277,7 +290,9 @@ export function getClassScheduleMissingFields(
     missing.push("Количество мест должно быть целым числом от 1 до 1000");
   }
   const duration = parseClassDurationMinutes(classDuration);
-  if (duration === null) missing.push("Продолжительность занятия числом");
+  const ownDurations = productType === "REGULAR_ACTIVITY" && form.groups.length > 0 &&
+    form.groups.every((group) => group.durationMin !== undefined);
+  if (duration === null && !ownDurations) missing.push("Продолжительность занятия числом");
   if (productType === "REGULAR_ACTIVITY") {
     const valid = form.groups.filter((group) => group.days.length > 0 && TIME_RE.test(group.time));
     if (valid.length === 0) missing.push("Дни и время занятий");
@@ -287,7 +302,7 @@ export function getClassScheduleMissingFields(
       (group.tariffs?.length ?? 0) > 0 &&
       (group.days.length === 0 || !TIME_RE.test(group.time))
     )) missing.push("Расписание для каждой группы с тарифами");
-    if (duration !== null && valid.some((group) => (timeToMinutes(group.time) ?? 0) + duration > 1440)) {
+    if (valid.some((group) => (timeToMinutes(group.time) ?? 0) + (group.durationMin ?? duration ?? 0) > 1440)) {
       missing.push("Занятие заканчивается после полуночи");
     }
     const tariffIds = new Set<string>();
@@ -323,6 +338,7 @@ export function groupsFromRules(
   rules: Array<{
     weekday: number;
     startMinutes: number;
+    endMinutes?: number;
     capacity: number | null;
     classGroupId?: string | null;
     validFrom?: Date | string | null;
@@ -346,6 +362,8 @@ export function groupsFromRules(
         days: [rule.weekday],
         time: minutesToTime(rule.startMinutes),
         seats: rule.capacity ? String(rule.capacity) : "",
+        ...(rule.endMinutes !== undefined && rule.endMinutes > rule.startMinutes
+          ? { durationMin: rule.endMinutes - rule.startMinutes } : {}),
         ...(separatePeriods ? { period } : {}),
       });
     }

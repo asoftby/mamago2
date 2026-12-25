@@ -55,17 +55,20 @@ export const V2_STEPS: OfferWizardStepDef[] = [
   },
 ];
 
-/** For regular classes, a group must be configured before a group tariff.
- * Keep step ordering independent of UI imports so it is testable in Node. */
+/** Занятия: условия и контакты — два шага, группы создаются на шаге «О предложении». */
+export const CLASS_STEPS: OfferWizardStepDef[] = V2_STEPS.flatMap((step): OfferWizardStepDef[] =>
+  step.key === "terms"
+    ? [
+        { key: "terms", title: "Условия", description: "Что важно знать родителю до записи", shortLabel: "Условия" },
+        { key: "contacts", title: "Контакты", description: "Как с вами связаться", shortLabel: "Контакты" },
+      ]
+    : [step]);
+
+const isClassProduct = (productType: OfferProductType | null | undefined) =>
+  productType === "ONE_TIME_ACTIVITY" || productType === "REGULAR_ACTIVITY";
+
 export function getV2StepsForProductType(productType: OfferProductType | null | undefined): OfferWizardStepDef[] {
-  if (productType !== "REGULAR_ACTIVITY") return V2_STEPS;
-  const order: OfferWizardStepKey[] =
-    ["type", "about", "schedule", "services", "terms", "review"];
-  return order.map((key) => {
-    const step = V2_STEPS.find((candidate) => candidate.key === key);
-    if (!step) throw new Error(`Missing V2 step: ${key}`);
-    return step;
-  });
+  return isClassProduct(productType) ? CLASS_STEPS : V2_STEPS;
 }
 
 export function v2StepDefWithoutKey(key: OfferWizardStepKey): Omit<OfferWizardStepDef, "key"> {
@@ -93,21 +96,21 @@ export function getV2StepMembers(
 ): OfferWizardStepKey[] {
   const isCamp = data.offerWizardType === "CAMP";
   const isParty = isPartyProduct(data.productType);
+  const isClass = isClassProduct(data.productType);
 
   switch (key) {
     case "about":
+      if (isClass) return ["classPlace", "details", "photo", "classGroups", "classTeachers"];
       return isParty ? ["placements", "details", "photo"] : ["details", "photo"];
     case "services":
       return ["price"];
     case "schedule":
       if (isCamp) return ["campSchedule", "accommodation", "bookingMethod"];
       if (isParty) return ["openingHours", "bookingMethod"];
-      if (data.productType === "ONE_TIME_ACTIVITY" || data.productType === "REGULAR_ACTIVITY") {
-        return ["conditions", "classSchedule", "bookingMethod"];
-      }
+      if (isClass) return ["classSchedule", "bookingMethod"];
       return ["conditions", "openingHours", "bookingMethod"];
     case "terms":
-      return ["contacts"];
+      return isClass ? ["classTerms"] : ["contacts"];
     default:
       return [];
   }

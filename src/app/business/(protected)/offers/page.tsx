@@ -59,10 +59,9 @@ export default async function OffersPage({
 
   const placeIds = userPlaces.map(p => p.id);
 
-  const offers = placeIds.length > 0
-    ? await prisma.offer.findMany({
+  const offers = await prisma.offer.findMany({
         where: {
-          placeId: { in: placeIds },
+          OR: [{ placeId: { in: placeIds } }, { placeId: null, ownerBusinessId: business.id }],
           ...(view === "archived"
             ? { archivedAt: { not: null } }
             : { archivedAt: null }),
@@ -85,6 +84,8 @@ export default async function OffersPage({
           createdAt: true,
           slug: true,
           campProgramType: true,
+          productType: true,
+          classFormat: true,
           placeId: true,
           place: {
             select: {
@@ -100,20 +101,11 @@ export default async function OffersPage({
           },
         },
         orderBy: { createdAt: "desc" },
-      })
-    : [];
-  // offers was filtered by placeId: { in: placeIds } above, so place can
-  // never be null here — this narrows the type without a blind assertion.
-  const placedOffers = offers.map((offer) => {
-    if (!offer.place) {
-      throw new Error(`Offer ${offer.id} matched the business's placeId filter but has no place`);
-    }
-    return { ...offer, placeId: offer.place.id, place: offer.place };
-  });
+      });
 
   const [metricsByEntity, freeBoost] = await Promise.all([getPerformanceMetricsByEntity({
     events: [],
-    offers: placedOffers.map((offer) => ({
+    offers: offers.map((offer) => ({
       id: offer.id,
       title: offer.title,
       updatedAt: offer.createdAt,
@@ -124,7 +116,7 @@ export default async function OffersPage({
     freeBoost.candidates.filter((candidate) => candidate.publicationType === "OFFER").map((candidate) => [candidate.id, candidate]),
   );
 
-  const offersWithMetrics = placedOffers.map((offer) => ({
+  const offersWithMetrics = offers.map((offer) => ({
     ...offer,
     boostDisabled: !freeBoost.availableToday || !boostCandidates.get(offer.id)?.eligible || Boolean(boostCandidates.get(offer.id)?.activeBoostUntil),
     boostNextFreeAt: boostCandidates.get(offer.id)?.activeFreeBoostUntil ?? null,

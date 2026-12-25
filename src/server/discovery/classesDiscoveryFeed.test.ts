@@ -43,13 +43,18 @@ test("classes discovery price filters use the same canonical semantics as events
   assert.equal(buildCanonicalOfferPriceWhere({ priceMax: -1 }), null);
 });
 
-test("«Занятия» lists one-off classes with dates ahead and never party services", () => {
+test("«Занятия» lists only regular and one-off classes: no camps, place visits or party services", () => {
   const now = new Date("2026-12-14T12:00:00Z");
   assert.deepEqual(buildClassesMembershipWhere(now), {
     OR: [
       {
         kind: "SERVICE",
-        OR: [{ productType: null }, { productType: { notIn: ["PARTY_SERVICE", "PARTY_PACKAGE"] } }],
+        OR: [{ productType: "REGULAR_ACTIVITY" }, { productType: null, campProgramType: null }],
+        NOT: {
+          offerBooking: {
+            rules: { some: {}, none: { OR: [{ validTo: null }, { validTo: { gte: new Date("2026-12-14T00:00:00Z") } }] } },
+          },
+        },
       },
       {
         productType: "ONE_TIME_ACTIVITY",

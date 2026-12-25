@@ -6,13 +6,14 @@ import { Input } from "@/components/ui/input";
 import Link from "next/link";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import type { PriceItem } from "@/lib/priceItems";
+import { ClassTariffChoice } from "./class-card/ClassTariffChoice";
 
 type ClassSlot = {
   startsAt: string;
   endsAt: string;
   remainingSeats: number | null;
 };
-type ClassGroup = { id: string; title: string; tariffs: Array<PriceItem & { periodDays?: number | null }>; slots: ClassSlot[] };
+type ClassGroup = { id: string; title: string; tariffs: Array<PriceItem & { periodDays?: number | null; freeTrial?: boolean }>; slots: ClassSlot[] };
 type SlotsResponse = { slots?: ClassSlot[]; groups?: ClassGroup[]; error?: string };
 type BookingResponse = { bookingId?: string; requestNumber?: number; status?: string; holdUntil?: string; error?: string };
 type PublicBookingOption = {
@@ -45,12 +46,14 @@ export function classTariffPriceLabel(price: string | number | null | undefined,
   return per ? `${amount} / ${per}` : amount;
 }
 
-export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, tariffs = [], onRequestInstead }: {
+export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, tariffs = [], initialGroupId = "", onRequestInstead }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   offerId: string;
   offerTitle: string;
   tariffs?: PriceItem[];
+  /** Группа, из панели которой открыли окно. */
+  initialGroupId?: string;
   onRequestInstead?: () => void;
 }) {
   const [slots, setSlots] = useState<ClassSlot[]>([]);
@@ -86,6 +89,10 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
   const [priceQuote, setPriceQuote] = useState<PriceQuoteResponse["quote"] | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) { setSelectedGroupId(initialGroupId); setSelectedTariffId(""); }
+  }, [open, initialGroupId]);
 
   useEffect(() => {
     if (!open) return;
@@ -266,7 +273,7 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
       title="Запись на занятие"
       subtitle={offerTitle}
       heightMode="tall"
-      dialogContentClassName="max-w-xl"
+      dialogContentClassName="!max-w-[576px]"
     >
       {bookingId ? (
         <div role="status" className="space-y-3 p-5">
@@ -320,13 +327,11 @@ export function ClassBookingOverlay({ open, onOpenChange, offerId, offerTitle, t
             </div>
           )}
           {shownTariffs.length > 0 && (
-            <div className="space-y-2">
-              <label htmlFor="class-tariff" className="text-sm font-medium">Тариф</label>
-              <select id="class-tariff" required value={selectedTariffId} onChange={(event) => setSelectedTariffId(event.target.value)} className="w-full rounded-xl border bg-background p-3 text-sm">
-                <option value="">Выберите тариф</option>
-                {shownTariffs.map((tariff) => <option key={tariff.id} value={tariff.id}>{tariff.label} — {classTariffPriceLabel(tariff.price, tariff.unit)}</option>)}
-              </select>
-            </div>
+            <ClassTariffChoice key={selectedGroupId} value={selectedTariffId} onChange={setSelectedTariffId}
+              tariffs={shownTariffs.map((tariff) => ({
+                id: tariff.id, label: tariff.label, price: classTariffPriceLabel(tariff.price, tariff.unit),
+                freeTrial: "freeTrial" in tariff && tariff.freeTrial === true,
+              }))} />
           )}
           {durationOptions.length > 1 && (
             <div className="space-y-2">

@@ -177,7 +177,7 @@ export function getPublicActivityDetailWhere(): Prisma.ActivityWhereInput {
   };
 }
 
-/** Публичные офферы (через место) */
+/** Публичные офферы: через место, а занятия только онлайн — через бизнес. */
 export function getPublicPublishedOfferWhere(
   now: Date = new Date()
 ): Prisma.OfferWhereInput {
@@ -185,7 +185,18 @@ export function getPublicPublishedOfferWhere(
     AND: [
       { status: "PUBLISHED" },
       { archivedAt: null },
-      { place: getPublicPublishedPlaceWhere(now) },
+      {
+        OR: [
+          { place: getPublicPublishedPlaceWhere(now) },
+          // Online-only class without a Place: the business itself must be active.
+          {
+            placeId: null,
+            classFormat: "ONLINE",
+            productType: { in: ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] },
+            ownerBusiness: { operationalStatus: "ACTIVE" },
+          },
+        ],
+      },
     ],
   };
 }

@@ -5,6 +5,7 @@
  * Provides usage mapping and orphan detection.
  */
 
+import { readClassTeachers } from "@/lib/offers/offerClassContent";
 import { prisma } from "@/lib/prisma";
 import { MediaEntityType } from "@prisma/client";
 import {
@@ -703,6 +704,16 @@ export async function syncOfferMediaUsage(offerId: string) {
       }
     } catch (error) {
       console.error(`Error parsing galleryImages for offer ${offerId}:`, error);
+    }
+  }
+
+  // Teacher photos (copy stored with the class offer)
+  for (const teacher of readClassTeachers(offer.classTeachers)) {
+    if (!teacher.photoUrl) continue;
+    const photoAsset = await findMediaAssetByReference(teacher.photoUrl);
+    if (photoAsset) {
+      mediaIds.add(photoAsset.id);
+      usageRecords.push({ mediaId: photoAsset.id, field: "classTeachers" });
     }
   }
 

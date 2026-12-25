@@ -210,7 +210,7 @@ export async function approveOfferRevision(revisionId: string, reviewerId: strin
     return { revision, offerId: live.id, title: (data.title as string | undefined) ?? live.title, authorId: revision.authorId, payload };
   });
 
-  if ("coverImage" in result.payload || "galleryImages" in result.payload) {
+  if ("coverImage" in result.payload || "galleryImages" in result.payload || "classTeachers" in result.payload) {
     try {
       await syncOfferMediaUsage(result.offerId);
     } catch (error) {
