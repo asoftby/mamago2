@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { PublicFooter } from "./PublicFooter";
 
 const footerSource = readFileSync(new URL("./PublicFooter.tsx", import.meta.url), "utf8");
 const navSource = readFileSync(new URL("./FooterPrimaryNavigation.tsx", import.meta.url), "utf8");
@@ -89,6 +93,21 @@ assert.match(
   layoutSource,
   /isMyPlanFullPageRoute\(pathname\)/,
   "Plan sticky footer clearance uses the shared full-page plan route helper",
+);
+
+function footerHtml(legalLinks?: { href: string; title: string }[]) {
+  const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} } as unknown as AppRouterInstance;
+  return renderToStaticMarkup(
+    createElement(AppRouterContext.Provider, { value: router }, createElement(PublicFooter, { legalLinks })),
+  );
+}
+const withoutDocuments = footerHtml();
+assert.doesNotMatch(withoutDocuments, /href="#"/, "No dead placeholder links in the footer");
+assert.doesNotMatch(withoutDocuments, /\/legal\//, "Unpublished documents are not linked");
+assert.match(
+  footerHtml([{ href: "/legal/test-document", title: "Тестовый документ" }]),
+  /<a[^>]*href="\/legal\/test-document"[^>]*>Тестовый документ<\/a>/,
+  "Published documents are linked by their own title",
 );
 
 console.log("PublicFooter contract tests: OK");

@@ -5,6 +5,7 @@ import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import { buildOrganizationJsonLd } from "@/lib/seo/schema/buildOrganizationJsonLd";
 import { buildWebSiteJsonLd } from "@/lib/seo/schema/buildWebSiteJsonLd";
 import { getPublicSocialLinks } from "@/lib/site/publicSocialLinks";
+import { getFooterLegalLinks } from "@/lib/pages/footerLegalLinks";
 import { PublicLayoutBody } from "./PublicLayoutBody";
 import { HeaderDiscoveryFiltersProviderWrapper } from "./HeaderDiscoveryFiltersProviderWrapper";
 import { PublicationIntentProvider } from "@/contexts/PublicationIntentContext";
@@ -19,7 +20,7 @@ import { BetaTip } from "@/components/shared/BetaTip";
 import { DiscoveryBudgetProvider } from "@/features/filters/discovery/discoveryBudgetContext";
 import { getExternalAnalyticsConfig } from "@/server/services/analytics/externalAnalyticsConfig";
 
-export default function PublicGroupLayout({
+export default async function PublicGroupLayout({
   children,
 }: {
   children: React.ReactNode;
@@ -34,6 +35,7 @@ export default function PublicGroupLayout({
     publicBase,
   });
   const externalAnalytics = getExternalAnalyticsConfig();
+  const legalLinks = await getFooterLegalLinks();
 
   return (
     <PublicProviders externalAnalytics={externalAnalytics}>
@@ -47,7 +49,7 @@ export default function PublicGroupLayout({
                   <JsonLd data={[organizationJsonLd, webSiteJsonLd]} />
                   <SiteHeader />
 
-                  <PublicLayoutBody>{children}</PublicLayoutBody>
+                  <PublicLayoutBody legalLinks={legalLinks}>{children}</PublicLayoutBody>
                   <FamilyDerivedAgeSync />
                   <MyPlanProvider />
                   <BetaTip />
