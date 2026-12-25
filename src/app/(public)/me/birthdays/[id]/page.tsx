@@ -9,6 +9,7 @@ import { readPartyOrder } from "@/server/birthday/partyDraft.service";
 import { PartyApiError } from "@/server/birthday/partyDraft.validation";
 import { partyCancelBlocker } from "@/server/birthday/partyCancelRules";
 import { partyAlternativeBlocker } from "@/server/birthday/partyAlternativeRules";
+import { partyPlanAgreeBlocker } from "@/server/birthday/partyPlanStatus";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
 import { wishlistEnabled } from "@/server/wishlist/wishlistPure";
 import { partyGiftsHref } from "@/features/wishlist/lib/wishlistView";
@@ -76,6 +77,8 @@ export default async function MeBirthdayDetailPage({ params }: PageProps) {
       title: offer.place?.title ?? offer.title,
       phone: offer.bookingPhone?.trim() || offer.contactPhone?.trim() || offer.place?.phone?.trim() || null,
     })),
+    // The plan summary is shown once the main service is confirmed (wave 3.3).
+    planBlocker: party.status === "ANCHOR_CONFIRMED" ? partyPlanAgreeBlocker(party) : null,
     cost: (() => {
       const cost = submittedCostOf(party);
       return cost ? {

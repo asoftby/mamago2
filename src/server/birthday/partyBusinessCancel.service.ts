@@ -84,10 +84,14 @@ export async function cancelConfirmedPartyRequest(params: {
       });
     }
     await tx.partyOrder.updateMany({
-      where: { id: order.id, status: PartyOrderStatus.ANCHOR_CONFIRMED },
+      where: { id: order.id, status: { in: [
+        PartyOrderStatus.ANCHOR_CONFIRMED, PartyOrderStatus.AGREED, PartyOrderStatus.CHANGE_PENDING,
+      ] } },
       data: {
         version: { increment: 1 },
-        ...(item.role === PartyItemRole.ANCHOR ? { status: PartyOrderStatus.NEEDS_ALTERNATIVE } : {}),
+        // An agreed plan is no longer valid once a performer leaves: the parent picks a
+        // replacement and confirms the plan again.
+        status: item.role === PartyItemRole.ANCHOR ? PartyOrderStatus.NEEDS_ALTERNATIVE : PartyOrderStatus.ANCHOR_CONFIRMED,
       },
     });
     await tx.bookingActivity.create({
