@@ -188,3 +188,65 @@ test("nobody waits on or takes locks of a party that is not theirs (LX-14)", asy
     await holder;
   }
 });
+
+test("a lost package is replaced by another package; the confirmed photographer stays (J, F)", async () => {
+  const ctx = await fixture();
+  const run = randomUUID().slice(0, 9);
+  const place1 = await db.place.findFirstOrThrow({ where: { offers: { some: { id: ctx.venue.id } } } });
+  const business1 = place1.ownerBusinessId!;
+  const place2 = await db.place.create({
+    data: { title: `Pkg hall ${run}`, shortDesc: "fixture", status: "PUBLISHED", cityId: place1.cityId,
+      ownerBusinessId: ctx.business2.id, createdByUserId: ctx.business2.ownerUserId, activityTypes: [], ageTags: [], visitFormats: [] },
+  });
+  const pkg = (placeId: string, included: string[]) => db.offer.create({
+    data: { title: `Package ${run}`, kind: "SERVICE", productType: "PARTY_PACKAGE", placeId, status: "PUBLISHED",
+      priceFrom: 485, priceMode: "EXACT", currency: "BYN", details: { includedCategories: included },
+      placements: { create: { key: "BIRTHDAY", status: "APPROVED" } } },
+  });
+  const oldPackage = await pkg(place1.id, ["ANIMATOR"]);
+  const newPackage = await pkg(place2.id, ["ANIMATOR"]);
+  const clashingPackage = await pkg(place2.id, ["PHOTO"]);
+
+  const order = await db.partyOrder.create({
+    data: { ownerUserId: ctx.parent.id, citySlug: "minsk", venueMode: "PACKAGE", status: "NEEDS_ALTERNATIVE", version: 5,
+      eventDate, timeFrom: "10:00", timeTo: "13:00", childrenCount: 8, adultsCount: 2,
+      packageAddonSnapshot: { packageId: oldPackage.id, stale: true } },
+  });
+  const anchor = await db.partyOrderItem.create({
+    data: { partyOrderId: order.id, category: "OTHER", role: "ANCHOR", offerId: oldPackage.id,
+      businessId: business1, status: "NEEDS_DECISION" },
+  });
+  await db.bookingRequest.create({ data: { businessId: business1, userId: ctx.parent.id, publicationType: "OFFER",
+    offerId: oldPackage.id, kind: "PARTY", partyOrderItemId: anchor.id, status: "CANCELLED", partyStage: "CANCELLED",
+    partyCloseReason: "BUSINESS_CANCELLED", requestedDate: eventDate, requestedTime: "10:00" } });
+  const oldIncluded = await db.partyOrderItem.create({
+    data: { partyOrderId: order.id, category: "ANIMATOR", role: "INCLUDED", parentItemId: anchor.id,
+      businessId: business1, status: "CANCELLED", position: 1 },
+  });
+  const photographer = await db.partyOrderItem.create({
+    data: { partyOrderId: order.id, category: "PHOTO", role: "STANDALONE", offerId: ctx.photo2.id,
+      businessId: ctx.business2.id, status: "CONFIRMED", position: 2 },
+  });
+  const confirmed = await db.bookingRequest.create({ data: { businessId: ctx.business2.id, userId: ctx.parent.id,
+    publicationType: "OFFER", offerId: ctx.photo2.id, kind: "PARTY", partyOrderItemId: photographer.id,
+    status: "CONFIRMED", partyStage: "CONFIRMED", requestedDate: eventDate, requestedTime: "10:00" } });
+  await db.partyOrderItem.update({ where: { id: photographer.id }, data: { confirmedBookingRequestId: confirmed.id } });
+
+  const call = (offerId: string) => choosePartyAlternative({ ownerUserId: ctx.parent.id, partyId: order.id,
+    itemId: anchor.id, offerId, expectedVersion: order.version });
+  // A single service cannot replace a package, and a package that repeats the confirmed photographer is refused.
+  await assert.rejects(call(ctx.venue2.id), isPartyError(422));
+  await assert.rejects(call(clashingPackage.id), isPartyError(422));
+
+  const result = await call(newPackage.id);
+  assert.equal(result.alreadyRequested, false);
+  const after = await db.partyOrder.findUniqueOrThrow({ where: { id: order.id } });
+  assert.equal(after.status, "ANCHOR_PENDING");
+  assert.equal(after.packageAddonSnapshot, null);
+  assert.equal((await db.partyOrderItem.findUniqueOrThrow({ where: { id: anchor.id } })).offerId, newPackage.id);
+  assert.equal((await db.partyOrderItem.findUniqueOrThrow({ where: { id: oldIncluded.id } })).status, "CANCELLED");
+  const included = await db.partyOrderItem.findMany({ where: { parentItemId: anchor.id, role: "INCLUDED", status: { not: "CANCELLED" } } });
+  assert.deepEqual(included.map(item => [item.category, item.businessId]), [["ANIMATOR", ctx.business2.id]]);
+  const kept = await db.partyOrderItem.findUniqueOrThrow({ where: { id: photographer.id } });
+  assert.deepEqual([kept.status, kept.confirmedBookingRequestId], ["CONFIRMED", confirmed.id]);
+});

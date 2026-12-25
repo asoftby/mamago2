@@ -8,7 +8,7 @@ import { checkRateLimit } from "@/lib/security/rateLimit";
 import { findCandidatesForParty } from "@/server/birthday/partyOrderCandidates.service";
 import { partyRouteError, privatePartyResponse } from "@/server/birthday/partyRouteResponses";
 
-const querySchema = z.object({ category: z.nativeEnum(PartyCategory) }).strict();
+const querySchema = z.object({ category: z.nativeEnum(PartyCategory), itemId: z.string().min(1).max(64).optional() }).strict();
 
 export async function GET(
   request: NextRequest,
@@ -27,7 +27,7 @@ export async function GET(
     if (!limit.allowed) return NextResponse.json({ error: "Слишком много запросов" }, { status: 429 });
     const input = querySchema.parse(Object.fromEntries(request.nextUrl.searchParams));
     const { id } = await params;
-    const proposal = await findCandidatesForParty(user.id, id, input.category);
+    const proposal = await findCandidatesForParty(user.id, id, input.category, [], input.itemId);
     // One bounded query (≤5 rows) so the parent sees names, not ids.
     const offers = proposal.candidates.length ? await prisma.offer.findMany({
       where: { id: { in: proposal.candidates.map((candidate) => candidate.offerId) } },

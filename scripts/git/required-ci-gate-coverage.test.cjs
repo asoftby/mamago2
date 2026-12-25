@@ -55,7 +55,7 @@ test('required CI/typecheck includes every full local gate suite and equivalent 
   assert.equal(full[0], 'tsc --noEmit', 're-audit local typecheck coverage if the gate changes');
   assert.equal(full.at(-1), 'pnpm build', 're-audit production build coverage if the gate changes');
   assert.equal(scripts.build, scripts['build:ci'], 'CI must build the same application and worker as local');
-  assert.ok(commands.includes('NODE_OPTIONS=--max-old-space-size=6144 pnpm tsc --noEmit'));
+  assert.ok(commands.includes('NODE_OPTIONS=--max-old-space-size=8192 pnpm tsc --noEmit'));
   assert.ok(commands.includes('pnpm build:ci'));
   const suites = full.slice(1, -1);
   for (const suite of suites) {
