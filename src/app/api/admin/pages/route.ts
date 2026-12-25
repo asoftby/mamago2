@@ -1,3 +1,5 @@
+import { revalidateTag } from "next/cache";
+import { FOOTER_LEGAL_LINKS_TAG } from "@/lib/pages/footerLegalLinks";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminOrModerator } from "@/lib/article/requireAdminOrModerator";
 import { listPages, createPage } from "@/lib/pages/service";
@@ -58,6 +60,7 @@ export async function POST(req: NextRequest) {
     }
 
     const page = await createPage(parsed.data, user.id);
+    revalidateTag(FOOTER_LEGAL_LINKS_TAG, { expire: 0 });
     return NextResponse.json(page, { status: 201 });
   } catch (error) {
     console.error("[admin/pages POST]", error);

@@ -15,11 +15,13 @@ export async function PublicEventReviews({ eventId, targetType = "EVENT" }: { ev
     rating: review.rating,
     text: review.text,
     publishedAt: review.date || null,
+    ownerReplyText: review.businessReply,
   }));
   return <PublicationReviewsSection
     reviews={reviews}
     placeId={`${targetType.toLowerCase()}-${eventId}`}
     title={targetType === "OFFER" ? "Отзывы о предложении" : "Отзывы о событии"}
+    replyLabel="Ответ организатора"
     subjectLabel={targetType === "OFFER" ? "предложении" : "событии"}
     rating={result.average ?? undefined}
     reviewCount={result.average === null ? undefined : result.count}

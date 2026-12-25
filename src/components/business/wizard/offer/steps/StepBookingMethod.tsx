@@ -30,7 +30,7 @@ const LEGACY_LABELS: Record<NonNullable<OfferScheduleForm["legacyBookingMode"]>,
 export function StepBookingMethod({ data, onChange, isEditable, externalUrlLocked = false }: StepBookingMethodProps) {
   const schedule = data.schedule;
   const update = (patch: Partial<OfferScheduleForm>) => onChange({ schedule: { ...schedule, ...patch } });
-  // Место, праздник и занятия: два блока расписания перед способом записи; у лагеря — смены на своём блоке выше.
+  // Место и праздник: два блока расписания перед способом записи; у лагеря — смены на своём блоке выше.
   const number = data.productType === "CAMP" ? 1 : 3;
   const urlError = schedule.bookingMethod === "EXTERNAL" ? validateExternalUrl(schedule.externalUrl) : null;
   const isCamp = data.productType === "CAMP" || data.offerWizardType === "CAMP";
@@ -54,7 +54,7 @@ export function StepBookingMethod({ data, onChange, isEditable, externalUrlLocke
     <section className="space-y-4" aria-labelledby="schedule-booking-title">
       <div>
         <h3 id="schedule-booking-title" className="text-base font-semibold">
-          {number}. Как к вам записываются
+          {isClass ? "Приём заявок" : `${number}. Как к вам записываются`}
         </h3>
         <p className="text-sm text-muted-foreground">
           {isCamp
@@ -96,7 +96,8 @@ export function StepBookingMethod({ data, onChange, isEditable, externalUrlLocke
             label: "По заявке",
             description: "Родитель оставляет заявку и желаемую дату, вы отвечаете в кабинете",
           },
-          ...(isClass ? [{
+          // Онлайн-запись занятий пока не предлагаем; у кого она уже включена, та остаётся.
+          ...(isClass && schedule.bookingMethod === "USE_PUBLICATION_SLOTS" ? [{
             value: "USE_PUBLICATION_SLOTS" as const,
             label: "Онлайн-запись на время",
             description: "Родитель выбирает группу и время, место удерживается 2 часа до вашего подтверждения",
