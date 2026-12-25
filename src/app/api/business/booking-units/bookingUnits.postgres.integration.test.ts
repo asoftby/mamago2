@@ -140,6 +140,66 @@ test("business resource lifecycle with optional offers and protected bookings", 
     assert.equal((await put({ ...edit, expectedUpdatedAt: current.updatedAt })).status, 200);
     assert.deepEqual((await (await read()).json()).unit.offers, []);
     assert.equal(await db.bookingAllocation.count({ where: { bookingUnitId: id } }), 1);
+
+    // Hall media: own resource only, safe URLs, independent of bookings and of the schedule lock.
+    const { PUT: saveMedia } = await import("./[id]/media/route");
+    const media = (body: unknown) => saveMedia(request("PUT", body, "/" + id + "/media"), context);
+    const before = await db.bookingUnit.findUniqueOrThrow({ where: { id }, select: { updatedAt: true } });
+    await db.bookingAllocation.update({ where: { id: allocation.id }, data: { status: "CONFIRMED" } });
+    const saved = await media({
+      coverImage: "/api/media/file/hall-cover.webp",
+      galleryImages: ["/api/media/file/hall-cover.webp", "https://cdn.example.test/hall-2.jpg"],
+      videoUrls: ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"],
+    });
+    assert.equal(saved.status, 200);
+    const stored2 = await db.bookingUnit.findUniqueOrThrow({ where: { id },
+      select: { coverImage: true, galleryImages: true, videoUrls: true, updatedAt: true } });
+    assert.equal(stored2.coverImage, "/api/media/file/hall-cover.webp");
+    assert.deepEqual(stored2.galleryImages, ["https://cdn.example.test/hall-2.jpg"], "cover is not repeated in the gallery");
+    assert.deepEqual(stored2.videoUrls, ["https://www.youtube.com/watch?v=dQw4w9WgXcQ"]);
+    assert.equal(stored2.updatedAt.toISOString(), before.updatedAt.toISOString(), "schedule lock version unchanged");
+    const listed = (await (await list()).json()).units.find((unit: { id: string }) => unit.id === id);
+    assert.equal(listed.coverImage, "/api/media/file/hall-cover.webp");
+    assert.equal((await media({ coverImage: "javascript:alert(1)", galleryImages: [], videoUrls: [] })).status, 422);
+    assert.equal((await media({ coverImage: null, galleryImages: ["data:image/png;base64,AA"], videoUrls: [] })).status, 422);
+    assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: ["https://vimeo.com/1"] })).status, 422);
+    assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [], extra: 1 })).status, 422);
+    assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [] })).status, 200);
+    assert.equal((await db.bookingUnit.findUniqueOrThrow({ where: { id } })).coverImage, null);
+    // Order window of the offer (lead time and horizon): own party offer only, fixed option values.
+    const { GET: readWindow, PUT: saveWindow } = await import("../offers/[id]/booking-window/route");
+    const windowCtx = (offerId: string) => ({ params: Promise.resolve({ id: offerId }) });
+    const putWindow = (offerId: string, body: unknown) =>
+      saveWindow(new NextRequest("http://localhost/api/business/offers/" + offerId + "/booking-window", { method: "PUT", body: JSON.stringify(body) }), windowCtx(offerId));
+    const getWindow = (offerId: string) =>
+      readWindow(new NextRequest("http://localhost/api/business/offers/" + offerId + "/booking-window"), windowCtx(offerId));
+    assert.deepEqual(await (await getWindow(ownOffer.id)).json(), { leadTimeHours: 24, horizonDays: 60 }, "defaults without a booking row");
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 72, horizonDays: 90 })).status, 200);
+    const savedWindow = await db.offerBooking.findUniqueOrThrow({ where: { offerId: ownOffer.id }, select: { leadTimeHours: true, horizonDays: true } });
+    assert.deepEqual(savedWindow, { leadTimeHours: 72, horizonDays: 90 });
+    // Submission follows the same window as the public preview.
+    const { assertPartyOrderWindow } = await import("@/server/birthday/partyOrderWindow.service");
+    const windowNow = new Date();
+    const inHours = (hours: number) => new Date(windowNow.getTime() + hours * 3_600_000);
+    // Without a calendar resource there is no public preview, so only the platform rule applies.
+    await db.bookingUnitOffer.deleteMany({ where: { offerId: ownOffer.id } });
+    await assertPartyOrderWindow(db, ownOffer.id, inHours(48), windowNow);
+    await db.bookingUnitOffer.create({ data: { bookingUnitId: id, offerId: ownOffer.id } });
+    await assert.rejects(assertPartyOrderWindow(db, ownOffer.id, inHours(48), windowNow), /не позже чем за 72/);
+    await assert.rejects(assertPartyOrderWindow(db, ownOffer.id, inHours(91 * 24), windowNow), /не дальше чем на 90/);
+    await assertPartyOrderWindow(db, ownOffer.id, inHours(80), windowNow);
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 12, horizonDays: 90 })).status, 422, "below what submission accepts");
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 72, horizonDays: 45 })).status, 422);
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 72, horizonDays: 90, extra: 1 })).status, 422);
+    assert.equal((await putWindow(foreignOffer.id, { leadTimeHours: 72, horizonDays: 90 })).status, 404, "another business's offer");
+    assert.equal((await db.offerBooking.count({ where: { offerId: foreignOffer.id } })), 0);
+    token = null;
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 72, horizonDays: 90 })).status, 401);
+    token = outsider.token;
+    assert.equal((await putWindow(ownOffer.id, { leadTimeHours: 24, horizonDays: 30 })).status, 404);
+    assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [] })).status, 404);
+    token = null;
+    assert.equal((await media({ coverImage: null, galleryImages: [], videoUrls: [] })).status, 401);
   } finally {
     moduleLoader._load = load;
     await db.$disconnect();

@@ -6,6 +6,7 @@ import type { PackageChangeScope } from "@/lib/birthday/packageChangeScope";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { AccountPage } from "@/components/account/AccountPage";
+import { pluralRu } from "@/lib/text/pluralRu";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CheckCircle2, Clock3 } from "lucide-react";
@@ -51,6 +52,11 @@ export type PartyOrderScreenData = {
   contacts?: Array<{ title: string; phone: string | null }>;
   date: string | null;
   time: string | null;
+  /** Known cost after submission: confirmed money, live quotes and catalogue prices apart. */
+  cost?: {
+    confirmedByn: number; expectedQuoteByn: number; catalogueByn: number;
+    unknownCount: number; unresolvedCount: number; minimumByn: number;
+  } | null;
   /** Set only when the wishlist feature is on (resolved on the server). */
   giftsHref?: string | null;
   savedOffers?: Array<{ id: string; title: string; href: string }>;
@@ -161,6 +167,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
             {orderNotices[party.status]}
           </p>
         ) : null}
+        {party.cost && !cancelled ? <PartyCostCard cost={party.cost} /> : null}
         {party.continueHref ? (
           <Link href={party.continueHref}
             className="inline-flex h-11 items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:opacity-90">
@@ -322,5 +329,27 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
         ) : null}
       </div>
     </AccountPage>
+  );
+}
+
+const money = (value: number) => value.toLocaleString("ru-RU") + " BYN";
+
+/** Total known so far. Confirmed money, an unconfirmed quote and open prices are never merged into one claim. */
+function PartyCostCard({ cost }: { cost: NonNullable<PartyOrderScreenData["cost"]> }) {
+  const open = cost.unknownCount;
+  return (
+    <section aria-label="Стоимость праздника" className="rounded-xl border border-border p-3 text-sm">
+      <p className="text-muted-foreground">Стоимость на сейчас</p>
+      <p className="mt-1 text-2xl font-bold">
+        {cost.minimumByn > 0 ? money(cost.minimumByn) : open > 0 ? "Стоимость уточняется" : "Бесплатно"}
+        {open > 0 && cost.minimumByn > 0 ? " + " + open + " " + pluralRu(open, "услуга", "услуги", "услуг") + " по запросу" : ""}
+      </p>
+      <ul className="mt-2 space-y-0.5 text-muted-foreground">
+        <li>Подтверждено исполнителями: {money(cost.confirmedByn)}</li>
+        {cost.expectedQuoteByn > 0 ? <li>Предложения, которые ещё не подтверждены: {money(cost.expectedQuoteByn)}</li> : null}
+        {cost.catalogueByn > 0 ? <li>По ценам каталога, без предложения: {money(cost.catalogueByn)}</li> : null}
+        {cost.unresolvedCount > 0 ? <li>Ждут нового выбора и пока не считаются: {cost.unresolvedCount}</li> : null}
+      </ul>
+    </section>
   );
 }

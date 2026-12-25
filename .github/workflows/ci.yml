@@ -286,6 +286,7 @@ jobs:
           pnpm exec tsx src/server/discovery/birthdayDiscoveryFeed.contract.test.ts
           NODE_OPTIONS=--conditions=react-server pnpm exec tsx src/server/discovery/classesDiscoveryFeed.test.ts
           pnpm exec tsx src/server/discovery/classesDiscoveryWhere.contract.test.ts
+          pnpm exec tsx src/server/discovery/classesFamilyRanking.test.ts
           pnpm exec tsx src/server/discovery/classesListing.contract.test.ts
 
       - name: Classes schedule and capacity regressions
@@ -718,6 +719,7 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx src/server/public/publicReleaseScope.integration.test.ts
+          node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/app/api/search/route.test.ts
 
       - name: Honest birthday builder contract (LX-09, needs PostgreSQL)
         env:
@@ -731,6 +733,7 @@ jobs:
           pnpm exec prisma migrate deploy
           pnpm test:business-identity
           node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/placeClaimAssignment.integration.test.ts
+          node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/eventBusinessAssignment.integration.test.ts src/server/services/eventBusinessHistoricalBookings.integration.test.ts
 
       - name: Business Place revision PostgreSQL integration
         env:

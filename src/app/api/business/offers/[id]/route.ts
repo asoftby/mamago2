@@ -1,4 +1,5 @@
 import { packageComponentInputSchema, PackageComponentsError, componentRows, savePackageComponents, validatePackageCredits } from "@/server/offers/packageComponents";
+import { sanitizePartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -27,6 +28,7 @@ import {
   mapProductTypeToLegacyKind,
 } from "@/lib/offers/offerPersistenceCompatibility";
 import { checkInterestSlugs } from "@/lib/offers/offerInterests";
+import { classContentInputSchema, classContentOfferColumns } from "@/lib/offers/offerClassContent";
 import { OfferCategoriesError, syncOfferCategories } from "@/server/offers/offerCategories";
 import { syncOfferPersistenceLayer } from "@/server/offers/offerPersistence";
 import { approveRequestedBirthdayPlacementInTx } from "@/server/offers/birthdayPlacementModeration";
@@ -43,12 +45,15 @@ import {
 import { syncOfferMediaUsage } from "@/server/services/media/media-usage.service";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { formatZodErrorResponse } from "@/lib/validation/zodErrorResponse";
+import { PartyOfferMoneyError, assertPartyOfferPayloadMoney, assertPartyOfferSubmittablePrice } from "@/lib/offers/partyOfferMoney";
+import { HALL_COVER_REQUIRED_ERROR, PartyOfferMediaError, assertPartyOfferPayloadMedia, assertPartyOfferSubmittableMedia, partyOfferRequiresHallCovers } from "@/lib/offers/partyOfferMedia";
 import { shouldRejectUnlinkedPlaceForOfferMutation } from "@/lib/offers/offerLinkedBusinessAccess";
 import { notifyAdminsPublicationSubmitted } from "@/server/services/notification.service";
 import { offerOperationalVersion } from "@/lib/offers/offerOperationalVersion";
 import { buildRevisionProposal } from "@/lib/offers/offerRevisionPayload";
 import { savePendingOfferRevision } from "@/server/offers/offerRevision.service";
-import { offerStatusRequiresPlace } from "@/lib/offers/offerPlaceRequirement";
+import { offerAccessTarget } from "@/lib/offers/offerOwner";
+import { offerMayOmitPlace, offerStatusRequiresPlace } from "@/lib/offers/offerPlaceRequirement";
 import {
   OFFER_PUBLISHED_REQUIRES_MODERATION_CODE,
   collectChangedOfferColumns,
@@ -88,9 +93,10 @@ const partyCategorySchema = z.enum([
 const partyOccasionSchema = z.enum(["BIRTHDAY", "GRADUATION"]);
 
 const updateOfferSchema = z.object({
+  /** `null` — занятие только онлайн без места. */
   selectedPlace: z.object({
     id: z.string(),
-  }).optional(),
+  }).nullable().optional(),
   title: z.string().min(1).optional(),
   shortDescription: z.string().min(1).optional(),
   description: z.string().optional(),
@@ -142,6 +148,8 @@ const updateOfferSchema = z.object({
   expectedOperationalVersion: z.string().optional(),
   /** Шаг «Расписание» нового мастера: способ записи, режим работы, закрытые дни. */
   schedule: offerScheduleInputSchema.optional(),
+  /** Возраст и формат групп, языки, направления, педагоги. Контент: у опубликованного идёт на модерацию. */
+  classContent: classContentInputSchema.optional(),
   status: z.enum(["DRAFT", "PENDING", "PUBLISHED"]).optional(),
   discoverySignalIds: z.array(z.string()).optional(),
   classChipSlugs: z.array(z.string()).optional(),
@@ -220,7 +228,7 @@ export async function GET(
       },
     });
 
-    if (!offer || !(await canManagePlaceAsync(user, offer.place))) {
+    if (!offer || !(await canManagePlaceAsync(user, offerAccessTarget(offer)))) {
       return NextResponse.json({ error: "Offer not found" }, { status: 404 });
     }
 
@@ -310,17 +318,22 @@ export async function PATCH(
         priceMode: true,
         priceItems: true,
         priceText: true,
+        coverImage: true,
+        category: true,
         agePolicy: true,
         ageMinMonths: true,
         ageMaxMonths: true,
         campProgramType: true,
         campSessions: true,
         placeId: true,
+        bookingMode: true,
+        classFormat: true,
+        ownerBusinessId: true,
         place: { select: { ownerBusinessId: true, createdByUserId: true } },
       },
     });
 
-    if (!existingOffer || !(await canManagePlaceAsync(user, existingOffer.place))) {
+    if (!existingOffer || !(await canManagePlaceAsync(user, offerAccessTarget(existingOffer)))) {
       return NextResponse.json({ error: "Offer not found" }, { status: 404 });
     }
 
@@ -349,7 +362,31 @@ export async function PATCH(
     }
 
     const resultantStatus = data.status ?? existingOffer.status;
-    if (offerStatusRequiresPlace(resultantStatus) && !targetPlace) {
+    const targetKind = {
+      productType: data.productType ?? existingOffer.productType,
+      classFormat: data.classContent ? data.classContent.format : existingOffer.classFormat,
+    };
+    if (data.selectedPlace === null && existingOffer.placeId) {
+      // Убрать место можно только у ещё не опубликованного занятия только онлайн.
+      const ownerBusinessId = existingOffer.place?.ownerBusinessId ?? null;
+      if (existingOffer.status === "PUBLISHED" || !offerMayOmitPlace(targetKind) || !ownerBusinessId) {
+        return NextResponse.json(
+          { error: "Без места может быть только занятие онлайн, которое ещё не опубликовано", code: "PLACE_REMOVAL_NOT_ALLOWED" },
+          { status: 422 },
+        );
+      }
+      const bookingMode = data.schedule?.bookingMethod ?? existingOffer.bookingMode;
+      if (bookingMode === "USE_PUBLICATION_SLOTS" || bookingMode === "USE_PUBLICATION_DATES") {
+        return NextResponse.json(
+          { error: "Для записи на время выберите место или способ «По заявке»", code: "PLACE_REMOVAL_NOT_ALLOWED" },
+          { status: 422 },
+        );
+      }
+      targetPlace = null;
+      updateData.place = { disconnect: true };
+      updateData.ownerBusiness = { connect: { id: ownerBusinessId } };
+    }
+    if (offerStatusRequiresPlace(resultantStatus, targetKind) && !targetPlace) {
       return NextResponse.json(
         {
           error: "Место обязательно для отправки на модерацию или публикации",
@@ -372,6 +409,21 @@ export async function PATCH(
         { status: 422 },
       );
     }
+
+    // Party offers: strict money on every save (draft included), exact kopecks, no zero main price.
+    assertPartyOfferPayloadMoney({
+      productType: data.productType ?? existingOffer.productType,
+      singlePrice: data.singlePrice,
+      partyPriceMode: data.partyPriceMode,
+      pricingOptions: data.pricingMode === "MULTIPLE" ? data.pricingOptions : undefined,
+    });
+    // Party offers: safe media URLs on every save; a cover to submit or publish.
+    assertPartyOfferPayloadMedia({
+      productType: data.productType ?? existingOffer.productType,
+      coverImage: data.coverImage,
+      gallery: data.gallery,
+      videoUrl: data.videoUrl,
+    });
 
     // Calculate price fields if pricing data is provided
     let priceFrom: number | null = existingOffer.priceFrom;
@@ -431,6 +483,8 @@ export async function PATCH(
       updateData.ageMinMonths = normalizedAge.ageMinMonths;
       updateData.ageMaxMonths = normalizedAge.ageMaxMonths;
     }
+    // After the general age: ages of the groups are more specific and win.
+    Object.assign(updateData, classContentOfferColumns(data.classContent, data.productType ?? existingOffer.productType));
     if (interestsCheck?.ok) updateData.interestSlugs = interestsCheck.slugs;
     if (data.coverImage !== undefined) updateData.coverImage = data.coverImage;
     if (data.gallery !== undefined) updateData.galleryImages = data.gallery;
@@ -442,6 +496,12 @@ export async function PATCH(
     if (data.classChipSlugs !== undefined) updateData.classChipSlugs = data.classChipSlugs;
     if (data.wizardCompletedSteps !== undefined) updateData.wizardCompletedSteps = data.wizardCompletedSteps;
     if (faqItems !== undefined) updateData.faqItems = faqItems as unknown as Prisma.InputJsonValue;
+    if (data.details && "categoryFields" in data.details) {
+      const effectiveType = data.productType ?? existingOffer.productType;
+      const effectiveCategory = data.category !== undefined ? data.category : existingOffer.category;
+      const fields = effectiveType === "PARTY_SERVICE" ? sanitizePartyCategoryFields(effectiveCategory, data.details.categoryFields) : {};
+      if (Object.keys(fields).length > 0) data.details.categoryFields = fields; else delete data.details.categoryFields;
+    }
     if (data.details !== undefined)
       updateData.details =
         data.details === null ? Prisma.DbNull : (data.details as Prisma.InputJsonValue);
@@ -559,6 +619,28 @@ export async function PATCH(
         (data.pricingMode === "SINGLE" || !Array.isArray(priceItems)) && data.partyPriceMode && data.partyPriceMode !== "RANGE") {
       const normalized = normalizePublicationPrice({ mode: data.partyPriceMode, min: data.singlePrice });
       priceFrom = normalized.min; priceTo = normalized.max; priceMode = normalized.mode;
+    }
+    if (data.status === "PENDING" || data.status === "PUBLISHED") {
+      assertPartyOfferSubmittablePrice({
+        productType: data.productType ?? existingOffer.productType,
+        priceMode,
+        priceFrom,
+        priceItems: priceItems === Prisma.DbNull ? null : priceItems,
+      });
+      assertPartyOfferSubmittableMedia({
+        productType: data.productType ?? existingOffer.productType,
+        coverImage: data.coverImage !== undefined ? data.coverImage : existingOffer.coverImage,
+      });
+      // Venue: every active hall linked to the offer needs its own cover (one count, submit only).
+      if (partyOfferRequiresHallCovers({
+        productType: data.productType ?? existingOffer.productType,
+        category: data.category !== undefined ? data.category : existingOffer.category,
+      })) {
+        const hallsWithoutCover = await prisma.bookingUnit.count({
+          where: { status: "ACTIVE", coverImage: null, offers: { some: { offerId: id } } },
+        });
+        if (hallsWithoutCover > 0) throw new PartyOfferMediaError(HALL_COVER_REQUIRED_ERROR);
+      }
     }
     if (priceFrom !== existingOffer.priceFrom) updateData.priceFrom = priceFrom;
     if (priceTo !== existingOffer.priceTo) updateData.priceTo = priceTo;
@@ -1029,7 +1111,7 @@ export async function PATCH(
     timer.mark("notifications");
 
     // Sync media usage if cover or gallery changed (don't block on errors)
-    const mediaChanged = data.coverImage !== undefined || data.gallery !== undefined;
+    const mediaChanged = data.coverImage !== undefined || data.gallery !== undefined || data.classContent?.teachers !== undefined;
     if (mediaChanged) {
       try {
         await syncOfferMediaUsage(offer.id);
@@ -1066,6 +1148,9 @@ export async function PATCH(
     console.error("Update offer error:", error);
 
     if (error instanceof PackageComponentsError) return NextResponse.json({ error: error.message }, { status: 409 });
+    if (error instanceof PartyOfferMoneyError || error instanceof PartyOfferMediaError) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
+    }
 
     if (error instanceof OfferCategoriesError) {
       return NextResponse.json(
@@ -1144,7 +1229,7 @@ export async function DELETE(
       },
     });
 
-    if (!offer || !(await canManagePlaceAsync(user, offer.place))) {
+    if (!offer || !(await canManagePlaceAsync(user, offerAccessTarget(offer)))) {
       return NextResponse.json(
         { error: "Offer not found or cannot be deleted" },
         { status: 404 }

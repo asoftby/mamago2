@@ -2,6 +2,7 @@ import { isReviewTargetType } from "@/lib/feedback/reviewTarget";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
+import { moderatedPublicReviewWhere } from "@/lib/admin/getReviewsPendingCount";
 import { FeedbackReviewStatus } from "@prisma/client";
 
 const PAGE_SIZE = 30;
@@ -25,10 +26,8 @@ export async function GET(request: NextRequest) {
   }
   try {
     const where = {
+      ...moderatedPublicReviewWhere,
       status: status as FeedbackReviewStatus,
-      publicationConsentAt: { not: null },
-      phoneVerifiedAt: { not: null },
-      rating: { gte: 1, lte: 5 },
       publicTargetType: targetType,
     };
     const [reviews, total, separatePendingCount] = await Promise.all([

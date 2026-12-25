@@ -19,6 +19,7 @@ import {
   undatedLabel,
 } from "./bookingRecord";
 import { FeedbackWidget } from "../FeedbackWidget";
+import { PublicVisitReview } from "@/features/my-plan/components/v3/PublicVisitReview";
 import styles from "../bookings.module.css";
 
 type Props = {
@@ -271,6 +272,17 @@ export function BookingRecordCard({ booking }: Props) {
           <span className={styles.ratingRow}>
             <Star size={15} /> Вы оценили на {feedbackRating} из 5
           </span>
+        </div>
+      ) : null}
+
+      {booking.offerReview ? (
+        <div className={styles.recDetails}>
+          <PublicVisitReview
+            endpoint={`/api/bookings/${encodeURIComponent(booking.id)}/public-review`}
+            heading="Оцените предложение"
+            initialStatus={booking.offerReview.status ?? undefined}
+            rejectionReason={booking.offerReview.rejectionReason}
+          />
         </div>
       ) : null}
     </Reveal>

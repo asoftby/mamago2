@@ -4,6 +4,7 @@
 import { defaultOfferSchedule } from "@/lib/offers/offerSchedule";
 import type { OfferFormData, SocialLink } from "./types";
 import { AgePolicy } from "@prisma/client";
+import { defaultClassConditions, defaultClassContent } from "./classOfferForm";
 
 export function createDefaultSocialLink(id?: string): SocialLink {
   return {
@@ -62,6 +63,8 @@ export function getDefaultFormData(defaultPlaceId: string | null = null): OfferF
     classDuration: "",
     classGroupSize: "",
     classFormat: null,
+    classContent: defaultClassContent(),
+    classConditions: defaultClassConditions(),
     
     // Camp schedule fields
     campSessions: [],

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CLASS_PARENT_PRESENCE } from "../classCatalog";
 
 // PLACE_VISIT — посещение места (Offer.details)
 // workingHours deferred — needs dedicated editor design
@@ -9,6 +10,15 @@ export const placeDetails = z.object({
     .default([]),
 });
 
+/** Условия для родителя и свой раздел: только показ, фильтров по ним нет. */
+const classConditions = {
+  /** Свой раздел вместо справочника: его проверяет модератор, в фильтр он не попадает. */
+  ownSection: z.string().max(80).optional(),
+  parentPresence: z.enum(CLASS_PARENT_PRESENCE).optional(),
+  whatToBring: z.string().max(500).optional(),
+  features: z.array(z.string().max(80)).max(20).optional(),
+};
+
 // ONE_TIME_ACTIVITY / REGULAR_ACTIVITY — занятие / мастер-класс
 // classDuration/classGroupSize/classFormat are completely lost in current DB columns —
 // they exist in the form but are NOT sent to the API. details will be their first home.
@@ -16,6 +26,7 @@ export const classDetails = z.object({
   duration: z.string().optional(),       // replaces classDuration (was never persisted)
   groupSize: z.string().optional(),      // replaces classGroupSize (was never persisted)
   format: z.enum(["trial", "course", "subscription"]).nullable().optional(), // was classFormat
+  ...classConditions,
 });
 
 // REGULAR_ACTIVITY — регулярная программа (same class fields, re-used)
@@ -23,6 +34,7 @@ export const programDetails = z.object({
   duration: z.string().optional(),
   groupSize: z.string().optional(),
   format: z.enum(["trial", "course", "subscription"]).nullable().optional(),
+  ...classConditions,
 });
 
 // CAMP — лагерь / смена
@@ -41,6 +53,10 @@ export const serviceDetails = z.object({
   included: z.string().optional(),
   note: z.string().optional(),
   durationMinutes: z.number().int().nonnegative().optional(),
+  /** Decor: setup time before the party, minutes. */
+  mountMinutes: z.number().int().nonnegative().max(480).optional(),
+  /** Category fields of the wizard (see partyCategoryDetails); sanitised on write and on read. */
+  categoryFields: z.record(z.string(), z.unknown()).optional(),
   prepaymentTerms: z.string().optional(),
   cancellationTerms: z.string().optional(),
 });

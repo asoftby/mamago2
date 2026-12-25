@@ -1,4 +1,6 @@
 import prisma from "@/lib/prisma";
+import { formatPartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
+import { isPartyCategoryFieldsEnabled } from "@/lib/offers/partyCategoryFields";
 import type { Prisma } from "@prisma/client";
 import type { OfferPageData, OfferType, OfferCtaType, OfferGalleryImage, OfferScheduleItem } from "./offerPageTypes";
 import { formatAgeRange, formatPrice, packageAddonDeltaLabel } from "./offerPageFormat";
@@ -288,28 +290,6 @@ async function buildOfferPageDataFromOffer(
     }))
     : undefined;
 
-  // 2. Fetch reviews from PlaceReview (only MAMAGO source). No Place yet
-  // (unassigned DRAFT) means no reviews to show.
-  const reviews = offer.placeId
-    ? await prisma.placeReview.findMany({
-        where: {
-          placeId: offer.placeId,
-          source: "MAMAGO",
-        },
-        orderBy: { publishedAt: "desc" },
-        take: 12,
-        select: {
-          id: true,
-          authorName: true,
-          authorAvatarUrl: true,
-          rating: true,
-          text: true,
-          publishedAt: true,
-          relativeTimeDescription: true,
-        },
-      })
-    : [];
-
   const selectedCampCharacteristics =
     offer.campProgramType && offer.discoverySignalIds.length > 0
       ? await prisma.signalDefinition.findMany({
@@ -390,6 +370,10 @@ async function buildOfferPageDataFromOffer(
           hasDiscounts: parsedDiscounts.length > 0,
         });
   
+  const partyServiceDetails = offer.productType === "PARTY_SERVICE" && isPartyCategoryFieldsEnabled()
+    ? formatPartyCategoryFields(offer.category, (offer.details as { categoryFields?: unknown } | null)?.categoryFields)
+    : [];
+
   // Map meta grid
   const partyProductType = isPartyProductType(offer.productType) ? offer.productType : null;
   // Party offers are ordered in the builder; without it they keep their own booking settings.
@@ -531,6 +515,7 @@ async function buildOfferPageDataFromOffer(
     metaGrid,
     openingHours,
     partyBuilderHref: partyOrderHref,
+    ...(partyServiceDetails.length > 0 ? { partyServiceDetails } : {}),
     ...(packageComposition && (packageComposition.included.length || packageComposition.addons.length)
       ? { packageComposition } : {}),
     hasPrimaryAction: partyOrderHref ? true : offer.bookingMode !== "NONE" &&
@@ -602,23 +587,7 @@ async function buildOfferPageDataFromOffer(
         : undefined,
     } : undefined,
 
-    reviews: reviews.map(r => ({
-      id: r.id,
-      authorName: r.authorName,
-      authorAvatar: r.authorAvatarUrl || undefined,
-      rating: r.rating,
-      text: r.text || "",
-      date: r.relativeTimeDescription || new Date(r.publishedAt!).toLocaleDateString("ru-RU", { 
-        day: "numeric", 
-        month: "long", 
-        year: "numeric" 
-      }),
-    })),
     faqItems: normalizeFaqItems(offer.faqItems),
-    reviewsCount: reviews.length,
-    averageRating: reviews.length > 0 
-      ? reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length 
-      : undefined,
     perks:
       offerType === "CAMP" && selectedCampCharacteristics.length > 0
         ? selectedCampCharacteristics.slice(0, 5).map((signal) => ({

@@ -1,14 +1,20 @@
 // Offer Wizard Validation
 // Inherits Event Wizard architecture 1-to-1
 
+import { classMayOmitPlace } from "./classOfferForm";
 import type { OfferFormData, OfferWizardVariant } from "./types";
 import { getStepsForOfferType, getV2StepMembers } from "./offerWizardSteps.config";
 import { getScheduleMissingFields } from "@/lib/offers/offerSchedule";
-import { getClassScheduleMissingFields } from "@/lib/offers/offerClassSchedule";
+import { getClassScheduleMissingFields, offerIsClass } from "@/lib/offers/offerClassSchedule";
+import { getClassChecks } from "./classOfferForm";
 import { validatePublicationAccess } from "@/features/publication-access";
 import { showCampLodgingFormFields } from "./campOfferModel";
 import { isOfferContactsComplete, isValidPhone, isValidUrl } from "./contacts";
 import { getRichTextLength } from "@/lib/richtext/utils";
+import { getPartyFieldRules } from "@/lib/offers/partyCategoryFields";
+import { MONEY_FORMAT_ERROR } from "@/lib/money/parseMoney";
+import { getPartyMoneyFieldErrors } from "@/lib/offers/partyOfferMoney";
+import { PARTY_COVER_REQUIRED_ERROR, usesPartyStrictMedia } from "@/lib/offers/partyOfferMedia";
 
 export interface ValidationResult {
   isValid: boolean;
@@ -37,6 +43,16 @@ export function validateForDraft(data: OfferFormData): ValidationResult {
     errors,
     warnings: [],
   };
+}
+
+/**
+ * Draft save of a party offer: a malformed amount is never saved (empty is fine).
+ * Returns the field error text or null.
+ */
+export function getPartyDraftMoneyError(data: OfferFormData): string | null {
+  return Object.keys(getPartyMoneyFieldErrors(data, { requireMain: false })).length > 0
+    ? MONEY_FORMAT_ERROR
+    : null;
 }
 
 /**
@@ -109,7 +125,7 @@ function validatePlacementsStep(data: OfferFormData): ValidationResult {
   // "Организовать праздник" checkbox on other product types has no extra
   // fields to fill, so no extra requirements apply there.
   if (data.productType === "PARTY_SERVICE" || data.productType === "PARTY_PACKAGE") {
-    if (!data.birthdayDetails.locationType) {
+    if (!data.birthdayDetails.locationType && getPartyFieldRules(data.productType, data.partyCategory).askLocation) {
       errors.push("Укажите, где проходит праздник");
     }
     if (data.productType === "PARTY_SERVICE" && !data.partyCategory) {
@@ -192,7 +208,8 @@ function validateStep3(data: OfferFormData): ValidationResult {
   const warnings: string[] = [];
 
   if (!data.coverImage) {
-    errors.push("Добавьте хотя бы одно фото");
+    // Party offers name exactly what is missing (spec 9.1); other offers keep their copy.
+    errors.push(usesPartyStrictMedia(data.productType) ? PARTY_COVER_REQUIRED_ERROR : "Добавьте хотя бы одно фото");
   }
 
   if (data.gallery.length === 0) {
@@ -288,6 +305,12 @@ function validateStep5(data: OfferFormData, requireLegacyAction = true): Validat
     }
   }
 
+  // Party offers: one strict money contract shared with the API (src/lib/offers/partyOfferMoney).
+  const partyMoneyErrors = getPartyMoneyFieldErrors(data, { requireMain: false });
+  if (Object.keys(partyMoneyErrors).length > 0) {
+    pricingErrors.push(MONEY_FORMAT_ERROR);
+  }
+
   if (isCampOffer && requireLegacyAction && (
     data.ctaType !== "отправить_заявку" || data.publicationAccess?.method !== "prebooking"
   )) {
@@ -324,6 +347,7 @@ function validateStep5(data: OfferFormData, requireLegacyAction = true): Validat
   }
 
   const isComplete = Boolean(
+    Object.keys(partyMoneyErrors).length === 0 &&
     (isCampOffer ||
       (isRegularClass && pricingErrors.length === 0) ||
       (data.pricingMode &&
@@ -354,7 +378,7 @@ function validateStep6(data: OfferFormData): ValidationResult {
   const warnings: string[] = [];
   const isComplete = isOfferContactsComplete(data);
 
-  if (!data.placeId && data.contactSource !== "place") {
+  if (!data.placeId && data.contactSource !== "place" && !classMayOmitPlace(data)) {
     errors.push("Выберите место для предложения");
   }
 
@@ -497,6 +521,15 @@ function validateBookingSettings(booking: OfferFormData["bookingSettings"]): boo
   return false;
 }
 
+/** Занятия: единый список обязательных полей плюс правила расписания, которые проверит сервер. */
+function validateClassForSubmit(data: OfferFormData): ValidationResult {
+  const missing = getClassChecks(data).filter((check) => !check.ok).map((check) => check.label);
+  const errors = missing.length > 0
+    ? missing.map((label) => `Не заполнено: ${label}`)
+    : getClassScheduleMissingFields(data.schedule.classSchedule, data.productType, data.classDuration);
+  return { isValid: errors.length === 0, isComplete: errors.length === 0, errors, warnings: [] };
+}
+
 /**
  * Final validation for submit (strict)
  */
@@ -504,6 +537,7 @@ export function validateForSubmit(
   data: OfferFormData,
   variant: OfferWizardVariant = "v1",
 ): ValidationResult {
+  if (variant === "v2" && offerIsClass(data.productType)) return validateClassForSubmit(data);
   const allErrors: string[] = [];
   const allWarnings: string[] = [];
   const steps = getStepsForOfferType(data.offerWizardType, data.productType, variant).filter(

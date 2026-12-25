@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ShiftCtaContext } from "@/lib/offer/offerPageTypes";
 import { PublicOfferHero, type PublicOfferHeroProps } from "./PublicOfferHero";
 import { PublicationFactsStrip } from "@/components/publication-page/PublicationFactsStrip";
@@ -19,11 +20,13 @@ type Props = PublicOfferHeroProps & {
   onShiftCta: (ctx: ShiftCtaContext) => void;
   onSaveShift: (ctx: ShiftCtaContext) => void;
   onItemCta: (itemId: string) => void;
+  /** Группы занятия; вместо общего блока расписания. */
+  classGroupsSlot?: ReactNode;
 };
 
 /** Adapts existing presentation data only. No booking, save or CTA policy lives here. */
 export function PublicOfferContent(props: Props) {
-  const { data, onShiftCta, onSaveShift, onItemCta } = props;
+  const { data, onShiftCta, onSaveShift, onItemCta, classGroupsSlot } = props;
   const description =
     data.about?.filter(isRichTextMeaningful).join("\n") ||
     data.description ||
@@ -65,6 +68,20 @@ export function PublicOfferContent(props: Props) {
             className="border-t-0 pt-0"
           />
         </PublicationAboutSection>
+      )}
+      {classGroupsSlot}
+      {data.partyServiceDetails && data.partyServiceDetails.length > 0 && (
+        <PublicationSection className="py-14 md:py-16">
+          <PublicationSectionHeading kicker="Об услуге" title="Подробности" />
+          <dl className="divide-y divide-border/70 border-y border-border/70" data-testid="party-service-details">
+            {data.partyServiceDetails.map((row) => (
+              <div key={row.label} className="grid gap-1 py-3 sm:grid-cols-[minmax(0,14rem)_1fr] sm:gap-6">
+                <dt className="text-sm text-text-muted">{row.label}</dt>
+                <dd className="min-w-0 break-words text-base text-text-main">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </PublicationSection>
       )}
       {data.packageComposition && (
         <PublicationSection className="py-14 md:py-16">
@@ -150,7 +167,7 @@ export function PublicOfferContent(props: Props) {
         </PublicationSection>
       ) : null}
       <FaqSection items={data.faqItems} className="!border-t-0" />
-      {data.schedule && data.schedule.items.length > 0 && (
+      {!classGroupsSlot && data.schedule && data.schedule.items.length > 0 && (
         <PublicationSection className="py-14 md:py-16">
           <PublicationSectionHeading
             kicker="Расписание"

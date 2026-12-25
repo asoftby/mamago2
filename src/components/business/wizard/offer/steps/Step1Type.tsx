@@ -10,6 +10,9 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { OfferCategoryPicker } from "../components/OfferCategoryPicker";
+import { ClassSectionFields } from "../components/class/ClassSectionFields";
+import { starterClassGroup, withClassGroups } from "../classOfferForm";
+import { offerIsClass } from "@/lib/offers/offerClassSchedule";
 import type { LucideIcon } from "lucide-react";
 import type { OfferFormData, OfferProductType } from "../types";
 import {
@@ -20,6 +23,7 @@ import {
   type OfferCreationCategory,
   type OfferCreationCategoryKey,
 } from "../offerTypeChoices";
+import { isSelectablePartyCategory } from "@/lib/offers/partyCategoryFields";
 
 interface Step1TypeProps {
   data: OfferFormData;
@@ -53,14 +57,19 @@ export function Step1Type({ data, onChange, isEditable, showCategories = false }
   const handleTypeChange = (productType: OfferProductType) => {
     if (data.productType === productType) return;
     const selection = getOfferTypeSelection(productType);
+    // Регулярные и разовые занятия — один и тот же раздел: выбранное не теряем.
+    const keepSection = offerIsClass(productType) && offerIsClass(data.productType);
     onChange((prev) => ({
       ...selection,
+      ...(productType === "REGULAR_ACTIVITY" && prev.schedule.classSchedule.groups.length === 0
+        ? withClassGroups(prev, [starterClassGroup()])
+        : {}),
       // Лагерь всегда принимает заявку внутри mamaGo; внешние CTA не предлагаем.
-      schedule: productType === "CAMP"
-        ? { ...prev.schedule, bookingMethod: "REQUEST_ONLY", legacyBookingMode: null, externalUrl: "" }
-        : prev.schedule,
+      ...(productType === "CAMP"
+        ? { schedule: { ...prev.schedule, bookingMethod: "REQUEST_ONLY" as const, legacyBookingMode: null, externalUrl: "" } }
+        : {}),
       // Категории зависят от формата: при смене формата выбор сбрасывается.
-      categoryIds: [],
+      categoryIds: keepSection ? prev.categoryIds : [],
       // PartyCategory belongs to a specific single-service category, never a previous format.
       partyCategory: null,
       serviceType: null,
@@ -198,11 +207,19 @@ export function Step1Type({ data, onChange, isEditable, showCategories = false }
         </section>
       )}
 
+      {showCategories && offerIsClass(data.productType) && (
+        <ClassSectionFields data={data} onChange={onChange} isEditable={isEditable} />
+      )}
+
       {showCategories && data.productType && data.productType !== "ONE_TIME_ACTIVITY" && data.productType !== "REGULAR_ACTIVITY" && (
         <OfferCategoryPicker
           productType={data.productType}
           value={data.categoryIds}
           maxSelected={data.productType === "PARTY_SERVICE" ? 1 : undefined}
+          isOptionHidden={data.productType === "PARTY_SERVICE" ? (option) => {
+            const category = partyCategoryFromOfferCategorySlug(option.slug);
+            return category !== null && !isSelectablePartyCategory(category, data.partyCategory);
+          } : undefined}
           onChange={(categoryIds, option) => {
             if (data.productType !== "PARTY_SERVICE") {
               onChange({ categoryIds });

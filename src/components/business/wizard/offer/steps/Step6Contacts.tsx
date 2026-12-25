@@ -18,6 +18,10 @@ interface Step6ContactsProps {
   data: OfferFormData;
   onChange: (updates: Partial<OfferFormData>) => void;
   isEditable: boolean;
+  /** Место уже выбрано на другом шаге: здесь только контакты. */
+  placeFixed?: boolean;
+  /** Занятие только онлайн без места: остаётся только ручной ввод контактов. */
+  withoutPlace?: boolean;
 }
 
 interface PlaceSummary {
@@ -62,7 +66,7 @@ function normalizePlaceSocialLinks(links: SocialLink[]): SocialLink[] {
   }));
 }
 
-export function Step6Contacts({ data, onChange, isEditable }: Step6ContactsProps) {
+export function Step6Contacts({ data, onChange, isEditable, placeFixed = false, withoutPlace = false }: Step6ContactsProps) {
   const [placeSummary, setPlaceSummary] = useState<PlaceSummary | null>(null);
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [isLoadingPlace, setIsLoadingPlace] = useState(false);
@@ -250,11 +254,12 @@ export function Step6Contacts({ data, onChange, isEditable }: Step6ContactsProps
       <div>
         <h2 className="text-xl font-semibold mb-2">Контакты</h2>
         <p className="text-muted-foreground">
-          Выберите место или укажите дополнительные способы связи
+          {withoutPlace ? "Занятие проходит онлайн, без места. Укажите, как с вами связаться"
+            : placeFixed ? "Возьмите контакты места или укажите свои для этого занятия" : "Выберите место или укажите дополнительные способы связи"}
         </p>
       </div>
 
-      <div className="space-y-3">
+      {withoutPlace ? null : <div className="space-y-3">
         <Label>Источник контактов</Label>
         <div className="grid gap-3 md:grid-cols-2">
           <button
@@ -289,9 +294,9 @@ export function Step6Contacts({ data, onChange, isEditable }: Step6ContactsProps
             </div>
           </button>
         </div>
-      </div>
+      </div>}
 
-      {data.placeId && placeSummary ? (
+      {withoutPlace ? null : data.placeId && placeSummary ? (
         <Card className="rounded-2xl border border-border bg-white shadow-sm">
           <CardContent className="p-5 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -314,7 +319,7 @@ export function Step6Contacts({ data, onChange, isEditable }: Step6ContactsProps
                     Использовать данные места
                   </Button>
                 ) : null}
-                {isEditable ? (
+                {isEditable && !placeFixed ? (
                   <Button
                     type="button"
                     size="sm"

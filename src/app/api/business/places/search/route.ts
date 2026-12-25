@@ -48,6 +48,7 @@ export async function GET(request: NextRequest) {
           select: {
             id: true,
             title: true,
+            status: true,
             formattedAddr: true,
             customAddress: true,
             lat: true,
@@ -83,6 +84,7 @@ export async function GET(request: NextRequest) {
         metroName: null,
         metroDistanceM: p.metroManualDistanceM ?? p.metroAutoDistanceM ?? null,
         isOwn: true,
+        status: p.status,
       }));
       return NextResponse.json({ results });
     }

@@ -25,7 +25,13 @@ import {
 } from "../ctaStepMapper";
 import { resolveOfferPricingCtaRenderMode } from "../ctaStepFeatureFlag";
 import type { OfferFormData, PricingOption } from "../types";
-import { ClassTariffsEditor } from "../components/ClassTariffsEditor";
+import { getPartyMoneyFieldErrors, partyMoneyFieldKey, usesPartyStrictMoney } from "@/lib/offers/partyOfferMoney";
+
+/** Money format error under a party price field; empty fields are reported by «Укажите цену». */
+function MoneyFieldError({ id, error, value }: { id: string; error?: string; value?: string }) {
+  if (!error || !value?.trim()) return null;
+  return <p id={id} role="alert" className="text-sm text-destructive">{error}</p>;
+}
 
 interface Step5PricingProps {
   data: OfferFormData;
@@ -158,9 +164,6 @@ export function Step5Pricing({
     );
   };
 
-  if (data.productType === "REGULAR_ACTIVITY" && hideCta) {
-    return <ClassTariffsEditor data={data} onChange={onChange} isEditable={isEditable} />;
-  }
 
   if (data.offerWizardType === "CAMP" && hideCta) {
     return (
@@ -198,6 +201,9 @@ export function Step5Pricing({
   }
 
   const nonNumericPackagePrice = data.productType === "PARTY_PACKAGE" && ["ON_REQUEST", "FREE"].includes(data.partyPriceMode ?? "");
+  const isPartyOffer = usesPartyStrictMoney(data.productType);
+  const moneyErrors = getPartyMoneyFieldErrors(data, { requireMain: false });
+  const moneyInvalid = (key: string, value?: string) => Boolean(moneyErrors[key] && value?.trim());
   const hasPriceCaption = isRichTextMeaningful(data.priceCaption);
   const hasPromotionDetails = isRichTextMeaningful(data.promotionDetails);
 
@@ -299,12 +305,16 @@ export function Step5Pricing({
               <Input
                 id="singlePrice"
                 placeholder="100"
+                inputMode={isPartyOffer ? "decimal" : undefined}
                 value={data.singlePrice}
+                aria-invalid={moneyInvalid(partyMoneyFieldKey.singlePrice, data.singlePrice) || undefined}
+                aria-describedby={moneyInvalid(partyMoneyFieldKey.singlePrice, data.singlePrice) ? "singlePrice-error" : undefined}
                 onChange={(e) =>
                   handleSinglePriceChange("singlePrice", e.target.value)
                 }
                 disabled={!isEditable}
               />
+              <MoneyFieldError id="singlePrice-error" error={moneyErrors[partyMoneyFieldKey.singlePrice]} value={data.singlePrice} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="singleCurrency">Валюта</Label>
@@ -394,7 +404,10 @@ export function Step5Pricing({
                       </Label>
                       <Input
                         placeholder="40"
+                        inputMode={isPartyOffer ? "decimal" : undefined}
                         value={option.price}
+                        aria-invalid={moneyInvalid(partyMoneyFieldKey.option(option.id), option.price) || undefined}
+                        aria-describedby={moneyInvalid(partyMoneyFieldKey.option(option.id), option.price) ? `pricing-option-${option.id}-error` : undefined}
                         onChange={(e) =>
                           handleUpdatePricingOption(option.id, {
                             price: e.target.value,
@@ -402,6 +415,7 @@ export function Step5Pricing({
                         }
                         disabled={!isEditable}
                       />
+                      <MoneyFieldError id={`pricing-option-${option.id}-error`} error={moneyErrors[partyMoneyFieldKey.option(option.id)]} value={option.price} />
                     </div>
                   </div>
 
@@ -410,7 +424,10 @@ export function Step5Pricing({
                       <Label>Старая цена (необязательно)</Label>
                       <Input
                         placeholder="60"
+                        inputMode={isPartyOffer ? "decimal" : undefined}
                         value={option.oldPrice || ""}
+                        aria-invalid={moneyInvalid(partyMoneyFieldKey.oldPrice(option.id), option.oldPrice) || undefined}
+                        aria-describedby={moneyInvalid(partyMoneyFieldKey.oldPrice(option.id), option.oldPrice) ? `pricing-option-${option.id}-old-error` : undefined}
                         onChange={(e) =>
                           handleUpdatePricingOption(option.id, {
                             oldPrice: e.target.value,
@@ -418,6 +435,7 @@ export function Step5Pricing({
                         }
                         disabled={!isEditable}
                       />
+                      <MoneyFieldError id={`pricing-option-${option.id}-old-error`} error={moneyErrors[partyMoneyFieldKey.oldPrice(option.id)]} value={option.oldPrice} />
                     </div>
                   </div>
 

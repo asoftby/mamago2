@@ -21,7 +21,16 @@ interface PlaceResult {
   metroName: string | null;
   metroDistanceM: number | null;
   isOwn: boolean;
+  /** Приходит только при поиске по своим местам. */
+  status?: string;
 }
+
+const PLACE_STATUS_BADGES: Record<string, { label: string; className: string }> = {
+  PUBLISHED: { label: "Опубликовано", className: "bg-green-100 text-green-700" },
+  PENDING_UPDATE: { label: "Опубликовано", className: "bg-green-100 text-green-700" },
+  PENDING: { label: "На модерации", className: "bg-gray-100 text-gray-700" },
+  DRAFT: { label: "Черновик", className: "bg-gray-100 text-gray-700" },
+};
 
 interface PlaceSearchAutocompleteProps {
   onPlaceSelect: (place: PlaceResult) => void;
@@ -310,7 +319,13 @@ export function PlaceSearchAutocomplete({
                         <div className="font-medium text-gray-900">
                           {place.title}
                         </div>
-                        {place.isOwn && (
+                        {place.status ? (
+                          PLACE_STATUS_BADGES[place.status] && (
+                            <span className={cn("inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium", PLACE_STATUS_BADGES[place.status].className)}>
+                              {PLACE_STATUS_BADGES[place.status].label}
+                            </span>
+                          )
+                        ) : place.isOwn && (
                           <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                             Моё место
                           </span>

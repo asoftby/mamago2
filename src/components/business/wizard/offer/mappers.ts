@@ -1,3 +1,4 @@
+import { classMayOmitPlace } from "./classOfferForm";
 import type { OfferKind, OfferStatus, PartyCategory, PartyOccasion } from "@prisma/client";
 import type {
   OfferFormData,
@@ -8,6 +9,7 @@ import type {
   BirthdayLocationType,
   PlaceAmenityKey,
   PlaceEntryModel,
+  PackageComponentFormRow,
 } from "./types";
 import { getDefaultFormData } from "./defaults";
 import {
@@ -15,6 +17,7 @@ import {
   classDetails as classDetailsSchema,
   serviceDetails as serviceDetailsSchema,
 } from "@/lib/offers/offer-types/details-schemas";
+import { sanitizePartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import type { PublicationAccess } from "@/features/publication-access";
 import {
   bookingMethodFromColumns,
@@ -32,6 +35,7 @@ import {
   defaultClassSchedule,
   groupsFromRules,
   offerIsClass,
+  type ClassTariffKind,
 } from "@/lib/offers/offerClassSchedule";
 import type { OpeningHoursData } from "@/components/openingHours/openingHours.types";
 import {
@@ -40,6 +44,8 @@ import {
   plainTextToRichTextHtml,
 } from "@/lib/richtext/utils";
 import { normalizeRichTextCurrency } from "@/lib/formatters/format-price";
+import { partyMoneyToNumber, usesPartyStrictMoney } from "@/lib/offers/partyOfferMoney";
+import { parseMoney } from "@/lib/money/parseMoney";
 import {
   getCombinedAgeRange,
   isValidAgeKey,
@@ -52,6 +58,13 @@ import {
   sortCampSessions,
 } from "./campOfferModel";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
+import { readClassGroupProfiles, readClassTeachers } from "@/lib/offers/offerClassContent";
+import {
+  buildClassContentInput,
+  defaultClassConditions,
+  experienceFromMonths,
+  legacyClassAges,
+} from "./classOfferForm";
 
 const PLACE_AMENITY_KEYS = new Set<PlaceAmenityKey>([
   "parking",
@@ -80,6 +93,8 @@ function parseServiceDetailsFromDb(details: unknown): {
   included: string;
   note: string;
   durationMinutes: number | null;
+  mountMinutes: number | null;
+  categoryFields: unknown;
   prepaymentTerms: string;
   cancellationTerms: string;
   includedCategories: PartyCategory[];
@@ -98,6 +113,8 @@ function parseServiceDetailsFromDb(details: unknown): {
     included: d?.included ?? "",
     note: d?.note ?? "",
     durationMinutes: d?.durationMinutes ?? null,
+    mountMinutes: d?.mountMinutes ?? null,
+    categoryFields: d?.categoryFields,
     prepaymentTerms: d?.prepaymentTerms ?? "",
     cancellationTerms: d?.cancellationTerms ?? "",
     includedCategories: Array.isArray(raw.includedCategories)
@@ -112,14 +129,56 @@ function parseActivityDetailsFromDb(details: unknown): {
   classDuration: string;
   classGroupSize: string;
   classFormat: OfferFormData["classFormat"];
+  classConditions: OfferFormData["classConditions"];
 } {
   const parsed = classDetailsSchema.safeParse(details);
-  if (!parsed.success) return { classDuration: "", classGroupSize: "", classFormat: null };
-  const { duration, groupSize, format } = parsed.data;
+  if (!parsed.success) return { classDuration: "", classGroupSize: "", classFormat: null, classConditions: defaultClassConditions() };
+  const { duration, groupSize, format, ownSection, parentPresence, whatToBring, features } = parsed.data;
   return {
     classDuration: duration ?? "",
     classGroupSize: groupSize ?? "",
     classFormat: (format ?? null) as OfferFormData["classFormat"],
+    classConditions: {
+      ownSection: ownSection ?? null,
+      parentPresence: parentPresence ?? null,
+      whatToBring: whatToBring ?? "",
+      features: features ?? [],
+    },
+  };
+}
+
+type OfferClassColumns = {
+  agePolicy: import("@prisma/client").AgePolicy;
+  classFormat?: import("@prisma/client").ActivityFormat | null;
+  classOnlinePlatform?: string | null;
+  classLanguages?: string[];
+  classDirections?: string[];
+  classAgeGroups?: string[];
+  classGroupProfiles?: unknown;
+  classTeachers?: unknown;
+};
+
+/** Колонки занятия → форма. Старому предложению подставляем офлайн и его общий возраст. */
+function classContentFromOffer(
+  offer: OfferClassColumns,
+  groupIds: string[],
+  offerAges: string[],
+): OfferFormData["classContent"] {
+  const profiles = readClassGroupProfiles(offer.classGroupProfiles);
+  const fallbackAges = offer.classAgeGroups?.length ? [] : legacyClassAges(offerAges, offer.agePolicy);
+  return {
+    format: offer.classFormat ?? "OFFLINE",
+    onlinePlatform: offer.classOnlinePlatform ?? null,
+    languages: offer.classLanguages ?? [],
+    directions: offer.classDirections ?? [],
+    groups: groupIds.map((id) =>
+      profiles.find((profile) => profile.id === id) ?? { id, ageGroups: fallbackAges, format: null }),
+    ageGroups: offer.classAgeGroups?.length ? offer.classAgeGroups : fallbackAges,
+    teachers: readClassTeachers(offer.classTeachers).map(({ role, experienceMonths, ...teacher }) => ({
+      ...teacher,
+      role: role ?? "",
+      ...experienceFromMonths(experienceMonths),
+    })),
   };
 }
 
@@ -489,6 +548,20 @@ function parsePrice(value: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+/** «120,50» → «120.50» for the server's decimal regex; invalid values stay as typed (blocked by validation). */
+function normalizePackageComponentMoney(rows: PackageComponentFormRow[]): PackageComponentFormRow[] {
+  const normalize = (value: string | null, allowZero: boolean) => {
+    if (value === null) return null;
+    const result = parseMoney(value, { allowZero });
+    return result.ok ? result.decimal : value;
+  };
+  return rows.map((row) => ({
+    ...row,
+    removalCreditByn: normalize(row.removalCreditByn, false),
+    ...(row.addon ? { addon: { ...row.addon, priceDeltaByn: normalize(row.addon.priceDeltaByn, true) } } : {}),
+  }));
+}
+
 function richTextToLegacyPriceText(html: string): string | undefined {
   const excerpt = createExcerpt(html, 80);
   return excerpt || undefined;
@@ -642,7 +715,7 @@ export function buildOfferCreatePayload(
     includeSchedule?: boolean;
   }
 ) {
-  if (!data.placeId) {
+  if (!data.placeId && !classMayOmitPlace(data)) {
     throw new Error("placeId is required to create offer payload");
   }
   // Group tariffs are the source of truth for regular classes.
@@ -653,6 +726,8 @@ export function buildOfferCreatePayload(
         .filter((price): price is number => price !== null && Number.isFinite(price)))
     : [];
   const regularLowestPrice = regularTariffPrices.length ? Math.min(...regularTariffPrices) : null;
+  // Party offers convert money strictly; invalid input is never sent as a parseFloat prefix.
+  const toApiPrice = usesPartyStrictMoney(data.productType) ? partyMoneyToNumber : parsePrice;
   const pricingMode = regularLowestPrice !== null ? "SINGLE" : data.pricingMode === "multiple" ? "MULTIPLE" : "SINGLE";
   const ages = ageGroupsToMonths(data.ageGroups);
   const accessFields = deriveOfferApiFieldsFromPublicationAccess(
@@ -665,7 +740,7 @@ export function buildOfferCreatePayload(
   const base = {
     source: "PLACE" as const,
     createRequestId: opts?.createRequestId,
-    selectedPlace: { id: data.placeId },
+    selectedPlace: data.placeId ? { id: data.placeId } : undefined,
     kind: formKindToApiKind(data),
     title: data.title.trim() || "Новое предложение",
     shortDescription: data.shortDescription.trim() || "—",
@@ -691,7 +766,7 @@ export function buildOfferCreatePayload(
         : createExcerpt(data.promotionDetails, 120) || undefined,
     pricingMode,
     singlePrice:
-      data.offerWizardType === "CAMP" ? undefined : (regularLowestPrice ?? parsePrice(data.singlePrice)),
+      data.offerWizardType === "CAMP" ? undefined : (regularLowestPrice ?? toApiPrice(data.singlePrice)),
     singlePriceLabel:
       data.offerWizardType === "CAMP"
         ? undefined
@@ -701,8 +776,8 @@ export function buildOfferCreatePayload(
         ? []
         : data.pricingOptions.map((o) => ({
             title: o.title.trim(),
-            price: parsePrice(o.price) ?? 0,
-            oldPrice: o.oldPrice ? parsePrice(o.oldPrice) : undefined,
+            price: toApiPrice(o.price) ?? 0,
+            oldPrice: o.oldPrice ? toApiPrice(o.oldPrice) : undefined,
             description: o.description?.trim() || undefined,
           })),
     ctaType: accessFields.ctaType,
@@ -739,10 +814,11 @@ export function buildOfferCreatePayload(
     requestedPlacements,
     ...(productType === "PARTY_PACKAGE" && data.pricingMode !== "multiple" ? { partyPriceMode: data.partyPriceMode ?? "EXACT" } : {}),
     ...(productType === "PARTY_PACKAGE" && data.packageComponents !== undefined ? {
-      packageComponents: data.packageComponents,
+      packageComponents: normalizePackageComponentMoney(data.packageComponents),
       packageComponentsBaseline: data.packageComponentsBaseline ?? [],
     } : {}),
     details: buildTypeDetails(data, opts?.status === "DRAFT"),
+    ...(offerIsClass(productType) ? { classContent: buildClassContentInput(data) } : {}),
     // PARTY_SERVICE/PARTY_PACKAGE: filterable party fields → Offer columns (single-write)
     ...(buildPartyFilterColumns(data) ?? {}),
     // Camp/accommodation-поля — только для лагерей; данные скрытых шагов
@@ -772,6 +848,12 @@ function buildTypeDetails(
     if (data.classDuration) result.duration = data.classDuration;
     if (data.classGroupSize) result.groupSize = data.classGroupSize;
     if (data.classFormat != null) result.format = data.classFormat;
+    const { ownSection, parentPresence, whatToBring, features } = data.classConditions;
+    // Пустой текст сохраняем: в черновике «Свой вариант» уже выбран, но ещё не подписан.
+    if (ownSection !== null) result.ownSection = ownSection.trim();
+    if (parentPresence) result.parentPresence = parentPresence;
+    if (whatToBring.trim()) result.whatToBring = whatToBring.trim();
+    if (features.length > 0) result.features = features;
     if (includeClassPricingDraft && data.productType === "REGULAR_ACTIVITY") {
       result.classPricingDraft = data.schedule.classSchedule.groups;
     }
@@ -781,6 +863,13 @@ function buildTypeDetails(
     const bd = data.birthdayDetails;
     const result: Record<string, unknown> = {};
     if (bd.durationMinutes != null) result.durationMinutes = bd.durationMinutes;
+    if (data.productType === "PARTY_SERVICE" && data.partyCategory === "DECOR" && bd.mountMinutes != null) {
+      result.mountMinutes = bd.mountMinutes;
+    }
+    if (data.productType === "PARTY_SERVICE") {
+      const fields = sanitizePartyCategoryFields(data.partyCategory, bd.categoryFields);
+      if (Object.keys(fields).length > 0) result.categoryFields = fields;
+    }
     if (bd.program.trim()) result.program = bd.program.trim();
     if (bd.included.trim()) result.included = bd.included.trim();
     if (bd.note.trim()) result.note = bd.note.trim();
@@ -881,6 +970,11 @@ export function buildOfferUpdatePayload(
     previousSchedule?: OfferScheduleForm;
     /** `classDuration` исходной формы: смена длительности пересчитывает концы занятий. */
     previousClassDuration?: string;
+    /**
+     * Форма подставляет старому предложению формат и возраст групп. Пока автор их не менял, не отправляем:
+     * иначе правка цены опубликованного занятия уходила бы на модерацию.
+     */
+    classContentUnchanged?: boolean;
     /** Save unfinished group pricing only for an existing DRAFT offer. */
     preserveClassPricingDraft?: boolean;
   }
@@ -893,6 +987,8 @@ export function buildOfferUpdatePayload(
         .filter((price): price is number => price !== null && Number.isFinite(price)))
     : [];
   const regularLowestPrice = regularTariffPrices.length ? Math.min(...regularTariffPrices) : null;
+  // Party offers convert money strictly; invalid input is never sent as a parseFloat prefix.
+  const toApiPrice = usesPartyStrictMoney(data.productType) ? partyMoneyToNumber : parsePrice;
   const pricingMode = regularLowestPrice !== null ? "SINGLE" : data.pricingMode === "multiple" ? "MULTIPLE" : "SINGLE";
   const ages = ageGroupsToMonths(data.ageGroups);
   const accessFields = deriveOfferApiFieldsFromPublicationAccess(
@@ -903,7 +999,8 @@ export function buildOfferUpdatePayload(
   const requestedPlacements = inferRequestedPlacementsFromForm(data, productType);
 
   const payload: Record<string, unknown> = {
-    selectedPlace: data.placeId ? { id: data.placeId } : undefined,
+    // null снимает место: разрешено только занятию целиком онлайн.
+    selectedPlace: data.placeId ? { id: data.placeId } : classMayOmitPlace(data) ? null : undefined,
     title: data.title.trim() || "Новое предложение",
     shortDescription: data.shortDescription.trim() || "—",
     description: data.description?.trim() || "",
@@ -928,7 +1025,7 @@ export function buildOfferUpdatePayload(
         : createExcerpt(data.promotionDetails, 120) || undefined,
     pricingMode,
     singlePrice:
-      data.offerWizardType === "CAMP" ? undefined : (regularLowestPrice ?? parsePrice(data.singlePrice)),
+      data.offerWizardType === "CAMP" ? undefined : (regularLowestPrice ?? toApiPrice(data.singlePrice)),
     singlePriceLabel:
       data.offerWizardType === "CAMP"
         ? undefined
@@ -938,8 +1035,8 @@ export function buildOfferUpdatePayload(
         ? []
         : data.pricingOptions.map((o) => ({
             title: o.title.trim(),
-            price: parsePrice(o.price) ?? 0,
-            oldPrice: o.oldPrice ? parsePrice(o.oldPrice) : undefined,
+            price: toApiPrice(o.price) ?? 0,
+            oldPrice: o.oldPrice ? toApiPrice(o.oldPrice) : undefined,
             description: o.description?.trim() || undefined,
           })),
     ctaType: accessFields.ctaType,
@@ -977,10 +1074,11 @@ export function buildOfferUpdatePayload(
     requestedPlacements,
     ...(productType === "PARTY_PACKAGE" && data.pricingMode !== "multiple" ? { partyPriceMode: data.partyPriceMode ?? "EXACT" } : {}),
     ...(productType === "PARTY_PACKAGE" && data.packageComponents !== undefined ? {
-      packageComponents: data.packageComponents,
+      packageComponents: normalizePackageComponentMoney(data.packageComponents),
       packageComponentsBaseline: data.packageComponentsBaseline ?? [],
     } : {}),
     details: buildTypeDetails(data, opts?.preserveClassPricingDraft === true),
+    ...(offerIsClass(productType) && !opts?.classContentUnchanged ? { classContent: buildClassContentInput(data) } : {}),
     // PARTY_SERVICE/PARTY_PACKAGE: filterable party fields → Offer columns (single-write)
     ...(buildPartyFilterColumns(data) ?? {}),
     // CAMP — camp/accommodation-данные; иначе явные null (затирание в БД)
@@ -1015,7 +1113,7 @@ type OfferOpeningHoursRow = {
 
 /** Расписание формы из строки оффера. Прежние режимы записи остаются как есть (`legacyBookingMode`). */
 function scheduleFromOffer(offer: {
-  classGroups?: Array<{ id: string; title: string; tariffs: Array<{ id: string; title: string; price: string; unit: string; periodDays: number | null; visitsCount?: number | null; active: boolean }> }>;
+  classGroups?: Array<{ id: string; title: string; tariffs: Array<{ id: string; kind?: ClassTariffKind | null; title: string; price: string; unit: string; periodDays: number | null; visitsCount?: number | null; active: boolean }> }>;
   productType?: OfferProductType | null;
   bookingEnabled?: boolean | null;
   bookingMode?: string | null;
@@ -1072,6 +1170,7 @@ type OfferBookingRow = {
   rules?: Array<{
     weekday: number;
     startMinutes: number;
+    endMinutes?: number;
     classGroupId?: string | null;
     capacity: number | null;
     validFrom?: Date | string | null;
@@ -1084,7 +1183,7 @@ const dateKeyOf = (value: Date | string) => (typeof value === "string" ? value :
 
 /** Занятия: группы/даты и закрытые дни из OfferScheduleRule/Session/Exception. */
 function classScheduleFromOffer(offer: {
-  classGroups?: Array<{ id: string; title: string; tariffs: Array<{ id: string; title: string; price: string; unit: string; periodDays: number | null; visitsCount?: number | null; active: boolean }> }>;
+  classGroups?: Array<{ id: string; title: string; tariffs: Array<{ id: string; kind?: ClassTariffKind | null; title: string; price: string; unit: string; periodDays: number | null; visitsCount?: number | null; active: boolean }> }>;
   productType?: OfferProductType | null;
   offerBooking?: OfferBookingRow | null;
   sessions?: Array<{ startAt: Date | string; capacity?: number | null }> | null;
@@ -1098,7 +1197,7 @@ function classScheduleFromOffer(offer: {
       title: offer.classGroups?.find((item) => item.id === group.id)?.title,
       tariffs: offer.classGroups?.find((item) => item.id === group.id)?.tariffs
         .filter((item) => item.active)
-        .map(({ id, title, price, unit, periodDays, visitsCount }) => ({ id, title, price, unit, periodDays, visitsCount: visitsCount ?? null })) ?? [],
+        .map(({ id, kind, title, price, unit, periodDays, visitsCount }) => ({ id, kind: kind ?? null, title, price, unit, periodDays, visitsCount: visitsCount ?? null })) ?? [],
     }));
   }
   if (offer.productType === "ONE_TIME_ACTIVITY" && offer.sessions?.length) {
@@ -1132,7 +1231,7 @@ function classScheduleFromOffer(offer: {
 export function mapOfferToFormData(offer: {
   components?: Array<{ id: string; title: string; category: import("./types").PartyCategory; isOptional?: boolean; addon?: import("@/lib/birthday/packageAddonConfiguration").PackageAddonConfiguration; removalPolicy: import("./types").PackageComponentFormRow["removalPolicy"]; removalCreditByn: unknown }>;
   packageComponentsBaseline?: Array<{ id: string; title: string; category: import("./types").PartyCategory; isOptional?: boolean; addon?: import("@/lib/birthday/packageAddonConfiguration").PackageAddonConfiguration; removalPolicy: import("./types").PackageComponentFormRow["removalPolicy"]; removalCreditByn: unknown }>;
-  classGroups?: Array<{ id: string; title: string; tariffs: Array<{ id: string; title: string; price: string; unit: string; periodDays: number | null; active: boolean }> }>;
+  classGroups?: Array<{ id: string; title: string; tariffs: Array<{ id: string; kind?: ClassTariffKind | null; title: string; price: string; unit: string; periodDays: number | null; active: boolean }> }>;
   placeId?: string | null;
   place?: { title?: string | null } | null;
   kind: OfferKind;
@@ -1143,6 +1242,13 @@ export function mapOfferToFormData(offer: {
   venuePitch?: string | null;
   visitorNote?: string | null;
   coverImage: string | null;
+  classFormat?: import("@prisma/client").ActivityFormat | null;
+  classOnlinePlatform?: string | null;
+  classLanguages?: string[];
+  classDirections?: string[];
+  classAgeGroups?: string[];
+  classGroupProfiles?: unknown;
+  classTeachers?: unknown;
   galleryImages?: unknown; // JsonValue from Prisma
   videoUrl?: string | null;
   priceCaption?: string | null;
@@ -1275,9 +1381,12 @@ export function mapOfferToFormData(offer: {
     ...(row.isOptional ? { isOptional: true as const } : {}),
     ...(row.isOptional && row.addon ? { addon: row.addon } : {}),
   }));
+  // A package saved with a zero exact/«от» price before «Бесплатно» existed opens as FREE.
+  const legacyZeroPackagePrice = isPartyPackage && usesPartyStrictMoney(productType) &&
+    (offer.priceMode === "EXACT" || offer.priceMode === "FROM") && offer.priceFrom === 0;
   return {
     ...defaults,
-    partyPriceMode: usesPartyColumns ? offer.priceMode ?? "UNKNOWN" : undefined,
+    partyPriceMode: usesPartyColumns ? (legacyZeroPackagePrice ? "FREE" : offer.priceMode ?? "UNKNOWN") : undefined,
     packageComponents: isPartyPackage ? [
       ...(componentRows(offer.components) ?? []),
       ...(serviceDetails?.includedCategories ?? []).filter(category =>
@@ -1295,6 +1404,8 @@ export function mapOfferToFormData(offer: {
     birthdayDetails: {
       locationType: usesPartyColumns ? (offer.partyLocationType ?? null) : null,
       durationMinutes: usesPartyColumns ? (serviceDetails?.durationMinutes ?? null) : null,
+      mountMinutes: usesPartyColumns ? (serviceDetails?.mountMinutes ?? null) : null,
+      categoryFields: isPartyService ? sanitizePartyCategoryFields(offer.category, serviceDetails?.categoryFields) : {},
       minChildren: usesPartyColumns ? (offer.minChildren ?? null) : null,
       maxChildren: usesPartyColumns ? (offer.maxChildren ?? null) : null,
       included: usesPartyColumns ? (serviceDetails?.included ?? "") : "",
@@ -1349,7 +1460,7 @@ export function mapOfferToFormData(offer: {
           ? plainTextToRichTextHtml(normalizeRichTextCurrency(offer.promotionalOffer))
           : "",
     pricingMode: offer.priceMode === "RANGE" && Array.isArray(offer.priceItems) ? "multiple" : "single",
-    singlePrice: offer.priceFrom != null ? String(offer.priceFrom) : "",
+    singlePrice: offer.priceFrom != null && !legacyZeroPackagePrice ? String(offer.priceFrom) : "",
     singleCurrency: "BYN",
     pricingOptions: Array.isArray(offer.priceItems)
       ? offer.priceItems.flatMap((item, index) => {
@@ -1385,7 +1496,14 @@ export function mapOfferToFormData(offer: {
       .map((link) => link.categoryId),
     placeVisitDetails: parsePlaceVisitDetailsFromDb(offer.details),
     ...(productType === "ONE_TIME_ACTIVITY" || productType === "REGULAR_ACTIVITY"
-      ? parseActivityDetailsFromDb(offer.details)
+      ? {
+          ...parseActivityDetailsFromDb(offer.details),
+          classContent: classContentFromOffer(
+            offer,
+            restoredSchedule.classSchedule.groups.map((group) => group.id),
+            monthsToAgeGroups(offer.ageMinMonths, offer.ageMaxMonths),
+          ),
+        }
       : {}),
     // Camp fields
     campSessions: campSessions.map((session) => ({
