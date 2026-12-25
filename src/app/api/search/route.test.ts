@@ -245,7 +245,8 @@ async function testPastEventsAreHidden() {
       } });
     }
     const expected = cases.filter((item) => item.visible).map((item) => item.key).sort();
-    for (const params of [{ limit: "20" }, { mode: "full" }]) {
+    const modes: Array<Record<string, string>> = [{ limit: "20" }, { mode: "full" }];
+    for (const params of modes) {
       const found = (await search(prefix, params)).map((r) => r.id.slice(prefix.length + 1)).sort();
       assert.deepEqual(found, expected, `past events must not be searchable: ${JSON.stringify(params)}`);
     }
