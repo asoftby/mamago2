@@ -10,11 +10,7 @@ export function isBoostOptionId(value: string): value is BoostOptionId {
   return BOOST_OPTION_DEFINITIONS.some((option) => option.id === value);
 }
 
-/**
- * Цена с учётом охвата — одна для окна и для списания.
- * Один регион (или «свой») — базовая цена, каждый следующий +20%, вся Беларусь — вдвое.
- */
-export function boostPrice(base: number, targetRegionIds: readonly string[]): number {
-  const fifths = targetRegionIds.includes("*") ? 10 : 4 + Math.max(1, targetRegionIds.length);
-  return Math.round((base * 100 * fifths) / 5) / 100;
+/** Одна цена для окна и для списания. Охват на цену пока не влияет. */
+export function boostPrice(base: number, _targetRegionIds: readonly string[]): number {
+  return base;
 }
