@@ -3,12 +3,20 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import Link from "next/link";
 import { useAuthCredentialsFlow, type AuthFlowMode } from "@/lib/auth/useAuthCredentialsFlow";
-import { AUTH_INPUT_CLASS, AUTH_PRIMARY_BUTTON_CLASS } from "@/lib/auth/authFieldClasses";
 import { getPostAuthContext } from "@/lib/post-auth";
 import type { AuthEntryPoint } from "@/lib/post-auth";
+
+/** Тот же вид, что у окна «Когда идём?»: крупные поля без рамок и круглые кнопки. */
+const INPUT_CLASS =
+  "h-14 w-full rounded-[18px] border-0 bg-[#F6F1E9] px-5 text-[16px] text-[#141210] placeholder:text-[#8A8179] outline-none focus:ring-2 focus:ring-[#EF8759]";
+
+const AUTH_MODES = [
+  { value: "login", label: "Войти" },
+  { value: "register", label: "Регистрация" },
+] as const;
 
 export interface AuthFormProps {
   open: boolean;
@@ -34,6 +42,10 @@ export interface AuthFormProps {
   invitationToken?: string;
   /** Внешнее уведомление над формой: reset success и т.п. */
   notice?: ReactNode;
+  /** Что сохраняем — показывается под заголовком. */
+  cover?: ReactNode;
+  /** Без собственной карточки: форма стоит внутри чужого окна. */
+  embedded?: boolean;
 }
 
 /** Единый auth source of truth для modal/bottom-sheet/full-page. */
@@ -52,12 +64,11 @@ export function AuthForm({
   emailReadOnly = false,
   invitationToken,
   notice,
+  cover,
+  embedded = false,
 }: AuthFormProps) {
   const resolvedSource = postAuthSource ?? getPostAuthContext()?.source;
-  const isMyPlanEntry = resolvedSource === "my_plan";
-
-  const displayTitle = title;
-  const displaySubtitle = subtitle;
+  const isMyPlanEntry = !embedded && resolvedSource === "my_plan";
 
   const flow = useAuthCredentialsFlow({
     open,
@@ -96,64 +107,42 @@ export function AuthForm({
   }
 
   return (
-    <div className="relative mx-auto w-full max-w-[400px]">
-      <div className="relative w-full">
-        <div
-          className={cn(
-            "relative w-full rounded-2xl bg-white p-6 sm:p-7 space-y-5",
-            !isMyPlanEntry && "border border-neutral-200/80 shadow-md",
-          )}
-        >
-          {!hideCloseButton ? (
-            <ModalCloseButton
-              onClick={onRequestClose}
-              className="absolute right-4 top-4 shadow-md"
-            />
-          ) : null}
+    <div className={cn("relative w-full", !embedded && "mx-auto max-w-[400px]")}>
+      <div
+        data-auth-card={embedded ? undefined : true}
+        className={cn(
+          "relative w-full space-y-4",
+          !embedded && "rounded-3xl bg-white px-6 pb-6 pt-[18px]",
+          !embedded && !isMyPlanEntry && "border border-neutral-200/80 shadow-md",
+        )}
+      >
+        {!hideCloseButton ? (
+          <ModalCloseButton onClick={onRequestClose} className="absolute right-4 top-4 !mt-0" />
+        ) : null}
 
-          {!isMyPlanEntry ? (
-            <div className="space-y-1.5 text-center">
-              <h2 style={{ fontFamily: "var(--font-sans)", fontWeight: 600, fontSize: 22, color: "#141210" }}>
-                {displayTitle === "Вход в mamaGo" ? (
-                  <>Вход в <em className="font-display italic font-semibold text-primary">mamaGo</em></>
-                ) : (
-                  displayTitle
-                )}
-              </h2>
-              <p className="text-sm text-neutral-500 leading-relaxed">{displaySubtitle}</p>
-            </div>
-          ) : null}
+        {/* Общая обложка входа. Если передана своя (билет сохраняемого события), вторую не показываем.
+            Размеры заданы, чтобы форма не прыгала при загрузке. */}
+        {cover ? null : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src="/auth/auth-snowballs.svg" alt="Семья играет в снежки" width={960} height={400} className="h-auto w-full rounded-3xl" />
+        )}
+
+        {!isMyPlanEntry ? (
+          <div>
+            <h2 className={cn("text-[30px] font-semibold leading-tight tracking-[-0.025em] text-[#141210]", !hideCloseButton && "pr-12")}>
+              {title}
+            </h2>
+            <p className="mt-2 text-[15px] leading-snug text-[#5C544B]">{subtitle}</p>
+          </div>
+        ) : null}
 
           {notice ? <div>{notice}</div> : null}
 
-          <div className="flex bg-neutral-100 rounded-full p-1 gap-1">
-            <button
-              type="button"
-              onClick={() => switchMode("login")}
-              className={cn(
-                "flex-1 py-2.5 text-sm font-medium rounded-full transition-all duration-200 cursor-pointer touch-manipulation",
-                mode === "login"
-                  ? "bg-neutral-900 text-white shadow-sm"
-                  : "text-neutral-600 hover:text-neutral-900",
-              )}
-            >
-              Войти
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMode("register")}
-              className={cn(
-                "flex-1 py-2.5 text-sm font-medium rounded-full transition-all duration-200 cursor-pointer touch-manipulation",
-                mode === "register"
-                  ? "bg-neutral-900 text-white shadow-sm"
-                  : "text-neutral-600 hover:text-neutral-900",
-              )}
-            >
-              Регистрация
-            </button>
-          </div>
+          {cover}
 
-          <form onSubmit={handleCredentialsSubmit} className="space-y-4">
+          <SegmentedControl aria-label="Вход или регистрация" options={AUTH_MODES} value={mode} onChange={switchMode} />
+
+          <form onSubmit={handleCredentialsSubmit} className="space-y-3">
             <input
               name="email"
               type="email"
@@ -163,7 +152,7 @@ export function AuthForm({
               required
               autoComplete="email"
               readOnly={emailReadOnly}
-              className={AUTH_INPUT_CLASS}
+              className={INPUT_CLASS}
             />
 
             <div className="relative">
@@ -175,16 +164,15 @@ export function AuthForm({
                 placeholder="Пароль"
                 required
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
-                className={AUTH_INPUT_CLASS + " pr-11"}
+                className={INPUT_CLASS + " pr-28"}
               />
               <button
                 type="button"
-                tabIndex={-1}
                 onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-neutral-400 hover:text-neutral-700 focus:outline-none"
+                className="absolute right-4 top-1/2 -translate-y-1/2 rounded-md p-1 text-[14px] font-medium text-[#5C544B] outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]"
                 aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"}
               >
-                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                {showPassword ? "Скрыть" : "Показать"}
               </button>
             </div>
 
@@ -192,7 +180,7 @@ export function AuthForm({
               <div className="flex justify-end">
                 <Link
                   href="/forgot-password"
-                  className="text-xs text-neutral-500 hover:text-neutral-900 transition-colors underline-offset-2 hover:underline"
+                  className="text-[14px] font-medium text-[#5C544B] underline-offset-2 hover:underline"
                 >
                   Забыли пароль?
                 </Link>
@@ -253,10 +241,10 @@ export function AuthForm({
               )
             )}
 
-            <button type="submit" disabled={loading} className={AUTH_PRIMARY_BUTTON_CLASS}>
+            <button type="submit" disabled={loading} className="h-[60px] w-full cursor-pointer touch-manipulation rounded-full bg-[#EF8759] text-[17px] font-semibold text-white outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-[#141210] disabled:cursor-not-allowed disabled:opacity-50">
               {loading ? (
                 <span className="flex items-center justify-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" aria-hidden />
                   Загрузка...
                 </span>
               ) : isMyPlanEntry ? (
@@ -287,7 +275,6 @@ export function AuthForm({
               </Link>
             </p>
           )}
-        </div>
       </div>
     </div>
   );

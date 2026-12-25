@@ -1,16 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Portal } from "@/components/ui/portal";
-import { cn } from "@/lib/utils";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { PUBLIC_SEARCH_DEBOUNCE_MS } from "@/lib/search/constants";
 import { buildPublicSearchApiUrl } from "@/lib/search/buildPublicSearchApiUrl";
 import { rememberLastOpenedPublicSearchResult } from "@/lib/search/recentPublicSearch";
 import type { SearchResultItem as SearchResultItemType } from "@/lib/search/types";
 import { buildSearchQuickLinks, orderSearchResultsForDisplay } from "@/lib/search/groupSearchResults";
-import { ArrowRight, X } from "lucide-react";
+import { ArrowRightIcon, CloseIcon } from "@/components/icons/solar";
 import { SearchInput } from "./SearchInput";
 import { SearchResults } from "./SearchResults";
 
@@ -29,15 +28,15 @@ export function SearchOverlay({
   const [results, setResults] = useState<SearchResultItemType[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   const debounced = useDebouncedValue(query, PUBLIC_SEARCH_DEBOUNCE_MS);
   const trimmed = debounced.trim();
   const queryTrim = query.trim();
   const debouncing = queryTrim.length >= 2 && queryTrim !== trimmed;
 
+  // Сбрасываем при открытии: во время закрытия содержимое должно оставаться на месте.
   useEffect(() => {
-    if (!open) {
+    if (open) {
       setQuery("");
       setResults([]);
       setLoading(false);
@@ -104,11 +103,6 @@ export function SearchOverlay({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        close();
-        return;
-      }
       if (results.length === 0 || trimmed.length < 2) return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -125,7 +119,7 @@ export function SearchOverlay({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, close, results, trimmed, activeIndex, navigateTo]);
+  }, [open, results, trimmed, activeIndex, navigateTo]);
 
   useEffect(() => {
     if (results.length > 0 && activeIndex >= results.length) {
@@ -133,82 +127,58 @@ export function SearchOverlay({
     }
   }, [results, activeIndex]);
 
-  if (!open) return null;
-
   return (
-    <Portal>
-      <div
-        className="fixed inset-0 z-[200] flex flex-col animate-in fade-in duration-200"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Поиск"
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      {/* Телефон: лист снизу почти на весь экран (клавиатура не закроет результаты). Шире: окно сверху по центру. */}
+      <SheetContent
+        side="bottom"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        overlayClassName="z-[200] bg-black/40 backdrop-blur-md"
+        className="z-[200] h-[92dvh] gap-0 rounded-t-3xl border-t-0 bg-white px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl sm:bottom-auto sm:top-[10vh] sm:mx-auto sm:h-auto sm:max-h-[80vh] sm:max-w-[640px] sm:rounded-3xl sm:pt-5 sm:data-[state=closed]:fade-out-0 sm:data-[state=closed]:slide-out-to-bottom-8 sm:data-[state=open]:fade-in-0 sm:data-[state=open]:slide-in-from-bottom-8"
       >
-        <button
-          type="button"
-          aria-label="Закрыть поиск"
-          tabIndex={-1}
-          className="absolute inset-0 bg-black/40 backdrop-blur-md"
-          onClick={close}
-        />
-        <div
-          ref={containerRef}
-          className={cn(
-            "relative w-full bg-white animate-in slide-in-from-top-2 duration-200",
-            "max-sm:flex max-sm:h-dvh max-sm:flex-col",
-            "sm:border-b sm:border-neutral-100 sm:shadow-sm",
-          )}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div
-            className={cn(
-              "mx-auto flex w-full max-w-[640px] flex-col px-4",
-              "max-sm:min-h-0 max-sm:flex-1 max-sm:pt-[max(0.75rem,env(safe-area-inset-top))]",
-              "sm:pb-8 sm:pt-6",
-            )}
-          >
-            <div className="flex items-center gap-3">
-              <div className="min-w-0 flex-1">
-                <SearchInput
-                  value={query}
-                  onChange={setQuery}
-                  loading={(loading || debouncing) && queryTrim.length >= 2}
-                  open={open}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={close}
-                aria-label="Закрыть поиск"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 sm:h-10 sm:w-10"
-              >
-                <X className="h-5 w-5" aria-hidden />
-              </button>
-            </div>
-            {trimmed.length >= 2 && citySlug ? (
-              <button
-                type="button"
-                className="mt-3 flex min-h-11 w-full items-center gap-2 text-left text-sm font-medium text-primary hover:underline sm:min-h-9"
-                onClick={() => { router.push(`/${citySlug}/search?${new URLSearchParams({ q: query.trim() })}`); close(); }}
-              >
-                Показать все результаты
-                <ArrowRight className="h-4 w-4" aria-hidden />
-              </button>
-            ) : null}
-            <SearchResults
-              query={query}
-              trimmedQuery={queryTrim}
-              loading={loading || debouncing}
-              results={results}
-              activeIndex={activeIndex}
-              onPopularPick={(term) => setQuery(term)}
-              onSelectResult={navigateTo}
-              onLastResultNavigate={navigateToLastResult}
-              quickLinks={buildSearchQuickLinks(citySlug)}
-              onQuickLinkNavigate={close}
+        <SheetTitle className="sr-only">Поиск</SheetTitle>
+        <div aria-hidden className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-[rgba(20,18,16,0.18)] sm:hidden" />
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <SearchInput
+              value={query}
+              onChange={setQuery}
+              loading={(loading || debouncing) && queryTrim.length >= 2}
             />
           </div>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Закрыть поиск"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210] transition-colors hover:bg-[#ECE6DD]"
+          >
+            <CloseIcon className="h-5 w-5" aria-hidden />
+          </button>
         </div>
-      </div>
-    </Portal>
+        {trimmed.length >= 2 && citySlug ? (
+          <button
+            type="button"
+            className="mt-3 flex min-h-11 w-full items-center gap-2 text-left text-sm font-medium text-primary hover:underline sm:min-h-9"
+            onClick={() => { router.push(`/${citySlug}/search?${new URLSearchParams({ q: query.trim() })}`); close(); }}
+          >
+            Показать все результаты
+            <ArrowRightIcon className="h-4 w-4" aria-hidden />
+          </button>
+        ) : null}
+        <SearchResults
+          query={query}
+          trimmedQuery={queryTrim}
+          loading={loading || debouncing}
+          results={results}
+          activeIndex={activeIndex}
+          onPopularPick={(term) => setQuery(term)}
+          onSelectResult={navigateTo}
+          onLastResultNavigate={navigateToLastResult}
+          quickLinks={buildSearchQuickLinks(citySlug)}
+          onQuickLinkNavigate={close}
+        />
+      </SheetContent>
+    </Sheet>
   );
 }

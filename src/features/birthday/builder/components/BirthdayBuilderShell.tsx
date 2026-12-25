@@ -236,19 +236,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
         onKeepManual={() => builder.resolvePostLoginChildChoice("manual")}
       />
 
-      {/* Grain overlay */}
-      <style>{`
-        @keyframes dm-fade{from{opacity:0}to{opacity:1}}
-        @keyframes dm-pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
-        .pb-grain::before{
-          content:"";position:fixed;inset:0;pointer-events:none;z-index:1000;
-          background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .35 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
-          opacity:.04;mix-blend-mode:multiply;
-        }
-      `}</style>
-
       <div
-        className="pb-grain"
         style={{
           minHeight: "100vh",
           background: "#fff",
@@ -276,7 +264,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              padding: "16px 28px",
+              padding: "10px 16px",
             }}
           >
             <button
@@ -284,26 +272,9 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
               onClick={handleClose}
               disabled={submissionBusy}
               aria-label="Закрыть"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                height: 36,
-                padding: "0 14px 0 10px",
-                borderRadius: 999,
-                border: "1px solid rgba(20,18,16,.18)",
-                fontSize: 13,
-                fontWeight: 500,
-                color: "#3A332B",
-                background: "transparent",
-                cursor: "pointer",
-                transition: "all .15s",
-              }}
+              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210] hover:bg-[#ECE6DD]"
             >
-              <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 22, height: 22, borderRadius: 99, background: "rgba(20,18,16,.08)" }}>
-                <CloseIcon />
-              </span>
-              Закрыть
+              <CloseIcon />
             </button>
             <BuilderProgressDots currentStep={currentStep} />
           </div>
@@ -314,7 +285,7 @@ function BirthdayBuilderShellInner({ citySlug }: Props) {
           style={{
             maxWidth: 1180,
             margin: "0 auto",
-            padding: "36px 28px 48px",
+            padding: "24px 20px 48px",
           }}
         >
           {chosenBase && (currentStep === "when" || currentStep === "who" || currentStep === "format") && (

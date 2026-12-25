@@ -79,13 +79,13 @@ export default async function FamilyInvitePage({
         <div className="mt-6 flex flex-col gap-2 sm:flex-row">
           <Link
             href={buildAuthUrl({ mode: "login", redirectTo: returnTo })}
-            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-neutral-900 px-5 text-sm font-medium text-white"
+            className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-6 text-[15px] font-semibold text-white"
           >
             Войти
           </Link>
           <Link
             href={buildAuthUrl({ mode: "register", redirectTo: returnTo })}
-            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-neutral-300 px-5 text-sm font-medium text-neutral-900"
+            className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#F6F1E9] px-6 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]"
           >
             Зарегистрироваться
           </Link>

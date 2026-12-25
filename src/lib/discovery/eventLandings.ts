@@ -77,3 +77,10 @@ export function eventListingFilterHref(pathname: string, params: URLSearchParams
   const query = params.toString();
   return query ? `${pathname}?${query}` : pathname;
 }
+
+/** Афиша города и её посадочные («сегодня», «выходные»…) — экран «Куда пойти». */
+export function isEventsListingPath(pathname: string | null): boolean {
+  const [city, section, ...rest] = (pathname ?? "").split("/").filter(Boolean);
+  if (parseEventLandingPath(pathname)) return true;
+  return Boolean(city) && city !== "belarus" && section === "events" && rest.length === 0;
+}

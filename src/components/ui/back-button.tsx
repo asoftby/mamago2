@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeftIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 /**
@@ -24,11 +24,7 @@ export function getBackButtonClassName(className?: string) {
 
 export function BackButtonIcon({ className }: { className?: string }) {
   return (
-    <ArrowLeft
-      className={cn("h-5 w-5", className)}
-      strokeWidth={1.75}
-      aria-hidden="true"
-    />
+    <ArrowLeftIcon className={cn("h-5 w-5", className)} />
   );
 }
 

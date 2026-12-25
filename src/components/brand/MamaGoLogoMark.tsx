@@ -13,12 +13,10 @@ type MamaGoLogoMarkProps = {
   ariaLabel?: string;
   /** Branding logo override; falls back to the static asset when unset. */
   src?: string | null;
-  /** Только значок, без подписи «2.0 beta» (компактный мобильный хедер). */
-  hideBetaLabel?: boolean;
 };
 
 /**
- * Круглый favicon + подпись «beta» (Menlo через `font-mono` / `--font-mono`).
+ * Круглый favicon-значок.
  */
 export function MamaGoLogoMark({
   href,
@@ -27,31 +25,20 @@ export function MamaGoLogoMark({
   priority,
   ariaLabel,
   src,
-  hideBetaLabel = false,
 }: MamaGoLogoMarkProps) {
   const mark = (
-    <>
-      <Image
-        src={src || DEFAULT_LOGO_SRC}
-        alt=""
-        width={100}
-        height={100}
-        priority={priority}
-        className={imageClassName}
-      />
-      {hideBetaLabel ? null : (
-      <span
-        className="font-mono text-[9px] font-normal lowercase leading-none text-[#737373] md:text-[10px]"
-        aria-hidden
-      >
-        2.0 beta
-      </span>
-      )}
-    </>
+    <Image
+      src={src || DEFAULT_LOGO_SRC}
+      alt=""
+      width={100}
+      height={100}
+      priority={priority}
+      className={imageClassName}
+    />
   );
 
   const rootClass = cn(
-    "inline-flex shrink-0 items-start gap-1.5 rounded-lg p-0.5",
+    "inline-flex shrink-0 rounded-lg p-0.5",
     className,
   );
 

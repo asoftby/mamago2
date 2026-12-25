@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, MessageSquare } from "lucide-react";
 import { DirectActorType } from "@prisma/client";
 import type { UnifiedConversationDetail } from "@/server/services/direct/directConversation.service";
-import { ConversationHeader } from "@/components/direct/ConversationHeader";
+import { BackButton } from "@/components/ui/back-button";
 import { MessageList } from "@/components/direct/MessageList";
 import { useDirectInbox } from "@/components/direct/DirectInboxContext";
 import { DirectComplaintModal } from "@/components/direct/DirectComplaintModal";
 import { toast } from "@/lib/toast";
+import { BUSINESS_DIRECT_HREF } from "@/lib/business/navigation";
 import styles from "@/components/direct/direct.module.css";
 
 // Polling only while this screen is open — no global notification-bridge
@@ -82,14 +82,15 @@ export function DirectThreadClient({ initialDetail, businessMode = false }: Prop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Two-column desktop: the dialog scrolls inside its own column, so open it at the
-  // newest messages (no-op where the column is not a scroll container, e.g. phones).
+  // Открываем на последнем сообщении и держимся у него после отправки.
+  // Десктоп прокручивает колонку диалога, телефон — страницу.
   useEffect(() => {
-    if (!inbox) return;
+    if (businessMode && !inbox) return;
     const scroller = threadRef.current?.closest<HTMLElement>("[data-inbox-detail]");
-    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    if (scroller && window.matchMedia("(min-width: 1024px)").matches) scroller.scrollTop = scroller.scrollHeight;
+    else window.scrollTo({ top: document.documentElement.scrollHeight });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [detail.messages.length]);
 
   useEffect(() => {
     if (!anchorThreadId) return;
@@ -184,13 +185,31 @@ export function DirectThreadClient({ initialDetail, businessMode = false }: Prop
 
   const content = (
     <>
-      <div ref={threadRef} className={businessMode ? `${styles.threadWrap} ${styles.businessThread}` : `${styles.threadWrap} ${styles.threadWrapPersonal}`}>
-        <ConversationHeader
-          counterpartyName={detail.counterpartyName}
-          counterpartyLogoUrl={detail.counterpartyLogoUrl}
-          occasionCount={detail.occasions.length}
-          latestStatusLabel={latestOccasion ? statusLabel(latestOccasion.status) : undefined}
-        />
+      <div ref={threadRef} className={`${styles.threadWrap} ${styles.threadWrapPersonal}`}>
+        <header className="flex items-center gap-3 border-b border-[#EFE9DF] pb-3">
+          <BackButton
+            href={businessMode ? BUSINESS_DIRECT_HREF : "/me/direct"}
+            aria-label={businessMode ? "Все сообщения" : "Мои сообщения"}
+            className="h-11 w-11 border-0 bg-[#F6F1E9] text-[#141210] lg:hidden"
+          />
+          <span className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full text-[17px] font-semibold ${businessMode ? "bg-[#E0F2FE] text-[#0369A1]" : "bg-[#FFE8DC] text-[#A84A22]"}`}>
+            {businessMode ? (
+              <MessageSquare aria-hidden="true" size={20} />
+            ) : detail.counterpartyLogoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={detail.counterpartyLogoUrl} alt="" className="h-full w-full object-cover" />
+            ) : (
+              detail.counterpartyName.slice(0, 1).toUpperCase()
+            )}
+          </span>
+          <div className="min-w-0">
+            <h2 className="!m-0 truncate !text-[18px] font-semibold !leading-tight text-[#141210]">{detail.counterpartyName}</h2>
+            {latestOccasion ? <p className="truncate text-[13px] text-[#8a8179]">{statusLabel(latestOccasion.status)}</p> : null}
+          </div>
+          <button type="button" onClick={() => setComplaintOpen(true)} className="ml-auto min-h-11 shrink-0 text-[13px] text-[#8a8179]">
+            Пожаловаться
+          </button>
+        </header>
 
         {showWaitingBanner && (
           <div className={`${styles.banner} ${styles.bannerWaiting}`}>
@@ -213,21 +232,28 @@ export function DirectThreadClient({ initialDetail, businessMode = false }: Prop
         )}
 
         {detail.canWrite && isBusinessViewer && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
-            {QUICK_REPLIES.map((reply) => (
-              <button
-                key={reply}
-                type="button"
-                onClick={() => setBody((prev) => (prev.trim() ? `${prev.trim()} ${reply}` : reply))}
-                style={{
-                  borderRadius: 99, border: "1px solid var(--line-2)", background: "#fff",
-                  padding: "6px 12px", fontSize: 12, color: "var(--ink-2)", cursor: "pointer",
-                }}
-              >
-                {reply}
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="mt-4 flex gap-2 overflow-x-auto [scrollbar-width:none]" aria-label="Быстрые ответы">
+              {QUICK_REPLIES.map((reply) => (
+                <button
+                  key={reply}
+                  type="button"
+                  onClick={() => setBody((prev) => (prev.trim() ? `${prev.trim()} ${reply}` : reply))}
+                  className="min-h-10 shrink-0 whitespace-nowrap rounded-full bg-[#F6F1E9] px-4 text-[14px] text-[#141210]"
+                >
+                  {reply}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => void completeConversation()}
+              disabled={completing}
+              className="mt-2 min-h-11 text-[14px] font-semibold text-[#0369A1] disabled:opacity-50"
+            >
+              Завершить обращение
+            </button>
+          </>
         )}
 
         {detail.canWrite && (
@@ -257,22 +283,6 @@ export function DirectThreadClient({ initialDetail, businessMode = false }: Prop
             </button>
           </div>
         )}
-
-        <div className={styles.actionsRow} style={{ justifyContent: "space-between" }}>
-          {isBusinessViewer && detail.canWrite ? (
-            <button
-              type="button"
-              onClick={() => void completeConversation()}
-              disabled={completing}
-              style={{ fontSize: 12, color: "var(--ink-2)", background: "transparent", border: 0, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3 }}
-            >
-              Завершить обращение
-            </button>
-          ) : <span />}
-          <button type="button" className={styles.complainBtn} onClick={() => setComplaintOpen(true)}>
-            Пожаловаться
-          </button>
-        </div>
 
         {!isBusinessViewer && latestOccasion?.status === "CLOSED" && (
           <div className={styles.ratingCard}>
@@ -319,25 +329,6 @@ export function DirectThreadClient({ initialDetail, businessMode = false }: Prop
     </>
   );
 
-  if (!businessMode) {
-    return (
-      <>
-        {/* Back link + title only on phones: on desktop the list column is always visible. */}
-        <Link href="/me/direct" className="inline-flex min-h-11 items-center text-sm text-neutral-600 hover:text-neutral-900 lg:hidden">
-          ← Мои сообщения
-        </Link>
-        <h1 className="mb-6 mt-3 text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl lg:hidden">Переписка</h1>
-        <div className={styles.page}>{content}</div>
-      </>
-    );
-  }
-
-  return (
-    <div className={`${styles.businessPage} space-y-4`}>
-      <div className="text-sm text-stone-500 lg:hidden">
-        <Link href="/business/direct">← Все сообщения</Link>
-      </div>
-      {content}
-    </div>
-  );
+  // Кабинет отличается только цветом: те же классы диалога, синий вместо оранжевого.
+  return <div className={businessMode ? `${styles.page} ${styles.toneBusiness}` : styles.page}>{content}</div>;
 }

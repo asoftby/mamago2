@@ -16,6 +16,7 @@ import { ChangePasswordForm } from "@/app/settings/password/ChangePasswordForm";
 import { PhoneSettingsClient } from "@/app/settings/phone/PhoneSettingsClient";
 import { PrivacySettingsClient } from "@/app/settings/privacy/PrivacySettingsClient";
 import { NotificationSettingsTable } from "@/components/business/notifications/NotificationSettingsTable";
+import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { BusinessAccountHub } from "@/components/settings/BusinessAccountHub";
 import { SettingsScaffold } from "@/components/settings/SettingsScaffold";
 import {
@@ -88,9 +89,7 @@ export async function renderEmailSettingsPage(surfaceScope: SettingsScope = "USE
 
   return (
     <SettingsScaffold context={context} title="Email" currentSectionId="email">
-      <EmailSettingsClient
-        iconTone={surfaceScope === "BUSINESS" ? "business" : "neutral"}
-      />
+      <EmailSettingsClient />
     </SettingsScaffold>
   );
 }
@@ -223,26 +222,19 @@ export async function renderNotificationSettingsPage(
     );
   }
 
-  return (
-    <SettingsScaffold
-      context={context}
-      title={
-        surfaceScope === "BUSINESS"
-          ? "Уведомления бизнеса"
-          : "Уведомления"
-      }
-      maxWidthClassName="max-w-5xl"
-      currentSectionId={
-        surfaceScope === "BUSINESS"
-          ? "business-notifications"
-          : "user-notifications"
-      }
-    >
-      {surfaceScope === "BUSINESS" ? (
+  // В кабинете — только заголовок и настройки, без общей шапки «безопасность аккаунта».
+  if (surfaceScope === "BUSINESS") {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4">
+        <BusinessSectionHeader title="Настройки уведомлений" />
         <BusinessNotificationSettingsClient initialData={data} />
-      ) : (
-        <NotificationPreferencesClient initialData={data} />
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <SettingsScaffold context={context} title="Уведомления" currentSectionId="user-notifications">
+      <NotificationPreferencesClient initialData={data} />
     </SettingsScaffold>
   );
 }

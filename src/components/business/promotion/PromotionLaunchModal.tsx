@@ -44,7 +44,7 @@ export function PromotionLaunchModal({
         onClick={() => setOpen(true)}
         className={
           buttonClassName ??
-          "inline-flex items-center gap-1.5 rounded-2xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-stone-800"
+          "inline-flex items-center gap-1.5 rounded-[22px] bg-[#0369A1] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#075985]"
         }
       >
         {children ?? "Продвигать"}
@@ -52,22 +52,22 @@ export function PromotionLaunchModal({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
+          className="biz-sheet fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4"
           onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}
         >
           <div className="w-full max-w-md overflow-y-auto rounded-[28px] bg-white shadow-2xl max-h-[90dvh]">
             {/* Header */}
-            <div className="flex items-start justify-between border-b border-stone-100 px-6 py-5">
+            <div className="flex items-start justify-between border-b border-[#ECE6DD] px-6 py-5">
               <div>
-                <p className="text-base font-semibold text-stone-950">Продвижение публикации</p>
-                <p className="mt-0.5 text-sm text-stone-500">
+                <p className="text-base font-semibold text-[#141210]">Продвижение публикации</p>
+                <p className="mt-0.5 text-sm text-[#6F675F]">
                   Получайте лиды — платите только за действия пользователей
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="ml-4 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-stone-400 transition hover:bg-stone-100 hover:text-stone-600"
+                className="ml-4 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#8B837A] transition hover:bg-[#F6F1E9] hover:text-[#5C544B]"
               >
                 ✕
               </button>

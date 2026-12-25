@@ -4,11 +4,22 @@ export const BUSINESS_METRIC_LABELS = {
 } as const;
 export type BusinessMetricKey = keyof typeof BUSINESS_METRIC_LABELS;
 export const BUSINESS_METRIC_KEYS = Object.keys(BUSINESS_METRIC_LABELS) as BusinessMetricKey[];
-export function BusinessAnalyticsMetrics({ metrics }: { metrics: PublicationMetricCounts }) {
-  return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-    {BUSINESS_METRIC_KEYS.map(key => <div key={key} className="min-w-0 rounded-2xl border border-stone-200 bg-white p-3">
-      <p className="text-xs text-stone-500">{BUSINESS_METRIC_LABELS[key]}</p>
-      <p className="mt-1 break-all text-2xl font-semibold tabular-nums text-stone-950">{metrics[key].toLocaleString("ru-RU")}</p>
-    </div>)}
-  </div>;
+/** Цифры одним списком. Если передан onSelect, строка выбирает, по чему сортировать публикации. */
+export function BusinessAnalyticsMetrics({ metrics, active, onSelect }: {
+  metrics: PublicationMetricCounts;
+  active?: BusinessMetricKey;
+  onSelect?: (key: BusinessMetricKey) => void;
+}) {
+  return <ul className="overflow-hidden rounded-[20px] bg-[#F6F1E9]">
+    {BUSINESS_METRIC_KEYS.map(key => {
+      const content = <>
+        <span className="text-[15px]">{BUSINESS_METRIC_LABELS[key]}</span>
+        <span className="text-[20px] font-bold tabular-nums">{metrics[key].toLocaleString("ru-RU")}</span>
+      </>;
+      const row = "flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left " + (active === key ? "bg-[#0369A1] text-white" : "text-[#141210]");
+      return <li key={key} className="border-b border-white last:border-b-0">
+        {onSelect ? <button type="button" aria-pressed={active === key} onClick={() => onSelect(key)} className={row}>{content}</button> : <div className={row}>{content}</div>}
+      </li>;
+    })}
+  </ul>;
 }

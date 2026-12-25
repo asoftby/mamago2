@@ -33,6 +33,7 @@ export function CompactSaveAuthModal({
         className={cn(
           "max-h-[min(90vh,600px)] gap-0 overflow-y-auto overflow-x-visible border-0 bg-transparent shadow-none",
           "px-5 pb-6 pt-10 sm:px-8 sm:pb-8 sm:pt-12",
+          "max-sm:bg-white max-sm:p-0",
           "sm:max-w-[400px]",
         )}
       >

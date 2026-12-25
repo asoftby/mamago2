@@ -1,4 +1,6 @@
 import prisma from "@/lib/prisma";
+import { countRosterPeople } from "@/lib/business/eventRosterScope";
+import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { ActivityType, PromotionPublicationType, PromotionStatus, PublicationType } from "@prisma/client";
 import {
   businessEventListViewWhere,
@@ -6,11 +8,9 @@ import {
   type BusinessEventListView,
 } from "@/lib/business/eventListWhere";
 import { getEventTemporalState, type EventTemporalState } from "@/lib/events/eventTemporalState";
-import { businessPublicationDayRange } from "@/lib/business/publicationAnalyticsRange";
-import { getPerformanceMetricsByEntity } from "@/server/services/business/businessWorkspace.service";
 import { getActiveBoostEndByActivityIds } from "@/server/services/promotion/boostPerformance.service";
 import {
-  getFreeBoostDialogState,
+  getFreeBoostCandidates,
   type FreeBoostCandidate,
 } from "@/server/services/promotion/dailyFreeBoost.service";
 
@@ -51,17 +51,9 @@ export function resolveEventTemporalState(params: {
   });
 }
 
-/** Boost блокируется на сервере: нет квоты, публикация не подходит или уже продвигается. */
-export function resolveBoostState(params: {
-  availableToday: boolean;
-  candidate: FreeBoostCandidate | undefined;
-}): { boostDisabled: boolean; boostNextFreeAt: string | null } {
-  const { availableToday, candidate } = params;
-  return {
-    boostDisabled:
-      !availableToday || !candidate?.eligible || Boolean(candidate.activeBoostUntil),
-    boostNextFreeAt: candidate?.activeFreeBoostUntil ?? null,
-  };
+/** Boost блокируется на сервере: публикация не подходит или уже продвигается. */
+export function resolveBoostState(candidate: FreeBoostCandidate | undefined): { boostDisabled: boolean } {
+  return { boostDisabled: !candidate?.eligible || Boolean(candidate.activeBoostUntil) };
 }
 
 export async function getBusinessEventsList(params: {
@@ -100,27 +92,18 @@ export async function getBusinessEventsList(params: {
   // business's bookings in the current tenant's event actions.
   const ownedActivityIds = activities.filter((activity) => activity.businessId === businessId)
     .map((activity) => activity.id);
+  const today = localWallClockToUtc(getLocalDateKey(now), "00:00");
   const sessionWhere = { activityId: { in: activityIds }, withdrawnAt: null };
 
   const [
-    metricsByEntity,
     activePromotions,
     activeBoostEndByActivity,
     lastSessions,
     upcomingSessions,
-    freeBoost,
+    boostList,
     bookingHistory,
+    upcomingBookings,
   ] = await Promise.all([
-    getPerformanceMetricsByEntity({
-      events: activities.map((activity) => ({
-        id: activity.id,
-        title: activity.title,
-        updatedAt: activity.createdAt,
-        status: activity.status,
-      })),
-      offers: [],
-      dateRange: businessPublicationDayRange("today", now),
-    }),
     activityIds.length === 0
       ? Promise.resolve([])
       : prisma.promotion.findMany({
@@ -148,7 +131,7 @@ export async function getBusinessEventsList(params: {
           where: { ...sessionWhere, startsAt: { gte: now } },
           _min: { startsAt: true },
         }),
-    getFreeBoostDialogState({ businessId, userId, now }),
+    getFreeBoostCandidates({ businessId, userId, now }),
     // Historical eligibility includes rejected, cancelled and elapsed requests.
     // One grouped query serves the entire list, never one query per event.
     ownedActivityIds.length === 0
@@ -161,6 +144,24 @@ export async function getBusinessEventsList(params: {
             activityId: { in: ownedActivityIds },
           },
           _count: { _all: true },
+        }),
+    // Число на значке участников: люди в действующих заявках на сегодня и позже.
+    ownedActivityIds.length === 0
+      ? Promise.resolve([])
+      : prisma.bookingRequest.groupBy({
+          by: ["activityId", "selectedSessionId", "requestedDate", "requestedTime"],
+          where: {
+            businessId,
+            publicationType: PublicationType.EVENT,
+            kind: "STANDARD",
+            status: { in: ["NEW", "CONFIRMED"] },
+            activityId: { in: ownedActivityIds },
+            OR: [
+              { session: { startsAt: { gte: today }, withdrawnAt: null } },
+              { requestedDate: { gte: new Date(getLocalDateKey(now)) } },
+            ],
+          },
+          _sum: { adultsCount: true, childrenCount: true },
         }),
   ]);
 
@@ -178,9 +179,21 @@ export async function getBusinessEventsList(params: {
     bookingHistory.filter((row) => row.activityId !== null && row._count._all > 0)
       .map((row) => row.activityId),
   );
+  // Сеансы нужны только событиям с действующими заявками.
+  const bookedIds = [...new Set(upcomingBookings.flatMap((row) => (row.activityId ? [row.activityId] : [])))];
+  const rosterSessions = bookedIds.length === 0 ? [] : await prisma.activitySession.findMany({
+    where: { activityId: { in: bookedIds }, withdrawnAt: null, startsAt: { gte: today } },
+    select: { id: true, activityId: true, startsAt: true },
+  });
+  const bookedByActivity = countRosterPeople(
+    rosterSessions,
+    upcomingBookings.map((row) => ({ ...row, people: (row._sum.adultsCount ?? 0) + (row._sum.childrenCount ?? 0) })),
+    new Set(activities.filter((a) => a.bookingMode === "USE_PUBLICATION_DATES").map((a) => a.id)),
+  );
+  const ownedIds = new Set(ownedActivityIds);
   const activePromotionIds = new Set(activePromotions.map((promotion) => promotion.publicationId));
   const boostCandidates = new Map(
-    freeBoost.candidates
+    boostList
       .filter((candidate) => candidate.publicationType === "EVENT")
       .map((candidate) => [candidate.id, candidate]),
   );
@@ -203,20 +216,13 @@ export async function getBusinessEventsList(params: {
         }),
         isPromoted:
           activePromotionIds.has(activity.id) || boostEndsAt !== null,
-        ...resolveBoostState({
-          availableToday: freeBoost.availableToday,
-          candidate: boostCandidates.get(activity.id),
-        }),
+        ...resolveBoostState(boostCandidates.get(activity.id)),
         boostEndsAt,
         hasBookingHistory: activityIdsWithBookingHistory.has(activity.id),
-        metrics: {
-          ...(metricsByEntity.get(`EVENT:${activity.id}`) ?? {
-            views: 0,
-            saves: 0,
-            planAdds: 0,
-            ctaClicks: 0,
-          }),
-        },
+        // null — у события нет записи и участников показывать негде.
+        participants: ownedIds.has(activity.id) && (activityIdsWithBookingHistory.has(activity.id)
+          || (activity.bookingEnabled && activity.bookingMode !== null && activity.bookingMode !== "NONE" && activity.bookingMode !== "EXTERNAL"))
+          ? (bookedByActivity.get(activity.id) ?? 0) : null,
       };
     })
     .sort((a, b) => Number(b.isPromoted) - Number(a.isPromoted));

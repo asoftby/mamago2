@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { PhoneVerificationField } from "@/components/phone/PhoneVerificationField";
 import { UnpLookupField } from "@/components/business/UnpLookupField";
 import { AccessRequestPanel } from "./AccessRequestPanel";
+import { BIZ, ChoiceChips } from "@/components/business/onboardingStyles";
 import {
   loadDraft,
   saveDraft,
@@ -25,12 +26,7 @@ function SubmitButton({ disabled }: { disabled?: boolean }) {
   const { pending } = useFormStatus();
 
   return (
-    <Button
-      type="submit"
-      variant="business"
-      disabled={pending || disabled}
-      className="h-auto w-full rounded-[16px] px-4 py-[14px] text-[16px] font-semibold"
-    >
+    <Button type="submit" variant="business" disabled={pending || disabled} className={BIZ.primary}>
       {pending ? "Отправка на проверку..." : "Отправить на проверку"}
     </Button>
   );
@@ -79,7 +75,7 @@ export function OnboardingForm({
   /** ID текущего авторизованного пользователя — используется для скоупинга localStorage draft */
   registrationChangeMode?: boolean;
   currentUserId: string;
-  initialData?: { subjectType?: string; registrationFullName?: string | null; publicName?: string; unp?: string; legalName?: string; phone?: string | null; contactPhoneVerifiedAt?: string | null } | null;
+  initialData?: { subjectType?: string; registrationFullName?: string | null; unp?: string; legalName?: string; phone?: string | null; contactPhoneVerifiedAt?: string | null } | null;
   /** Номер из аккаунта (как правило, подтверждённый при регистрации) — если в заявке ещё нет телефона */
   accountPhoneE164?: string | null;
   accountPhoneVerifiedAt?: string | null;
@@ -93,7 +89,6 @@ export function OnboardingForm({
   // UNP lookup state
   const [subjectType, setSubjectType] = useState(initialData?.subjectType === "UNSPECIFIED" ? "" : initialData?.subjectType || "");
   const [fullName, setFullName] = useState(initialData?.registrationFullName || "");
-  const [publicName, setPublicName] = useState(initialData?.publicName || "");
   const [unp, setUnp] = useState(initialData?.unp || "");
   const [legalName, setLegalName] = useState(initialData?.legalName || "");
   const [isLegalNameTouched, setIsLegalNameTouched] = useState(!!initialData?.legalName);
@@ -131,7 +126,6 @@ export function OnboardingForm({
     queueMicrotask(() => {
       if (draft.subjectType) setSubjectType(draft.subjectType);
       if (draft.registrationFullName) setFullName(draft.registrationFullName);
-      if (draft.publicName) setPublicName(draft.publicName);
 
       if (draft.unp) {
         setUnp(draft.unp);
@@ -161,9 +155,9 @@ export function OnboardingForm({
   }, [initialData, accountPhoneE164, accountPhoneVerifiedAt, businessContactVerifiedPhoneE164, businessContactPhoneVerifiedAt, currentUserId]);
 
   useEffect(() => {
-    const timer = setTimeout(() => saveDraft(currentUserId, { subjectType, registrationFullName: fullName, publicName, companyData: { legalName }, unp, phoneE164 }), 500);
+    const timer = setTimeout(() => saveDraft(currentUserId, { subjectType, registrationFullName: fullName, companyData: { legalName }, unp, phoneE164 }), 500);
     return () => clearTimeout(timer);
-  }, [currentUserId, subjectType, fullName, publicName, legalName, unp, phoneE164]);
+  }, [currentUserId, subjectType, fullName, legalName, unp, phoneE164]);
 
   // Debounced save helper
   const debouncedSave = (data: Parameters<typeof saveDraft>[1]) => {
@@ -239,24 +233,19 @@ export function OnboardingForm({
   return (
     <form action={formAction} className="space-y-6">
       {registrationChangeMode && <input type="hidden" name="requestIdentityChange" value="true" />}
-      <div>
-        <label htmlFor="subjectType">Как вы работаете?</label>
-        <select required id="subjectType" name="subjectType" value={subjectType} onChange={e => setSubjectType(e.target.value)} className="block w-full rounded-md border border-border bg-surface p-3 text-base">
-          <option value="" disabled>Выберите форму деятельности</option><option value="COMPANY">Юридическое лицо</option><option value="SOLE_PROPRIETOR">ИП</option><option value="SELF_EMPLOYED_NPD">Самозанятый (НПД)</option>
-        </select>
-      </div>
-      <div><label htmlFor="publicName">Публичное название</label><Input id="publicName" name="publicName" value={publicName} onChange={e => setPublicName(e.target.value)} required minLength={2} maxLength={200} />
-        <p className="text-sm text-muted-foreground">Название для семей. ФИО не публикуется автоматически.</p>
-      </div>
+      <ChoiceChips legend="Как вы работаете?" name="subjectType" required value={subjectType} onChange={setSubjectType}
+        options={[["COMPANY", "Юрлицо"], ["SOLE_PROPRIETOR", "ИП"], ["SELF_EMPLOYED_NPD", "Самозанятый"]]} />
       <div>
         {subjectType === "SELF_EMPLOYED_NPD" ? <>
-          <label htmlFor="unp">УНП физического лица</label><Input id="unp" name="unp" value={unp} onChange={e => handleUnpChange(e.target.value)} required pattern="[0-9]{9}" maxLength={9} />
-          <p className="text-sm text-muted-foreground">Регистрацию НПД проверит администратор в официальном сервисе МНС. Допустимость деятельности проверяется отдельно.</p>
+          <label htmlFor="unp" className={BIZ.label}>УНП физического лица</label>
+          <Input id="unp" name="unp" className={BIZ.field} inputMode="numeric" value={unp} onChange={e => handleUnpChange(e.target.value)} required pattern="[0-9]{9}" maxLength={9} placeholder="9 цифр" />
+          <p className={BIZ.hint}>Регистрацию НПД проверит администратор в официальном сервисе МНС. Допустимость деятельности проверяется отдельно.</p>
         </> : <UnpLookupField
           id="unp"
           name="unp"
-          label="УНП (Учетный номер плательщика)"
-          inputClassName="placeholder:text-gray-400"
+          label="УНП (учётный номер плательщика)"
+          labelClassName={BIZ.label}
+          inputClassName={BIZ.field}
           value={unp}
           required
           onValueChange={handleUnpChange}
@@ -286,10 +275,7 @@ export function OnboardingForm({
       </div>
 
       <div>
-        <label
-          htmlFor="legalName"
-          className="block text-sm font-medium text-gray-700 mb-2"
-        >
+        <label htmlFor="legalName" className={BIZ.label}>
           {subjectType === "SELF_EMPLOYED_NPD" ? "ФИО" : subjectType === "SOLE_PROPRIETOR" ? "ФИО / наименование ИП" : "Юридическое название"}
         </label>
         <Input
@@ -302,28 +288,26 @@ export function OnboardingForm({
           minLength={2}
           maxLength={200}
           placeholder={subjectType === "SELF_EMPLOYED_NPD" ? "Фамилия Имя Отчество" : "Наименование по реестру"}
-          className="placeholder:text-gray-400"
+          className={BIZ.field}
         />
         {showFieldErrors && state.fieldErrors?.legalName && (
-          <p className="mt-1 text-sm text-red-600">
+          <p className={BIZ.error}>
             {state.fieldErrors.legalName[0]}
           </p>
         )}
       </div>
 
       <div>
-        <label
-          htmlFor="phone"
-          className="block text-sm font-medium text-gray-700 mb-2"
-        >
+        <label htmlFor="phone" className={BIZ.label}>
           Телефон (для связи)
         </label>
 
-        <p className="mb-2 text-xs text-gray-500">
+        <p className="mb-2 text-[13px] leading-[1.4] text-[#5C544B]">
           Если этот номер уже подтверждён в аккаунте, повторное SMS не требуется.
           Подтверждение контактного номера также позволяет оставлять комментарии.
         </p>
         <PhoneVerificationField
+          sendButtonClassName={BIZ.confirm}
           phoneE164={phoneE164}
           verifiedPhoneE164={verifiedPhoneE164}
           fieldError={showFieldErrors ? state.fieldErrors?.phone?.[0] : undefined}
@@ -334,19 +318,14 @@ export function OnboardingForm({
       </div>
 
       {showFieldErrors && state.message && !state.fieldErrors && state.field !== "unp" && (
-        <div className="bg-red-50 border border-red-200 rounded-md p-4">
-          <p className="text-sm text-red-800">{state.message}</p>
-        </div>
+        <p role="alert" className={`${BIZ.card} ${BIZ.tone.danger}`}>{state.message}</p>
       )}
 
-      <div className="bg-blue-50 border border-blue-200 rounded-md p-4">
-        <p className="text-sm text-blue-800">
-          После отправки ваша заявка будет проверена модератором. 
-          Вы получите уведомление о результатах проверки.
-        </p>
-      </div>
+      <p className={`${BIZ.card} ${BIZ.tone.neutral}`}>
+        После отправки заявку проверит модератор. Мы пришлём уведомление о результате.
+      </p>
 
-      {showFieldErrors && state.fieldErrors && <div role="alert">{Object.entries(state.fieldErrors).filter(([key]) => key !== "phone" && key !== "unp" && key !== "legalName").flatMap(([key, errors]) => (errors || []).map(error => <p key={`${key}-${error}`} className="text-sm text-danger">{error}</p>))}</div>}
+      {showFieldErrors && state.fieldErrors && <div role="alert">{Object.entries(state.fieldErrors).filter(([key]) => key !== "phone" && key !== "unp" && key !== "legalName").flatMap(([key, errors]) => (errors || []).map(error => <p key={`${key}-${error}`} className={BIZ.error}>{error}</p>))}</div>}
       <SubmitButton disabled={!isPhoneVerified || !subjectType} />
     </form>
   );

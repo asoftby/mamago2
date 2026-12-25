@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
-import { Heart } from "lucide-react";
+import { HeartFilledIcon, HeartIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
+import { toastRemovedFromPlan } from "@/lib/my-plan/planUndo";
 import { SaveActivityFlowAdaptive } from "@/components/activity/SaveActivityFlowAdaptive";
 import type { SaveToPlanResult } from "@/components/activity/SaveToPlanModal";
 import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
-import { useRegisterHeaderSaveAction } from "@/contexts/PublicationIntentContext";
 import { persistArticleSave } from "@/features/save/persistArticleSave";
 import { shouldFetchOwnSaveStatus, shouldRefetchAfterFlowClose } from "@/features/save/saveStatusFetchGuard";
 
@@ -41,8 +41,6 @@ type ArticleSaveHeartProps = {
    * равно перепроверяется — это ограниченный, не N+1 запрос.
    */
   skipOwnFetch?: boolean;
-  /** Зарегистрировать «сохранить» в мобильном хедере публикации (страница статьи). */
-  registerInHeader?: boolean;
 };
 
 function formatPlanDateRu(iso: string) {
@@ -63,7 +61,6 @@ export function ArticleSaveHeart({
   variant = "icon",
   initialStatus,
   skipOwnFetch = false,
-  registerInHeader = false,
 }: ArticleSaveHeartProps) {
   const { isAuthenticated } = useAuthMe();
   const [flowOpen, setFlowOpen] = useState(false);
@@ -80,11 +77,6 @@ export function ArticleSaveHeart({
   );
 
   const isSaved = saveStatus.isIdea || saveStatus.inPlan;
-  useRegisterHeaderSaveAction(isSaved, () => setFlowOpen(true), articleTitle, {
-    entityNoun: "статьёй",
-    enabled: registerInHeader,
-  });
-
   const checkSaveStatus = useCallback(async () => {
     if (!shouldFetchOwnSaveStatus(isAuthenticated)) {
       setSaveStatus({
@@ -158,7 +150,7 @@ export function ArticleSaveHeart({
         } else if (result.action === "remove-idea") {
           toast.success("Убрано из идей");
         } else if (result.action === "remove-plan") {
-          toast.success("Убрано из плана");
+          toastRemovedFromPlan(null);
         }
       } catch {
         toast.error("Не получилось выполнить действие", {
@@ -190,16 +182,18 @@ export function ArticleSaveHeart({
           variant === "labeled"
             ? "inline-flex h-10 items-center gap-2 rounded-full border border-[rgba(20,18,16,0.14)] bg-white px-4 text-sm font-medium text-foreground transition-colors hover:border-[rgba(20,18,16,0.28)]"
             : variant === "responsive"
-              ? "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-white shadow-none transition-colors hover:border-foreground/30 sm:h-10 sm:w-auto sm:gap-2 sm:px-4 sm:text-sm sm:font-medium"
+              ? "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] shadow-none transition-colors hover:bg-[#ECE6DD] sm:h-10 sm:w-auto sm:gap-2 sm:px-4 sm:text-sm sm:font-medium"
               : "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white shadow-sm transition-all hover:scale-105 active:scale-95",
           variant === "responsive"
-            ? "text-foreground"
+            ? "text-[#141210]"
             : isSaved ? "text-primary" : "text-muted-foreground hover:text-primary",
           isLoading && "cursor-not-allowed opacity-50",
           className,
         )}
       >
-        <Heart className={cn("h-4 w-4", isSaved && "fill-current", iconClassName)} />
+        {isSaved
+          ? <HeartFilledIcon className={cn("h-4 w-4", variant === "responsive" && "text-[#E86A3A]", iconClassName)} />
+          : <HeartIcon className={cn("h-4 w-4", iconClassName)} />}
         {variant === "labeled" ? <span>Сохранить</span> : variant === "responsive" ? <span className="hidden sm:inline">Сохранить</span> : null}
       </button>
 

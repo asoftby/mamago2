@@ -66,3 +66,13 @@ export const desktopDialogShellLarge = [
  *
  * Стандарт дальше: новые экраны — через ResponsiveOverlay; миграция постепенная.
  */
+
+/**
+ * Телефон: любое центрированное окно становится листом снизу — выезжает снизу и уезжает вниз.
+ * Всё под `max-sm:`, поэтому размеры из конкретных окон на компьютере не меняются.
+ */
+export const mobileBottomDialog =
+  "max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:w-full max-sm:max-w-none max-sm:max-h-[90dvh] max-sm:overflow-y-auto max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:data-[state=open]:zoom-in-100 max-sm:data-[state=open]:slide-in-from-left-0 max-sm:data-[state=open]:slide-in-from-bottom max-sm:data-[state=open]:duration-300 max-sm:data-[state=closed]:animate-out max-sm:data-[state=closed]:slide-out-to-bottom max-sm:data-[state=closed]:duration-200";
+
+export const mobileBottomDialogOverlay =
+  "max-sm:data-[state=closed]:animate-out max-sm:data-[state=closed]:fade-out-0";

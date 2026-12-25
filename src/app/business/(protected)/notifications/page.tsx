@@ -1,20 +1,15 @@
 import { Metadata } from "next";
-import { NotificationCenter } from "@/components/business/notifications/NotificationCenter";
-import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
+import { NotificationsPageClient } from "@/app/(public)/notifications/NotificationsPageClient";
 
 export const metadata: Metadata = {
   title: "Уведомления | Business",
 };
 
+/** Тот же экран, что и в личном профиле, с лентой бизнеса. */
 export default function BusinessNotificationsPage() {
   return (
-    <div className="space-y-6">
-      <BusinessSectionHeader
-        eyebrow="КАБИНЕТ"
-        title="Уведомления"
-        description="Последние события, новости и действия, которые требуют внимания."
-      />
-      <NotificationCenter stream="business" hideHeader />
+    <div className="-mx-4 max-w-2xl pb-8 md:mx-auto md:w-full">
+      <NotificationsPageClient stream="business" />
     </div>
   );
 }

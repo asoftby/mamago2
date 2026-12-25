@@ -134,6 +134,8 @@ export type EventPageData = {
   discoveryIntent: Intent;
   /** Бэйдж «5+» из возрастных диапазонов — перед категорией в шапке решения. */
   ageFromBadge?: string;
+  /** Child ages the event is for. Absent when unknown — never a default. */
+  childAgeRange?: { from: number; to: number };
   categoryLabel?: string;
   categorySlug?: string;
   title: string;
@@ -173,6 +175,10 @@ export type EventPageData = {
   similarRunId?: string | null;
   breadcrumbs: EventPageBreadcrumb[];
   priceLabel: string;
+  /** Minutes; only when the organiser filled it in. */
+  durationMinutes?: number;
+  /** Numeric «from» price, only when the public label is built from it. */
+  priceFromAmount?: number;
   priceDetails?: string;
   /**
    * Готовый к выводу HTML блока «Сколько это стоит»: поле «Подробнее о стоимости»

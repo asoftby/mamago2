@@ -143,7 +143,7 @@ export async function getFreeBoostCandidates(params: {
           ? null
           : !["PUBLISHED", "PENDING_UPDATE", "SCHEDULED"].includes(event.status)
             ? "Событие не опубликовано"
-            : "Событие уже прошло, не имеет будущих дат или скрыто из афиши",
+            : "У события нет будущих дат в афише",
       };
     }),
     ...offers.map((offer) => {

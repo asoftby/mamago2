@@ -25,12 +25,12 @@ export function DashboardHeader({
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight text-stone-950 md:text-[1.75rem]">
+      <h1 className="text-2xl font-semibold tracking-tight text-[#141210] md:text-[1.75rem]">
         Панель управления
       </h1>
       <Link
         href={settingsHref}
-        className="mt-0.5 inline-block text-sm text-stone-400 transition hover:text-stone-600"
+        className="mt-0.5 inline-block text-sm text-[#8B837A] transition hover:text-[#5C544B]"
         title="Настройки бизнеса"
       >
         {subtitle}

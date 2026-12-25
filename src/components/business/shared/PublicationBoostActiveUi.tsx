@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BoltIcon } from "@/components/icons/solar";
 import { useBoostCountdown } from "@/lib/promotion/useBoostCountdown";
 import {
   formatBoostCountdownHms,
@@ -14,7 +15,6 @@ import {
   BUSINESS_PUBLICATION_ACTION_PROMOTE_ACTIVE,
   BUSINESS_PUBLICATION_BOOST_LIGHTNING_BG,
   BUSINESS_PUBLICATION_BOOST_LIGHTNING_ICON,
-  BUSINESS_PUBLICATION_PROMOTE_ACTIVE_LABEL,
 } from "@/components/business/shared/BusinessPublicationCard";
 
 /** Grey inert «Продвинуть» slot with live countdown while Boost is active. */
@@ -60,17 +60,11 @@ export function PublicationBoostActiveButton({
       className={cn(
         BUSINESS_PUBLICATION_ACTION_BUTTON,
         BUSINESS_PUBLICATION_ACTION_PROMOTE_ACTIVE,
-        "flex-col gap-0.5 py-1.5",
         className,
       )}
     >
-      <span className="inline-flex items-center gap-1.5">
-        <Zap className="h-4 w-4 shrink-0" aria-hidden />
-        <span className="tabular-nums">{label}</span>
-      </span>
-      <span className={BUSINESS_PUBLICATION_PROMOTE_ACTIVE_LABEL}>
-        {remainingMs === 0 ? "продвижение завершено" : "сейчас продвигается"}
-      </span>
+      <BoltIcon className="h-5 w-5 shrink-0 animate-mg-bolt text-amber-500 motion-reduce:animate-none" />
+      <span className="tabular-nums">{label}</span>
     </button>
   );
 }

@@ -28,8 +28,8 @@ const TONE_STYLES: Record<
   }
 > = {
   neutral: {
-    badgeClassName: "bg-[#EF8759]/12",
-    iconClassName: "text-[#EF8759]",
+    badgeClassName: "bg-brand/12",
+    iconClassName: "text-brand",
     eyebrowClassName: "text-[#A86143]",
   },
   warning: {
@@ -71,7 +71,7 @@ export function BusinessInviteStatusCard({
   const toneStyles = TONE_STYLES[tone];
 
   return (
-    <main className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(239,135,89,0.11),_transparent_34%),linear-gradient(180deg,_#FFF8F4_0%,_#FAF7F3_52%,_#FFFDFB_100%)] px-4 py-10 text-stone-900">
+    <main className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(239,135,89,0.11),_transparent_34%),linear-gradient(180deg,_#FFF8F4_0%,_#FAF7F3_52%,_#FFFDFB_100%)] px-4 py-10 text-[#141210]">
       <div className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-5xl items-center justify-center">
         <section className="w-full max-w-[560px] rounded-[28px] border border-[rgba(239,135,89,0.18)] bg-[rgba(255,255,255,0.96)] px-6 py-7 shadow-[0_24px_80px_rgba(20,20,20,0.08),0_12px_40px_rgba(239,135,89,0.08)] sm:px-10 sm:py-11">
           <div className="flex flex-col gap-6">
@@ -98,7 +98,7 @@ export function BusinessInviteStatusCard({
                 <Button variant="business"
                   asChild
                   size="lg"
-                  className="h-12 w-full rounded-full bg-[#EF8759] px-6 text-base font-semibold text-white shadow-[0_14px_34px_rgba(239,135,89,0.28)] hover:bg-[#E7794A] sm:h-[52px]"
+                  className="h-12 w-full rounded-full bg-brand px-6 text-base font-semibold text-white shadow-[0_14px_34px_rgba(239,135,89,0.28)] hover:bg-[#E7794A] sm:h-[52px]"
                 >
                   <Link href={primaryAction.href}>
                     {primaryAction.label}
@@ -110,7 +110,7 @@ export function BusinessInviteStatusCard({
                   <Button variant="business"
                     type="submit"
                     size="lg"
-                    className="h-12 w-full rounded-full bg-[#EF8759] px-6 text-base font-semibold text-white shadow-[0_14px_34px_rgba(239,135,89,0.28)] hover:bg-[#E7794A] sm:h-[52px]"
+                    className="h-12 w-full rounded-full bg-brand px-6 text-base font-semibold text-white shadow-[0_14px_34px_rgba(239,135,89,0.28)] hover:bg-[#E7794A] sm:h-[52px]"
                   >
                     {primaryAction.label}
                     <ArrowRight className="size-4" />
@@ -120,12 +120,12 @@ export function BusinessInviteStatusCard({
 
               {secondaryAction ? (
                 secondaryAction.type === "link" ? (
-                  <Button asChild variant="outline" size="lg" className="h-12 w-full rounded-full border-stone-200 bg-white px-6 text-base font-medium text-stone-800 hover:bg-stone-50 sm:h-[52px]">
+                  <Button asChild variant="outline" size="lg" className="h-12 w-full rounded-full border-[#ECE6DD] bg-white px-6 text-base font-medium text-[#141210] hover:bg-[#FBF8F4] sm:h-[52px]">
                     <Link href={secondaryAction.href}>{secondaryAction.label}</Link>
                   </Button>
                 ) : (
                   <form action={secondaryAction.action} method="POST">
-                    <Button type="submit" variant="outline" size="lg" className="h-12 w-full rounded-full border-stone-200 bg-white px-6 text-base font-medium text-stone-800 hover:bg-stone-50 sm:h-[52px]">
+                    <Button type="submit" variant="outline" size="lg" className="h-12 w-full rounded-full border-[#ECE6DD] bg-white px-6 text-base font-medium text-[#141210] hover:bg-[#FBF8F4] sm:h-[52px]">
                       {secondaryAction.label}
                     </Button>
                   </form>
@@ -134,7 +134,7 @@ export function BusinessInviteStatusCard({
             </div>
 
             {helper ? (
-              <div className="border-t border-stone-200/80 pt-4 text-sm leading-6 text-[#7A736D]">
+              <div className="border-t border-[#ECE6DD]/80 pt-4 text-sm leading-6 text-[#7A736D]">
                 {helper}
               </div>
             ) : null}

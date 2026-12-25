@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { MessageSquareText, Search } from "lucide-react";
 import type { ConversationTab, UnifiedConversationListItem } from "@/server/services/direct/directConversation.service";
-import { StatusBadge } from "@/components/direct/StatusBadge";
 import { UnreadBadge } from "@/components/direct/UnreadBadge";
 import { BUSINESS_DIRECT_HREF } from "@/lib/business/navigation";
 import styles from "@/components/direct/direct.module.css";
@@ -24,6 +23,8 @@ const tabs: { value: ConversationTab; label: string }[] = [
   { value: "ARCHIVE", label: "Архив" },
 ];
 
+const STATUS_NOTE = { WAITING: "Ждёт ответа", COMPLETED: "Завершена", ARCHIVE: "Архив", BLOCKED: "Заблокирован" } as const;
+
 export function BusinessDirectInbox({ initialConversations, initialCounts, selectedThreadId = null }: Props) {
   const [tab, setTab] = useState<ConversationTab>("ALL");
   const [query, setQuery] = useState("");
@@ -41,62 +42,67 @@ export function BusinessDirectInbox({ initialConversations, initialCounts, selec
     // .businessPage scopes the Direct design tokens (--accent/--ok/--warn) used by
     // UnreadBadge/StatusBadge; without it they fall back to the global gray theme.
     <div className={`${styles.businessPage} space-y-4`}>
-      <div className="rounded-2xl border border-stone-200 bg-white p-4 md:p-5">
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Фильтр переписок">
-          {tabs.map(({ value, label }) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setTab(value)}
-              aria-pressed={tab === value}
-              className={`rounded-full px-4 py-2 text-sm font-medium transition ${tab === value ? "bg-stone-900 text-white" : "bg-stone-100 text-stone-600 hover:bg-stone-200"}`}
-            >
-              {label} <span className="ml-1 tabular-nums">{initialCounts[value]}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <label className="relative block w-full">
-        <span className="sr-only">Найти переписку</span>
-        <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" size={17} />
-        <input value={query} onChange={(event) => setQuery(event.target.value)}
-          placeholder="Публикация или номер обращения"
-          className="h-10 w-full rounded-full border border-stone-200 bg-white pl-10 pr-4 text-sm outline-none focus:border-stone-400" />
-      </label>
-      {visible.length ? (
-        <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
-          <div className="divide-y divide-stone-100">
-            {visible.map((item) => (
-              <Link key={item.key} href={`${BUSINESS_DIRECT_HREF}/${item.latestThreadId}`}
-                aria-current={selectedThreadId && item.threadIds.includes(selectedThreadId) ? "page" : undefined}
-                className={`flex flex-wrap items-center gap-3 p-4 transition hover:bg-stone-50 md:flex-nowrap md:p-5 ${selectedThreadId && item.threadIds.includes(selectedThreadId) ? "bg-stone-100" : ""}`}>
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-stone-100 text-lg font-semibold text-stone-600">
-                  {item.counterpartyLogoUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={item.counterpartyLogoUrl} alt="" className="h-full w-full object-cover" />
-                  ) : item.counterpartyName.charAt(0).toUpperCase()}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-semibold text-stone-950">{item.counterpartyName}</div>
-                  <div className="mt-1 truncate text-xs text-stone-500">{item.latestPublicationTitle}</div>
-                  {item.lastMessagePreview && <div className="mt-1 truncate text-sm text-stone-600">{item.lastMessagePreview}</div>}
-                </div>
-                <div className="flex items-center gap-3">
-                  <StatusBadge status={item.tab} />
-                  <UnreadBadge count={item.unreadCount} />
-                </div>
-              </Link>
+      {initialCounts.ALL ? (
+        <>
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0" role="group" aria-label="Фильтр переписок">
+            {tabs.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setTab(value)}
+                aria-pressed={tab === value}
+                className={`min-h-10 shrink-0 whitespace-nowrap rounded-full px-4 text-[14px] font-medium ${tab === value ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#141210]"}`}
+              >
+                {label}
+                {value !== "ALL" && initialCounts[value] ? <span className="ml-1.5 tabular-nums opacity-70">{initialCounts[value]}</span> : null}
+              </button>
             ))}
           </div>
+          <label className="relative block w-full">
+            <span className="sr-only">Найти переписку</span>
+            <Search aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-[#8a8179]" size={18} />
+            <input value={query} onChange={(event) => setQuery(event.target.value)}
+              placeholder="Публикация или номер обращения"
+              className="h-11 w-full rounded-full bg-[#F6F1E9] pl-11 pr-4 text-[16px] outline-none focus:ring-2 focus:ring-[#0369A1]/30" />
+          </label>
+        </>
+      ) : null}
+      {visible.length ? (
+        <div className="divide-y divide-[#EFE9DF]">
+          {visible.map((item) => {
+            const selected = Boolean(selectedThreadId && item.threadIds.includes(selectedThreadId));
+            return (
+              <Link key={item.key} href={`${BUSINESS_DIRECT_HREF}/${item.latestThreadId}`}
+                aria-current={selected ? "page" : undefined}
+                className={`flex items-center gap-3 py-3 ${selected ? "rounded-2xl bg-[#F6F1E9] px-3" : ""}`}>
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E0F2FE] text-lg font-semibold text-[#0369A1]">
+                  <MessageSquareText aria-hidden="true" size={22} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-[16px] font-semibold text-[#141210]">{item.counterpartyName}</span>
+                    {item.tab === "ACTIVE" ? null : (
+                      <span className={`shrink-0 text-[13px] ${item.tab === "WAITING" ? "font-semibold text-[#C2410C]" : "text-[#8a8179]"}`}>{STATUS_NOTE[item.tab]}</span>
+                    )}
+                  </span>
+                  <span className="block truncate text-[13px] text-[#8a8179]">{item.latestPublicationTitle}</span>
+                  <span className="flex items-center gap-2">
+                    <span className={`min-w-0 flex-1 truncate text-[14px] ${item.unreadCount ? "font-semibold text-[#141210]" : "text-[#6F675F]"}`}>{item.lastMessagePreview}</span>
+                    <UnreadBadge count={item.unreadCount} />
+                  </span>
+                </span>
+              </Link>
+            );
+          })}
         </div>
       ) : (
-        <div className="rounded-2xl border border-stone-200 bg-white px-6 py-16 text-center">
-          <MessageSquareText className="mx-auto text-stone-400" size={32} />
-          <h2 className="mt-4 text-lg font-semibold text-stone-900">
-            {initialCounts.ALL ? "Переписки не найдены" : "Пока нет сообщений"}
-          </h2>
-          <p className="mt-2 text-sm text-stone-500">
-            {initialCounts.ALL ? "Измените фильтры или поисковый запрос." : "Здесь появятся обращения по заявкам вашей организации."}
+        <div className="px-6 py-16 text-center">
+          <MessageSquareText className="mx-auto text-[#8a8179]" size={32} />
+          <p className="mt-4 text-[17px] font-semibold text-[#141210]">
+            {initialCounts.ALL ? "Ничего не найдено" : "Пока нет сообщений"}
+          </p>
+          <p className="mt-1 text-[14px] text-[#8a8179]">
+            {initialCounts.ALL ? "Измените фильтр или запрос." : "Здесь появятся вопросы клиентов по вашим заявкам."}
           </p>
         </div>
       )}

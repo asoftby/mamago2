@@ -104,13 +104,13 @@ function PartyConfirmForm({ item, onClose, onDone }: { item: InboxItem; onClose:
         </p>
         {loading ? <p role="status" className="text-sm">Проверяем свободные площадки…</p> : null}
         {!loading && available?.units.length === 0 && !available.manualAllowed ? (
-          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="rounded-[18px] border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             Нет свободного ресурса с настроенным расписанием для этого времени.
             Бронирование не подтверждено. Уточните расписание или предложите семье другие условия.
           </p>
         ) : null}
         {!loading && available?.manualAllowed ? (
-          <p className="rounded-xl border border-border bg-muted/50 p-3 text-sm">
+          <p className="rounded-[18px] border border-border bg-muted/50 p-3 text-sm">
             Для этой услуги не настроен отдельный ресурс. Подтверждая её,
             вы самостоятельно отвечаете за доступность исполнителя на указанное время.
             Автоматическая блокировка календаря не выполняется.
@@ -121,7 +121,7 @@ function PartyConfirmForm({ item, onClose, onDone }: { item: InboxItem; onClose:
             <span>Свободная площадка или зал</span>
             <select
               id="party-confirm-booking-unit"
-              className="h-11 w-full rounded-xl border border-border bg-background px-3 text-base"
+              className="h-11 w-full rounded-[18px] border border-border bg-background px-3 text-base"
               value={selectedUnit}
               onChange={(event) => setSelectedUnit(event.target.value)}
             >

@@ -89,11 +89,8 @@ export function BuilderSummaryBar({
         left: 0,
         right: 0,
         zIndex: 60,
-        background: "rgba(255,255,255,.92)",
-        backdropFilter: "blur(14px)",
-        WebkitBackdropFilter: "blur(14px)",
+        background: "#fff",
         borderTop: "1px solid rgba(20,18,16,.10)",
-        boxShadow: "0 -10px 30px -10px rgba(20,18,16,.12)",
       }}
     >
       <div
@@ -117,18 +114,15 @@ export function BuilderSummaryBar({
             alignItems: "center",
             gap: 8,
             flexWrap: "wrap",
-            fontFamily: "var(--font-mono, ui-monospace)",
-            fontSize: 11,
-            letterSpacing: ".08em",
-            textTransform: "uppercase",
-            color: "rgba(20,18,16,.55)",
+            fontSize: 14,
+            color: "#6F675F",
             overflow: "hidden",
           }}
         >
           {dateText ? (
-            <span style={{ color: "#C24E22", fontWeight: 500 }}>● {dateText}</span>
+            <span style={{ color: "#A84A22", fontWeight: 500 }}>{dateText}</span>
           ) : (
-            <span style={{ color: "#C24E22", fontWeight: 500 }}>● выберите дату</span>
+            <span style={{ color: "#A84A22", fontWeight: 500 }}>Выберите дату</span>
           )}
 
           {parts.map((p, i) => (
@@ -158,11 +152,8 @@ export function BuilderSummaryBar({
                   fontWeight: overBudget ? 700 : 500,
                 }}
               >
-                От {Math.round(totalPrice)} <BelarusianRubleIcon />{overBudget ? " ● превышен бюджет" : ""}
+                От {Math.round(totalPrice)} <BelarusianRubleIcon />{overBudget ? " · превышен бюджет" : ""}
               </span>
-              {!overBudget && (
-                <span style={{ color: "#1F8A5B" }}>●</span>
-              )}
             </span>
           )}
         </div>
@@ -170,62 +161,16 @@ export function BuilderSummaryBar({
         {/* Right: nav buttons */}
         <div style={{ display: "flex", gap: 10, flexShrink: 0, marginLeft: "auto" }}>
           {showBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              disabled={backDisabled}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 6,
-                height: 48,
-                padding: "0 18px",
-                borderRadius: 999,
-                background: "transparent",
-                color: "#141210",
-                border: "1px solid rgba(20,18,16,.18)",
-                fontSize: 15,
-                fontWeight: 600,
-                cursor: "pointer",
-                transition: "all .18s",
-              }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLButtonElement).style.borderColor = "#141210";
-                (e.currentTarget as HTMLButtonElement).style.background = "rgba(20,18,16,.03)";
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(20,18,16,.18)";
-                (e.currentTarget as HTMLButtonElement).style.background = "transparent";
-              }}
-            >
+            <button type="button" onClick={onBack} disabled={backDisabled}
+              className="inline-flex h-[52px] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD] disabled:cursor-default disabled:opacity-50">
               <ArrowLeft /> Назад
             </button>
           )}
 
           {!showDone && (
-            <button
-              type="button"
-              onClick={onNext}
-              disabled={!canNext}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-                height: 48,
-                padding: "0 22px",
-                borderRadius: 999,
-                background: canNext ? "#E86A3A" : "rgba(20,18,16,.18)",
-                color: "#fff",
-                border: 0,
-                fontSize: 15,
-                fontWeight: 600,
-                cursor: canNext ? "pointer" : "default",
-                transition: "background .2s",
-              }}
-            >
-              {nextLabel} <ArrowRight c="#fff" />
+            <button type="button" onClick={onNext} disabled={!canNext}
+              className="inline-flex h-[52px] cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-6 text-[16px] font-semibold text-white disabled:cursor-default disabled:bg-[#ECE6DD] disabled:text-[#6F675F]">
+              {nextLabel} <ArrowRight />
             </button>
           )}
         </div>

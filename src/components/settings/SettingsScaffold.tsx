@@ -4,6 +4,7 @@ import type { SettingsContext, SettingsSectionId } from "@/lib/settings/types";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { SettingsPageLayout } from "./SettingsPageLayout";
 import { SettingsSectionNav } from "./SettingsSectionNav";
+import { PageSlide } from "@/components/shared/PageSlide";
 
 export function SettingsScaffold(props: {
   context: SettingsContext;
@@ -32,15 +33,7 @@ export function SettingsScaffold(props: {
   if (props.context.surfaceScope === "BUSINESS") {
     return (
       <div className="space-y-6">
-        <BusinessSectionHeader
-          eyebrow="КАБИНЕТ"
-          title={props.title}
-          description={
-            props.currentSectionId === "home"
-              ? "Управление параметрами организации, уведомлениями и безопасностью."
-              : "Параметры и безопасность вашего бизнес-аккаунта."
-          }
-        />
+        <BusinessSectionHeader title={props.title} />
         <div className={`mx-auto ${props.maxWidthClassName ?? "max-w-2xl"}`}>
           {sections}
         </div>
@@ -48,14 +41,17 @@ export function SettingsScaffold(props: {
     );
   }
 
-  return (
+  const page = (
     <SettingsPageLayout
       title={props.title}
       maxWidthClassName={props.maxWidthClassName}
-      backHref={props.currentSectionId === "home" ? (props.context.surfaceScope === "ADMIN" ? "/admin" : null) : homeHref}
-      backLabel={props.currentSectionId === "home" && props.context.surfaceScope === "ADMIN" ? "Админка" : "К настройкам"}
+      backHref={props.currentSectionId === "home" ? (props.context.surfaceScope === "ADMIN" ? "/admin" : "/me") : homeHref}
+      backLabel={props.currentSectionId === "home" && props.context.surfaceScope === "ADMIN" ? "Админка" : props.currentSectionId === "home" ? "К профилю" : "К настройкам"}
     >
       {sections}
     </SettingsPageLayout>
   );
+
+  if (props.context.surfaceScope !== "USER") return page;
+  return <PageSlide nested={props.currentSectionId !== "home"}>{page}</PageSlide>;
 }

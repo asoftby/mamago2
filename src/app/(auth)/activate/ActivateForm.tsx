@@ -133,7 +133,7 @@ export function ActivateForm() {
     return (
       <div className="space-y-4">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold text-neutral-900">{copy.title}</h1>
+          <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">{copy.title}</h1>
           <p className="text-sm text-neutral-500">{copy.body}</p>
         </div>
         <Link href="/login" className={`${BUTTON_CLASS} flex items-center justify-center`}>
@@ -147,7 +147,7 @@ export function ActivateForm() {
     return (
       <div className="space-y-4">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold text-neutral-900">Аккаунт активирован</h1>
+          <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">Аккаунт активирован</h1>
           <p className="text-sm text-neutral-500">Пароль сохранён. Теперь можно войти.</p>
         </div>
         <button type="button" onClick={() => router.replace("/login")} className={BUTTON_CLASS}>
@@ -162,7 +162,7 @@ export function ActivateForm() {
   return (
     <div className="space-y-4">
       <div className="space-y-1">
-        <h1 className="text-xl font-semibold text-neutral-900">Активация аккаунта</h1>
+        <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">Активация аккаунта</h1>
         <p className="text-sm text-neutral-500">Задайте пароль, чтобы завершить активацию.</p>
       </div>
 

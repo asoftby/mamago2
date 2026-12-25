@@ -1,118 +1,19 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Bell, ChevronLeft, ChevronRight, Clock3, Plus, Users, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { formatHHMM } from "@/lib/formatters/date";
+import { dayOfMonth, weekdayShort } from "@/lib/date/dateKey";
+import { ArrowLeftIcon, CalendarIcon } from "@/components/icons/solar";
+import { Calendar } from "@/components/ui/calendar";
+import { DateField } from "@/components/ui/date-field";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { detectPlanItemCategory } from "../../lib/planItemCategory";
 import type { PlanItemWithActivity } from "../../types/event";
-import {
-  PLAN_CHIP,
-  PLAN_CHIP_DISABLED,
-  PLAN_CHIP_OFF,
-  PLAN_CHIP_ON,
-  PLAN_FOCUS,
-} from "./planChipStyles";
-import { planParticipantPalette } from "../PlanParticipantChip";
 
 export type PlanNewTaskPerson = { id: string; name: string; kind: "adult" | "child" };
-
-/** Quick reminder presets; a custom offset supports up to 24 hours. */
-const REMIND_OPTIONS: Array<{ minutes: number | null; label: string }> = [
-  { minutes: null, label: "Не напоминать" },
-  { minutes: 15, label: "За 15 минут" },
-  { minutes: 60, label: "За час" },
-  { minutes: 120, label: "За 2 часа" },
-  { minutes: 1440, label: "За день" },
-];
-
-/** Единицы своего напоминания: максимум 4 недели (как на сервере). */
-const LEAD_UNITS = [
-  { key: "minutes", max: 59, forms: ["минуту", "минуты", "минут"] },
-  { key: "hours", max: 23, forms: ["час", "часа", "часов"] },
-  { key: "days", max: 28, forms: ["день", "дня", "дней"] },
-  { key: "weeks", max: 4, forms: ["неделю", "недели", "недель"] },
-] as const;
-
-function leadPlural(n: number, forms: readonly [string, string, string]): string {
-  const m = n % 10;
-  const h = n % 100;
-  return m === 1 && h !== 11 ? forms[0] : m >= 2 && m <= 4 && (h < 10 || h >= 20) ? forms[1] : forms[2];
-}
-
-const WHEEL_ROW = 40;
-
-/** Колесо выбора: прокрутка с примагничиванием, значение под подсветкой посередине. */
-function Wheel({
-  items,
-  value,
-  onChange,
-  label,
-  className,
-}: {
-  items: string[];
-  value: number;
-  onChange: (index: number) => void;
-  label: string;
-  className?: string;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const timer = useRef<number | undefined>(undefined);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (el && Math.round(el.scrollTop / WHEEL_ROW) !== value) el.scrollTop = value * WHEEL_ROW;
-  }, [value, items.length]);
-  const onScroll = () => {
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      const el = ref.current;
-      if (!el) return;
-      const index = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / WHEEL_ROW)));
-      if (index !== value) onChange(index);
-    }, 90);
-  };
-  return (
-    <div
-      ref={ref}
-      role="listbox"
-      aria-label={label}
-      tabIndex={0}
-      onScroll={onScroll}
-      onKeyDown={(event) => {
-        if (event.key === "ArrowDown") {
-          event.preventDefault();
-          onChange(Math.min(items.length - 1, value + 1));
-        }
-        if (event.key === "ArrowUp") {
-          event.preventDefault();
-          onChange(Math.max(0, value - 1));
-        }
-      }}
-      className="relative h-[200px] snap-y snap-mandatory overflow-y-auto outline-none [mask-image:linear-gradient(transparent,#000_35%,#000_65%,transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      <div className="py-[80px]">
-        {items.map((text, index) => (
-          <button
-            key={index}
-            type="button"
-            role="option"
-            aria-selected={index === value}
-            onClick={() => onChange(index)}
-            className={cn(
-              "block h-10 w-full snap-center text-[18px] tabular-nums",
-              index === value ? "font-bold text-[var(--mp-tx)]" : "font-medium text-[var(--mp-tx2)]",
-              className,
-            )}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 const WD = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
 type RepeatFrequency = "NONE" | "DAILY" | "WEEKLY" | "MONTHLY";
@@ -131,28 +32,30 @@ function addDays(dateIso: string, n: number): string {
   const dt = new Date(y!, m! - 1, d! + n);
   return iso(dt.getFullYear(), dt.getMonth(), dt.getDate());
 }
-function weekdayLong(dateIso: string): string {
-  const [y, m, d] = dateIso.split("-").map(Number);
-  const name = new Date(y!, m! - 1, d!).toLocaleDateString("ru-RU", { weekday: "long" });
-  return name.charAt(0).toUpperCase() + name.slice(1);
-}
-function weekdayShort(dateIso: string): string {
-  const [y, m, d] = dateIso.split("-").map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString("ru-RU", { weekday: "short" });
-}
-function maskTime(value: string): string {
-  const digits = value.replace(/\D/g, "").slice(0, 4);
-  return digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
-}
 function longDay(dateIso: string): string {
   const [y, m, d] = dateIso.split("-").map(Number);
   return new Date(y!, m! - 1, d!).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
 }
 
-const SECTION_LABEL = "mp-font-ui mx-0.5 mb-2.5 text-[15px] font-semibold tracking-[-.01em] text-[var(--mp-tx)]";
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+const TIME_CHIPS = ["10:00", "12:00", "15:00", "18:00"];
+const REMIND_TIMED = [
+  { minutes: 15, label: "За 15 минут" },
+  { minutes: 60, label: "За час" },
+  { minutes: 1440, label: "За день" },
+];
+const minutesOf = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
+const clockOf = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+const SECTION = "mb-2.5 text-[17px] font-semibold text-[#141210]";
+const chip = (on: boolean) =>
+  cn(
+    "flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-[17px] text-[16px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759] disabled:opacity-45",
+    on ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9] text-[#141210]",
+  );
 
 /**
- * «Новое дело» в той же шторке: текст → когда → время → для кого → напомнить.
+ * «Новое дело»: текст → день → время → для кого → напомнить → повторять.
  * Сохраняет через существующий POST /api/plan/manual (без разбора текста и тегов).
  * С `editItem` — перенос своей заметки или записи Telegram: та же форма,
  * предзаполненная, PATCH на endpoint соответствующего источника.
@@ -162,6 +65,7 @@ export function PlanNewTaskScreen({
   initialDate,
   people,
   editItem,
+  showBack = true,
   onBack,
   onSaved,
 }: {
@@ -170,44 +74,43 @@ export function PlanNewTaskScreen({
   people: PlanNewTaskPerson[];
   /** Своя заметка или запись бота, которую переносят (режим редактирования). */
   editItem?: PlanItemWithActivity | null;
+  /** false — окно само даёт крестик закрытия. */
+  showBack?: boolean;
   onBack: () => void;
   onSaved: (date: string) => void;
 }) {
   const tomorrowIso = useMemo(() => addDays(todayIso, 1), [todayIso]);
   /** Взрослый в профиле выводится как «Я» (как в «Мой план»), а не логином; остальные — по имени. */
   const firstAdultId = useMemo(() => people.find((p) => p.kind === "adult")?.id ?? null, [people]);
-  const initialWhen = initialDate === todayIso ? "today" : initialDate === tomorrowIso ? "tomorrow" : "other";
   const isMove = Boolean(editItem);
   const [text, setText] = useState(editItem?.title ?? "");
-  const [when, setWhen] = useState<"today" | "tomorrow" | "other">(initialWhen);
-  const [pickedDate, setPickedDate] = useState<string | null>(initialWhen === "other" ? initialDate : null);
-  const [timed, setTimed] = useState(Boolean(editItem?.startsAt));
+  const [day, setDay] = useState(initialDate);
   const [time, setTime] = useState(editItem?.startsAt ? formatHHMM(editItem.startsAt) : "");
+  const [timed, setTimed] = useState(Boolean(editItem?.startsAt));
+  const [ownTime, setOwnTime] = useState(Boolean(editItem?.startsAt) && !TIME_CHIPS.includes(time));
   /** "" = вся семья; иначе id персоны (ребёнок → childId, взрослый → assigneeUserId). */
   const [whoId, setWhoId] = useState<string>(editItem?.childId ?? editItem?.assigneeUserId ?? "");
-  const [lead, setLead] = useState<number | null>(
-    editItem?.startsAt && editItem.reminderEnabled ? (editItem.reminderLeadMinutes ?? null) : null,
+  const savedLead = editItem?.startsAt && editItem.reminderEnabled ? (editItem.reminderLeadMinutes ?? null) : null;
+  const isPreset = savedLead === null || REMIND_TIMED.some((option) => option.minutes === savedLead);
+  const [presetLead, setPresetLead] = useState<number | null>(savedLead);
+  const [ownRemind, setOwnRemind] = useState(!isPreset);
+  const [remindAt, setRemindAt] = useState(
+    !isPreset && editItem?.startsAt && savedLead! <= 1440
+      ? clockOf((minutesOf(formatHHMM(editItem.startsAt)) - savedLead! + 1440) % 1440)
+      : "",
   );
-  const initialCustomLead = editItem?.reminderLeadMinutes != null &&
-    !REMIND_OPTIONS.some((option) => option.minutes === editItem.reminderLeadMinutes)
-      ? editItem.reminderLeadMinutes : null;
-  const [customLeadOpen, setCustomLeadOpen] = useState(initialCustomLead != null);
-  const initialLeadUnit = initialCustomLead != null && initialCustomLead % 10080 === 0 ? "weeks" : initialCustomLead != null && initialCustomLead % 1440 === 0 ? "days" : initialCustomLead != null && initialCustomLead % 60 === 0 ? "hours" : "minutes";
-  const leadFactors = { minutes: 1, hours: 60, days: 1440, weeks: 10080 } as const;
-  const [customLeadUnit, setCustomLeadUnit] = useState<keyof typeof leadFactors>(initialLeadUnit);
-  const [customLeadValue, setCustomLeadValue] = useState(initialCustomLead == null ? "" : String(initialCustomLead / leadFactors[initialLeadUnit]));
   const [leadTouched, setLeadTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [repeat, setRepeat] = useState<RepeatFrequency>("NONE");
   const [repeatEnd, setRepeatEnd] = useState<RepeatEnd>("NEVER");
   const [repeatUntil, setRepeatUntil] = useState(initialDate);
   const [repeatUntilTime, setRepeatUntilTime] = useState("");
-  const [repeatCount, setRepeatCount] = useState("10");
+  const [repeatCount] = useState("10");
   const [repeatDays, setRepeatDays] = useState<number[]>([weekdayOf(initialDate)]);
   // Keep a stable key if the network fails and the user retries.
   const recurrenceRequestKey = useRef<string | null>(null);
-  const timeRef = useRef<HTMLInputElement>(null);
-  const textRef = useRef<HTMLTextAreaElement>(null);
+  const textRef = useRef<HTMLInputElement>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   // Экран монтируется за краем обрезанной дорожки слайда: нативный autoFocus прокручивает её к полю
   // и форма съезжает влево, поэтому фокус ставим без прокрутки.
   useEffect(() => {
@@ -215,53 +118,44 @@ export function PlanNewTaskScreen({
     textRef.current?.focus({ preventScroll: true });
   }, [isMove]);
 
-  const [ty, tm] = todayIso.split("-").map(Number);
-  const [monthOffset, setMonthOffset] = useState(0);
-  const [calOpen, setCalOpen] = useState(false);
-  const monthDate = new Date(ty!, tm! - 1 + monthOffset, 1);
-  const monthLabel = monthDate.toLocaleDateString("ru-RU", { month: "long", year: "numeric" });
-  const leadBlanks = (monthDate.getDay() + 6) % 7;
-  const daysInMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate();
-  const cells: Array<number | null> = [
-    ...Array.from({ length: leadBlanks }, () => null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
+  // Неделя вперёд; более дальний выбранный день добавляется своим чипом.
+  const week = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(todayIso, i)), [todayIso]);
+  const days = week.includes(day) ? week : [...week, day];
+  const dayLabel = (value: string) =>
+    value === todayIso ? "Сегодня"
+    : value === tomorrowIso ? "Завтра"
+    : week.includes(value) ? `${weekdayShort(value).toLowerCase().replace(/^./, (c) => c.toUpperCase())} ${dayOfMonth(value)}`
+    : longDay(value);
 
-  const day = when === "today" ? todayIso : when === "tomorrow" ? tomorrowIso : pickedDate;
-  const timeValid = /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+  const timeValid = CLOCK.test(time);
   const pastToday = timed && timeValid && day === todayIso && time < new Date().toTimeString().slice(0, 5);
-  const customLeadTotal = Number(customLeadValue) * leadFactors[customLeadUnit];
-  const leadUnit = LEAD_UNITS.find((u) => u.key === customLeadUnit) ?? LEAD_UNITS[0];
-  const leadValue = Math.max(1, Math.min(leadUnit.max, Math.round(Number(customLeadValue)) || 1));
-  /** Свой срок выбран: lead не совпадает ни с одним быстрым вариантом. */
-  const customActive = timed && lead !== null && (customLeadOpen || !REMIND_OPTIONS.some((option) => option.minutes === lead));
-  const customLeadValid = !timed || !customLeadOpen || (
-    Number.isInteger(Number(customLeadValue)) && Number.isSafeInteger(customLeadTotal) &&
-    customLeadTotal >= 1 && customLeadTotal <= 28 * 1440
-  );
+  // «Своё время»: напомнить в этот день в HH:MM, а если это не раньше начала — накануне.
+  const ownLead = timeValid && CLOCK.test(remindAt)
+    ? ((minutesOf(time) - minutesOf(remindAt) + 1440) % 1440 || 1440)
+    : null;
+  const lead = !timed ? null : ownRemind ? ownLead : presetLead;
+  const customLeadValid = !timed || !ownRemind || ownLead !== null || (isMove && !leadTouched);
   const effectiveUntilDate = repeatEnd === "UNTIL" && repeatUntilTime && timed && timeValid && repeatUntilTime < time
     ? new Date(Date.parse(repeatUntil + "T00:00:00Z") - 86400000).toISOString().slice(0, 10)
     : repeatUntil;
   const repeatValid = repeat === "NONE" || Boolean(day &&
     (repeat !== "WEEKLY" || repeatDays.includes(weekdayOf(day))) &&
-    (repeatEnd !== "UNTIL" || (effectiveUntilDate >= day && (!repeatUntilTime || /^([01]\d|2[0-3]):[0-5]\d$/.test(repeatUntilTime)))) &&
+    (repeatEnd !== "UNTIL" || (effectiveUntilDate >= day && (!repeatUntilTime || CLOCK.test(repeatUntilTime)))) &&
     (repeatEnd !== "COUNT" || (/^[0-9]+$/.test(repeatCount) && Number(repeatCount) >= 1 && Number(repeatCount) <= 10000)));
   const can = Boolean(text.trim() && day && (!timed || timeValid) && customLeadValid && repeatValid);
-  const whenWord = when === "today" ? "сегодня" : when === "tomorrow" ? "завтра" : day ? longDay(day) : "";
-  const label = !text.trim()
-    ? "Напишите, что нужно сделать"
-    : !day
-      ? "Выберите день"
-      : timed && !timeValid
-        ? "Укажите время"
-        : isMove
-          ? "Перенести"
-          : `Добавить на ${whenWord}${timed ? ` в ${time}` : ""}`;
+  const when: "today" | "tomorrow" | "other" = day === todayIso ? "today" : day === tomorrowIso ? "tomorrow" : "other";
+  const whenWord = when === "today" ? "сегодня" : when === "tomorrow" ? "завтра" : longDay(day);
 
-  function enableTime() {
-    setTimed(true);
-    // Как в дизайне: со временем напоминание включено по умолчанию («за час»), пока человек не выбрал сам.
-    if (!leadTouched && lead === null) setLead(60);
+  function pickTime(value: string | null) {
+    setOwnTime(false);
+    setTimed(value !== null);
+    setTime(value ?? "");
+  }
+
+  function pickRemind(minutes: number | null) {
+    setOwnRemind(false);
+    setPresetLead(minutes);
+    setLeadTouched(true);
   }
 
   function displayName(p: PlanNewTaskPerson): string {
@@ -357,286 +251,111 @@ export function PlanNewTaskScreen({
     }
   }
 
-  const barDay = day
-    ? `${when === "today" ? "Сегодня" : when === "tomorrow" ? "Завтра" : weekdayLong(day)}, ${longDay(day)}`
-    : "Выберите день";
-  const chipBase = "mp-font-ui inline-flex h-[46px] shrink-0 items-center gap-2 rounded-full border px-[18px] text-[14px] font-semibold whitespace-nowrap transition-colors";
-  const chipOn = "border-[var(--mp-chip-on-line)] bg-[var(--mp-chip-on-bg)] text-[var(--mp-chip-on-tx)]";
-  const chipOff = "border-[var(--mp-line-strong)] bg-white text-[var(--mp-tx)] enabled:hover:border-[var(--mp-tx2)]";
-  const pickedChipLabel = pickedDate ? `${weekdayShort(pickedDate)}, ${longDay(pickedDate)}` : null;
+  const field = "h-11 rounded-full bg-[#FFE8DC] px-4 text-[18px] font-semibold tabular-nums text-[#A84A22] outline-none";
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--mp-bg)]">
-      <div className="flex shrink-0 items-center gap-3 px-5 pb-1 pt-[26px] md:px-8">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Назад в план"
-          className={cn("flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full border border-[var(--mp-line)] bg-white text-[var(--mp-tx)] shadow-[0_4px_12px_-4px_rgba(20,18,16,.18)] transition-colors hover:bg-[var(--mp-bg)]", PLAN_FOCUS)}
-        >
-          <ChevronLeft className="h-5 w-5" strokeWidth={2} aria-hidden />
-        </button>
-        <p
-          style={{ fontFamily: "Menlo, ui-monospace, SFMono-Regular, Monaco, Consolas, monospace" }}
-          className="m-0 text-[10px] font-medium uppercase leading-none tracking-[.14em] text-[var(--mp-ac-dark)]"
-        >
-          {isMove ? "Перенести дело" : "Новое дело"}
-        </p>
-      </div>
-      <div
-        data-plan-new-task-scroll
-        className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain touch-pan-y px-5 pb-6 pt-0 md:px-8"
-        style={{ WebkitOverflowScrolling: "touch" }}
-      >
-        <label className="block">
-          <span className="sr-only">Что нужно сделать</span>
-          <textarea
-            ref={textRef}
-            rows={2}
-            maxLength={160}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="Что нужно сделать?"
-            className="mp-font-ui m-0 mb-[18px] mt-3 block min-h-[76px] w-full resize-none border-0 bg-transparent p-0 !text-[26px] font-bold leading-[1.15] tracking-[-.01em] text-[var(--mp-tx)] caret-[var(--mp-ac)] outline-none placeholder:font-bold placeholder:text-[#b9b0a5]"
-          />
-        </label>
-
-        <div className="mb-6">
-          <div className={SECTION_LABEL}>Для кого</div>
-          <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none] md:-mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
-            {[{ id: "", name: "Вся семья", kind: "adult" as const }, ...people].map((p) => {
-              const on = whoId === p.id;
-              const colors = planParticipantPalette(p.id ? `${p.kind}:${p.id}` : null);
-              return (
-                <button
-                  key={p.id || "family"}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setWhoId(p.id)}
-                  className={cn(chipBase, p.id ? "pl-2" : "", on ? chipOn : chipOff, PLAN_FOCUS)}
-                >
-                  {p.id ? (
-                    <span
-                      aria-hidden
-                      className="flex h-[26px] w-[26px] items-center justify-center rounded-full text-[11px] font-bold"
-                      style={on ? { background: "rgba(0,0,0,.08)", color: "var(--mp-tx)" } : { background: colors.bg, color: colors.fg }}
-                    >
-                      {displayName(p).trim().charAt(0).toUpperCase()}
-                    </span>
-                  ) : (
-                    <Users className="h-[18px] w-[18px]" aria-hidden />
-                  )}
-                  {displayName(p)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="mb-6">
-          <div className={SECTION_LABEL}>Когда</div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" aria-pressed={when === "today"} onClick={() => { setWhen("today"); setCalOpen(false); }} className={cn(chipBase, when === "today" ? chipOn : chipOff, PLAN_FOCUS)}>
-              Сегодня
-            </button>
-            <button type="button" aria-pressed={when === "tomorrow"} onClick={() => { setWhen("tomorrow"); setCalOpen(false); }} className={cn(chipBase, when === "tomorrow" ? chipOn : chipOff, PLAN_FOCUS)}>
-              Завтра
-            </button>
-            {when === "other" && pickedChipLabel ? (
-              <button type="button" aria-pressed onClick={() => setCalOpen(true)} className={cn(chipBase, chipOn, PLAN_FOCUS)}>
-                {pickedChipLabel}
-              </button>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            aria-expanded={calOpen}
-            onClick={() => {
-              if (!calOpen && when !== "other") setWhen("other");
-              setCalOpen((v) => !v);
-            }}
-            className={cn(
-              "mt-3 flex min-h-[62px] w-full items-center gap-3 rounded-[20px] border-[1.5px] border-dashed py-0 pl-3.5 pr-[18px] text-left transition-colors hover:border-[var(--mp-tx2)] hover:bg-[var(--mp-card)]",
-              calOpen ? "border-[var(--mp-tx2)] bg-[var(--mp-card)]" : "border-[var(--mp-line-strong)]",
-              PLAN_FOCUS,
-            )}
-          >
-            <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border border-[var(--mp-line-strong)] bg-white">
-              {calOpen ? <X className="h-4 w-4" strokeWidth={2} aria-hidden /> : <Plus className="h-4 w-4" strokeWidth={2} aria-hidden />}
-            </span>
-            <span className="flex-1 text-[15px] font-semibold text-[var(--mp-tx)]">{calOpen ? "Свернуть календарь" : "Другой день"}</span>
-            <span className="mp-font-meta text-[11px] text-[var(--mp-tx2)]">весь календарь →</span>
+    <div className="flex h-full min-h-0 flex-col bg-white">
+      <div className="flex shrink-0 items-center gap-2 px-6 pb-1 pr-16">
+        {showBack ? (
+          <button type="button" onClick={onBack} aria-label="Назад в план" className="-ml-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full">
+            <ArrowLeftIcon className="h-6 w-6" />
           </button>
-          {calOpen ? (
-            <div className="mt-2.5 rounded-[20px] border border-[var(--mp-line)] bg-[var(--mp-card)] p-2.5">
-              <div className="mb-1 flex items-center justify-between">
-                <button type="button" aria-label="Предыдущий месяц" disabled={monthOffset <= 0} onClick={() => setMonthOffset((v) => v - 1)} className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--mp-line-strong)] bg-white text-[var(--mp-tx)] disabled:opacity-30">
-                  <ChevronLeft className="h-4 w-4" strokeWidth={2} />
-                </button>
-                <span className="text-[18px] font-normal capitalize tracking-[-.01em] text-[var(--mp-tx)]">{monthLabel}</span>
-                <button type="button" aria-label="Следующий месяц" onClick={() => setMonthOffset((v) => v + 1)} className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--mp-line-strong)] bg-white text-[var(--mp-tx)]">
-                  <ChevronRight className="h-4 w-4" strokeWidth={2} />
-                </button>
-              </div>
-              <div className="grid grid-cols-7 gap-0.5">
-                {WD.map((w) => (
-                  <span key={w} className="mp-font-meta py-1.5 text-center text-[10px] uppercase text-[var(--mp-tx2)]">{w}</span>
-                ))}
-                {cells.map((d, i) => {
-                  if (d === null) return <span key={`b${i}`} />;
-                  const value = iso(monthDate.getFullYear(), monthDate.getMonth(), d);
-                  const disabled = value < todayIso;
-                  const on = value === pickedDate && when === "other";
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      disabled={disabled}
-                      onClick={() => { setPickedDate(value); setWhen("other"); setCalOpen(false); }}
-                      className={cn(
-                        "mp-font-display h-11 rounded-xl text-[17px] tabular-nums transition-colors disabled:text-[#c2b9ae]",
-                        on ? "bg-[var(--mp-chip-on-bg)] text-[var(--mp-chip-on-tx)] shadow-[inset_0_0_0_1.5px_var(--mp-chip-on-line)]" : "hover:enabled:bg-white",
-                        value === todayIso && !on && "shadow-[inset_0_0_0_1.5px_var(--mp-tx)]",
-                      )}
-                    >
-                      {d}
-                    </button>
-                  );
-                })}
-              </div>
+        ) : null}
+        <h2 className="m-0 text-[26px] font-semibold leading-tight tracking-tight text-[#141210]">{isMove ? "Перенести дело" : "Новое дело"}</h2>
+      </div>
+      <form
+        data-plan-new-task-scroll
+        onSubmit={(event) => { event.preventDefault(); void submit(); }}
+        className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-y-contain touch-pan-y px-6 pt-3"
+      >
+        <input
+          ref={textRef}
+          maxLength={160}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="Что нужно сделать?"
+          aria-label="Что нужно сделать"
+          className="h-[60px] w-full rounded-[20px] border border-[#cfc8bf] bg-white px-5 text-[18px] text-[#141210] outline-none focus:border-[#EF8759]"
+        />
+
+        <div role="group" aria-label="День" className="-mx-6 flex gap-2 overflow-x-auto px-6 py-0.5 [scrollbar-width:none]">
+          {days.map((value) => (
+            <button key={value} type="button" aria-pressed={day === value} onClick={() => setDay(value)} className={chip(day === value)}>
+              {dayLabel(value)}
+            </button>
+          ))}
+          <button type="button" aria-label="Другой день" aria-expanded={calendarOpen} onClick={() => setCalendarOpen(!calendarOpen)} className={cn(chip(calendarOpen), "w-11 !px-0")}>
+            <CalendarIcon className="h-5 w-5" />
+          </button>
+        </div>
+
+        {calendarOpen ? (
+          <Calendar
+            value={new Date(`${day}T00:00:00`)}
+            dateBounds={{ from: todayIso, to: "9999-12-31" }}
+            onChange={(date) => {
+              if (!date) return;
+              setDay(getLocalDateKey(date));
+              setCalendarOpen(false);
+            }}
+          />
+        ) : null}
+
+        <div>
+          <h3 className={SECTION}>Время</h3>
+          <div role="group" aria-label="Время" className="flex flex-wrap gap-2">
+            <button type="button" aria-pressed={!timed} onClick={() => pickTime(null)} className={chip(!timed)}>Без времени</button>
+            {TIME_CHIPS.map((value) => (
+              <button key={value} type="button" aria-pressed={timed && !ownTime && time === value} onClick={() => pickTime(value)} className={chip(timed && !ownTime && time === value)}>{value}</button>
+            ))}
+            {ownTime ? (
+              <input type="time" autoFocus={!isMove} aria-label="Время дела" value={time} onChange={(event) => setTime(event.target.value)} className={field} />
+            ) : (
+              <button type="button" onClick={() => { setOwnTime(true); setTimed(true); }} className={chip(false)}>Своё время</button>
+            )}
+          </div>
+          {pastToday ? <p className="mt-2 text-[14px] text-[#5C544B]">Это время сегодня уже прошло — можно поставить на завтра.</p> : null}
+        </div>
+
+        {people.length > 1 ? (
+          <div>
+            <h3 className={SECTION}>Для кого</h3>
+            {/* Все отмечены = вся семья; нажатие на имя оставляет только его, повторное — возвращает всех. */}
+            <div role="group" aria-label="Для кого" className="flex flex-wrap gap-2">
+              {people.map((p) => {
+                const on = !whoId || whoId === p.id;
+                return (
+                  <button key={p.id} type="button" aria-pressed={on} onClick={() => setWhoId(whoId === p.id ? "" : p.id)} className={chip(on)}>
+                    {displayName(p)}
+                  </button>
+                );
+              })}
             </div>
+          </div>
+        ) : null}
+
+        <div>
+          <h3 className={SECTION}>Напомнить</h3>
+          <div role="group" aria-label="Напомнить" className="flex flex-wrap gap-2">
+            <button type="button" aria-pressed={lead === null && !(timed && ownRemind)} onClick={() => pickRemind(null)} className={chip(lead === null && !(timed && ownRemind))}>Не надо</button>
+            {REMIND_TIMED.map((option) => (
+              <button key={option.minutes} type="button" disabled={!timed} aria-pressed={!ownRemind && lead === option.minutes} onClick={() => pickRemind(option.minutes)} className={chip(!ownRemind && lead === option.minutes)}>{option.label}</button>
+            ))}
+            {timed && ownRemind ? (
+              <input type="time" aria-label="Время напоминания" value={remindAt} onChange={(event) => { setRemindAt(event.target.value); setLeadTouched(true); }} className={field} />
+            ) : (
+              <button type="button" disabled={!timed} onClick={() => { setOwnRemind(true); setLeadTouched(true); }} className={chip(false)}>Своё время</button>
+            )}
+          </div>
+          {!timed ? <p className="mt-2 text-[14px] text-[#5C544B]">Укажите время, чтобы включить напоминание.</p> : null}
+          {timed && ownRemind && ownLead !== null && timeValid && minutesOf(remindAt) >= minutesOf(time) ? (
+            <p className="mt-2 text-[14px] text-[#5C544B]">Напомним накануне в {remindAt}.</p>
           ) : null}
         </div>
 
-        <div className="mb-6">
-          <div className={SECTION_LABEL}>Время</div>
-          <div className="flex gap-2">
-            <button type="button" aria-pressed={!timed} onClick={() => setTimed(false)} className={cn(chipBase, "tabular-nums", !timed ? chipOn : chipOff, PLAN_FOCUS)}>
-              Без времени
-            </button>
-            <label
-              className={cn(
-                "flex h-[46px] min-w-0 flex-1 cursor-text items-center gap-2.5 rounded-full border pl-3.5 pr-1.5 transition-colors focus-within:border-[var(--mp-chip-on-line)]",
-                timed ? "border-[var(--mp-chip-on-line)] bg-[var(--mp-chip-on-bg)]" : "border-[var(--mp-line-strong)] bg-white",
-              )}
-              onClick={() => {
-                enableTime();
-                window.setTimeout(() => timeRef.current?.focus(), 0);
-              }}
-            >
-              <Clock3 className={cn("h-[18px] w-[18px] shrink-0", timed ? "text-[var(--mp-tx)]" : "text-[var(--mp-tx2)]")} aria-hidden />
-              <input
-                ref={timeRef}
-                inputMode="numeric"
-                placeholder="чч:мм"
-                value={time}
-                onChange={(event) => {
-                  setTime(maskTime(event.target.value));
-                  enableTime();
-                }}
-                aria-label="Своё время"
-                aria-invalid={timed && !timeValid}
-                aria-describedby={timed && !timeValid ? "plan-time-error" : undefined}
-                className={cn("mp-font-meta w-full min-w-0 border-0 bg-transparent p-0 pr-3 text-[16px] font-semibold text-[var(--mp-tx)] outline-none placeholder:font-normal placeholder:text-[#b9b0a5]", timed && !timeValid && "text-danger")}
-              />
-            </label>
-          </div>
-          {pastToday ? <p className="mx-0.5 mt-2.5 text-[13.5px] leading-[1.45] text-[var(--mp-tx2)]">Это время сегодня уже прошло — можно поставить на завтра</p> : null}
-        </div>
-
-        <div className="mb-[22px]">
-          <div className={SECTION_LABEL}>Напомнить</div>
-          <div className="flex flex-wrap gap-2">
-            {REMIND_OPTIONS.map((o) => {
-              const on = timed ? lead === o.minutes && !customActive : o.minutes === null;
-              // Без времени доступно только «Не напоминать»; остальные явно выключены.
-              const disabled = !timed && o.minutes !== null;
-              return (
-                <button
-                  key={o.label}
-                  type="button"
-                  aria-pressed={on}
-                  disabled={disabled}
-                  onClick={() => {
-                    setCustomLeadOpen(false);
-                    setLead(o.minutes);
-                    setLeadTouched(true);
-                  }}
-                  className={cn(PLAN_CHIP, on ? PLAN_CHIP_ON : PLAN_CHIP_OFF, PLAN_CHIP_DISABLED)}
-                >
-                  {o.minutes !== null ? <Bell className="h-4 w-4" aria-hidden /> : null}
-                  {o.label}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              disabled={!timed}
-              aria-expanded={customLeadOpen}
-              aria-pressed={customActive}
-              onClick={() => {
-                if (customLeadOpen) {
-                  setCustomLeadOpen(false);
-                  return;
-                }
-                if (!customActive) {
-                  // По умолчанию «за 30 минут», как в дизайне; дальше человек крутит колесо.
-                  setCustomLeadUnit("minutes");
-                  setCustomLeadValue("30");
-                  setLead(30);
-                  setLeadTouched(true);
-                } else {
-                  const unit = lead % 10080 === 0 ? "weeks" : lead % 1440 === 0 ? "days" : lead % 60 === 0 ? "hours" : "minutes";
-                  setCustomLeadUnit(unit);
-                  setCustomLeadValue(String(Math.min(LEAD_UNITS.find((u) => u.key === unit)!.max, lead / leadFactors[unit])));
-                }
-                setCustomLeadOpen(true);
-              }}
-              className={cn(PLAN_CHIP, customActive ? PLAN_CHIP_ON : PLAN_CHIP_OFF, PLAN_CHIP_DISABLED)}
-            >
-              <Bell className="h-4 w-4" aria-hidden />
-              {customActive ? `За ${leadValue} ${leadPlural(leadValue, leadUnit.forms)}` : "Другое"}
-            </button>
-          </div>
-          {customLeadOpen && timed ? (
-            <div className="mt-2.5">
-              <div className="relative grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-1 rounded-[20px] border border-[var(--mp-line)] bg-[var(--mp-card)] px-4">
-                <span aria-hidden className="pointer-events-none absolute inset-x-2 top-1/2 -mt-5 h-10 rounded-xl bg-white shadow-[0_1px_3px_rgba(20,18,16,.08)]" />
-                <Wheel
-                  label="Сколько до начала"
-                  items={Array.from({ length: leadUnit.max }, (_, i) => String(i + 1))}
-                  value={leadValue - 1}
-                  onChange={(index) => {
-                    setCustomLeadValue(String(index + 1));
-                    setLead((index + 1) * leadFactors[leadUnit.key]);
-                    setLeadTouched(true);
-                  }}
-                  className="mp-font-meta pr-2.5 text-right"
-                />
-                <Wheel
-                  label="Единица времени"
-                  items={LEAD_UNITS.map((u) => leadPlural(leadValue, u.forms))}
-                  value={LEAD_UNITS.findIndex((u) => u.key === leadUnit.key)}
-                  onChange={(index) => {
-                    const unit = LEAD_UNITS[index]!;
-                    const next = Math.min(leadValue, unit.max);
-                    setCustomLeadUnit(unit.key);
-                    setCustomLeadValue(String(next));
-                    setLead(next * leadFactors[unit.key]);
-                    setLeadTouched(true);
-                  }}
-                  className="pl-1.5 text-left"
-                />
-                <span className="mp-font-meta relative text-[12.5px] text-[var(--mp-tx2)]">до начала</span>
-              </div>
-              <p className="mt-2 text-[12px] text-[var(--mp-tx2)]">В Telegram напоминание придёт, если бот подключён и уведомления включены.</p>
-            </div>
-          ) : null}
-          {!timed ? <p className="mx-0.5 mt-2 text-[13px] text-[var(--mp-tx2)]">Укажите время, чтобы включить напоминание</p> : null}
-        </div>
         {!isMove && (
-          <div className="mb-[22px]">
-            <div className={SECTION_LABEL}>Повторять</div>
+          <div>
+            <div className={SECTION}>Повторять</div>
             <div className="flex flex-wrap gap-2">
               {([
                 ["NONE", "Никогда"],
@@ -649,7 +368,7 @@ export function PlanNewTaskScreen({
                     if (value === "WEEKLY" && day && !repeatDays.includes(weekdayOf(day))) setRepeatDays([weekdayOf(day)]);
                     setRepeat(value);
                   }}
-                  className={cn(PLAN_CHIP, repeat === value ? PLAN_CHIP_ON : PLAN_CHIP_OFF)}>
+                  className={chip(repeat === value)}>
                   {name}
                 </button>
               ))}
@@ -663,59 +382,43 @@ export function PlanNewTaskScreen({
                     return (
                       <button key={value} type="button" aria-pressed={selected}
                         onClick={() => setRepeatDays(days => selected ? days.filter(d => d !== value) : [...days, value])}
-                        className={cn("h-11 min-w-11 rounded-full px-2 text-sm font-semibold", PLAN_FOCUS,
-                          selected ? PLAN_CHIP_ON : PLAN_CHIP_OFF)}>{name}</button>
+                        className={cn(chip(selected), "min-w-11 px-3")}>{name}</button>
                     );
                   })}
                 </div>
-                {!repeatValid && <p role="alert" className="mt-2 text-sm text-danger">Выберите день начала и дни повторений.</p>}
+                {!repeatValid && <p role="alert" className="mt-2 text-sm text-[#B3261E]">Выберите день начала и дни повторений.</p>}
               </>
             )}
             {repeat !== "NONE" && (
               <div className="mt-3 grid gap-2">
-                <label className="grid gap-1.5 text-sm font-semibold">
+                <div className="grid gap-1.5 text-sm font-semibold">
                   Конец повтора (необязательно)
-                  <input type="date" min={day ?? todayIso} value={repeatEnd === "UNTIL" ? repeatUntil : ""}
-                    onChange={e => {
-                      setRepeatUntil(e.target.value);
-                      setRepeatEnd(e.target.value ? "UNTIL" : "NEVER");
-                    }}
-                    className="min-h-11 rounded-xl border border-[var(--mp-line)] bg-white px-3" />
-                </label>
+                  <DateField aria-label="Конец повтора" clearable min={day} value={repeatEnd === "UNTIL" ? repeatUntil : ""} placeholder="Без окончания"
+                    onChange={(value) => {
+                      setRepeatUntil(value);
+                      setRepeatEnd(value ? "UNTIL" : "NEVER");
+                    }} />
+                </div>
                 {repeatEnd === "UNTIL" && timed && (
                   <label className="grid gap-1.5 text-sm font-semibold">
                     Время окончания (необязательно)
                     <input type="time" value={repeatUntilTime} onChange={e => setRepeatUntilTime(e.target.value)}
-                      className="min-h-11 rounded-xl border border-[var(--mp-line)] bg-white px-3" />
+                      className="min-h-11 rounded-xl border border-[#cfc8bf] bg-white px-3" />
                   </label>
                 )}
-                <p className="text-[12px] text-[var(--mp-tx2)]">Если дата не указана, задача будет повторяться без ограничения. Время окончания ограничивает последний день повторения.</p>
-                {!repeatValid && repeatEnd === "UNTIL" && <p role="alert" className="text-sm text-danger">Конец повтора должен быть не раньше начала.</p>}
+                <p className="text-[12px] text-[#5C544B]">Если дата не указана, задача будет повторяться без ограничения. Время окончания ограничивает последний день повторения.</p>
+                {!repeatValid && repeatEnd === "UNTIL" && <p role="alert" className="text-sm text-[#B3261E]">Конец повтора должен быть не раньше начала.</p>}
               </div>
             )}
           </div>
         )}
 
-      </div>
-      <div className="shrink-0 bg-[var(--mp-bg)] px-3.5 pb-[max(1.1rem,env(safe-area-inset-bottom))] pt-1">
-        <div className="flex min-h-[62px] items-center gap-3 rounded-[20px] border border-[#f7d2c0] bg-[var(--mp-ac-soft)] py-2 pl-[18px] pr-2 text-[var(--mp-tx)]">
-          <div className="min-w-0 flex-1">
-            <b className="block text-[15px] font-semibold leading-[1.25] tracking-[-.01em] text-[var(--mp-tx)]">
-              {barDay}
-              {timed && timeValid ? ` в ${time}` : ""}
-            </b>
-            <span className="sr-only" role="status">{label}</span>
-          </div>
-          <button
-            type="button"
-            disabled={!can || saving}
-            onClick={() => void submit()}
-            className={cn("mp-font-ui h-11 shrink-0 rounded-[14px] bg-[var(--mp-ac)] px-5 text-[15px] font-semibold text-white transition-colors hover:bg-[var(--mp-ac-dark)] disabled:bg-[#f2c4ac] disabled:text-white", PLAN_FOCUS)}
-          >
-            {saving ? "Сохраняем…" : isMove ? "Перенести" : "Добавить"}
+        <div className="sticky bottom-0 -mx-6 !mt-3 bg-white px-6 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <button type="submit" disabled={!can || saving} className="flex h-[60px] w-full items-center justify-center rounded-full bg-[#EF8759] text-[17px] font-semibold text-white disabled:bg-[#8a8179]">
+            {saving ? "Сохраняем…" : isMove ? "Перенести" : "Добавить в план"}
           </button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

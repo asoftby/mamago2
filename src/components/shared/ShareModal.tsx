@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { MODAL_HEADING_STYLE } from "@/components/shared/ModalHeadingStyle";
+import { CheckIcon, CopyIcon, ShareIcon } from "@/components/icons/solar";
 
 const TelegramIcon = ({ size = 20 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -18,38 +18,6 @@ const WhatsAppIcon = ({ size = 20 }: { size?: number }) => (
   </svg>
 );
 
-const LinkIcon = ({ size = 18 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" />
-    <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
-  </svg>
-);
-
-const ShareMoreIcon = ({ size = 19 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="18" cy="5" r="3" />
-    <circle cx="6" cy="12" r="3" />
-    <circle cx="18" cy="19" r="3" />
-    <path d="M8.59 13.51l6.83 3.98M15.41 6.51L8.59 10.49" />
-  </svg>
-);
-
-const CheckIcon = ({ size = 17 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20 6L9 17l-5-5" />
-  </svg>
-);
-
-const T = {
-  ink: "#141210",
-  ink2: "rgba(20,18,16,.65)",
-  ink3: "rgba(20,18,16,.45)",
-  line: "rgba(20,18,16,.10)",
-  line2: "rgba(20,18,16,.16)",
-  paper: "#FAF7F1",
-  bg: "#F0EBE0",
-} as const;
-
 export type ShareAnalyticsChannel = "telegram" | "whatsapp" | "copy" | "native";
 
 const PLATFORMS = [
@@ -57,8 +25,7 @@ const PLATFORMS = [
     id: "tg",
     analyticsChannel: "telegram" as const,
     label: "Telegram",
-    bg: "rgba(34,158,217,.13)",
-    color: "#1178A8",
+    tile: "bg-[#229ED9]/15 text-[#1178A8]",
     icon: TelegramIcon,
     buildUrl: (url: string, text: string) =>
       `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`,
@@ -67,8 +34,7 @@ const PLATFORMS = [
     id: "wa",
     analyticsChannel: "whatsapp" as const,
     label: "WhatsApp",
-    bg: "rgba(37,211,102,.13)",
-    color: "#1A9B52",
+    tile: "bg-[#25D366]/15 text-[#1A9B52]",
     icon: WhatsAppIcon,
     buildUrl: (url: string, text: string) =>
       `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`,
@@ -92,8 +58,7 @@ function ShareContent({
   subtitle,
   entityNoun = "событием",
   onShare,
-  onClose,
-}: Omit<ShareModalProps, "open" | "onOpenChange"> & { onClose: () => void }) {
+}: Omit<ShareModalProps, "open" | "onOpenChange">) {
   const [copied, setCopied] = useState(false);
   const hasNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   const shareText = subtitle ? `${title} — ${subtitle}` : title;
@@ -127,181 +92,36 @@ function ShareContent({
     }
   };
 
-  const optBase: React.CSSProperties = {
-    display: "flex",
-    alignItems: "center",
-    gap: 14,
-    width: "100%",
-    padding: "11px 14px",
-    background: T.paper,
-    border: `1px solid ${T.line}`,
-    borderRadius: 16,
-    cursor: "pointer",
-    textAlign: "left",
-    transition: "border-color .18s",
-  };
+  const row = "flex min-h-[68px] w-full items-center gap-4 rounded-2xl text-left text-[17px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]";
+  const tile = "flex size-12 shrink-0 items-center justify-center rounded-xl";
 
   return (
-    <div style={{ padding: "26px 26px 24px" }}>
-      <button
-        onClick={onClose}
-        aria-label="Закрыть"
-        style={{
-          position: "absolute",
-          top: 20,
-          right: 20,
-          width: 32,
-          height: 32,
-          borderRadius: 99,
-          background: T.bg,
-          border: "none",
-          cursor: "pointer",
-          color: T.ink3,
-          fontSize: 15,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        ✕
-      </button>
-
-      <h2 style={{ ...MODAL_HEADING_STYLE, margin: "0 0 8px", paddingRight: 40, color: T.ink }}>
+    <div className="px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5 text-[#141210]">
+      <h2 className="pr-12 text-[26px] font-semibold leading-tight tracking-[-0.025em]">
         Поделиться {entityNoun}
       </h2>
-      <p style={{ margin: "0 0 22px", fontSize: 13, color: T.ink3, lineHeight: 1.5 }}>
-        Отправьте друзьям или скопируйте ссылку
-      </p>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-        {PLATFORMS.map((p) => {
-          const Icon = p.icon;
-          return (
-            <a
-              key={p.id}
-              href={p.buildUrl(url, shareText)}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ ...optBase, textDecoration: "none" }}
-              onClick={() => onShare?.(p.analyticsChannel)}
-              onMouseEnter={(e) => (e.currentTarget.style.borderColor = T.ink)}
-              onMouseLeave={(e) => (e.currentTarget.style.borderColor = T.line)}
-            >
-              <span
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 12,
-                  background: p.bg,
-                  color: p.color,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                }}
-              >
-                <Icon size={20} />
-              </span>
-              <span style={{ flex: 1, fontSize: 15, fontWeight: 600, color: T.ink, letterSpacing: "-.01em" }}>
-                {p.label}
-              </span>
-              <span style={{ color: T.ink3, fontSize: 16 }}>→</span>
-            </a>
-          );
-        })}
+      <div className="mt-3">
+        {PLATFORMS.map(({ id, label, tile: tone, icon: Icon, buildUrl, analyticsChannel }) => (
+          <a key={id} href={buildUrl(url, shareText)} target="_blank" rel="noopener noreferrer"
+            className={row} onClick={() => onShare?.(analyticsChannel)}>
+            <span className={`${tile} ${tone}`}><Icon size={22} /></span>
+            {label}
+          </a>
+        ))}
+        {hasNativeShare && (
+          <button type="button" onClick={handleNativeShare} className={row}>
+            <span className={`${tile} bg-[#F6F1E9]`}><ShareIcon className="size-[22px]" /></span>
+            Другие приложения
+          </button>
+        )}
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 14, margin: "18px 0 14px" }}>
-        <span style={{ flex: 1, height: 1, background: T.line }} />
-        <span
-          style={{
-            fontFamily: "var(--font-mono, monospace)",
-            fontSize: 10,
-            letterSpacing: ".12em",
-            textTransform: "uppercase",
-            color: T.ink3,
-          }}
-        >
-          или
-        </span>
-        <span style={{ flex: 1, height: 1, background: T.line }} />
-      </div>
-
-      <button
-        onClick={handleCopy}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 14,
-          width: "100%",
-          padding: "13px 16px",
-          background: copied ? "rgba(31,138,91,.07)" : T.paper,
-          border: `1px solid ${copied ? "rgba(31,138,91,.35)" : T.line}`,
-          borderRadius: 16,
-          cursor: "pointer",
-          textAlign: "left",
-          transition: "all .22s",
-        }}
-        onMouseEnter={(e) => { if (!copied) e.currentTarget.style.borderColor = T.ink; }}
-        onMouseLeave={(e) => { e.currentTarget.style.borderColor = copied ? "rgba(31,138,91,.35)" : T.line; }}
-      >
-        <span
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 12,
-            flexShrink: 0,
-            background: copied ? "rgba(31,138,91,.13)" : T.bg,
-            color: copied ? "#1A7A4A" : T.ink2,
-            border: copied ? "none" : `1px solid ${T.line2}`,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            transition: "all .2s",
-          }}
-        >
-          {copied ? <CheckIcon size={17} /> : <LinkIcon size={18} />}
-        </span>
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: "block", fontSize: 15, fontWeight: 600, color: copied ? "#1A7A4A" : T.ink, letterSpacing: "-.01em" }}>
-            {copied ? "Скопировано!" : "Копировать ссылку"}
-          </span>
-        </span>
-        {!copied && <span style={{ fontSize: 16, color: T.ink3 }}>→</span>}
+      <button type="button" onClick={handleCopy} aria-live="polite"
+        className="mt-5 flex h-[60px] w-full items-center justify-center gap-2 rounded-full bg-[#EF8759] text-[17px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#141210]">
+        {copied ? <CheckIcon className="size-5" /> : <CopyIcon className="size-5" />}
+        {copied ? "Скопировано" : "Копировать ссылку"}
       </button>
-
-      {hasNativeShare && (
-        <button
-          onClick={handleNativeShare}
-          style={{ ...optBase, marginTop: 7, background: "transparent" }}
-          onMouseEnter={(e) => (e.currentTarget.style.borderColor = T.ink)}
-          onMouseLeave={(e) => (e.currentTarget.style.borderColor = T.line)}
-        >
-          <span
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 12,
-              background: T.bg,
-              color: T.ink2,
-              border: `1px solid ${T.line2}`,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flexShrink: 0,
-            }}
-          >
-            <ShareMoreIcon size={19} />
-          </span>
-          <span style={{ flex: 1 }}>
-            <span style={{ display: "block", fontSize: 15, fontWeight: 600, color: T.ink, letterSpacing: "-.01em" }}>
-              Поделиться через…
-            </span>
-            <span style={{ display: "block", fontSize: 12, color: T.ink3, marginTop: 2 }}>Другие приложения</span>
-          </span>
-          <span style={{ color: T.ink3, fontSize: 16 }}>→</span>
-        </button>
-      )}
     </div>
   );
 }
@@ -323,23 +143,13 @@ export function ShareModal({
       subtitle={subtitle}
       entityNoun={entityNoun}
       onShare={onShare}
-      onClose={() => onOpenChange(false)}
     />
   );
 
   if (isDesktop) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent
-          className="p-0 gap-0 overflow-hidden"
-          style={{
-            maxWidth: 430,
-            borderRadius: 24,
-            border: `1px solid ${T.line}`,
-            background: "#FFFFFF",
-            boxShadow: "0 2px 0 rgba(255,255,255,.5) inset, 0 40px 80px -20px rgba(20,18,16,.22)",
-          }}
-        >
+        <DialogContent aria-describedby={undefined} className="gap-0 overflow-hidden rounded-3xl bg-white p-0 sm:max-w-md">
           <DialogTitle className="sr-only">Поделиться</DialogTitle>
           {innerContent}
         </DialogContent>
@@ -349,23 +159,11 @@ export function ShareModal({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        showCloseButton={false}
-        className="fixed inset-x-0 bottom-0 w-full p-0 gap-0"
-        style={{
-          borderRadius: "22px 22px 0 0",
-          background: "#FFFFFF",
-          border: "none",
-          boxShadow: "0 -8px 40px rgba(20,18,16,.14)",
-        }}
-      >
+      <SheetContent side="bottom" aria-describedby={undefined}
+        className="max-h-[90dvh] w-full gap-0 overflow-y-auto rounded-t-3xl border-0 bg-white p-0">
         <SheetTitle className="sr-only">Поделиться</SheetTitle>
-        <div style={{ display: "flex", justifyContent: "center", padding: "14px 0 0" }}>
-          <span style={{ width: 36, height: 4, borderRadius: 99, background: T.line2, display: "block" }} />
-        </div>
+        <div aria-hidden className="mx-auto mt-3 h-1 w-10 shrink-0 rounded-full bg-[#141210]/15" />
         {innerContent}
-        <div style={{ height: "env(safe-area-inset-bottom, 0px)" }} />
       </SheetContent>
     </Sheet>
   );

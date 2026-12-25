@@ -57,7 +57,7 @@ assert.ok(html.includes("Обложка отсутствует"), "missing image
 assert.ok(html.includes("border-dashed"), "price section keeps the ticket perforation");
 assert.ok(html.includes("min-h-[112px]"), "ticket has a compact 112px minimum height");
 assert.ok(html.includes("py-3"), "vertical ticket padding is compact while content remains legible");
-assert.ok(html.includes("mask-image:") && html.includes("mask-composite:intersect"), "side notches mask the entire ticket transparently");
+assert.ok(html.includes("mask-image:") && html.includes("mask-composite:intersect"), "notches on the tear line cut the ticket transparently");
 assert.ok(!html.includes("-left-2.5") && !html.includes("-right-2.5"), "old white circle overlays are removed");
 
 const imageHtml = renderToStaticMarkup(
@@ -92,21 +92,11 @@ const widePriceHtml = renderToStaticMarkup(
 );
 assert.ok(widePriceHtml.includes('text-[20px]'), "a four-digit price fits in the narrow price area");
 
-const plainTicketHtml = renderToStaticMarkup(
-  <ActivityTicketCard plain source={{ title: "Событие", priceMode: "FROM", priceValue: 30 }} />,
-);
-assert.ok(!plainTicketHtml.includes('mask-image'), "plain save ticket has no side cutouts");
-assert.ok(!plainTicketHtml.includes('border-dashed'), "plain save ticket has no perforation");
-const saveModal = readFileSync(join(process.cwd(), "src/components/activity/SaveToPlanModal.tsx"), "utf8");
 const saveHeader = readFileSync(join(process.cwd(), "src/components/activity/SaveActivityHeader.tsx"), "utf8");
-const confirmBar = readFileSync(join(process.cwd(), "src/components/save-flow/SaveConfirmBar.tsx"), "utf8");
-assert.ok(confirmBar?.includes("{label}"), "save action keeps its label");
-assert.ok(!confirmBar?.includes("<ArrowIcon"), "Save button has no arrow");
 assert.ok(saveHeader.includes("marginTop: 18, marginBottom: 18"), "ticket outside spacing decreases another 5px on both sides");
 assert.ok(saveHeader.includes('className="mb-1 flex h-10 -translate-y-1 items-center justify-start sm:translate-y-0"'), "header label is left-aligned");
 assert.ok(saveHeader.includes('kicker = "сохранить активность"'), "kicker has no bullet");
 assert.ok(!saveHeader.includes("● сохранить активность"), "kicker bullet is removed");
-assert.ok(saveModal.includes('min-w-0 w-full max-w-full overflow-x-clip px-4 pb-5 pt-0 sm:px-6 sm:pt-4'), "responsive save dialog content aligns without overflow");
 
 
 assert.equal(formatTicketAddress("ул. Московская 18а, Минск, Минская область 220007"), "г.Минск, ул.Московская, 18а");

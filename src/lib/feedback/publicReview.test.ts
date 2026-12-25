@@ -27,9 +27,8 @@ assert.match(read("../../app/api/plan/experiences/[id]/public-review/route.ts"),
 for (const route of ["plan/experiences/[id]/public-review", "places/[id]/reviews"]) {
   assert.match(read(`../../app/api/${route}/route.ts`), /if \(\w+\.conflict\).*"REVIEW_CONFLICT".*status: 409/);
 }
-for (const client of ["features/my-plan/components/v3/PublicVisitReview", "components/place/ReviewForm"]) {
-  assert.match(read(`../../${client}.tsx`), /"REVIEW_CONFLICT"\) \{\s*(?:setError|toast.error)\(reviewConflictMessage\(\w+\.status\)\);\s*return;/);
-}
+assert.match(read("../../components/place/ReviewForm.tsx"), /"REVIEW_CONFLICT"\) \{\s*(?:setError|toast.error)\(reviewConflictMessage\(\w+\.status\)\);\s*return;/);
+assert.match(read("../../features/my-plan/components/v3/planExperienceApi.ts"), /"REVIEW_CONFLICT"\) return \{ kind: "error", message: reviewConflictMessage\(body\.status\) \}/);
 assert.match(reviewConflictMessage("PENDING"), /уже на модерации.*не сохранены/);
 assert.match(reviewConflictMessage("PUBLISHED"), /уже опубликован.*не сохранены/);
 console.log("public review contracts: OK");

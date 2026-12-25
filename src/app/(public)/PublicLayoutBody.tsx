@@ -1,5 +1,7 @@
 "use client";
 
+import { isEventsListingPath } from "@/lib/discovery/eventLandings";
+import { isJournalListingPath } from "@/lib/journal/journalPaths";
 import { useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
 
 import { useEffect } from "react";
@@ -53,6 +55,10 @@ export function PublicLayoutBody({ children }: { children: React.ReactNode }) {
   // Отступ под «Мой план» нужен только в слоте `plan` (на деталях внизу свой бар покупки).
   const hasMobilePlanWidget = resolveMobileBottomSlot(pathname, resolvedEventDetail) === "plan";
   const isFullPlanPage = isMyPlanFullPageRoute(pathname);
+  // «Найти», личные разделы (/me, «Мой план») и уведомления — экраны приложения, без футера.
+  const isAppScreen = /^\/(me|notifications)(\/|$)|^\/[^/]+\/search\/?$/.test(pathname ?? "") || (Boolean(pathname) && isMyPlanFullPageRoute(pathname));
+  // «Куда пойти» и «Журнал» на телефоне — без футера.
+  const isAppListing = isEventsListingPath(pathname) || isJournalListingPath(pathname);
   useNavigationReloadDebug(process.env.NODE_ENV !== "production");
 
   useEffect(() => {
@@ -125,9 +131,19 @@ export function PublicLayoutBody({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* Подложка под отступом — того же цвета, что футер, иначе под ним остаётся белая полоса. */}
-      <div className={cn("bg-[#F6F2EA]", hasMobilePlanWidget ? MOBILE_MAIN_BOTTOM : "pb-0 lg:pb-0")}>
-        <PublicFooter withStickyCtaClearance={hideBottomBar} withPlanStickyClearance={isFullPlanPage} />
-      </div>
+      {isAppScreen ? (
+        <div className={hasMobilePlanWidget ? MOBILE_MAIN_BOTTOM : undefined}>
+          {/* место под плавающую кнопку «Добавить» и beta-плашку, чтобы не накрывали низ страницы */}
+          <div className={cn(isFullPlanPage ? "h-32" : "[body:has([data-beta-tip])_&]:h-[72px]")} />
+        </div>
+      ) : (
+        <div className={cn("bg-[#F6F2EA]", hasMobilePlanWidget ? MOBILE_MAIN_BOTTOM : "pb-0 lg:pb-0", isAppListing && "max-lg:bg-white")}>
+          {/* На телефоне это экран приложения без футера; ссылки остаются в HTML. */}
+          <div className={isAppListing ? "max-lg:hidden" : undefined}>
+            <PublicFooter withStickyCtaClearance={hideBottomBar} />
+          </div>
+        </div>
+      )}
 
       {/* When the plan pill is mounted, beta tip rides in MobilePlanBottomStack (shared scroll). */}
       {!hideBottomBar && !hasMobilePlanWidget ? (

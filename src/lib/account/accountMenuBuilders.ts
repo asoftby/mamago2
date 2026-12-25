@@ -13,7 +13,7 @@ import type { AccountMode } from "@/contexts/AccountModeContext";
 import type { AccountMenuRow } from "@/components/account/types";
 import type { AccountDropdownModel } from "@/components/account/AccountDropdown.types";
 
-const isAdminRole = (role: string) => role === "ADMIN" || role === "MODERATOR";
+export const isAdminRole = (role: string) => role === "ADMIN" || role === "MODERATOR";
 
 /**
  * Публичный сайт + личный кабинет /me: меню в шапке (режим personal или business).

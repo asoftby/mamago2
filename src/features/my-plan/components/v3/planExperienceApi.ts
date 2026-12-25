@@ -1,6 +1,8 @@
+import { reviewConflictMessage } from "@/lib/feedback/reviewTarget";
 import type { PlanSentiment } from "./PlanFace";
 
 export type PlanExperiencePending = {
+  imageUrl?: string | null;
   planItemId: string;
   activityId: string | null;
   entityType?: "EVENT" | "PLACE" | "OFFER";
@@ -11,6 +13,7 @@ export type PlanExperiencePending = {
 };
 
 export type PlanExperienceRow = {
+  imageUrl?: string | null;
   id: string;
   planItemId: string;
   title: string;
@@ -105,5 +108,32 @@ export async function postExperienceFeedback(
     return res.ok ? "ok" : "error";
   } catch {
     return "error";
+  }
+}
+
+export type PublicReviewResult =
+  | { kind: "ok"; status: "PENDING" | "PUBLISHED" }
+  | { kind: "phone" }
+  | { kind: "error"; message: string };
+
+/** One public review write for the check-in card, the visit history and a completed booking. */
+export async function postPublicReview(target: { experienceId: string } | { endpoint: string }, rating: number, text: string): Promise<PublicReviewResult> {
+  const failed: PublicReviewResult = { kind: "error", message: "Не удалось отправить отзыв. Попробуйте ещё раз." };
+  try {
+    const res = await fetch("endpoint" in target ? target.endpoint : `/api/plan/experiences/${encodeURIComponent(target.experienceId)}/public-review`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rating, text, consent: true }),
+    });
+    const body = await res.json();
+    if (res.status === 403 && body.error === "PHONE_NOT_VERIFIED") return { kind: "phone" };
+    if (body.error === "REVIEW_CONFLICT") return { kind: "error", message: reviewConflictMessage(body.status) };
+    if (body.error === "BOOKING_NOT_CONFIRMED") return { kind: "error", message: "Отзыв можно оставить после подтверждения заявки организатором." };
+    if (body.error === "REVIEW_EXISTS") return { kind: "error", message: "Отзыв об этом месте уже сохранён в прежней системе." };
+    if (!res.ok || (body.status !== "PENDING" && body.status !== "PUBLISHED")) return failed;
+    return { kind: "ok", status: body.status };
+  } catch {
+    return failed;
   }
 }

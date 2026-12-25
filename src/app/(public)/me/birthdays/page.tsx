@@ -3,7 +3,6 @@ import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/server";
 import { listUserBirthdayParties } from "@/server/services/userBirthdays.service";
 import { AccountPage } from "@/components/account/AccountPage";
-import { Surface } from "@/components/ui/surface";
 import { BodyMuted } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
 import { peachPrimaryCtaLinkClassName } from "@/lib/peachPrimaryCtaLink";
@@ -36,7 +35,7 @@ export default async function MeBirthdaysPage() {
       lead="Черновики, заявки и завершённые дни рождения"
     >
         {parties.length === 0 ? (
-          <Surface variant="elevated" className="p-8 text-center">
+          <div className="rounded-[24px] bg-[#F6F1E9] p-8 text-center">
             <BodyMuted className="mb-4">
               Пока нет праздников — создайте сценарий в конструкторе.
             </BodyMuted>
@@ -47,12 +46,12 @@ export default async function MeBirthdaysPage() {
               <PartyPopper className="h-4 w-4 transition-transform duration-200 group-hover:scale-110 sm:h-[18px] sm:w-[18px]" aria-hidden />
               Создать праздник
             </Link>
-          </Surface>
+          </div>
         ) : (
           <div className="space-y-8">
             {active.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-base font-semibold text-neutral-900">
+                <h2 className="text-[19px] font-semibold text-[#141210]">
                   Активные
                 </h2>
                 <div className="space-y-2.5">
@@ -64,7 +63,7 @@ export default async function MeBirthdaysPage() {
             )}
             {archive.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-base font-semibold text-neutral-900">
+                <h2 className="text-[19px] font-semibold text-[#141210]">
                   Архив
                 </h2>
                 <div className="space-y-2.5">

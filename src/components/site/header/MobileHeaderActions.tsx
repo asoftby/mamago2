@@ -2,24 +2,26 @@
 
 import { useState } from "react";
 import { usePathname } from "next/navigation";
-import { NavBellIcon } from "@/components/icons/NavBellIcon";
-import { getNavIconButtonClassName } from "@/components/mobile/NavIconButton";
-import { MobileMenuSheet } from "@/components/mobile/MobileMenuSheet";
+import { BellIcon } from "@/components/icons/solar";
+import { NotificationsModal } from "@/components/business/notifications/NotificationsModal";
 import { MobileProfileSheet } from "@/components/mobile/MobileProfileSheet";
-import { NotificationsMenuContent } from "@/components/site/header/NotificationsMenuContent";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
-import { useUserNotificationBadgeCount } from "@/features/notifications/hooks/useUserNotificationBadgeCount";
-import { cn } from "@/lib/utils";
+import { BellBadge, useBellBadge } from "@/components/site/header/BellBadge";
+import { useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
+import { resolveMobileBottomSlot } from "@/lib/mobile/bottomSlot";
 
 /**
- * Сервисные действия верхнего ряда хедера: 🔔 уведомления + 👤 профиль (белые круги 44px).
+ * Сервисные действия верхнего ряда хедера: 🔔 уведомления и 👤 профиль, цели 44px.
+ * Где есть нижний бар, профиль живёт только в нём.
  * Колокольчик — только для авторизованных (у гостя нет уведомлений).
  */
 export function MobileHeaderActions() {
   const pathname = usePathname();
   const family = useFamilyPersona();
+  const resolvedEventDetail = useResolvedEventDetail(pathname);
+  const hasBottomBar = resolveMobileBottomSlot(pathname, resolvedEventDetail) === "plan";
   const isAuthenticated = !family?.loading && !!family?.menuUser;
-  const { displayUnreadCount, refreshUnreadCount } = useUserNotificationBadgeCount();
+  const bell = useBellBadge();
   const [activeSheet, setActiveSheet] = useState<null | "notifications" | "profile">(null);
 
   const isNotificationsActive = activeSheet === "notifications";
@@ -39,60 +41,33 @@ export function MobileHeaderActions() {
       {isAuthenticated && (
         <button
           type="button"
-          aria-label={
-            displayUnreadCount > 0
-              ? `Уведомления, ${displayUnreadCount} непрочитанных`
-              : "Уведомления"
-          }
+          aria-label={bell.label}
           aria-expanded={isNotificationsActive}
           onClick={() => setActiveSheet("notifications")}
-          className={getNavIconButtonClassName({
-            isActive: isNotificationsActive,
-            chrome: "dark",
-            size: "compact",
-          })}
+          className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]"
         >
-          <NavBellIcon
-            className={cn(
-              "h-5 w-5 transition-colors duration-200",
-              isNotificationsActive || displayUnreadCount > 0 ? "text-[#C24E22]" : "text-gray-400",
-            )}
-          />
-          {displayUnreadCount > 0 && (
-            <span
-              className="absolute -right-0.5 -top-0.5 flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-white"
-              aria-hidden
-            >
-              {displayUnreadCount > 9 ? "9+" : displayUnreadCount}
-            </span>
-          )}
+          <BellIcon className="h-[25px] w-[25px]" />
+          <BellBadge count={bell.count} className="right-0.5 top-0.5" />
         </button>
       )}
       {isAuthenticated && (
-        <MobileMenuSheet
+        <NotificationsModal
           open={isNotificationsActive}
           onOpenChange={(open) => setActiveSheet(open ? "notifications" : null)}
-          title="Уведомления"
-          showTitleBar={false}
-          bodyClassName="pb-0"
-        >
-          <NotificationsMenuContent
-            open={isNotificationsActive}
-            stream="user"
-            onNotificationRead={() => {
-              void refreshUnreadCount();
-            }}
-            onClose={() => setActiveSheet(null)}
-          />
-        </MobileMenuSheet>
+          onNotificationRead={() => {
+            void bell.refreshUnreadCount();
+          }}
+        />
       )}
-      <MobileProfileSheet
-        open={activeSheet === "profile"}
-        onOpenChange={(open) => setActiveSheet(open ? "profile" : null)}
-        isProfileActive={isProfileActive}
-        compact
-        chrome="dark"
-      />
+      {!hasBottomBar && (
+        <MobileProfileSheet
+          open={activeSheet === "profile"}
+          onOpenChange={(open) => setActiveSheet(open ? "profile" : null)}
+          isProfileActive={isProfileActive}
+          compact
+          chrome="dark"
+        />
+      )}
     </div>
   );
 }

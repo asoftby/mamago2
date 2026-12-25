@@ -1,5 +1,6 @@
 "use client";
 
+import { StepHeading, stepChipClass } from "../StepHeading";
 import type { BirthdayBuilderWithGate } from "../../hooks/useBirthdayBuilderWithGate";
 import { RangeCalendar } from "../RangeCalendar";
 
@@ -40,116 +41,19 @@ export function StepWhen({ builder }: Props) {
 
   return (
     <div>
-      <span
-        style={{
-          fontFamily: "var(--font-mono, ui-monospace)",
-          fontSize: 11,
-          letterSpacing: ".14em",
-          textTransform: "uppercase",
-          color: "#C24E22",
-        }}
-      >
-        ● Шаг 1 · сначала дата
-      </span>
+      <StepHeading title="Когда планируете праздник?" lead="Выберите дату или диапазон. Точное время уточним при оформлении, а свободно ли оно — подтвердит исполнитель." />
 
-      <h1
-        style={{
-          fontFamily: "var(--font-sans, ui-sans-serif, system-ui, sans-serif)",
-          fontWeight: 700,
-          margin: "14px 0 0",
-          fontSize: 50,
-          fontStyle: "normal",
-          lineHeight: 0.98,
-          letterSpacing: "-.025em",
-          color: "#141210",
-        }}
-      >
-        Когда{" "}
-        планируете
-        <br />
-        праздник?
-      </h1>
+      <div className="mt-6 flex max-w-[560px] flex-col gap-4">
+        <p role="status" className="m-0 rounded-[20px] bg-[#F6F1E9] px-[18px] py-3.5 text-[15px] text-[#141210]">
+          {from && !to
+            ? "Теперь выберите дату окончания диапазона"
+            : from && to
+              ? `Выбрано: ${fmtShort(from)} — ${fmtShort(to)}`
+              : "Нажмите дату начала, затем дату окончания."}
+        </p>
 
-      <p
-        style={{
-          maxWidth: 520,
-          marginTop: 16,
-          fontSize: 17,
-          lineHeight: 1.5,
-          color: "#3A332B",
-        }}
-      >
-        Выберите удобный диапазон дат. Точную дату и время уточним при оформлении,
-        а свободно ли время, подтвердит исполнитель.
-      </p>
-
-      <div style={{ marginTop: 28, display: "flex", flexDirection: "column", gap: 18, maxWidth: 560 }}>
-        {/* Hint */}
-        <div
-          style={{
-            padding: "16px 18px",
-            background: "#FFE8DC",
-            borderRadius: 14,
-          }}
-        >
-          <div
-            style={{
-              fontFamily: "var(--font-mono, ui-monospace)",
-              fontSize: 11,
-              letterSpacing: ".14em",
-              textTransform: "uppercase",
-              color: "#C24E22",
-              marginBottom: 6,
-            }}
-          >
-            ● как выбрать
-          </div>
-          {from && !to ? (
-            <div style={{ fontSize: 14, color: "#C24E22" }}>
-              Теперь выберите дату окончания диапазона
-            </div>
-          ) : from && to ? (
-            <div style={{ fontSize: 14, color: "#3A332B" }}>
-              Выбрано: {fmtShort(from)} — {fmtShort(to)}
-            </div>
-          ) : (
-            <div style={{ fontSize: 14, color: "#3A332B" }}>
-              Кликните дату начала, затем дату окончания.
-            </div>
-          )}
-        </div>
-
-        {/* Quick pick */}
         <div>
-          <div
-            style={{
-              fontFamily: "var(--font-mono, ui-monospace)",
-              fontSize: 11,
-              letterSpacing: ".14em",
-              textTransform: "uppercase",
-              color: "rgba(20,18,16,.55)",
-              marginBottom: 10,
-            }}
-          >
-            Быстрый выбор
-          </div>
-          <button
-            type="button"
-            onClick={() => setRange({ from: wkFrom, to: wkTo })}
-            style={{
-              height: 44,
-              padding: "0 18px",
-              borderRadius: 99,
-              background: isWeekendQuick ? "#141210" : "#FAF7F1",
-              color: isWeekendQuick ? "#FAF7F1" : "#141210",
-              border: `1px solid ${isWeekendQuick ? "#141210" : "rgba(20,18,16,.10)"}`,
-              fontSize: 14,
-              fontWeight: isWeekendQuick ? 600 : 500,
-              cursor: "pointer",
-              transition: "all .15s",
-              whiteSpace: "nowrap",
-            }}
-          >
+          <button type="button" aria-pressed={isWeekendQuick} onClick={() => setRange({ from: wkFrom, to: wkTo })} className={stepChipClass(isWeekendQuick)}>
             Ближайшие выходные
           </button>
         </div>

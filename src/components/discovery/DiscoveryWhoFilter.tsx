@@ -19,6 +19,17 @@ import { mapPlanParticipantsToAudience } from "@/lib/family/audienceSyncMapper";
 import { resolveFamilyAgeMode } from "@/lib/family/familyAgeMode";
 import { useEventAvailableFacets } from "@/features/filters/discovery/useEventAvailableFacets";
 import { ClearableQuickFilterChip } from "./ClearableQuickFilterChip";
+import { filterPillClass } from "./filterStyles";
+
+/** Выбор «для кого»: семья и фильтр по возрасту всегда меняются вместе. */
+function useWhoSelection(setDraft: (patch: Partial<DiscoveryFilters>) => void) {
+  const family = useFamilyPersona();
+  return (ids: string[]) => {
+    if (!family) return;
+    family.setSelectedPersonaIds(ids);
+    setDraft({ profile: null, age: mapPlanParticipantsToAudience(ids, family.personas), adultOnly: false });
+  };
+}
 
 /** Shared who/age controls for the Kuda row and dialog; never a second age state. */
 export function DiscoveryWhoFilter({ inline = false, draftFilters, onDraftPatch }: { inline?: boolean; draftFilters?: DiscoveryFilters; onDraftPatch?: (patch: Partial<DiscoveryFilters>) => void }) {
@@ -50,10 +61,11 @@ export function DiscoveryWhoFilter({ inline = false, draftFilters, onDraftPatch 
   const label = activeProfile?.kind === "adult" ? "Я"
     : activeProfile?.displayName ?? (appliedProfileIds.length > 1 ? `Семья · ${appliedProfileIds.length}` : agesLabel ?? "Для кого");
 
+  const selectShared = useWhoSelection(actions.setDraft);
   const setSelection = (nextIds: string[]) => {
     if (!family) return;
-    if (controlled) setDraftPersonaIds(nextIds);
-    else family.setSelectedPersonaIds(nextIds);
+    if (!controlled) return selectShared(nextIds);
+    setDraftPersonaIds(nextIds);
     actions.setDraft({
       profile: null,
       age: mapPlanParticipantsToAudience(nextIds, family.personas),
@@ -72,6 +84,7 @@ export function DiscoveryWhoFilter({ inline = false, draftFilters, onDraftPatch 
     <AgePanel
       onClose={() => setOpen(false)}
       embedded
+      chipClass={inline ? filterPillClass : undefined}
       applied={applied}
       actions={{ setDraft: patch => {
         if (!Array.isArray(patch.age)) { actions.setDraft(patch); return; }
@@ -104,8 +117,8 @@ export function DiscoveryWhoFilter({ inline = false, draftFilters, onDraftPatch 
   );
 
   if (inline) {
-    return <fieldset className="space-y-2">
-      <legend className="text-sm font-semibold">Для кого / Возраст детей</legend>
+    return <fieldset>
+      <legend className="mb-3 text-[21px] font-semibold tracking-[-0.015em]">Для кого</legend>
       {panel}
     </fieldset>;
   }

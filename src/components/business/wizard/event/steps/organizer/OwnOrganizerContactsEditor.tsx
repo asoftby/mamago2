@@ -172,7 +172,7 @@ export function OwnOrganizerContactsEditor({ row, isEditable, onChange, onRowUpd
       ) : null}
 
       <AlertDialog open={confirmOpen} onOpenChange={(open) => !saving && setConfirmOpen(open)}>
-        <AlertDialogContent>
+        <AlertDialogContent mobileSheet={false}>
           <AlertDialogHeader>
             <AlertDialogTitle>Обновить данные организатора для всех событий?</AlertDialogTitle>
             <AlertDialogDescription>

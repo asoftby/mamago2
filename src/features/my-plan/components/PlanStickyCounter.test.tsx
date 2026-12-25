@@ -12,12 +12,11 @@ assert.match(inWidget, /absolute/);
 assert.doesNotMatch(inWidget, /fixed/);
 assert.doesNotMatch(inWidget, /style=/); // no token overrides: the sheet defines them
 
-// On the plan page it floats over the viewport and carries its own v3 tokens (no ancestor defines them there).
+// On the plan page it is a round «Новое дело» button floating over the viewport.
 const onPage = renderToStaticMarkup(createElement(PlanStickyCounter, { onAdd: noop, floating: true }));
 assert.match(onPage, /fixed/);
-assert.match(onPage, /--mp-ac:var\(--primary\)/);
-assert.match(onPage, /Добавим что-нибудь\?/);
-assert.match(onPage, /max-w-\[560px\]/);
+assert.match(onPage, /aria-label="Новое дело"/);
+assert.match(onPage, /rounded-full bg-primary/);
 // It rises above the open beta tip: BetaTip publishes the space it occupies at the bottom edge.
 assert.match(onPage, /var\(--beta-tip-clearance-mobile, 0px\)/);
 assert.match(onPage, /var\(--beta-tip-clearance-desktop, 0px\)/);
@@ -35,6 +34,6 @@ assert.match(page, /<PlanStickyCounter floating onAdd=\{openCreate\} \/>/);
 assert.match(page, /!newTaskOpen && !manualDialogOpen/);
 // The widget shell is deliberately not mounted on full-page plan routes, so there is exactly one floating button.
 const provider = readFileSync("src/components/MyPlanProvider.tsx", "utf8");
-assert.match(provider, /!isFullPageRoute && pathname/);
+assert.match(provider, /resolveMobileBottomSlot\(pathname, resolvedEventDetail\) === "plan"/);
 
 console.log("PlanStickyCounter.test.tsx: OK");

@@ -8,7 +8,7 @@ const feed = readFileSync("src/server/discovery/kudaDiscoveryFeed.ts", "utf8");
 const classes = readFileSync("src/server/discovery/classesDiscoveryFeed.ts", "utf8");
 const purchase = readFileSync("src/server/services/billing/boostPurchase.service.ts", "utf8");
 const action = readFileSync("src/app/business/(protected)/offers/[id]/boost/actions.ts", "utf8");
-const form = readFileSync("src/app/business/(protected)/offers/[id]/boost/BoostPurchaseClient.tsx", "utf8");
+const form = readFileSync("src/components/business/promotion/BoostLauncher.tsx", "utf8");
 
 assert.match(schema, /targetRegionIds\s+String\[\]/);
 assert.match(schema, /homeCityId\s+String\?/);

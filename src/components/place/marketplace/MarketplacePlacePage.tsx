@@ -8,7 +8,6 @@ import { PlaceStickyActionBar } from "./PlaceStickyActionBar";
 import { PlaceEventsSection } from "./PlaceEventsSection";
 import { PlaceOffersSection } from "./PlaceOffersSection";
 import { PlaceAboutSection } from "./PlaceAboutSection";
-import { PlaceAddressSection } from "./PlaceAddressSection";
 import { PlaceReviewsSection } from "./PlaceReviewsSection";
 import { PlaceReputationOverviewSection } from "./PlaceReputationOverviewSection";
 import type { PlaceReputationOverview } from "@/lib/feedback/placeReputation";
@@ -167,20 +166,6 @@ export function MarketplacePlacePage({
     }
   };
 
-  // Build meta strip items from available data.
-  // Рейтинг намеренно не дублируем в meta-strip — он уже есть в сайдбар-карточке.
-  const metaItems: Array<[string, string, string]> = [];
-  if (place.ageRange) metaItems.push(["Возраст", place.ageRange, String(metaItems.length + 1).padStart(2, "0")]);
-  if (place.workingHoursSummary) {
-    const hoursFirstLine = place.workingHoursSummary.split("\n")[0].trim();
-    // Extract only "Откроется в X" / "До X" part, not the open/closed status prefix
-    const afterBullet = hoursFirstLine.includes("•") ? hoursFirstLine.split("•").slice(1).join("•").trim() : hoursFirstLine;
-    const hoursDisplay = afterBullet || hoursFirstLine;
-    if (hoursDisplay) metaItems.push(["Часы", hoursDisplay, String(metaItems.length + 1).padStart(2, "0")]);
-  }
-  if (place.metro) metaItems.push(["Метро", place.metro, String(metaItems.length + 1).padStart(2, "0")]);
-  if (place.district && metaItems.length < 5) metaItems.push(["Район", place.district, String(metaItems.length + 1).padStart(2, "0")]);
-
   const stickyAddressLine = place.address?.trim() || undefined;
   // Нижняя плашка: название, ниже адрес и (если известно) точка статуса с «до 18:00» / «с 09:00».
   const stickyStatusLabel =
@@ -207,6 +192,7 @@ export function MarketplacePlacePage({
         website={place.website}
         instagramUrl={place.instagramUrl}
         logoUrl={place.logoUrl}
+        mapsDirectionsUrl={place.mapsDirectionsUrl}
         ageRange={place.ageRange}
         rating={displayRating}
         reviewCount={displayReviewCount}
@@ -230,11 +216,6 @@ export function MarketplacePlacePage({
         media={place.media}
       />
 
-      {/* Meta strip */}
-      {metaItems.length > 0 && (
-        <MetaStrip items={metaItems} isOpenNow={place.isOpenNow} />
-      )}
-
       {/* About */}
       <PlaceAboutSection
         description={place.description}
@@ -253,17 +234,9 @@ export function MarketplacePlacePage({
 
       {/* Price list */}
       {place.priceData && (place.priceData.items.length > 0 || place.priceData.note.trim()) && (
-        <section
-          style={{
-            padding: "56px 0",
-            background: "#ffffff",
-          }}
-        >
+        <section className="bg-white py-5">
           <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7">
-            <div className="kicker-row" style={{ marginBottom: 24 }}>
-              <span className="text-kicker">Цены</span>
-              <span className="kicker-line" />
-            </div>
+            <h2 className="mb-4 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">Цены</h2>
             <PriceListBlock
               items={place.priceData.items}
               note={place.priceData.note}
@@ -312,8 +285,8 @@ export function MarketplacePlacePage({
       )}
 
       {allowReviewSubmission ? <section id={legacyPlaceReviews.length ? undefined : "reviews"} className="mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-6 lg:px-7">
-        {!legacyPlaceReviews.length ? <h2 className="mb-3 text-xl font-semibold">Отзывы</h2> : null}
-        <button type="button" className="min-h-11 rounded-full border border-border px-5 text-sm font-semibold" onClick={() => setReviewOpen(true)}>Оставить публичный отзыв</button>
+        {!legacyPlaceReviews.length ? <h2 className="mb-3 text-[21px] font-semibold tracking-[-0.015em]">Отзывы</h2> : null}
+        <button type="button" className="h-12 rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold hover:bg-[#ECE6DD]" onClick={() => setReviewOpen(true)}>Оставить публичный отзыв</button>
         {reviewOpen ? <ReviewDialog isOpen onClose={() => setReviewOpen(false)} placeId={place.id} placeName={place.title} /> : null}
       </section> : null}
 
@@ -323,19 +296,6 @@ export function MarketplacePlacePage({
           <PlaceNetworkSection places={relatedPlaces} />
         </>
       )}
-
-      {/* Address / Location */}
-      <PlaceAddressSection
-        title={place.title}
-        logoUrl={place.logoUrl}
-        shortDesc={place.shortDesc ?? undefined}
-        address={place.address}
-        district={place.district}
-        metro={place.metro}
-        latitude={place.latitude}
-        longitude={place.longitude}
-        mapsDirectionsUrl={place.mapsDirectionsUrl}
-      />
 
       <PlaceStickyActionBar
         ctaRef={ctaRef}
@@ -365,89 +325,6 @@ function SectionNote({ text }: { text?: string }) {
   );
 }
 
-/* ─── Meta strip ────────────────────────────────────────────────────────── */
-
-function MetaStrip({ items, isOpenNow }: { items: Array<[string, string, string]>; isOpenNow?: boolean }) {
-  return (
-    <section
-      style={{
-        borderTop: "1px solid rgba(20,18,16,.10)",
-        borderBottom: "1px solid rgba(20,18,16,.10)",
-        background: "#ffffff",
-      }}
-    >
-      <div
-        className="meta-grid mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7"
-        style={{
-          display: "grid",
-          gridTemplateColumns: `repeat(${items.length}, 1fr)`,
-          gap: 0,
-        }}
-      >
-        {items.map(([label, value, n], i) => (
-          <div
-            key={i}
-            style={{
-              padding: "22px 22px 22px 0",
-              borderLeft: i === 0 ? "none" : "1px solid rgba(20,18,16,.10)",
-              paddingLeft: i === 0 ? 0 : 22,
-              display: "flex",
-              flexDirection: "column",
-              gap: 6,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span
-                style={{
-                  fontFamily: "var(--font-mono, monospace)",
-                  textTransform: "uppercase",
-                  fontSize: 11,
-                  letterSpacing: ".14em",
-                  color: "rgba(20,18,16,.55)",
-                }}
-              >
-                {label}
-              </span>
-              <span
-                style={{
-                  fontFamily: "var(--font-mono, monospace)",
-                  color: "rgba(20,18,16,.55)",
-                  fontSize: 11,
-                }}
-              >
-                {n}
-              </span>
-            </div>
-            <div style={{ fontSize: 17, fontWeight: 500, letterSpacing: "-.01em", color: "#141210", display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={label === "Часы" && isOpenNow != null ? { color: isOpenNow ? "#1F8A5B" : "#E5322D" } : undefined}>
-                {value}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <style>{`
-        @media (max-width: 900px) {
-          .meta-grid { grid-template-columns: repeat(2, 1fr) !important; }
-          .meta-grid > div {
-            border-top: 1px solid rgba(20,18,16,.10);
-            border-left: none !important;
-            padding-left: 0 !important;
-          }
-          .meta-grid > div:nth-child(-n+2) { border-top: none !important; }
-          .meta-grid > div:nth-child(even) { padding-left: 20px !important; border-left: 1px solid rgba(20,18,16,.10) !important; }
-        }
-        @media (max-width: 520px) {
-          .meta-grid { grid-template-columns: 1fr !important; }
-          .meta-grid > div { padding-left: 0 !important; border-left: none !important; border-top: 1px solid rgba(20,18,16,.10) !important; }
-          .meta-grid > div:first-child { border-top: none !important; }
-        }
-      `}</style>
-    </section>
-  );
-}
-
 /* ─── Working Hours ─────────────────────────────────────────────────────── */
 
 // Days that appear in the schedule text (labels match buildPublicWorkingHoursText)
@@ -469,137 +346,29 @@ function WorkingHoursSection({ summary }: { summary: string }) {
   const noteLines = isByAppointment ? lines.slice(1) : [];
   // Day rows: "Пн: 09:00–18:00" or "Пн: выходной"
   const dayRows = lines.filter((l) => DAY_LABELS.some((d) => l.startsWith(d + ":")));
-  const isOpen = statusLine.toLowerCase().startsWith("открыто");
-
-  if (isByAppointment && noteLines.length === 0 && dayRows.length === 0) {
-    return null;
-  }
-
-  const leftStatusText = isByAppointment
-    ? noteLines.join("\n")
-    : !isOpen && statusLine
-      ? statusLine
-      : isOpen
-        ? statusLine
-        : "";
-
   return (
-    <section
-      style={{
-        padding: "56px 0",
-        background: "#ffffff",
-      }}
-    >
-      <div
-        className="hours-grid mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "320px 1fr",
-          gap: 56,
-        }}
-      >
-        {/* Left */}
-        <div>
-          <div className="kicker-row" style={{ marginBottom: 18 }}>
-            <span className="text-kicker">Часы работы</span>
-            <span className="kicker-line" />
-          </div>
-          <h2
-            style={{ fontSize: 30, lineHeight: 1, margin: "0", letterSpacing: "-.02em", color: "#141210", fontFamily: "var(--font-sans)", fontWeight: 400 }}
-          >
-            {isOpen ? (
-              <>Открыто сейчас</>
-            ) : (
-              <>Режим работы</>
-            )}
-          </h2>
-          {leftStatusText ? (
-            <p style={{ fontSize: 15, marginTop: 14, maxWidth: 260, lineHeight: 1.5, color: "rgba(20,18,16,.55)" }}>
-              {!isOpen && !isByAppointment && statusLine ? (
-                <>
-                  <span style={{ color: "#E5322D", display: "block" }}>{statusLine.split("•")[0]?.trim()}</span>
-                  {statusLine.includes("•") && (
-                    <span style={{ display: "block" }}>{statusLine.split("•").slice(1).join("•").trim()}</span>
-                  )}
-                </>
-              ) : (
-                leftStatusText
-              )}
-            </p>
-          ) : null}
-        </div>
-
-        {/* Right: schedule */}
-        <div>
-          {dayRows.length > 0 ? (
-            <ul style={{ listStyle: "none", margin: 0, padding: 0, borderTop: "1px solid rgba(20,18,16,.10)" }}>
-              {dayRows.map((row, i) => {
-                const [dayLabel, ...rest] = row.split(":");
-                const timeStr = rest.join(":").trim();
-                const isClosed = timeStr === "выходной";
-                const isToday = (new Date().getDay() + 6) % 7 === i; // Mon=0
-                return (
-                  <li
-                    key={i}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "baseline",
-                      padding: "14px 4px",
-                      borderBottom: "1px solid rgba(20,18,16,.10)",
-                      background: isToday
-                        ? "linear-gradient(90deg, rgba(232,106,58,.08) 0%, transparent 40%)"
-                        : "transparent",
-                    }}
-                  >
-                    <span style={{ fontWeight: isToday ? 600 : 400, color: "#141210", fontSize: 16 }}>
-                      {DAY_FULL_NAMES[dayLabel.trim()] ?? dayLabel}
-                      {isToday && (
-                        <span
-                          style={{
-                            marginLeft: 10,
-                            fontFamily: "var(--font-mono, monospace)",
-                            fontSize: 10,
-                            letterSpacing: ".12em",
-                            textTransform: "uppercase",
-                            color: "#C24E22",
-                          }}
-                        >
-                          сегодня
-                        </span>
-                      )}
-                    </span>
-                    <span
-                      style={{
-                        fontFamily: "var(--font-mono, monospace)",
-                        fontSize: 14,
-                        color: isClosed ? "rgba(20,18,16,.35)" : isToday ? "#141210" : "rgba(20,18,16,.55)",
-                        textDecoration: isClosed ? "line-through" : "none",
-                      }}
-                    >
-                      {timeStr}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : noteLines.length > 0 ? (
-            <p style={{ fontSize: 17, color: "rgba(20,18,16,.55)", margin: 0, lineHeight: 1.5 }}>
-              {noteLines.join("\n")}
-            </p>
-          ) : isByAppointment ? null : (
-            <p style={{ fontSize: 17, color: "rgba(20,18,16,.55)", margin: 0, lineHeight: 1.5 }}>
-              {summary}
-            </p>
-          )}
-        </div>
+    <section className="bg-white py-5">
+      <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 lg:px-7">
+        <h2 className="mb-4 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">Часы работы</h2>
+        {dayRows.length > 0 ? (
+          <ul className="max-w-[560px] rounded-[24px] bg-[#F6F1E9] px-5 py-2">
+            {dayRows.map((row, i) => {
+              const [dayLabel, ...rest] = row.split(":");
+              const isToday = (new Date().getDay() + 6) % 7 === i; // Mon=0
+              return (
+                <li key={i} className={`flex justify-between gap-4 py-2.5 text-[16px] ${isToday ? "font-semibold text-[#141210]" : "text-[#5C544B]"}`}>
+                  <span>{DAY_FULL_NAMES[dayLabel.trim()] ?? dayLabel}</span>
+                  <span className="tabular-nums">{rest.join(":").trim()}</span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="whitespace-pre-line text-[17px] leading-relaxed text-[#5C544B]">
+            {isByAppointment ? noteLines.join("\n") : summary}
+          </p>
+        )}
       </div>
-
-      <style>{`
-        @media (max-width: 900px) {
-          .hours-grid { grid-template-columns: 1fr !important; gap: 24px !important; }
-        }
-      `}</style>
     </section>
   );
 }

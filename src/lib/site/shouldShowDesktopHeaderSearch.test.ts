@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import { shouldShowDesktopHeaderSearch } from "./shouldShowDesktopHeaderSearch";
 
-assert.equal(shouldShowDesktopHeaderSearch("/minsk"), true);
+assert.equal(shouldShowDesktopHeaderSearch("/minsk"), false);
 assert.equal(shouldShowDesktopHeaderSearch("/minsk/events"), true);
 assert.equal(shouldShowDesktopHeaderSearch("/minsk/classes"), true);
 assert.equal(shouldShowDesktopHeaderSearch("/minsk/blog"), true);

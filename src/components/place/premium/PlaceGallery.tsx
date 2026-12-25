@@ -102,7 +102,7 @@ export function PlaceGallery({ images }: PlaceGalleryProps) {
 
       {/* Fullscreen Gallery Modal */}
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent className="max-w-[95vw] max-h-[95vh] p-0 bg-black">
+        <DialogContent mobileSheet={false} className="max-w-[95vw] max-h-[95vh] p-0 bg-black">
           <div className="relative w-full h-[95vh] flex items-center justify-center">
             {/* Close button */}
             <Button

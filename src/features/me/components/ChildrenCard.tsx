@@ -104,13 +104,16 @@ function adultPreferenceLine(adult: AdultPersonaProps): string {
 export function ChildrenCard({
   adult,
   familyChildren: childrenList,
+  editAdultFirst = false,
 }: {
   adult: AdultPersonaProps;
   familyChildren: ChildData[];
+  /** Ссылка «Изменить» с главной открывает сразу форму взрослого. */
+  editAdultFirst?: boolean;
 }) {
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(editAdultFirst);
   const [editingChild, setEditingChild] = useState<ChildData | undefined>();
-  const [editingAdult, setEditingAdult] = useState(false);
+  const [editingAdult, setEditingAdult] = useState(editAdultFirst);
   const [highlightChildId, setHighlightChildId] = useState<string | null>(null);
   const [highlightAdult, setHighlightAdult] = useState(false);
   const [otherAdults, setOtherAdults] = useState<Array<{ userId: string; displayName: string | null; role: "OWNER" | "ADULT" }>>([]);

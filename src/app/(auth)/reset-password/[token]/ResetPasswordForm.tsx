@@ -19,7 +19,7 @@ function SubmitButton() {
     <button
       type="submit"
       disabled={pending}
-      className="h-12 w-full rounded-xl bg-[#EF8759] font-medium text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+      className="h-14 w-full rounded-full bg-[#EF8759] text-[16px] font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
     >
       {pending ? "Сохраняем..." : "Сохранить новый пароль"}
     </button>
@@ -37,13 +37,13 @@ export function ResetPasswordForm({ token }: { token: string }) {
     return (
       <div className="space-y-5" aria-live="polite">
         <div className="space-y-1.5">
-          <h1 className="text-xl font-semibold text-neutral-900">Ссылка больше не действует</h1>
-          <p className="text-sm leading-6 text-neutral-500">{state.message}</p>
+          <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">Ссылка больше не действует</h1>
+          <p className="text-[15px] leading-6 text-[#6F675F]">{state.message}</p>
         </div>
 
         <Link
           href="/forgot-password"
-          className="flex h-12 w-full items-center justify-center rounded-xl bg-[#EF8759] font-medium text-white transition-colors hover:bg-primary-hover"
+          className="flex h-14 w-full items-center justify-center rounded-full bg-[#EF8759] text-[16px] font-semibold text-white transition-colors hover:bg-primary-hover"
         >
           Получить новую ссылку
         </Link>
@@ -63,8 +63,8 @@ export function ResetPasswordForm({ token }: { token: string }) {
   return (
     <div className="space-y-5">
       <div className="space-y-1.5">
-        <h1 className="text-xl font-semibold text-neutral-900">Новый пароль</h1>
-        <p className="text-sm leading-6 text-neutral-500">
+        <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">Новый пароль</h1>
+        <p className="text-[15px] leading-6 text-[#6F675F]">
           Придумайте новый пароль — не менее {PASSWORD_MIN_LENGTH} символов.
         </p>
       </div>
@@ -87,7 +87,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
             autoComplete="new-password"
             aria-invalid={!state.ok && Boolean(state.fieldErrors?.password)}
             aria-describedby={!state.ok && state.fieldErrors?.password ? "password-error" : undefined}
-            className="h-12 w-full rounded-xl border border-neutral-200 bg-white px-4 text-sm transition-shadow placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#EF8759]"
+            className="h-14 w-full rounded-[18px] border border-transparent bg-[#F6F1E9] px-5 text-[16px] transition-shadow placeholder:text-[#6F675F] focus:outline-none focus:ring-2 focus:ring-[#EF8759]"
             placeholder={`Не менее ${PASSWORD_MIN_LENGTH} символов`}
           />
           {!state.ok && state.fieldErrors?.password && (
@@ -116,7 +116,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
             aria-describedby={
               !state.ok && state.fieldErrors?.confirmPassword ? "confirm-password-error" : undefined
             }
-            className="h-12 w-full rounded-xl border border-neutral-200 bg-white px-4 text-sm transition-shadow placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-[#EF8759]"
+            className="h-14 w-full rounded-[18px] border border-transparent bg-[#F6F1E9] px-5 text-[16px] transition-shadow placeholder:text-[#6F675F] focus:outline-none focus:ring-2 focus:ring-[#EF8759]"
             placeholder="Повторите новый пароль"
           />
           {!state.ok && state.fieldErrors?.confirmPassword && (

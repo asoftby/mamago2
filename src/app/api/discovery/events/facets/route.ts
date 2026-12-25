@@ -9,6 +9,7 @@ import { findCityBySlug } from "@/server/geo/findCityBySlug";
 import { buildKudaDiscoveryWhere } from "@/server/discovery/kudaDiscoveryFeed";
 import { matchesPublicFreePrice, resolveEventDateRange } from "@/server/discovery/eventFilterSemantics";
 import { publicDiscoveryOccasionWhere } from "@/lib/discovery/occasionUtils";
+import { getActivePublicOccasions } from "@/lib/discovery/occasions";
 
 /**
  * Availability facets for Kuda: every visible option corresponds to at least
@@ -101,10 +102,13 @@ export async function GET(request: NextRequest) {
   const optionsBySlug = new Map(facetRows("occasion")
     .flatMap(row => row.occasionLinks.map(link => link.occasion))
     .map(occasion => [occasion.slug, occasion]));
-  const occasionOptions = [...optionsBySlug.values()]
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "ru"))
+  const eventOccasions = [...optionsBySlug.values()]
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "ru"));
+  const occasions = eventOccasions.map(({ slug }) => slug);
+  // Идущий сейчас праздник всегда есть в «Поводе»: отдельного чипа над списком у него нет.
+  const active = await getActivePublicOccasions(now);
+  const occasionOptions = [...active, ...eventOccasions.filter(({ slug }) => !active.some(item => item.slug === slug))]
     .map(({ slug, name }) => ({ slug, name }));
-  const occasions = occasionOptions.map(({ slug }) => slug);
 
   return NextResponse.json({
     categories, genres, formats, ages, occasions, occasionOptions,

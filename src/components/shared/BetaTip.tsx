@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 /** Resting bottom of the plan pill (`12px + safe-area`). */
 const PLAN_BOTTOM_PX = 12;
 /** Beta tip sits 10px above the 56px plan capsule → 12 + 56 + 6 = 74. */
-const BETA_ABOVE_PLAN_PX = 74;
+const BETA_ABOVE_PLAN_PX = 80;
 /** How far the tip slides down when the plan tucks away (stays on-screen). */
 const BETA_TUCK_DELTA_PX = BETA_ABOVE_PLAN_PX - PLAN_BOTTOM_PX;
 
@@ -80,22 +80,22 @@ function BetaTipContent({
   return (
     <div
       className={cn(
-        "flex items-center gap-2 pointer-events-auto",
+        "flex items-center gap-3 pointer-events-auto",
         "border border-white/60",
         "bg-white/35 backdrop-blur-2xl backdrop-saturate-150",
         "text-neutral-800",
         isMobile
           ? [
-              "rounded-[20px] px-4 py-2.5",
+              "rounded-full px-3 py-2.5 text-[12px] !gap-2",
               "shadow-[0_2px_16px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.7)]",
             ]
           : [
-              "rounded-full px-4 py-3.5 h-[80px]",
+              "h-12 whitespace-nowrap rounded-full px-5 text-[13px]",
               "shadow-[0_16px_30px_rgba(0,0,0,0.12),inset_0_1px_0_rgba(255,255,255,0.7)]",
             ],
       )}
     >
-      <div className="flex-1 text-[13px] leading-snug">
+      <div className="leading-snug">
         Это beta версия. Что-то сломалось?{" "}
         <a
           href="https://t.me/shapovalovalexey"
@@ -132,7 +132,7 @@ export function BetaTipMobile({
   const { visible, dismiss } = useBetaTipVisible();
   const ref = useRef<HTMLDivElement>(null);
   // Над пилюлей плана (dockAbovePlan) плашка живёт в общем стеке и места у края не занимает.
-  usePublishBottomClearance(ref, visible && !dockAbovePlan, "--beta-tip-clearance-mobile");
+  usePublishBottomClearance(ref, visible, "--beta-tip-clearance-mobile");
 
   if (!visible) return null;
 
@@ -141,7 +141,8 @@ export function BetaTipMobile({
   return (
     <div
       ref={ref}
-      className="pointer-events-none fixed z-50 inset-x-4 transition-transform duration-[220ms] ease-out motion-reduce:transition-none lg:hidden"
+      data-beta-tip
+      className="pointer-events-none fixed z-50 inset-x-4 flex justify-center transition-transform duration-[220ms] ease-out motion-reduce:transition-none lg:hidden"
       style={{
         bottom: `calc(${restingBottom}px + env(safe-area-inset-bottom, 0px))`,
         transform:
@@ -164,7 +165,7 @@ export function BetaTip() {
   if (!visible) return null;
 
   return (
-    <div ref={ref} className="hidden lg:block fixed z-50 left-4 bottom-4 w-[min(100vw-2rem,280px)] animate-in fade-in slide-in-from-bottom-4 pointer-events-none">
+    <div ref={ref} className="hidden lg:flex fixed z-50 inset-x-0 bottom-4 justify-center animate-in fade-in slide-in-from-bottom-4 pointer-events-none">
       <BetaTipContent variant="desktop" onDismiss={dismiss} />
     </div>
   );

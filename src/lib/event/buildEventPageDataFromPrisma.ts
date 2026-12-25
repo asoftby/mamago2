@@ -20,7 +20,7 @@ import {
   getActivityFormatDetailLabel,
   getActivityFormatLabel,
 } from "@/domain/activities/activity-format";
-import { ageFromPlusBadgeFromAgeTags } from "@/lib/event/activityAgeBounds";
+import { ageBoundsFromActivityFields, ageFromPlusBadgeFromAgeTags } from "@/lib/event/activityAgeBounds";
 import { formatAgeTagsCompact } from "@/lib/config/ages";
 import { getActivityDateDisplay } from "@/lib/event/getActivityDateDisplay";
 import { getNormalizedPhones, type NormalizedPhone } from "@/lib/phones/normalizePhones";
@@ -424,6 +424,13 @@ function resolveEventCanonicalCta(
   });
 }
 
+function childAgeRange(activity: ActivityForEventPageInput): EventPageData["childAgeRange"] {
+  if (activity.agePolicy === "ADULT_ONLY") return undefined;
+  if (!activity.ageTags.some((tag) => /^\s*\d+\s*(\+|[-–]\s*\d+)/.test(tag))) return undefined;
+  const { ageFrom, ageTo } = ageBoundsFromActivityFields({ ageTags: activity.ageTags, ageMinMonths: activity.ageMinMonths, ageMaxMonths: activity.ageMaxMonths });
+  return { from: ageFrom, to: ageTo };
+}
+
 function factChipsFromActivity(activity: ActivityForEventPageInput): EventPageData["factChips"] {
   const chips: EventPageData["factChips"] = [];
   /** Офлайн — базовый сценарий, отдельный бэйдж не показываем. */
@@ -680,6 +687,7 @@ export function buildEventPageDataFromPrismaActivity(
     isPastEvent,
     discoveryIntent: discoveryIntentForActivity(),
     ageFromBadge: activity.agePolicy === "ADULT_ONLY" ? "18+" : formatAgeTagsCompact(activity.ageTags) ?? ageFromPlusBadgeFromAgeTags(activity.ageTags),
+    childAgeRange: childAgeRange(activity),
     categoryLabel: activity.eventCategory?.nameRu,
     categorySlug: activity.eventCategory?.slug,
     title: activity.title,
@@ -715,6 +723,8 @@ export function buildEventPageDataFromPrismaActivity(
       { label: activity.title, href: "#" },
     ],
     priceLabel: priceLabel(activity),
+    durationMinutes: durationMinutes(activity),
+    priceFromAmount: !activity.priceText?.trim() && activity.priceFrom ? activity.priceFrom : undefined,
     priceDetails:
       activity.priceDetails?.trim() ||
       getScheduleJsonString(activity, "priceDetails")?.trim() ||
@@ -740,6 +750,11 @@ export function buildEventPageDataFromPrismaActivity(
   };
 
   return data;
+}
+
+function durationMinutes(activity: Pick<ActivityForEventPageInput, "scheduleJson">): number | undefined {
+  const value = Number(getScheduleJsonRecord(activity)?.durationMinutes);
+  return Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
 function resolveReelsUrl(activity: Pick<ActivityForEventPageInput, "scheduleJson">): string | undefined {

@@ -53,12 +53,7 @@ export default async function PublicationsEventsPage({
 
   return (
     <div className="space-y-6">
-      <BusinessSectionHeader
-        eyebrow="ПУБЛИКАЦИИ"
-        title="События"
-        description="События — это регулярный входящий спрос. Здесь важно сразу видеть статус, интерес и что стоит усилить следующим."
-        eyebrowVariant="primary"
-      />
+      <BusinessSectionHeader title="События" />
 
       <EventsList activities={activitiesWithMetrics} currentView={view} />
     </div>

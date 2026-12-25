@@ -1,21 +1,23 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type ComponentType, type SVGProps } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
-  Plus,
-  MapPin,
-  Calendar,
-  Tag,
-  Newspaper,
-  FileText,
-  Layers,
-  GraduationCap,
-  PartyPopper,
-  Sun,
-} from "lucide-react";
+  BookIcon,
+  CakeIcon,
+  CalendarDatesIcon,
+  ChevronRightIcon,
+  ClipboardIcon,
+  ConfettiIcon,
+  GalleryIcon,
+  GiftIcon,
+  MapPointIcon,
+  NoteEditIcon,
+  TemperatureIcon,
+  TicketIcon,
+} from "@/components/icons/solar";
 import { BUSINESS_OFFERS_ENABLED } from "@/lib/business/publicationAvailability";
 import { Button } from "@/components/ui/button";
 import { HEADER_CHROME_ICON_BUTTON_CLASS } from "@/components/site/header/headerIconButtonClass";
@@ -44,7 +46,7 @@ type Item =
       id: string;
       label: string;
       description?: string;
-      Icon: LucideIcon;
+      Icon: ComponentType<SVGProps<SVGSVGElement>>;
       kind: "link";
       href: string;
     }
@@ -52,7 +54,7 @@ type Item =
       id: string;
       label: string;
       description?: string;
-      Icon: LucideIcon;
+      Icon: ComponentType<SVGProps<SVGSVGElement>>;
       kind: "admin";
       publicationType: "news" | "article" | "collection";
     };
@@ -64,7 +66,7 @@ const ADMIN_ONLY_ITEMS: Item[] = [
     publicationType: "news",
     label: "Breaking news",
     description: "Короткий формат",
-    Icon: Newspaper,
+    Icon: ClipboardIcon,
   },
   {
     id: "article",
@@ -72,15 +74,15 @@ const ADMIN_ONLY_ITEMS: Item[] = [
     publicationType: "article",
     label: "Статья или обзор",
     description: "Полноценная статья",
-    Icon: FileText,
+    Icon: NoteEditIcon,
   },
   {
     id: "collection",
     kind: "admin",
     publicationType: "collection",
     label: "Подборка",
-    description: "Тематическая подборка с лентой",
-    Icon: Layers,
+    description: "Тематическая лента",
+    Icon: GalleryIcon,
   },
 ];
 
@@ -95,48 +97,48 @@ const BUSINESS_INTENTS: Item[] = [
     kind: "link",
     href: "/editor/event/new",
     label: "Событие",
-    description: "Спектакли, экскурсии и мастер-классы с конкретной датой и временем",
-    Icon: Calendar,
+    description: "С датой и временем",
+    Icon: CalendarDatesIcon,
   },
   {
     id: "place-offer",
     kind: "link",
     href: "/editor/offer/new?creationIntent=place",
     label: "Предложение о посещении",
-    description: "Стоимость, часы работы и условия посещения вашего места",
-    Icon: Tag,
+    description: "Цена, часы и условия",
+    Icon: TicketIcon,
   },
   {
     id: "classes",
     kind: "link",
     href: "/editor/offer/new?creationIntent=classes",
     label: "Занятия и кружки",
-    description: "Кружки, секции, курсы, разовые и регулярные занятия для детей",
-    Icon: GraduationCap,
+    description: "Секции и курсы для детей",
+    Icon: BookIcon,
   },
   {
     id: "party-service",
     kind: "link",
     href: "/editor/offer/new?creationIntent=parties",
     label: "Дни рождения и услуги",
-    description: "Аниматоры, шоу, отдельные услуги и готовые праздничные программы",
-    Icon: PartyPopper,
+    description: "Аниматоры, шоу, программы",
+    Icon: CakeIcon,
   },
   {
     id: "camps",
     kind: "link",
     href: "/editor/offer/new?creationIntent=camps",
     label: "Лагеря и каникулы",
-    description: "Детские лагеря, смены, программы и отдых во время каникул",
-    Icon: Sun,
+    description: "Смены и отдых на каникулах",
+    Icon: TemperatureIcon,
   },
   {
     id: "visit-place",
     kind: "link",
     href: "/editor/place/new",
     label: "Место",
-    description: "Адрес, фотографии и информация об объекте",
-    Icon: MapPin,
+    description: "Адрес и фотографии",
+    Icon: MapPointIcon,
   },
 ];
 
@@ -180,12 +182,7 @@ export function CreatePublicationQuickMenu({
     return null;
   }, [hydrated, pathname, searchParams]);
 
-  const visibleItems = publicationMode === "full"
-    ? [...BUSINESS_INTENTS, ...ADMIN_ONLY_ITEMS]
-    : BUSINESS_OFFERS_ENABLED
-      ? BUSINESS_INTENTS
-      : BUSINESS_INTENTS.filter((item) => item.id === "dated-event" || item.id === "visit-place");
-
+  const visibleItems = [...BUSINESS_INTENTS, ...ADMIN_ONLY_ITEMS];
   const goAdminPublication = (type: "news" | "article" | "collection") => {
     setOpen(false);
     if (type === "article") {
@@ -195,50 +192,80 @@ export function CreatePublicationQuickMenu({
     }
   };
 
+  const rowClass =
+    "flex min-h-[72px] w-full items-center gap-4 rounded-2xl px-3 text-left outline-none transition-colors hover:bg-[#FBF8F4] focus-visible:ring-2 focus-visible:ring-[#0369A1]";
+
+  const rowContent = ({ Icon, label, description }: Item) => (
+    <>
+      <Icon className="h-7 w-7 shrink-0 text-[#0369A1]" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[17px] font-semibold text-[#141210]">{label}</span>
+        {description ? <span className="block truncate text-[14px] text-[#6F675F]">{description}</span> : null}
+      </span>
+      <ChevronRightIcon className="h-5 w-5 shrink-0 text-[#6F675F]" />
+    </>
+  );
+
+  const separator = <div role="separator" aria-orientation="horizontal" className="mx-3 my-2 border-t border-[#ECE6DD]" />;
+
+  const withReturnTo = (href: string) => {
+    if (!currentSurfaceReturnTo) return href;
+    const params = new URLSearchParams({ returnTo: currentSurfaceReturnTo });
+    return `${href}${href.includes("?") ? "&" : "?"}${params.toString()}`;
+  };
+
+  const tileClass = "flex min-h-[148px] flex-col items-center justify-center gap-1.5 rounded-[20px] px-3 py-4 text-center";
+  const tile = ({ Icon, label }: { Icon: Item["Icon"]; label: string }, caption: string, active: boolean) => (
+    <>
+      <Icon className={cn("mb-1 h-9 w-9", active ? "text-[#0369A1]" : "text-[#6F675F]")} />
+      <span className="text-[17px] font-semibold text-[#141210]">{label}</span>
+      <span className="text-[13px] leading-snug text-[#6F675F]">{caption}</span>
+    </>
+  );
+  const activeTileClass = cn(tileClass, "bg-[#F6F1E9] outline-none transition-colors hover:bg-[#ECE6DD] focus-visible:ring-2 focus-visible:ring-[#0369A1]");
+
+  /** Бизнес выбирает из двух плиток; место добавляют один раз, поэтому оно отдельно внизу. */
+  const renderBusinessChoice = () => {
+    const offer = { Icon: GiftIcon, label: "Предложение" };
+    const place = BUSINESS_INTENTS.find((item) => item.id === "visit-place")!;
+    return (
+      <div className="max-h-[70dvh] overflow-y-auto overscroll-contain px-5 pb-5">
+        <div className="grid grid-cols-2 gap-3">
+          <Link href={withReturnTo("/editor/event/new")} onClick={() => setOpen(false)} className={activeTileClass}>
+            {tile({ Icon: ConfettiIcon, label: "Событие" }, "В Афишу", true)}
+          </Link>
+          {BUSINESS_OFFERS_ENABLED ? (
+            <Link href={withReturnTo("/editor/offer/new")} onClick={() => setOpen(false)} className={activeTileClass}>
+              {tile(offer, "В Занятия или Праздники", true)}
+            </Link>
+          ) : (
+            <div aria-disabled="true" className={cn(tileClass, "border border-dashed border-[#CFC8BF]")}>
+              {tile(offer, "В Занятия или Праздники", false)}
+              <span className="mt-1 rounded-full bg-[#F6F1E9] px-2.5 py-0.5 text-[12px] font-semibold text-[#6F675F]">Скоро</span>
+            </div>
+          )}
+        </div>
+        <div role="separator" aria-orientation="horizontal" className="my-3 border-t border-[#ECE6DD]" />
+        {place.kind === "link" ? (
+          <Link href={withReturnTo(place.href)} onClick={() => setOpen(false)} className={rowClass}>
+            {rowContent(place)}
+          </Link>
+        ) : null}
+      </div>
+    );
+  };
+
   const renderItems = () => (
-    <div className="grid max-h-[min(70dvh,32rem)] gap-2 overflow-y-auto overscroll-contain px-4 pb-4 pt-2">
+    <div className="max-h-[70dvh] overflow-y-auto overscroll-contain px-3 pb-5">
       {visibleItems.map((item) => {
-        const { Icon } = item;
-        const rowClass =
-          "flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-4 text-left transition-colors hover:bg-gray-50 hover:border-gray-300";
-        const isBusinessIntent = BUSINESS_INTENTS.some(intent => intent.id === item.id);
-        const itemRowClass = cn(rowClass, isBusinessIntent && "min-h-[104px] items-center");
-
         if (item.kind === "link") {
-          const href = (() => {
-            if (!currentSurfaceReturnTo) {
-              return item.href;
-            }
-
-            const params = new URLSearchParams();
-            params.set("returnTo", currentSurfaceReturnTo);
-            const separator = item.href.includes("?") ? "&" : "?";
-            return `${item.href}${separator}${params.toString()}`;
-          })();
+          const href = withReturnTo(item.href);
 
           return (
             <Fragment key={item.id}>
-              {item.id === "visit-place" && publicationMode === "full" && (
-                <div role="separator" aria-orientation="horizontal" className="my-2 border-t border-border" />
-              )}
-              <Link
-                href={href}
-                onClick={() => setOpen(false)}
-                className={itemRowClass}
-              >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <Icon className="h-5 w-5" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-[14px] font-semibold text-gray-900">
-                    {item.label}
-                  </span>
-                  {item.description ? (
-                    <span className={cn("block text-[12px] text-muted-foreground", isBusinessIntent && "line-clamp-2 min-h-10 max-w-[260px] leading-5")}>
-                      {item.description}
-                    </span>
-                  ) : null}
-                </span>
+              {item.id === "visit-place" && separator}
+              <Link href={href} onClick={() => setOpen(false)} className={rowClass}>
+                {rowContent(item)}
               </Link>
             </Fragment>
           );
@@ -246,28 +273,10 @@ export function CreatePublicationQuickMenu({
 
         return (
           <Fragment key={item.id}>
-            {publicationMode === "full" && item.id === "news" && (
-              <div role="separator" aria-orientation="horizontal" className="my-2 border-t border-border" />
-            )}
-          <button
-            type="button"
-            onClick={() => goAdminPublication(item.publicationType)}
-            className={cn(itemRowClass, "w-full")}
-          >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Icon className="h-5 w-5" />
-            </span>
-            <span className="min-w-0 text-left">
-              <span className="block text-[14px] font-semibold text-gray-900">
-                {item.label}
-              </span>
-              {item.description ? (
-                <span className={cn("block text-[12px] text-muted-foreground", isBusinessIntent && "line-clamp-2 min-h-10 max-w-[260px] leading-5")}>
-                  {item.description}
-                </span>
-              ) : null}
-            </span>
-          </button>
+            {item.id === "news" && separator}
+            <button type="button" onClick={() => goAdminPublication(item.publicationType)} className={rowClass}>
+              {rowContent(item)}
+            </button>
           </Fragment>
         );
       })}
@@ -295,22 +304,20 @@ export function CreatePublicationQuickMenu({
         <BottomSheet
           open={open}
           onOpenChange={setOpen}
-          title="Что хотите добавить?"
+          title="Что добавить?"
           showCloseButton={true}
-          height="min(85dvh, 720px)"
+          height="auto"
         >
-          {renderItems()}
+          {publicationMode === "business" ? renderBusinessChoice() : renderItems()}
         </BottomSheet>
       ) : (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
-              <DialogTitle>Что хотите добавить?</DialogTitle>
-              <DialogDescription>
-                Выберите понятный формат. Даты и детали уточним при заполнении.
-              </DialogDescription>
+              <DialogTitle>Что добавить?</DialogTitle>
+              <DialogDescription className="sr-only">Выберите формат публикации.</DialogDescription>
             </DialogHeader>
-            {renderItems()}
+            {publicationMode === "business" ? renderBusinessChoice() : renderItems()}
           </DialogContent>
         </Dialog>
       )}

@@ -47,8 +47,9 @@ for (const guard of [
   'method: id ? "PUT" : "POST"',
   'toUnitPayload(form)',
   'type="date"',
-  'checked={rule.endMinutes === 1440}',
-  'checked={exception.endMinutes === 1440}',
+  // «00:00» в конце интервала — это 24:00, для дней и для дат один компонент.
+  'minutes === 0 ? 1440 : minutes',
+  'asTime(end % 1440)',
   'type="checkbox"',
   'await reload()',
 ]) assert.ok(ui.includes(guard), "Missing functional UI element: " + guard);

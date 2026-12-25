@@ -48,6 +48,10 @@ export interface ParentBookingItem {
   organizerInstagramUrl: string | null;
   organizerTelegramUrl: string | null;
   organizerMessageUrl: string | null;
+  /** Остальные соцсети из предложения (TikTok, YouTube, другое) — по тем же правилам, что и контакты. */
+  socialLinks?: Array<{ label: string; url: string }>;
+  /** Название площадки, если оно есть у предложения или события. */
+  placeName?: string | null;
   address: string | null;
   mapUrl: string | null;
 
@@ -131,6 +135,7 @@ export const PARENT_BOOKING_SELECT = {
       organizer: { select: { name: true, phone: true, website: true, instagram: true } },
       place: {
         select: {
+          title: true,
           formattedAddr: true,
           shortAddress: true,
           lat: true,
@@ -293,6 +298,7 @@ export function mapParentBookingRow(raw: {
           instagram: string | null;
         } | null;
         place: {
+          title?: string | null;
           formattedAddr: string | null;
           shortAddress: string | null;
           lat: number | null;
@@ -510,6 +516,14 @@ export function mapParentBookingRow(raw: {
     organizerInstagramUrl: organizerInstagramResolved,
     organizerTelegramUrl,
     organizerMessageUrl,
+    socialLinks: exposeContacts && !pendingCamp
+      ? offerSocialLinks.flatMap((item) => {
+          const label = item.network === "tiktok" ? "TikTok" : item.network === "youtube" ? "YouTube" : item.network === "other" ? "Соцсеть" : null;
+          const url = item.url?.trim();
+          return label && url && /^https?:\/\//i.test(url) ? [{ label, url }] : [];
+        })
+      : [],
+    placeName: raw.offer?.place?.title ?? raw.activity?.place?.title ?? raw.place?.title ?? null,
     address,
     mapUrl,
     campShiftId: raw.campShiftId,

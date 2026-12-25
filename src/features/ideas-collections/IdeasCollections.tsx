@@ -1,51 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowRight,
-  BookOpen,
-  Check,
-  FolderOpen,
-  Heart,
-  MapPin,
-  MoreHorizontal,
-  Plus,
-  Search,
-  Sparkles,
-  Ticket,
-  X,
-} from "lucide-react";
 import { SaveToPlanModal } from "@/components/activity/SaveToPlanModal";
 import { persistIdeaCollectionSelection } from "@/features/save/persistIdeaCollectionSelection";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
 import { AccountPage } from "@/components/account/AccountPage";
+import { PlanTabs } from "@/components/account/PlanTabs";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { ArrowLeftIcon, CheckIcon, HeartFilledIcon, LightbulbIcon, PlusIcon } from "@/components/icons/solar";
 import { toast } from "@/lib/toast";
-import { cn } from "@/lib/utils";
+import { toastAddedToPlan } from "@/lib/my-plan/toastAddedToPlan";
+import { planAddUndo, readPlanRestore, toastRemovedFromPlan } from "@/lib/my-plan/planUndo";
 import type { IdeaItem } from "@/app/(public)/me/ideas/types";
 import { sortIdeasPastLast } from "@/app/(public)/me/ideas/sortIdeas";
 import {
-  WITHOUT_COLLECTION,
   collectionTarget,
   updateCollectionCounts,
   visibleInCollection,
   type CollectionMemberships,
   type CollectionSummary,
 } from "@/app/(public)/me/ideas/collectionState";
-import {
-  ideaKindLabel,
-  ideaMetaLine,
-  ideasWord,
-  isPastIdea,
-  sortCollections,
-  toneForIdea,
-  type CollectionSort,
-} from "./ideaPresentation";
-import styles from "./ideasCollections.module.css";
+import { ideaKindLabel, ideaMetaLine, ideaPriceLine, isPastIdea } from "./ideaPresentation";
+import { ROW_COVER_CLASS } from "@/components/events/rowCover";
 
-type Filter = "all" | "none" | string;
-type View = "ideas" | "collections";
+/** Окно коллекции: что в нём сейчас открыто. */
+type SheetView = "new" | "menu" | "rename" | "picks" | "delete";
 
 export type IdeasCollectionsHeader = {
   kicker: string;
@@ -69,36 +50,6 @@ type Props = {
   onNavigate?: () => void;
   onIdeasCountChange?: (count: number) => void;
 };
-
-const KIND_ICON = { Статья: BookOpen, Место: MapPin, Событие: Ticket } as const;
-
-function IdeaPoster({ idea }: { idea: IdeaItem }) {
-  const Icon = KIND_ICON[ideaKindLabel(idea) as keyof typeof KIND_ICON] ?? Sparkles;
-  const cover = idea.activity.coverImageUrl;
-  return (
-    <span className={styles.p} style={{ background: toneForIdea(idea.id) }}>
-      {cover ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={cover} alt="" loading="lazy" decoding="async" />
-      ) : (
-        <Icon size={20} strokeWidth={1.8} aria-hidden />
-      )}
-    </span>
-  );
-}
-
-function Mosaic({ items }: { items: IdeaItem[] }) {
-  const pics = items.slice(0, 4);
-  return (
-    <span className={cn(styles.ctm, pics.length > 0 && styles[`n${pics.length}` as "n1"])}>
-      {pics.length > 0 ? (
-        pics.map((idea) => <IdeaPoster key={idea.id} idea={idea} />)
-      ) : (
-        <FolderOpen size={22} strokeWidth={1.8} aria-hidden />
-      )}
-    </span>
-  );
-}
 
 function ideaEntityKey(idea: IdeaItem): string {
   return `${idea.ideaType}:${idea.activity.id}`;
@@ -135,17 +86,12 @@ export function IdeasCollections({
   const [memberships, setMemberships] = useState<CollectionMemberships>(initialMemberships);
   const [loaded, setLoaded] = useState(initialIdeas !== undefined);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [filter, setFilter] = useState<Filter>(initialCollectionId ?? "all");
-  const [view, setView] = useState<View>("ideas");
-  const [menuId, setMenuId] = useState<string | null>(null);
-  const [collMenu, setCollMenu] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  /** Идея, для которой создаём коллекцию из меню «⋯» — после создания кладём её внутрь. */
-  const [createForIdea, setCreateForIdea] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const [filter, setFilter] = useState(initialCollectionId ?? "all");
+  const [sheet, setSheet] = useState<SheetView | null>(null);
+  const [name, setName] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
   const [planModalId, setPlanModalId] = useState<string | null>(null);
-  const [removingId, setRemovingId] = useState<string | null>(null);
 
   // Идеи (кроме статей) приходят с сервера страницы или из /api/me/ideas; статьи догружаем отдельно, как раньше.
   useEffect(() => {
@@ -195,53 +141,13 @@ export function IdeasCollections({
     if (loaded) onIdeasCountChange?.(ideas.length);
   }, [ideas.length, loaded, onIdeasCountChange]);
 
-  // Закрытие меню кликом вне и по Esc.
   useEffect(() => {
-    if (!menuId && !collMenu) return;
-    const close = () => {
-      setMenuId(null);
-      setCollMenu(false);
-    };
-    const onDown = (event: MouseEvent) => {
-      if (!(event.target as HTMLElement).closest("[data-ic-menu]")) close();
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menuId, collMenu]);
+    if (loaded) onIdeasCountChange?.(ideas.length);
+  }, [ideas.length, loaded, onIdeasCountChange]);
 
-  const currentCollection = collections.find((item) => item.id === filter) ?? null;
   // Выбранной коллекции больше нет (удалена/не найдена) — показываем все идеи.
-  const activeFilter: Filter = filter === "all" || filter === "none" || currentCollection ? filter : "all";
-
-  const withoutCount = useMemo(
-    () => ideas.filter((idea) => visibleInCollection(idea, WITHOUT_COLLECTION, memberships)).length,
-    [ideas, memberships],
-  );
-  const itemsByCollection = useMemo(() => {
-    const map = new Map<string, IdeaItem[]>();
-    for (const idea of ideas) {
-      for (const id of memberships[idea.id] ?? []) {
-        const list = map.get(id) ?? [];
-        list.push(idea);
-        map.set(id, list);
-      }
-    }
-    return map;
-  }, [ideas, memberships]);
-  const visible = useMemo(
-    () =>
-      activeFilter === "all"
-        ? ideas
-        : ideas.filter((idea) => visibleInCollection(idea, activeFilter === "none" ? WITHOUT_COLLECTION : activeFilter, memberships)),
-    [activeFilter, ideas, memberships],
-  );
+  const current = collections.find((item) => item.id === filter) ?? null;
+  const visible = current ? ideas.filter((idea) => visibleInCollection(idea, current.id, memberships)) : ideas;
 
   const refreshCollections = useCallback(async () => {
     try {
@@ -303,32 +209,28 @@ export function IdeasCollections({
     }
   }
 
-  async function submitCreate() {
-    const title = newTitle.trim();
-    if (!title) return;
-    const collection = await createCollection(title);
-    if (!collection) return;
-    const idea = createForIdea ? ideas.find((item) => item.id === createForIdea) : null;
-    if (idea) await putMembership(idea, [...(memberships[idea.id] ?? []), collection.id]);
-    setCreating(false);
-    setNewTitle("");
-    setCreateForIdea(null);
-    setFilter(collection.id);
-    setView("ideas");
-    toast.success("Коллекция создана");
+  const inCollection = (collectionId: string) =>
+    ideas.filter((idea) => (memberships[idea.id] ?? []).includes(collectionId)).map((idea) => idea.id);
+
+  function openSheet(view: SheetView) {
+    setName(view === "new" ? "" : (current?.title ?? ""));
+    setPicked(view === "new" || !current ? [] : inCollection(current.id));
+    setSheet(view);
   }
 
-  function cancelCreate() {
-    setCreating(false);
-    setNewTitle("");
-    setCreateForIdea(null);
+  /** Раскладывает отмеченные идеи в коллекцию и убирает снятые. */
+  async function savePicks(collectionId: string) {
+    for (const idea of ideas) {
+      const ids = memberships[idea.id] ?? [];
+      const want = picked.includes(idea.id);
+      if (want === ids.includes(collectionId)) continue;
+      const ok = await putMembership(idea, want ? [...ids, collectionId] : ids.filter((id) => id !== collectionId));
+      if (!ok) return false;
+    }
+    return true;
   }
 
-  async function submitRename() {
-    const title = (renaming ?? "").trim();
-    const id = currentCollection?.id;
-    setRenaming(null);
-    if (!title || !id || title === currentCollection?.title) return;
+  async function renameCollection(id: string, title: string) {
     try {
       const response = await fetch(`/api/collections/${encodeURIComponent(id)}`, {
         method: "PATCH",
@@ -338,70 +240,96 @@ export function IdeasCollections({
       if (!response.ok) {
         const json = (await response.json().catch(() => ({}))) as { error?: string };
         toast.error(json.error === "COLLECTION_EXISTS" ? "Такая коллекция уже есть" : "Не удалось переименовать");
-        return;
+        return false;
       }
-      setCollections((current) => current.map((item) => (item.id === id ? { ...item, title } : item)));
-      toast.success("Коллекция переименована");
+      setCollections((items) => items.map((item) => (item.id === id ? { ...item, title } : item)));
+      return true;
     } catch {
       toast.error("Не удалось переименовать");
+      return false;
     }
   }
 
-  async function deleteCurrentCollection() {
-    const id = currentCollection?.id;
-    setCollMenu(false);
+  async function saveSheet() {
+    const title = name.trim();
+    if (saving || (sheet !== "picks" && !title)) return;
+    setSaving(true);
+    try {
+      if (sheet === "new") {
+        const collection = await createCollection(title);
+        if (!collection) return;
+        setFilter(collection.id);
+        await savePicks(collection.id);
+      } else if (current && sheet === "rename") {
+        if (title !== current.title && !(await renameCollection(current.id, title))) return;
+      } else if (current && sheet === "picks") {
+        if (!(await savePicks(current.id))) return;
+      }
+      setSheet(null);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteCollection() {
+    const id = current?.id;
     if (!id) return;
     try {
       const response = await fetch(`/api/collections/${encodeURIComponent(id)}`, { method: "DELETE" });
       if (!response.ok) throw new Error("delete_failed");
-      setCollections((current) => current.filter((item) => item.id !== id));
-      setMemberships((current) =>
-        Object.fromEntries(Object.entries(current).map(([ideaId, ids]) => [ideaId, ids.filter((item) => item !== id)])),
-      );
+      setSheet(null);
       setFilter("all");
+      setCollections((items) => items.filter((item) => item.id !== id));
+      setMemberships((all) =>
+        Object.fromEntries(Object.entries(all).map(([ideaId, ids]) => [ideaId, ids.filter((item) => item !== id)])),
+      );
       toast.success("Коллекция удалена. Идеи сохранены.");
     } catch {
       toast.error("Не удалось удалить коллекцию");
     }
   }
 
-  async function toggleInCollection(idea: IdeaItem, collectionId: string) {
-    const current = memberships[idea.id] ?? [];
-    const next = current.includes(collectionId) ? current.filter((id) => id !== collectionId) : [...current, collectionId];
-    setMenuId(null);
-    if (await putMembership(idea, next)) {
-      toast.success(next.includes(collectionId) ? "Добавлено в коллекцию" : "Убрано из коллекции");
-    }
-  }
-
-  async function removeFromCurrentCollection(idea: IdeaItem) {
-    if (!currentCollection) return;
-    setMenuId(null);
-    if (await putMembership(idea, (memberships[idea.id] ?? []).filter((id) => id !== currentCollection.id))) {
-      toast.success("Убрано из коллекции");
+  /** Возвращает только что убранную идею вместе с её коллекциями (маршруты API не восстанавливает). */
+  async function restoreIdea(idea: IdeaItem, collectionIds: string[]) {
+    const key = idea.ideaType === "OFFER" ? "offerId" : idea.ideaType === "ARTICLE" ? "articleId" : "activityId";
+    try {
+      const response = await fetch("/api/save/idea", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ [key]: idea.activity.id, collectionIds }),
+      });
+      if (!response.ok) throw new Error("restore_failed");
+      setIdeas((items) => mergeIdeas(items, [idea]));
+      setMemberships((all) => ({ ...all, [idea.id]: collectionIds }));
+      void refreshCollections();
+      router.refresh();
+    } catch {
+      toast.error("Не удалось вернуть идею");
     }
   }
 
   async function removeIdea(idea: IdeaItem, silent = false) {
     const previous = ideas;
-    setMenuId(null);
-    setRemovingId(idea.id);
-    setIdeas((current) => current.filter((item) => item.id !== idea.id));
+    const collectionIds = memberships[idea.id] ?? [];
+    setIdeas((items) => items.filter((item) => item.id !== idea.id));
     try {
       const response = await fetch(`/api/save/idea?${buildRemoveQuery(idea)}`, { method: "DELETE" });
       if (!response.ok) throw new Error("remove_failed");
-      setMemberships((current) => {
-        const next = { ...current };
+      setMemberships((all) => {
+        const next = { ...all };
         delete next[idea.id];
         return next;
       });
       void refreshCollections();
-      if (!silent) toast.success("Удалено из идей");
+      if (!silent) {
+        toast.success(
+          "Убрали из идей",
+          idea.ideaType === "ROUTE" ? undefined : { action: { label: "Вернуть", onClick: () => void restoreIdea(idea, collectionIds) } },
+        );
+      }
     } catch {
       setIdeas(previous);
       toast.error("Не удалось удалить из идей", { description: "Попробуйте ещё раз" });
-    } finally {
-      setRemovingId((current) => (current === idea.id ? null : current));
     }
   }
 
@@ -425,6 +353,23 @@ export function IdeasCollections({
             })
           : await fetch(`/api/save/plan?planItemId=${encodeURIComponent(result.planItemId)}`, { method: "DELETE" });
       if (!response.ok) throw new Error("plan_change_failed");
+      const reload = () => router.refresh();
+      if (result.action === "remove-plan") {
+        toastRemovedFromPlan(await readPlanRestore(response), reload);
+      } else {
+        toastAddedToPlan(result.dateISO, {
+          name: idea.activity.title,
+          undo: planAddUndo({
+            response: await response.json().catch(() => null),
+            target: idea.ideaType === "ROUTE"
+              ? { routeId: idea.activity.id }
+              : { activityId: idea.activity.id, title: idea.activity.title, coverImageUrl: idea.activity.coverImageUrl },
+            previous: idea.isPlanned ? { date: idea.plannedDate ?? null } : null,
+            date: result.dateISO,
+            onDone: reload,
+          }),
+        });
+      }
       setIdeas((current) =>
         current.map((item) =>
           item.id !== idea.id
@@ -446,12 +391,6 @@ export function IdeasCollections({
 
   const planningIdea = ideas.find((idea) => idea.id === planModalId) ?? null;
 
-  function pickFilter(next: Filter) {
-    setFilter(next);
-    setRenaming(null);
-    setCollMenu(false);
-  }
-
   function openIdea(event: React.MouseEvent<HTMLAnchorElement>, href: string) {
     if (!onNavigate) return;
     event.preventDefault();
@@ -459,345 +398,172 @@ export function IdeasCollections({
     window.setTimeout(() => router.push(href), 0);
   }
 
-  /* ——— разметка ——— */
+  const chip = "flex h-11 shrink-0 items-center rounded-full px-[18px] text-[15.5px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]";
+  const main = "flex min-h-14 w-full items-center justify-center rounded-full bg-[#EF8759] text-[17px] font-semibold text-white disabled:opacity-60";
+  const row = "flex min-h-14 w-full items-center text-left text-[18px] font-medium";
 
-  const createTile = creating && !createForIdea ? (
-    <div className={cn(styles.ct, styles.mk)}>
-      <span className={cn(styles.ctm)}>
-        <FolderOpen size={22} strokeWidth={1.8} aria-hidden />
-        <input
-          autoFocus
-          value={newTitle}
-          maxLength={60}
-          onChange={(event) => setNewTitle(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void submitCreate();
-            if (event.key === "Escape") cancelCreate();
-          }}
-          placeholder="Название"
-          aria-label="Название коллекции"
-        />
-      </span>
-      <span className={styles.mka}>
-        <button type="button" className={cn(styles.go, styles.sm)} disabled={!newTitle.trim()} onClick={() => void submitCreate()}>
-          Создать
-        </button>
-        <button type="button" className={styles.mb} onClick={cancelCreate} aria-label="Отмена">
-          <X size={16} strokeWidth={2} aria-hidden />
-        </button>
-      </span>
-    </div>
-  ) : (
-    <button
-      type="button"
-      className={cn(styles.ct, styles.new)}
-      onClick={() => {
-        setCreateForIdea(null);
-        setCreating(true);
-      }}
-    >
-      <span className={styles.ctm}>
-        <Plus size={24} strokeWidth={2} aria-hidden />
-      </span>
-      <b>Новая коллекция</b>
-      <span className={styles.mono}>собрать идеи</span>
-    </button>
-  );
-
-  const ideaCard = (idea: IdeaItem) => {
+  const ideaRow = (idea: IdeaItem) => {
     const past = isPastIdea(idea);
-    const href = idea.activity.publicHref ?? null;
+    const href = past ? null : (idea.activity.publicHref ?? null);
     const meta = ideaMetaLine(idea);
-    const ideaCollections = memberships[idea.id] ?? [];
-    const firstCollection = collections.find((item) => ideaCollections.includes(item.id));
-    const kicker = [ideaKindLabel(idea), activeFilter === "all" || activeFilter === "none" ? firstCollection?.title : null]
-      .filter(Boolean)
-      .join(" · ");
-    const posterBlock = (
-      <span className={styles.pw}>
-        {href && !past ? (
-          <Link href={href} onClick={(event) => openIdea(event, href)} aria-label={idea.activity.title} tabIndex={-1}>
-            <IdeaPoster idea={idea} />
-          </Link>
+    const price = ideaPriceLine(idea);
+    const cover = (
+      <span className={`${ROW_COVER_CLASS} flex items-center justify-center overflow-hidden rounded-2xl bg-[#F6F1E9] text-[#857B71]`}>
+        {idea.activity.coverImageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={idea.activity.coverImageUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
         ) : (
-          <IdeaPoster idea={idea} />
+          <LightbulbIcon className="h-6 w-6" />
         )}
-        <button type="button" className={styles.hb} aria-label="Убрать из идей" disabled={removingId === idea.id} onClick={() => void removeIdea(idea)}>
-          <Heart size={15} fill="currentColor" strokeWidth={1.8} aria-hidden />
-        </button>
       </span>
     );
     return (
-      <div key={idea.id} className={cn(styles.it, menuId === idea.id && styles.mo, past && styles.past)}>
-        {posterBlock}
-        <span className={styles.b}>
-          <span className={styles.k}>{kicker}</span>
-          {href && !past ? (
-            <Link href={href} className={styles.t} onClick={(event) => openIdea(event, href)}>
-              {idea.activity.title}
-            </Link>
+      <article key={idea.id} className={`flex items-start gap-3.5 py-2.5 ${past ? "opacity-60" : ""}`}>
+        {href ? (
+          <Link href={href} onClick={(event) => openIdea(event, href)} aria-hidden tabIndex={-1} className="shrink-0">{cover}</Link>
+        ) : (
+          <span className="shrink-0">{cover}</span>
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-[14px] text-[#5C544B]">{[ideaKindLabel(idea), idea.activity.ageLabel].filter(Boolean).join(", ")}</span>
+          {href ? (
+            <Link href={href} onClick={(event) => openIdea(event, href)} className="text-[17px] font-semibold leading-tight text-[#141210]">{idea.activity.title}</Link>
           ) : (
-            <span className={styles.t}>{idea.activity.title}</span>
+            <span className="text-[17px] font-semibold leading-tight text-[#141210]">{idea.activity.title}</span>
           )}
-          {meta ? <span className={styles.pl}>{meta}</span> : null}
-          {idea.isPlanned ? <span className={styles.badge}>В плане</span> : null}
-          {past ? <span className={styles.badge}>Уже прошло</span> : null}
-          <span className={styles.a}>
-            {past ? null : (
-              <button type="button" className={styles.go} onClick={() => setPlanModalId(idea.id)}>
-                {idea.isPlanned ? "Изменить" : "В план"}
-              </button>
-            )}
-            <button
-              type="button"
-              data-ic-menu
-              className={styles.mb}
-              aria-label="Ещё"
-              aria-expanded={menuId === idea.id}
-              onClick={() => setMenuId(menuId === idea.id ? null : idea.id)}
-            >
-              <MoreHorizontal size={18} strokeWidth={2.4} aria-hidden />
+          {meta ? <span className="text-[15px] text-[#5C544B]">{meta}</span> : null}
+          {price ? <span className="text-[15px] font-semibold text-[#141210]">{price}</span> : null}
+          {idea.isPlanned ? <span className="text-[15px] font-medium text-[#1b7a50]">В плане</span> : null}
+          {past ? (
+            <span className="text-[15px] text-[#5C544B]">Уже прошло</span>
+          ) : (
+            <button type="button" onClick={() => setPlanModalId(idea.id)} className="mt-1.5 h-11 self-start rounded-full bg-[#FFE8DC] px-5 text-[15px] font-semibold text-[#A84A22]">
+              {idea.isPlanned ? "Изменить" : "Добавить в план"}
             </button>
-          </span>
-        </span>
-        {menuId === idea.id ? (
-          <div className={styles.menu} role="menu" data-ic-menu>
-            <span className={styles.mh}>В коллекцию</span>
-            {collections.map((item) => (
-              <button key={item.id} type="button" role="menuitemcheckbox" aria-checked={ideaCollections.includes(item.id)} onClick={() => void toggleInCollection(idea, item.id)}>
-                <span className={styles.ck}>{ideaCollections.includes(item.id) ? <Check size={14} strokeWidth={2.6} aria-hidden /> : null}</span>
-                {item.title}
-              </button>
-            ))}
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setMenuId(null);
-                setCreateForIdea(idea.id);
-                setCreating(true);
-              }}
-            >
-              <span className={styles.ck}>
-                <Plus size={14} strokeWidth={2.2} aria-hidden />
-              </span>
-              Новая коллекция
-            </button>
-            {currentCollection && ideaCollections.includes(currentCollection.id) ? (
-              <button type="button" role="menuitem" onClick={() => void removeFromCurrentCollection(idea)}>
-                <span className={styles.ck} />
-                Убрать из коллекции
-              </button>
-            ) : null}
-            <i className={styles.sep} />
-            <button type="button" role="menuitem" className={styles.red} onClick={() => void removeIdea(idea)}>
-              <span className={styles.ck} />
-              Удалить из идей
-            </button>
-          </div>
-        ) : null}
-      </div>
+          )}
+        </div>
+        <button type="button" onClick={() => void removeIdea(idea)} aria-label={`Убрать из идей: ${idea.activity.title}`} className="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#EF8759]">
+          <HeartFilledIcon className="h-6 w-6" />
+        </button>
+      </article>
     );
   };
 
-  const collectionBar = currentCollection ? (
-    <div className={styles.cbar}>
-      {renaming !== null ? (
-        <>
-          <input
-            autoFocus
-            value={renaming}
-            maxLength={60}
-            onChange={(event) => setRenaming(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void submitRename();
-              if (event.key === "Escape") setRenaming(null);
-            }}
-            aria-label="Новое название"
-          />
-          <button type="button" className={cn(styles.go, styles.sm)} onClick={() => void submitRename()}>
-            Готово
-          </button>
-        </>
-      ) : (
-        <>
-          <span className={styles.cbt}>
-            <b>{currentCollection.title}</b>
-            <span className={styles.mono}>Личная · {ideasWord(visible.length)}</span>
-          </span>
-          <button
-            type="button"
-            data-ic-menu
-            className={styles.mb}
-            aria-label="Действия с коллекцией"
-            aria-expanded={collMenu}
-            onClick={() => setCollMenu(!collMenu)}
-          >
-            <MoreHorizontal size={18} strokeWidth={2.4} aria-hidden />
-          </button>
-          {collMenu ? (
-            <div className={cn(styles.menu, styles.menuCm)} role="menu" data-ic-menu>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setRenaming(currentCollection.title);
-                  setCollMenu(false);
-                }}
-              >
-                <span className={styles.ck} />
-                Переименовать
-              </button>
-              <button type="button" role="menuitem" className={styles.red} onClick={() => void deleteCurrentCollection()}>
-                <span className={styles.ck} />
-                Удалить коллекцию
-              </button>
-            </div>
-          ) : null}
-        </>
-      )}
-    </div>
-  ) : null;
-
-  const emptyState = (
-    <div className={styles.empty}>
-      <b>
-        {currentCollection ? "В коллекции пусто" : activeFilter === "none" ? "Все идеи разложены" : "Идей пока нет"}
-      </b>
-      <span>
-        {currentCollection
-          ? "Нажмите «⋯» на любой идее и выберите эту коллекцию"
-          : activeFilter === "none"
-            ? "Каждая сохранённая идея уже лежит в какой-нибудь коллекции"
-            : "Нажимайте ♡ на событиях, занятиях, праздниках и статьях и сохраняйте в идеи"}
-      </span>
-      {activeFilter === "all" ? (
-        <Link href={discoveryHref} onClick={(event) => openIdea(event, discoveryHref)}>
-          Найти, что сохранить →
-        </Link>
-      ) : null}
-    </div>
-  );
-
-  const ideasPanel = !loaded ? (
-    <p className={styles.loading}>Загружаем идеи…</p>
+  const body = !loaded ? (
+    <p className="py-10 text-center text-[16px] text-[#5C544B]">Загружаем идеи…</p>
+  ) : loadFailed ? (
+    <p className="py-10 text-center text-[16px] text-[#5C544B]">Не удалось загрузить идеи. Проверьте соединение и откройте экран ещё раз.</p>
   ) : (
-    <div>
-      <div className={styles.sh}>
-        <b>Коллекции</b>
-        <button type="button" className={styles.all} onClick={() => setView("collections")}>
-          {`Все ${collections.length} →`}
-        </button>
-      </div>
-      <div className={styles.crow}>
-        {collections.map((item) => {
-          const items = itemsByCollection.get(item.id) ?? [];
-          const count = Math.max(item.count, items.length);
+    <>
+      <div className="-mx-6 flex gap-2 overflow-x-auto px-6 py-1 [scrollbar-width:none]">
+        {[{ id: "all", title: "Все" }, ...collections].map((item) => {
+          const on = item.id === (current?.id ?? "all");
           return (
-            <button
-              key={item.id}
-              type="button"
-              className={cn(styles.ct, activeFilter === item.id && styles.on)}
-              aria-pressed={activeFilter === item.id}
-              onClick={() => pickFilter(activeFilter === item.id ? "all" : item.id)}
-            >
-              <Mosaic items={items} />
-              <b>{item.title}</b>
-              <span className={styles.mono}>{count ? ideasWord(count) : "пусто"}</span>
+            <button key={item.id} type="button" aria-pressed={on} onClick={() => setFilter(item.id)} className={`${chip} ${on ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9] text-[#141210]"}`}>
+              {item.title}
             </button>
           );
         })}
-        {createTile}
+        <button type="button" aria-label="Новая коллекция" onClick={() => openSheet("new")} className={`${chip} w-11 justify-center bg-[#F6F1E9] !px-0 text-[#141210]`}>
+          <PlusIcon className="h-5 w-5" />
+        </button>
       </div>
-      {creating && createForIdea ? (
-        <div className={cn(styles.cbar)} style={{ marginTop: 14 }}>
-          <input
-            autoFocus
-            value={newTitle}
-            maxLength={60}
-            onChange={(event) => setNewTitle(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void submitCreate();
-              if (event.key === "Escape") cancelCreate();
-            }}
-            placeholder="Название новой коллекции"
-            aria-label="Название коллекции"
-          />
-          <button type="button" className={cn(styles.go, styles.sm)} disabled={!newTitle.trim()} onClick={() => void submitCreate()}>
-            Создать
-          </button>
-          <button type="button" className={styles.mb} onClick={cancelCreate} aria-label="Отмена">
-            <X size={16} strokeWidth={2} aria-hidden />
+
+      {current ? (
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <h2 className="min-w-0 break-words text-[24px] font-semibold leading-tight tracking-tight text-[#141210]">{current.title}</h2>
+          <button type="button" aria-label="Действия с коллекцией" onClick={() => openSheet("menu")} className="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[22px] font-bold tracking-widest text-[#141210]">
+            ⋯
           </button>
         </div>
       ) : null}
-      <div className={styles.chips}>
-        <button type="button" className={cn(styles.chip, activeFilter === "all" && styles.on)} aria-pressed={activeFilter === "all"} onClick={() => pickFilter("all")}>
-          {`Все · ${ideas.length}`}
-        </button>
-        <button type="button" className={cn(styles.chip, activeFilter === "none" && styles.on)} aria-pressed={activeFilter === "none"} onClick={() => pickFilter("none")}>
-          {`Без коллекции · ${withoutCount}`}
-        </button>
-        {currentCollection ? (
-          <button type="button" className={cn(styles.chip, styles.on)} aria-pressed onClick={() => pickFilter("all")}>
-            {`${currentCollection.title} · ${visible.length}`}
-          </button>
-        ) : null}
-      </div>
-      {collectionBar}
-      {loadFailed ? (
-        <div className={styles.empty}>
-          <b>Не удалось загрузить идеи</b>
-          <span>Проверьте соединение и откройте экран ещё раз</span>
-        </div>
-      ) : visible.length === 0 ? (
-        emptyState
+
+      {visible.length ? (
+        <div className="mt-3">{visible.map(ideaRow)}</div>
+      ) : current ? (
+        <p className="mt-4 text-[17px] text-[#5C544B]">Здесь пока пусто.</p>
       ) : (
-        <div className={styles.list}>{visible.map(ideaCard)}</div>
+        <div className="flex flex-col items-center px-2 py-10 text-center">
+          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210]">
+            <LightbulbIcon className="h-9 w-9" />
+          </span>
+          <h2 className="mt-5 text-[21px] font-semibold text-[#141210]">Идей пока нет</h2>
+          <p className="mt-2 text-[16px] text-[#5C544B]">Нажимайте на сердечко, чтобы сохранить сюда.</p>
+          <Link href={discoveryHref} onClick={(event) => openIdea(event, discoveryHref)} className={`${main} mt-6`}>Куда пойти</Link>
+        </div>
       )}
-    </div>
+    </>
   );
 
-  const collectionsPanel = (
-    <CollectionsPanel
-      collections={collections}
-      itemsByCollection={itemsByCollection}
-      currentId={activeFilter}
-      onOpen={(id) => {
-        pickFilter(id);
-        setView("ideas");
-      }}
-      onCreate={createCollection}
-      onCreated={(id) => {
-        pickFilter(id);
-        setView("ideas");
-        toast.success("Коллекция создана");
-      }}
-    />
+  const deeper = sheet === "rename" || sheet === "picks" || sheet === "delete";
+  const sheetTitle =
+    sheet === "new" ? "Новая коллекция"
+    : sheet === "rename" ? "Переименовать"
+    : sheet === "delete" ? `Удалить «${current?.title ?? ""}»?`
+    : (current?.title ?? "");
+
+  const collectionSheet = (
+    <Dialog open={sheet !== null} onOpenChange={(open) => { if (!open) setSheet(null); }}>
+      <DialogContent className="flex max-h-[92vh] max-w-md flex-col overflow-hidden bg-white p-0 pt-6" aria-describedby={undefined}>
+        <div className="min-h-0 overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <div className="flex items-center gap-2 pr-12">
+            {deeper ? (
+              <button type="button" aria-label="Назад" onClick={() => setSheet("menu")} className="-ml-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full">
+                <ArrowLeftIcon className="h-6 w-6" />
+              </button>
+            ) : null}
+            <DialogTitle className="min-w-0 break-words text-left text-[26px] font-semibold leading-tight tracking-tight text-[#141210]">{sheetTitle}</DialogTitle>
+          </div>
+
+          {sheet === "menu" ? (
+            <div className="mt-3">
+              <button type="button" className={row} onClick={() => openSheet("rename")}>Переименовать</button>
+              <button type="button" className={row} onClick={() => openSheet("picks")}>Добавить или убрать идеи</button>
+              <button type="button" className={`${row} text-[#B3261E]`} onClick={() => setSheet("delete")}>Удалить</button>
+            </div>
+          ) : sheet === "delete" ? (
+            <div className="mt-3">
+              <p className="mb-5 text-[17px] text-[#5C544B]">Сами идеи не пропадут, они останутся во «Все».</p>
+              <button type="button" className={`${main} !bg-[#B3261E]`} onClick={() => void deleteCollection()}>Удалить</button>
+              <button type="button" className="min-h-[52px] w-full text-[16px] font-medium" onClick={() => setSheet("menu")}>Оставить</button>
+            </div>
+          ) : (
+            <form className="mt-4" onSubmit={(event) => { event.preventDefault(); void saveSheet(); }}>
+              {sheet === "picks" ? null : (
+                <input value={name} maxLength={60} onChange={(event) => setName(event.target.value)} placeholder="Название" aria-label="Название коллекции"
+                  className="h-14 w-full rounded-[20px] bg-[#F6F1E9] px-5 text-[18px] text-[#141210] outline-none focus:ring-2 focus:ring-[#EF8759]" />
+              )}
+              {sheet === "rename" ? null : (
+                <div className="mt-2">
+                  {ideas.map((idea) => {
+                    const on = picked.includes(idea.id);
+                    return (
+                      <button key={idea.id} type="button" aria-pressed={on} onClick={() => setPicked(on ? picked.filter((id) => id !== idea.id) : [...picked, idea.id])}
+                        className="flex min-h-12 w-full items-center justify-between gap-3 py-1 text-left text-[16px] text-[#141210]">
+                        <span>{idea.activity.title}</span>
+                        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white ${on ? "bg-[#EF8759]" : "bg-[#E8E1D8]"}`}>
+                          <CheckIcon className="h-4 w-4" />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <button type="submit" className={`${main} mt-4`} disabled={saving || (sheet !== "picks" && !name.trim())}>Сохранить</button>
+            </form>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 
   const root = (
-    <div className={styles.root} data-layout={layout}>
-      {layout === "page" ? (
-        <>
-          {ideasPanel}
-          {view === "collections" ? (
-            <CollectionsDrawer
-              onClose={() => setView("ideas")}
-              body={collectionsPanel}
-            />
-          ) : null}
-        </>
-      ) : (
-        <>
-          {renderHeader?.(
-            view === "collections"
-              ? { kicker: "Мои идеи", title: "Коллекции", onBack: () => setView("ideas") }
-              : { kicker: "Мои идеи", title: loaded ? ideasWord(ideas.length) : "Мои идеи", onBack: onBack ?? (() => undefined) },
-          )}
-          <div className={styles.sheetBody}>{view === "collections" ? collectionsPanel : ideasPanel}</div>
-        </>
-      )}
+    <div>
+      {layout === "sheet"
+        ? renderHeader?.({ kicker: "Мои идеи", title: "Идеи", onBack: onBack ?? (() => undefined) })
+        : null}
+      <div className={layout === "sheet" ? "px-6 pb-6" : ""}>{body}</div>
+      {collectionSheet}
 
       <SaveToPlanModal
         open={planModalId !== null}
@@ -856,169 +622,8 @@ export function IdeasCollections({
 
   if (layout !== "page") return root;
   return (
-    <AccountPage
-      title="Мои идеи и коллекции"
-      lead="Сохраняйте понравившиеся активности, собирайте их в коллекции и переносите в план, когда удобно."
-    >
+    <AccountPage heading={<PlanTabs current="ideas" />} className="max-w-xl px-6 py-3 sm:px-6 lg:px-6 lg:py-10">
       {root}
     </AccountPage>
-  );
-}
-
-/* ——— экран «Мои коллекции» ——— */
-
-function CollectionsPanel({
-  collections,
-  itemsByCollection,
-  currentId,
-  onOpen,
-  onCreate,
-  onCreated,
-}: {
-  collections: CollectionSummary[];
-  itemsByCollection: Map<string, IdeaItem[]>;
-  currentId: string;
-  onOpen: (id: string) => void;
-  onCreate: (title: string) => Promise<CollectionSummary | null>;
-  onCreated: (id: string) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<CollectionSort>("new");
-  const [making, setMaking] = useState(false);
-  const [title, setTitle] = useState("");
-
-  const needle = query.trim().toLowerCase();
-  const rows = collections.map((collection, index) => {
-    const items = itemsByCollection.get(collection.id) ?? [];
-    return { ...collection, index, items, count: Math.max(collection.count, items.length) };
-  });
-  const filtered = sortCollections(
-    rows.filter(
-      (row) => !needle || row.title.toLowerCase().includes(needle) || row.items.some((idea) => idea.activity.title.toLowerCase().includes(needle)),
-    ),
-    sort,
-  );
-
-  async function create() {
-    const name = title.trim();
-    if (!name) return;
-    const collection = await onCreate(name);
-    if (collection) onCreated(collection.id);
-  }
-
-  return (
-    <div className={styles.colls}>
-      <label className={styles.srch}>
-        <Search size={18} strokeWidth={1.8} aria-hidden />
-        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Найти коллекцию или идею" aria-label="Поиск" />
-        {query ? (
-          <button type="button" onClick={() => setQuery("")} aria-label="Очистить">
-            <X size={14} strokeWidth={2.2} aria-hidden />
-          </button>
-        ) : null}
-      </label>
-      <div className={styles.sort} role="radiogroup" aria-label="Сортировка">
-        <span className={styles.mono}>сортировка</span>
-        {(
-          [
-            ["new", "Новые"],
-            ["az", "А–Я"],
-            ["big", "Больше идей"],
-          ] as const
-        ).map(([key, label]) => (
-          <button key={key} type="button" role="radio" aria-checked={sort === key} className={sort === key ? styles.on : ""} onClick={() => setSort(key)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      {making ? (
-        <div className={cn(styles.cr, styles.mk)}>
-          <span className={styles.ctm}>
-            <FolderOpen size={22} strokeWidth={1.8} aria-hidden />
-          </span>
-          <input
-            autoFocus
-            value={title}
-            maxLength={60}
-            onChange={(event) => setTitle(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void create();
-              if (event.key === "Escape") {
-                setMaking(false);
-                setTitle("");
-              }
-            }}
-            placeholder="Название коллекции"
-            aria-label="Название коллекции"
-          />
-          <button type="button" className={cn(styles.go, styles.sm)} disabled={!title.trim()} onClick={() => void create()}>
-            Создать
-          </button>
-        </div>
-      ) : (
-        <button type="button" className={cn(styles.cr, styles.new)} onClick={() => setMaking(true)}>
-          <span className={styles.ctm}>
-            <Plus size={22} strokeWidth={2} aria-hidden />
-          </span>
-          <span className={styles.crb}>
-            <b>Новая коллекция</b>
-            <span className={styles.mono}>собрать идеи в подборку</span>
-          </span>
-        </button>
-      )}
-      <div className={styles.crl}>
-        {filtered.map((row) => {
-          const hit = needle && !row.title.toLowerCase().includes(needle) ? row.items.find((idea) => idea.activity.title.toLowerCase().includes(needle)) : null;
-          return (
-            <button key={row.id} type="button" className={cn(styles.cr, currentId === row.id && styles.on)} onClick={() => onOpen(row.id)}>
-              <Mosaic items={row.items} />
-              <span className={styles.crb}>
-                <b>{row.title}</b>
-                <span className={styles.mono}>{`Личная · ${row.count ? ideasWord(row.count) : "пусто"}`}</span>
-                {hit ? <span className={styles.hit}>{`нашли: ${hit.activity.title}`}</span> : null}
-              </span>
-              <ArrowRight size={18} strokeWidth={1.8} aria-hidden />
-            </button>
-          );
-        })}
-      </div>
-      {filtered.length === 0 ? (
-        <div className={styles.empty}>
-          <b>Ничего не нашли</b>
-          <span>{needle ? "Попробуйте другое слово или сбросьте поиск" : "Здесь пока пусто"}</span>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** Правая панель страницы: scrim + карточка 500px, закрытие по крестику, клику по scrim и Esc. */
-function CollectionsDrawer({ body, onClose }: { body: ReactNode; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div
-      className={styles.scrim}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <aside className={styles.drawer} role="dialog" aria-label="Мои коллекции">
-        <div className={styles.dhd}>
-          <div>
-            <b>Мои коллекции</b>
-          </div>
-          <button type="button" className={styles.x} onClick={onClose} aria-label="Закрыть">
-            <X size={18} strokeWidth={2} aria-hidden />
-          </button>
-        </div>
-        <div className={styles.dbd}>{body}</div>
-      </aside>
-    </div>
   );
 }

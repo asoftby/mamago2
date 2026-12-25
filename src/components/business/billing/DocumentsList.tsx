@@ -19,14 +19,14 @@ export function DocumentsList({ groupedDocuments }: DocumentsListProps) {
 
   if (months.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-stone-200 p-12 text-center shadow-sm">
-        <div className="w-16 h-16 rounded-2xl bg-stone-100 flex items-center justify-center mx-auto mb-4">
-          <FileText className="w-8 h-8 text-stone-400" />
+      <div className="bg-white rounded-[22px] border border-[#ECE6DD] p-12 text-center shadow-sm">
+        <div className="w-16 h-16 rounded-[22px] bg-[#F6F1E9] flex items-center justify-center mx-auto mb-4">
+          <FileText className="w-8 h-8 text-[#8B837A]" />
         </div>
-        <h3 className="text-lg font-semibold text-stone-950 mb-2">
+        <h3 className="text-lg font-semibold text-[#141210] mb-2">
           Документы пока отсутствуют
         </h3>
-        <p className="text-sm text-stone-600 max-w-md mx-auto">
+        <p className="text-sm text-[#5C544B] max-w-md mx-auto">
           Здесь будут оформленные для вашей компании счета и акты.
         </p>
       </div>
@@ -46,10 +46,10 @@ export function DocumentsList({ groupedDocuments }: DocumentsListProps) {
           <div key={month}>
             {/* Month Header */}
             <div className="mb-4">
-              <h2 className="text-sm font-semibold text-stone-950 uppercase tracking-wide">
+              <h2 className="text-sm font-semibold text-[#141210] uppercase tracking-wide">
                 {month}
               </h2>
-              <div className="h-px bg-stone-200 mt-2" />
+              <div className="h-px bg-[#ECE6DD] mt-2" />
             </div>
 
             {/* Documents */}

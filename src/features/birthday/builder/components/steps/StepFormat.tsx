@@ -1,5 +1,6 @@
 "use client";
 
+import { StepHeading, STEP_SECTION_TITLE } from "../StepHeading";
 import type { ReactNode } from "react";
 import type { BirthdayBuilderWithGate } from "../../hooks/useBirthdayBuilderWithGate";
 import type { PlaceType } from "../../types/builder";
@@ -45,45 +46,14 @@ function OptionRow({
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      style={{
-        width: "100%",
-        display: "flex",
-        alignItems: "center",
-        gap: 16,
-        padding: "18px 20px",
-        minHeight: 82,
-        borderRadius: 16,
-        textAlign: "left",
-        cursor: "pointer",
-        background: "#FAF7F1",
-        border: `1px solid ${selected ? "#141210" : "rgba(20,18,16,.10)"}`,
-        transition: "all .15s",
-      }}
+      className={`flex min-h-[76px] w-full cursor-pointer items-center gap-4 rounded-[20px] border-2 px-[18px] py-3.5 text-left transition-colors ${selected ? "border-primary bg-white" : "border-transparent bg-[#F6F1E9] hover:bg-[#ECE6DD]"}`}
     >
-      <span style={{ fontSize: 24, lineHeight: 1, flexShrink: 0 }}>{icon}</span>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 16, fontWeight: 600, letterSpacing: "-.01em", color: "#141210" }}>
-          {title}
-        </span>
-        {sub && (
-          <span style={{ display: "block", fontSize: 13, color: "rgba(20,18,16,.55)", marginTop: 2 }}>
-            {sub}
-          </span>
-        )}
+      <span aria-hidden className="shrink-0 text-[24px] leading-none">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[16px] font-semibold text-[#141210]">{title}</span>
+        {sub && <span className="mt-0.5 block text-[13px] text-[#5C544B]">{sub}</span>}
       </span>
-      <span
-        style={{
-          width: 24,
-          height: 24,
-          borderRadius: 99,
-          flexShrink: 0,
-          border: `1.5px solid ${selected ? "#E86A3A" : "rgba(20,18,16,.18)"}`,
-          background: selected ? "#E86A3A" : "transparent",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
+      <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${selected ? "bg-primary" : "border-[1.5px] border-[#CFC8BF]"}`}>
         {selected && <CheckIcon />}
       </span>
     </button>
@@ -100,61 +70,13 @@ export function StepFormat({ builder }: Props) {
 
   return (
     <div>
-      <span
-        style={{
-          fontFamily: "var(--font-mono, ui-monospace)",
-          fontSize: 11,
-          letterSpacing: ".14em",
-          textTransform: "uppercase",
-          color: "#C24E22",
-        }}
-      >
-        ● Шаг 3 · формат и бюджет
-      </span>
+      <StepHeading title="Где и за сколько?" />
 
-      <h2
-        style={{
-          fontFamily: "var(--font-sans, ui-sans-serif, system-ui, sans-serif)",
-          fontWeight: 700,
-          margin: "14px 0 0",
-          fontSize: 50,
-          fontStyle: "normal",
-          lineHeight: 0.98,
-          letterSpacing: "-.025em",
-          color: "#141210",
-        }}
-      >
-        Где и за{" "}
-        сколько?
-      </h2>
-
-      <div
-        style={{
-          marginTop: 24,
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-          gap: 24,
-          alignItems: "start",
-        }}
-      >
+      <div className="mt-6 grid items-start gap-7 [grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]">
         {/* Format */}
         <div>
-          <div
-            style={{
-              fontFamily: "var(--font-mono, ui-monospace)",
-              fontSize: 11,
-              letterSpacing: ".14em",
-              textTransform: "uppercase",
-              color: "rgba(20,18,16,.55)",
-              marginBottom: 12,
-              minHeight: 56,
-            }}
-          >
-            Формат праздника
-            <p style={{ fontFamily: "var(--font-sans, ui-sans-serif, system-ui)", fontSize: 12, lineHeight: 1.4, letterSpacing: "normal", textTransform: "none", margin: "5px 0 0", color: "rgba(20,18,16,.55)" }}>
-              Выберите удобное место для праздника. Остальное поможем организовать.
-            </p>
-          </div>
+          <span className={STEP_SECTION_TITLE}>Формат праздника</span>
+          <p className="-mt-1.5 mb-3 text-[14px] leading-[1.4] text-[#5C544B]">Выберите удобное место для праздника. Остальное поможем организовать.</p>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {FORMATS.map((f) => (
               <OptionRow
@@ -171,22 +93,8 @@ export function StepFormat({ builder }: Props) {
 
         {/* Budget */}
         <div>
-          <div
-            style={{
-              fontFamily: "var(--font-mono, ui-monospace)",
-              fontSize: 11,
-              letterSpacing: ".14em",
-              textTransform: "uppercase",
-              color: "rgba(20,18,16,.55)",
-              marginBottom: 12,
-              minHeight: 56,
-            }}
-          >
-            Бюджет
-            <p style={{ fontFamily: "var(--font-sans, ui-sans-serif, system-ui)", fontSize: 12, lineHeight: 1.4, letterSpacing: "normal", textTransform: "none", margin: "5px 0 0", color: "rgba(20,18,16,.55)" }}>
-              Укажите примерный бюджет. Покажем подходящие варианты, даже если стоимость немного отличается.
-            </p>
-          </div>
+          <span className={STEP_SECTION_TITLE}>Бюджет</span>
+          <p className="-mt-1.5 mb-3 text-[14px] leading-[1.4] text-[#5C544B]">Укажите примерный бюджет. Покажем подходящие варианты, даже если стоимость немного отличается.</p>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {BUDGETS.map((b) => (
               <OptionRow

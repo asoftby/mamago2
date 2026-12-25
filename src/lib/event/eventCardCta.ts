@@ -62,7 +62,22 @@ export type EventCardCtaSource = {
   hasBookableSlot?: boolean;
   /** When a card recommends a particular occurrence, another date or slot cannot qualify it. */
   occurrenceAt?: Date;
+  /** Sessions with their own ticket links, when the query loaded them. */
+  sessions?: ReadonlyArray<{ startsAt: Date; buyUrl?: string | null; isSaleOpen?: boolean | null; withdrawnAt?: Date | null }>;
 };
+
+/** Ticket link of the nearest upcoming session still on sale (or of the recommended occurrence). */
+function sessionTicketLink(source: EventCardCtaSource, now: Date): string | null {
+  const open = (source.sessions ?? [])
+    .filter(s => !s.withdrawnAt && s.isSaleOpen !== false && s.startsAt.getTime() >= now.getTime())
+    .filter(s => !source.occurrenceAt || s.startsAt.getTime() === source.occurrenceAt.getTime())
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  for (const session of open) {
+    const url = httpUrl(session.buyUrl?.trim() || null);
+    if (url) return url;
+  }
+  return null;
+}
 
 function scheduleString(scheduleJson: unknown, key: string): string | null {
   if (!scheduleJson || typeof scheduleJson !== "object" || Array.isArray(scheduleJson)) return null;
@@ -100,7 +115,7 @@ export function getConfiguredFutureSlotStarts(source: EventCardCtaSource, now: D
 export function resolveEventCardCta(source: EventCardCtaSource, now: Date = new Date()): EventCardCta | null {
   const mode = scheduleString(source.scheduleJson, "participationMode");
   if (mode === "external-link") {
-    const ticket = httpUrl(scheduleString(source.scheduleJson, "ticketLink"));
+    const ticket = sessionTicketLink(source, now) ?? httpUrl(scheduleString(source.scheduleJson, "ticketLink"));
     return ticket ? { kind: "link", label: "Купить билет", url: decorateStoredTicketLink(ticket) } : null;
   }
   const prebookMethod = mode === "prebook" ? scheduleString(source.scheduleJson, "prebookMethod") : null;

@@ -27,7 +27,7 @@ describe("buildBusinessCabinetNavModel", () => {
     assert.deepEqual(model.crumbs, [
       { label: "Кабинет", href: "/business/dashboard" },
       { label: "Настройки", href: "/business/settings" },
-      { label: "Компания" },
+      { label: "Реквизиты" },
     ]);
   });
 
@@ -67,5 +67,15 @@ describe("buildBusinessCabinetNavModel", () => {
       { label: "Публикации", href: "/business/publications" },
       { label: "События" },
     ]);
+  });
+
+  it("sends Back one level up", () => {
+    const parent = (path: string) => buildBusinessCabinetNavModel(path).parentHref;
+    assert.equal(parent("/business/reviews"), "/business/dashboard");
+    assert.equal(parent("/business/settings/company"), "/business/settings");
+    assert.equal(parent("/business/publications/events"), "/business/dashboard");
+    assert.equal(parent("/business/direct/clxxxxxxxxxxxxxxxxxx"), "/business/direct");
+    assert.equal(parent("/events/clxxxxxxxxxxxxxxxxxx/boost"), "/events");
+    assert.equal(parent("/documents/acts"), "/dashboard");
   });
 });

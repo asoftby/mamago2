@@ -277,7 +277,7 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
                 disabled={!isEditable}
                 className={`p-3 rounded-lg border-2 transition-all ${
                   data.campProgramType === option.value
-                    ? "border-orange-500 bg-orange-50"
+                    ? "border-brand bg-brand/5"
                     : "border-gray-200 bg-white hover:border-gray-300"
                 } ${!isEditable ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
               >
