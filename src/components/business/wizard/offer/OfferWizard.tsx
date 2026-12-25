@@ -86,6 +86,7 @@ import { Step4Conditions } from "./steps/Step4Conditions";
 import { Step5Pricing } from "./steps/Step5Pricing";
 import { BookingServicesEditor } from "./components/BookingServicesEditor";
 import { PartyResourceSchedule } from "./components/PartyResourceSchedule";
+import { partyOfferRequiresHallCovers } from "@/lib/offers/partyOfferMedia";
 import { Step6Contacts } from "./steps/Step6Contacts";
 import { FaqStep } from "../shared/FaqStep";
 
@@ -806,6 +807,8 @@ export function OfferWizard({
           offerKind: formData.productType === "ONE_TIME_ACTIVITY" ? "EVENT" : formData.offerKind,
           offerDurationType: formData.durationType,
           offerCampProgramType: formData.campProgramType,
+          offerProductType: formData.productType,
+          firstPublication: true,
         });
         return;
       }
@@ -864,6 +867,8 @@ export function OfferWizard({
         offerKind: formData.offerKind,
         offerDurationType: formData.durationType,
         offerCampProgramType: formData.campProgramType,
+        offerProductType: formData.productType,
+        firstPublication: !isPublishedEditMode && !revisionSentToModeration,
       });
     } catch (error: unknown) {
       console.error("Submit error:", error);
@@ -1037,7 +1042,8 @@ export function OfferWizard({
                     )}
                   </div>
                 ) : (
-                  <PartyResourceSchedule offerId={offerId} />
+                  <PartyResourceSchedule offerId={offerId}
+                    hallCoverRequired={partyOfferRequiresHallCovers({ productType: formData.productType, category: formData.partyCategory })} />
                 )}
               </div>
             )}

@@ -102,7 +102,29 @@ export function ContentSuccessModal({
             </DialogDescription>
           </div>
         </DialogHeader>
+        {state.nextSteps?.length ? (
+          <ol className="space-y-3" aria-label="Что дальше">
+            {state.nextSteps.map((step, index) => (
+              <li key={step.title} className="flex gap-3 text-left">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary" aria-hidden>
+                  {index + 1}
+                </span>
+                <div className="space-y-0.5">
+                  <p className="text-sm font-semibold">{step.title}</p>
+                  <p className="text-sm text-muted-foreground">{step.text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : null}
         <DialogFooter className="flex-col gap-2 sm:flex-col">
+          {state.nextStepsAction ? (
+            <Button variant="business" className="h-auto w-full rounded-[16px] py-[14px] font-semibold" asChild>
+              <Link href={hydrated ? sameOriginUrl(state.nextStepsAction.href) : state.nextStepsAction.href} onClick={() => onOpenChange(false)}>
+                {state.nextStepsAction.label}
+              </Link>
+            </Button>
+          ) : null}
           {state.openAction && openHref ? (
             <PrimaryButton className="w-full" asChild>
               <a

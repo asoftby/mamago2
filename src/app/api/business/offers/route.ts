@@ -1,4 +1,5 @@
 import { packageComponentInputSchema, PackageComponentsError, savePackageComponents } from "@/server/offers/packageComponents";
+import { sanitizePartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -34,6 +35,7 @@ import { syncOfferMediaUsage } from "@/server/services/media/media-usage.service
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { formatZodErrorResponse } from "@/lib/validation/zodErrorResponse";
 import { PartyOfferMoneyError, assertPartyOfferPayloadMoney, assertPartyOfferSubmittablePrice } from "@/lib/offers/partyOfferMoney";
+import { PartyOfferMediaError, assertPartyOfferPayloadMedia, assertPartyOfferSubmittableMedia } from "@/lib/offers/partyOfferMedia";
 import { shouldRejectUnlinkedPlaceForOfferMutation } from "@/lib/offers/offerLinkedBusinessAccess";
 import { notifyAdminsPublicationSubmitted } from "@/server/services/notification.service";
 import { offerScheduleInputSchema } from "@/lib/offers/offerSchedule";
@@ -346,6 +348,8 @@ export async function POST(request: NextRequest) {
         partyPriceMode: data.partyPriceMode,
         pricingOptions: data.pricingMode === "MULTIPLE" ? data.pricingOptions : undefined,
       });
+      // Party offers: safe media URLs on every save; a cover to submit or publish.
+      assertPartyOfferPayloadMedia({ productType, coverImage: data.coverImage, gallery: data.gallery, videoUrl: data.videoUrl });
 
       // Calculate price fields
       let priceFrom: number | null = null;
@@ -385,8 +389,14 @@ export async function POST(request: NextRequest) {
       }
       if (data.status === "PENDING" || data.status === "PUBLISHED") {
         assertPartyOfferSubmittablePrice({ productType, priceMode, priceFrom, priceItems });
+        assertPartyOfferSubmittableMedia({ productType, coverImage: data.coverImage });
       }
       if (data.packageComponents !== undefined && data.details) delete data.details.includedCategories;
+      // Category fields are descriptive only: keep known keys and allowed values, never trust the client shape.
+      if (data.details && "categoryFields" in data.details) {
+        const fields = productType === "PARTY_SERVICE" ? sanitizePartyCategoryFields(data.category, data.details.categoryFields) : {};
+        if (Object.keys(fields).length > 0) data.details.categoryFields = fields; else delete data.details.categoryFields;
+      }
       const offer = await prisma.$transaction(async (tx) => {
         const createdOffer = await tx.offer.create({
           data: {
@@ -588,7 +598,7 @@ export async function POST(request: NextRequest) {
     console.error("Create offer error:", error);
     
     if (error instanceof PackageComponentsError) return NextResponse.json({ error: error.message }, { status: 409 });
-    if (error instanceof PartyOfferMoneyError) {
+    if (error instanceof PartyOfferMoneyError || error instanceof PartyOfferMediaError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 422 });
     }
 
