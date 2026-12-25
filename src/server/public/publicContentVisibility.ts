@@ -1,6 +1,7 @@
 import { hasFullPublicReleaseScope, isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import type { Prisma } from "@prisma/client";
-import { ContentStatus, ScheduleMode } from "@prisma/client";
+import { ActivityType, ContentStatus, ScheduleMode } from "@prisma/client";
+import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import {
   activityOwnerBusinessActiveWhere,
   placeOwnerBusinessActiveWhere,
@@ -141,6 +142,34 @@ export function getActivityNotExpiredForPublicWhere(
                 ScheduleMode.ALWAYS,
                 ScheduleMode.ON_DEMAND,
                 ScheduleMode.RECURRING,
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/**
+ * Поиск: прошедшие события не показываем, сегодняшние остаются до конца дня по Минску.
+ * Тип расписания не продлевает событие, у которого были даты и все они прошли
+ * (то же правило PAST, что в getEventTemporalState). Не-события по датам не режем.
+ */
+export function getSearchableActivityDateWhere(now: Date = new Date()): Prisma.ActivityWhereInput {
+  const dayStart = localWallClockToUtc(getLocalDateKey(now), "00:00");
+  return {
+    OR: [
+      { type: { not: ActivityType.EVENT } },
+      {
+        AND: [
+          getActivityNotExpiredForPublicWhere(dayStart),
+          {
+            NOT: {
+              AND: [
+                { OR: [{ nextOccurrenceAt: null }, { nextOccurrenceAt: { lt: dayStart } }] },
+                { sessions: { some: { withdrawnAt: null } } },
+                { sessions: { none: { withdrawnAt: null, startsAt: { gte: dayStart } } } },
               ],
             },
           },
