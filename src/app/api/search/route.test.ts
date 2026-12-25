@@ -25,6 +25,7 @@ import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { prismaBase as prisma } from "@/lib/prisma";
 import { GET } from "./route";
+import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { findCityBySlug } from "@/server/geo/findCityBySlug";
 
 const FIXTURE_ENTITY_ID = "test-fixture-search-word-order-activity";
@@ -203,6 +204,59 @@ async function testBoundedSearchPagination() {
   }
 }
 
+async function testPastEventsAreHidden() {
+  const prefix = `auditpast${Date.now()}`;
+  const day = 24 * 60 * 60 * 1000;
+  const today = localWallClockToUtc(getLocalDateKey(new Date()), "00:00");
+  const past = new Date(today.getTime() - 1);
+  const future = new Date(today.getTime() + 3 * day);
+  const cases = [
+    { key: "past-session", scheduleMode: "ONE_TIME", sessions: [past], visible: false },
+    { key: "past-stale-next", scheduleMode: "ONE_TIME", next: past, visible: false },
+    { key: "recurring-finished", scheduleMode: "RECURRING", sessions: [past], visible: false },
+    { key: "recurring-withdrawn-future", scheduleMode: "RECURRING", sessions: [past], withdrawn: [future], visible: false },
+    { key: "no-dates-one-time", scheduleMode: "ONE_TIME", visible: false },
+    { key: "future-session", scheduleMode: "ONE_TIME", sessions: [future], visible: true },
+    { key: "today-already-started", scheduleMode: "ONE_TIME", sessions: [today], visible: true },
+    { key: "long-running", scheduleMode: "MULTI_DATE", sessions: [new Date(today.getTime() - 20 * day), future], visible: true },
+    { key: "recurring-next", scheduleMode: "RECURRING", next: future, visible: true },
+    { key: "always", scheduleMode: "ALWAYS", visible: true },
+    { key: "permanent", type: "PERMANENT", scheduleMode: "ONE_TIME", visible: true },
+  ] as const satisfies ReadonlyArray<{
+    key: string; type?: "PERMANENT"; scheduleMode: "ONE_TIME" | "MULTI_DATE" | "RECURRING" | "ALWAYS";
+    sessions?: Date[]; withdrawn?: Date[]; next?: Date; visible: boolean;
+  }>;
+  const owner = await prisma.user.create({ data: { email: `${prefix}@example.invalid` } });
+  try {
+    for (const item of cases) {
+      const id = `${prefix}-${item.key}`;
+      const sessions = [
+        ...("sessions" in item ? item.sessions.map((startsAt) => ({ startsAt })) : []),
+        ...("withdrawn" in item ? item.withdrawn.map((startsAt) => ({ startsAt, withdrawnAt: new Date() })) : []),
+      ];
+      await prisma.activity.create({ data: {
+        id, ownerUserId: owner.id, title: prefix, shortDesc: prefix, ageTags: [], status: "PUBLISHED",
+        type: "type" in item ? item.type : "EVENT", scheduleMode: item.scheduleMode,
+        nextOccurrenceAt: "next" in item ? item.next : null, sessions: { create: sessions },
+      } });
+      await prisma.searchDocument.create({ data: {
+        entityType: "activity", entityId: id, title: prefix, searchText: prefix, metaLine: "",
+        urlPath: `/minsk/events/${id}`, isPublished: true, boost: 1,
+      } });
+    }
+    const expected = cases.filter((item) => item.visible).map((item) => item.key).sort();
+    const modes: Array<Record<string, string>> = [{ limit: "20" }, { mode: "full" }];
+    for (const params of modes) {
+      const found = (await search(prefix, params)).map((r) => r.id.slice(prefix.length + 1)).sort();
+      assert.deepEqual(found, expected, `past events must not be searchable: ${JSON.stringify(params)}`);
+    }
+  } finally {
+    await prisma.searchDocument.deleteMany({ where: { entityId: { startsWith: prefix } } });
+    await prisma.activity.deleteMany({ where: { ownerUserId: owner.id } });
+    await prisma.user.delete({ where: { id: owner.id } });
+  }
+}
+
 async function testSingleTokenQueryUnaffected() {
   await withFixtureDocument(async () => {
     const results = await search("поросенка");
@@ -378,6 +432,7 @@ async function main() {
   await testBoundedSearchPagination();
   await testMultiWordQueryRequiresAllTokens();
   await testStaleDocumentExcluded();
+  await testPastEventsAreHidden();
   await testConcurrentVisibilityTransition();
   await testOversizedQueryDoesNotCrash();
   await testManyTokenQueryDoesNotCrash();
