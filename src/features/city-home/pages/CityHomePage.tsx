@@ -26,6 +26,7 @@ import type { PublicRouteCardModel } from "@/components/routes/types";
 import { summarizeRouteBudget } from "@/lib/routes/routeBudget";
 import { getHomeSectionAvailability } from "@/features/city-home/config/homeSectionAvailability";
 import { loadNearbyOnlyWhenEmpty } from "@/features/city-home/lib/loadNearbyOnlyWhenEmpty";
+import { ActivationBannerHost } from "@/features/city-home/components/ActivationBannerHost";
 import { HomeWhoRow } from "@/features/city-home/components/HomeWhoRow";
 import { HomeBirthdayBanner } from "@/features/city-home/components/HomeBirthdayBanner";
 import { BreakingNewsStories } from "@/components/journal/BreakingNewsStories";
@@ -160,6 +161,7 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
           <HomeWhoRow citySlug={city.slug} />
           {sectionAvailability.birthday ? <HomeBirthdayBanner citySlug={city.slug} /> : null}
         </div>
+        <ActivationBannerHost />
         <div className="mt-7 empty:hidden lg:mt-16">
           <BreakingNewsStories news={news} basePath={buildPublicPath(`/${city.slug}/blog`)} citySlug={city.slug} section="home" />
         </div>

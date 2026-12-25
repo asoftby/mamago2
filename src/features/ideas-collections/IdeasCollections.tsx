@@ -22,7 +22,7 @@ import {
   type CollectionMemberships,
   type CollectionSummary,
 } from "@/app/(public)/me/ideas/collectionState";
-import { ideaKindLabel, ideaMetaLine, ideaPriceLine, isPastIdea } from "./ideaPresentation";
+import { ideaKindLabel, ideaMetaLine, ideaPriceLine, isPastIdea, sortCollections, sortIdeas, type IdeaSort } from "./ideaPresentation";
 import { ROW_COVER_CLASS } from "@/components/events/rowCover";
 
 /** Окно коллекции: что в нём сейчас открыто. */
@@ -91,6 +91,8 @@ export function IdeasCollections({
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<IdeaSort>("new");
   const [planModalId, setPlanModalId] = useState<string | null>(null);
 
   // Идеи (кроме статей) приходят с сервера страницы или из /api/me/ideas; статьи догружаем отдельно, как раньше.
@@ -147,7 +149,14 @@ export function IdeasCollections({
 
   // Выбранной коллекции больше нет (удалена/не найдена) — показываем все идеи.
   const current = collections.find((item) => item.id === filter) ?? null;
-  const visible = current ? ideas.filter((idea) => visibleInCollection(idea, current.id, memberships)) : ideas;
+  // Поиск находит и саму идею, и коллекцию, в которой она лежит.
+  const needle = query.trim().toLowerCase();
+  const matches = (title: string) => title.toLowerCase().includes(needle);
+  const inCurrent = current ? ideas.filter((idea) => visibleInCollection(idea, current.id, memberships)) : ideas;
+  const visible = sortIdeas(needle ? inCurrent.filter((idea) => matches(idea.activity.title)) : inCurrent, sort);
+  const shownCollections = sortCollections(collections, sort).filter((item) =>
+    !needle || item.id === current?.id || matches(item.title) ||
+    ideas.some((idea) => matches(idea.activity.title) && visibleInCollection(idea, item.id, memberships)));
 
   const refreshCollections = useCallback(async () => {
     try {
@@ -455,8 +464,22 @@ export function IdeasCollections({
     <p className="py-10 text-center text-[16px] text-[#5C544B]">Не удалось загрузить идеи. Проверьте соединение и откройте экран ещё раз.</p>
   ) : (
     <>
+      {ideas.length > 1 || collections.length > 1 ? (
+        <>
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Найти идею или коллекцию" aria-label="Поиск по идеям"
+            className="mb-2 h-14 w-full rounded-[20px] bg-[#F6F1E9] px-5 text-[18px] text-[#141210] outline-none focus:ring-2 focus:ring-[#EF8759]" />
+          <div role="group" aria-label="Сортировка" className="-mx-6 flex gap-2 overflow-x-auto px-6 py-1 [scrollbar-width:none]">
+            {([["new", "Новые"], ["az", "А–Я"], ...(collections.length > 1 ? [["big", "Больше идей"] as const] : [])] as const).map(([key, label]) => (
+              <button key={key} type="button" aria-pressed={sort === key} onClick={() => setSort(key)}
+                className={`${chip} ${sort === key ? "bg-[#FFE8DC] text-[#A84A22]" : "bg-[#F6F1E9] text-[#141210]"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
       <div className="-mx-6 flex gap-2 overflow-x-auto px-6 py-1 [scrollbar-width:none]">
-        {[{ id: "all", title: "Все" }, ...collections].map((item) => {
+        {[{ id: "all", title: "Все" }, ...shownCollections].map((item) => {
           const on = item.id === (current?.id ?? "all");
           return (
             <button key={item.id} type="button" aria-pressed={on} onClick={() => setFilter(item.id)} className={`${chip} ${on ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9] text-[#141210]"}`}>
@@ -480,6 +503,8 @@ export function IdeasCollections({
 
       {visible.length ? (
         <div className="mt-3">{visible.map(ideaRow)}</div>
+      ) : needle ? (
+        <p className="mt-4 text-[17px] text-[#5C544B]">Ничего не нашли. Попробуйте другое слово.</p>
       ) : current ? (
         <p className="mt-4 text-[17px] text-[#5C544B]">Здесь пока пусто.</p>
       ) : (

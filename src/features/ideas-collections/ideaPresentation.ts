@@ -33,6 +33,21 @@ export function isPastIdea(idea: IdeaItem): boolean {
   return idea.ideaType === "ACTIVITY" && idea.activity.temporalState === "PAST";
 }
 
+export type IdeaSort = "new" | "az" | "big";
+
+/** Порядок коллекций: новые сверху, по алфавиту или по числу идей. */
+export function sortCollections<T extends { title: string; count: number }>(collections: T[], sort: IdeaSort): T[] {
+  const newest = [...collections].reverse();
+  if (sort === "az") return newest.sort((a, b) => a.title.localeCompare(b.title, "ru"));
+  return sort === "big" ? newest.sort((a, b) => b.count - a.count) : newest;
+}
+
+/** Идеи уже идут от новых к старым; прошедшие всегда остаются в конце. */
+export function sortIdeas(ideas: IdeaItem[], sort: IdeaSort): IdeaItem[] {
+  if (sort !== "az") return ideas;
+  return [...ideas].sort((a, b) => Number(isPastIdea(a)) - Number(isPastIdea(b)) || a.activity.title.localeCompare(b.activity.title, "ru"));
+}
+
 /** Цена как на карточках сервиса; нет данных — нет строки. */
 export function ideaPriceLine(idea: IdeaItem): string | null {
   const price = idea.activity.priceFrom;
