@@ -10,7 +10,7 @@ import {
 import prisma from "@/lib/prisma";
 import { generateToken } from "@/lib/auth/crypto";
 import { emailService } from "@/features/email/server/email-service";
-import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
+import { getBusinessInvitePublicBaseUrl } from "@/features/email/lib/business-invite-url";
 
 export const BUSINESS_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const BUSINESS_INVITE_PUBLIC_ACCEPT_PATH = "/invite/business";
@@ -182,7 +182,7 @@ export async function createBusinessInvite(
     },
   });
 
-  const base = getPublicBaseUrl();
+  const base = getBusinessInvitePublicBaseUrl();
   const acceptPath = buildBusinessInviteAcceptPath(token);
   const acceptUrl = `${base}${acceptPath}`;
 
@@ -223,13 +223,6 @@ export async function createBusinessInvite(
   };
 }
 
-function getPublicBaseUrl(): string {
-  const env = process.env.APP_PUBLIC_URL || process.env.NEXT_PUBLIC_APP_URL || process.env.VERCEL_URL;
-  if (env) {
-    return env.startsWith("http") ? env.replace(/\/$/, "") : `https://${env.replace(/\/$/, "")}`;
-  }
-  return getCanonicalPublicAppUrl();
-}
 
 export type AcceptInviteResult =
   | { ok: true; alreadyMember?: boolean; businessId: string; email: string }
@@ -526,7 +519,7 @@ export async function resendBusinessInvite(
     data: { updatedAt: now },
   });
 
-  const base = getPublicBaseUrl();
+  const base = getBusinessInvitePublicBaseUrl();
   const acceptPath = buildBusinessInviteAcceptPath(invite.token);
   const acceptUrl = `${base}${acceptPath}`;
 
