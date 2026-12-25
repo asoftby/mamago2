@@ -1,9 +1,8 @@
 "use client";
 
-import { Zap } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from "react";
+import { BoltIcon } from "@/components/icons/solar";
 import { StoryRingItem } from "./StoryRingItem";
-import { StoryModal } from "./StoryModal";
 import { useStoryViewer } from "../hooks/useStoryViewer";
 import { resolveStoryRingCoverUrl } from "../lib/resolveStoryRingCoverUrl";
 import type { StoryCollection } from "../types/story";
@@ -14,6 +13,9 @@ import {
   subscribeWeatherStory,
   hasWeatherStory,
 } from "../lib/weatherStoryBridge";
+
+/* The viewer opens on a click, so its code is not part of the first load. */
+const StoryModal = lazy(() => import("./StoryModal").then((m) => ({ default: m.StoryModal })));
 
 interface StoryRingsProps {
   stories: StoryCollection[];
@@ -80,14 +82,13 @@ export function StoryRings({ stories }: StoryRingsProps) {
           seen={newCount === 0}
           unseenCount={newCount}
           coverImageUrl={resolveStoryRingCoverUrl(story, seenIds)}
-          imagePriority={index === 0}
           fallbackContent={
             story.intent === "breaking_news" ? (
               <div
-                className="flex h-full w-full items-center justify-center rounded-full bg-gradient-to-br from-[#EFF6FF] via-[#DBEAFE] to-[#BFDBFE]"
+                className="flex h-full w-full items-center justify-center rounded-full bg-[#FFF6F1]"
                 aria-hidden
               >
-                <Zap className="h-8 w-8 text-[#2563EB] md:h-10 md:w-10" strokeWidth={1.75} />
+                <BoltIcon className="h-[30px] w-[30px] text-[#EF8759]" />
               </div>
             ) : undefined
           }
@@ -102,7 +103,7 @@ export function StoryRings({ stories }: StoryRingsProps) {
             {firstStoryTitle ? (
               <div className="space-y-1">
                 <p className="text-base font-normal text-white">{NEXT_STORY_LEAD}</p>
-                <h2 className="font-heading text-2xl">{firstStoryTitle}</h2>
+                <h2 className="text-2xl font-semibold tracking-[-0.015em]">{firstStoryTitle}</h2>
               </div>
             ) : null}
           </div>
@@ -112,21 +113,22 @@ export function StoryRings({ stories }: StoryRingsProps) {
         <div role="dialog" aria-modal="true" aria-label={isFinalStory ? "Все истории просмотрены" : "Следующая тема"} className="fixed inset-0 z-[110] flex flex-col items-center justify-center bg-black/85 px-6 text-center text-white">
           {isFinalStory ? (
             <>
-              <h2 className="font-heading text-2xl">{ALL_STORIES_SEEN_TITLE}</h2>
-              <button type="button" onClick={close} className="absolute bottom-[max(32px,env(safe-area-inset-bottom))] left-6 right-6 mx-auto min-h-12 max-w-sm rounded-full bg-white px-5 font-semibold text-black">Закрыть</button>
+              <h2 className="text-2xl font-semibold tracking-[-0.015em]">{ALL_STORIES_SEEN_TITLE}</h2>
+              <button type="button" onClick={close} className="absolute bottom-[max(32px,env(safe-area-inset-bottom))] left-6 right-6 mx-auto min-h-12 max-w-sm rounded-full bg-white px-5 font-semibold text-[#141210]">Закрыть</button>
             </>
           ) : (
             <div className="space-y-3" aria-live="polite">
               <p className="text-sm text-white/60">Вы просмотрели {storySeenLabel(activeStory)}</p>
               <div className="space-y-1">
                 <p className="text-base font-normal text-white">{NEXT_STORY_LEAD}</p>
-                <h2 className="font-heading text-2xl">{storyNextLabel(nextStory)}</h2>
+                <h2 className="text-2xl font-semibold tracking-[-0.015em]">{storyNextLabel(nextStory)}</h2>
               </div>
             </div>
           )}
         </div>
       )}
       {isOpen && !newsComplete && activeStory && activeStoryIndex !== null && (
+        <Suspense fallback={<div className="fixed inset-0 z-[100] bg-black/70" aria-hidden />}>
         <StoryModal
           activeStory={activeStory}
           activeStoryIndex={activeStoryIndex}
@@ -144,6 +146,7 @@ export function StoryRings({ stories }: StoryRingsProps) {
           onResume={resume}
           onItemShown={markSeen}
         />
+        </Suspense>
       )}
     </>
   );

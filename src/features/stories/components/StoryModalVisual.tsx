@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { ChevronLeft, ChevronRight, ImageOff } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, GalleryIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { StoryProgress } from "./StoryProgress";
 import type { StoryCollection, StoryItem } from "../types/story";
@@ -132,8 +132,8 @@ export function StoryModalVisual({
       {/* ── Error fallback ── */}
       {imgError && (
         <div className="absolute inset-0 z-[1] flex flex-col items-center justify-center gap-2 bg-neutral-900">
-          <ImageOff className="h-8 w-8 text-neutral-600" />
-          <p className="text-xs text-neutral-500">Изображение не загрузилось</p>
+          <GalleryIcon className="h-8 w-8 text-white/60" />
+          <p className="text-[14px] text-white/80">Изображение не загрузилось</p>
         </div>
       )}
 
@@ -237,7 +237,7 @@ export function StoryModalVisual({
         aria-label="Назад"
         tabIndex={isFirst ? -1 : 0}
       >
-        <ChevronLeft className="h-5 w-5 md:h-4 md:w-4" />
+        <ChevronLeftIcon className="h-5 w-5 md:h-4 md:w-4" />
       </button>
 
       <button
@@ -251,7 +251,7 @@ export function StoryModalVisual({
         )}
         aria-label="Вперёд"
       >
-        <ChevronRight className="h-5 w-5 md:h-4 md:w-4" />
+        <ChevronRightIcon className="h-5 w-5 md:h-4 md:w-4" />
       </button>
     </div>
   );

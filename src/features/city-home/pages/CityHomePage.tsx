@@ -30,6 +30,7 @@ import { ActivationBannerHost } from "@/features/city-home/components/Activation
 import { HomeWhoRow } from "@/features/city-home/components/HomeWhoRow";
 import { HomeBirthdayBanner } from "@/features/city-home/components/HomeBirthdayBanner";
 import { BreakingNewsStories } from "@/components/journal/BreakingNewsStories";
+import { loadStories, StoriesSection } from "@/features/stories/components/StoriesSection";
 import { buildPublicPath } from "@/lib/routing/surface";
 
 // Wider local candidate pool for audience ranking, without inflating the visible carousel.
@@ -57,6 +58,7 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
   const localRoutesPromise = sectionAvailability.routes
     ? listPublicRoutesByCity(city.id).catch(() => [])
     : Promise.resolve([]);
+  const storiesPromise = loadStories({ cityId: city.id, citySlug: city.slug });
   const newsPromise = listCityHomeNews(city).catch(() => []);
   const articlesPromise = listCityHomeArticles(city).catch(() => []);
   const journalCategoriesPromise = listPopulatedCityBlogCategories(city).catch(() => []);
@@ -156,7 +158,7 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
       <div className="mx-auto w-full max-w-[1200px] px-6 pt-7 lg:px-8 lg:pt-8">
         {/* The sections below stream in and change with the visitor, so the page keeps its own stable H1. */}
         <h1 className="sr-only">{`Куда сходить с ребёнком или всей семьёй ${getCityLocativePhrase(city.slug)}`}</h1>
-        {/* Family row, a birthday reminder, news, events, journal. Weather lives in the header. */}
+        {/* Family row, a birthday reminder, news, stories, events, journal. Weather lives in the header. */}
         <div className="lg:flex lg:items-center lg:justify-between lg:gap-8">
           <HomeWhoRow citySlug={city.slug} />
           {sectionAvailability.birthday ? <HomeBirthdayBanner citySlug={city.slug} /> : null}
@@ -165,6 +167,9 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
         <div className="mt-7 empty:hidden lg:mt-16">
           <BreakingNewsStories news={news} basePath={buildPublicPath(`/${city.slug}/blog`)} citySlug={city.slug} section="home" />
         </div>
+        <Suspense fallback={null}>
+          <StoriesSection storiesPromise={storiesPromise} hideNews={news.length > 0} />
+        </Suspense>
 
         <Suspense fallback={<div className="mt-11 h-48 animate-pulse rounded-2xl bg-muted/30" role="status" aria-label="Загружаем события" />}>
           <HomeEventsStream eventsPromise={eventsPromise} citySlug={city.slug} />

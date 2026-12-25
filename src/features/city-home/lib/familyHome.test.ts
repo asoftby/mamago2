@@ -246,8 +246,11 @@ test("UI contract: one save control, poster, keyboard/ARIA, and truthful empty/e
   const page = readFileSync("src/features/city-home/pages/CityHomePage.tsx", "utf8");
   assert.doesNotMatch(page, /CityHomeKudaSection|getKudaDiscoveryFeed|hasHomeContent|kudaPreviewPromise/);
   assert.match(page, /events.mode === "personal"/);
-  assert.ok(page.indexOf("<StoriesSection cityId=") < page.indexOf('events.mode === "error"'),
+  const stories = page.indexOf("<StoriesSection storiesPromise=");
+  assert.ok(stories > 0 && stories < page.indexOf('events.mode === "error"'),
     "stories must precede both public and personalized afisha");
+  assert.match(page, /<Suspense fallback=\{null\}>\s*<StoriesSection/, "stories stream in and never delay the first paint");
+  assert.doesNotMatch(page, /await storiesPromise/);
   const general = readFileSync("src/features/city-home/components/CityHomeGeneralEvents.tsx", "utf8");
   assert.match(general, /whereToGoTitle\(/);
   assert.doesNotMatch(general, /AGE_GROUPS|age_discovery_unavailable|\/api\/discovery\/events\/page/,

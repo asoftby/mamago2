@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { MapPin, Clock, Tag, Sparkles } from "lucide-react";
+import { ClockIcon, MapPointIcon, StarIcon, UsersIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { resolveStoryActions } from "../lib/story-actions";
@@ -34,7 +34,7 @@ export function StoryModalActionCard({
         onScroll={onPause}
       >
         {/* ── Story context label ── */}
-        <p className="mb-4 text-[11px] font-medium tracking-[0.18em] text-neutral-400">
+        <p className="mb-4 text-[14px] text-[#6F675F] first-letter:uppercase">
           {eyebrow}
         </p>
 
@@ -47,7 +47,7 @@ export function StoryModalActionCard({
                 alt={item.businessName}
                 width={56}
                 height={56}
-                className="rounded-full object-cover ring-1 ring-neutral-200 shrink-0"
+                className="rounded-full object-cover shrink-0"
               />
             ) : (
               <div className="h-14 w-14 rounded-full bg-[#EF8759]/12 flex items-center justify-center shrink-0">
@@ -56,7 +56,7 @@ export function StoryModalActionCard({
                 </span>
               </div>
             )}
-            <span className="text-[13px] font-medium text-neutral-500 leading-tight truncate">
+            <span className="text-[14px] font-medium leading-tight text-[#5C544B] truncate">
               {item.businessName}
             </span>
           </div>
@@ -65,15 +65,15 @@ export function StoryModalActionCard({
         {/* ── Promoted badge ── */}
         {item.isPromoted && (
           <div className="mb-4">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-[5px] text-[11px] font-medium text-amber-700">
-              <Sparkles className="h-3 w-3 shrink-0" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF6F1] px-2.5 py-[5px] text-[11px] font-medium text-[#A84A22]">
+              <StarIcon className="h-3 w-3 shrink-0" />
               Партнёрская рекомендация
             </span>
           </div>
         )}
 
         {/* ── Title ── */}
-        <h3 className="text-[18px] font-semibold text-neutral-900 leading-snug mb-4 line-clamp-3">
+        <h3 className="text-[21px] font-semibold leading-snug tracking-[-0.015em] text-[#141210] mb-4 line-clamp-3">
           {item.title}
         </h3>
 
@@ -81,27 +81,27 @@ export function StoryModalActionCard({
         <div className="space-y-2 mb-4">
           {item.age && (
             <div className="flex items-center gap-2">
-              <Tag className="h-3.5 w-3.5 shrink-0 text-neutral-300" />
-              <span className="text-[13px] text-neutral-500">{item.age}</span>
+              <UsersIcon className="h-5 w-5 shrink-0 text-[#EF8759]" />
+              <span className="text-[15px] text-[#141210]">{item.age}</span>
             </div>
           )}
           {item.datetime && (
             <div className="flex items-center gap-2">
-              <Clock className="h-3.5 w-3.5 shrink-0 text-neutral-300" />
-              <span className="text-[13px] text-neutral-500">{item.datetime}</span>
+              <ClockIcon className="h-5 w-5 shrink-0 text-[#EF8759]" />
+              <span className="text-[15px] text-[#141210]">{item.datetime}</span>
             </div>
           )}
           {item.location && (
             <div className="flex items-center gap-2">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-neutral-300" />
-              <span className="text-[13px] text-neutral-500">{item.location}</span>
+              <MapPointIcon className="h-5 w-5 shrink-0 text-[#EF8759]" />
+              <span className="text-[15px] text-[#141210]">{item.location}</span>
             </div>
           )}
         </div>
 
         {item.description ? (
           <p
-            className="mt-2 mb-5 whitespace-pre-line text-[15px] leading-[1.6] text-neutral-600"
+            className="mt-2 mb-5 whitespace-pre-line text-[15px] leading-[1.6] text-[#5C544B]"
             style={
               item.type === "breaking-news"
                 ? {
@@ -132,10 +132,10 @@ export function StoryModalActionCard({
         >
           {item.price && (
             <div className="mb-3">
-              <p className="mb-0.5 text-[11px] font-medium tracking-[0.18em] text-neutral-400">
+              <p className="mb-0.5 text-[14px] text-[#6F675F]">
                 Стоимость
               </p>
-              <p className="text-[17px] font-semibold text-neutral-900">
+              <p className="text-[17px] font-semibold text-[#141210]">
                 {renderCurrencyText(item.price, { iconSize: "storyPrice" })}
               </p>
             </div>
@@ -152,10 +152,10 @@ export function StoryModalActionCard({
                     onClose();
                   }}
                   className={cn(
-                    "flex h-11 w-full items-center justify-center text-[14px] font-semibold transition-all",
+                    "flex h-[54px] w-full items-center justify-center rounded-full text-[17px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#141210]",
                     action.variant === "primary"
-                      ? "rounded-2xl bg-primary text-primary-foreground hover:bg-primary-hover active:scale-[0.98]"
-                      : "rounded-2xl bg-neutral-100 text-neutral-700 hover:bg-neutral-200 active:scale-[0.98]",
+                      ? "bg-[#EF8759] text-white"
+                      : "bg-[#F6F1E9] text-[#141210]",
                   )}
                 >
                   {action.label}
