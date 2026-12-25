@@ -93,6 +93,10 @@ function getStarterTemplateName(type: EmailTemplateType): string {
       return "Verify email";
     case "RESET_PASSWORD":
       return "Reset password";
+    case "BUSINESS_INVITE":
+      return "Приглашение в бизнес";
+    case "FAMILY_INVITE":
+      return "Приглашение в семью";
     case "PLAN_REMINDER":
       return "Plan reminder";
     case "WEEKLY_DIGEST":
@@ -116,6 +120,10 @@ function getStarterSubject(type: EmailTemplateType): string {
       return "Verify your email";
     case "RESET_PASSWORD":
       return "Reset your password";
+    case "BUSINESS_INVITE":
+      return "Вас пригласили в команду бизнеса mamaGo";
+    case "FAMILY_INVITE":
+      return "Вас пригласили в семью на mamaGo";
     case "PLAN_REMINDER":
       return "Your plan reminder";
     case "WEEKLY_DIGEST":
