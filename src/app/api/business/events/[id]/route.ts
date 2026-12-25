@@ -11,7 +11,7 @@ import { normalizeAgePolicy } from "@/lib/age/agePolicy";
 
 import {
   canManageActivityById,
-  coalesceActivityBusinessIdFromPlace,
+  canManageActivityContent,
 } from "@/lib/auth/activityAccess";
 import {
   replaceActivitySessionsFromScheduleJson,
@@ -68,6 +68,9 @@ import {
   EventBookingQuotaError,
   isEventBookingQuotaEnabled,
 } from "@/server/services/booking/eventBookingQuota.service";
+import {
+  ForeignSessionBookingsError, hasForeignActiveSessionBookings, withdrawnSessionsForSchedule,
+} from "@/server/services/events/foreignSessionBookings";
 
 /**
  * GET /api/business/events/[id]
@@ -268,7 +271,7 @@ export async function PATCH(
     });
     perf.mark("fetch-existing");
 
-    if (!existing) {
+    if (!existing || !(await canManageActivityContent(user, { canonicalBusinessId: existing.businessId }))) {
       return NextResponse.json(
         { error: "Event not found" },
         { status: 404 }
@@ -290,8 +293,9 @@ export async function PATCH(
           : undefined;
 
     let nextBusinessId: string | null | undefined = undefined;
-    if (body.businessId !== undefined) {
-      nextBusinessId = body.businessId;
+    // Ownership transfers are restricted to the audited admin assignment API.
+    if (body.businessId !== undefined && body.businessId !== existing.businessId) {
+      return NextResponse.json({ error: "USE_ADMIN_EVENT_ASSIGNMENT" }, { status: 403 });
     }
     if (typeof mergedPlaceId === "string" && mergedPlaceId.length > 0) {
       const placeRow = await prisma.place.findUnique({
@@ -301,24 +305,7 @@ export async function PATCH(
       if (!placeRow) {
         return NextResponse.json({ error: "Place not found" }, { status: 404 });
       }
-      if (
-        body.businessId !== undefined &&
-        body.businessId !== null &&
-        placeRow.ownerBusinessId != null &&
-        body.businessId !== placeRow.ownerBusinessId
-      ) {
-        return NextResponse.json(
-          {
-            error:
-              "businessId must match the business that owns this place (Place.ownerBusinessId)",
-          },
-          { status: 400 },
-        );
-      }
-      nextBusinessId = coalesceActivityBusinessIdFromPlace(
-        placeRow,
-        existing.businessId,
-      );
+      // Venue selection must not silently transfer event ownership.
     }
     perf.mark("place-check");
 
@@ -708,7 +695,7 @@ export async function PATCH(
 
     const sessionsSyncStarted = activitySessionsNeedResync && isServerSavePerfEnabled() ? performance.now() : 0;
     const saveActivity = (db: Pick<Prisma.TransactionClient, "activity">) => db.activity.update({
-      where: { id },
+      where: { id, businessId: existing.businessId },
       data: updateData,
       select: { id: true, title: true, status: true, slug: true, coverImageId: true },
     });
@@ -729,8 +716,19 @@ export async function PATCH(
         if (activitySessionsNeedResync && !quotaBefore) {
           await tx.$queryRaw`SELECT "id" FROM "Activity" WHERE "id" = ${id} FOR UPDATE`;
         }
+        if (!hasPrismaWrites) {
+          await tx.activity.findUniqueOrThrow({ where: { id, businessId: existing.businessId }, select: { id: true } });
+        }
         const activity = hasPrismaWrites ? await saveActivity(tx) : unchangedActivity;
         if (activitySessionsNeedResync) {
+          const upcoming = await tx.activitySession.findMany({
+            where: { activityId: id, withdrawnAt: null, startsAt: { gt: new Date() } },
+            select: { id: true, startsAt: true },
+          });
+          if (await hasForeignActiveSessionBookings(tx, {
+            activityId: id, currentBusinessId: existing.businessId,
+            sessions: withdrawnSessionsForSchedule(upcoming, nextScheduleJson),
+          })) throw new ForeignSessionBookingsError();
           await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: id, scheduleJson: nextScheduleJson });
         }
         await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
@@ -984,7 +982,10 @@ export async function PATCH(
     }
     return NextResponse.json(responsePayload);
   } catch (error: unknown) {
-    if (error instanceof EventBookingQuotaError) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+      return NextResponse.json({ error: "Event changed; reload before editing" }, { status: 409 });
+    }
+    if (error instanceof ForeignSessionBookingsError || error instanceof EventBookingQuotaError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
     }
     console.error("Update event error:", error);
