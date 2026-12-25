@@ -1785,6 +1785,7 @@ model Business {
   activities              Activity[]                    @relation("ActivityBusiness")
   billingPayerProfile     BillingPayerProfile?
   billingAccount          BillingAccount?
+  billingInvoices         BillingInvoice[]
   bookingRequests         BookingRequest[]
   partyOrderItems PartyOrderItem[]
   bookingUnits BookingUnit[]
@@ -3361,6 +3362,83 @@ model Plan {
 
   @@index([code])
   @@index([isActive, isVisible])
+}
+
+/// Append-only: the newest row is the current seller. Issued documents keep their own snapshot.
+model BillingSellerVersion {
+  id          String   @id @default(cuid())
+  /// Name, UNP, address, bank details, tax note and payment term (sellerSchema).
+  details     Json
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Append-only: a published offer text never changes, a new text is a new version.
+model BillingOfferVersion {
+  id            String           @id @default(cuid())
+  number        Int              @unique
+  text          String
+  publishedById String?
+  publishedAt   DateTime         @default(now())
+  invoices      BillingInvoice[]
+}
+
+enum BillingInvoiceStatus {
+  ISSUED
+  PAID
+  CANCELLED
+}
+
+/// Issuing records the acceptance of the offer. Amount, parties and terms are never updated.
+model BillingInvoice {
+  id             String               @id @default(cuid())
+  year           Int
+  sequence       Int
+  /// Null only after the business itself was deleted; the document keeps its snapshots.
+  businessId     String?
+  requestKey     String               @unique
+  planId         String
+  planCode       String
+  interval       PlanInterval
+  amount         Decimal              @db.Decimal(10, 2)
+  currency       String               @default("BYN")
+  seller         Json
+  buyer          Json
+  offerVersionId String
+  acceptedById   String?
+  acceptedAt     DateTime
+  issuedAt       DateTime
+  dueAt          DateTime
+  status         BillingInvoiceStatus @default(ISSUED)
+  /// Ledger entry that settled the invoice, and the period it paid for.
+  transactionId  String?              @unique
+  paidAt         DateTime?
+  periodStart    DateTime?
+  periodEnd      DateTime?
+  cancelledAt    DateTime?
+  createdAt      DateTime             @default(now())
+  business       Business?            @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  offerVersion   BillingOfferVersion  @relation(fields: [offerVersionId], references: [id], onDelete: Restrict)
+  act            BillingAct?
+
+  @@unique([year, sequence])
+  @@index([businessId, issuedAt])
+  @@index([status, issuedAt])
+}
+
+/// Service act for the whole paid period. Parties, service and amount come from the invoice.
+model BillingAct {
+  id         String         @id @default(cuid())
+  year       Int
+  sequence   Int
+  invoiceId  String         @unique
+  issuedById String?
+  issuedAt   DateTime
+  invoice    BillingInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([year, sequence])
 }
 
 model Subscription {

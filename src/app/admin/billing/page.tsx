@@ -224,7 +224,11 @@ export default async function AdminBillingPage() {
       </div>
 
       {/* Quick Links */}
-      <div className="grid md:grid-cols-3 gap-4">
+      <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <Link href="/admin/billing/documents" className="border rounded-lg p-4 hover:bg-gray-50 transition-colors">
+          <h3 className="text-sm font-semibold text-gray-900 mb-1">Счета, акты и оферта</h3>
+          <p className="text-xs text-gray-600">Реквизиты продавца и документы для оплаты PRO</p>
+        </Link>
         <Link href="/admin/billing/transactions" className="border rounded-lg p-4 hover:bg-gray-50 transition-colors">
           <h3 className="text-sm font-semibold text-gray-900 mb-1">Все транзакции</h3>
           <p className="text-xs text-gray-600">Полная история транзакций</p>

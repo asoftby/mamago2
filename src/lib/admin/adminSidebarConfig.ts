@@ -251,6 +251,12 @@ export const GROUP_BILLING: AdminSidebarGroup = {
       matchers: [{ type: "prefix", value: adminPath("/billing") }],
     },
     {
+      id: "billing-documents",
+      label: "Счета и акты",
+      href: adminPath("/billing/documents"),
+      matchers: [{ type: "prefix", value: adminPath("/billing/documents") }],
+    },
+    {
       id: "billing-transactions",
       label: "Транзакции",
       href: adminPath("/billing/transactions"),

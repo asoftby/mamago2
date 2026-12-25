@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatAdminDateTime } from "@/lib/admin/formatRu";
 
 export type AdminProPlan = { id: string; label: string; price: string };
+export type AdminOpenInvoice = { id: string; number: string; planId: string; amount: string; label: string };
 export type AdminProTerm = { trial: boolean; until: string } | null;
 
 const ERRORS: Record<string, string> = {
@@ -16,14 +17,17 @@ const ERRORS: Record<string, string> = {
   INVALID_REQUEST: "Проверьте заполнение полей.",
   FUTURE_DOCUMENT: "Дата платёжного документа ещё не наступила.",
   PLAN_UNAVAILABLE: "Тариф PRO недоступен. Проверьте раздел «Тарифы».",
-  AMOUNT_MISMATCH: "Сумма не совпадает с текущей ценой тарифа. PRO не включён.",
+  AMOUNT_MISMATCH: "Сумма не совпадает с ценой в счёте или тарифе. PRO не включён.",
   ACCOUNT_UNAVAILABLE: "Финансовый счёт бизнеса закрыт.",
+  INVOICE_UNAVAILABLE: "Счёт уже оплачен или отменён. Обновите страницу.",
   CONFLICT: "Этот документ или запрос уже учтён с другими данными.",
 };
 
 type Confirmation = { path: "pro-payment" | "pro-grant"; body: object; lines: string[]; success: string };
 
-export function AdminProControl({ businessId, term, plans }: { businessId: string; term: AdminProTerm; plans: AdminProPlan[] }) {
+export function AdminProControl({ businessId, term, plans, invoices }: {
+  businessId: string; term: AdminProTerm; plans: AdminProPlan[]; invoices: AdminOpenInvoice[];
+}) {
   const router = useRouter();
   const [mode, setMode] = useState<"payment" | "grant" | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
@@ -31,6 +35,7 @@ export function AdminProControl({ businessId, term, plans }: { businessId: strin
   const [refreshing, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [planId, setPlanId] = useState(plans[0]?.id ?? "");
+  const [invoiceId, setInvoiceId] = useState("");
   const [amount, setAmount] = useState("");
   const [documentNumber, setDocumentNumber] = useState("");
   const [documentDate, setDocumentDate] = useState("");
@@ -39,9 +44,12 @@ export function AdminProControl({ businessId, term, plans }: { businessId: strin
   // A retry after a lost response must repeat the same request, not add more days.
   const grantRequest = useRef<{ id: string; key: string } | null>(null);
   const busy = pending || refreshing;
-  const plan = plans.find(item => item.id === planId);
+  const invoice = invoices.find(item => item.id === invoiceId);
+  // The plan of an invoice may no longer be sold, its label and price come from the invoice.
+  const plan = invoice ? { id: invoice.planId, label: invoice.label } : plans.find(item => item.id === planId);
 
   function open(next: typeof mode) {
+    setInvoiceId(next === "payment" ? invoices[0]?.id ?? "" : "");
     setMode(next);
     setConfirmation(null);
     setError("");
@@ -55,8 +63,10 @@ export function AdminProControl({ businessId, term, plans }: { businessId: strin
     setError("");
     setConfirmation({
       path: "pro-payment",
-      body: { businessId, planId: plan.id, amount: normalized, documentNumber: number, documentDate },
+      body: { businessId, planId: plan.id, amount: normalized, documentNumber: number, documentDate, ...(invoice ? { invoiceId: invoice.id } : {}) },
       lines: [
+        invoice ? `Счёт № ${invoice.number}`
+          : invoices.length ? "Без счёта. Выставленные счета останутся неоплаченными, потом привязать этот платёж нельзя." : "Без счёта",
         `Тариф: ${plan.label}`, `Получено: ${normalized} BYN`,
         `Платёжный документ № ${number} от ${documentDate.split("-").reverse().join(".")}`,
         term ? `Новый период начнётся ${formatAdminDateTime(term.until)}, после окончания текущего.` : "PRO начнёт действовать сразу.",
@@ -117,7 +127,7 @@ export function AdminProControl({ businessId, term, plans }: { businessId: strin
         </p>
       </div>
 
-      {plans.length === 0 ? (
+      {plans.length === 0 && invoices.length === 0 ? (
         <p className="text-sm text-amber-800">Тарифы PRO не настроены в базе данных.</p>
       ) : mode === null ? (
         <div className="flex flex-wrap gap-2">
@@ -140,7 +150,16 @@ export function AdminProControl({ businessId, term, plans }: { businessId: strin
         </div>
       ) : mode === "payment" ? (
         <form onSubmit={reviewPayment} className="space-y-3 rounded-lg border p-4">
-          <fieldset className="space-y-2">
+          {invoices.length > 0 && (
+            <label className="block space-y-1 text-sm">
+              <span>Счёт</span>
+              <select className="block w-full max-w-md rounded-md border bg-white px-3 py-2" value={invoiceId} onChange={event => setInvoiceId(event.target.value)}>
+                {invoices.map(item => <option key={item.id} value={item.id}>№ {item.number}, {item.label}, {item.amount} BYN</option>)}
+                <option value="">Оплата без счёта</option>
+              </select>
+            </label>
+          )}
+          {!invoice && <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Оплаченный тариф</legend>
             {plans.map(item => (
               <label key={item.id} className="flex items-center gap-2 text-sm">
@@ -148,7 +167,7 @@ export function AdminProControl({ businessId, term, plans }: { businessId: strin
                 {item.label}, {item.price} BYN
               </label>
             ))}
-          </fieldset>
+          </fieldset>}
           <div className="grid gap-3 md:grid-cols-3">
             <label className="block space-y-1 text-sm">
               <span>Сумма по выписке, BYN</span>

@@ -21,6 +21,8 @@ export const proPaymentSchema = z.object({
   /** Number and date of the bank payment document, exactly as in the statement. */
   documentNumber: z.string().trim().min(1).max(40).regex(/^[\p{L}\p{N}][\p{L}\p{N}\s./_-]*$/u),
   documentDate: z.iso.date(),
+  /** The invoice this transfer pays. Its price stays valid even if the plan price has changed. */
+  invoiceId: id.optional(),
 }).strict();
 
 export const proGrantSchema = z.object({
@@ -31,7 +33,8 @@ export const proGrantSchema = z.object({
 }).strict();
 
 export type AdminProErrorCode =
-  | "NOT_FOUND" | "INVALID_REQUEST" | "PLAN_UNAVAILABLE" | "AMOUNT_MISMATCH" | "FUTURE_DOCUMENT" | "ACCOUNT_UNAVAILABLE" | "CONFLICT";
+  | "NOT_FOUND" | "INVALID_REQUEST" | "PLAN_UNAVAILABLE" | "AMOUNT_MISMATCH" | "FUTURE_DOCUMENT" | "ACCOUNT_UNAVAILABLE" | "CONFLICT"
+  | "INVOICE_UNAVAILABLE" | "PERIOD_NOT_FINISHED";
 
 export class AdminProError extends Error {
   constructor(public readonly code: AdminProErrorCode) {
@@ -72,31 +75,43 @@ export async function confirmProPayment(raw: z.input<typeof proPaymentSchema>, a
     if (previous) {
       const paid = asObject(previous.metadata);
       if (!previous.amount.equals(amount.negated()) || paid.planId !== input.planId ||
+        paid.invoiceId !== input.invoiceId ||
         !previous.subscriptionId || typeof paid.paidUntil !== "string") throw new AdminProError("CONFLICT");
       return { transactionId, subscriptionId: previous.subscriptionId, paidUntil: paid.paidUntil, replay: true };
     }
 
+    const invoice = input.invoiceId ? await tx.billingInvoice.findFirst({
+      where: { id: input.invoiceId, businessId: input.businessId, planId: input.planId, status: "ISSUED" },
+      select: { id: true, amount: true },
+    }) : null;
+    if (input.invoiceId && !invoice) throw new AdminProError("INVOICE_UNAVAILABLE");
     const plan = await tx.plan.findFirst({
-      where: { id: input.planId, code: { in: [...PRO_PRICING_CODES] }, isActive: true, currency: BILLING_CURRENCY },
+      where: { id: input.planId, code: { in: [...PRO_PRICING_CODES] }, currency: BILLING_CURRENCY, ...(invoice ? {} : { isActive: true }) },
       select: { id: true, code: true, interval: true, price: true },
     });
     if (!plan) throw new AdminProError("PLAN_UNAVAILABLE");
-    if (!plan.price.equals(amount)) throw new AdminProError("AMOUNT_MISMATCH");
+    if (!(invoice?.amount ?? plan.price).equals(amount)) throw new AdminProError("AMOUNT_MISMATCH");
 
     const account = await openAccount(tx, input.businessId);
     const active = await findActiveProTerm(tx, account.id, now);
     const { subscriptionId, paidFrom, paidUntil } = await settleProPayment(tx, {
       transactionId, billingAccountId: account.id, plan, amount, active, now,
       description: `Оплата mamaGo PRO, платёж № ${documentNumber} от ${input.documentDate.split("-").reverse().join(".")}`,
-      metadata: { source: "BANK_TRANSFER", documentNumber, documentDate: input.documentDate, confirmedById: actorId },
+      metadata: { source: "BANK_TRANSFER", documentNumber, documentDate: input.documentDate, confirmedById: actorId, ...(invoice ? { invoiceId: invoice.id } : {}) },
     });
+    if (invoice) {
+      await tx.billingInvoice.update({
+        where: { id: invoice.id },
+        data: { status: "PAID", transactionId, paidAt: now, periodStart: paidFrom, periodEnd: paidUntil }, select: { id: true },
+      });
+    }
     await logAdminAudit({
       actorId, actorRole: "ADMIN", action: "PRO_PAYMENT_CONFIRMED", entityType: "BILLING_TRANSACTION", entityId: transactionId,
       before: { paidUntil: active?.currentPeriodEnd.toISOString() ?? null, status: active?.status ?? null },
       after: { paidFrom: paidFrom.toISOString(), paidUntil: paidUntil.toISOString(), status: "ACTIVE" },
       metadata: {
         businessId: input.businessId, subscriptionId, planCode: plan.code, amount: amount.toFixed(2),
-        documentNumber, documentDate: input.documentDate,
+        documentNumber, documentDate: input.documentDate, ...(invoice ? { invoiceId: invoice.id } : {}),
       },
     }, tx);
     return { transactionId, subscriptionId, paidUntil: paidUntil.toISOString(), replay: false };

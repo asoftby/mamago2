@@ -9,6 +9,7 @@ import { AdminProError, type AdminProErrorCode } from "./adminPro.service";
 const STATUS: Record<AdminProErrorCode, number> = {
   NOT_FOUND: 404, INVALID_REQUEST: 400, FUTURE_DOCUMENT: 400,
   PLAN_UNAVAILABLE: 409, AMOUNT_MISMATCH: 409, ACCOUNT_UNAVAILABLE: 409, CONFLICT: 409,
+  INVOICE_UNAVAILABLE: 409, PERIOD_NOT_FINISHED: 409,
 };
 
 /** Shared boundary of administrator PRO mutations. The service validates the body itself. */

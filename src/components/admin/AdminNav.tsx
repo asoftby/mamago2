@@ -53,6 +53,7 @@ const NAV_SECTIONS: NavSection[] = [
     title: "Биллинг",
     items: [
       { label: "Обзор", href: adminPath("/billing") },
+      { label: "Счета и акты", href: adminPath("/billing/documents") },
       { label: "Транзакции", href: adminPath("/billing/transactions") },
       { label: "Балансы", href: adminPath("/billing/businesses") },
       { label: "Тарификация", href: adminPath("/billing/plans") },

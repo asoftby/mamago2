@@ -43,6 +43,12 @@ jobs:
         env:
           NODE_ENV: test
         run: node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/billing/adminPro.postgres.integration.test.ts
+      - name: Printable billing documents
+        run: pnpm exec tsx --test src/lib/billing/documents.test.ts
+      - name: Offer, invoice and act PostgreSQL tests
+        env:
+          NODE_ENV: test
+        run: node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/billing/billingDocuments.postgres.integration.test.ts
       - name: Synthetic PRO confirmation PostgreSQL tests
         env:
           NODE_ENV: test
