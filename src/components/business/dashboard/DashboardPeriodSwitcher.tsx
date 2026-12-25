@@ -85,17 +85,19 @@ function CustomRangePicker({
 }
 
 interface DashboardPeriodSwitcherProps {
-  value: DashboardPeriod;
+  value: DashboardPeriod | "custom";
+  customLabel?: string;
   onChange: (p: DashboardPeriod) => void;
   onCustomRange?: (from: Date, to: Date) => void;
 }
 
 export function DashboardPeriodSwitcher({
   value,
+  customLabel: initialLabel,
   onChange,
   onCustomRange,
 }: DashboardPeriodSwitcherProps) {
-  const [customLabel, setCustomLabel] = useState<string | undefined>();
+  const [customLabel, setCustomLabel] = useState(initialLabel);
   const [activePeriod, setActivePeriod] = useState<DashboardPeriod | "custom">(value);
   const [pickerOpen, setPickerOpen] = useState(false);
 

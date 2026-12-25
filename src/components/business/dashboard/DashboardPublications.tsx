@@ -13,14 +13,14 @@ import {
 } from "@/lib/business/dashboardPublications";
 
 /** Нажатие на опубликованную карточку сразу открывает её статистику. */
-export function DashboardPublications({ items, allHref }: { items: DashboardPublication[]; allHref: string }) {
+export function DashboardPublications({ items, allHref, periodLabel }: { items: DashboardPublication[]; allHref: string; periodLabel: string }) {
   const [selected, setSelected] = useState<DashboardPublication | null>(null);
 
   return (
-    <section aria-labelledby="dashboard-publications">
+    <section aria-labelledby="dashboard-publications" data-business-tour-target="publications">
       <div className="flex items-baseline justify-between gap-3">
         <h2 id="dashboard-publications" className="text-[21px] font-semibold text-[#141210]">
-          Топ публикаций <small className="text-[13px] font-normal text-[#6F675F]">за 7 дней</small>
+          Топ публикаций <small className="text-[13px] font-normal text-[#6F675F]">{periodLabel}</small>
         </h2>
         <Link href={allHref} className="shrink-0 py-2 text-[15px] font-semibold text-[#0369A1]">Все</Link>
       </div>

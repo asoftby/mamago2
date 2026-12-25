@@ -2,7 +2,7 @@ import prisma from "@/lib/prisma";
 import { excludeGhostEventDrafts } from "@/lib/business/eventListWhere";
 import { resolvePlaceLogoImage } from "@/lib/place/resolvePlaceLogoImage";
 import { DASHBOARD_PUBLICATIONS_LIMIT, hasPublicationStatistics, type DashboardPublication } from "@/lib/business/dashboardPublications";
-import { getPerformanceMetricsByEntity, getPeriodRange } from "./businessWorkspace.service";
+import { getPerformanceMetricsByEntity, getPeriodRange, type DashboardPeriod } from "./businessWorkspace.service";
 
 type Card = { id: string; title: string; status: string; updatedAt: Date };
 type Workspace = {
@@ -12,8 +12,11 @@ type Workspace = {
   metricsByEntity: Awaited<ReturnType<typeof getPerformanceMetricsByEntity>>;
 };
 
-/** Топ за 7 дней: опубликованные по открытиям, затем остальные по дате изменения. Владение уже проверено выборкой workspace. */
-export async function getDashboardPublications(workspace: Workspace): Promise<DashboardPublication[]> {
+/** Топ за выбранный период: опубликованные по открытиям, затем остальные по дате изменения. Владение уже проверено выборкой workspace. */
+export async function getDashboardPublications(
+  workspace: Workspace,
+  selection: { period: DashboardPeriod; dateRange?: { start: Date; end: Date } },
+): Promise<DashboardPublication[]> {
   const cards = [
     ...workspace.events.map((card) => ({ ...card, entityType: "EVENT" as const })),
     ...workspace.offers.map((card) => ({ ...card, entityType: "OFFER" as const })),
@@ -22,9 +25,9 @@ export async function getDashboardPublications(workspace: Workspace): Promise<Da
 
   // Цифры событий и предложений уже посчитаны в workspace; мест там нет.
   const publishedPlaces = cards.filter((c) => c.entityType === "PLACE" && hasPublicationStatistics(c.status));
-  const { from, to } = getPeriodRange("week");
+  const { from, to } = getPeriodRange(selection.period);
   const placeMetrics = publishedPlaces.length
-    ? await getPerformanceMetricsByEntity({ events: [], offers: [], places: publishedPlaces, dateRange: { start: from, end: to } })
+    ? await getPerformanceMetricsByEntity({ events: [], offers: [], places: publishedPlaces, dateRange: selection.dateRange ?? { start: from, end: to } })
     : null;
   const counts = (card: (typeof cards)[number]) =>
     (card.entityType === "PLACE" ? placeMetrics : workspace.metricsByEntity)?.get(`${card.entityType}:${card.id}`);

@@ -1,5 +1,7 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
 import { formatRuShortDayMonthRange } from "@/lib/formatters/date";
@@ -8,7 +10,9 @@ import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { getBusinessAdvertisingBalance } from "@/server/services/billing/billingBusiness.service";
 import { getConfiguredBoostOptions } from "@/server/services/billing/boostPurchase.service";
 import { canPurchasePaidBoost } from "@/server/services/billing/paidBoostAuthorization";
-import { getFreeBoostCandidates } from "@/server/services/promotion/dailyFreeBoost.service";
+import {
+  createDailyFreeBoost, DailyFreeBoostTargetError, DailyFreeBoostUnavailableError, getFreeBoostDialogState,
+} from "@/server/services/promotion/dailyFreeBoost.service";
 
 const REGION_LABEL: Record<string, string> = {
   "minskaya-oblast": "Минск и область",
@@ -68,14 +72,14 @@ export async function getBoostDialogStateAction() {
   const business = await getMyBusiness(user.id);
   if (!business) return { ok: false as const, error: "Бизнес не найден." };
 
-  const [candidates, balance, member, regions] = await Promise.all([
-    getFreeBoostCandidates({ businessId: business.id, userId: user.id }),
+  const [free, balance, member, regions] = await Promise.all([
+    getFreeBoostDialogState({ businessId: business.id, userId: user.id }),
     getBusinessAdvertisingBalance(business.id),
     canPurchasePaidBoost(user.id, business.id),
     listBoostTargetRegions(),
   ]);
   // Только то, что сейчас показывается в каталоге.
-  const eligible = candidates.filter((c) => c.eligible);
+  const eligible = free.candidates.filter((c) => c.eligible);
   const idsOf = (type: "EVENT" | "OFFER") => eligible.filter((c) => c.publicationType === type).map((c) => c.id);
   const details = await getPublicationDetails(
     idsOf("EVENT"), idsOf("OFFER"), regions.find((r) => r.slug === "minskaya-oblast")?.id,
@@ -98,9 +102,34 @@ export async function getBoostDialogStateAction() {
         id: r.id,
         label: REGION_LABEL[r.slug] ?? r.name,
       })),
+      // Раз в 24 часа одна публикация поднимается бесплатно, без списания с баланса.
+      free: { available: free.availableToday, nextAt: free.nextFreeAt },
       balance: balance ?? 0,
       options,
       allowed: business.operationalStatus === "ACTIVE" && member,
     },
   };
+}
+
+const freeBoostSchema = z.object({ publicationId: z.string().min(1), publicationType: z.enum(["EVENT", "OFFER"]) });
+
+/** Бесплатное поднятие на сутки. Суточный лимит и права на публикацию проверяет сервис. */
+export async function createDailyFreeBoostAction(input: z.input<typeof freeBoostSchema>) {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false as const, error: "Сессия истекла." };
+  const business = await getMyBusiness(user.id);
+  if (!business) return { ok: false as const, error: "Бизнес не найден." };
+  const parsed = freeBoostSchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: "Не удалось определить публикацию." };
+  try {
+    const boost = await createDailyFreeBoost({ businessId: business.id, userId: user.id, ...parsed.data });
+    for (const path of ["/business/dashboard", "/business/publications", "/business/boost"]) revalidatePath(path);
+    return { ok: true as const, endsAt: boost.endAt.toISOString() };
+  } catch (error) {
+    if (error instanceof DailyFreeBoostTargetError || error instanceof DailyFreeBoostUnavailableError) {
+      return { ok: false as const, error: error.message };
+    }
+    console.error("[boost] free", error);
+    return { ok: false as const, error: "Не удалось поднять публикацию." };
+  }
 }

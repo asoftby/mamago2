@@ -18,7 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { getBoostDialogStateAction } from "@/app/business/(protected)/boost/actions";
+import { createDailyFreeBoostAction, getBoostDialogStateAction } from "@/app/business/(protected)/boost/actions";
 import { purchaseEventBoostAction } from "@/app/business/(protected)/events/[id]/boost/actions";
 import { purchaseOfferBoostAction } from "@/app/business/(protected)/offers/[id]/boost/actions";
 
@@ -28,6 +28,9 @@ type BoostTarget = { id: string; publicationType: "EVENT" | "OFFER" };
 const ALL = "*";
 const days = (n: number) => (n === 1 ? "1 день" : n < 5 ? `${n} дня` : `${n} дней`);
 const keyOf = (item: BoostTarget) => `${item.publicationType}:${item.id}`;
+const nextFreeLabel = (iso: string) =>
+  new Intl.DateTimeFormat("ru-BY", { timeZone: "Europe/Minsk", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+const SOFT = "flex h-12 w-full items-center justify-center rounded-full bg-[#F6F1E9] text-[16px] font-semibold text-[#141210] disabled:opacity-50";
 const PRIMARY = "flex h-12 w-full items-center justify-center rounded-full bg-brand text-[16px] font-semibold text-white disabled:opacity-50";
 
 export function BoostLauncher({
@@ -58,7 +61,7 @@ export function BoostLauncher({
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Продвижение</DialogTitle>
-            <DialogDescription className="sr-only">Платное поднятие публикации в каталоге</DialogDescription>
+            <DialogDescription className="sr-only">Поднятие публикации в каталоге: платное или бесплатное на 24 часа</DialogDescription>
           </DialogHeader>
           {open ? <BoostPanel target={target} /> : null}
         </DialogContent>
@@ -97,14 +100,49 @@ export function BoostPanel({ target, onBought }: { target?: BoostTarget; onBough
 
   if (!publication) return message("Нет активных публикаций для продвижения");
   const active = publication.endsAt;
-  if (!active && !data.options.length) return message("Продвижение пока недоступно");
-  if (!active && !data.allowed) return message("Продвигать могут владелец и менеджер бизнеса");
+  const paid = data.allowed && data.options.length > 0;
+  if (!active && !paid && !data.free.available) {
+    return message(data.allowed ? "Продвижение пока недоступно" : "Продвигать могут владелец и менеджер бизнеса");
+  }
 
   const option = data.options.find((item) => item.id === optionId) ?? data.options[0];
   const regions = chosen ?? (publication.regionId ? [publication.regionId] : []);
   const total = option ? boostPrice(option.price, regions) : 0;
   const enough = data.balance >= total;
   const change = (apply: () => void) => { apply(); setRequestKey(crypto.randomUUID()); };
+
+  /** Кнопка сразу становится таймером; срок окончания присылает сервер. */
+  function markBoosted(item: BoostTarget, endsAt: string | null, patch: (prev: DialogData) => Partial<DialogData>) {
+    setPicked(keyOf(item));
+    setData((prev) => prev && {
+      ...prev,
+      ...patch(prev),
+      publications: prev.publications.map((p) => (keyOf(p) === keyOf(item) ? { ...p, endsAt } : p)),
+    });
+    onBought?.();
+    router.refresh();
+  }
+
+  function boostFree() {
+    const item = publication!;
+    startTransition(async () => {
+      try {
+        const result = await createDailyFreeBoostAction({ publicationId: item.id, publicationType: item.publicationType });
+        if (!result.ok) {
+          toast.error(result.error);
+          // Лимит мог быть использован в другой вкладке.
+          const fresh = await getBoostDialogStateAction();
+          if (fresh.ok) setData(fresh.data);
+          return;
+        }
+        clearStatisticsCache();
+        markBoosted(item, result.endsAt, () => ({ free: { available: false, nextAt: result.endsAt } }));
+        toast.success("Публикация поднята на 24 часа");
+      } catch {
+        toast.error("Не удалось поднять публикацию. Попробуйте ещё раз.");
+      }
+    });
+  }
 
   function buy() {
     const item = publication!;
@@ -121,16 +159,8 @@ export function BoostPanel({ target, onBought }: { target?: BoostTarget; onBough
           return;
         }
         clearStatisticsCache();
-        // Кнопка сразу становится таймером; срок окончания присылает сервер.
-        setPicked(keyOf(item));
-        setData((prev) => prev && {
-          ...prev,
-          balance: prev.balance - total,
-          publications: prev.publications.map((p) => (keyOf(p) === keyOf(item) ? { ...p, endsAt: result.endsAt } : p)),
-        });
+        markBoosted(item, result.endsAt, (prev) => ({ balance: prev.balance - total }));
         toast.success("Продвижение включено");
-        onBought?.();
-        router.refresh();
       } catch {
         toast.error("Не удалось включить продвижение. Попробуйте ещё раз.");
       }
@@ -166,6 +196,16 @@ export function BoostPanel({ target, onBought }: { target?: BoostTarget; onBough
         <PublicationBoostActiveButton endsAt={active} className="min-h-14 w-full flex-none rounded-full sm:w-full" />
       ) : (
       <>
+      {data.free.available ? (
+        <div className="space-y-2">
+          <button type="button" disabled={pending} onClick={boostFree} className={paid ? SOFT : PRIMARY}>Поднять бесплатно на 24 часа</button>
+          <p className="text-center text-[13px] text-[#6F675F]">В своей области, раз в сутки, без списания с баланса</p>
+        </div>
+      ) : data.free.nextAt ? (
+        <p className="text-center text-[13px] text-[#6F675F]">Следующее бесплатное поднятие: {nextFreeLabel(data.free.nextAt)}</p>
+      ) : null}
+
+      {paid ? <>
       <div role="radiogroup" aria-label="Срок" className="grid grid-cols-3 gap-2">
         {data.options.map((item) => (
           <button
@@ -215,6 +255,7 @@ export function BoostPanel({ target, onBought }: { target?: BoostTarget; onBough
       ) : (
         <Link href="/business/billing/deposit" className={PRIMARY}>Пополнить баланс</Link>
       )}
+      </> : null}
       </>
       )}
     </div>

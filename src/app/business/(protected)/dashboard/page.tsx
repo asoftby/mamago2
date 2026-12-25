@@ -1,5 +1,7 @@
 import { billingOwner, currentPlan } from "@/server/services/billing/cabinet";
 import { getCurrentUser } from "@/lib/auth/server";
+import prisma from "@/lib/prisma";
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { buildSurfaceRedirectDestination } from "@/lib/routing/surface";
@@ -9,9 +11,25 @@ import { DashboardClient } from "@/components/business/dashboard/DashboardClient
 import type { DashboardData } from "@/components/business/dashboard/DashboardClient";
 import { loadBusinessReviews } from "@/server/services/feedback/businessPlaceReviews.service";
 import { getDashboardBookings } from "@/server/services/business/businessDashboardBookings";
+import { VerificationBanner } from "@/components/business/VerificationBanner";
+import { RecommendationsPanel } from "@/components/business/dashboard/RecommendationsPanel";
+import { getBusinessContentAssistant } from "@/server/services/business/businessContentAssistant.service";
+import { getFreeBoostDialogState } from "@/server/services/promotion/dailyFreeBoost.service";
+import { buildBusinessOnboardingSnapshot } from "@/lib/business/onboardingProgress";
+import { shouldAutoOpenBusinessTour } from "@/lib/business/shouldAutoOpenBusinessTour";
+import { parseDashboardPeriod } from "@/lib/business/dashboardPeriod";
 import { getDashboardPublications } from "@/server/services/business/businessDashboardPublications";
 
-export default async function BusinessDashboardPage() {
+async function BusinessAssistant({ businessId }: { businessId: string }) {
+  return <RecommendationsPanel snapshot={await getBusinessContentAssistant(businessId)} />;
+}
+
+export default async function BusinessDashboardPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ period?: string; from?: string; to?: string }>;
+}) {
+  const selection = parseDashboardPeriod((await searchParams) ?? {});
   const routing = await getCurrentRequestRoutingContext();
   const user = await getCurrentUser();
 
@@ -40,8 +58,29 @@ export default async function BusinessDashboardPage() {
   const workspace = await getBusinessWorkspaceData({
     userId: user.id,
     businessId: business.id,
-    period: "week",
+    period: selection.period,
+    dateRange: selection.dateRange,
   });
+  const [freeBoost, learned] = await Promise.all([
+    getFreeBoostDialogState({ userId: user.id, businessId: business.id }),
+    prisma.businessOnboardingState.findUnique({
+      where: { businessId_userId: { businessId: business.id, userId: user.id } },
+      select: { startedAt: true, tourCompletedAt: true, tourSkippedAt: true, firstPublicViewedAt: true },
+    }),
+  ]);
+  const onboarding = buildBusinessOnboardingSnapshot(
+    [
+      ...workspace.places.map((item) => ({ ...item, kind: "place" as const })),
+      ...workspace.events.map((item) => ({ ...item, kind: "event" as const })),
+      ...workspace.offers.map((item) => ({ ...item, kind: "offer" as const })),
+    ],
+    learned && {
+      startedAt: learned.startedAt?.toISOString() ?? null,
+      tourCompletedAt: learned.tourCompletedAt?.toISOString() ?? null,
+      tourSkippedAt: learned.tourSkippedAt?.toISOString() ?? null,
+      firstPublicViewedAt: learned.firstPublicViewedAt?.toISOString() ?? null,
+    },
+  );
 
   const { reviews, stats } = await loadBusinessReviews(business.id, { status: "published", limit: 3 });
   const canBill = business.ownerUserId === user.id && (await billingOwner(user.id))?.id === business.id;
@@ -50,9 +89,19 @@ export default async function BusinessDashboardPage() {
 
   const dashboardData: DashboardData = {
     businessName: business.name,
+    verified: business.verificationStatus === "APPROVED",
+    tourAutoOpen: shouldAutoOpenBusinessTour(onboarding),
+    results: {
+      period: selection.dateRange ? "custom" : selection.period,
+      customLabel: selection.dateRange ? selection.label : undefined,
+      label: selection.label,
+      leads: workspace.periodLeadCount,
+      clicks: workspace.totalCtaClicks,
+    },
+    freeBoost: freeBoost.availableToday && freeBoost.candidates.some((item) => item.eligible && !item.activeBoostUntil),
     cardCount: workspace.places.length + workspace.events.length + workspace.offers.length,
     newBookingCount: workspace.newBookingCount,
-    publications: await getDashboardPublications(workspace),
+    publications: await getDashboardPublications(workspace, selection),
     bookings: await getDashboardBookings(business.id),
     reviews: {
       total: stats.total,
@@ -71,5 +120,11 @@ export default async function BusinessDashboardPage() {
     },
   };
 
-  return <DashboardClient data={dashboardData} />;
+  return (
+    <DashboardClient
+      data={dashboardData}
+      verification={<VerificationBanner status={business.verificationStatus === "NEEDS_INFO" ? "DRAFT" : business.verificationStatus} reviewNote={business.reviewNote} />}
+      assistant={<Suspense fallback={null}><BusinessAssistant businessId={business.id} /></Suspense>}
+    />
+  );
 }

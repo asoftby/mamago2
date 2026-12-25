@@ -15,7 +15,8 @@ test("Boost does not add a promotional badge to the business Event card", () => 
   const launcher = read("src/components/business/promotion/BoostLauncher.tsx");
   assert.match(launcher, /<Dialog open={open}/);
   assert.match(launcher, /Продвинуть за/);
-  assert.doesNotMatch(launcher, /бесплатн/i);
+  assert.match(launcher, /Поднять бесплатно на 24 часа/);
+  assert.match(launcher, /data\.free\.available/);
 });
 
 test("Boost ranking remains internal to Event and Offer discovery", () => {
