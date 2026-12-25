@@ -1,3 +1,5 @@
+import { offerOwnerBusinessId } from "@/lib/offers/offerOwner";
+import { offerStatusRequiresPlace } from "@/lib/offers/offerPlaceRequirement";
 import prisma, { prismaBase, searchIndexer } from "@/lib/prisma";
 import { ContentStatus, ModerationEntityType, ModerationAction, Prisma } from "@prisma/client";
 import { createPublishTimer } from "@/server/utils/publishPipeline";
@@ -532,13 +534,16 @@ export async function submitOfferForModeration(
       status: true,
       archivedAt: true,
       placeId: true,
+      productType: true,
+      classFormat: true,
+      ownerBusiness: { select: { ownerUserId: true } },
       place: { select: { ownerBusiness: { select: { ownerUserId: true } } } },
     },
   });
   if (!offer) throw new Error("Offer not found");
 
   if (actor.type === "OWNER") {
-    const ownerUserId = offer.place?.ownerBusiness?.ownerUserId;
+    const ownerUserId = (offer.placeId ? offer.place?.ownerBusiness : offer.ownerBusiness)?.ownerUserId;
     if (!ownerUserId || ownerUserId !== actor.userId) {
       throw new Error("Not authorized to submit this Offer for moderation");
     }
@@ -554,7 +559,7 @@ export async function submitOfferForModeration(
   if (offer.status !== "DRAFT") {
     throw new Error(`Cannot submit for moderation from status: ${offer.status}`);
   }
-  if (!offer.placeId) {
+  if (!offer.placeId && offerStatusRequiresPlace("PENDING", offer)) {
     throw new Error("Cannot submit an Offer for moderation without a Place");
   }
 
@@ -578,20 +583,27 @@ export async function approveOffer(
       title: true,
       slug: true,
       placeId: true,
+      productType: true,
+      classFormat: true,
+      ownerBusinessId: true,
+      ownerBusiness: { select: { operationalStatus: true } },
       place: { select: { ownerBusinessId: true, status: true, archivedAt: true } },
     },
   });
 
   if (!offer) throw new Error("Offer not found");
   if (offer.status !== "PENDING") throw new Error(`Cannot approve from status: ${offer.status}`);
-  if (!offer.placeId || !offer.place) throw new Error("Cannot approve/publish an Offer without a Place");
+  if (!offer.place && offerStatusRequiresPlace("PUBLISHED", offer)) throw new Error("Cannot approve/publish an Offer without a Place");
+  if (!offer.place && offer.ownerBusiness?.operationalStatus !== "ACTIVE") {
+    throw new Error("Cannot publish an online class whose business is not active");
+  }
   // The public Offer page only renders for a PUBLISHED, non-archived Place
   // (getPublicPublishedOfferWhere). Approving against any other Place would mark
   // the Offer PUBLISHED while its public URL stays dead (#706).
-  if (offer.place.archivedAt) {
+  if (offer.place?.archivedAt) {
     throw new Error("Cannot publish an Offer whose Place is archived");
   }
-  if (offer.place.status !== "PUBLISHED") {
+  if (offer.place && offer.place.status !== "PUBLISHED") {
     throw new Error(
       `Cannot publish an Offer whose Place is not published (Place status: ${offer.place.status}). Approve the Place first.`,
     );
@@ -645,7 +657,7 @@ export async function approveOffer(
 
   try {
     const { notifyOfferApproved } = await import("./notification.service");
-    const ownerId = offer.place?.ownerBusinessId;
+    const ownerId = offerOwnerBusinessId(offer);
     if (ownerId) {
       notifyOfferApproved(offerId, offer.title, ownerId).catch((e) =>
         console.error("[moderation] notifyOfferApproved failed:", e),
@@ -665,7 +677,7 @@ export async function needsRevisionOffer(
 
   const offer = await prisma.offer.findUnique({
     where: { id: offerId },
-    select: { status: true, title: true, place: { select: { ownerBusinessId: true } } },
+    select: { status: true, title: true, ownerBusinessId: true, place: { select: { ownerBusinessId: true } } },
   });
 
   if (!offer) throw new Error("Offer not found");
@@ -677,7 +689,7 @@ export async function needsRevisionOffer(
   });
 
   const { notifyOfferNeedsChanges } = await import("./notification.service");
-  const ownerId = offer.place?.ownerBusinessId;
+  const ownerId = offerOwnerBusinessId(offer);
   if (ownerId) {
     notifyOfferNeedsChanges(offerId, offer.title, ownerId, message).catch((e) =>
       console.error("[moderation] notifyOfferNeedsChanges failed:", e),
@@ -694,7 +706,7 @@ export async function rejectOffer(
 
   const offer = await prisma.offer.findUnique({
     where: { id: offerId },
-    select: { status: true, title: true, place: { select: { ownerBusinessId: true } } },
+    select: { status: true, title: true, ownerBusinessId: true, place: { select: { ownerBusinessId: true } } },
   });
 
   if (!offer) throw new Error("Offer not found");
@@ -706,7 +718,7 @@ export async function rejectOffer(
   });
 
   const { notifyOfferRejected } = await import("./notification.service");
-  const ownerId = offer.place?.ownerBusinessId;
+  const ownerId = offerOwnerBusinessId(offer);
   if (ownerId) {
     notifyOfferRejected(offerId, offer.title, ownerId, message).catch((e) =>
       console.error("[moderation] notifyOfferRejected failed:", e),

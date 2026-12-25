@@ -25,7 +25,6 @@ import {
 } from "../ctaStepMapper";
 import { resolveOfferPricingCtaRenderMode } from "../ctaStepFeatureFlag";
 import type { OfferFormData, PricingOption } from "../types";
-import { ClassTariffsEditor } from "../components/ClassTariffsEditor";
 import { getPartyMoneyFieldErrors, partyMoneyFieldKey, usesPartyStrictMoney } from "@/lib/offers/partyOfferMoney";
 
 /** Money format error under a party price field; empty fields are reported by «Укажите цену». */
@@ -165,9 +164,6 @@ export function Step5Pricing({
     );
   };
 
-  if (data.productType === "REGULAR_ACTIVITY" && hideCta) {
-    return <ClassTariffsEditor data={data} onChange={onChange} isEditable={isEditable} />;
-  }
 
   if (data.offerWizardType === "CAMP" && hideCta) {
     return (

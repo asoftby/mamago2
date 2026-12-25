@@ -1,11 +1,12 @@
 import type { CurrentUser } from "@/lib/auth/safeUser";
+import { offerAccessTarget } from "@/lib/offers/offerOwner";
 import { canManagePlaceAsync } from "@/lib/auth/placeAccess";
 
 export async function canEditOfferForUser(
   user: CurrentUser,
-  offer: { place: { createdByUserId: string; ownerBusinessId: string | null } | null }
+  offer: { ownerBusinessId: string | null; place: { createdByUserId: string; ownerBusinessId: string | null } | null }
 ): Promise<boolean> {
-  return await canManagePlaceAsync(user, offer.place);
+  return await canManagePlaceAsync(user, offerAccessTarget(offer));
 }
 
 /**

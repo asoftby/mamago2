@@ -17,6 +17,7 @@
  * is ignored entirely; the redirect target only ever depends on the
  * offer's own real slug and city.
  */
+import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
 import { notFound, permanentRedirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { findOfferBySlug } from "@/lib/slug/offerSlugService";
@@ -39,6 +40,8 @@ export default async function LegacySectionOfferRedirectPage({ params }: LegacyO
       id: true,
       slug: true,
       productType: true,
+      classFormat: true,
+      ownerBusiness: { select: { operationalStatus: true } },
       status: true,
       archivedAt: true,
       place: {
@@ -52,7 +55,8 @@ export default async function LegacySectionOfferRedirectPage({ params }: LegacyO
     },
   });
   if (!offer || !isReleaseScopedOfferPubliclyVisible(offer)) notFound();
-  if (!offer.place?.city?.slug) notFound();
+  const citySlug = offerPublicCitySlug(offer);
+  if (!citySlug) notFound();
 
-  permanentRedirect(getOfferPublicPath(offer, offer.place.city.slug));
+  permanentRedirect(getOfferPublicPath(offer, citySlug));
 }

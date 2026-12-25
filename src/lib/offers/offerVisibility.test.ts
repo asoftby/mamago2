@@ -25,6 +25,17 @@ function main() {
     true,
   );
 
+  const online = {
+    status: "PUBLISHED", archivedAt: null, place: null, productType: "REGULAR_ACTIVITY", classFormat: "ONLINE",
+    ownerBusiness: { operationalStatus: "ACTIVE" as const },
+  };
+  assert.equal(isOfferPubliclyVisible(online), true, "an online-only class is visible without a Place");
+  assert.equal(getOfferHiddenReason({ ...online, classFormat: "HYBRID" }), "PLACE_MISSING");
+  assert.equal(getOfferHiddenReason({ ...online, productType: "CAMP" }), "PLACE_MISSING");
+  assert.equal(getOfferHiddenReason({ ...online, ownerBusiness: null }), "BUSINESS_NOT_ACTIVE");
+  assert.equal(getOfferHiddenReason({ ...online, ownerBusiness: { operationalStatus: "DISABLED" } }), "BUSINESS_NOT_ACTIVE");
+  assert.equal(getOfferHiddenReason({ ...online, archivedAt: new Date() }), "OFFER_ARCHIVED");
+
   assert.equal(
     isOfferPubliclyVisible({ status: "PUBLISHED", archivedAt: new Date(), place: { status: "PUBLISHED", archivedAt: null } }),
     false,
