@@ -10,6 +10,7 @@ import { UnpVerificationSection } from "@/components/admin/business/UnpVerificat
 import { normalizeBusinessVisibilityStatus } from "@/lib/business/businessStatusModel";
 import { BusinessDangerZonePlaceholder } from "@/components/admin/business/BusinessDangerZonePlaceholder";
 import { PartnerFinanceSection } from "@/components/admin/business/PartnerFinanceSection";
+import { AdminProTrialControl } from "@/components/admin/business/AdminProTrialControl";
 import { TableContainer } from "@/components/ui/table";
 import { getBillingAccountByBusinessId } from "@/server/services/billing/billingAccount.service";
 import {
@@ -153,6 +154,12 @@ export default async function PartnerDetailPage({
         },
       })
     : [];
+
+  const currentProTerm = user.role === "ADMIN" ? await prisma.subscription.findFirst({
+    where: { billingAccount: { businessId: business.id }, status: { in: ["ACTIVE", "TRIALING", "PAST_DUE", "CANCELED"] }, currentPeriodEnd: { gt: new Date() } },
+    orderBy: { currentPeriodEnd: "desc" },
+    select: { status: true, currentPeriodEnd: true, plan: { select: { name: true } } },
+  }) : null;
 
   let financeInitialState = {
     account: null,
@@ -609,10 +616,13 @@ export default async function PartnerDetailPage({
         </div>
 
         {user.role === "ADMIN" ? (
-          <PartnerFinanceSection
-            businessId={business.id}
-            initialState={financeInitialState}
-          />
+          <>
+            <AdminProTrialControl businessId={business.id} currentTerm={currentProTerm ? { name: currentProTerm.plan.name, status: currentProTerm.status, until: currentProTerm.currentPeriodEnd.toISOString() } : null} />
+            <PartnerFinanceSection
+              businessId={business.id}
+              initialState={financeInitialState}
+            />
+          </>
         ) : (
           <div className="rounded-lg border border-dashed border-gray-200 bg-white p-6">
             <h2 className="text-lg font-semibold text-gray-900">Финансы</h2>
