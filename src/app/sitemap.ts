@@ -1,3 +1,4 @@
+import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
 import { listEventLandingSitemapEntries } from "@/server/discovery/eventLandingSitemap";
 import type { MetadataRoute } from "next";
 import { archivedEventSeoWhere } from "@/server/services/events/eventSeoHistory";
@@ -296,7 +297,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       where: {
         AND: [
           getReleaseScopedPublicOfferWhere(),
-          { place: { OR: [{ cityId: null }, { city: { isActive: true } }] } },
+          { OR: [{ placeId: null }, { place: { OR: [{ cityId: null }, { city: { isActive: true } }] } }] },
         ],
       },
       select: {
@@ -307,16 +308,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         seoRobots: true,
         kind: true,
         campProgramType: true,
+        productType: true,
+        classFormat: true,
         place: { select: { city: { select: { slug: true } } } },
       },
     });
     for (const offer of offers) {
-      if (hasNoindexRobots(offer.seoRobots) || !offer.place?.city?.slug) continue;
+      const offerCitySlug = offerPublicCitySlug(offer);
+      if (hasNoindexRobots(offer.seoRobots) || !offerCitySlug) continue;
       entries.push({
         url: resolveOfferCanonicalUrl({
           seoCanonicalUrl: offer.seoCanonicalUrl,
           slug: offer.slug,
-          citySlug: offer.place.city.slug,
+          citySlug: offerCitySlug,
           publicBase: baseUrl,
         }),
         lastModified: offer.updatedAt,

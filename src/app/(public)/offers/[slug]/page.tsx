@@ -1,3 +1,4 @@
+import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
 import { getCanonicalPublicAppUrl } from "@/lib/config/publicAppUrl";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -44,6 +45,8 @@ export async function generateMetadata({ params }: OfferPageProps): Promise<Meta
           seoRobots: true,
           coverImage: true,
           productType: true,
+          classFormat: true,
+          ownerBusiness: { select: { operationalStatus: true } },
           status: true,
           archivedAt: true,
           place: {
@@ -75,6 +78,8 @@ export async function generateMetadata({ params }: OfferPageProps): Promise<Meta
             seoRobots: true,
             coverImage: true,
             productType: true,
+            classFormat: true,
+            ownerBusiness: { select: { operationalStatus: true } },
             status: true,
             archivedAt: true,
             place: {
@@ -127,6 +132,8 @@ export default async function OfferPage({ params }: OfferPageProps) {
       id: true,
       slug: true,
       productType: true,
+      classFormat: true,
+      ownerBusiness: { select: { operationalStatus: true } },
       status: true,
       archivedAt: true,
       place: {
@@ -141,9 +148,10 @@ export default async function OfferPage({ params }: OfferPageProps) {
   });
 
   if (!offer || !isReleaseScopedOfferPubliclyVisible(offer)) notFound();
-  if (!offer.place?.city?.slug) notFound();
+  const citySlug = offerPublicCitySlug(offer);
+  if (!citySlug) notFound();
 
-  const canonicalPath = getOfferPublicPath(offer, offer.place.city.slug);
+  const canonicalPath = getOfferPublicPath(offer, citySlug);
 
   permanentRedirect(canonicalPath);
 }

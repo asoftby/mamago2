@@ -8,7 +8,7 @@ import { BUSINESS_OFFERS_ENABLED } from "@/lib/business/publicationAvailability"
 
 interface Offer {
   id: string;
-  placeId: string;
+  placeId: string | null;
   kind: OfferKind;
   durationType?: string | null;
   campProgramType?: string | null;
@@ -31,7 +31,9 @@ interface Offer {
     city?: {
       slug: string;
     } | null;
-  };
+  } | null;
+  productType: string | null;
+  classFormat: string | null;
   updatedAt: Date;
   createdAt: Date;
   isPromoted?: boolean;

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
-import { loadBusinessPlaceReviews } from "@/server/services/feedback/businessPlaceReviews.service";
+import { loadBusinessReviews } from "@/server/services/feedback/businessPlaceReviews.service";
 
 /**
  * GET /api/business/reviews
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
     const hasReply = searchParams.get("hasReply");
     const status = searchParams.get("status");
 
-    const data = await loadBusinessPlaceReviews(business.id, { source, hasReply, status });
+    const data = await loadBusinessReviews(business.id, { source, hasReply, status });
     return NextResponse.json({ success: true, data }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("GET /api/business/reviews error:", error);

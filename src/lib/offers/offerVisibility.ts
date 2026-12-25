@@ -1,4 +1,5 @@
 import { isOfferTypeInPublicReleaseScope } from "@/lib/config/publicReleaseScope";
+import { offerMayOmitPlace } from "@/lib/offers/offerPlaceRequirement";
 import type { BusinessOperationalStatus, ContentStatus, OfferStatus } from "@prisma/client";
 
 type OfferVisibilityPlace = {
@@ -18,6 +19,10 @@ type OfferPublicVisibilityInput = {
   status: OfferStatus | string;
   archivedAt?: Date | null;
   place?: OfferVisibilityPlace;
+  /** Select these three wherever an online-only class without a Place must open; missing = hidden. */
+  productType?: string | null;
+  classFormat?: string | null;
+  ownerBusiness?: { operationalStatus: BusinessOperationalStatus } | null;
 };
 
 export type OfferHiddenReason =
@@ -43,11 +48,15 @@ export function getOfferHiddenReason(
 ): OfferHiddenReason | null {
   if (!offer) return "OFFER_MISSING";
   if (offer.status !== "PUBLISHED") return "OFFER_NOT_PUBLISHED";
-  // A PUBLISHED Offer without a Place should never exist (write-side gates
+  // A PUBLISHED Offer without a Place exists only for online-only classes (write-side gates
   // enforce this), but visibility must not silently pass a corrupted row —
   // defense in depth, not a state this function ever expects to see.
-  if (!offer.place) return "PLACE_MISSING";
-  if (offer.archivedAt) return "OFFER_ARCHIVED";
+  if (offer.archivedAt && offer.place) return "OFFER_ARCHIVED";
+  if (!offer.place) {
+    if (!offerMayOmitPlace({ productType: offer.productType, classFormat: offer.classFormat })) return "PLACE_MISSING";
+    if (offer.archivedAt) return "OFFER_ARCHIVED";
+    return offer.ownerBusiness?.operationalStatus === "ACTIVE" ? null : "BUSINESS_NOT_ACTIVE";
+  }
   if (offer.place.status !== "PUBLISHED") return "PLACE_NOT_PUBLISHED";
   if (offer.place.archivedAt) return "PLACE_ARCHIVED";
 

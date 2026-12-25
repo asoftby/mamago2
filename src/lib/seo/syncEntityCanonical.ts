@@ -1,3 +1,4 @@
+import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
 import { SeoCanonicalSource, type Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { resolveCanonicalEventPublicPathById } from "@/lib/business/resolveCanonicalEventPublicPath";
@@ -83,6 +84,8 @@ export async function syncOfferCanonical(
       id: true,
       slug: true,
       seoCanonicalSource: true,
+      productType: true,
+      classFormat: true,
       place: { select: { city: { select: { slug: true } } } },
     },
   });
@@ -90,9 +93,11 @@ export async function syncOfferCanonical(
   // A placeless/cityless Offer can't get a valid city-scoped canonical —
   // see docs/migration/seo/final-url-architecture-2026-08-15.md §2-3.
   // Leaves the existing seoCanonicalUrl untouched rather than guessing.
-  if (!row.place?.city?.slug) return;
+  // Online-only classes are the exception: their canonical city is the default one.
+  const citySlug = offerPublicCitySlug(row);
+  if (!citySlug) return;
 
-  const path = getOfferPublicPath({ slug: row.slug }, row.place.city.slug);
+  const path = getOfferPublicPath({ slug: row.slug }, citySlug);
   const absolute = `${absoluteBase()}${path}`;
   const hasSlug = !!row.slug?.trim();
 
