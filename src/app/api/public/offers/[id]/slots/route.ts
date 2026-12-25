@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
+import { isFreeTrial } from "@/lib/offers/classDisplay";
 import { getSlots } from "@/server/offers/getSlots";
 import { durationChoices } from "@/server/offers/bookingDuration";
 import { dateKeyInZone, isoWeekday, localMinuteKey } from "@/server/offers/slotTime";
@@ -68,6 +69,7 @@ export async function GET(
       title: group.title,
       tariffs: group.tariffs.map((tariff) => ({
         id: tariff.id, label: tariff.title, price: tariff.price, unit: tariff.unit, periodDays: tariff.periodDays,
+        freeTrial: isFreeTrial(tariff),
       })),
       slots: scoped.map((slot) => ({
         startsAt: slot.startsAt.toISOString(), endsAt: slot.endsAt.toISOString(),

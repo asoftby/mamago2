@@ -1,3 +1,4 @@
+import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
 import { BirthdayPlacementControl } from "@/components/admin/offers/BirthdayPlacementControl";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -107,6 +108,7 @@ async function getOffers(params: SearchParams) {
     where,
     include: {
       placements: { where: { key: "BIRTHDAY" }, select: { status: true } },
+      ownerBusiness: { select: { name: true, owner: { select: { email: true } } } },
       place: {
         select: {
           title: true,
@@ -191,14 +193,14 @@ function OffersTable({
         review: offer.status === "PENDING",
       },
     });
+    const citySlug = offerPublicCitySlug(offer);
     const publicOfferHref =
       !isArchived &&
-      offer.place &&
-      !offer.place.archivedAt &&
+      !offer.place?.archivedAt &&
       offer.status === "PUBLISHED" &&
       offer.slug &&
-      offer.place.city?.slug
-        ? getOfferPublicUrl(offer, offer.place.city.slug)
+      citySlug
+        ? getOfferPublicUrl(offer, citySlug)
         : null;
     const viewOfferHref = publicOfferHref ?? getOfferPreviewPath(offer.id);
 
@@ -283,8 +285,8 @@ function OffersTable({
                   </td>
                   <td className="px-4 py-3 text-gray-600">{offer.place?.city?.name || "—"}</td>
                   <td className="px-4 py-3 text-gray-600">
-                    {offer.place?.ownerBusiness?.name ||
-                      offer.place?.ownerBusiness?.owner?.email ||
+                    {(offer.place ?? offer).ownerBusiness?.name ||
+                      (offer.place ?? offer).ownerBusiness?.owner?.email ||
                       "—"}
                   </td>
                   <td className="px-4 py-3">
@@ -345,7 +347,7 @@ function OffersTable({
               <DataCardRow label="Город" value={offer.place?.city?.name} />
               <DataCardRow
                 label="Бизнес"
-                value={offer.place?.ownerBusiness?.name || offer.place?.ownerBusiness?.owner?.email}
+                value={(offer.place ?? offer).ownerBusiness?.name || (offer.place ?? offer).ownerBusiness?.owner?.email}
               />
               <DataCardRow
                 label="Создано"

@@ -486,6 +486,10 @@ async function main() {
     { title: "Творчество", slug: "creativity", sortOrder: 70, signalDefinitionId: classChipSignalBySlug.get("discovery-activity-creative") ?? null },
     { title: "Музыка", slug: "music", sortOrder: 80 },
     { title: "Танцы", slug: "dance", sortOrder: 90 },
+    { title: "Языки", slug: "languages", sortOrder: 100 },
+    { title: "Наука", slug: "science", sortOrder: 110 },
+    { title: "IT", slug: "it", sortOrder: 120 },
+    { title: "Общее развитие", slug: "development", sortOrder: 130 },
   ] as const;
 
   for (const chip of classChips) {
