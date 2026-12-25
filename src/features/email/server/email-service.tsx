@@ -472,6 +472,17 @@ export class EmailService {
       return;
     }
 
+    const studio = await resolveScenarioStudioEmail("BUSINESS_INVITE", {
+      ctaUrl: params.acceptUrl, inviterName: params.inviterName, businessName: params.businessName, expiresInDays: params.expiresInDays,
+    });
+    if (studio) {
+      try {
+        await sendViaResend({ kind: "business-invite", intendedTo: params.to, redactSubject: true, ...studio });
+      } catch {
+        throw new Error("Resend: transactional delivery failed");
+      }
+      return;
+    }
     await sendViaResend({
       kind: "business-invite",
       intendedTo: params.to,
@@ -499,6 +510,17 @@ export class EmailService {
         debugRedirect: Boolean(debugTo),
       });
       return false;
+    }
+    const studio = await resolveScenarioStudioEmail("FAMILY_INVITE", {
+      ctaUrl: params.acceptUrl, inviterName: params.inviterName,
+    });
+    if (studio) {
+      try {
+        await sendViaResend({ kind: "family-invite", intendedTo: params.to, redactSubject: true, ...studio });
+      } catch {
+        throw new Error("Resend: transactional delivery failed");
+      }
+      return true;
     }
     await sendViaResend({
       kind: "family-invite",
