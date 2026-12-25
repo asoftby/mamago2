@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { buildSurfaceRedirectDestination } from "@/lib/routing/surface";
 import { getCurrentRequestRoutingContext } from "@/lib/routing/requestContext";
-import { getBusinessWorkspaceData } from "@/server/services/business/businessWorkspace.service";
+import { getBusinessWorkspaceData, getPeriodRange } from "@/server/services/business/businessWorkspace.service";
 import { DashboardClient } from "@/components/business/dashboard/DashboardClient";
 import type { DashboardData } from "@/components/business/dashboard/DashboardClient";
 import { loadBusinessReviews } from "@/server/services/feedback/businessPlaceReviews.service";
@@ -61,12 +61,14 @@ export default async function BusinessDashboardPage({
     period: selection.period,
     dateRange: selection.dateRange,
   });
-  const [freeBoost, learned] = await Promise.all([
+  const range = selection.dateRange ?? (({ from, to }) => ({ start: from, end: to }))(getPeriodRange(selection.period));
+  const [freeBoost, learned, requests] = await Promise.all([
     getFreeBoostDialogState({ userId: user.id, businessId: business.id }),
     prisma.businessOnboardingState.findUnique({
       where: { businessId_userId: { businessId: business.id, userId: user.id } },
       select: { startedAt: true, tourCompletedAt: true, tourSkippedAt: true, firstPublicViewedAt: true },
     }),
+    prisma.bookingRequest.count({ where: { businessId: business.id, createdAt: { gte: range.start, lte: range.end } } }),
   ]);
   const onboarding = buildBusinessOnboardingSnapshot(
     [
@@ -95,7 +97,7 @@ export default async function BusinessDashboardPage({
       period: selection.dateRange ? "custom" : selection.period,
       customLabel: selection.dateRange ? selection.label : undefined,
       label: selection.label,
-      leads: workspace.periodLeadCount,
+      requests,
       clicks: workspace.totalCtaClicks,
     },
     freeBoost: freeBoost.availableToday && freeBoost.candidates.some((item) => item.eligible && !item.activeBoostUntil),

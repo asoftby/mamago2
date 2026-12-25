@@ -264,7 +264,7 @@ export function ManualBookingDialog({ onClose, onCreated }: {
     >
       <form id="manual-booking" onSubmit={submit} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
         <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3">
-          <SegmentedControl aria-label="Что бронируем" options={TYPES} value={type} onChange={(next) => {
+          <SegmentedControl aria-label="Что бронируем" className="[&_button]:px-0 [&_button]:text-[15px]" options={TYPES} value={type} onChange={(next) => {
             setType(next); setPublicationId(""); setSearch(""); setQuery(""); setError(""); resetPlace();
           }} />
           {searchable ? (

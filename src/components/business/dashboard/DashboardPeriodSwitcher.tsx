@@ -115,17 +115,17 @@ export function DashboardPeriodSwitcher({
   }
 
   return (
-    <div className="relative flex flex-wrap items-center gap-1 rounded-[22px] border border-[#ECE6DD] bg-white p-1 shadow-sm">
+    <div className="relative flex flex-wrap items-center gap-2">
       {PERIODS.map((p) => (
         <button
           key={p.value}
           type="button"
           onClick={() => handlePreset(p.value)}
           className={cn(
-            "rounded-[18px] px-3 py-1.5 text-sm font-medium transition-all",
+            "h-11 rounded-full px-4 text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]",
             !pickerOpen && activePeriod === p.value
-              ? "bg-[#0369A1] text-white shadow-sm"
-              : "text-[#6F675F] hover:bg-[#F6F1E9] hover:text-[#141210]",
+              ? "bg-[#0369A1] text-white"
+              : "bg-[#F6F1E9] text-[#141210]",
           )}
         >
           {p.label}
@@ -136,10 +136,10 @@ export function DashboardPeriodSwitcher({
         type="button"
         onClick={() => setPickerOpen((v) => !v)}
         className={cn(
-          "inline-flex items-center gap-1 rounded-[18px] px-3 py-1.5 text-sm font-medium transition-all",
+          "inline-flex items-center gap-1 h-11 rounded-full px-4 text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]",
           pickerOpen || activePeriod === "custom"
-            ? "bg-[#0369A1] text-white shadow-sm"
-            : "text-[#6F675F] hover:bg-[#F6F1E9] hover:text-[#141210]",
+            ? "bg-[#0369A1] text-white"
+            : "bg-[#F6F1E9] text-[#141210]",
         )}
       >
         {activePeriod === "custom" && customLabel ? customLabel : "Период"}

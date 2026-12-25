@@ -12,28 +12,25 @@ import type {
 
 const TIER_CONFIG: Record<
   ReputationTier,
-  { label: string; barColor: string; scoreColor: string; borderColor: string; bgColor: string }
+  { label: string; barColor: string; scoreColor: string; borderColor: string }
 > = {
   BRONZE: {
     label: "Бронза",
     barColor: "bg-amber-400",
     scoreColor: "text-amber-700",
     borderColor: "border-amber-200",
-    bgColor: "bg-amber-50/60",
   },
   SILVER: {
     label: "Серебро",
     barColor: "bg-stone-400",
     scoreColor: "text-[#5C544B]",
     borderColor: "border-[#ECE6DD]",
-    bgColor: "bg-[#FBF8F4]/60",
   },
   GOLD: {
     label: "Золото",
     barColor: "bg-brand",
     scoreColor: "text-[#C65D2E]",
     borderColor: "border-brand/30",
-    bgColor: "bg-brand/5",
   },
 };
 
@@ -80,7 +77,7 @@ function ScoreBar({
   const cfg = TIER_CONFIG[tier];
   return (
     <div className="flex items-center gap-3">
-      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-[#F6F1E9]">
+      <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-white">
         <div
           className={cn("h-full rounded-full transition-all duration-700", cfg.barColor)}
           style={{ width: `${score}%` }}
@@ -116,12 +113,12 @@ function fmtMinutes(m: number | null): string {
 
 function ReputationSkeleton() {
   return (
-    <div className="rounded-[22px] border border-[#ECE6DD] bg-white p-5 space-y-3">
-      <div className="h-3 w-24 animate-pulse rounded bg-[#F6F1E9]" />
-      <div className="h-2 w-full animate-pulse rounded-full bg-[#F6F1E9]" />
+    <div className="rounded-[20px] bg-[#F6F1E9] p-5 space-y-3">
+      <div className="h-3 w-24 animate-pulse rounded bg-white" />
+      <div className="h-2 w-full animate-pulse rounded-full bg-white" />
       <div className="flex gap-2">
-        <div className="h-6 w-28 animate-pulse rounded-full bg-[#F6F1E9]" />
-        <div className="h-6 w-24 animate-pulse rounded-full bg-[#F6F1E9]" />
+        <div className="h-6 w-28 animate-pulse rounded-full bg-white" />
+        <div className="h-6 w-24 animate-pulse rounded-full bg-white" />
       </div>
     </div>
   );
@@ -132,8 +129,8 @@ function ReputationSkeleton() {
 function InsufficientData({ bookingCount }: { bookingCount: number }) {
   const needed = Math.max(0, 5 - bookingCount);
   return (
-    <div className="rounded-[22px] border border-[#ECE6DD] bg-white p-5">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8B837A] mb-2">
+    <div className="rounded-[20px] bg-[#F6F1E9] p-5">
+      <p className="text-[13px] text-[#6F675F] mb-2">
         Репутация
       </p>
       <p className="text-[13px] text-[#6F675F] leading-relaxed">
@@ -141,7 +138,7 @@ function InsufficientData({ bookingCount }: { bookingCount: number }) {
           ? "Получите первые заявки, чтобы начать формировать репутацию."
           : `Ещё ${needed} ${needed === 1 ? "заявка" : needed < 5 ? "заявки" : "заявок"} — и репутация начнёт считаться.`}
       </p>
-      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[#F6F1E9]">
+      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white">
         <div
           className="h-full rounded-full bg-[#CFC8BF] transition-all"
           style={{ width: `${Math.min(100, (bookingCount / 5) * 100)}%` }}
@@ -185,14 +182,12 @@ export function BusinessReputationBlock() {
   return (
     <div
       className={cn(
-        "rounded-[22px] border p-5 space-y-4",
-        cfg.borderColor,
-        cfg.bgColor,
+        "space-y-4 rounded-[20px] bg-[#F6F1E9] p-5",
       )}
     >
       {/* ── Header ── */}
       <div className="flex items-center justify-between">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8B837A]">
+        <p className="text-[13px] text-[#6F675F]">
           Репутация
         </p>
         <span
@@ -219,7 +214,7 @@ export function BusinessReputationBlock() {
       )}
 
       {/* ── Metrics ── */}
-      <div className="space-y-1.5 border-t border-[#ECE6DD] pt-3">
+      <div className="space-y-1.5 border-t border-white pt-3">
         <MetricRow
           label="Заявок за 30 дней"
           value={String(data.metrics.bookingCount)}
