@@ -400,13 +400,13 @@ const money = (value: number) => value.toLocaleString("ru-RU") + " BYN";
 function PartyCostCard({ cost }: { cost: NonNullable<PartyOrderScreenData["cost"]> }) {
   const open = cost.unknownCount;
   return (
-    <section aria-label="Стоимость праздника" className="rounded-xl border border-border p-3 text-sm">
-      <p className="text-muted-foreground">Стоимость на сейчас</p>
-      <p className="mt-1 text-2xl font-bold">
+    <section aria-label="Стоимость праздника" className="rounded-[24px] border border-[#ECE6DD] bg-white p-5 text-[15px]">
+      <p className="text-[#6F675F]">Стоимость на сейчас</p>
+      <p className="mt-1 text-2xl font-semibold tracking-[-0.015em]">
         {cost.minimumByn > 0 ? money(cost.minimumByn) : open > 0 ? "Стоимость уточняется" : "Бесплатно"}
         {open > 0 && cost.minimumByn > 0 ? " + " + open + " " + pluralRu(open, "услуга", "услуги", "услуг") + " по запросу" : ""}
       </p>
-      <ul className="mt-2 space-y-0.5 text-muted-foreground">
+      <ul className="mt-2 space-y-0.5 text-[#6F675F]">
         <li>Подтверждено исполнителями: {money(cost.confirmedByn)}</li>
         {cost.expectedQuoteByn > 0 ? <li>Предложения, которые ещё не подтверждены: {money(cost.expectedQuoteByn)}</li> : null}
         {cost.catalogueByn > 0 ? <li>По ценам каталога, без предложения: {money(cost.catalogueByn)}</li> : null}
