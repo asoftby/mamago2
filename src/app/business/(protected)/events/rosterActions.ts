@@ -1,5 +1,6 @@
 "use server";
 
+import { FOREIGN_SESSION_BOOKINGS_MESSAGE } from "@/server/services/events/foreignSessionBookings";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prismaBase, searchIndexer } from "@/lib/prisma";
@@ -60,6 +61,7 @@ export async function changeSession(_: SessionChangeState, form: FormData): Prom
     if (!(error instanceof EventSessionChangeError)) throw error;
     if (error.code === "UNSUPPORTED") return { message: "Проверьте календарь записи и расписание. Должен остаться хотя бы один будущий сеанс." };
     if (error.code === "INVALID_CHANGE") return { message: "Выберите свободное время в будущем." };
+    if (error.code === "FOREIGN_SESSION_BOOKINGS") return { message: FOREIGN_SESSION_BOOKINGS_MESSAGE };
     return { message: "Изменение не применено. Обновите расписание и проверьте доступ." };
   }
   await searchIndexer.upsertActivityStrict(activityId);

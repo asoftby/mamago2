@@ -7,8 +7,8 @@ assert.equal(
     requestedBusinessId: "business-requested",
     userBusinessId: "business-user",
   }),
-  "business-place-owner",
-  "a business-owned place must remain authoritative",
+  "business-requested",
+  "the explicitly selected organizer must not be replaced by the venue owner",
 );
 
 assert.equal(
@@ -41,4 +41,7 @@ assert.equal(
   "missing place and partner business must remain unscoped",
 );
 
+assert.equal(resolveActivityBusinessIdForCreate({
+  placeOwnerBusinessId: "venue", requestedBusinessId: null, userBusinessId: "organizer",
+}), "organizer");
 console.log("activityAccess create business resolution: ok");

@@ -6,16 +6,9 @@ import { NOT_CANCELLED, familyReadsEnabled, sharedHistoryFromMembership } from "
 
 const PAGE_SIZE = 200;
 
-/** Require direct ownership and reject conflicts with the canonical Place owner. */
+/** Only the organizer's business controls event sessions, not the venue owner. */
 export function sessionChangeScope(businessId: string): Prisma.ActivityWhereInput {
-  return {
-    type: "EVENT", businessId,
-    OR: [
-      { placeId: null },
-      { place: { ownerBusinessId: null } },
-      { place: { ownerBusinessId: businessId } },
-    ],
-  };
+  return { type: "EVENT", businessId };
 }
 
 type Db = Pick<Prisma.TransactionClient, "activitySession" | "planItem" | "familyMembership" | "bookingRequest">;
@@ -46,12 +39,16 @@ export async function listEventSessionChangeRecipients(
     afterId?: string;
     familyReads?: boolean;
     createdBefore?: Date;
+    /** Internal notice worker only, after validating an immutable operation and session. */
+    historicalBookingNotice?: boolean;
   },
 ): Promise<EventSessionRecipientPage> {
   const session = await db.activitySession.findFirst({
     where: {
       id: input.sessionId, activityId: input.activityId,
-      activity: sessionChangeScope(input.businessId),
+      activity: input.historicalBookingNotice && input.source === "booking"
+        ? { type: "EVENT", status: { not: "DELETED" } }
+        : sessionChangeScope(input.businessId),
     },
     select: { id: true, startsAt: true },
   });

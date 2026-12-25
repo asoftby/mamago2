@@ -68,7 +68,7 @@ export async function getBusinessEventsList(params: {
 
   const activities = await prisma.activity.findMany({
     where: {
-      OR: [{ ownerUserId: userId }, { businessId }],
+      businessId,
       type: ActivityType.EVENT,
       ...businessEventListViewWhere(view, now),
       ...excludeGhostEventDrafts(),
@@ -88,8 +88,7 @@ export async function getBusinessEventsList(params: {
   });
 
   const activityIds = activities.map((activity) => activity.id);
-  // Authored events may belong to another business; never expose that
-  // business's bookings in the current tenant's event actions.
+  // The canonical event list and booking actions are both tenant scoped.
   const ownedActivityIds = activities.filter((activity) => activity.businessId === businessId)
     .map((activity) => activity.id);
   const today = localWallClockToUtc(getLocalDateKey(now), "00:00");
