@@ -11,6 +11,9 @@ import type { ValidationResult } from "../validation";
 import { getPartyMediaRecommendations } from "@/lib/offers/partyOfferMedia";
 import { isPartyProductType } from "@/lib/birthday/partyOfferCta";
 import { getPartyNextSteps } from "@/lib/offers/partyNextSteps";
+import { getClassNextSteps } from "@/lib/offers/classNextSteps";
+import { offerIsClass } from "@/lib/offers/offerClassSchedule";
+import { getClassChecks } from "../classOfferForm";
 
 interface Step8ReviewProps {
   /** Вариант мастера: определяет набор шагов в списке проверки. */
@@ -30,7 +33,13 @@ export function Step8Review({ data, isSubmitting, onGoToStep, validation, varian
   // Calculate completion stats (exclude review step itself)
   const contentSteps = steps.filter(s => s.key !== "review");
   const completedSteps = contentSteps.filter(s => isStepComplete(s.key, data, variant)).length;
-  const completionPercentage = contentSteps.length > 0 
+  // У занятий процент считается по обязательным полям, а не по шагам: видно каждое заполненное поле.
+  const classChecks = variant === "v2" && offerIsClass(data.productType) ? getClassChecks(data) : null;
+  const nextSteps = classChecks ? getClassNextSteps()
+    : isPartyProductType(data.productType) ? getPartyNextSteps("review") : null;
+  const completionPercentage = classChecks
+    ? Math.floor((classChecks.filter((check) => check.ok).length / classChecks.length) * 100)
+    : contentSteps.length > 0
     ? Math.round((completedSteps / contentSteps.length) * 100)
     : 0;
   
@@ -92,12 +101,12 @@ export function Step8Review({ data, isSubmitting, onGoToStep, validation, varian
         </CardContent>
       </Card>
 
-      {isPartyProductType(data.productType) && (
+      {nextSteps && (
         <Card className="border-border">
           <CardContent className="p-4">
             <h4 className="font-medium mb-2">Что дальше</h4>
             <ol className="space-y-2">
-              {getPartyNextSteps("review").map((step, index) => (
+              {nextSteps.map((step, index) => (
                 <li key={step.title} className="text-sm">
                   <span className="font-medium">{index + 1}. {step.title}.</span>{" "}
                   <span className="text-muted-foreground">{step.text}</span>

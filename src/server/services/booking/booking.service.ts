@@ -33,6 +33,7 @@ import {
   expireBookingUnitHolds, isAllocationOverlapError, lockBookingUnits,
 } from "@/server/services/booking/resourceAllocation";
 import { childScopeFor } from "@/server/family/familyAccess";
+import { readClassGroupProfiles } from "@/lib/offers/offerClassContent";
 import { businessNotificationRecipients } from "./businessNotificationRecipients";
 import { notifyAdminsBookingCreated } from "./adminBookingAlerts.service";
 import {
@@ -447,13 +448,7 @@ export async function createPublicClassSlotBooking(input: {
   if (input.childId && !child) {
     throw new BookingValidationError("childId", "Ребёнок недоступен");
   }
-  const classDate = input.startsAt;
-  const childAge = child?.birthDate ? (() => {
-    let age = classDate.getUTCFullYear() - child.birthDate.getUTCFullYear();
-    const month = classDate.getUTCMonth() - child.birthDate.getUTCMonth();
-    if (month < 0 || (month === 0 && classDate.getUTCDate() < child.birthDate.getUTCDate())) age--;
-    return age >= 0 && age <= 18 ? age : null;
-  })() : null;
+  const childAge = fullYearsAt(child?.birthDate ?? null, input.startsAt);
   const planLink = await resolveBookingPlanItem({
     userId: input.userId,
     planItemId: input.planItemId,
@@ -532,6 +527,170 @@ export async function createPublicClassSlotBooking(input: {
   });
   }
   return { bookingId: result.bookingId, requestNumber: result.requestNumber, holdUntil: result.holdUntil, status: result.status };
+}
+
+/**
+ * Заявка на занятие без выбора времени (способ «По заявке»): родитель выбирает группу, тариф и ребёнка.
+ * Подписи и цена берутся из базы, а не из запроса; заявка приходит в тот же список заявок бизнеса.
+ */
+export async function createPublicClassRequest(input: {
+  offerId: string;
+  classGroupId?: string | null;
+  classTariffId?: string | null;
+  childId?: string | null;
+  childName?: string | null;
+  childAge?: number | null;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string | null;
+  customerComment?: string | null;
+  idempotencyKey: string;
+  userId?: string | null;
+}): Promise<{ bookingId: string; requestNumber: number; status: BookingStatus }> {
+  if (isNewRequestSectionPaused("classes")) throw new NewRequestsPausedError();
+  const { customerName, customerPhone } = validateBookingCustomer(input);
+  const offer = await prisma.offer.findFirst({
+    where: {
+      id: input.offerId,
+      ...getPublicPublishedOfferWhere(),
+      productType: { in: ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] },
+      bookingEnabled: true,
+      bookingMode: "REQUEST_ONLY",
+    },
+    select: {
+      id: true, title: true, productType: true, classAgeGroups: true, classGroupProfiles: true,
+      ownerBusiness: { select: { id: true, ownerUserId: true } },
+      place: { select: { cityId: true, ownerBusiness: { select: { id: true, ownerUserId: true } } } },
+      classGroups: {
+        where: { active: true },
+        select: {
+          id: true, title: true,
+          tariffs: { where: { active: true }, select: { id: true, title: true, price: true, unit: true } },
+        },
+      },
+    },
+  });
+  // Место главнее; у занятия только онлайн без места владелец записан в самом предложении.
+  const business = offer?.place ? offer.place.ownerBusiness : offer?.ownerBusiness;
+  if (!offer || !business) throw new BookingNotFoundError("Занятие недоступно для записи");
+
+  const regular = offer.productType === "REGULAR_ACTIVITY";
+  const group = regular ? offer.classGroups.find((item) => item.id === input.classGroupId) ?? null : null;
+  if (regular && offer.classGroups.length > 0 && !group) {
+    throw new BookingValidationError("classGroupId", "Выберите группу");
+  }
+  const tariffs = group?.tariffs.filter((item) => item.price.trim()) ?? [];
+  const tariff = tariffs.find((item) => item.id === input.classTariffId) ?? null;
+  if (tariffs.length > 0 && !tariff) throw new BookingValidationError("classTariffId", "Выберите тариф");
+
+  const ages = group
+    ? readClassGroupProfiles(offer.classGroupProfiles).find((item) => item.id === group.id)?.ageGroups ?? []
+    : offer.classAgeGroups;
+  const adultOnly = ages.length > 0 && ages.every((age) => age === "18+");
+  let child: { name: string | null; age: number | null } | null = null;
+  if (input.childId) {
+    const profile = input.userId
+      ? await prisma.child.findFirst({
+          where: { AND: [await childScopeFor(input.userId), { id: input.childId }] },
+          select: { name: true, birthDate: true },
+        })
+      : null;
+    if (!profile) throw new BookingValidationError("childId", "Ребёнок недоступен");
+    child = { name: normalizeOptionalString(profile.name), age: fullYearsAt(profile.birthDate, new Date()) };
+  } else if (input.childAge != null) {
+    child = { name: normalizeOptionalString(input.childName), age: input.childAge };
+  }
+  if (!child && !adultOnly) throw new BookingValidationError("childId", "Укажите ребёнка");
+
+  // Повтор той же отправки (обрыв сети, двойной клик) возвращает уже созданную заявку.
+  const requestHash = createHash("sha256").update(JSON.stringify({ ...input, customerPhone })).digest("hex");
+  const findReplay = async () => {
+    const previous = await prisma.bookingRequest.findFirst({
+      where: { offerId: offer.id, slotIdempotencyKey: input.idempotencyKey },
+      select: { id: true, requestNumber: true, status: true, slotRequestHash: true },
+    });
+    if (previous && previous.slotRequestHash !== requestHash) {
+      throw new BookingValidationError("idempotencyKey", "Заявка уже отправлена. Обновите страницу");
+    }
+    return previous && { bookingId: previous.id, requestNumber: previous.requestNumber, status: previous.status };
+  };
+  const replay = await findReplay();
+  if (replay) return replay;
+
+  const customerEmail = normalizeOptionalString(input.customerEmail);
+  let result: CreateBookingResult;
+  try {
+    result = await createBookingWithInitialActivity({
+      businessId: business.id,
+      userId: input.userId ?? undefined,
+      publicationType: PublicationType.OFFER,
+      offerId: offer.id,
+      classGroupId: group?.id,
+      classGroupTitle: group?.title,
+      classTariffId: tariff?.id,
+      classTariffTitle: tariff?.title,
+      classTariffPrice: tariff?.price,
+      classTariffUnit: tariff?.unit,
+      customerName,
+      customerPhone,
+      customerEmail: customerEmail ?? undefined,
+      customerComment: normalizeOptionalString(input.customerComment) ?? undefined,
+      childName: child?.name ?? undefined,
+      childAge: child?.age ?? undefined,
+      adultsCount: child ? 0 : 1,
+      childrenCount: child ? 1 : 0,
+      slotIdempotencyKey: input.idempotencyKey,
+      slotRequestHash: requestHash,
+    });
+  } catch (error) {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") throw error;
+    const concurrent = await findReplay();
+    if (!concurrent) throw error;
+    return concurrent;
+  }
+
+  await triggerBookingCreatedSideEffects({
+    bookingId: result.bookingId,
+    userId: input.userId ?? null,
+    entityType: "OFFER",
+    entityId: offer.id,
+    entityTitle: offer.title,
+    cityId: offer.place?.cityId ?? null,
+    ownerUserId: business.ownerUserId,
+    businessId: business.id,
+    customerName,
+    childName: child?.name ?? null,
+    childAge: child?.age ?? null,
+    offerId: offer.id,
+    offerTitle: offer.title,
+  });
+  await logBookingCreatedAudit({
+    bookingId: result.bookingId,
+    status: result.status,
+    actorId: input.userId ?? null,
+    actorRole: input.userId ? "USER" : "ANONYMOUS",
+    publicationType: PublicationType.OFFER,
+    entityType: "OFFER",
+    entityId: offer.id,
+    businessId: business.id,
+    customerName,
+    customerPhone,
+    customerEmail,
+    metadata: { source: "public_class_request" },
+  });
+  const { requestNumber } = await prisma.bookingRequest.findUniqueOrThrow({
+    where: { id: result.bookingId }, select: { requestNumber: true },
+  });
+  return { ...result, requestNumber };
+}
+
+/** Полных лет на дату; `null` — дата рождения неизвестна или это не ребёнок. */
+function fullYearsAt(birthDate: Date | null, date: Date): number | null {
+  if (!birthDate) return null;
+  let age = date.getUTCFullYear() - birthDate.getUTCFullYear();
+  const month = date.getUTCMonth() - birthDate.getUTCMonth();
+  if (month < 0 || (month === 0 && date.getUTCDate() < birthDate.getUTCDate())) age--;
+  return age >= 0 && age <= 18 ? age : null;
 }
 
 // ─── Generic public booking ──────────────────────────────────────────────────

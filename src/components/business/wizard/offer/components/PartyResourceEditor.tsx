@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PARTY_SLOT_STEP_OPTIONS } from "@/lib/offers/partyOrderWindow";
 
 type Rule = { weekday: number; startMinutes: number; endMinutes: number };
 type Exception = { date: string; kind: "CLOSED" | "OPEN_OVERRIDE"; startMinutes: number | null; endMinutes: number | null };
@@ -26,6 +27,9 @@ export function PartyResourceEditor({ unitId, offerId, onSaved }: {
   const [status, setStatus] = useState<Resource["status"]>("ACTIVE");
   const [capacity, setCapacity] = useState("1");
   const [duration, setDuration] = useState("60");
+  const [step, setStep] = useState(30);
+  const [prep, setPrep] = useState("0");
+  const [cleanup, setCleanup] = useState("0");
   const [rules, setRules] = useState<Rule[]>([]);
   const [exceptions, setExceptions] = useState<Exception[]>([]);
   const [date, setDate] = useState("");
@@ -40,16 +44,20 @@ export function PartyResourceEditor({ unitId, offerId, onSaved }: {
     if (!value.offers.some(link => link.offerId === offerId)) throw new Error("Ресурс не привязан к предложению");
     setUnit(value);setName(value.name);setStatus(value.status);
     setCapacity(String(value.capacity ?? 1));setDuration(String(value.minDurationMinutes ?? 60));
+    setStep(value.stepMinutes);setPrep(String(value.prepMinutes));setCleanup(String(value.cleanupMinutes));
     setRules(value.rules);setExceptions(value.exceptions.map(e => ({...e,date:e.date.slice(0,10)})));
   };
   useEffect(() => {void load().catch(e=>setError(String(e)));}, [unitId, offerId]);
   const save = async () => {
     if (!unit || busy) return;
     setError("");setMessage("");
-    const cap = Number(capacity), min = Number(duration);
+    const cap = Number(capacity), min = Number(duration), prepMin = Number(prep), cleanMin = Number(cleanup);
     if (!name.trim() || !Number.isInteger(cap) || cap < 1 || cap > 1000 ||
         !Number.isInteger(min) || min < 15 || min > 1440 || rules.length === 0) {
       setError("Проверьте название, вместимость, длительность и интервалы.");return;
+    }
+    if (!Number.isInteger(prepMin) || prepMin < 0 || prepMin > 240 || !Number.isInteger(cleanMin) || cleanMin < 0 || cleanMin > 240) {
+      setError("Подготовка и уборка: от 0 до 240 минут.");return;
     }
     setBusy(true);
     try {
@@ -57,8 +65,8 @@ export function PartyResourceEditor({ unitId, offerId, onSaved }: {
         method:"PUT",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({
           expectedUpdatedAt:unit.updatedAt, status, name:name.trim(), capacity:cap,
-          prepMinutes:unit.prepMinutes, cleanupMinutes:unit.cleanupMinutes,
-          minDurationMinutes:min, stepMinutes:unit.stepMinutes,
+          prepMinutes:prepMin, cleanupMinutes:cleanMin,
+          minDurationMinutes:min, stepMinutes:step,
           offerIds:unit.offers.map(link=>link.offerId),rules,exceptions,
         }),
       });
@@ -80,6 +88,18 @@ export function PartyResourceEditor({ unitId, offerId, onSaved }: {
           <div><Label htmlFor={`unit-duration-${unitId}`}>Минимум, мин</Label>
             <Input id={`unit-duration-${unitId}`} type="number" min={15} max={1440} value={duration} onChange={e=>setDuration(e.target.value)}/></div>
         </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div><Label htmlFor={`unit-step-${unitId}`}>Шаг времени начала</Label>
+            <select id={`unit-step-${unitId}`} className="h-10 w-full rounded-md border px-2 text-sm" value={step} onChange={e=>setStep(Number(e.target.value))}>
+              {PARTY_SLOT_STEP_OPTIONS.map(v=><option key={v} value={v}>{v} мин</option>)}
+              {!(PARTY_SLOT_STEP_OPTIONS as readonly number[]).includes(step)&&<option value={step}>{step} мин</option>}
+            </select></div>
+          <div><Label htmlFor={`unit-prep-${unitId}`}>Подготовка до начала, мин</Label>
+            <Input id={`unit-prep-${unitId}`} type="number" min={0} max={240} step={5} value={prep} onChange={e=>setPrep(e.target.value)}/></div>
+          <div><Label htmlFor={`unit-clean-${unitId}`}>Уборка после, мин</Label>
+            <Input id={`unit-clean-${unitId}`} type="number" min={0} max={240} step={5} value={cleanup} onChange={e=>setCleanup(e.target.value)}/></div>
+        </div>
+        <p className="text-xs text-muted-foreground">Время начала показывается с выбранным шагом. Подготовка и уборка добавляются к каждой брони: после записи 10:00–12:00 и уборки 30 минут следующее начало будет 12:30.</p>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={status==="ACTIVE"}
           onChange={e=>setStatus(e.target.checked?"ACTIVE":"INACTIVE")}/> Ресурс активен</label>
         <p className="text-sm font-medium">Еженедельные интервалы</p>

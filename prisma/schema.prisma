@@ -1788,7 +1788,9 @@ model Business {
   bookingRequests         BookingRequest[]
   partyOrderItems PartyOrderItem[]
   bookingUnits BookingUnit[]
+  teachers BusinessTeacher[]
   owner                   User                          @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  ownedOffers             Offer[]                       @relation("OfferOwnerBusiness")
   contracts               BusinessContract[]
   commercialCounterparty  CommercialCounterparty?
   invites                 BusinessInvite[]
@@ -1840,6 +1842,23 @@ model Organizer {
 }
 
 /// Участники бизнеса (команда). Параллельно Business.ownerUserId (канон владельца для MVP/биллинга).
+/// Общая база педагогов бизнеса. Публично не показывается: карточка берёт копию из Offer.classTeachers.
+model BusinessTeacher {
+  id               String    @id @default(cuid())
+  businessId       String
+  name             String
+  role             String?
+  experienceMonths Int?
+  photoUrl         String?
+  directions       String[]  @default([])
+  archivedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  business         Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, archivedAt])
+}
+
 model BusinessMember {
   id         String             @id @default(cuid())
   businessId String
@@ -2775,9 +2794,13 @@ model Offer {
   id                       String               @id @default(cuid())
   /// Nullable: DRAFT Offers may temporarily exist without a Place (e.g.
   /// legacy Phoenix imports with no resolvable Place relation). PENDING/
-  /// PUBLISHED always require a Place — enforced in application code
+  /// PUBLISHED require a Place unless the class is online-only — enforced in application code
   /// (see src/lib/offers/offerPlaceRequirement.ts), not by this schema.
   placeId                  String?
+  /// Владелец занятия только онлайн, у которого нет места. Пока место есть, владелец — бизнес места
+  /// (см. src/lib/offers/offerOwner.ts).
+  ownerBusinessId          String?
+  ownerBusiness            Business?            @relation("OfferOwnerBusiness", fields: [ownerBusinessId], references: [id], onDelete: SetNull)
   productType              OfferProductType?
   /// Источник контактных данных предложения: manual | place
   contactSource            String?              @default("manual")
@@ -2859,6 +2882,18 @@ model Offer {
   classChipSlugs           String[]             @default([])
   /// Интересы ребёнка (до 5): slug из SYSTEM_INTERESTS (src/lib/config/interests.ts).
   interestSlugs            String[]             @default([])
+  /// Занятия: контент, модерируется вместе с карточкой (контракт — src/lib/offers/offerClassContent.ts)
+  classFormat              ActivityFormat?
+  classOnlinePlatform      String?
+  /// Языки и направления: slug из справочника или `own:Текст`
+  classLanguages           String[]             @default([])
+  classDirections          String[]             @default([])
+  /// Объединение возрастов всех групп (AGE_GROUPS[].value) — для фильтра; считает сервер
+  classAgeGroups           String[]             @default([])
+  /// Возраст и формат по группам: [{ id: OfferClassGroup.id, ageGroups, format }]
+  classGroupProfiles       Json?
+  /// Утверждённая копия педагогов для карточки; общая база — BusinessTeacher
+  classTeachers            Json?
   /// Шаги мастера, явно завершённые пользователем через «Далее» (OfferWizardStepKey)
   wizardCompletedSteps     String[]             @default([])
   faqItems                 Json?
@@ -2953,6 +2988,7 @@ model Offer {
 
   wishlistItems WishlistItem[]
   @@unique([cityId, slug])
+  @@index([ownerBusinessId])
   @@index([placeId])
   @@index([status])
   @@index([archivedAt])
@@ -3149,6 +3185,8 @@ model OfferClassGroup {
 
 model OfferClassTariff {
   id String @id @default(cuid())
+  /// null — старый тариф, вид не указан
+  kind OfferClassTariffKind?
   groupId String
   group OfferClassGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
   title String
@@ -4518,6 +4556,12 @@ enum EventVenueKind {
   ONLINE
 }
 
+enum OfferClassTariffKind {
+  TRIAL
+  SINGLE
+  PASS
+}
+
 enum OfferKind {
   EVENT
   SERVICE
@@ -4932,6 +4976,8 @@ enum EmailTemplateType {
   WEEKLY_DIGEST
   PROMO_CAMPAIGN
   CUSTOM
+  BUSINESS_INVITE
+  FAMILY_INVITE
 }
 
 enum EmailTemplateStatus {

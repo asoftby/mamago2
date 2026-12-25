@@ -1,3 +1,4 @@
+import { offerMayOmitPlace } from "@/lib/offers/offerPlaceRequirement";
 import type { PrismaClient } from "@prisma/client";
 import { SEARCH_BOOST } from "@/lib/search/constants";
 import { offerMetaLine } from "@/lib/search/metaLines";
@@ -21,22 +22,23 @@ export async function buildOfferDocument(
     },
   });
 
-  if (!offer || offer.archivedAt || !offer.place || offer.place.archivedAt) return null;
+  if (!offer || offer.archivedAt || offer.place?.archivedAt) return null;
+  if (!offer.place && !offerMayOmitPlace(offer)) return null;
 
   const searchText = buildSearchText([
     offer.title,
     offer.description,
     offer.promoTitle,
     offer.promoDescription,
-    offer.place.title,
-    offer.place.city?.name,
+    offer.place?.title,
+    offer.place?.city?.name,
   ]);
 
   const metaLine = offerMetaLine({
     priceText: offer.priceText,
     priceFrom: offer.priceFrom,
-    placeCity: offer.place.city?.name,
-    placeTitle: offer.place.title,
+    placeCity: offer.place?.city?.name,
+    placeTitle: offer.place?.title,
   });
 
   const summaryLine = summarizeForSearchCard(

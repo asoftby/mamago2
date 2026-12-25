@@ -36,6 +36,7 @@ function shouldUseRelativeTime(review: PublicationReview): boolean {
 interface PublicationReviewsSectionProps {
   title?: string;
   subjectLabel?: string;
+  replyLabel?: string;
   reviews: PublicationReview[];
   placeId: string;
   rating?: number;
@@ -49,6 +50,7 @@ interface PublicationReviewsSectionProps {
 export function PublicationReviewsSection({
   title = "Отзывы о месте",
   subjectLabel = "месте",
+  replyLabel = "Ответ владельца",
   reviews,
   placeId,
   rating,
@@ -145,6 +147,7 @@ export function PublicationReviewsSection({
               key={review.id}
               review={review}
               layout="grid"
+              replyLabel={replyLabel}
               delay={i * 70}
             />
           ))}
@@ -177,7 +180,7 @@ export function PublicationReviewsSection({
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-4">
             <div className="space-y-4 pr-1 pb-2">
               {shown.map((review) => (
-                <ReviewCard key={review.id} review={review} layout="list" />
+                <ReviewCard key={review.id} review={review} layout="list" replyLabel={replyLabel} />
               ))}
             </div>
             {shown.length === 0 && <p className="text-sm text-muted-foreground">Пока нет отзывов этого источника.</p>}
@@ -198,9 +201,11 @@ export function PublicationReviewsSection({
 function ReviewCard({
   review,
   layout,
+  replyLabel,
   delay = 0,
 }: {
   review: PublicationReview;
+  replyLabel: string;
   layout: "grid" | "list";
   delay?: number;
 }) {
@@ -367,7 +372,7 @@ function ReviewCard({
             color: "#3A332B",
           }}
         >
-          <div style={{ fontWeight: 600, marginBottom: 4, color: "#141210" }}>Ответ владельца</div>
+          <div style={{ fontWeight: 600, marginBottom: 4, color: "#141210" }}>{replyLabel}</div>
           {review.ownerReplyAuthorName && (
             <div style={{ fontSize: 11, color: "rgba(20,18,16,.55)", marginBottom: 4 }}>
               {review.ownerReplyAuthorName}

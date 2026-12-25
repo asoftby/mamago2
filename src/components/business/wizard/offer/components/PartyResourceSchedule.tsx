@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PartyResourceEditor } from "./PartyResourceEditor";
 import { PartyUnitMediaEditor } from "./PartyUnitMediaEditor";
+import { PartyOrderWindowFields } from "./PartyOrderWindowFields";
 
 type Unit = {
   id: string; name: string; status: string; offers: { offerId: string }[];
@@ -100,6 +101,7 @@ export function PartyResourceSchedule({ offerId, hallCoverRequired = false }: {
         </p>
       ) : (
         <>
+          <PartyOrderWindowFields offerId={offerId} />
           {units.length > 0 && <div className="space-y-1 text-sm">
             <p className="font-medium">Привязанные ресурсы</p>
             {units.map(unit => <div key={unit.id} className="space-y-2"><div className="flex items-center gap-2"><span>{unit.name} — {unit.status}</span><Button type="button" variant="outline" size="sm" onClick={() => setEditingId(current => current === unit.id ? null : unit.id)}>Изменить</Button></div>{editingId === unit.id && <PartyResourceEditor unitId={unit.id} offerId={offerId!} onSaved={() => void refresh()} />}<PartyUnitMediaEditor unitId={unit.id} unitName={unit.name} required={hallCoverRequired && unit.status === "ACTIVE"} initial={{ coverImage: unit.coverImage ?? null, galleryImages: unit.galleryImages ?? [], videoUrls: unit.videoUrls ?? [] }} onSaved={(media) => setUnits(list => list.map(item => item.id === unit.id ? { ...item, ...media } : item))} /></div>)}

@@ -182,7 +182,7 @@ export async function getUserWithDetails(userId: string) {
 
   const offersWhere: Prisma.OfferWhereInput =
     businessIds.length > 0
-      ? { place: { ownerBusinessId: { in: businessIds } } }
+      ? { OR: [{ place: { ownerBusinessId: { in: businessIds } } }, { placeId: null, ownerBusinessId: { in: businessIds } }] }
       : { id: "__no_business__" };
 
   const [

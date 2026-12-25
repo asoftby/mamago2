@@ -28,6 +28,7 @@ import {
   mapProductTypeToLegacyKind,
 } from "@/lib/offers/offerPersistenceCompatibility";
 import { checkInterestSlugs } from "@/lib/offers/offerInterests";
+import { classContentInputSchema, classContentOfferColumns } from "@/lib/offers/offerClassContent";
 import { OfferCategoriesError, syncOfferCategories } from "@/server/offers/offerCategories";
 import { syncOfferPersistenceLayer } from "@/server/offers/offerPersistence";
 import { approveRequestedBirthdayPlacementInTx } from "@/server/offers/birthdayPlacementModeration";
@@ -51,7 +52,8 @@ import { notifyAdminsPublicationSubmitted } from "@/server/services/notification
 import { offerOperationalVersion } from "@/lib/offers/offerOperationalVersion";
 import { buildRevisionProposal } from "@/lib/offers/offerRevisionPayload";
 import { savePendingOfferRevision } from "@/server/offers/offerRevision.service";
-import { offerStatusRequiresPlace } from "@/lib/offers/offerPlaceRequirement";
+import { offerAccessTarget } from "@/lib/offers/offerOwner";
+import { offerMayOmitPlace, offerStatusRequiresPlace } from "@/lib/offers/offerPlaceRequirement";
 import {
   OFFER_PUBLISHED_REQUIRES_MODERATION_CODE,
   collectChangedOfferColumns,
@@ -91,9 +93,10 @@ const partyCategorySchema = z.enum([
 const partyOccasionSchema = z.enum(["BIRTHDAY", "GRADUATION"]);
 
 const updateOfferSchema = z.object({
+  /** `null` — занятие только онлайн без места. */
   selectedPlace: z.object({
     id: z.string(),
-  }).optional(),
+  }).nullable().optional(),
   title: z.string().min(1).optional(),
   shortDescription: z.string().min(1).optional(),
   description: z.string().optional(),
@@ -145,6 +148,8 @@ const updateOfferSchema = z.object({
   expectedOperationalVersion: z.string().optional(),
   /** Шаг «Расписание» нового мастера: способ записи, режим работы, закрытые дни. */
   schedule: offerScheduleInputSchema.optional(),
+  /** Возраст и формат групп, языки, направления, педагоги. Контент: у опубликованного идёт на модерацию. */
+  classContent: classContentInputSchema.optional(),
   status: z.enum(["DRAFT", "PENDING", "PUBLISHED"]).optional(),
   discoverySignalIds: z.array(z.string()).optional(),
   classChipSlugs: z.array(z.string()).optional(),
@@ -223,7 +228,7 @@ export async function GET(
       },
     });
 
-    if (!offer || !(await canManagePlaceAsync(user, offer.place))) {
+    if (!offer || !(await canManagePlaceAsync(user, offerAccessTarget(offer)))) {
       return NextResponse.json({ error: "Offer not found" }, { status: 404 });
     }
 
@@ -321,11 +326,14 @@ export async function PATCH(
         campProgramType: true,
         campSessions: true,
         placeId: true,
+        bookingMode: true,
+        classFormat: true,
+        ownerBusinessId: true,
         place: { select: { ownerBusinessId: true, createdByUserId: true } },
       },
     });
 
-    if (!existingOffer || !(await canManagePlaceAsync(user, existingOffer.place))) {
+    if (!existingOffer || !(await canManagePlaceAsync(user, offerAccessTarget(existingOffer)))) {
       return NextResponse.json({ error: "Offer not found" }, { status: 404 });
     }
 
@@ -354,7 +362,31 @@ export async function PATCH(
     }
 
     const resultantStatus = data.status ?? existingOffer.status;
-    if (offerStatusRequiresPlace(resultantStatus) && !targetPlace) {
+    const targetKind = {
+      productType: data.productType ?? existingOffer.productType,
+      classFormat: data.classContent ? data.classContent.format : existingOffer.classFormat,
+    };
+    if (data.selectedPlace === null && existingOffer.placeId) {
+      // Убрать место можно только у ещё не опубликованного занятия только онлайн.
+      const ownerBusinessId = existingOffer.place?.ownerBusinessId ?? null;
+      if (existingOffer.status === "PUBLISHED" || !offerMayOmitPlace(targetKind) || !ownerBusinessId) {
+        return NextResponse.json(
+          { error: "Без места может быть только занятие онлайн, которое ещё не опубликовано", code: "PLACE_REMOVAL_NOT_ALLOWED" },
+          { status: 422 },
+        );
+      }
+      const bookingMode = data.schedule?.bookingMethod ?? existingOffer.bookingMode;
+      if (bookingMode === "USE_PUBLICATION_SLOTS" || bookingMode === "USE_PUBLICATION_DATES") {
+        return NextResponse.json(
+          { error: "Для записи на время выберите место или способ «По заявке»", code: "PLACE_REMOVAL_NOT_ALLOWED" },
+          { status: 422 },
+        );
+      }
+      targetPlace = null;
+      updateData.place = { disconnect: true };
+      updateData.ownerBusiness = { connect: { id: ownerBusinessId } };
+    }
+    if (offerStatusRequiresPlace(resultantStatus, targetKind) && !targetPlace) {
       return NextResponse.json(
         {
           error: "Место обязательно для отправки на модерацию или публикации",
@@ -451,6 +483,8 @@ export async function PATCH(
       updateData.ageMinMonths = normalizedAge.ageMinMonths;
       updateData.ageMaxMonths = normalizedAge.ageMaxMonths;
     }
+    // After the general age: ages of the groups are more specific and win.
+    Object.assign(updateData, classContentOfferColumns(data.classContent, data.productType ?? existingOffer.productType));
     if (interestsCheck?.ok) updateData.interestSlugs = interestsCheck.slugs;
     if (data.coverImage !== undefined) updateData.coverImage = data.coverImage;
     if (data.gallery !== undefined) updateData.galleryImages = data.gallery;
@@ -1077,7 +1111,7 @@ export async function PATCH(
     timer.mark("notifications");
 
     // Sync media usage if cover or gallery changed (don't block on errors)
-    const mediaChanged = data.coverImage !== undefined || data.gallery !== undefined;
+    const mediaChanged = data.coverImage !== undefined || data.gallery !== undefined || data.classContent?.teachers !== undefined;
     if (mediaChanged) {
       try {
         await syncOfferMediaUsage(offer.id);
@@ -1195,7 +1229,7 @@ export async function DELETE(
       },
     });
 
-    if (!offer || !(await canManagePlaceAsync(user, offer.place))) {
+    if (!offer || !(await canManagePlaceAsync(user, offerAccessTarget(offer)))) {
       return NextResponse.json(
         { error: "Offer not found or cannot be deleted" },
         { status: 404 }

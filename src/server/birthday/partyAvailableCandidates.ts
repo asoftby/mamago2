@@ -50,7 +50,7 @@ export async function findAvailablePartyCandidates(
       const availability = states[index];
       if (availability === "AVAILABLE") availableBusinesses.add(candidate.businessId);
       checked.push({ candidate,
-        availability: availability === "UNKNOWN" && input.category === "VENUE" ? "UNAVAILABLE" : availability });
+        availability: availability === "UNKNOWN" && (input.category === "VENUE" || input.packages) ? "UNAVAILABLE" : availability });
     });
     if (availableBusinesses.size >= 5) break;
   }

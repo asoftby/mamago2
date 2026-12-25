@@ -1,3 +1,4 @@
+import { PARTY_MIN_LEAD_TIME_HOURS } from "@/lib/offers/partyOrderWindow";
 import { partyResponseDeadline } from "./partyResponseDeadline";
 import { z } from "zod";
 import { packageAddonUpdateSchema } from "@/lib/birthday/packageAddonSnapshot";
@@ -65,8 +66,8 @@ export function partyStartAt(date: Date, timeFrom: string): Date {
 }
 
 export function validateSubmissionWindow(eventStart: Date, now: Date): Date {
-  if (!Number.isFinite(eventStart.valueOf()) || eventStart.getTime() <= now.getTime() + 24 * 60 * 60_000) {
-    throw new PartyApiError(422, "До праздника должно оставаться больше 24 часов");
+  if (!Number.isFinite(eventStart.valueOf()) || eventStart.getTime() <= now.getTime() + PARTY_MIN_LEAD_TIME_HOURS * 3_600_000) {
+    throw new PartyApiError(422, `До праздника должно оставаться больше ${PARTY_MIN_LEAD_TIME_HOURS} часов`);
   }
   const due = partyResponseDeadline(now, eventStart);
   if (due <= now) throw new PartyApiError(422, "Срок ответа уже прошёл");

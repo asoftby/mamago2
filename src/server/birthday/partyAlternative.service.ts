@@ -1,10 +1,16 @@
 import "server-only";
-import { BookingKind, BookingStatus, PartyItemRole, PartyOrderStatus, Prisma } from "@prisma/client";
+import { BookingKind, BookingStatus, PartyItemRole, PartyItemStatus, PartyOrderStatus, Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { assertPartyOrderWindow } from "./partyOrderWindow.service";
 import { PartyApiError, partyStartAt, validateSubmissionWindow } from "./partyDraft.validation";
 import { verifyPartyOffers } from "./partyDraft.service";
 import { offerPriceSnapshot, partyAnchorProblem, partyRequirementsProblem } from "./partySelection";
 import { partyAlternativeBlocker, OPEN_PARTY_STAGES } from "./partyAlternativeRules";
+import { includedCategories } from "./partySelection";
+import { includedRowsForPackage, type PackageOffer } from "./partyPackageComponents";
+
+/** Items that no longer take part in the party: they do not clash with a new package. */
+const CLOSED_ITEM_STATUSES: PartyItemStatus[] = ["CANCELLED", "DECLINED", "EXPIRED"];
 
 /**
  * The parent picks ONE other performer for a service that was declined, expired or
@@ -66,7 +72,6 @@ export async function choosePartyAlternative(input: {
     const blocker = partyAlternativeBlocker({
       orderStatus: order.status, role: item.role, itemStatus: item.status,
       confirmed: item.confirmedBookingRequestId !== null,
-      hasIncludedItems: item.includedItems.length > 0,
       hasActiveInvites: item.providerInvites.length > 0,
       openStages: item.requests.map((request) => request.partyStage),
     });
@@ -75,13 +80,18 @@ export async function choosePartyAlternative(input: {
         order.childrenCount === null || order.adultsCount === null) {
       throw new PartyApiError(422, "Укажите дату, время и количество гостей");
     }
-    const responseDueAt = validateSubmissionWindow(partyStartAt(order.eventDate, order.timeFrom), now);
+    const eventStart = partyStartAt(order.eventDate, order.timeFrom);
+    const responseDueAt = validateSubmissionWindow(eventStart, now);
 
     const offer = (await verifyPartyOffers(order.citySlug, [input.offerId], tx)).get(input.offerId);
     const businessId = offer?.place?.ownerBusinessId;
-    if (!offer || !businessId || offer.category !== item.category) {
+    // A package is replaced by another package; any other service by one of the same category.
+    const replacingPackage = item.role === PartyItemRole.ANCHOR && item.includedItems.length > 0;
+    if (!offer || !businessId ||
+        (replacingPackage ? offer.productType !== "PARTY_PACKAGE" : offer.category !== item.category)) {
       throw new PartyApiError(422, "Это предложение не подходит для замены");
     }
+    await assertPartyOrderWindow(tx, offer.id, eventStart, now);
     if (item.requests.some((request) => request.businessId === businessId)) {
       throw new PartyApiError(422, "Этот исполнитель уже получал заявку. Выберите другого");
     }
@@ -93,10 +103,34 @@ export async function choosePartyAlternative(input: {
       { childrenCount: order.childrenCount, childAge: order.childAge });
     if (requirement) throw new PartyApiError(422, requirement);
 
+    let newIncludedRows: ReturnType<typeof includedRowsForPackage> = [];
+    if (replacingPackage) {
+      // Services the parent already chose or got confirmed must not repeat inside the new package.
+      const others = await tx.partyOrderItem.findMany({
+        where: { partyOrderId: order.id, id: { not: item.id }, role: { in: ["STANDALONE", "ADDON"] },
+          status: { notIn: CLOSED_ITEM_STATUSES } },
+        select: { category: true, status: true },
+      });
+      const covered = new Set(includedCategories(offer));
+      const clash = others.find(other => covered.has(other.category));
+      if (clash) {
+        throw new PartyApiError(422, clash.status === "CONFIRMED"
+          ? "Этот пакет уже включает услугу, которую вы подтвердили отдельно. Выберите другой пакет"
+          : "Этот пакет уже включает услугу, которую вы выбрали отдельно. Выберите другой пакет");
+      }
+      const last = await tx.partyOrderItem.aggregate({ where: { partyOrderId: order.id }, _max: { position: true } });
+      newIncludedRows = includedRowsForPackage({
+        partyOrderId: order.id, anchorItemId: item.id, businessId, offer: offer as PackageOffer,
+        startPosition: (last._max.position ?? 0) + 1,
+      });
+    }
+
     const claimed = await tx.partyOrder.updateMany({
       where: { id: order.id, version: input.expectedVersion },
       data: {
         version: { increment: 1 },
+        // The add-ons of the old package belong to its business and its price list.
+        ...(replacingPackage ? { packageAddonSnapshot: Prisma.DbNull } : {}),
         ...(item.role === PartyItemRole.ANCHOR ? { status: PartyOrderStatus.ANCHOR_PENDING } : {}),
       },
     });
@@ -111,6 +145,14 @@ export async function choosePartyAlternative(input: {
         draftPriceModeSnapshot: offer.priceMode,
       },
     });
+    if (replacingPackage) {
+      // The old package's parts leave with it; history stays on the cancelled rows.
+      await tx.partyOrderItem.updateMany({
+        where: { parentItemId: item.id, role: "INCLUDED", status: { not: "CANCELLED" } },
+        data: { status: "CANCELLED" },
+      });
+      if (newIncludedRows.length) await tx.partyOrderItem.createMany({ data: newIncludedRows });
+    }
     const request = await tx.bookingRequest.create({
       data: {
         kind: BookingKind.PARTY, publicationType: "OFFER",

@@ -1,3 +1,4 @@
+import { offerPublicCitySlug } from "@/lib/offers/offerPublicCity";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { isReviewTargetType } from "@/lib/feedback/reviewTarget";
@@ -33,10 +34,11 @@ export async function moderatePublicReview(id: string, input: { moderatorId: str
         exists = Boolean(target);
         if (target?.city?.slug) href = buildCityPublicPath({ citySlug: target.city.slug, type: "place", slug: target.slug ?? row.publicTargetId });
       } else {
-        const target = await tx.offer.findUnique({ where: { id: row.publicTargetId }, select: { title: true, slug: true, place: { select: { city: { select: { slug: true } } } } } });
+        const target = await tx.offer.findUnique({ where: { id: row.publicTargetId }, select: { title: true, slug: true, productType: true, classFormat: true, place: { select: { city: { select: { slug: true } } } } } });
         title = target?.title ?? "";
         exists = Boolean(target);
-        if (target?.slug && target.place?.city?.slug) href = getOfferPublicPath({ slug: target.slug }, target.place.city.slug);
+        const citySlug = target ? offerPublicCitySlug(target) : null;
+        if (target?.slug && citySlug) href = getOfferPublicPath({ slug: target.slug }, citySlug);
       }
       if (published && !exists) throw new Error("Review target no longer exists");
       if (!published && row.publicTargetType !== "PLACE") href = "/me/plan";
