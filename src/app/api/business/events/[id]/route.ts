@@ -68,6 +68,9 @@ import {
   EventBookingQuotaError,
   isEventBookingQuotaEnabled,
 } from "@/server/services/booking/eventBookingQuota.service";
+import {
+  ForeignSessionBookingsError, hasForeignActiveSessionBookings, withdrawnSessionsForSchedule,
+} from "@/server/services/events/foreignSessionBookings";
 
 /**
  * GET /api/business/events/[id]
@@ -718,6 +721,14 @@ export async function PATCH(
         }
         const activity = hasPrismaWrites ? await saveActivity(tx) : unchangedActivity;
         if (activitySessionsNeedResync) {
+          const upcoming = await tx.activitySession.findMany({
+            where: { activityId: id, withdrawnAt: null, startsAt: { gt: new Date() } },
+            select: { id: true, startsAt: true },
+          });
+          if (await hasForeignActiveSessionBookings(tx, {
+            activityId: id, currentBusinessId: existing.businessId,
+            sessions: withdrawnSessionsForSchedule(upcoming, nextScheduleJson),
+          })) throw new ForeignSessionBookingsError();
           await replaceActivitySessionsFromScheduleJson({ prisma: tx, activityId: id, scheduleJson: nextScheduleJson });
         }
         await assertEventBookingQuotaAfterMutation(tx, id, quotaBefore);
@@ -974,7 +985,7 @@ export async function PATCH(
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
       return NextResponse.json({ error: "Event changed; reload before editing" }, { status: 409 });
     }
-    if (error instanceof EventBookingQuotaError) {
+    if (error instanceof ForeignSessionBookingsError || error instanceof EventBookingQuotaError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: 409 });
     }
     console.error("Update event error:", error);

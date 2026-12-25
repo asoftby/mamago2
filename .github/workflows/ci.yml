@@ -731,7 +731,7 @@ jobs:
           pnpm exec prisma migrate deploy
           pnpm test:business-identity
           node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/placeClaimAssignment.integration.test.ts
-          node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/eventBusinessAssignment.integration.test.ts
+          node --conditions=react-server --import ./scripts/testing/next-server-action-imports.mjs --import tsx --test src/server/services/eventBusinessAssignment.integration.test.ts src/server/services/eventBusinessHistoricalBookings.integration.test.ts
 
       - name: Business Place revision PostgreSQL integration
         env:

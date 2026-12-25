@@ -7,6 +7,7 @@ import { expandScheduleItemDates } from "@/lib/event/expandScheduleItemDates";
 import { formatHHMM } from "@/lib/formatters/date";
 import { extractScheduleOccurrences } from "@/lib/event/materializeScheduleSessions";
 import { getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
+import { hasForeignActiveSessionBookings } from "./foreignSessionBookings";
 import { captureEventBookingQuotaState, assertEventBookingQuotaAfterMutation } from "@/server/services/booking/eventBookingQuota.service";
 
 type Action = { kind: "CANCEL" } | { kind: "TRANSFER"; newStartsAt: Date };
@@ -21,7 +22,7 @@ export type EventSessionChangeCommand = {
 };
 
 export class EventSessionChangeError extends Error {
-  constructor(public readonly code: "FORBIDDEN" | "STALE" | "INVALID_CHANGE" | "KEY_REUSED" | "UNSUPPORTED") {
+  constructor(public readonly code: "FORBIDDEN" | "STALE" | "INVALID_CHANGE" | "KEY_REUSED" | "UNSUPPORTED" | "FOREIGN_SESSION_BOOKINGS") {
     super(code);
     this.name = "EventSessionChangeError";
   }
@@ -220,20 +221,9 @@ export async function executeEventSessionChange(
     // New organizers must not withdraw a session that still has active
     // reservations owned by another tenant. No historical booking is moved
     // and no details about the other tenant's customers are returned.
-    const historicalBooking = await tx.bookingRequest.findFirst({
-      where: {
-        activityId: input.activityId, publicationType: "EVENT", businessId: { not: input.businessId },
-        status: { in: ["NEW", "CONFIRMED"] },
-        OR: [
-          { selectedSessionId: original.id },
-          { selectedSessionId: null, requestedDate: new Date(getLocalDateKey(original.startsAt)),
-            OR: [{ requestedTime: formatHHMM(original.startsAt) }, { requestedTime: null }] },
-          { selectedSessionId: null, requestedDate: null },
-        ],
-      },
-      select: { id: true },
-    });
-    if (historicalBooking) throw new EventSessionChangeError("UNSUPPORTED");
+    if (await hasForeignActiveSessionBookings(tx, {
+      activityId: input.activityId, sessions: [original], currentBusinessId: input.businessId,
+    })) throw new EventSessionChangeError("FOREIGN_SESSION_BOOKINGS");
 
     if (nextAt && original.buyUrl) throw new EventSessionChangeError("UNSUPPORTED");
     const scheduleJson = changeFixedSchedule(activity.scheduleJson, original.startsAt, nextAt);
