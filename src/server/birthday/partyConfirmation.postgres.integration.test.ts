@@ -14,10 +14,12 @@ import { after, test } from "node:test";
 import { PrismaClient } from "@prisma/client";
 import { acceptPartyQuote } from "./partyQuoteAcceptance.service";
 import { confirmPartyRequest } from "./partyConfirm.service";
+import { cancelConfirmedPartyRequest } from "./partyBusinessCancel.service";
 import { listPartyConfirmChoices } from "./partyConfirmChoices.service";
 import { replyToPartyRequest } from "./partyBusiness.service";
 import { requestPartyAddonsAfterAnchor } from "./partyAddonFanout";
 import { PartyApiError } from "./partyDraft.validation";
+import { markPartyPrepaid } from "./partyPrepaid.service";
 
 const databaseUrl = process.env.DATABASE_URL;
 let url: URL;
@@ -299,7 +301,9 @@ function fixedPriceReply(ctx: Ctx, requestId: string, durationMinutes: number, k
 test("fixed-price auto-confirmation at home requests each add-on exactly once", async () => {
   const ctx = await fixture();
   const setup = await homeSetup(ctx);
-  const { order, addon, request } = await homeOrder(ctx, setup, "10:00", "11:00");
+  const { order, anchor, addon, request } = await homeOrder(ctx, setup, "10:00", "11:00");
+  // Party wishes live on the anchor item and reach add-on performers without parent contacts.
+  await db.partyOrderItem.update({ where: { id: anchor.id }, data: { note: "Тема: пираты. Звоните +375 29 111-22-33" } });
   const key = `auto-${suffix}`;
   const first = await fixedPriceReply(ctx, request.id, 60, key);
   assert.equal(first.alreadyResponded, false);
@@ -309,7 +313,7 @@ test("fixed-price auto-confirmation at home requests each add-on exactly once", 
 
   const addonRequests = () => db.bookingRequest.findMany({
     where: { partyOrderItemId: addon!.id },
-    select: { id: true, partyStage: true, status: true, childrenCount: true, childAge: true },
+    select: { id: true, partyStage: true, status: true, childrenCount: true, childAge: true, customerComment: true },
   });
   const sent = await addonRequests();
   assert.equal(sent.length, 1, "the add-on gets one request after the anchor auto-confirms");
@@ -317,6 +321,7 @@ test("fixed-price auto-confirmation at home requests each add-on exactly once", 
     { stage: sent[0].partyStage, status: sent[0].status, children: sent[0].childrenCount, age: sent[0].childAge },
     { stage: "SENT", status: "NEW", children: 8, age: 6 },
   );
+  assert.equal(sent[0].customerComment, "Тема: пираты. Звоните [контакт скрыт]");
   assert.equal((await db.partyOrderItem.findUniqueOrThrow({ where: { id: addon!.id } })).status, "REQUESTED");
   assert.equal(await db.partyOutbox.count({
     where: { eventType: "PARTY_REQUEST_SENT", aggregateId: sent[0].id },
@@ -330,6 +335,95 @@ test("fixed-price auto-confirmation at home requests each add-on exactly once", 
   }));
   assert.equal(repeated, 0);
   assert.equal((await addonRequests()).length, 1);
+});
+
+test("only one offer of a service can be accepted at a time", async () => {
+  const ctx = await fixture();
+  const setup = await homeSetup(ctx);
+  const { order, anchor, request } = await homeOrder(ctx, setup, "18:00", "19:00");
+  const rival = await db.bookingRequest.create({
+    data: {
+      businessId: ctx.business.id, userId: ctx.parent.id, publicationType: "OFFER",
+      offerId: setup.photo.id, kind: "PARTY", partyOrderItemId: anchor.id,
+      status: "NEW", partyStage: "SENT", responseDueAt: oneDayLater(),
+      requestedDate: eventDate, requestedTime: "18:00", customerName: null, customerPhone: null,
+    },
+  });
+  const offer = async (requestId: string) => (await replyToPartyRequest({
+    businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId, idempotencyKey: randomUUID(),
+    input: { type: "MODIFIED", expectedStage: "SENT", expectedQuoteVersion: 0,
+      priceByn: 200, includes: "Programme", changeReason: "Другая программа", durationMinutes: 60 },
+  })).quote;
+  const [first, second] = [await offer(request.id), await offer(rival.id)];
+  const accept = (requestId: string, quote: { id: string; version: number }) => acceptPartyQuote({
+    userId: ctx.parent.id, orderId: order.id, requestId, quoteId: quote.id, expectedVersion: quote.version,
+  });
+  const outcomes = await Promise.allSettled([accept(request.id, first), accept(rival.id, second)]);
+  assert.equal(outcomes.filter((o) => o.status === "fulfilled").length, 1);
+  assert.ok(isPartyError(409)((outcomes.find((o) => o.status === "rejected") as PromiseRejectedResult).reason));
+});
+
+test("a venue without a resource cannot send an offer it could never confirm", async () => {
+  const ctx = await fixture();
+  const { request } = await ctx.requestWithQuote();
+  await db.partyQuote.deleteMany({ where: { bookingRequestId: request.id } });
+  await db.bookingRequest.update({ where: { id: request.id }, data: { partyStage: "SENT" } });
+  await db.bookingUnitOffer.deleteMany({ where: { bookingUnitId: ctx.unit.id } });
+  await assert.rejects(replyToPartyRequest({
+    businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: request.id, idempotencyKey: randomUUID(),
+    input: { type: "AS_REQUESTED", expectedStage: "SENT", expectedQuoteVersion: 0, priceByn: 200, includes: "Room" },
+  }), isPartyError(422));
+});
+
+test("the business cancels a confirmed booking: the room is freed and the parent told why", async () => {
+  const ctx = await fixture();
+  const setup = await homeSetup(ctx);
+  const { order, request } = await homeOrder(ctx, setup, "18:00", "19:00");
+  const reply = await replyToPartyRequest({
+    businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: request.id, idempotencyKey: randomUUID(),
+    input: { type: "MODIFIED", expectedStage: "SENT", expectedQuoteVersion: 0,
+      priceByn: 200, includes: "Programme", changeReason: "Другая программа", durationMinutes: 60 },
+  });
+  await acceptPartyQuote({ userId: ctx.parent.id, orderId: order.id, requestId: request.id,
+    quoteId: reply.quote.id, expectedVersion: reply.quote.version });
+  await confirmPartyRequest({ businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: request.id,
+    expectedQuoteVersion: reply.quote.version, idempotencyKey: randomUUID() });
+  const cancel = (actorUserId: string) => cancelConfirmedPartyRequest({
+    businessId: ctx.business.id, actorUserId, requestId: request.id, reason: "Заболел ведущий",
+  });
+  await assert.rejects(cancel(ctx.parent.id), isPartyError(404));
+  assert.equal((await cancel(ctx.owner.id)).alreadyCancelled, false);
+  assert.equal((await cancel(ctx.owner.id)).alreadyCancelled, true);
+  const after = await db.bookingRequest.findUniqueOrThrow({ where: { id: request.id },
+    select: { status: true, partyStage: true, partyCloseReason: true,
+      allocations: { select: { status: true } },
+      partyOrderItem: { select: { status: true, confirmedBookingRequestId: true, partyOrder: { select: { status: true } } } } } });
+  assert.deepEqual([after.status, after.partyStage, after.partyCloseReason], ["CANCELLED", "CANCELLED", "BUSINESS_CANCELLED"]);
+  assert.ok(after.allocations.every((a) => a.status === "RELEASED"));
+  assert.equal(after.partyOrderItem!.confirmedBookingRequestId, null);
+  assert.equal(after.partyOrderItem!.status, "NEEDS_DECISION");
+  assert.equal(after.partyOrderItem!.partyOrder.status, "NEEDS_ALTERNATIVE");
+  assert.equal(await db.partyOutbox.count({ where: { aggregateId: request.id, eventType: "PARTY_BUSINESS_CANCELLED" } }), 1);
+});
+
+test("marking the prepayment notifies the parent exactly once", async () => {
+  const ctx = await fixture();
+  const setup = await homeSetup(ctx);
+  const { anchor, request } = await homeOrder(ctx, setup, "15:00", "16:00");
+  await fixedPriceReply(ctx, request.id, 60);
+  const mark = (key: string) => markPartyPrepaid({
+    businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: request.id, idempotencyKey: key,
+  });
+  const first = await mark(`prepaid-${suffix}`);
+  assert.equal(first.alreadyMarked, false);
+  const replay = await mark(`prepaid-${suffix}-again`);
+  assert.equal(replay.alreadyMarked, true);
+  assert.ok((await db.partyOrderItem.findUniqueOrThrow({ where: { id: anchor.id } })).prepaidAt);
+  const events = await db.partyOutbox.findMany({
+    where: { eventType: "PARTY_PREPAID_MARKED", aggregateId: request.id }, select: { payload: true },
+  });
+  assert.equal(events.length, 1, "one parent notification, none on replay");
+  assert.deepEqual(events[0].payload, { requestId: request.id, businessId: ctx.business.id });
 });
 
 test("one performer cannot be auto-confirmed for two overlapping parties", async () => {
@@ -387,6 +481,21 @@ test("manual confirmation cannot take a performer already booked by an auto-conf
     expectedQuoteVersion: quoted.quote.version, idempotencyKey: randomUUID(),
     bookingUnitId: setup.performer!.id,
   }), isPartyError(409));
+});
+
+test("«Могу» is refused while every resource of the offer is busy", async () => {
+  const ctx = await fixture();
+  const setup = await homeSetup(ctx);
+  await fixedPriceReply(ctx, (await homeOrder(ctx, setup, "09:30", "10:30")).request.id, 60);
+  const { request } = await homeOrder(ctx, setup, "10:00", "11:00");
+  // Another price than in the catalogue: not auto-confirmed, but still the requested time.
+  const reply = (priceByn: number) => replyToPartyRequest({
+    businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: request.id, idempotencyKey: randomUUID(),
+    input: { type: "AS_REQUESTED", expectedStage: "SENT", expectedQuoteVersion: 0,
+      priceByn, includes: "Programme", durationMinutes: 60 },
+  });
+  await assert.rejects(reply(200), isPartyError(409));
+  assert.equal((await db.bookingRequest.findUniqueOrThrow({ where: { id: request.id } })).partyStage, "SENT");
 });
 
 test("without a performer resource the reply waits for a manual confirmation", async () => {
@@ -495,4 +604,32 @@ test("two businesses cannot confirm the same standalone party item concurrently"
     where: { aggregateId: { in: entries.map(e => e.request.id) },
       eventType: "PARTY_BOOKING_CONFIRMED" },
   }), 1);
+});
+
+test("an auto-confirmation closes the other invited providers and keeps the item confirmed", async () => {
+  const ctx = await fixture();
+  const setup = await homeSetup(ctx);
+  const { order, anchor, request } = await homeOrder(ctx, setup, "17:00", "18:00");
+  const sibling = () => db.bookingRequest.create({
+    data: {
+      businessId: ctx.business.id, userId: ctx.parent.id, publicationType: "OFFER",
+      offerId: setup.photo.id, kind: "PARTY", partyOrderItemId: anchor.id,
+      status: "NEW", partyStage: "SENT", responseDueAt: oneDayLater(),
+      requestedDate: eventDate, requestedTime: "17:00", customerName: null, customerPhone: null,
+    },
+  });
+  // A second provider of the same item has already proposed and is waiting for the parent.
+  const rival = await sibling();
+  const rivalQuote = await replyToPartyRequest({
+    businessId: ctx.business.id, actorUserId: ctx.owner.id, requestId: rival.id, idempotencyKey: randomUUID(),
+    input: { type: "MODIFIED", expectedStage: "SENT", expectedQuoteVersion: 0,
+      priceByn: 200, includes: "Programme", changeReason: "Другая программа", durationMinutes: 60 },
+  });
+  await fixedPriceReply(ctx, request.id, 60);
+  const closed = await db.bookingRequest.findUniqueOrThrow({ where: { id: rival.id } });
+  assert.deepEqual([closed.status, closed.partyStage, closed.partyCloseReason], ["CANCELLED", "NOT_ACCEPTED", "NOT_SELECTED"]);
+  await assert.rejects(acceptPartyQuote({ userId: ctx.parent.id, orderId: order.id, requestId: rival.id,
+    quoteId: rivalQuote.quote.id, expectedVersion: rivalQuote.quote.version }), isPartyError(409));
+  const item = await db.partyOrderItem.findUniqueOrThrow({ where: { id: anchor.id } });
+  assert.deepEqual([item.status, item.confirmedBookingRequestId], ["CONFIRMED", request.id]);
 });

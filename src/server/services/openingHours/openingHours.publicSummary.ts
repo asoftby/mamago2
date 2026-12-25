@@ -1,4 +1,6 @@
 import { ALL_DAYS, DAY_SHORT_LABELS } from "@/components/openingHours/openingHours.types";
+import { weeklyListDayDisplay } from "@/domain/opening-hours/calendarWindows";
+import { formatDateInTimezone } from "./openingHours.utils";
 import { getOpeningStatus } from "./openingHours.service";
 import type { OpeningHoursWithRelations } from "./openingHours.types";
 
@@ -26,31 +28,19 @@ export function buildPublicWorkingHoursText(
     return note?.trim() || status.message;
   }
 
-  if (mode !== "WEEKLY" || !rules?.length) {
+  if (mode !== "WEEKLY" || !rules?.length && !openingHours.exceptions.length) {
     return status.message;
   }
 
   const lines: string[] = [status.message, ""];
 
+  const today = formatDateInTimezone(now, openingHours.timezone);
   for (const day of ALL_DAYS) {
-    const rule = rules.find((r) => r.dayOfWeek === day);
+    const display = weeklyListDayDisplay(openingHours, today, day);
     const label = DAY_SHORT_LABELS[day];
-    if (!rule || !rule.isOpen) {
-      lines.push(`${label}: выходной`);
-      continue;
-    }
-    if (rule.allDay) {
-      lines.push(`${label}: круглосуточно`);
-      continue;
-    }
-    const intervals = [...(rule.intervals ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
-    const timeStr =
-      intervals.length > 0
-        ? intervals
-            .map((i) => `${i.startTime.slice(0, 5)}–${i.endTime.slice(0, 5)}`)
-            .join(", ")
-        : "уточняйте";
-    lines.push(`${label}: ${timeStr}`);
+    const text = !display.isOpen ? "выходной" : display.allDay ? "круглосуточно" :
+      display.intervals.map(i => `${i.startTime}–${i.endTime}`).join(", ");
+    lines.push(`${label}: ${text}`);
   }
 
   if (note?.trim()) {

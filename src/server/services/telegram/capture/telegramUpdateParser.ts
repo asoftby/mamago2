@@ -17,6 +17,7 @@ export type RawTelegramMessage = {
   photo?: RawTelegramPhotoSize[];
   media_group_id?: string;
   forward_origin?: RawMessageOrigin;
+  reply_to_message?: { message_id?: number };
   chat?: { id?: number; type?: string };
   from?: { id?: number; is_bot?: boolean };
 };
@@ -41,6 +42,7 @@ export type ParsedCapture = {
   chatId: number;
   fromUserId: number;
   messageId: number;
+  replyToMessageId?: number;
   partKind: CapturePartKind;
   /** `text` or `caption`, trimmed; null when absent. */
   text: string | null;
@@ -161,6 +163,8 @@ export function parseTelegramUpdate(update: RawTelegramUpdate | null | undefined
     chatId: message.chat.id,
     fromUserId: message.from.id,
     messageId: message.message_id,
+    ...(typeof message.reply_to_message?.message_id === "number" && Number.isSafeInteger(message.reply_to_message.message_id) && message.reply_to_message.message_id > 0
+      ? { replyToMessageId: message.reply_to_message.message_id } : {}),
     partKind,
     text,
     fileId: photo.fileId,

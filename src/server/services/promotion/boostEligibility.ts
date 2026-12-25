@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { isPublicReleaseFeatureEnabled } from "@/lib/release/publicReleaseScope";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
 
 /**
@@ -9,7 +10,29 @@ import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisib
  */
 export { isBoostableOfferProductType } from "@/lib/promotion/boostableOfferTypes";
 
-export function getBoostablePublishedOfferWhere(now = new Date()): Prisma.OfferWhereInput {
+type Env = Record<string, string | undefined>;
+
+/**
+ * An Offer Boost has a public surface only while the «Занятия» catalogue is
+ * public (AUDIT LX-03). Outside that release scope a paid or free Offer Boost
+ * would be charged or consumed without a single impression, so every server
+ * path must refuse it. Event Boost is unaffected.
+ */
+export function isOfferBoostSurfacePublic(env: Env = process.env): boolean {
+  return isPublicReleaseFeatureEnabled("classes", env);
+}
+
+export const OFFER_BOOST_SURFACE_UNAVAILABLE_REASON =
+  "Boost предложений начнёт работать после запуска раздела «Занятия»";
+
+export function getBoostablePublishedOfferWhere(
+  now = new Date(),
+  env: Env = process.env,
+): Prisma.OfferWhereInput {
+  if (!isOfferBoostSurfacePublic(env)) {
+    // Matches no row: purchase, free Boost and candidate lists all fail closed.
+    return { id: { in: [] } };
+  }
   return {
     AND: [
       getPublicPublishedOfferWhere(now),

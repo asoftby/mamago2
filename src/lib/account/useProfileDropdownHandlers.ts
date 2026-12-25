@@ -184,7 +184,7 @@ export function useProfileDropdownHandlers(input: {
   const onGoToBusinessBilling = useCallback(() => {
     navigateToSurface(router, {
       targetSurface: "business",
-      targetPath: "/billing/transactions",
+      targetPath: "/billing",
     });
   }, [router]);
 

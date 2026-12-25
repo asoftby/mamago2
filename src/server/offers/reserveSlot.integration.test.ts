@@ -78,7 +78,8 @@ const contact = { customerName: "Test Parent", customerPhone: "+375291112233" };
 test("two concurrent group reservations cannot take the final seat", async () => {
   const { offerId, startAt, endAt } = await groupOffer();
   const input = { offerId, startsAt: startAt, endsAt: endAt, ...contact };
-  const outcomes = await Promise.allSettled([reserveSlot(input), reserveSlot(input)]);
+  const other = { ...input, customerPhone: "+375291110009" };
+  const outcomes = await Promise.allSettled([reserveSlot(input), reserveSlot(other)]);
   assert.equal(outcomes.filter((item) => item.status === "fulfilled").length, 1);
   const failure = outcomes.find((item) => item.status === "rejected");
   assert.ok(failure && failure.status === "rejected");
@@ -98,6 +99,11 @@ test("class reservation holds the seat for two hours, never past class start", a
   assert.equal(saved.holdUntil?.getTime(), result.holdUntil.getTime());
   assert.equal(result.requestNumber, saved.requestNumber);
   assert.ok(result.requestNumber >= 100001);
+  // The cabinet counts class seats as children and shows the chosen class time.
+  assert.deepEqual([saved.adultsCount, saved.childrenCount], [0, 1]);
+  const { getBusinessBookingById } = await import("@/server/services/booking/bookingQuery.service");
+  const item = await getBusinessBookingById(result.bookingId, saved.businessId);
+  assert.equal(item?.session?.startsAt, startAt.toISOString());
 });
 
 test("expired resource hold is released before a new reservation", async () => {
@@ -311,4 +317,26 @@ test("a withdrawn class group cannot be confirmed through an old request", async
   await db.bookingRequest.update({ where: { id: result.bookingId }, data: { classGroupId: "withdrawn-group" } });
   assert.equal((await getBusinessBookingDecisionAvailability(db, result.bookingId, businessId))?.canConfirm, false);
   await assert.rejects(updateBookingStatus(result.bookingId, businessId, "CONFIRMED"));
+});
+
+test("the same child or phone cannot enrol twice into one class session", async () => {
+  const { offerId, startAt, endAt } = await groupOffer();
+  await db.offerSession.updateMany({ where: { offerId }, data: { capacity: 5 } });
+  await db.offerBooking.updateMany({ where: { offerId }, data: { capacity: 5 } });
+  const enrol = (childName: string | null, customerPhone = "+375291110000") => reserveSlot({
+    offerId, startsAt: startAt, endsAt: endAt, seats: 1,
+    customerName: "Parent", customerPhone, childName,
+  });
+  const isDuplicate = (error: unknown) =>
+    error instanceof SlotReservationError && error.code === "DUPLICATE_REQUEST";
+  const parallel = await Promise.allSettled([enrol("Аня"), enrol("Аня")]);
+  assert.equal(parallel.filter((r) => r.status === "fulfilled").length, 1);
+  assert.ok(isDuplicate((parallel.find((r) => r.status === "rejected") as PromiseRejectedResult).reason));
+  await enrol("Петя");
+  await enrol("Аня", "+375291110001");
+  // The same number typed differently is still the same parent.
+  await assert.rejects(enrol("Аня", "+375 (29) 111-00-01"), isDuplicate);
+  // A cancelled request no longer blocks a new one.
+  await db.bookingRequest.updateMany({ where: { offerId, childName: "Петя" }, data: { status: "CANCELLED" } });
+  await enrol("Петя");
 });

@@ -7,6 +7,7 @@ import type { MediaGalleryItem } from "@/lib/media/galleryTypes";
 import { parseVideoUrl } from "@/lib/media/parseVideoUrl";
 import { extractPlainTextFromHtml } from "@/lib/richtext/utils";
 import { sanitizeRichContent } from "@/components/content/richContentHtml";
+import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { resolvePlaceLogoUrl } from "@/lib/place/resolvePlaceLogoImage";
 import { resolveActivityCoverUrl } from "@/lib/event/resolveActivityCoverUrl";
 import { BYN_SYMBOL, formatPrice, formatPriceAmount, formatPriceFrom, formatPriceRange } from "@/lib/formatters/format-price";
@@ -514,7 +515,7 @@ function venueFromActivity(
       return {
         name: v.place.title,
         logoUrl,
-        address: v.place.customAddress ?? v.place.formattedAddr ?? undefined,
+        address: pickReadableAddress(v.place.customAddress, v.place.formattedAddr) ?? undefined,
         lat: v.place.lat ?? undefined,
         lng: v.place.lng ?? undefined,
         district: (v.place.districtManual ?? v.place.districtAuto)?.name ?? undefined,
@@ -533,20 +534,18 @@ function venueFromActivity(
       return {
         name: v.title ?? linkedPlace?.title ?? activity.title,
         logoUrl,
-        address:
-          v.addressLine ??
-          linkedPlace?.customAddress ??
-          linkedPlace?.formattedAddr ??
-          undefined,
+        address: pickReadableAddress(v.addressLine, linkedPlace?.customAddress, linkedPlace?.formattedAddr) ?? undefined,
         lat: linkedPlace?.lat ?? undefined,
         lng: linkedPlace?.lng ?? undefined,
         district: (linkedPlace?.districtManual ?? linkedPlace?.districtAuto)?.name ?? undefined,
         metro: (linkedPlace?.metroManual ?? linkedPlace?.metroAuto)?.name ?? undefined,
         placeHref: linkedPlace ? publicPlaceHref(cityForPlace, linkedPlace) : undefined,
         mapUrl:
-          v.addressLine != null && v.addressLine.length > 0
-            ? `https://maps.google.com/?q=${encodeURIComponent(v.addressLine)}`
-            : undefined,
+          linkedPlace?.lat != null && linkedPlace?.lng != null
+            ? `https://maps.google.com/?q=${linkedPlace.lat},${linkedPlace.lng}`
+            : pickReadableAddress(v.addressLine)
+              ? `https://maps.google.com/?q=${encodeURIComponent(v.addressLine!)}`
+              : undefined,
       };
     }
   }
@@ -559,7 +558,7 @@ function venueFromActivity(
     return {
       name: activity.place.title,
       logoUrl,
-      address: activity.place.customAddress ?? activity.place.formattedAddr ?? undefined,
+      address: pickReadableAddress(activity.place.customAddress, activity.place.formattedAddr) ?? undefined,
       lat: activity.place.lat ?? undefined,
       lng: activity.place.lng ?? undefined,
       district: (activity.place.districtManual ?? activity.place.districtAuto)?.name ?? undefined,

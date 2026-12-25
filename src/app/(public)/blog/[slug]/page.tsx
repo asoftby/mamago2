@@ -29,6 +29,7 @@ import { buildOgMeta } from "@/lib/seo/buildOgMeta";
 import type { ArticleVm } from "@/lib/blog/articleTypes";
 import { AnalyticsDetailBeacon } from "@/components/analytics/AnalyticsDetailBeacon";
 import { loadArticleMvpBySlugPublic } from "@/lib/article/articleMvpRenderData";
+import { articleMetaDescription } from "@/lib/article/articleMetaDescription";
 import { ArticleMvpView } from "@/components/article/mvp/ArticleMvpView";
 import { BreakingNewsView } from "@/components/article/mvp/BreakingNewsView";
 import { BreakingNewsLazyNext } from "@/components/journal/BreakingNewsLazyNext";
@@ -212,7 +213,7 @@ export async function generateMetadata({
       },
     });
     const title = article?.seoTitle?.trim() || `${mvp.title} — mamaGo`;
-    const description = article?.seoDescription?.trim() || mvp.excerpt?.trim() || undefined;
+    const description = article?.seoDescription?.trim() || articleMetaDescription(mvp);
     const canonical = resolveArticleCanonicalUrl({
       seoCanonicalUrl: article?.seoCanonicalUrl,
       slug,
@@ -426,6 +427,7 @@ export default async function ArticlePage({
     const continuous = await loadArticleContinuousContext(mvp.id);
     const articleView = (
       <ArticleMvpView
+        optimizeImages
         title={mvp.title}
         subtitle={mvp.subtitle}
         publicationType={mvp.publicationType}

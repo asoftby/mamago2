@@ -1130,6 +1130,8 @@ model Occasion {
   boostScore  Int          @default(0)
   /// Показывать ли редактору как актуальную подсказку в wizard
   autoSuggest Boolean      @default(true)
+  /// Для редакции Журнала: определяет сезон статей, но не показывается в афише и мастерах
+  editorialOnly Boolean    @default(false)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -2187,6 +2189,13 @@ model PlaceRevision {
   revisionResubmittedAt DateTime?
   title                 String?
   category              String?
+  primaryCategoryId     String?
+  subcategoryIds        String[]             @default([])
+  categoryEdited        Boolean              @default(false)
+  priceItems            Json?
+  priceEdited           Boolean              @default(false)
+  faqEdited             Boolean              @default(false)
+  instagramEdited       Boolean              @default(false)
   shortDesc             String?
   description           String?
   logoImageId           String?
@@ -2647,6 +2656,8 @@ model EmailTemplateVersion {
   id              String        @id @default(cuid())
   templateId      String
   version         Int
+  /// Only set by the publish operation; legacy/manual snapshots are not eligible.
+  publishedType   EmailTemplateType?
   subject         String
   preheader       String?
   fromName        String?
@@ -2654,12 +2665,24 @@ model EmailTemplateVersion {
   createdAt       DateTime      @default(now())
   createdByUserId String?
   template        EmailTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  scenarioBindings EmailScenarioBinding[]
   createdByUser   User?         @relation("EmailTemplateVersionCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
 
   @@unique([templateId, version])
   @@index([templateId, createdAt])
   @@index([createdByUserId])
 }
+
+/// Explicit runtime binding. No row means the current code fallback remains active.
+model EmailScenarioBinding {
+  scenarioKey String               @id
+  versionId   String
+  version     EmailTemplateVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  updatedAt   DateTime             @updatedAt
+
+  @@index([versionId])
+}
+
 
 /// Opaque tokens for email unsubscribe links.
 /// Tokens are random and do not expose userId in URL.
@@ -3184,6 +3207,9 @@ model PackageComponent {
   priceSnapshot Decimal?      @db.Decimal(10, 2)
   isOptional    Boolean       @default(false)
   priceDelta    Decimal?      @db.Decimal(10, 2)
+  /// Null keeps legacy optional rows out of the parent add-on catalog until configured.
+  addonMaxQuantity Int?
+  addonDurationMinutes Int?
   position      Int
   archivedAt    DateTime?
   removalPolicy PackageComponentRemovalPolicy?
@@ -3413,6 +3439,7 @@ model BillingTransaction {
   childTransactions   BillingTransaction[]     @relation("TransactionHierarchy")
   paymentMethod       PaymentMethod?           @relation(fields: [paymentMethodId], references: [id])
   subscription        Subscription?            @relation(fields: [subscriptionId], references: [id])
+  boostFulfillment BoostFulfillment?
   boosts              Boost[]
 
   @@unique([billingAccountId, idempotencyKey])
@@ -3853,6 +3880,8 @@ model Article {
   occasion           Occasion? @relation("ArticleOccasion", fields: [occasionId], references: [id], onDelete: SetNull)
   /// Start of the season explicitly approved by an editor.
   seasonReviewedForStart DateTime?
+  /// Editor confirmed the article is evergreen. Null with no occasion = not classified yet.
+  evergreenConfirmedAt DateTime?
   category           EventCategory?       @relation("ArticleCategory", fields: [categoryId], references: [id], onDelete: SetNull)
   additionalCategoryLinks ArticleCategoryLink[]
   additionalGeographyTargets ArticleGeographyTarget[]
@@ -6167,9 +6196,12 @@ model PartyOrder {
   budgetByn Decimal? @db.Decimal(10, 2)
   contactName String?
   contactPhone String?
+  /// Where the performer must come (HOME/OUTDOOR); disclosed only after confirmation.
+  venueAddress String?
   status PartyOrderStatus @default(DRAFT)
   entry PartyOrderEntry @default(FULL)
   version Int @default(0)
+  packageAddonSnapshot Json?
   submitKey String? @unique
   submittedAt DateTime?
   cancelledAt DateTime?
@@ -6330,6 +6362,10 @@ model BookingUnit {
   stepMinutes Int @default(30)
   type BookingUnitType @default(EXCLUSIVE)
   status BookingUnitStatus @default(ACTIVE)
+  /// Hall media for the party wizard: cover, gallery and video links (YouTube/Instagram).
+  coverImage String?
+  galleryImages String[] @default([])
+  videoUrls String[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -7591,6 +7627,12 @@ model FeedbackReview {
   id                String               @id @default(cuid())
   reactionId        String               @unique
   text              String               @db.Text
+  /// Explicit public stars; old personal reactions are never converted.
+  rating            Int?
+  publicTargetType  FeedbackTargetType?
+  publicTargetId    String?
+  publicationConsentAt DateTime?
+  rejectionReason   String?              @db.Text
   status            FeedbackReviewStatus @default(DRAFT)
   phoneVerifiedAt   DateTime?
   moderatedById     String?
@@ -7602,6 +7644,7 @@ model FeedbackReview {
   reaction          FeedbackReaction     @relation(fields: [reactionId], references: [id], onDelete: Cascade)
 
   @@index([status, createdAt])
+  @@index([publicTargetType, publicTargetId, status])
 }
 
 model FeedbackTag {
@@ -8064,4 +8107,68 @@ model GovernmentDataRequest {
   @@index([status, createdAt])
   @@index([receivedAt])
   @@index([subjectUserId])
+}
+
+/// Exact public-star counters maintained atomically by the FeedbackReview trigger.
+model FeedbackPublicRatingSummary {
+  targetType FeedbackTargetType
+  targetId   String
+  count      Int @default(0)
+  sum        Int @default(0)
+  @@id([targetType, targetId])
+}
+
+// One monitoring record per cash-funded Boost. Retain the period even if the publication disappears.
+model BoostFulfillment {
+  chargeId    String @id
+  charge      BillingTransaction @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  boostId     String @unique
+  startAt     DateTime
+  endAt       DateTime
+  activatedAt DateTime?
+  checkedAt   DateTime
+  confirmedAt DateTime?
+  blockedAt   DateTime?
+
+  @@index([startAt])
+  @@index([confirmedAt, blockedAt, checkedAt])
+}
+
+/// Explicit organizer intent, committed atomically with the canonical schedule.
+/// Scalar snapshots intentionally survive content archival/deletion. No contact
+/// details or external payment claims; recipient delivery is a separate step.
+enum EventSessionChangeKind {
+  CANCEL
+  TRANSFER
+}
+
+enum EventSessionNoticePhase {
+  BOOKING
+  PLAN
+  DONE
+  SUPERSEDED
+}
+
+model EventSessionChange {
+  id                  String                 @id @default(cuid())
+  activityId          String
+  businessId          String
+  actorUserId         String
+  requestKey          String
+  kind                EventSessionChangeKind
+  oldSessionId        String
+  oldStartsAt         DateTime
+  oldWithdrawnAt      DateTime
+  newSessionId        String?
+  newStartsAt         DateTime?
+  createdAt           DateTime               @default(now())
+  noticePhase         EventSessionNoticePhase @default(BOOKING)
+  noticeCursor        String?
+  noticeGuestCount    Int                    @default(0)
+  noticeUpdatedAt     DateTime               @default(now())
+
+  @@unique([activityId, requestKey])
+  @@index([businessId, createdAt])
+  @@index([oldSessionId, createdAt])
+  @@index([noticePhase, noticeUpdatedAt, id], map: "EventSessionChange_notice_queue_idx")
 }

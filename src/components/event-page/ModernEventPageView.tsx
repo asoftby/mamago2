@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { useState } from "react";
 import type { EventPageData } from "@/lib/event/eventPageTypes";
 import { formatRuSessionHero } from "@/lib/event/eventPageFormat";
@@ -187,7 +188,7 @@ export function ModernEventPageView({ data }: { data: EventPageData }) {
                           <p className="font-bold text-md">{data.venue.name}</p>
                           {data.venue.address && (
                             <p className="text-gray-700 text-sm leading-relaxed">
-                              {data.venue.address}
+                              {publicAddress(data.venue.address)}
                             </p>
                           )}
                           {data.venue.landmark && (

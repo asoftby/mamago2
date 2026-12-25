@@ -47,14 +47,14 @@ test("invalid provider response is not treated as sent", () => {
   );
 });
 
-test("sms.by request has exactly the three fields of the working integration", () => {
+test("sms.by request uses registered alphaname id", () => {
   const body = buildSmsByRequestBody({
     token: "test-secret",
     phoneDigits: "375291234567",
     message: "Код: 1234",
   });
-  assert.deepEqual([...body.keys()], ["token", "phone", "message"]);
-  assert.equal(body.has("alphaname_id"), false);
+  assert.deepEqual([...body.keys()], ["token", "phone", "message", "alphaname_id"]);
+  assert.equal(body.get("alphaname_id"), "4720");
   assert.equal(body.has("sender"), false);
 });
 

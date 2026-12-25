@@ -16,19 +16,22 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install font reader
         run: python3 -m pip install --disable-pip-version-check 'fonttools[woff]>=4.55,<5'
-      - name: Verify Russian and Belarusian glyphs at 500 and 600
+      - name: Verify Russian, Belarusian, Polish and Lithuanian glyphs and layout features
         shell: python
         run: |
           from pathlib import Path
           from fontTools.ttLib import TTFont
 
-          sample = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюяІіЎў"
+          sample = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюяІіЎўĄąĆćĘęŁłŃńÓóŚśŹźŻżČčĖėĮįŠšŲųŪūŽž’'"
           required = {ord(c) for c in sample}
+          required_features = set("kern liga calt ccmp locl mark mkmk dist tnum lnum pnum case frac numr dnom sups subs ordn".split())
           root = Path("public/fonts/GoogleSans")
 
           for weight, filename in [
+              (400, "GoogleSans-Regular.woff2"),
               (500, "GoogleSans-Medium.woff2"),
               (600, "GoogleSans-SemiBold.woff2"),
+              (700, "GoogleSans-Bold.woff2"),
           ]:
               font = TTFont(root / filename)
               covered = set()
@@ -38,7 +41,10 @@ jobs:
               missing = sorted(required - covered)
               print(f"{filename}: {len(covered)} Unicode codepoints; missing: {''.join(chr(n) for n in missing) or 'none'}")
               if missing:
-                  raise SystemExit(f"FAIL: {weight} is missing Cyrillic glyphs")
-          print("PASS: Medium 500 and SemiBold 600 contain Russian and Belarusian Cyrillic glyphs")
+                  raise SystemExit(f"FAIL: {weight} is missing required glyphs")
+              features = {record.FeatureTag for tag in ("GSUB", "GPOS") if tag in font for record in font[tag].table.FeatureList.FeatureRecord}
+              if required_features - features:
+                  raise SystemExit(f"FAIL: {weight} is missing layout features: {sorted(required_features - features)}")
+          print("PASS: all four faces contain required BE/RU/PL/LT glyphs and layout features")
       - name: Verify full PT Serif WOFF2 equivalence
         run: python3 scripts/verify-pt-serif-woff2.py

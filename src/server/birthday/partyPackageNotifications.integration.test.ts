@@ -9,7 +9,7 @@ import { partyNotificationId } from "./partyOutbox.logic";
 const url = new URL(process.env.DATABASE_URL ?? "http://invalid");
 if (url.hostname !== "127.0.0.1" || url.port !== "55443" || url.pathname !== "/mamago_birthday_it") throw Error("Not isolated IT database");
 async function main() {
-  Object.assign(process.env, { APP_ENV: "local", APP_PUBLIC_URL: "https://mamago.test", BUSINESS_BOOKINGS_INBOX_UI: "true",
+  Object.assign(process.env, { APP_ENV: "local", APP_PUBLIC_URL: "https://mamago.test",
     TELEGRAM_BUSINESS_DELIVERY_ENABLED: "true", TELEGRAM_BUSINESS_BOT_TOKEN_DEV: "LOCAL_FAKE_TOKEN",
     TELEGRAM_BUSINESS_BOT_USERNAME_DEV: "local_fake_business_bot", TELEGRAM_BUSINESS_WEBHOOK_SECRET_DEV: "local-fake-secret" });
   const parent = await prisma.user.findUniqueOrThrow({ where: { email: "parent@it.test" } });
@@ -64,6 +64,16 @@ async function main() {
     await dispatchPartyOutbox(1);
     assert.equal(attempts, 2);
     assert.equal(await prisma.notification.count({ where: { id: notificationId } }), 1);
+    // A later business event of type SYSTEM on the same request still reaches the business bot
+    // of a member who has no family Telegram at all.
+    // The event is only delivered while the request still awaits the business.
+    await prisma.bookingRequest.update({ where: { id: sent.request.id }, data: { partyStage: "AWAITING_RECONFIRM" } });
+    const accepted = await prisma.partyOutbox.create({ data: { eventType: "PARTY_QUOTE_ACCEPTED",
+      aggregateId: sent.request.id, dedupeKey: "it:" + sent.request.id + ":accepted", payload: {}, createdAt: new Date(0) } });
+    await dispatchPartyOutbox(1);
+    assert.equal((await prisma.notificationDelivery.findUniqueOrThrow({ where: { notificationId_channel: {
+      notificationId: partyNotificationId(accepted.id, owner.id), channel: "TELEGRAM" } } })).status, "SENT");
+    assert.equal(attempts, 3);
     console.log("PASS mocked Telegram Mini App link, durable delivery failure/recovery and no duplicate notification/send");
   } finally { globalThis.fetch = originalFetch; }
 }

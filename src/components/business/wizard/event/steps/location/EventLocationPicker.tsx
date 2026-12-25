@@ -6,6 +6,7 @@ import { Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { EventLocationSearchInput } from "./EventLocationSearchInput";
 import { EventLocationMapPreview } from "./EventLocationMapPreview";
 import { EventLocationMapModal } from "./EventLocationMapModal";
+import { isCoordinatePlaceholderAddress } from "@/lib/place/placeAddressLabel";
 import { formatDistance } from "@/lib/formatDistance";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { loadDistricts, loadMetroStations, enrichEventLocation } from "./eventLocationUtils";
@@ -170,8 +171,8 @@ export function EventLocationPicker({
         locationSource: "MANUAL",
         venueKind: "MANUAL",
         placeId: null,
-        venueName: "Выбранная точка на карте",
-        address: `Координаты: ${mapData.lat.toFixed(6)}, ${mapData.lng.toFixed(6)}`,
+        venueName: data.venueName || "",
+        address: isCoordinatePlaceholderAddress(data.address) ? "" : data.address,
         lat: mapData.lat,
         lng: mapData.lng,
         source: "MAP_PICKER",
@@ -295,8 +296,9 @@ export function EventLocationPicker({
         <div className="mt-2 space-y-2">
           <EventLocationSearchInput
             onPlaceSelect={handlePlaceSelect}
+            onInputValueChange={(address) => onChange({ address })}
             disabled={isSaving || disabled}
-            initialValue={data.address || ""}
+            initialValue={isCoordinatePlaceholderAddress(data.address) ? "" : data.address || ""}
             placeholder="Детский центр Песочница или Притыцкого 12"
           />
           <button
@@ -321,7 +323,7 @@ export function EventLocationPicker({
               onOpenMap={() => setIsMapModalOpen(true)}
             />
             <p className="text-sm text-gray-600">
-              Выбрано: {data.address || `${data.lat!.toFixed(6)}, ${data.lng!.toFixed(6)}`}
+              Выбрано: {isCoordinatePlaceholderAddress(data.address) ? "Адрес не указан" : data.address}
             </p>
           </div>
         </div>

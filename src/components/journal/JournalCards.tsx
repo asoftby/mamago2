@@ -5,7 +5,7 @@ import type { CityHomeJournalArticle } from "@/server/article/listCityHomeArticl
 import { ArticleSaveHeart, type ArticleSaveStatus } from "@/features/save/ArticleSaveHeart";
 import { formatCollectionMeta, formatJournalRelativeTime } from "@/lib/journal/journalCardMeta";
 import { cn } from "@/lib/utils";
-import { JournalBadge, journalTypeBadgeVariant } from "./JournalBadge";
+import { JournalBadge } from "./JournalBadge";
 
 const TONES = [
   "from-[#F2C8A7] to-[#E89460]",
@@ -55,7 +55,6 @@ function SaveOverlay({ article, saveStatus, source }: { article: CityHomeJournal
 
 /** «Главное»: одна большая карточка с бейджем «★ Главное» поверх обложки. */
 export function JournalMainCard({ article, saveStatus }: { article: CityHomeJournalArticle; saveStatus?: ArticleSaveStatus }) {
-  const typeBadge = journalTypeBadgeVariant(article.publicationType);
   return (
     <div className="relative">
       <Link href={article.href} className="group grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-center sm:gap-12">
@@ -64,14 +63,7 @@ export function JournalMainCard({ article, saveStatus }: { article: CityHomeJour
           <JournalBadge variant="main" className="absolute left-3 top-3" />
         </div>
         <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {article.category ? (
-              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]">
-                {article.category.name}
-              </span>
-            ) : null}
-            {typeBadge ? <JournalBadge variant={typeBadge} /> : null}
-          </div>
+          <JournalCategory article={article} />
           <h2 className="m-0 font-heading text-[26px] leading-[1.1] tracking-[-0.025em] transition-colors group-hover:text-primary sm:text-[36px]">
             {article.title}
           </h2>
@@ -132,11 +124,24 @@ export function JournalCollectionCard({ article, tone = 0 }: { article: CityHome
   );
 }
 
-/**
- * Строка ленты «Свежие материалы»: миниатюра, рубрика + бейдж типа (у статьи нет), заголовок, мета.
- * Бейдж типа — отдельная ссылка на ленту типа (`typeHref`), соседняя с ссылками на материал:
- * вложенных <a> нет, у каждой ссылки зона нажатия ≥ 44px.
- */
+export function JournalCategory({ article, typeHref }: {
+  article: CityHomeJournalArticle;
+  typeHref?: string | null;
+}) {
+  const collection = article.publicationType === "COLLECTION";
+  const news = article.publicationType === "BREAKING_NEWS";
+  const label = article.category?.name?.trim() || (collection ? "Подборка" : news ? "Новость" : "Журнал");
+  const matchesType = (collection && /^подборк[аи]$/i.test(label)) || (news && /^новост[ьи]$/i.test(label));
+  const style = "block truncate font-mono text-[10px] font-medium uppercase leading-5 tracking-[0.14em] text-[rgba(20,18,16,0.55)]";
+  // A 20px line plus the 16px above and 8px below fills a 44px target without moving the title.
+  return typeHref && matchesType ? (
+    <Link href={typeHref} className={cn(style, "w-fit max-w-full min-h-11 -mt-4 -mb-2 pt-4 pb-2 hover:underline focus-visible:ring-2")}
+      aria-label={news ? "Все новости" : "Все подборки mamaGo"}>
+      {label}
+    </Link>
+  ) : <span className={style}>{label}</span>;
+}
+
 export function JournalFeedRow({
   article,
   index,
@@ -146,36 +151,15 @@ export function JournalFeedRow({
   article: CityHomeJournalArticle;
   index: number;
   saveStatus?: ArticleSaveStatus;
-  /** Ссылка на ленту типа для бейджа; null — бейдж без ссылки. */
   typeHref?: string | null;
 }) {
-  const typeBadge = journalTypeBadgeVariant(article.publicationType);
   return (
     <div className="group relative grid grid-cols-[96px_1fr] items-center gap-4 border-t border-border py-4 sm:grid-cols-[180px_1fr] sm:gap-8 sm:py-6">
       <Link href={article.href} tabIndex={-1} aria-hidden className="block">
         <Cover article={article} tone={index} className="aspect-square rounded-xl sm:aspect-[4/3] sm:rounded-2xl" />
       </Link>
-      <div className="flex min-w-0 flex-col gap-1 pr-12 sm:gap-2 sm:pr-14">
-        {article.category || typeBadge ? (
-          <div className="flex flex-wrap items-center gap-x-2">
-            {article.category ? (
-              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]">
-                {article.category.name}
-              </span>
-            ) : null}
-            {typeBadge && typeHref ? (
-              <Link
-                href={typeHref}
-                className="inline-flex min-h-11 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label={typeBadge === "news" ? "Все новости" : "Все подборки mamaGo"}
-              >
-                <JournalBadge variant={typeBadge} />
-              </Link>
-            ) : typeBadge ? (
-              <JournalBadge variant={typeBadge} />
-            ) : null}
-          </div>
-        ) : null}
+      <div className="flex min-w-0 flex-col gap-2 pr-12 sm:pr-14">
+        <JournalCategory article={article} typeHref={typeHref} />
         <Link href={article.href} className="min-h-11">
           <h3 className="m-0 line-clamp-2 text-[19px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210] transition-colors duration-150 group-hover:text-[#C24E22]">
             {article.title}
@@ -230,7 +214,6 @@ export function JournalMobileCard({
 
 /**
  * Десктопная лента «Свежие материалы» (≥ lg): четыре колонки, обложка сверху.
- * Те же правила, что у JournalFeedRow: бейдж типа — соседняя ссылка, не вложенная в <a>.
  */
 export function JournalFeedGridCard({
   article,
@@ -243,7 +226,6 @@ export function JournalFeedGridCard({
   saveStatus?: ArticleSaveStatus;
   typeHref?: string | null;
 }) {
-  const typeBadge = journalTypeBadgeVariant(article.publicationType);
   return (
     <article className="group min-w-0">
       <div className="relative">
@@ -253,26 +235,7 @@ export function JournalFeedGridCard({
         <SaveOverlay article={article} saveStatus={saveStatus} source="journal-feed-grid" />
       </div>
       <div className="mt-4 flex min-w-0 flex-col gap-2">
-        {article.category || typeBadge ? (
-          <div className="flex flex-wrap items-center gap-x-2">
-            {article.category ? (
-              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]">
-                {article.category.name}
-              </span>
-            ) : null}
-            {typeBadge && typeHref ? (
-              <Link
-                href={typeHref}
-                className="inline-flex min-h-11 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label={typeBadge === "news" ? "Все новости" : "Все подборки mamaGo"}
-              >
-                <JournalBadge variant={typeBadge} />
-              </Link>
-            ) : typeBadge ? (
-              <JournalBadge variant={typeBadge} />
-            ) : null}
-          </div>
-        ) : null}
+        <JournalCategory article={article} typeHref={typeHref} />
         <Link href={article.href} className="min-h-11">
           <h3 className="m-0 line-clamp-2 text-[19px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210] transition-colors duration-150 group-hover:text-[#C24E22]">
             {article.title}

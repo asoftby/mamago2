@@ -1,5 +1,6 @@
 import type { Role } from "@prisma/client";
 import { canFreelyNavigateWizard } from "../shared/canFreelyNavigateWizard";
+import { formatWizardStepIssues } from "../shared/formatStepIssues";
 import type { EventFormData } from "./types";
 import { validateStep, type EventValidationContext } from "./validation";
 
@@ -44,8 +45,5 @@ export function evaluateEventStepNavigation({
 }
 
 export function formatEventStepNavigationIssues(issues: string[]): string | undefined {
-  if (issues.length === 0) return undefined;
-  return issues.length > 3
-    ? `${issues.slice(0, 3).join(" · ")} · ещё ${issues.length - 3}`
-    : issues.join(" · ");
+  return formatWizardStepIssues(issues);
 }

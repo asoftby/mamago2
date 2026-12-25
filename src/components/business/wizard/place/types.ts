@@ -1,4 +1,4 @@
-import type { AgePolicy, ContentStatus, PlaceKind, Prisma } from "@prisma/client";
+import type { AgePolicy, ContentStatus, LocationSource, PlaceKind, Prisma } from "@prisma/client";
 import type { OpeningHoursData } from "@/components/openingHours";
 import type { PriceData } from "@/lib/priceItems";
 import type { FaqItem } from "@/lib/faq/faqItems";
@@ -31,6 +31,7 @@ export interface PlaceFormData {
   lat: number | null;
   lng: number | null;
   googlePlaceId: string | null;
+  locationSource?: LocationSource;
   formattedAddr: string | null;
   addressJson: Prisma.InputJsonValue | null;
   customAddress: string | null;

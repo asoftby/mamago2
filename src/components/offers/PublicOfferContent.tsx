@@ -11,6 +11,7 @@ import { FaqSection } from "@/components/public/FaqSection";
 import { OfferUniqueSections } from "./OfferAccordion";
 import { OfferSchedule } from "./OfferSchedule";
 import { parsePriceData } from "@/lib/priceItems";
+import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { isRichTextMeaningful } from "@/lib/richtext/utils";
 import { publicOfferPriceLabel, publicOfferShowsPaidPrices } from "./publicOfferPriceLabel";
 
@@ -64,6 +65,52 @@ export function PublicOfferContent(props: Props) {
             className="border-t-0 pt-0"
           />
         </PublicationAboutSection>
+      )}
+      {data.partyServiceDetails && data.partyServiceDetails.length > 0 && (
+        <PublicationSection className="py-14 md:py-16">
+          <PublicationSectionHeading kicker="Об услуге" title="Подробности" />
+          <dl className="divide-y divide-border/70 border-y border-border/70" data-testid="party-service-details">
+            {data.partyServiceDetails.map((row) => (
+              <div key={row.label} className="grid gap-1 py-3 sm:grid-cols-[minmax(0,14rem)_1fr] sm:gap-6">
+                <dt className="text-sm text-text-muted">{row.label}</dt>
+                <dd className="min-w-0 break-words text-base text-text-main">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </PublicationSection>
+      )}
+      {data.packageComposition && (
+        <PublicationSection className="py-14 md:py-16">
+          <PublicationSectionHeading kicker="Состав пакета" title="Что входит в праздник" />
+          {data.packageComposition.included.length > 0 && (
+            <ul className="divide-y divide-border/70 border-y border-border/70">
+              {data.packageComposition.included.map((item) => (
+                <li key={item.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+                  <span className="min-w-0 break-words text-base text-text-main">{item.title}</span>
+                  <span className="text-sm text-text-muted">{item.ruleLabel}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {data.packageComposition.addons.length > 0 && (
+            <div className="mt-8 space-y-3">
+              <h3 className="text-base font-semibold text-text-main">Можно добавить</h3>
+              <ul className="divide-y divide-border/70 border-y border-border/70">
+                {data.packageComposition.addons.map((addon) => (
+                  <li key={addon.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+                    <span className="min-w-0 break-words text-base text-text-main">{addon.title}</span>
+                    <span className="text-sm text-text-muted">
+                      {addon.priceDeltaLabel ? renderCurrencyText(addon.priceDeltaLabel) : "Цена по запросу"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="mt-4 text-sm text-text-muted">
+            Состав можно изменить при заказе по правилам организатора. Итоговую цену покажем перед отправкой заявки.
+          </p>
+        </PublicationSection>
       )}
       {data.perks && data.perks.length > 0 && (
         <PublicationSection className="py-14 md:py-16">

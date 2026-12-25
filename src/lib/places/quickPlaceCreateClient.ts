@@ -53,6 +53,7 @@ export async function createQuickPlaceDraft(
       data: {
         title: input.title.trim(),
         formattedAddr: input.formattedAddr,
+        customAddress: input.googlePlaceId ? null : input.formattedAddr,
         lat: input.lat,
         lng: input.lng,
         googlePlaceId: input.googlePlaceId,

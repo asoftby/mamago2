@@ -1,4 +1,4 @@
-import { parseQuickFilterPreset } from "@/features/filters/discovery/quickFilterPresets";
+import { parseDateParams } from "@/features/filters/discovery/discoveryFilterParams";
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { AGE_GROUPS } from "@/features/filters/age/ageGroups";
@@ -22,14 +22,13 @@ export async function GET(request: NextRequest) {
 
   const now = new Date();
   const explicitTerritorySlug = p.get("explore") === "1" ? city.slug : null;
-  const preset = p.get("preset");
+  const dates = parseDateParams(p);
   const { where } = await buildKudaDiscoveryWhere(city.id, city.slug, {
     explicitTerritorySlug,
     eventFilters: {
       categorySlugs: [], genreSlugs: [], occasionSlug: null,
       dateRange: resolveEventDateRange({
-        preset: parseQuickFilterPreset(preset),
-        from: p.get("from"), to: p.get("to"),
+        preset: dates.whenPreset, from: dates.dateFrom, to: dates.dateTo,
       }),
       free: false, priceMin: null, priceMax: null,
       districtId: p.get("district"), metroId: p.get("metro"),

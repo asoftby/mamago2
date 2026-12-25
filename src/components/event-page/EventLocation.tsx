@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { MapPin, Navigation } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { EventPageVenue } from "@/lib/event/eventPageTypes";
@@ -39,7 +40,7 @@ export function EventLocation({ venue }: EventLocationProps) {
             <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
             <div className="space-y-1">
               {venue.address && (
-                <p className="text-[15px] text-foreground">{venue.address}</p>
+                <p className="text-[15px] text-foreground">{publicAddress(venue.address)}</p>
               )}
               {venue.district && (
                 <p className="text-[13px] text-muted-foreground">

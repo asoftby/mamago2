@@ -5,6 +5,7 @@
  * Consumer-facing — не содержит бизнес-данных (телефон, email клиента).
  */
 
+import { sessionReplyId } from "../events/eventSessionConsent.service";
 import prisma from "@/lib/prisma";
 import { BookingStatus, Prisma } from "@prisma/client";
 import { buildBookingDisplay } from "./booking.formatters";
@@ -18,6 +19,7 @@ import { resolvePendingCampContacts } from "./pendingCampContacts";
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface ParentBookingItem {
+  sessionChange?: { operationId: string; replacement: string | null; declined: boolean };
   id: string;
   requestNumber: number;
   status: BookingStatus;
@@ -104,6 +106,7 @@ export interface ParentBookingsResult {
 // ─── Query ────────────────────────────────────────────────────────────────────
 
 export const PARENT_BOOKING_SELECT = {
+  businessId: true,
   id: true,
   requestNumber: true,
   status: true,
@@ -204,7 +207,8 @@ export const PARENT_BOOKING_SELECT = {
 
   requestedDate: true,
   requestedTime: true,
-  session: { select: { id: true, startsAt: true } },
+  session: { select: { id: true, startsAt: true, withdrawnAt: true } },
+  startsAt: true,
 
   business: { select: { name: true, phone: true } },
   feedback: { select: { rating: true } },
@@ -324,15 +328,19 @@ export function mapParentBookingRow(raw: {
   requestedDate: Date | null;
   requestedTime: string | null;
   session: { id: string; startsAt: Date } | null;
+  startsAt?: Date | null;
   business: { name: string; phone: string | null } | null;
   feedback: { rating: number } | null;
 }): ParentBookingItem {
   const campShiftDateFrom = raw.campShiftDateFrom?.toISOString() ?? null;
   const campShiftDateTo = raw.campShiftDateTo?.toISOString() ?? null;
   const requestedDate = raw.requestedDate?.toISOString() ?? null;
+  // Class and service bookings keep the chosen slot on the request itself.
   const session = raw.session
     ? { id: raw.session.id, startsAt: raw.session.startsAt.toISOString() }
-    : null;
+    : raw.startsAt
+      ? { id: raw.id, startsAt: raw.startsAt.toISOString() }
+      : null;
 
   const display = buildBookingDisplay({
     campShiftId: raw.campShiftId,
@@ -546,6 +554,39 @@ export async function getParentBookings(userId: string): Promise<ParentBookingsR
   });
 
   const items = await withEventDates(rows.map(mapParentBookingRow), userId);
+
+  // Only withdrawn sessions need a lookup. Keep all reads bounded to the current page.
+  const withdrawn = rows.filter(r => r.activityId && r.session?.withdrawnAt && (r.status === "NEW" || r.status === "CONFIRMED"));
+  if (withdrawn.length) {
+    const changes = await prisma.eventSessionChange.findMany({
+      where: { OR: withdrawn.map(r => ({
+        oldSessionId: r.session!.id, oldWithdrawnAt: r.session!.withdrawnAt!, businessId: r.businessId,
+        activityId: r.activityId!, oldStartsAt: r.session!.startsAt,
+      })), noticePhase: { not: "SUPERSEDED" } },
+      select: { id: true, activityId: true, businessId: true, oldSessionId: true, newSessionId: true, newStartsAt: true, oldWithdrawnAt: true },
+      take: withdrawn.length,
+    });
+    const future = changes.flatMap(op => op.newSessionId && op.newStartsAt && op.newStartsAt > new Date()
+      ? [{ id: op.newSessionId, activityId: op.activityId, startsAt: op.newStartsAt }] : []);
+    const available = new Set(future.length ? (await prisma.activitySession.findMany({
+      where: { withdrawnAt: null, OR: future, AND: [{ OR: [{ isSaleOpen: true }, { isSaleOpen: null }] }] },
+      select: { id: true },
+    })).map(s => s.id) : []);
+    const bySession = new Map(changes.map(c => [c.oldSessionId, c]));
+    const pending = new Map(withdrawn.flatMap(row => {
+      const op = bySession.get(row.session!.id);
+      return op && op.businessId === row.businessId && op.activityId === row.activityId && row.createdAt <= op.oldWithdrawnAt ? [[row.id, op] as const] : [];
+    }));
+    const replies = new Set(pending.size ? (await prisma.bookingActivity.findMany({
+      where: { id: { in: [...pending].map(([id, op]) => sessionReplyId(op.id, id)) }, actorId: userId },
+      select: { bookingId: true },
+    })).map(reply => reply.bookingId) : []);
+    for (const item of items) {
+      const op = pending.get(item.id);
+      if (op) item.sessionChange = { operationId: op.id, replacement: op.newSessionId && available.has(op.newSessionId) ? op.newStartsAt?.toISOString() ?? null : null,
+        declined: replies.has(item.id) };
+    }
+  }
 
   const active = items
     .filter((b) => b.status === BookingStatus.NEW || b.status === BookingStatus.CONFIRMED)

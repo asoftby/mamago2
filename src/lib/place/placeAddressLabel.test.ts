@@ -8,7 +8,7 @@ assert.equal(label({ shortAddress: null, formattedAddr: "ул. Ратомска�
 // The production-observed broken value: shortAddress "Координаты:" must not be shown.
 assert.equal(
   label({ shortAddress: "Координаты:", formattedAddr: "Координаты: 53.904500, 27.561500", lat: 53.9045, lng: 27.5615 }),
-  "Координаты: 53.90450, 27.56150",
+  "Адрес не указан",
 );
 // Coordinates only in formattedAddr, no numeric lat/lng.
 assert.equal(label({ shortAddress: "Координаты:", formattedAddr: "Координаты: 53.9, 27.5" }), "Адрес не указан");
@@ -20,8 +20,8 @@ assert.equal(label({}), "Адрес не указан");
 assert.equal(label({ shortAddress: "  ", formattedAddr: "", lat: null, lng: null }), "Адрес не указан");
 assert.equal(label({ lat: 95, lng: 27 }), "Адрес не указан", "out-of-range latitude is not a coordinate");
 assert.equal(label({ lat: Number.NaN, lng: 27 }), "Адрес не указан");
-assert.equal(label({ lat: 0, lng: 0 }), "Координаты: 0.00000, 0.00000", "zero is a valid coordinate");
-assert.equal(label({ lat: -33.8688, lng: 151.2093 }), "Координаты: -33.86880, 151.20930");
+assert.equal(label({ lat: 0, lng: 0 }), "Адрес не указан", "coordinates are not an address");
+assert.equal(label({ lat: -33.8688, lng: 151.2093 }), "Адрес не указан");
 
 assert.equal(isCoordinatePlaceholderAddress("Координаты:"), true);
 assert.equal(isCoordinatePlaceholderAddress("53.9, 27.5"), true);

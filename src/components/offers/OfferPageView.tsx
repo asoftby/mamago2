@@ -19,6 +19,7 @@ import { OfferPromoCta } from "./OfferPromoCta";
 import { CampShiftBookingOverlay } from "./CampShiftBookingOverlay";
 import { ClassBookingOverlay } from "./ClassBookingOverlay";
 import { EventStickyActionBar } from "@/components/event-page/EventStickyActionBar";
+import { hasReachableOfferPrimaryAction, offerStickyPriceSuffix } from "./offerPrimaryAction";
 import type { OfferPageData, OfferScheduleItem, ShiftCtaContext } from "@/lib/offer/offerPageTypes";
 import {
   SaveToPlanModal,
@@ -52,6 +53,7 @@ export interface OfferPageViewProps {
   wishlistEnabled?: boolean;
   otherOffers?: Array<{ id: string; title: string; href: string; image: string | null; price: string | null }>;
   data: OfferPageData;
+  publicReviews?: React.ReactNode;
   isPrimaryLoading?: boolean;
   isSecondaryLoading?: boolean;
   isInPlan?: boolean;
@@ -117,6 +119,7 @@ function sortShiftContextsByNearest(shifts: ShiftCtaContext[]): ShiftCtaContext[
 export function OfferPageView({
   data,
   presentation = "preview",
+  publicReviews,
   wishlistEnabled = false,
   isPrimaryLoading,
   isSecondaryLoading,
@@ -142,6 +145,7 @@ export function OfferPageView({
   const partyHref = isPartyOffer ? data.partyBuilderHref ?? null : null;
   const isClassOffer = !partyHref && (data.productType === "REGULAR_ACTIVITY" ||
     data.productType === "ONE_TIME_ACTIVITY" || data.offerType === "REGULAR");
+  const stickyPriceSuffix = offerStickyPriceSuffix({ isPartyOffer, isClassOffer, priceUnit: data.pricing.priceUnit });
   const [saveTargetShift, setSaveTargetShift] = useState<ShiftCtaContext | null>(null);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [isIdeaSaved, setIsIdeaSaved] = useState(false);
@@ -296,14 +300,14 @@ export function OfferPageView({
   const handleStickyPrimary = useCallback(() => {
     // Sticky bar renders a real external anchor; the browser follows it.
     // Do not open a second tab from the shared click handler.
-    if (!partyHref && data.resolvedCta?.actionKind === "EXTERNAL") {
+    if (!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL") {
       void postAnalyticsEvent({ eventType: "CTA_CLICK", entityType: "OFFER",
         entityId: data.id, vertical: "CITY", citySlug: data.citySlug,
         meta: { source: "detail", targetAction: "external" } });
       return;
     }
     handlePrimary();
-  }, [data.citySlug, data.id, data.resolvedCta, handlePrimary, partyHref]);
+  }, [data.citySlug, data.classSlotBookingEnabled, data.id, data.resolvedCta, handlePrimary, partyHref]);
 
   const handleSave = useCallback(() => {
     if (onSave) {
@@ -399,6 +403,15 @@ export function OfferPageView({
     }).catch(() => toast.error("Не удалось добавить предложение в «Мой план»"));
   }, [data.id, planItemId, loadIdeaStatus]);
 
+  // A primary button must lead somewhere. Without slots, a link, a request form, shifts or a
+  // phone the click could only show an error, so the button is not offered at all.
+  const hasReachablePrimaryAction = hasReachableOfferPrimaryAction({
+    data, partyHref, isClassOffer, hasDirectRequest: Boolean(direct),
+    hasCustomPrimary: Boolean(onPrimary), shiftCount: shiftOptions.length,
+  });
+  const actionData = hasReachablePrimaryAction || data.hasPrimaryAction === false
+    ? data : { ...data, hasPrimaryAction: false };
+
   const isSaved = isIdeaSaved || Boolean(localSave) || inBirthdaySaved;
   useRegisterHeaderSaveAction(isSaved, handleSave, data.title, { entityNoun: "предложением" });
   const isPlanSaved = localSave?.kind === "plan";
@@ -419,7 +432,7 @@ export function OfferPageView({
   const PageContainer = isPublicPage ? Fragment : "div";
   const hasSupportingContent = Boolean(
     data.reviews?.length || data.place || otherOffers.length ||
-    (data.hasPrimaryAction !== false && data.promoCta),
+    (hasReachablePrimaryAction && data.promoCta),
   );
   const placeBlock = data.place ? (
     <>
@@ -432,8 +445,9 @@ export function OfferPageView({
     <main className={isPublicPage ? PUBLICATION_PAGE_CLASS : "ep-surface min-h-screen"}>
       <PageContainer {...(presentation === "preview" ? { className: "mx-auto max-w-[1200px] space-y-16 px-4 py-8 sm:px-6 lg:space-y-24 lg:px-8 lg:py-12" } : {})}>
         {presentation === "public" ? (
+          <>
           <PublicOfferContent
-            data={data}
+            data={actionData}
             canEditOffer={canEditOffer}
             isPrimaryLoading={isPrimaryLoading}
             isSaved={isSaved}
@@ -448,10 +462,12 @@ export function OfferPageView({
             directSlot={directSlot}
             ownerEditSlot={canEditOffer ? <OwnerOfferEditDropdown offerId={data.id} offerType={data.offerType} productType={data.productType} /> : undefined}
           />
+          {publicReviews}
+          </>
         ) : (
           <>
             <OfferHero
-              data={data}
+              data={actionData}
               canEditOffer={canEditOffer}
               isPrimaryLoading={isPrimaryLoading}
               isSecondaryLoading={isSecondaryLoading}
@@ -521,7 +537,7 @@ export function OfferPageView({
           <RelatedOffersCarousel offers={otherOffers} citySlug={data.citySlug} />
         )}
 
-        {data.hasPrimaryAction !== false && data.promoCta && <OfferPromoCta {...data.promoCta} onPrimary={handlePrimary} />}
+        {hasReachablePrimaryAction && data.promoCta && <OfferPromoCta {...data.promoCta} onPrimary={handlePrimary} />}
         </OfferSupportingContentContainer>}
       </PageContainer>
 
@@ -530,10 +546,10 @@ export function OfferPageView({
         sessionLine={stickySessionLine}
         priceLabel={presentation === "public" ? publicOfferPriceLabel(data.pricing, stickyPriceLabel) : stickyPriceLabel}
         primaryLabel={data.cta.primaryLabel}
-        primaryHref={!partyHref && data.resolvedCta?.actionKind === "EXTERNAL"
+        primaryHref={!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL"
           ? data.resolvedCta.externalTarget?.href : undefined}
-        priceSuffix={partyHref ? null : undefined}
-        hasPurchaseUrl={data.hasPrimaryAction !== false}
+        priceSuffix={stickyPriceSuffix}
+        hasPurchaseUrl={hasReachablePrimaryAction}
         onPrimary={handleStickyPrimary}
         isPrimaryLoading={isPrimaryLoading}
         onPlan={handleSave}

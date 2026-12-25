@@ -1,5 +1,6 @@
 "use client";
 
+import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import { cn } from "@/lib/utils";
 import { PlaceCategoryIcon } from "@/components/place/PlaceCategoryIcon";
 import type { SearchResultItem as SearchResultItemType } from "@/lib/search/types";
@@ -52,7 +53,7 @@ export function SearchResultItem({
   onNavigate: () => void;
 }) {
   const structured = ["activity", "offer", "place"].includes(item.type);
-  const addressLine = structured ? item.summaryLine?.trim() || null : null;
+  const addressLine = structured ? publicAddress(item.summaryLine) || null : null;
   const detailLine = item.metaLine?.trim() || null;
   const fallbackSummary =
     !structured && item.summaryLine?.trim()

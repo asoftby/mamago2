@@ -9,6 +9,10 @@ import { validatePublicationAccess } from "@/features/publication-access";
 import { showCampLodgingFormFields } from "./campOfferModel";
 import { isOfferContactsComplete, isValidPhone, isValidUrl } from "./contacts";
 import { getRichTextLength } from "@/lib/richtext/utils";
+import { getPartyFieldRules } from "@/lib/offers/partyCategoryFields";
+import { MONEY_FORMAT_ERROR } from "@/lib/money/parseMoney";
+import { getPartyMoneyFieldErrors } from "@/lib/offers/partyOfferMoney";
+import { PARTY_COVER_REQUIRED_ERROR, usesPartyStrictMedia } from "@/lib/offers/partyOfferMedia";
 
 export interface ValidationResult {
   isValid: boolean;
@@ -37,6 +41,16 @@ export function validateForDraft(data: OfferFormData): ValidationResult {
     errors,
     warnings: [],
   };
+}
+
+/**
+ * Draft save of a party offer: a malformed amount is never saved (empty is fine).
+ * Returns the field error text or null.
+ */
+export function getPartyDraftMoneyError(data: OfferFormData): string | null {
+  return Object.keys(getPartyMoneyFieldErrors(data, { requireMain: false })).length > 0
+    ? MONEY_FORMAT_ERROR
+    : null;
 }
 
 /**
@@ -109,7 +123,7 @@ function validatePlacementsStep(data: OfferFormData): ValidationResult {
   // "Организовать праздник" checkbox on other product types has no extra
   // fields to fill, so no extra requirements apply there.
   if (data.productType === "PARTY_SERVICE" || data.productType === "PARTY_PACKAGE") {
-    if (!data.birthdayDetails.locationType) {
+    if (!data.birthdayDetails.locationType && getPartyFieldRules(data.productType, data.partyCategory).askLocation) {
       errors.push("Укажите, где проходит праздник");
     }
     if (data.productType === "PARTY_SERVICE" && !data.partyCategory) {
@@ -192,7 +206,8 @@ function validateStep3(data: OfferFormData): ValidationResult {
   const warnings: string[] = [];
 
   if (!data.coverImage) {
-    errors.push("Добавьте хотя бы одно фото");
+    // Party offers name exactly what is missing (spec 9.1); other offers keep their copy.
+    errors.push(usesPartyStrictMedia(data.productType) ? PARTY_COVER_REQUIRED_ERROR : "Добавьте хотя бы одно фото");
   }
 
   if (data.gallery.length === 0) {
@@ -288,6 +303,12 @@ function validateStep5(data: OfferFormData, requireLegacyAction = true): Validat
     }
   }
 
+  // Party offers: one strict money contract shared with the API (src/lib/offers/partyOfferMoney).
+  const partyMoneyErrors = getPartyMoneyFieldErrors(data, { requireMain: false });
+  if (Object.keys(partyMoneyErrors).length > 0) {
+    pricingErrors.push(MONEY_FORMAT_ERROR);
+  }
+
   if (isCampOffer && requireLegacyAction && (
     data.ctaType !== "отправить_заявку" || data.publicationAccess?.method !== "prebooking"
   )) {
@@ -324,6 +345,7 @@ function validateStep5(data: OfferFormData, requireLegacyAction = true): Validat
   }
 
   const isComplete = Boolean(
+    Object.keys(partyMoneyErrors).length === 0 &&
     (isCampOffer ||
       (isRegularClass && pricingErrors.length === 0) ||
       (data.pricingMode &&

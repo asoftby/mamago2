@@ -1,7 +1,10 @@
 import prisma from "@/lib/prisma";
+import { formatPartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
+import { isPartyCategoryFieldsEnabled } from "@/lib/offers/partyCategoryFields";
 import type { Prisma } from "@prisma/client";
 import type { OfferPageData, OfferType, OfferCtaType, OfferGalleryImage, OfferScheduleItem } from "./offerPageTypes";
-import { formatAgeRange, formatPrice } from "./offerPageFormat";
+import { formatAgeRange, formatPrice, packageAddonDeltaLabel } from "./offerPageFormat";
+import { projectPackageIncludedItems } from "./offerPagePackageComposition";
 import {
   BELARUS_CURRENCY_SYMBOL,
   formatPriceAmount,
@@ -9,6 +12,7 @@ import {
 } from "@/lib/formatters/format-price";
 import { getMinCampSessionPrice, parseCampSessionPrice } from "@/lib/offers/campPricing";
 import { CAMP_OFFER_DISCOVERY_GROUP_SLUGS } from "@/lib/offers/campOfferDiscoverySignals";
+import { pickReadableAddress } from "@/lib/place/placeAddressLabel";
 import { resolvePlaceLogoUrlFromDb } from "@/lib/place/resolvePlaceLogoUrlFromDb";
 import { isGoogleReviewsEnabled } from "@/lib/place/googleReviewsMeta";
 import { getNormalizedPhones } from "@/lib/phones/normalizePhones";
@@ -16,6 +20,7 @@ import { getNormalizedOfferPhones } from "@/lib/offer/offerPhones";
 import { getNormalizedPlacePhones } from "@/lib/place/placePhones";
 import { normalizeFaqItems } from "@/lib/faq/faqItems";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
+import { packageAddonSelect, projectPackageAddons } from "@/server/birthday/packageAddonCatalog";
 import { resolveCanonicalCta } from "@/lib/cta-platform";
 import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import {
@@ -267,6 +272,24 @@ async function buildOfferPageDataFromOffer(
     ? await resolvePlaceLogoUrlFromDb(offer.place.images, offer.place.logoImageId)
     : undefined;
 
+  // One bounded query, packages only. Include both active component rows and legacy
+  // included categories, just as the party draft does.
+  const packageComposition = offer.productType === "PARTY_PACKAGE"
+    ? await prisma.packageComponent.findMany({
+      where: { packageId: offer.id, archivedAt: null },
+      orderBy: [{ position: "asc" }, { id: "asc" }],
+      select: packageAddonSelect,
+      take: 60,
+    }).then((rows) => ({
+      included: projectPackageIncludedItems(rows, offer.details),
+      addons: projectPackageAddons(offer.id, offer.currency, rows, offer.details).packageAddons
+        .map((addon) => ({
+          id: addon.id, title: addon.title,
+          priceDeltaLabel: packageAddonDeltaLabel(addon.priceDeltaByn, addon.maxQuantity),
+        })),
+    }))
+    : undefined;
+
   // 2. Fetch reviews from PlaceReview (only MAMAGO source). No Place yet
   // (unassigned DRAFT) means no reviews to show.
   const reviews = offer.placeId
@@ -369,6 +392,10 @@ async function buildOfferPageDataFromOffer(
           hasDiscounts: parsedDiscounts.length > 0,
         });
   
+  const partyServiceDetails = offer.productType === "PARTY_SERVICE" && isPartyCategoryFieldsEnabled()
+    ? formatPartyCategoryFields(offer.category, (offer.details as { categoryFields?: unknown } | null)?.categoryFields)
+    : [];
+
   // Map meta grid
   const partyProductType = isPartyProductType(offer.productType) ? offer.productType : null;
   // Party offers are ordered in the builder; without it they keep their own booking settings.
@@ -510,6 +537,9 @@ async function buildOfferPageDataFromOffer(
     metaGrid,
     openingHours,
     partyBuilderHref: partyOrderHref,
+    ...(partyServiceDetails.length > 0 ? { partyServiceDetails } : {}),
+    ...(packageComposition && (packageComposition.included.length || packageComposition.addons.length)
+      ? { packageComposition } : {}),
     hasPrimaryAction: partyOrderHref ? true : offer.bookingMode !== "NONE" &&
       (offer.bookingMode !== "EXTERNAL" || Boolean(offer.offerBooking?.externalUrl)),
     
@@ -565,7 +595,7 @@ async function buildOfferPageDataFromOffer(
       id: offer.place.id,
       name: offer.place.title,
       slug: offer.place.slug || "",
-      address: offer.place.customAddress || offer.place.formattedAddr || "",
+      address: pickReadableAddress(offer.place.customAddress, offer.place.formattedAddr) ?? "",
       district: offer.place.districtManual?.name || offer.place.districtAuto?.name,
       metro: offer.place.metroManual?.name || offer.place.metroAuto?.name,
       lat: offer.place.lat || undefined,

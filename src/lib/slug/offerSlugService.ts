@@ -8,6 +8,8 @@
  * - Old slugs are stored in history and must redirect to current slug
  */
 
+import { lockSlugOwner } from "@/lib/slug/lockSlugOwner";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { slugifyRu } from "@/lib/slugify";
 import { ensureUniqueSlug } from "@/lib/slug/ensureUniqueSlug";
@@ -59,54 +61,54 @@ export async function assignOfferSlugIfMissing(offerId: string, title: string) {
   return slug;
 }
 
-export async function updateOfferSlug(offerId: string, newSlugRaw: string) {
+export async function updateOfferSlugInTransaction(
+  tx: Prisma.TransactionClient,
+  offerId: string,
+  newSlugRaw: string,
+): Promise<void> {
   const newSlug = slugifyRu(newSlugRaw);
-  await prisma.$transaction(async (tx) => {
-    const offer = await tx.offer.findUnique({
-      where: { id: offerId },
-      select: { slug: true, cityId: true },
-    });
-    if (!offer) throw new Error(`Offer not found: ${offerId}`);
-    if (offer.slug === newSlug) return;
-
-    if (!offer.slug) {
-      await createOfferSlugHistoryIgnoreDuplicate(tx, offerId, offerId, offer.cityId);
-    }
-
-    const base = newSlug;
-    let finalSlug = base;
-    let i = 2;
-
-    while (true) {
-      const conflict = await tx.offer.findFirst({
-        where: { slug: finalSlug, ...(offer.cityId ? { cityId: offer.cityId } : {}) },
-        select: { id: true },
-      });
-      const hist = await tx.offerSlugHistory.findFirst({
-        where: { slug: finalSlug, ...(offer.cityId ? { cityId: offer.cityId } : {}) },
-        select: { offerId: true },
-      });
-      const ok =
-        (!conflict || conflict.id === offerId) &&
-        (!hist || hist.offerId === offerId);
-      if (ok) break;
-      finalSlug = `${base}-${i}`;
-      i++;
-      if (i > 200) throw new Error(`Could not set unique offer slug: ${base}`);
-    }
-
-    if (offer.slug) {
-      await createOfferSlugHistoryIgnoreDuplicate(tx, offerId, offer.slug, offer.cityId);
-    }
-
-    await tx.offer.update({
-      where: { id: offerId },
-      data: { slug: finalSlug, slugUpdatedAt: new Date() },
-    });
+  await lockSlugOwner(tx, "Offer", offerId);
+  const offer = await tx.offer.findUnique({
+    where: { id: offerId },
+    select: { slug: true, cityId: true },
   });
+  if (!offer) throw new Error(`Offer not found: ${offerId}`);
+  if (offer.slug === newSlug) return;
 
-  await syncOfferCanonical(offerId);
-  return newSlug;
+  if (!offer.slug) {
+    await createOfferSlugHistoryIgnoreDuplicate(tx, offerId, offerId, offer.cityId);
+  }
+
+  const base = newSlug;
+  let finalSlug = base;
+  let i = 2;
+
+  while (true) {
+    const conflict = await tx.offer.findFirst({
+      where: { slug: finalSlug, ...(offer.cityId ? { cityId: offer.cityId } : {}) },
+      select: { id: true },
+    });
+    const hist = await tx.offerSlugHistory.findFirst({
+      where: { slug: finalSlug, ...(offer.cityId ? { cityId: offer.cityId } : {}) },
+      select: { offerId: true },
+    });
+    const ok =
+      (!conflict || conflict.id === offerId) &&
+      (!hist || hist.offerId === offerId);
+    if (ok) break;
+    finalSlug = `${base}-${i}`;
+    i++;
+    if (i > 200) throw new Error(`Could not set unique offer slug: ${base}`);
+  }
+
+  if (offer.slug) {
+    await createOfferSlugHistoryIgnoreDuplicate(tx, offerId, offer.slug, offer.cityId);
+  }
+
+  await tx.offer.update({
+    where: { id: offerId },
+    data: { slug: finalSlug, slugUpdatedAt: new Date() },
+  });
 }
 
 export async function findOfferBySlug(slug: string): Promise<{

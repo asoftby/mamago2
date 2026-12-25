@@ -215,6 +215,33 @@ async function run() {
     assert.equal(eventVenueUpserts.length, 0);
   }
 
+  // 6. A confirmed manual address is stored separately from coordinates.
+  {
+    const { tx, placeCreates, eventVenueUpserts } = createFakeTx({});
+    const address = "ул. Новая, 15, корпус 2";
+    const result = await resolvePendingLocationOnPublish(tx, "activity-6",
+      { pendingLocation: { mode: "NEW_PLACE", title: "Тестовое место", address, lat: 53.95, lng: 27.6 } },
+      "user-1", "biz-1");
+    assert.equal(result.placeCreated, true);
+    assert.equal(placeCreates[0]?.formattedAddr, address);
+    assert.equal(placeCreates[0]?.customAddress, address);
+    assert.equal(placeCreates[0]?.lat, 53.95);
+    assert.equal(placeCreates[0]?.lng, 27.6);
+    assert.equal(placeCreates[0]?.googlePlaceId, null);
+    assert.equal(eventVenueUpserts[0]?.create.addressLine, address);
+  }
+  // 7. Legacy coordinate-only strings cannot become a public address.
+  {
+    const { tx, placeCreates, eventVenueUpserts } = createFakeTx({});
+    await resolvePendingLocationOnPublish(tx, "activity-7",
+      { pendingLocation: { mode: "NEW_PLACE", title: "Тестовое место", address: "Координаты: 53.9, 27.5", lat: 53.9, lng: 27.5 } },
+      "user-1", "biz-1");
+    assert.equal(placeCreates[0]?.formattedAddr, null);
+    assert.equal(placeCreates[0]?.customAddress, null);
+    assert.equal(placeCreates[0]?.lat, 53.9);
+    assert.equal(eventVenueUpserts[0]?.create.addressLine, null);
+  }
+
   console.log("resolvePendingLocationOnPublish.test.ts: all assertions passed");
 }
 

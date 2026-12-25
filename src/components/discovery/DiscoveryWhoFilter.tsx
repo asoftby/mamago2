@@ -113,11 +113,13 @@ export function DiscoveryWhoFilter({ inline = false, draftFilters, onDraftPatch 
   if (mobile) {
     return (
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetTrigger asChild>
-          <Chip active={hasWhoFilter} className="h-11 shrink-0 gap-2 px-5">
-            {label} <ChevronDown className="h-4 w-4" />
-          </Chip>
-        </SheetTrigger>
+        <ClearableQuickFilterChip active={hasWhoFilter} clearLabel="Сбросить возраст и профиль" onClear={clearWho}>
+          <SheetTrigger asChild>
+            <Chip active={hasWhoFilter} className={`h-11 shrink-0 gap-2 px-5 ${hasWhoFilter ? "rounded-r-none pr-3" : ""}`}>
+              {label} <ChevronDown className="h-4 w-4" />
+            </Chip>
+          </SheetTrigger>
+        </ClearableQuickFilterChip>
         <SheetContent side="bottom" className="flex h-[92dvh] flex-col gap-0 rounded-t-3xl bg-white p-0">
           <div className="shrink-0 border-b bg-white px-5 py-4">
             <SheetTitle>Для кого</SheetTitle>

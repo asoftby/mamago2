@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { SessionForm } from "./SessionForm";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { BookingMode, BookingStatus } from "@prisma/client";
@@ -36,7 +38,7 @@ export default async function EventParticipantsPage({
   params, searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ sessionId?: string; date?: string; page?: string }>;
+  searchParams: Promise<{ sessionId?: string; date?: string; page?: string; withdrawn?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -48,10 +50,42 @@ export default async function EventParticipantsPage({
   // Tenant scope is mandatory. Do not load attendees before ownership is checked.
   const activity = await prisma.activity.findFirst({
     where: { id, businessId: business.id, type: "EVENT" },
-    select: { id: true, title: true, bookingCapacityPerSlot: true, scheduleJson: true, bookingMode: true },
+    select: { id: true, title: true, updatedAt: true, scheduleMode: true, bookingCapacityPerSlot: true, scheduleJson: true, bookingMode: true },
   });
   if (!activity) notFound();
 
+  const withdrawnHref = (page = 1) =>
+    "/business/events/" + encodeURIComponent(id) + "/participants?withdrawn=1&page=" + page;
+  const withdrawnLink = <Link className="text-sm underline" href={withdrawnHref()}>Заявки снятых сеансов</Link>;
+  if (query.withdrawn === "1") {
+    const currentPage = safePage(query.page);
+    const pending = await prisma.bookingRequest.findMany({
+      where: {
+        businessId: business.id, activityId: id, publicationType: "EVENT", kind: "STANDARD",
+        status: { in: ["NEW", "CONFIRMED"] },
+        session: { activityId: id, withdrawnAt: { not: null } },
+      },
+      select: { id: true, requestNumber: true, session: { select: { startsAt: true } } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: (currentPage - 1) * PAGE_SIZE,
+      take: PAGE_SIZE + 1,
+    });
+    return <div className="space-y-5">
+      <BusinessSectionHeader eyebrow="СОБЫТИЯ" title="Заявки снятых сеансов" description={activity.title} />
+      <Link className="underline" href={"/business/events/" + encodeURIComponent(id) + "/participants"}>К действующим сеансам</Link>
+      <p>Эти записи остаются на прежнее время. Проверьте ответ клиента или свяжитесь с ним.</p>
+      {pending.slice(0, PAGE_SIZE).map(row => (
+        <Link key={row.id} className="block rounded-xl border p-3" href={"/business/bookings?id=" + encodeURIComponent(row.id)}>
+          Заявка № {row.requestNumber} · {row.session && dateTime.format(row.session.startsAt)}
+        </Link>
+      ))}
+      {!pending.length && <p>На этой странице нет активных заявок.</p>}
+      <nav className="flex gap-4">
+        {currentPage > 1 && <Link href={withdrawnHref(currentPage - 1)}>Назад</Link>}
+        {pending.length > PAGE_SIZE && <Link href={withdrawnHref(currentPage + 1)}>Дальше</Link>}
+      </nav>
+    </div>;
+  }
   const now = new Date();
   // Show upcoming choices first. Explicitly requested past/far-future sessions
   // must remain reachable even when an event has more than 150 occurrences.
@@ -101,6 +135,7 @@ export default async function EventParticipantsPage({
     return (
       <div className="space-y-5">
         <BusinessSectionHeader eyebrow="СОБЫТИЯ" title="Участники события" description={activity.title} />
+        {withdrawnLink}
         <p className="rounded-2xl border border-stone-200 bg-white p-5 text-sm text-stone-600">
           Для события ещё нет сеансов. Добавьте расписание, чтобы увидеть список участников.
         </p>
@@ -109,6 +144,12 @@ export default async function EventParticipantsPage({
     );
   }
 
+  const editable = selected.startsAt > now && ["MULTI_DATE", "ONE_TIME"].includes(activity.scheduleMode ?? "");
+  const canCancel = editable && Boolean(await prisma.activitySession.findFirst({
+    where: { activityId: id, id: { not: selected.id }, withdrawnAt: null, startsAt: { gt: now } },
+    select: { id: true },
+  }));
+  const canTransfer = activity.bookingMode === BookingMode.USE_PUBLICATION_SLOTS;
   const slotDate = getLocalDateKey(selected.startsAt);
   const slotTime = formatHHMM(selected.startsAt);
   const where = eventRosterWhere({
@@ -171,6 +212,7 @@ export default async function EventParticipantsPage({
       <div className="flex flex-wrap gap-2">
         <Link href="/business/events" className="rounded-full border border-stone-200 px-4 py-2 text-sm font-medium">Все события</Link>
         <Link href="/business/bookings?view=calendar" className="rounded-full border border-stone-200 px-4 py-2 text-sm font-medium">Календарь записей</Link>
+        {withdrawnLink}
       </div>
       <div className="rounded-2xl border border-stone-200 bg-white p-4">
         <h2 className="mb-3 text-base font-semibold">Сеанс: {dateTime.format(selected.startsAt)}</h2>
@@ -183,6 +225,10 @@ export default async function EventParticipantsPage({
             </Link>
           ))}
         </nav>
+        {editable && (canTransfer || canCancel) && (
+          <SessionForm canTransfer={canTransfer} canCancel={canCancel} key={selected.id + activity.bookingMode + String(canCancel)} sessionId={selected.id} activityId={id}
+            expected={activity.updatedAt.toISOString()} requestKey={randomUUID()} />
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

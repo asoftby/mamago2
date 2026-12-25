@@ -5,13 +5,14 @@ import prisma from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { createManualBooking, BookingNotFoundError, BookingValidationError, manualRequestOfferWhere, manualScheduledOfferWhere } from "@/server/services/booking/booking.service";
-import { getPublicActivityDetailWhere, getPublicPublishedOfferWhere, getPublicPublishedPlaceWhere } from "@/server/public/publicContentVisibility";
+import { getPublicPublishedOfferWhere, getPublicPublishedPlaceWhere } from "@/server/public/publicContentVisibility";
 import { eventBookingSlotKey, getEventBookingSchedule } from "@/lib/event/eventBookingSchedule";
 import { addDaysLocal, getLocalDateKey, localWallClockToUtc } from "@/lib/date/localDateKey";
 import { getSlots } from "@/server/offers/getSlots";
 import { SlotReservationError } from "@/server/offers/reserveSlot";
 import { parsePriceData } from "@/lib/priceItems";
 import { formatHHMM } from "@/lib/formatters/date";
+import { manualEventBookingWhere } from "@/server/services/booking/manualEventBookingWhere";
 
 const publicationType = z.enum(["EVENT", "OFFER", "PLACE"]);
 const date = z.iso.date();
@@ -45,7 +46,7 @@ const bodySchema = z.object({
   (!data.offerSlot || data.publicationType === "OFFER") &&
   (!data.resourceReservation || (data.publicationType === "PLACE" && !data.offerSlot && data.status === "CONFIRMED")) &&
   (!data.requestedTime || data.requestedDate));
-const eventModes = ["REQUEST_ONLY", "USE_PUBLICATION_SLOTS", "USE_PUBLICATION_DATES"] as const;
+
 const privateHeaders = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: NextRequest) {
@@ -58,10 +59,7 @@ export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const type = publicationType.safeParse(params.get("type"));
   if (!type.success) return NextResponse.json({ error: "Выберите тип публикации" }, { status: 400 });
-  const eventWhere: Prisma.ActivityWhereInput = {
-    ...getPublicActivityDetailWhere(), type: "EVENT", businessId: business.id,
-    bookingEnabled: true, bookingMode: { in: [...eventModes] },
-  };
+  const eventWhere = manualEventBookingWhere(business.id);
   const eventId = params.get("eventId");
   if (type.data === "EVENT" && eventId) {
     const now = new Date();

@@ -1,3 +1,4 @@
+import { getBlockedEventLandingSlugs } from "@/server/discovery/eventLandingAddresses";
 import { loadHomeEvents } from "@/server/services/recommendations/familyPicks/home";
 import { HomeEventsBoundary } from "@/features/city-home/components/HomeEventsBoundary";
 import { ActiveOccasionsProvider } from "@/components/discovery/FestiveOccasion";
@@ -16,7 +17,6 @@ import { getHeroContext } from "@/features/hero-weather/lib/get-hero-context";
 import { getCityCoordsBySlug, getDefaultBelarusFallbackCoords } from "@/features/hero-weather/lib/belarus-city-coordinates";
 import { buildWeatherStoryModel } from "@/features/hero-weather/lib/weather-story-model";
 import { WeatherStoryRing, WeatherStoryRingSkeleton } from "@/features/stories/components/WeatherStoryRing";
-import { DiscoveryIntentTabs } from "@/components/city/DiscoveryIntentTabs";
 import {
   CityHomeClassesSection,
   CityHomeJournalSection,
@@ -195,11 +195,9 @@ export default async function CityHomePage({ city }: CityHomePageProps) {
 
   return (
     <div className="min-h-screen pb-20">
-      {/* Mobile (< lg, where MobileHeader has no section tabs): the header's categories sit right under it. */}
       <Container className="pt-6 lg:pt-[30px]">
-        <div className="mb-10 lg:hidden">
-          <DiscoveryIntentTabs city={city.slug} currentIntent={null} variant="chips" />
-        </div>
+        {/* The sections below stream in and change with the visitor, so the page keeps its own stable H1. */}
+        <h1 className="sr-only">{`Куда сходить с ребёнком или всей семьёй ${getCityLocativePhrase(city.slug)}`}</h1>
         {/* Mobile: 40px above and below the stories row (≈28px box gap + the heading's own line-height offset). */}
         <div className="space-y-[53px] max-lg:[&>*:first-child]:mb-[28px]">
         <StoriesSection cityId={city.id} citySlug={city.slug}
@@ -269,17 +267,18 @@ async function HomeEventsStream({
   authenticated: boolean;
 }) {
   // Holiday chips (e.g. «Новый год») follow the admin date range; failures just hide them.
-  const [events, activeOccasions] = await Promise.all([
+  const [events, activeOccasions, blockedLandings] = await Promise.all([
     eventsPromise,
     getActivePublicOccasions().catch(() => []),
+    getBlockedEventLandingSlugs(citySlug),
   ]);
   return (
     <ActiveOccasionsProvider occasions={activeOccasions}>
         {events.mode === "error" ? <CityHomeSection title="Мероприятия для семьи"><p role="alert">Не удалось проверить профиль. Обновите страницу, чтобы повторить.</p></CityHomeSection> :
           <HomeEventsBoundary key={`${events.actorId}:${citySlug}:${events.mode}`} actorId={events.actorId} citySlug={citySlug}>
-            {events.mode === "personal" ? <CityHomeFamilyPicks citySlug={citySlug} initialContext={events.context} /> :
+            {events.mode === "personal" ? <CityHomeFamilyPicks citySlug={citySlug} initialContext={events.context} blockedLandings={blockedLandings} /> :
               <CityHomeGeneralEvents activities={events.activities} citySlug={citySlug}
-                periodLabel={events.periodLabel} authenticated={authenticated} />}
+                periodLabel={events.periodLabel} authenticated={authenticated} blockedLandings={blockedLandings} />}
           </HomeEventsBoundary>}
     </ActiveOccasionsProvider>
   );

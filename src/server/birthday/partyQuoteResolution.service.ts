@@ -2,6 +2,7 @@ import "server-only";
 import { BookingKind, BookingStatus, PartyOrderStatus } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { PartyApiError, partyStartAt } from "./partyDraft.validation";
+import { partyRespondStatuses } from "./partyParallelAddons";
 
 export type QuoteResolution =
   | { action: "EXTEND"; expectedQuoteVersion: number; validUntil: Date }
@@ -59,7 +60,7 @@ export async function resolveExpiredPartyQuote(input: {
   const order = item?.partyOrder;
   if (!quote || !item || !order || !order.eventDate || !order.timeFrom ||
       existing.partyStage !== "QUOTED" || existing.status !== BookingStatus.NEW ||
-      (order.status !== PartyOrderStatus.ANCHOR_PENDING && order.status !== PartyOrderStatus.ANCHOR_CONFIRMED) ||
+      !partyRespondStatuses(item.role === "ANCHOR").includes(order.status) ||
       quote.version !== resolution.expectedQuoteVersion ||
       !quote.validUntil || quote.validUntil > new Date() ||
       quote.status !== "ACTIVE" || quote.type === "DECLINED" || !quote.priceByn || !quote.includes) {
@@ -92,13 +93,31 @@ export async function resolveExpiredPartyQuote(input: {
     });
     if (claimed.count !== 1) throw new PartyApiError(409, "Заявка уже изменилась");
 
+    // Closing one company's offer ends the service only when nobody else can still take it.
+    let serviceLost = false;
+    if (resolution.action === "CLOSE") {
+      await tx.$queryRaw`SELECT "id" FROM "PartyOrderItem" WHERE "id" = ${item.id} FOR UPDATE`;
+      const current = await tx.partyOrderItem.findUniqueOrThrow({
+        where: { id: item.id }, select: { confirmedBookingRequestId: true },
+      });
+      const stillOpen = await tx.bookingRequest.count({
+        where: { partyOrderItemId: item.id, id: { not: requestId }, kind: BookingKind.PARTY,
+          status: BookingStatus.NEW,
+          partyStage: { in: ["SENT", "QUOTED", "AWAITING_RECONFIRM"] } },
+      });
+      const queued = await tx.partyProviderInvite.count({
+        where: { partyOrderItemId: item.id, status: "QUEUED" },
+      });
+      serviceLost = !current.confirmedBookingRequestId && stillOpen === 0 && queued === 0;
+    }
+
     const updatedOrder = await tx.partyOrder.updateMany({
       where: {
-        id: order.id, status: { in: [PartyOrderStatus.ANCHOR_PENDING, PartyOrderStatus.ANCHOR_CONFIRMED] },
+        id: order.id, status: { in: partyRespondStatuses(item.role === "ANCHOR") },
       },
       data: {
         version: { increment: 1 },
-        ...(resolution.action === "CLOSE" && item.role === "ANCHOR"
+        ...(serviceLost && item.role === "ANCHOR"
           ? { status: PartyOrderStatus.NEEDS_ALTERNATIVE } : {}),
       },
     });
@@ -111,9 +130,11 @@ export async function resolveExpiredPartyQuote(input: {
     if (superseded.count !== 1) throw new PartyApiError(409, "Предложение уже изменилось");
 
     if (resolution.action === "CLOSE") {
-      await tx.partyOrderItem.update({
-        where: { id: item.id }, data: { status: "CANCELLED" },
-      });
+      if (serviceLost) {
+        await tx.partyOrderItem.update({
+          where: { id: item.id }, data: { status: "CANCELLED" },
+        });
+      }
       await tx.bookingActivity.create({
         data: {
           bookingId: requestId, type: "REQUEST_WITHDRAWN", actorType: "BUSINESS",

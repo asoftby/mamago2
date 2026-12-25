@@ -3,7 +3,8 @@
  * Server-side validation for opening hours payloads
  */
 
-import type { OpeningHoursData, TimeInterval } from "@/components/openingHours";
+import { intervalsOverlap } from "@/domain/opening-hours/calendarWindows";
+import type { OpeningHoursData } from "@/components/openingHours";
 
 /**
  * Validation error
@@ -35,19 +36,6 @@ function isValidTimeFormat(time: string): boolean {
 function timeToMinutes(time: string): number {
   const [hours, minutes] = time.split(":").map(Number);
   return hours * 60 + minutes;
-}
-
-/**
- * Check if two intervals overlap
- */
-function intervalsOverlap(a: TimeInterval, b: TimeInterval): boolean {
-  const aStart = timeToMinutes(a.startTime);
-  const aEnd = timeToMinutes(a.endTime);
-  const bStart = timeToMinutes(b.startTime);
-  const bEnd = timeToMinutes(b.endTime);
-
-  // Check if intervals overlap
-  return aStart < bEnd && bStart < aEnd;
 }
 
 /**
@@ -125,7 +113,7 @@ export function validateOpeningHours(data: OpeningHoursData): ValidationResult {
         });
       }
 
-      // Validate startTime < endTime
+      // Equal times are ambiguous; earlier end means next day
       if (
         isValidTimeFormat(interval.startTime) &&
         isValidTimeFormat(interval.endTime)
@@ -133,10 +121,10 @@ export function validateOpeningHours(data: OpeningHoursData): ValidationResult {
         const startMinutes = timeToMinutes(interval.startTime);
         const endMinutes = timeToMinutes(interval.endTime);
 
-        if (startMinutes >= endMinutes) {
+        if (startMinutes === endMinutes) {
           errors.push({
             field: `${prefix}`,
-            message: `${dayLabel}: время начала должно быть раньше времени окончания`,
+            message: `${dayLabel}: время начала и окончания не должно совпадать`,
           });
         }
       }

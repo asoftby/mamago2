@@ -19,6 +19,8 @@ export type BirthdayCatalogItem = {
   maxChildren: number | null;
   locationType: "ON_SITE" | "OFF_SITE" | "BOTH" | null;
   includedCategories: PartyCategoryKey[];
+  packageAddons?: import("./packageAddons").PublicPackageAddon[];
+  packageAddonRevision?: string | null;
   prepaymentTerms: string | null;
   cancellationTerms: string | null;
 };

@@ -27,8 +27,9 @@ assert.match(balance, /break-words text-3xl[^\n]*sm:text-5xl/, "Long balance val
 assert.match(history, /divide-y divide-stone-100 md:hidden/, "Billing history must use operational cards on phones");
 assert.match(history, /hidden md:block/, "Billing table must remain available from tablet width");
 assert.match(reviews, /grid grid-cols-2 gap-3 md:grid-cols-3/, "Review summary must use a two-column mobile layout");
-assert.match(reviews, /max-h-\[92dvh\]/, "Review reply flow must use a dynamic-height mobile sheet");
-assert.match(reviews, /safe-area-inset-bottom/, "Review reply actions must account for the bottom safe area");
+// The shared right panel owns the dvh height and the safe-area footer padding.
+assert.match(reviews, /<ResponsiveOverlay[\s\S]*?placement="right"[\s\S]*?footer=\{/, "Review reply flow must use the shared right panel with a pinned footer");
+assert.doesNotMatch(reviews, /fixed inset-0/, "Review reply must not return to a hand-made modal");
 assert.doesNotMatch(reviews, /max-h-\[90vh\]/, "Review modal must not regress to a fixed desktop viewport height");
 
 console.log("businessMobileLayoutContract.test.ts: OK");

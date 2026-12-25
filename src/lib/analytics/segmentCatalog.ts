@@ -32,86 +32,86 @@ export const SEGMENT_CATALOG: Record<
   { title: string; description: string }
 > = {
   NEW_USER: {
-    title: "New users",
+    title: "Новые пользователи",
     description:
-      "First week in the product — onboarding and first impressions matter most.",
+      "Первая неделя в продукте.",
   },
   RETURNING_USER: {
-    title: "Returning users",
+    title: "Вернувшиеся пользователи",
     description:
-      "Came back after the first visit — engagement is forming.",
+      "Вернулись после первого посещения.",
   },
   ACTIVE_USER: {
-    title: "Active (7d)",
-    description: "Had activity in the last 7 days — core engaged base.",
+    title: "Активные за 7 дней",
+    description: "Были активны за последние 7 дней.",
   },
   DORMANT_USER: {
-    title: "Dormant (30d+)",
-    description: "No meaningful activity for over 30 days — win-back candidates.",
+    title: "Неактивные 30+ дней",
+    description: "Нет значимых действий более 30 дней.",
   },
   BROWSER: {
-    title: "Browsers",
-    description: "Many views, few saves — discovery without commitment yet.",
+    title: "Просматривают",
+    description: "Много просмотров, мало сохранений.",
   },
   SAVER: {
-    title: "Savers",
-    description: "Save often — strong interest signals.",
+    title: "Сохраняют",
+    description: "Часто сохраняют публикации.",
   },
   PLANNER: {
-    title: "Planners",
-    description: "Add items to the plan — scheduling intent.",
+    title: "Планируют",
+    description: "Добавляют публикации в план.",
   },
   BUYER_INTENT: {
-    title: "High buyer intent",
-    description: "Frequent CTA clicks — closer to conversion.",
+    title: "Выраженный интерес к покупке",
+    description: "Часто переходят по целевым кнопкам.",
   },
   LAST_MINUTE: {
-    title: "Last-minute planners",
-    description: "Most plans are same-day — spontaneous scheduling.",
+    title: "Планируют в последний момент",
+    description: "Большинство планов на текущий день.",
   },
   ADVANCE_PLANNER: {
-    title: "Advance planners",
-    description: "Plans ahead of time — structured families.",
+    title: "Планируют заранее",
+    description: "Составляют планы заранее.",
   },
   WEEKEND_ORIENTED: {
-    title: "Weekend-oriented",
-    description: "Plans cluster on weekends — leisure rhythm.",
+    title: "Ориентированы на выходные",
+    description: "Планируют преимущественно выходные.",
   },
   WEEKDAY_ORIENTED: {
-    title: "Weekday-oriented",
-    description: "More weekday than weekend activity — routine-led.",
+    title: "Ориентированы на будни",
+    description: "Активнее в будни, чем в выходные.",
   },
   ONE_CHILD: {
-    title: "One child",
-    description: "Family profile with one child in the app.",
+    title: "Один ребёнок",
+    description: "В профиле указан один ребёнок.",
   },
   MULTI_CHILD: {
-    title: "Multi-child families",
-    description: "Two or more children — heavier planning load.",
+    title: "Два ребёнка и более",
+    description: "В профиле указано два ребёнка или более.",
   },
   PREFERS_ACTIVE: {
-    title: "Prefers active",
-    description: "Selected an active tempo in preferences.",
+    title: "Активный досуг",
+    description: "Выбрали активный темп в предпочтениях.",
   },
   PREFERS_EDUCATIONAL: {
-    title: "Prefers educational",
-    description: "Educational vertical dominates browsing.",
+    title: "Образовательный досуг",
+    description: "Чаще просматривают образовательные публикации.",
   },
   PREFERS_CREATIVE: {
-    title: "Prefers creative",
-    description: "Creative preference signal in profile.",
+    title: "Творческий досуг",
+    description: "В профиле указано предпочтение творческого досуга.",
   },
   PREFERS_INDOOR: {
-    title: "Prefers indoor",
-    description: "Leisure format skews toward home / indoor.",
+    title: "Досуг в помещении",
+    description: "Предпочитают досуг дома или в помещении.",
   },
   PREFERS_OUTDOOR: {
-    title: "Prefers outdoor",
-    description: "Leisure format skews toward outdoor.",
+    title: "Досуг на улице",
+    description: "Предпочитают досуг на улице.",
   },
   PRICE_SENSITIVE: {
-    title: "Price-sensitive",
-    description: "Strong tilt toward offers or deal-seeking behaviour.",
+    title: "Чувствительные к цене",
+    description: "Чаще интересуются предложениями и выгодными условиями.",
   },
 };
 

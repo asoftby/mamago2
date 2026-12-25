@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import { REFERENCE_DATA_CACHE_CONTROL } from "@/lib/http/referenceDataCacheHeaders";
 import { listPublicCitySelectorOptions } from "@/server/city/publicCitySelector";
 
-const CACHE_HEADERS = { "Cache-Control": REFERENCE_DATA_CACHE_CONTROL };
+const CACHE_HEADERS = { "Cache-Control": "no-store" };
 
 export async function GET() {
   try {
@@ -12,7 +11,7 @@ export async function GET() {
     console.error("[public/cities GET]", error);
     return NextResponse.json(
       { cities: [] },
-      { status: 200, headers: CACHE_HEADERS },
+      { status: 503, headers: CACHE_HEADERS },
     );
   }
 }

@@ -35,6 +35,7 @@ import { canFreelyNavigateWizard } from "../shared/canFreelyNavigateWizard";
 import { evaluateEventStepNavigation, formatEventStepNavigationIssues } from "./navigation";
 import { getEventBookingCapacityIssues } from "./eventBookingCapacityValidation";
 import { useWizardSession } from "@/hooks/useWizardSession";
+import { useHydrated } from "@/hooks/use-hydrated";
 
 import type { EventFormData, EventWizardMode } from "./types";
 import type { EventBookingQuotaInfo } from "@/server/services/booking/eventBookingQuota.service";
@@ -58,6 +59,8 @@ import {
 import { useEventEditorDraft } from "./useEventEditorDraft";
 
 import { Step9Review } from "./steps/Step9Review";
+import { EventBookingRecipientNotice } from "./EventBookingRecipientNotice";
+import { needsEventBookingRecipient, type EventBookingRecipientState } from "@/lib/event/eventBookingRecipient";
 import {
   Step4DateTime,
   type ScheduleSourceState,
@@ -301,6 +304,7 @@ function EventWizardInner({
   initialScheduleSourceState = EMPTY_SCHEDULE_SOURCE_STATE,
 }: EventWizardProps) {
   const router = useRouter();
+  const hydrated = useHydrated();
   const freeStepNavigation = canFreelyNavigateWizard(userRole);
   const pathname = usePathname();
   const surface: ContentEditorSurface = editorSurface ?? "business";
@@ -349,6 +353,32 @@ function EventWizardInner({
     event,
     persistenceKey: eventId ?? event?.id ?? "new",
   });
+
+  // Read only when the author is configuring native booking or reviewing it.
+  // Key the result by the exact selection so a slow previous response is never shown.
+  const bookingRecipientRelevant = needsEventBookingRecipient(formData) &&
+    (currentStep === TOTAL_STEPS || EVENT_WIZARD_STEPS.find(step => step.id === currentStep)?.key === "pricing");
+  const recipientParams = new URLSearchParams();
+  if (eventId) recipientParams.set("eventId", eventId);
+  if (formData.venueKind === "PLACE" && formData.placeId) recipientParams.set("placeId", formData.placeId);
+  const recipientKey = recipientParams.toString();
+  const [recipientResult, setRecipientResult] = useState<{ key: string; state: EventBookingRecipientState }>();
+  const recipientState: EventBookingRecipientState = recipientResult?.key === recipientKey
+    ? recipientResult.state : { status: "loading" };
+  useEffect(() => {
+    if (!bookingRecipientRelevant) return;
+    const controller = new AbortController();
+    fetch("/api/business/events/booking-recipient?" + recipientKey, { signal: controller.signal, cache: "no-store" })
+      .then(async response => {
+        if (!response.ok) throw new Error("Recipient unavailable");
+        const { recipient } = await response.json() as { recipient: import("@/lib/event/eventBookingRecipient").EventBookingRecipient | null };
+        if (!controller.signal.aborted) setRecipientResult({ key: recipientKey, state: { status: "ready", recipient } });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRecipientResult({ key: recipientKey, state: { status: "error" } });
+      });
+    return () => controller.abort();
+  }, [bookingRecipientRelevant, recipientKey]);
 
   /** Новое создание: не восстанавливаем незавершённое заполнение из localStorage. */
   useEffect(() => {
@@ -1363,14 +1393,17 @@ function EventWizardInner({
     // Review step is special case
     if (currentStep === TOTAL_STEPS) {
       return (
-        <Step9Review
-          data={formData}
-          isSubmitting={isSubmitting}
-          submitStatus={submitStatus}
-          onGoToStep={handleGoToStep}
-          validationContext={validationContext}
-          authoritativeScheduleItemCount={scheduleSourceState.itemCount}
-        />
+        <div className="space-y-4">
+          {bookingRecipientRelevant && <EventBookingRecipientNotice state={recipientState} />}
+          <Step9Review
+            data={formData}
+            isSubmitting={isSubmitting}
+            submitStatus={submitStatus}
+            onGoToStep={handleGoToStep}
+            validationContext={validationContext}
+            authoritativeScheduleItemCount={scheduleSourceState.itemCount}
+          />
+        </div>
       );
     }
 
@@ -1411,15 +1444,16 @@ function EventWizardInner({
         return <StepComponent {...commonProps} eventId={eventId ?? event?.id} />;
       }
       if (stepConfig.key === "pricing") {
-        // Ownership is by event author, independent of the Organizer.
-        // The legacy Business inbox still requires a booking recipient.
-        const hasBookingRecipient = Boolean(event ? event.businessId : business?.id);
+        // The recipient is resolved by the server, not inferred from the creator.
+        const hasBookingRecipient = recipientState.status === "ready"
+          ? Boolean(recipientState.recipient) : undefined;
         return (
           <StepComponent
             {...commonProps}
             wizardSessionId={wizardSessionId}
             eventId={eventId ?? event?.id}
             hasBookingRecipient={hasBookingRecipient}
+            eventBookingRecipientNotice={bookingRecipientRelevant ? <EventBookingRecipientNotice state={recipientState} /> : undefined}
             eventBookingQuota={eventBookingQuota}
           />
         );
@@ -1515,7 +1549,10 @@ function EventWizardInner({
 
   const showSaveDraftInBar = (mode === "edit" || isReviewStep) && !isPublishedEditReview;
 
-  const phase = formWizardPhaseFromFlags({ isSaving, isSubmitting });
+  // The server-rendered editor has no event handlers yet. Do not expose an
+  // apparently actionable Continue button until this wizard has hydrated.
+  const phase = hydrated ? formWizardPhaseFromFlags({ isSaving, isSubmitting }) : "loading";
+  const readyActionLabels = hydrated ? actionLabels : { ...actionLabels, next: "Загрузка…" };
   const busyHint =
     isSubmitting
       ? isPublishedEditReview
@@ -1549,7 +1586,7 @@ function EventWizardInner({
 
       <FormStickyActionBar
         phase={phase}
-        labels={actionLabels}
+        labels={readyActionLabels}
         showBack={canPrev}
         onBack={handlePrev}
         showSaveDraft={showSaveDraftInBar}

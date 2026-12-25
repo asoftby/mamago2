@@ -51,3 +51,8 @@ for (const src of [placesRoute, publishResolver]) {
 }
 
 console.log("quickPlaceAddress.wiringContract.test.ts: OK");
+
+// #1562: «Изменить» → «Сохранить» without moving the pin must keep district/metro labels.
+assert.match(quick, /districtName: initialLocation\.districtName \?\? null/);
+assert.match(quick, /metroName: initialLocation\.metroName \?\? null/);
+assert.match(read("../Step2Location.tsx"), /districtName: data\.districtName,\n\s+metroName: data\.metroName,\n\s+\}\);/);

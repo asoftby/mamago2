@@ -212,6 +212,8 @@ export function CityHomeClassesSection({
                 meta={{ section: "classes", isPromoted: activity.isPromoted ?? false, crossRegionReason: activity.crossRegionReason ?? null, exposureId: activity.exposureId ?? null }}
               >
                 <OfferCard
+                  rating={activity.rating}
+                  reviewsCount={activity.reviewsCount}
                   isPromoted={activity.isPromoted}
                   id={activity.id}
                   title={activity.title}
