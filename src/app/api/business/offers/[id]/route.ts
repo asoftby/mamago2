@@ -1,5 +1,6 @@
 import { assertOfferPublicationQuota, OfferPublicationQuotaError } from "@/server/offers/offerPublicationQuota";
 import { packageComponentInputSchema, PackageComponentsError, componentRows, savePackageComponents, validatePackageCredits } from "@/server/offers/packageComponents";
+import { sanitizePartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -462,6 +463,12 @@ export async function PATCH(
     if (data.classChipSlugs !== undefined) updateData.classChipSlugs = data.classChipSlugs;
     if (data.wizardCompletedSteps !== undefined) updateData.wizardCompletedSteps = data.wizardCompletedSteps;
     if (faqItems !== undefined) updateData.faqItems = faqItems as unknown as Prisma.InputJsonValue;
+    if (data.details && "categoryFields" in data.details) {
+      const effectiveType = data.productType ?? existingOffer.productType;
+      const effectiveCategory = data.category !== undefined ? data.category : existingOffer.category;
+      const fields = effectiveType === "PARTY_SERVICE" ? sanitizePartyCategoryFields(effectiveCategory, data.details.categoryFields) : {};
+      if (Object.keys(fields).length > 0) data.details.categoryFields = fields; else delete data.details.categoryFields;
+    }
     if (data.details !== undefined)
       updateData.details =
         data.details === null ? Prisma.DbNull : (data.details as Prisma.InputJsonValue);

@@ -1,5 +1,6 @@
 import { assertOfferPublicationQuota, OfferPublicationQuotaError } from "@/server/offers/offerPublicationQuota";
 import { packageComponentInputSchema, PackageComponentsError, savePackageComponents } from "@/server/offers/packageComponents";
+import { sanitizePartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
@@ -392,6 +393,11 @@ export async function POST(request: NextRequest) {
         assertPartyOfferSubmittableMedia({ productType, coverImage: data.coverImage });
       }
       if (data.packageComponents !== undefined && data.details) delete data.details.includedCategories;
+      // Category fields are descriptive only: keep known keys and allowed values, never trust the client shape.
+      if (data.details && "categoryFields" in data.details) {
+        const fields = productType === "PARTY_SERVICE" ? sanitizePartyCategoryFields(data.category, data.details.categoryFields) : {};
+        if (Object.keys(fields).length > 0) data.details.categoryFields = fields; else delete data.details.categoryFields;
+      }
       const offer = await prisma.$transaction(async (tx) => {
         if (data.status === "PUBLISHED") await assertOfferPublicationQuota(tx, place.id);
         const createdOffer = await tx.offer.create({
