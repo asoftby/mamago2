@@ -108,7 +108,6 @@ export function TopPublicationList({
                 target={{
                   id: item.id,
                   publicationType: item.type === "event" ? "EVENT" : "OFFER",
-                  title: item.title,
                 }}
                 className="inline-flex items-center gap-2 rounded-[22px] bg-[#0369A1] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#075985]"
               >
