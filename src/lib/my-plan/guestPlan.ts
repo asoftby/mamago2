@@ -60,7 +60,9 @@ async function transfer(): Promise<void> {
       return;
     }
     // При сбое сервера или без входа оставляем на следующий раз; «события больше нет» — убираем.
-    if (response.status === 401 || response.status >= 500) return;
+    if (response.status === 401) return;
+    // Сбой на одной записи не мешает перенести остальные.
+    if (response.status >= 500) continue;
     removeFromGuestPlan(entry.activityId);
     if (response.ok) requestPlanRefetchForDate(entry.date);
   }

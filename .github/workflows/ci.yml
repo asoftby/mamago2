@@ -529,6 +529,11 @@ jobs:
           pnpm exec tsx src/features/my-plan/lib/planEventRowPresentation.test.ts
           pnpm exec tsx src/features/work/client360Model.test.ts
           pnpm exec tsx src/features/my-plan/lib/familyCalendarNavigation.test.ts
+          pnpm exec tsx src/lib/my-plan/guestPlan.test.ts
+          pnpm exec tsx src/lib/business/statisticsCache.test.ts
+          pnpm exec tsx src/lib/business/statisticsColumns.test.ts
+          pnpm exec tsx src/lib/business/bookingCalendarFilter.test.ts
+          pnpm exec tsx src/lib/business/dashboardPeriod.test.ts
           pnpm exec tsx src/features/my-plan/lib/familyCalendar.contract.test.ts
           pnpm exec tsx src/features/my-plan/components/v3/PlanEventScreen.test.tsx
           pnpm exec tsx src/components/business/notifications/ExternalParticipationNotification.test.tsx

@@ -659,7 +659,7 @@ export async function loadGuestPlanItems(
       select: { ...calendarActivitySelect },
     }),
     prisma.activitySession.findMany({
-      where: { id: { in: entries.flatMap((e) => e.timeSlotId ?? []) } },
+      where: { id: { in: entries.flatMap((e) => e.timeSlotId ?? []) }, withdrawnAt: null },
       select: { id: true, activityId: true, startsAt: true },
     }),
   ]);

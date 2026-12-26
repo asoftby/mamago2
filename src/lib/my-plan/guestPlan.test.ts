@@ -22,6 +22,11 @@ async function main() {
   globalThis.fetch = (async () => new Response("{}", { status: 500 })) as typeof fetch;
   await transferGuestPlan();
   assert.equal(readGuestPlan().length, 1, "kept after a server error");
+  addToGuestPlan(entry("b", "2099-01-02"));
+  globalThis.fetch = (async (_url: string, init: RequestInit) =>
+    new Response("{}", { status: String(init.body).includes('"a"') ? 500 : 200 })) as typeof fetch;
+  await transferGuestPlan();
+  assert.deepEqual(readGuestPlan(), [entry("a", "2099-01-01")], "one failing entry does not block the others");
   globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
   await transferGuestPlan();
   assert.equal(readGuestPlan().length, 0, "removed after transfer");
