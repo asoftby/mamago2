@@ -23,7 +23,7 @@ import { useSharedPlanAudienceFilters } from "../hooks/useSharedPlanAudienceFilt
 import { filterVisiblePlanEntries, type PlanPersonSelection } from "../lib/filterPlanEntriesByPerson";
 import { pluralRu } from "@/lib/date/dateKey";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
-import { QuickAddChildModal } from "@/components/children/QuickAddChildModal";
+import { FamilyMemberSheet } from "@/components/family/FamilyMemberSheet";
 import { AddPersonaTypeModal } from "./AddPersonaTypeModal";
 import { AddParticipantModal } from "@/components/children/AddParticipantModal";
 import { MyPlanHeader } from "./MyPlanHeader";
@@ -1708,18 +1708,13 @@ export function PlanMainContent({
           layout="desktop"
         />
 
-        <QuickAddChildModal
-          open={showAddChildModal}
-          onOpenChange={setShowAddChildModal}
-          onSuccess={() => {
-            toast.success("Ребёнок добавлен");
-          }}
-        />
+        {showAddChildModal && (
+          <FamilyMemberSheet kind="kid" guest={false} onClose={() => setShowAddChildModal(false)} />
+        )}
 
         <AddParticipantModal
           isOpen={showAdultParticipantModal}
           onClose={() => setShowAdultParticipantModal(false)}
-          editAdult
           onSaved={() => {
             toast.success("Профиль обновлён");
           }}
@@ -1773,18 +1768,13 @@ export function PlanMainContent({
         layout="default"
       />
 
-      <QuickAddChildModal
-        open={showAddChildModal}
-        onOpenChange={setShowAddChildModal}
-        onSuccess={() => {
-          toast.success("Ребёнок добавлен");
-        }}
-      />
+      {showAddChildModal && (
+        <FamilyMemberSheet kind="kid" guest={false} onClose={() => setShowAddChildModal(false)} />
+      )}
 
       <AddParticipantModal
         isOpen={showAdultParticipantModal}
         onClose={() => setShowAdultParticipantModal(false)}
-        editAdult
         onSaved={() => {
           toast.success("Профиль обновлён");
         }}

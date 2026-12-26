@@ -42,7 +42,7 @@ assert.match(masonryGeometry, /return \{ columns: 2, gap: 20 \}/,
 assert.ok((discovery.match(/<OrderedMasonryGrid/g) ?? []).length >= 2,
   "primary and secondary discovery sections use the same masonry component");
 assert.match(discovery, /grid grid-cols-2 gap-/, "masonry skeleton matches the two-column phone masonry");
-assert.match(discovery, /grid grid-cols-1 gap-4 sm:grid-cols-3/, "afisha skeleton matches the one-column phone list");
+assert.doesNotMatch(discovery, /grid grid-cols-1/, "afisha skeleton is two columns on phones too");
 
 for (const [name, source] of [
   ["EventCard", eventCard],

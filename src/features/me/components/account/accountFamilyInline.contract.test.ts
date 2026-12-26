@@ -22,11 +22,11 @@ assert.match(loader, /familyInvitesEnabled\(\)/);
 const profile = read("src/app/(public)/me/profile/page.tsx");
 assert.match(profile, /loadFamilyBlockData/);
 
-// AccountDesign: inline edit/add via the existing modal and the invites block, no "Управлять".
+// AccountDesign: inline edit/add in place and the invites block, no "Управлять".
 const design = read("src/features/me/components/account/AccountDesign.tsx");
 assert.doesNotMatch(design, /Управлять/);
-assert.match(design, /editAdult=/);
-assert.match(design, /childData=/);
+assert.match(design, /<AddParticipantModal/, "the adult is edited in place");
+assert.match(design, /<FamilyMemberSheet kind="kid"/, "a child uses the same form as everywhere else");
 assert.match(design, /hasFamilyPage \? <AccountRow href="\/me\/family"/, "profile keeps one row for the family screen");
 assert.doesNotMatch(design, /FamilyMembersCard/, "the family block is not duplicated in the profile");
 assert.match(design, /<AccountPage/, "/me uses the shared account shell");

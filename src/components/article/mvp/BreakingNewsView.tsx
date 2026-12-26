@@ -5,7 +5,7 @@
  *
  * Design: mamaGo 2.0 / News page.html (exported from Claude Design).
  * Palette: cream #F6F2EA · paper #FAF7F1 · ink #141210 · accent #E86A3A · breaking #D6342B
- * Fonts: project primary sans for UI and display · editorial serif · system mono
+ * Fonts: project primary sans for UI and display · editorial serif
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -53,12 +53,11 @@ const C = {
 } as const;
 
 const FONT_DISPLAY = "var(--font-sans), ui-sans-serif, system-ui, sans-serif";
-const FONT_MONO = "var(--font-mono), Menlo, ui-monospace, monospace";
 
 // ─── Shared micro-styles ──────────────────────────────────────────────────────
 
 const capsStyle: React.CSSProperties = {
-  fontFamily: FONT_MONO,
+  fontFamily: FONT_DISPLAY,
   textTransform: "uppercase",
   fontSize: 11,
   letterSpacing: ".14em",
@@ -107,7 +106,7 @@ function Marquee({ items }: { items: string[] }) {
         width: "max-content",
         animation: "bn-marquee 18s linear infinite",
         padding: "9px 0",
-        fontFamily: FONT_MONO,
+        fontFamily: FONT_DISPLAY,
         fontSize: 11,
         letterSpacing: ".08em",
         textTransform: "uppercase",
@@ -208,7 +207,7 @@ function NewsHero({
             <span style={{
               display: "inline-flex", alignItems: "center", gap: 8,
               color: C.breaking,
-              fontFamily: FONT_MONO, letterSpacing: ".14em", textTransform: "uppercase",
+              fontFamily: FONT_DISPLAY, letterSpacing: ".14em", textTransform: "uppercase",
               fontSize: 11, fontWeight: 500,
             }}>
               <span
@@ -315,7 +314,7 @@ function Lightbox({ urls, startIndex, onClose }: { urls: string[]; startIndex: n
         <img key={idx} src={urls[idx]} alt={`Фото ${idx + 1} из ${total}`}
           style={{ maxHeight: "88vh", maxWidth: "88vw", borderRadius: 16, objectFit: "contain" }} />
         {total > 1 && (
-          <div style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", borderRadius: 999, background: "rgba(0,0,0,.5)", padding: "4px 14px", fontSize: 12, color: "#fff", fontFamily: FONT_MONO }}>
+          <div style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", borderRadius: 999, background: "rgba(0,0,0,.5)", padding: "4px 14px", fontSize: 12, color: "#fff", fontFamily: FONT_DISPLAY }}>
             {idx + 1} / {total}
           </div>
         )}
@@ -672,7 +671,7 @@ function LinkedEntityCard({
               {coordsLabel && (
                 <span style={{
                   position: "absolute", top: 14, left: 14,
-                  fontFamily: FONT_MONO, fontSize: 10, color: "rgba(20,18,16,.5)",
+                  fontFamily: FONT_DISPLAY, fontSize: 10, color: "rgba(20,18,16,.5)",
                   letterSpacing: ".1em",
                 }}>
                   {coordsLabel}
@@ -720,7 +719,7 @@ function LinkedEntityCard({
               {workingHoursLabel && (
                 <span style={{
                   display: "inline-flex", alignItems: "center", gap: 6,
-                  fontFamily: FONT_MONO, fontSize: 10, letterSpacing: ".12em", textTransform: "uppercase",
+                  fontFamily: FONT_DISPLAY, fontSize: 10, letterSpacing: ".12em", textTransform: "uppercase",
                   color: C.accentDeep,
                 }}>
                   <span style={{ width: 6, height: 6, borderRadius: 99, background: C.accentDeep }} />

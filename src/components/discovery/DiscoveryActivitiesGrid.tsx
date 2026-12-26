@@ -265,9 +265,9 @@ export function DiscoveryActivitiesGrid({
 
       {kudaListing && !showEmpty && (
         isPending ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-4 lg:gap-5" aria-hidden>
+          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 sm:gap-6 lg:grid-cols-4 lg:gap-8" aria-hidden>
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className={cn("overflow-hidden rounded-[18px] bg-neutral-100 animate-pulse max-sm:!aspect-auto max-sm:h-[140px]", masonrySkeletonAspect(i))} />
+              <div key={i} className={cn("overflow-hidden rounded-[18px] bg-neutral-100 animate-pulse", masonrySkeletonAspect(i))} />
             ))}
           </div>
         ) : (

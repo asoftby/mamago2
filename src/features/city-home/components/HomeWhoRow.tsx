@@ -132,7 +132,7 @@ export function HomeWhoRow({ citySlug }: { citySlug: string }) {
             title="Сохранить данные" subtitle="Сейчас они только на этом устройстве. Войдите, и ничего не потеряется." />
         )}
         {dialog && dialog !== "auth" && (
-          <FamilyMemberSheet key={dialog.personId ?? dialog.kind} {...dialog} guest={guest} onClose={closeDialog} />
+          <FamilyMemberSheet key={dialog.personId ?? dialog.kind} {...dialog} guest={guest} addLabel="Показать, что подходит" onClose={closeDialog} />
         )}
       </Suspense>
     </>

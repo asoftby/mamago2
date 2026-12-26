@@ -157,7 +157,7 @@ export function ContentEmojiRating({
         <div className="h-px flex-1 bg-neutral-200" />
         <p
           id={titleId}
-          className="text-[11px] font-medium tracking-[0.18em] text-neutral-400 uppercase font-mono"
+          className="text-[11px] font-medium tracking-[0.18em] text-neutral-400 uppercase"
         >
           {title}
         </p>
@@ -190,7 +190,7 @@ export function ContentEmojiRating({
               <span className="text-[36px] leading-none select-none" aria-hidden>
                 {emoji}
               </span>
-              <span className="text-sm text-neutral-500 font-medium font-mono">
+              <span className="text-sm text-neutral-500 font-medium">
                 {counts[type]}
               </span>
             </button>

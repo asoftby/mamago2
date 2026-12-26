@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useChildInterests } from "@/hooks/useChildInterests";
 import { notifyFamilyPersonasChanged } from "@/lib/family/familyPersonaEvents";
 import { birthYearFor, guestPersonas, readGuestFamily, writeGuestFamily, type GuestFamily } from "@/lib/family/guestFamily";
 import { toast } from "@/lib/toast";
@@ -15,6 +16,8 @@ type Props = {
   guest: boolean;
   /** Кого редактируем; без него — добавление. */
   personId?: string;
+  /** Подпись кнопки при добавлении ребёнка. */
+  addLabel?: string;
   onClose: () => void;
 };
 
@@ -25,10 +28,11 @@ const NOT_SAVED = "Не удалось сохранить. Попробуйте 
 const PICK = "h-12 text-[16px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759] focus-visible:ring-offset-2";
 const picked = (on: boolean) => (on ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9] text-[#141210]");
 const TITLE = "text-[26px] font-semibold leading-tight tracking-tight text-[#141210]";
-const INPUT = "box-border h-14 w-full rounded-[18px] border border-[#CFC8BF] px-4 text-[18px] outline-none focus-visible:border-[#EF8759] focus-visible:ring-2 focus-visible:ring-[#EF8759]";
+const INPUT = "box-border h-14 w-full shrink-0 rounded-[18px] border border-[#CFC8BF] px-4 text-[18px] outline-none focus-visible:border-[#EF8759] focus-visible:ring-2 focus-visible:ring-[#EF8759]";
 const SUBMIT = "h-14 w-full shrink-0 rounded-full bg-[#EF8759] text-[17px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#141210] disabled:opacity-40";
 
-type Kid = { name: string; birthDate: string | null };
+type Kid = { name: string; birthDate: string | null; interests: string[] };
+export type SavedKid = { id?: string; interests: string[] };
 
 /** Полных лет и месяц по дате рождения — так же, как их выбирают в форме. */
 function ageAndMonth(birthDate: string | null, now = new Date()): { age: number | null; month: number | null } {
@@ -38,13 +42,14 @@ function ageAndMonth(birthDate: string | null, now = new Date()): { age: number 
   return { age: now.getFullYear() - Number(match[1]) - (month > now.getMonth() + 1 ? 1 : 0), month };
 }
 
-async function request(url: string, method: string, body?: unknown): Promise<boolean> {
+/** Ответ сервера или `null`, если не получилось. */
+async function request(url: string, method: string, body?: unknown): Promise<{ child?: { id?: string } } | null> {
   return fetch(url, {
     method,
     credentials: "include",
     headers: { "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
-  }).then((r) => r.ok, () => false);
+  }).then((r) => (r.ok ? r.json().catch(() => ({})) : null), () => null);
 }
 
 /** Удаление в два нажатия: вернуть удалённое нельзя. */
@@ -58,11 +63,88 @@ function RemoveButton({ onRemove }: { onRemove: () => void }) {
   );
 }
 
-function KidForm({ guest, personId, initial, onClose }: Omit<Props, "kind"> & { initial: Kid | null }) {
+/** Что ребёнку нравится. Необязательно. */
+function Interests({ value, onToggle }: { value: string[]; onToggle: (slug: string) => void }) {
+  const { interests, isLoading, error, retry } = useChildInterests();
+  if (isLoading) return <div className="h-12" aria-busy="true" />;
+  return (
+    <div>
+      <h3 className="text-[17px] font-semibold">Интересы</h3>
+      <p className="mb-3 text-[14px] text-[#6F675F]">Необязательно. Так подборка будет точнее.</p>
+      {error ? (
+        <button type="button" onClick={retry} className="min-h-11 text-[15px] font-medium text-[#A84A22]">
+          Не удалось загрузить. Повторить
+        </button>
+      ) : (
+        <div role="group" aria-label="Интересы" className="flex flex-wrap gap-2">
+          {interests.map((interest) => (
+            <button key={interest.value} type="button" aria-pressed={value.includes(interest.value)} onClick={() => onToggle(interest.value)}
+              className={cn(PICK, "rounded-full px-4 text-[15px]", picked(value.includes(interest.value)))}>
+              {interest.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type KidFormProps = Partial<Pick<Props, "guest" | "personId">> & {
+  submitLabel?: string;
+  removable?: boolean;
+  /** Сохранено или удалено. */
+  onDone: (saved?: SavedKid) => void;
+};
+
+/**
+ * Единственная форма ребёнка во всём сервисе: возраст, месяц рождения, имя и интересы.
+ * Число месяца не спрашиваем. Гость сохраняет в браузер, вошедший — в аккаунт.
+ */
+export function KidForm({ guest = false, personId, ...rest }: KidFormProps) {
+  // `undefined` — данные из аккаунта ещё грузятся, `"failed"` — не загрузились.
+  const [kid, setKid] = useState<Kid | null | undefined | "failed">(() => {
+    if (!personId) return null;
+    if (!guest) return undefined;
+    const stored = readGuestFamily().kids.find((x) => x.id === personId);
+    return stored
+      ? { name: stored.name, interests: stored.interests ?? [], birthDate: guestPersonas({ kids: [stored], me: null })[0]!.birthDate ?? null }
+      : null;
+  });
+  useEffect(() => {
+    if (kid !== undefined) return;
+    let alive = true;
+    fetch(`/api/children/${personId}`, { credentials: "include", cache: "no-store" })
+      .then(async (r) => (r.ok
+        ? ((await r.json()) as { child: { name: string | null; birthDate: string | null; systemInterests?: { interestSlug: string }[] } }).child
+        : null))
+      .catch(() => null)
+      .then((child) => {
+        if (!alive) return;
+        setKid(child
+          ? { name: child.name ?? "", birthDate: child.birthDate, interests: child.systemInterests?.map((i) => i.interestSlug) ?? [] }
+          : "failed");
+      });
+    return () => { alive = false; };
+  }, [kid, personId]);
+
+  if (kid === undefined) return <div className="h-40" aria-busy="true" />;
+  if (kid === "failed") {
+    return (
+      <button type="button" onClick={() => setKid(undefined)} className="min-h-11 text-[16px] font-medium text-[#A84A22]">
+        Не удалось загрузить. Повторить
+      </button>
+    );
+  }
+  return <KidFields {...rest} guest={guest} personId={personId} initial={kid} />;
+}
+
+function KidFields({ guest, personId, initial, submitLabel = "Сохранить", removable, onDone }: KidFormProps & { initial: Kid | null }) {
   const [start] = useState(() => ageAndMonth(initial?.birthDate ?? null));
   const [age, setAge] = useState<number | null>(start.age);
   const [month, setMonth] = useState<number | null>(start.month);
   const [name, setName] = useState(initial?.name ?? "");
+  const [interests, setInterests] = useState<string[]>(initial?.interests ?? []);
+  const [interestsChanged, setInterestsChanged] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Дату не трогаем, если возраст и месяц не меняли: в профиле она может быть точной до дня.
@@ -70,36 +152,45 @@ function KidForm({ guest, personId, initial, onClose }: Omit<Props, "kind"> & { 
   const complete = age !== null && month !== null;
   const canSave = !saving && (complete || (!!personId && !birthChanged));
 
-  async function finish(done: Promise<boolean> | boolean) {
-    setSaving(true);
-    const ok = await done;
-    setSaving(false);
-    if (!ok) return toast.error(NOT_SAVED);
-    notifyFamilyPersonasChanged();
-    onClose();
+  function toggle(slug: string) {
+    setInterestsChanged(true);
+    setInterests((prev) => (prev.includes(slug) ? prev.filter((x) => x !== slug) : [...prev, slug]));
   }
 
-  function save() {
+  async function finish(work: Promise<SavedKid | null>) {
+    setSaving(true);
+    const saved = await work;
+    setSaving(false);
+    if (!saved) return toast.error(NOT_SAVED);
+    notifyFamilyPersonasChanged();
+    onDone(saved);
+  }
+
+  async function store(): Promise<SavedKid | null> {
     const birth = birthChanged && age !== null && month !== null
       ? { birthYear: birthYearFor(age, month, new Date()), birthMonth: month }
       : null;
     if (guest) {
       const family = readGuestFamily();
+      const id = personId ?? `guest-${Date.now()}`;
       const kids = personId
-        ? family.kids.map((kid) => (kid.id === personId ? { ...kid, name: name.trim(), ...birth } : kid))
-        : [...family.kids, { id: `guest-${Date.now()}`, name: name.trim(), ...birth! }];
-      return finish(writeGuestFamily({ ...family, kids }));
+        ? family.kids.map((kid) => (kid.id === id ? { ...kid, name: name.trim(), interests, ...birth } : kid))
+        : [...family.kids, { id, name: name.trim(), interests, ...birth! }];
+      return writeGuestFamily({ ...family, kids }) ? { id, interests } : null;
     }
-    const body = { name: name.trim(), ...(birth && { birthPrecision: "MONTH", ...birth }) };
-    return finish(personId
-      ? request(`/api/children/${personId}`, "PUT", body)
-      : request("/api/children", "POST", { ...body, systemInterests: [], customInterests: [] }));
+    const result = await request(personId ? `/api/children/${personId}` : "/api/children", personId ? "PUT" : "POST", {
+      name: name.trim(),
+      ...(birth && { birthPrecision: "MONTH", ...birth }),
+      // Без поля сервер не трогает интересы.
+      ...((!personId || interestsChanged) && { systemInterests: interests }),
+    });
+    return result && { id: personId ?? result.child?.id, interests };
   }
 
-  function remove() {
-    if (!guest) return finish(request(`/api/children/${personId}`, "DELETE"));
+  async function remove(): Promise<SavedKid | null> {
+    if (!guest) return (await request(`/api/children/${personId}`, "DELETE")) && { interests: [] };
     const family = readGuestFamily();
-    return finish(writeGuestFamily({ ...family, kids: family.kids.filter((kid) => kid.id !== personId) }));
+    return writeGuestFamily({ ...family, kids: family.kids.filter((kid) => kid.id !== personId) }) ? { interests: [] } : null;
   }
 
   return (
@@ -125,10 +216,14 @@ function KidForm({ guest, personId, initial, onClose }: Omit<Props, "kind"> & { 
       </div>
       <input aria-label="Имя ребёнка, необязательно" placeholder="Имя, если хотите" maxLength={50} value={name}
         onChange={(e) => setName(e.target.value)} className={INPUT} />
-      <button type="button" onClick={save} disabled={!canSave} className={SUBMIT}>
-        {personId ? "Сохранить" : "Показать, что подходит"}
-      </button>
-      {personId && <RemoveButton onRemove={remove} />}
+      <Interests value={interests} onToggle={toggle} />
+      {/* Кнопка всегда под рукой: с интересами форма длиннее экрана. */}
+      <div className="sticky bottom-[calc(-1*max(1.5rem,env(safe-area-inset-bottom)))] -my-2 shrink-0 bg-white pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+        <button type="button" onClick={() => finish(store())} disabled={!canSave} className={SUBMIT}>
+          {submitLabel}
+        </button>
+      </div>
+      {removable && <RemoveButton onRemove={() => finish(remove())} />}
     </>
   );
 }
@@ -180,31 +275,8 @@ function MeForm({ personId, onClose }: Pick<Props, "personId" | "onClose">) {
   );
 }
 
-/** Добавление члена семьи: на телефоне выезжает снизу, на компьютере — окно по центру. */
-export function FamilyMemberSheet({ kind, guest, personId, onClose }: Props) {
-  // `undefined` — данные ребёнка из аккаунта ещё грузятся.
-  const [kid, setKid] = useState<Kid | null | undefined>(() => {
-    if (!personId || kind !== "kid") return null;
-    if (!guest) return undefined;
-    const family = readGuestFamily();
-    const stored = family.kids.find((x) => x.id === personId);
-    return stored ? { name: stored.name, birthDate: guestPersonas({ kids: [stored], me: null })[0]!.birthDate ?? null } : null;
-  });
-  useEffect(() => {
-    if (kid !== undefined) return;
-    let alive = true;
-    fetch(`/api/children/${personId}`, { credentials: "include", cache: "no-store" })
-      .then(async (r) => (r.ok ? ((await r.json()) as { child: { name: string | null; birthDate: string | null } }).child : null))
-      .catch(() => null)
-      .then((child) => {
-        if (!alive) return;
-        if (child) return setKid({ name: child.name ?? "", birthDate: child.birthDate });
-        toast.error("Не удалось загрузить. Попробуйте ещё раз.");
-        onClose();
-      });
-    return () => { alive = false; };
-  }, [kid, personId, onClose]);
-
+/** Добавление и изменение члена семьи: на телефоне выезжает снизу, на компьютере — окно по центру. */
+export function FamilyMemberSheet({ kind, guest, personId, addLabel, onClose }: Props) {
   const [open, setOpen] = useState(true);
   const title = personId ? "Изменить" : kind === "kid" ? "Сколько лет ребёнку?" : "А что любите вы?";
   const closing = useRef<number | undefined>(undefined);
@@ -219,8 +291,8 @@ export function FamilyMemberSheet({ kind, guest, personId, onClose }: Props) {
     <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2">
       {kind === "me" && !personId && <p className="-mt-3 text-[16px] text-[#6F675F]">Чтобы выходные нравились не только детям.</p>}
       {kind === "me" ? <MeForm personId={personId} onClose={() => change(false)} />
-        : kid === undefined ? <div className="h-40" aria-busy="true" />
-        : <KidForm guest={guest} personId={personId} initial={kid} onClose={() => change(false)} />}
+        : <KidForm guest={guest} personId={personId} removable={!!personId}
+            submitLabel={personId ? undefined : addLabel} onDone={() => change(false)} />}
     </div>
   );
 

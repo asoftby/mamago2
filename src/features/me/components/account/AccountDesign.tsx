@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AccountPage } from "@/components/account/AccountPage";
-import { AddParticipantModal, type ParticipantChildData } from "@/components/children/AddParticipantModal";
+import { AddParticipantModal } from "@/components/children/AddParticipantModal";
+import { FamilyMemberSheet } from "@/components/family/FamilyMemberSheet";
 import { ChatIcon, ChevronRightIcon, ClockIcon, LightbulbIcon, NoteEditIcon, PencilIcon, PlusIcon, QuestionIcon, SettingsIcon, UsersIcon } from "@/components/icons/solar";
 import { AccountRow, ACCOUNT_ROW } from "@/components/account/AccountRow";
 import { ProfileLogout } from "@/components/account/ProfileLogout";
@@ -21,10 +22,8 @@ export type AccountFamilyMember = {
   name: string;
   /** Строка под именем: «6 лет, праздник в феврале» или что любит взрослый. */
   hint: string;
-  /** "me" — текущий взрослый (правка через editAdult); "child" — ребёнок (childData). */
+  /** "me" — текущий взрослый; "child" — ребёнок, его id лежит в key. */
   kind: "me" | "child";
-  /** Полные данные ребёнка для модалки правки. */
-  childData?: ParticipantChildData;
 };
 
 export type AccountDesignProps = {
@@ -47,7 +46,7 @@ const ROWS = [
 export function AccountDesign({ family, hasFamilyPage }: AccountDesignProps) {
   const router = useRouter();
   const [member, setMember] = useState<AccountFamilyMember | "new" | null>(null);
-  const editing = member === "new" ? null : member;
+  const close = () => { setMember(null); router.refresh(); };
 
   return (
     <AccountPage title="Профиль" className="max-w-xl px-6 py-3 sm:px-6 lg:px-6 lg:py-10">
@@ -88,13 +87,10 @@ export function AccountDesign({ family, hasFamilyPage }: AccountDesignProps) {
 
       <AccountActions />
 
-      <AddParticipantModal
-        isOpen={member !== null}
-        onClose={() => { setMember(null); router.refresh(); }}
-        childData={editing?.kind === "child" ? editing.childData : undefined}
-        editAdult={editing?.kind === "me"}
-        childOnly={editing?.kind !== "me"}
-      />
+      <AddParticipantModal isOpen={member !== "new" && member?.kind === "me"} onClose={close} />
+      {member !== null && (member === "new" || member.kind === "child") && (
+        <FamilyMemberSheet kind="kid" guest={false} personId={member === "new" ? undefined : member.key} onClose={close} />
+      )}
     </AccountPage>
   );
 }

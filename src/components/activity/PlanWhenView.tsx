@@ -4,23 +4,13 @@ import * as React from "react";
 import { BellIcon, HeartFilledIcon, HeartIcon } from "@/components/icons/solar";
 import { ActivityTicketCard, type ActivityTicketSource } from "@/components/activity/ActivityTicketCard";
 import { fmtDateChip } from "@/components/save-flow/dateFormat";
-import { DatePicker } from "@/components/ui/date-picker";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { personaName } from "@/features/city-home/lib/homeFamily";
-import { addDaysLocal, getLocalDateKey } from "@/lib/date/localDateKey";
 import { getPlanReminderLabel, parsePlanDateTimeInTz } from "@/lib/plan/getPlanReminderLabel";
+import { BODY, DayTiles, HEADING, LABEL, PILL, PRIMARY, QUIET, choice, dayName } from "@/components/activity/sheetUi";
 import { cn } from "@/lib/utils";
 
 export type PlanSession = { id: string; time: string; title?: string };
-
-/** Сколько дней видно сразу; остальные — через «Другая дата». */
-const DAY_TILES = 5;
-
-const CHOICE = "border-0 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#141210]";
-const choice = (on: boolean) => cn(CHOICE, on ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9] text-[#141210]");
-const PILL = "h-12 rounded-full px-5 text-[16px] font-semibold";
-const LABEL = "mb-2.5 mt-[22px] text-[17px] font-semibold";
-const QUIET = "min-h-11 w-full rounded-full text-[16px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]";
 
 /** Кто шёл в прошлый раз: с этими отметками окно и открывается. В первый раз — без отметок. */
 const LAST_ATTENDEES = "mamago:lastAttendees";
@@ -40,15 +30,6 @@ function writeLastAttendees(ids: string[]) {
   } catch {
     // Не запомнили — в следующий раз просто никто не отмечен.
   }
-}
-
-function dayName(iso: string): { name: string; sub: string } {
-  const chip = fmtDateChip(iso);
-  const today = getLocalDateKey();
-  const sub = `${chip.day} ${chip.month}`;
-  if (iso === today) return { name: "Сегодня", sub };
-  if (iso === addDaysLocal(today, 1)) return { name: "Завтра", sub };
-  return { name: chip.dow.charAt(0).toUpperCase() + chip.dow.slice(1), sub };
 }
 
 export type PlanWhenViewProps = {
@@ -83,7 +64,6 @@ export function PlanWhenView({
   const initial = initialDateISO && options.includes(initialDateISO) ? initialDateISO : options.length === 1 ? options[0]! : null;
   const [day, setDay] = React.useState<string | null>(initial);
   const [sessionId, setSessionId] = React.useState<string | null>(() => onlySession(initial));
-  const [calendar, setCalendar] = React.useState(false);
   // Кто идёт — только про эту запись: общий выбор «Для кого ищем» не меняется.
   const [attendees, setAttendees] = React.useState(readLastAttendees);
   // Перенос меняет только день: состав записи остаётся прежним, спрашивать его незачем.
@@ -93,12 +73,7 @@ export function PlanWhenView({
   const pickDay = (iso: string) => {
     setDay(iso);
     setSessionId(onlySession(iso));
-    setCalendar(false);
   };
-
-  // Выбранный в календаре день встаёт на место последней плитки.
-  const tiles = options.slice(0, DAY_TILES);
-  if (day && !tiles.includes(day)) tiles[tiles.length - 1] = day;
 
   const sessions = day && sessionsByDate ? sessionsByDate[day] ?? [] : [];
   const session = sessions.find((s) => s.id === sessionId);
@@ -116,9 +91,9 @@ export function PlanWhenView({
     : `${verb}: ${dayName(day).name}, ${session?.time ?? `${chip!.day} ${chip!.month}`}`;
 
   return (
-    <div className="min-w-0 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-5">
+    <div className={BODY}>
       {/* Заголовок стоит в одной строке с крестиком окна, билет — под ним. */}
-      <h2 className="pr-12 text-[30px] font-semibold leading-tight tracking-[-0.025em] text-[#141210]">
+      <h2 className={HEADING}>
         {moveMode ? "Когда перенести?" : "Когда идём?"}
       </h2>
       {inPlan && !moveMode && initialDateISO && (
@@ -133,32 +108,9 @@ export function PlanWhenView({
 
       {options.length === 0 ? (
         <p className="mt-4 text-[15px] text-[#5C544B]">Будущих дат нет. Можно оставить в идеях.</p>
-      ) : calendar ? (
-        <div className="mt-4">
-          <DatePicker value={day ? new Date(`${day}T00:00:00`) : null} disablePast allowedDateKeys={options}
-            onDateChange={(date) => date && pickDay(getLocalDateKey(date))} />
-          <button type="button" onClick={() => setCalendar(false)} className={QUIET}>Назад</button>
-        </div>
       ) : (
         <>
-          <div role="group" aria-label="День" className="mt-4 grid grid-cols-3 gap-2.5">
-            {tiles.map((iso) => {
-              const { name, sub } = dayName(iso);
-              return (
-                <button key={iso} type="button" data-iso={iso} aria-pressed={day === iso} onClick={() => pickDay(iso)}
-                  className={cn(choice(day === iso), "flex h-16 flex-col justify-center gap-0.5 rounded-[18px] px-3.5 text-left")}>
-                  <span className="text-[17px] font-semibold">{name}</span>
-                  <span className="text-[14px]">{sub}</span>
-                </button>
-              );
-            })}
-            {options.length > DAY_TILES && (
-              <button type="button" onClick={() => setCalendar(true)}
-                className={cn(choice(false), "h-16 rounded-[18px] px-3.5 text-left text-[15px] font-semibold leading-tight")}>
-                Другая дата
-              </button>
-            )}
-          </div>
+          <DayTiles options={options} value={day} onPick={pickDay} />
 
           {sessionsByDate && (
             <>
@@ -197,7 +149,7 @@ export function PlanWhenView({
               if (people.length > 0) writeLastAttendees(going);
               onConfirm(day!, sessionId, people.length > 0 ? going : undefined, session?.time);
             }}
-            className="mt-6 h-[60px] w-full rounded-full bg-[#EF8759] text-[17px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#141210] disabled:bg-[#8A8179]">
+            className={PRIMARY}>
             {submit}
           </button>
           {reminder && (
