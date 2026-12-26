@@ -14,10 +14,10 @@ const plan = buildPartyPlan({
   eventDate: new Date("2026-12-05T00:00:00Z"), timeFrom: "12:00", timeTo: "14:30", childrenCount: 8, adultsCount: 2,
   items: [
     item({ role: "ANCHOR", category: "VENUE", position: 0, note: " Тема: пираты ", confirmedPriceByn: "300",
-      prepaidAt: new Date(), serviceStart: new Date("2026-12-05T12:00:00Z"), serviceEnd: new Date("2026-12-05T14:30:00Z"),
+      prepaidAt: new Date(), serviceStart: new Date("2026-12-05T12:00:00+03:00"), serviceEnd: new Date("2026-12-05T14:30:00+03:00"),
       offer: { title: "Зал «Парус»", bookingPhone: "+375 17 111-11-11", contactPhone: null, place: { title: "Парус", phone: null } } }),
     item({ role: "INCLUDED", category: "CAKE", position: 1, packageTitle: "Торт" }),
-    item({ position: 2, confirmedPriceByn: "150", serviceStart: new Date("2026-12-05T12:30:00Z") }),
+    item({ position: 2, confirmedPriceByn: "150", serviceStart: new Date("2026-12-05T12:30:00+03:00") }),
     item({ position: 3, status: "REQUESTED", category: "SHOW" }),
     item({ position: 4, status: "CANCELLED", category: "DECOR" }),
   ],
@@ -27,7 +27,8 @@ assert.equal(plan.childLine, "Аня, 6 лет");
 assert.equal(plan.durationMinutes, 150);
 assert.equal(plan.guests, "8 детей, 2 взрослых");
 assert.deepEqual(plan.services.map(s => s.title), ["Зал «Парус»", "Фотограф"], "ordered by service time; only confirmed");
-assert.equal(plan.services[0].time, "12:00–14:30");
+assert.equal(plan.services[0].time, "12:00–14:30", "service time matches the party time in Minsk, not UTC");
+assert.equal(plan.services[1].time, "12:30", "start without an end");
 assert.equal(plan.services[0].phone, "+375 17 111-11-11", "booking phone wins");
 assert.equal(plan.services[0].prepaid, true);
 assert.deepEqual(plan.packageParts, ["Торт"]);
