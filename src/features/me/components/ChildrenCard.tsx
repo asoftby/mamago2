@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { Users, Pencil, Plus } from "lucide-react";
 import { Surface } from "@/components/ui/surface";
 import { H2, BodyMuted } from "@/components/ui/typography";
-import { AddChildModal } from "@/components/children/AddChildModal";
+import { useRouter } from "next/navigation";
+import { AddParticipantModal } from "@/components/children/AddParticipantModal";
+import { FamilyMemberSheet } from "@/components/family/FamilyMemberSheet";
 import { getSystemInterestLabel } from "@/lib/config/interests";
 import { ageYearsAt, childDisplayName } from "@/lib/child/birth";
 import { cn } from "@/lib/utils";
@@ -114,7 +116,7 @@ export function ChildrenCard({
   const [isModalOpen, setIsModalOpen] = useState(editAdultFirst);
   const [editingChild, setEditingChild] = useState<ChildData | undefined>();
   const [editingAdult, setEditingAdult] = useState(editAdultFirst);
-  const [highlightChildId, setHighlightChildId] = useState<string | null>(null);
+  const router = useRouter();
   const [highlightAdult, setHighlightAdult] = useState(false);
   const [otherAdults, setOtherAdults] = useState<Array<{ userId: string; displayName: string | null; role: "OWNER" | "ADULT" }>>([]);
   useEffect(() => {
@@ -131,12 +133,6 @@ export function ChildrenCard({
     })();
     return () => controller.abort();
   }, []);
-
-  useEffect(() => {
-    if (!highlightChildId) return;
-    const t = setTimeout(() => setHighlightChildId(null), 2200);
-    return () => clearTimeout(t);
-  }, [highlightChildId]);
 
   useEffect(() => {
     if (!highlightAdult) return;
@@ -264,8 +260,6 @@ export function ChildrenCard({
                   CARD_W,
                   GLASS_MEMBER_CARD,
                   "hover:border-white/60 hover:bg-white/35 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_10px_36px_-10px_rgba(15,23,42,0.1)]",
-                  highlightChildId === child.id &&
-                    "animate-in fade-in zoom-in-95 duration-300",
                 )}
                 aria-label={`Редактировать ${displayName}`}
               >
@@ -329,17 +323,15 @@ export function ChildrenCard({
         ) : null}
       </Surface>
 
-      <AddChildModal
-        isOpen={isModalOpen}
+      <AddParticipantModal
+        isOpen={isModalOpen && editingAdult}
         onClose={closeModal}
-        childData={editingChild}
-        editAdult={editingAdult}
-        childOnly={!editingAdult}
-        onSaved={(p) => {
-          if (p.kind === "child" && p.childId) setHighlightChildId(p.childId);
-          if (p.kind === "adult") setHighlightAdult(true);
-        }}
+        onSaved={() => setHighlightAdult(true)}
       />
+      {isModalOpen && !editingAdult && (
+        <FamilyMemberSheet kind="kid" guest={false} personId={editingChild?.id}
+          onClose={() => { closeModal(); router.refresh(); }} />
+      )}
     </>
   );
 }

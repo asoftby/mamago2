@@ -4,7 +4,6 @@ import type { ProfileStatePayload } from "./types";
 import {
   nextStepAfterAdultSave,
   nextStepAfterChildSave,
-  nextStepAfterInterests,
   resolveInitialProfileFlowAction,
 } from "./profileCompletionFlow";
 
@@ -44,21 +43,13 @@ test("selected adult role still continues to child", () => {
   assert.equal(nextStepAfterAdultSave(), "child");
 });
 
-test("child save reaches optional interests even when refreshed state is complete", () => {
+test("child save continues to add-more-children even when refreshed state is complete", () => {
   const refreshed = state({ isProfileComplete: true, resumeStep: null });
   assert.deepEqual(resolveInitialProfileFlowAction(refreshed), {
     kind: "finish",
     alreadyComplete: true,
   });
-  assert.equal(nextStepAfterChildSave(), "child_interests");
-});
-
-test("skipping optional interests continues to add-more-children", () => {
-  assert.equal(nextStepAfterInterests(), "add_more_children");
-});
-
-test("saving interests continues to add-more-children", () => {
-  assert.equal(nextStepAfterInterests(), "add_more_children");
+  assert.equal(nextStepAfterChildSave(), "add_more_children");
 });
 
 test("already-complete profile opened fresh auto-finishes", () => {

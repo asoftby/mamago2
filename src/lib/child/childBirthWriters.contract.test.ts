@@ -3,10 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const writers = [
-  "src/components/post-auth/ProfileCompletionFlow.tsx",
-  "src/components/children/AddParticipantModal.tsx",
-  "src/components/children/QuickAddChildModal.tsx",
-  "src/features/city-home/components/FamilyActivationAddChildOverlay.tsx",
+  "src/components/family/FamilyMemberSheet.tsx",
   "src/features/my-plan/hooks/useMyPlan.tsx",
   "src/features/birthday/builder/components/PartyForChildSection.tsx",
 ];
