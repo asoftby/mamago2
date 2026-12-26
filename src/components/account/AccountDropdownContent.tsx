@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { isAccountRowActive } from "@/components/account/accountDropdownTokens";
 import type { AccountDropdownHeaderModel, AccountMenuRow } from "@/components/account/types";
 import { BuildingsIcon, ChevronRightIcon, ClockIcon, LogoutIcon, WalletIcon } from "@/components/icons/solar";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { CabinetTiles, type Cabinet } from "@/components/account/CabinetTiles";
 import type { AccountMode } from "@/contexts/AccountModeContext";
 import { getCurrentBrowserAppContextWithPath } from "@/lib/routing/appContext";
 
@@ -57,7 +57,7 @@ export type AccountDropdownContentProps = {
   mode?: AccountMode;
   onSwitchMode?: (next: AccountMode) => void;
   businessModeAvailable?: boolean;
-  /** Есть только у администраторов: добавляет пункт «Админ» в переключатель. */
+  /** Есть только у администраторов: добавляет переход в админку. */
   onGoToAdmin?: () => void;
   businessBalanceBYN?: number;
   onTopUpBalance?: () => void;
@@ -102,14 +102,15 @@ export function AccountDropdownContent({
   const currentContext =
     typeof window !== "undefined" ? getCurrentBrowserAppContextWithPath() : "personal";
 
-  type Context = "personal" | "business" | "admin";
-  const contexts: { value: Context; label: string }[] = [{ value: "personal", label: "Личный" }];
-  if (businessModeAvailable) contexts.push({ value: "business", label: "Бизнес" });
-  if (onGoToAdmin) contexts.push({ value: "admin", label: "Админ" });
+  const current: Cabinet = currentContext === "business" || currentContext === "admin" ? currentContext : "public";
+  const targets: Cabinet[] = ["public"];
+  if (businessModeAvailable) targets.push("business");
+  if (onGoToAdmin) targets.push("admin");
+  const otherCabinets = targets.filter((target) => target !== current);
 
-  const switchTo = (next: Context) => {
-    if (next === "admin") onGoToAdmin?.();
-    else onSwitchMode?.(next);
+  const openCabinet = (target: Cabinet) => {
+    if (target === "admin") onGoToAdmin?.();
+    else onSwitchMode?.(target === "business" ? "business" : "personal");
     onNavigate?.();
   };
 
@@ -120,7 +121,7 @@ export function AccountDropdownContent({
         ? "bg-sky-100 text-sky-900"
         : "bg-primary/10 text-primary";
 
-  const logoutClass = cn(rowClass, "text-[#9B1C31] disabled:cursor-not-allowed disabled:opacity-60");
+  const logoutClass = cn(rowClass, "border-t text-[#9B1C31] disabled:cursor-not-allowed disabled:opacity-60");
   const logoutContent = (
     <>
       <LogoutIcon className={iconClass} />
@@ -150,16 +151,6 @@ export function AccountDropdownContent({
           {header.roleLabel ? <div className="text-[13px] text-[#6F675F]">{header.roleLabel}</div> : null}
         </div>
       </div>
-
-      {contexts.length > 1 ? (
-        <SegmentedControl
-          aria-label="Раздел аккаунта"
-          className="mt-4"
-          options={contexts}
-          value={currentContext as Context}
-          onChange={switchTo}
-        />
-      ) : null}
 
       <nav className="mt-2 flex flex-col" aria-label="Меню аккаунта">
         {mode === "business" && typeof businessBalanceBYN === "number" ? (
@@ -203,6 +194,12 @@ export function AccountDropdownContent({
           <div className={cn(rowClass, "cursor-default text-[#6F675F]")}>
             <ClockIcon className={iconClass} />
             {ctaBlock.title}
+          </div>
+        ) : null}
+
+        {otherCabinets.length ? (
+          <div className="border-t border-[#EDE9E3] py-3">
+            <CabinetTiles targets={otherCabinets} onOpen={openCabinet} />
           </div>
         ) : null}
 

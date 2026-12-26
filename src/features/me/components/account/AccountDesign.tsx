@@ -4,13 +4,14 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AccountPage } from "@/components/account/AccountPage";
 import { AddParticipantModal, type ParticipantChildData } from "@/components/children/AddParticipantModal";
-import { ChatIcon, ChevronRightIcon, ClockIcon, LightbulbIcon, LogoutIcon, NoteEditIcon, PencilIcon, PlusIcon, QuestionIcon, SettingsIcon, UsersIcon } from "@/components/icons/solar";
+import { ChatIcon, ChevronRightIcon, ClockIcon, LightbulbIcon, NoteEditIcon, PencilIcon, PlusIcon, QuestionIcon, SettingsIcon, UsersIcon } from "@/components/icons/solar";
 import { AccountRow, ACCOUNT_ROW } from "@/components/account/AccountRow";
+import { ProfileLogout } from "@/components/account/ProfileLogout";
+import { PROFILE_GROUP, ProfileCabinets, profileCabinets } from "@/components/account/ProfileCabinets";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { PERSONA_TINTS } from "@/features/city-home/lib/homeFamily";
 import { resolveHasBusinessProfile } from "@/lib/account/isBusinessAccountRole";
 import { useProfileDropdownHandlers } from "@/lib/account/useProfileDropdownHandlers";
-import { isAdminRole } from "@/lib/account/accountMenuBuilders";
 
 export type AccountFamilyMember = {
   key: string;
@@ -42,7 +43,7 @@ const ROWS = [
   { href: "https://t.me/shapovalovalexey", label: "Помощь", Icon: QuestionIcon },
 ];
 
-/** «Профиль»: семья, разделы, отдельный блок для бизнеса. */
+/** «Профиль»: семья, разделы, другие кабинеты, выход. */
 export function AccountDesign({ family, hasFamilyPage }: AccountDesignProps) {
   const router = useRouter();
   const [member, setMember] = useState<AccountFamilyMember | "new" | null>(null);
@@ -80,7 +81,7 @@ export function AccountDesign({ family, hasFamilyPage }: AccountDesignProps) {
         </li>
       </ul>
 
-      <nav aria-label="Разделы профиля" className="mt-5">
+      <nav aria-label="Разделы профиля" className={PROFILE_GROUP}>
         {hasFamilyPage ? <AccountRow href="/me/family" label="Семья и доступ" Icon={UsersIcon} /> : null}
         {ROWS.map((row) => <AccountRow key={row.href} {...row} />)}
       </nav>
@@ -98,7 +99,7 @@ export function AccountDesign({ family, hasFamilyPage }: AccountDesignProps) {
   );
 }
 
-/** Бизнес, админка и выход: те же переходы, что и в меню профиля. */
+/** Другие кабинеты (или подключение бизнеса) и выход. */
 function AccountActions() {
   const user = useFamilyPersona()?.menuUser;
   const [loggingOut, setLoggingOut] = useState(false);
@@ -109,37 +110,35 @@ function AccountActions() {
 
   return (
     <>
-      <section aria-label="Для бизнеса" className="mt-5 rounded-3xl bg-[#E0F2FE] p-5">
-        <h2 className="text-[18px] font-semibold text-[#141210]">Для бизнеса</h2>
-        {!pending && (
-          <p className="mt-1 text-[15px] text-[#4B5A66]">
-            {hasBusiness ? "Ваши предложения, заявки и клиенты." : "Расскажите семьям о своих занятиях и событиях."}
-          </p>
-        )}
-        {pending ? (
-          <button type="button" onClick={handlers.onGoToBusinessAccount}
-            className="relative mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-white px-10 text-[16px] font-semibold text-[#6F675F] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] focus-visible:ring-offset-2">
-            <ClockIcon className="h-5 w-5" />
-            Заявка на проверке
-            <ChevronRightIcon className="absolute right-4 h-5 w-5 text-[#0369A1]" />
-          </button>
-        ) : (
-          <button type="button" onClick={hasBusiness ? handlers.onGoToBusinessDashboard : handlers.onGoToBusinessAccount}
-            className="mt-4 min-h-12 w-full rounded-full bg-[#0369A1] px-5 text-[16px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] focus-visible:ring-offset-2">
-            {hasBusiness ? "Открыть кабинет" : "Подключить"}
-          </button>
-        )}
-        {pending && <p className="mt-2 text-center text-[13px] text-[#4B5A66]">Обычно 1–2 рабочих дня.</p>}
-      </section>
+      <ProfileCabinets current="public" user={user} />
 
-      <div className="mt-3">
-        {isAdminRole(user.role) && (
-          <button type="button" className={ACCOUNT_ROW} onClick={handlers.onGoToAdminAccount}>Админ-панель</button>
-        )}
-        <button type="button" className={`${ACCOUNT_ROW} justify-start gap-4 text-[#6F675F]`} disabled={loggingOut} onClick={() => void handlers.onLogout()}>
-          <LogoutIcon className="h-6 w-6 shrink-0" />
-          Выйти
-        </button>
+      {hasBusiness ? null : (
+        <section aria-label="Для бизнеса" className={`rounded-3xl bg-[#E0F2FE] p-5 ${profileCabinets("public", user).length ? "mt-2" : "mt-4"}`}>
+          <h2 className="text-[18px] font-semibold text-[#141210]">Для бизнеса</h2>
+          {pending ? (
+            <>
+              <button type="button" onClick={handlers.onGoToBusinessAccount}
+                className="relative mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-white px-10 text-[16px] font-semibold text-[#6F675F] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] focus-visible:ring-offset-2">
+                <ClockIcon className="h-5 w-5" />
+                Заявка на проверке
+                <ChevronRightIcon className="absolute right-4 h-5 w-5 text-[#0369A1]" />
+              </button>
+              <p className="mt-2 text-center text-[13px] text-[#4B5A66]">Обычно 1–2 рабочих дня.</p>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 text-[15px] text-[#4B5A66]">Расскажите семьям о своих занятиях и событиях.</p>
+              <button type="button" onClick={handlers.onGoToBusinessAccount}
+                className="mt-4 min-h-12 w-full rounded-full bg-[#0369A1] px-5 text-[16px] font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] focus-visible:ring-offset-2">
+                Подключить
+              </button>
+            </>
+          )}
+        </section>
+      )}
+
+      <div className={PROFILE_GROUP}>
+        <ProfileLogout loggingOut={loggingOut} onLogout={handlers.onLogout} />
       </div>
     </>
   );

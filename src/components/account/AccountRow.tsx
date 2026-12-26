@@ -1,4 +1,4 @@
-import type { ComponentType, SVGProps } from "react";
+import type { ComponentType, ReactNode, SVGProps } from "react";
 import Link from "next/link";
 import { ChevronRightIcon } from "@/components/icons/solar";
 
@@ -15,7 +15,7 @@ export function AccountRow({ href, label, Icon, note, done, value }: {
   /** Цвет состояния: зелёный — всё готово, бордовый — требует действия. */
   done?: boolean;
   /** Число или сумма справа, перед стрелкой. */
-  value?: string;
+  value?: ReactNode;
 }) {
   return (
     <Link href={href} className={ACCOUNT_ROW}

@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { buildAdminPath } from "@/lib/routing/surface";
 import { Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
@@ -120,29 +122,35 @@ export function AdminHeader({
                   triggerClassName={HEADER_CHROME_ICON_BUTTON_CLASS}
                 />
 
-                <AccountDropdown
-                  open={profileOpen}
-                  onOpenChange={setProfileOpen}
-                  narrow={!!isMobile}
-                  chromeTone="admin"
-                  trigger={
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className={cn(
-                        HEADER_CHROME_ICON_BUTTON_CLASS,
-                        "overflow-hidden p-0",
-                      )}
-                      aria-label="Мой аккаунт"
-                      aria-expanded={profileOpen}
-                      aria-haspopup="dialog"
-                    >
-                      {profileTrigger}
-                    </Button>
-                  }
-                  {...profileModel}
-                />
+                {isMobile ? (
+                  <Link href={buildAdminPath("/profile")} className={cn("flex items-center justify-center overflow-hidden", HEADER_CHROME_ICON_BUTTON_CLASS)} aria-label="Профиль">
+                    {profileTrigger}
+                  </Link>
+                ) : (
+                  <AccountDropdown
+                    open={profileOpen}
+                    onOpenChange={setProfileOpen}
+                    narrow={false}
+                    chromeTone="admin"
+                    trigger={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className={cn(
+                          HEADER_CHROME_ICON_BUTTON_CLASS,
+                          "overflow-hidden p-0",
+                        )}
+                        aria-label="Мой аккаунт"
+                        aria-expanded={profileOpen}
+                        aria-haspopup="dialog"
+                      >
+                        {profileTrigger}
+                      </Button>
+                    }
+                    {...profileModel}
+                  />
+                )}
               </>
             ) : (
               <div

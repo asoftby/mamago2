@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import { useNarrowViewport } from "@/hooks/useNarrowViewport";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { useAccountMode } from "@/contexts/AccountModeContext";
 import { cn } from "@/lib/utils";
 import { resolveHasBusinessProfile } from "@/lib/account/isBusinessAccountRole";
 import { useProfileDropdownHandlers } from "@/lib/account/useProfileDropdownHandlers";
+import { buildBusinessPath } from "@/lib/routing/surface";
 import { accountProfileTriggerLetter } from "@/lib/account/userInitials";
 import { BusinessSidebar } from "./BusinessSidebar";
 import type { BuildInfo } from "@/lib/system/buildInfo";
@@ -96,18 +98,24 @@ export function BusinessHeader({ canBill, user, buildInfo }: BusinessHeaderProps
                 triggerClassName={cn("inline-flex", HEADER_CHROME_ICON_BUTTON_CLASS)}
               />
             </div>
-            <ProfileDropdown
-              mode="business"
-              user={user}
-              open={menuOpen}
-              onOpenChange={setMenuOpen}
-              narrow={narrow}
-              trigger={trigger}
-              onNavigate={() => setMenuOpen(false)}
-              hasBusinessProfile={isBusinessPartner}
-              businessBalanceBYN={user.businessBalanceBYN}
-              {...handlers}
-            />
+            {narrow ? (
+              <Link href={buildBusinessPath("/profile")} className={cn("flex items-center justify-center overflow-hidden", HEADER_CHROME_ICON_BUTTON_CLASS)} aria-label="Профиль">
+                <span className={BUSINESS_CHROME_AVATAR_FALLBACK_INNER}>{triggerLetter}</span>
+              </Link>
+            ) : (
+              <ProfileDropdown
+                mode="business"
+                user={user}
+                open={menuOpen}
+                onOpenChange={setMenuOpen}
+                narrow={false}
+                trigger={trigger}
+                onNavigate={() => setMenuOpen(false)}
+                hasBusinessProfile={isBusinessPartner}
+                businessBalanceBYN={user.businessBalanceBYN}
+                {...handlers}
+              />
+            )}
           </div>
         </div>
       </header>
