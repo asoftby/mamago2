@@ -1,4 +1,5 @@
 import { pluralRu } from "@/components/save-flow/dateFormat";
+import { getZonedDateTimeParts } from "@/lib/formatters/date";
 import { PARTY_CATEGORY_LABELS } from "@/lib/offer/offerPagePackageComposition";
 
 /**
@@ -68,8 +69,10 @@ function minutes(value: string): number {
   return h * 60 + m;
 }
 
+/** Service times are stored as instants; parents read them in the product timezone (Europe/Minsk). */
 function hhmm(date: Date): string {
-  return date.toISOString().slice(11, 16);
+  const parts = getZonedDateTimeParts(date);
+  return parts ? [parts.hour, parts.minute].map(value => String(value).padStart(2, "0")).join(":") : "";
 }
 
 export function buildPartyPlan(source: PartyPlanSource): PartyPlan {
