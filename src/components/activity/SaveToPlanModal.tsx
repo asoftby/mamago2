@@ -5,7 +5,7 @@ import { PlanWhenView } from "@/components/activity/PlanWhenView";
 import { IdeaCollectionStep } from "@/components/activity/IdeaCollectionStep";
 import { BirthdayScenarioSaveStep } from "@/features/birthday/components/BirthdayScenarioSaveStep";
 import type { IdeaCollectionTarget, IdeaCollectionSelection } from "@/features/save/persistIdeaCollectionSelection";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { SheetDialog } from "@/components/activity/sheetUi";
 import { toast } from "@/lib/toast";
 import { useFamilySharedPlan } from "@/features/my-plan/hooks/useFamilySharedPlan";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
@@ -365,12 +365,8 @@ function ModalContent(props: ModalContentProps) {
 export function SaveToPlanModal(props: SaveToPlanModalProps) {
   const { open, onOpenChange } = props;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined}
-        className="max-h-[calc(100dvh-2rem)] min-w-0 gap-0 overflow-x-hidden overflow-y-auto bg-white p-0 sm:max-w-md sm:rounded-3xl">
-        <DialogTitle className="sr-only">Добавить в план</DialogTitle>
-        <ModalContent {...props} onClose={() => onOpenChange(false)} />
-      </DialogContent>
-    </Dialog>
+    <SheetDialog open={open} onOpenChange={onOpenChange} title="Добавить в план">
+      <ModalContent {...props} onClose={() => onOpenChange(false)} />
+    </SheetDialog>
   );
 }
