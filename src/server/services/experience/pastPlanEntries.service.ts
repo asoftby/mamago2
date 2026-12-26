@@ -12,33 +12,36 @@ export type PastPlanEntry = {
   attendance: "ATTENDED" | "NOT_ATTENDED" | null;
   sentiment: "LIKE" | "NEUTRAL" | "DISLIKE" | null;
   cancelled: boolean;
+  cover: string | null;
 };
 
 /** Family-ACL-filtered history of saved visits, regardless of whether they were rated. */
-export async function listPastPlanEntries(input: { userId: string; page: number }): Promise<{
+export async function listPastPlanEntries(input: { userId: string; page: number; oldestFirst?: boolean }): Promise<{
   items: PastPlanEntry[];
   hasNext: boolean;
 }> {
   const page = Math.min(50, Math.max(0, Math.trunc(input.page)));
+  const order = input.oldestFirst ? "asc" : "desc";
   const rows = await prisma.planItem.findMany({
     where: {
       ...(await activePlanScopeFor(input.userId)),
       date: { lt: getLocalDateKey() },
     },
-    orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+    orderBy: [{ date: order }, { createdAt: order }, { id: order }],
     skip: page * PAGE_SIZE,
     take: PAGE_SIZE + 1,
     select: {
       id: true,
       date: true,
       title: true,
+      coverImageUrl: true,
       entryType: true,
       activityId: true,
       placeId: true,
       routeId: true,
       articleId: true,
       status: true,
-      activity: { select: { title: true, type: true } },
+      activity: { select: { title: true, type: true, coverImageUrl: true } },
       place: { select: { title: true } },
     },
   });
@@ -72,6 +75,7 @@ export async function listPastPlanEntries(input: { userId: string; page: number 
         attendance: rated?.attendance ?? null,
         sentiment: rated?.feedbackSentiment ?? null,
         cancelled: row.status === "CANCELLED",
+        cover: row.coverImageUrl || row.activity?.coverImageUrl || null,
       }];
     }),
   };

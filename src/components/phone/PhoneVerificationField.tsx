@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import {
   useCallback,
   useEffect,
@@ -82,6 +83,8 @@ function emptyOtpDigits(): string[] {
 }
 
 export interface PhoneVerificationFieldProps {
+  /** Surface styling of the «Подтвердить» button (business forms use the blue one). */
+  sendButtonClassName?: string;
   phoneE164: string;
   verifiedPhoneE164?: string | null;
   fieldError?: string;
@@ -92,6 +95,7 @@ export interface PhoneVerificationFieldProps {
 }
 
 export function PhoneVerificationField({
+  sendButtonClassName,
   phoneE164,
   verifiedPhoneE164,
   fieldError,
@@ -474,7 +478,7 @@ export function PhoneVerificationField({
             type="button"
             onClick={handleSendCode}
             disabled={sendActionsDisabled}
-            className="px-4 py-2 text-sm"
+            className={cn("px-4 py-2 text-sm", sendButtonClassName)}
           >
             {status === "sending" ? "Отправка..." : "Подтвердить"}
           </PrimaryButton>

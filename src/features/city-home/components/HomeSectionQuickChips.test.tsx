@@ -12,7 +12,7 @@ test("home event chips link to date-filtered catalog, not to local carousel togg
   assert.doesNotMatch(html, /\bmin-h-10\b/);
   assert.match(html, /Сегодня/);
   assert.match(html, /Завтра/);
-  assert.match(html, /На выходных/);
+  assert.match(html, /Выходные/);
   assert.match(html, /events\/today/);
   assert.match(html, /events\/tomorrow/);
   assert.match(html, /events\/weekend/);

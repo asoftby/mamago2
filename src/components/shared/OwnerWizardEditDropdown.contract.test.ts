@@ -14,5 +14,5 @@ test("event owner edit button is canonical for all publication editors", () => {
   assert.match(canonical, /returnTo=/);
   assert.match(event, /<OwnerWizardEditDropdown steps=\{steps\}/);
   assert.match(offer, /<OwnerWizardEditDropdown steps=\{steps\}/);
-  assert.match(publicOffer, /<SidebarCardTopSection mt=\{20\} pt=\{20\}>\{ownerEditSlot\}<\/SidebarCardTopSection>/);
+  assert.match(publicOffer, /\{ownerEditSlot && <div className="mt-4">\{ownerEditSlot\}<\/div>\}/);
 });

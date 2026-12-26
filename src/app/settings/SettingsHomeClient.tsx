@@ -1,8 +1,11 @@
 "use client";
 
-import { useMemo } from "react";
+import { BUSINESS_TEAM_HREF } from "@/lib/business/navigation";
+import { useMemo, type ComponentProps } from "react";
 import { Bell, Building2, Lock, Mail, Shield, Smartphone, User } from "lucide-react";
 import { SettingsLinkRow } from "@/components/settings/SettingsLinkRow";
+import { AccountRow } from "@/components/account/AccountRow";
+import { BellIcon, ClipboardIcon, UsersIcon, LockIcon, MailIcon, ShieldUserIcon, SmartphoneIcon } from "@/components/icons/solar";
 import { maskPhoneForDisplay } from "@/lib/phone/display";
 import { buildSettingsHomeHref, buildSettingsSectionHref } from "@/lib/settings/registry";
 import { getVisibleSettingsSectionsByGroup } from "@/lib/settings/visibility";
@@ -44,6 +47,33 @@ const SECTION_ICONS: Record<SettingsSectionId, typeof User> = {
   privacy: Shield,
 };
 
+/** Личные настройки: один список, рядом с почтой и телефоном — их состояние. */
+function UserSettings({ context }: { context: SettingsContext }) {
+  const { emailVerifiedAt, phoneE164, phoneVerifiedAt } = context.viewer;
+  const rows: Partial<Record<SettingsSectionId, Omit<ComponentProps<typeof AccountRow>, "href" | "label">>> = {
+    "user-notifications": { Icon: BellIcon },
+    email: { Icon: MailIcon, note: emailVerifiedAt ? "подтверждён" : "не подтверждён", done: Boolean(emailVerifiedAt) },
+    password: { Icon: LockIcon },
+    phone: {
+      Icon: SmartphoneIcon,
+      note: !phoneE164 ? "не указан" : phoneVerifiedAt ? "подтверждён" : "не подтверждён",
+      done: Boolean(phoneE164 && phoneVerifiedAt),
+    },
+    privacy: { Icon: ShieldUserIcon },
+  };
+
+  return (
+    <nav aria-label="Разделы настроек" className="-mt-4">
+      {getVisibleSettingsSectionsByGroup(context).flatMap((group) => group.sections).map((section) => {
+        const row = rows[section.id];
+        return row ? (
+          <AccountRow key={section.id} href={buildSettingsSectionHref("USER", section.id)} label={section.title} {...row} />
+        ) : null;
+      })}
+    </nav>
+  );
+}
+
 export function SettingsHomeClient({ context }: { context: SettingsContext }) {
   const maskedPhone = useMemo(
     () =>
@@ -70,7 +100,19 @@ export function SettingsHomeClient({ context }: { context: SettingsContext }) {
     privacy: "Управляйте данными и удалением аккаунта",
   };
 
-  const iconTone = context.surfaceScope === "BUSINESS" ? "business" : "neutral";
+  if (context.surfaceScope === "USER") return <UserSettings context={context} />;
+
+  // Кабинет бизнеса: тот же простой список строк, что и в личном профиле.
+  if (context.surfaceScope === "BUSINESS") {
+    return (
+      <nav aria-label="Разделы настроек">
+        <AccountRow href={buildSettingsSectionHref("BUSINESS", "company")} label="Реквизиты" Icon={ClipboardIcon} />
+        <AccountRow href={BUSINESS_TEAM_HREF} label="Моя команда" Icon={UsersIcon} />
+        <AccountRow href={buildSettingsSectionHref("BUSINESS", "business-notifications")} label="Уведомления" Icon={BellIcon} />
+        <AccountRow href={`${buildSettingsHomeHref("BUSINESS")}/account`} label="Аккаунт и безопасность" Icon={ShieldUserIcon} />
+      </nav>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -91,23 +133,12 @@ export function SettingsHomeClient({ context }: { context: SettingsContext }) {
                     ? "не подтверждён"
                     : undefined
                 }
-                iconTone={iconTone}
+                iconTone="neutral"
               />
             );
           })}
         </CardSection>
       ))}
-      {context.surfaceScope === "BUSINESS" ? (
-        <CardSection title="Аккаунт">
-          <SettingsLinkRow
-            href={`${buildSettingsHomeHref("BUSINESS")}/account`}
-            icon={Shield}
-            label="Аккаунт и безопасность"
-            description="Имя, вход, пароль, телефон и конфиденциальность"
-            iconTone="business"
-          />
-        </CardSection>
-      ) : null}
     </div>
   );
 }

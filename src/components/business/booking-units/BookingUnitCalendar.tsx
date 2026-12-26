@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { BusinessSurfaceCard } from "@/components/business/ui/BusinessSurfaceCard";
+import { FIELD, LABEL } from "@/components/business/shared/modalFields";
 
 type Window = { blockStart: string; blockEnd: string };
 type Block = Window & { id: string; source: "MANUAL" | "EXTERNAL"; note: string | null };
@@ -69,38 +68,49 @@ export function BookingUnitCalendar({ unitId }: { unitId: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : "Ошибка"); }
     finally { setBusy(false); }
   }
+  const field = `${FIELD} bg-[#F6F1E9]`;
+  const soft = "h-12 w-full rounded-full bg-[#F6F1E9] text-[15px] font-semibold text-[#141210] disabled:opacity-50";
   return (
-    <BusinessSurfaceCard className="space-y-4">
-      <h3 className="text-lg font-semibold">Занятость и ручные блокировки</h3>
-      <p className="text-sm text-stone-600">Ближайший 31 день. Время Минска. Подтверждённые бронирования нельзя удалить из расписания.</p>
-      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
-      {notice ? <p role="status" className="text-sm text-stone-700">{notice}</p> : null}
-      <form onSubmit={event => void add(event)} className="grid gap-3 md:grid-cols-2">
-        <label className="text-sm">Начало блокировки <Input type="datetime-local" required value={start} onChange={event => setStart(event.target.value)} /></label>
-        <label className="text-sm">Окончание блокировки <Input type="datetime-local" required value={end} onChange={event => setEnd(event.target.value)} /></label>
-        <label className="text-sm md:col-span-2">Причина (необязательно) <Input maxLength={500} value={note} onChange={event => setNote(event.target.value)} placeholder="Например, частный праздник" /></label>
-        <div className="md:col-span-2"><Button variant="business" type="submit" disabled={busy}>{busy ? "Сохранение…" : "Закрыть время"}</Button></div>
-      </form>
-      <label className="block text-sm">Показать занятость с даты
-        <Input type="date" value={rangeFrom} onChange={event => setRangeFrom(event.target.value)} />
+    <section aria-label="Занятость" className="space-y-3 rounded-[22px] bg-white p-4">
+      <div>
+        <h3 className="text-[17px] font-semibold text-[#141210]">Занятость</h3>
+        <p className="text-[13px] text-[#6F675F]">31 день, по Минску. Подтверждённые брони удалить нельзя.</p>
+      </div>
+      {error ? <p role="alert" className="text-sm text-[#9B1C31]">{error}</p> : null}
+      {notice ? <p role="status" className="text-sm text-[#1E7A46]">{notice}</p> : null}
+      <label className={LABEL}>Показать с даты
+        <Input type="date" value={rangeFrom} onChange={event => setRangeFrom(event.target.value)} className={field} />
       </label>
-      {!windows ? <p className="text-sm text-stone-600">Загрузка занятости…</p> : (
-        <div className="space-y-2">
-          {windows.blocks.length + windows.allocations.length === 0 ? <p className="text-sm text-stone-600">Занятых интервалов нет.</p> : null}
+      {!windows ? <p className="text-sm text-[#6F675F]">Загружаем занятость…</p> : (
+        <div className="divide-y divide-[#ECE6DD]">
+          {windows.blocks.length + windows.allocations.length === 0 ? <p className="py-2 text-sm text-[#6F675F]">Занятых интервалов нет.</p> : null}
           {windows.allocations.map((entry, i) => (
-            <div key={"a-" + i} className="rounded-lg border border-stone-200 p-3 text-sm">
-              <strong>{entry.status === "CONFIRMED" ? "Подтверждено" : "Резерв"}</strong> · {dateLabel(entry.blockStart)} — {dateLabel(entry.blockEnd)}
+            <div key={"a-" + i} className="py-2 text-sm">
+              <strong>{entry.status === "CONFIRMED" ? "Подтверждено" : "Резерв"}</strong>
+              <span className="block text-[#6F675F]">{dateLabel(entry.blockStart)} — {dateLabel(entry.blockEnd)}</span>
             </div>
           ))}
           {windows.blocks.map(entry => (
-            <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 p-3 text-sm">
-              <span><strong>{entry.source === "MANUAL" ? "Закрыто вручную" : "Внешняя блокировка"}</strong> · {dateLabel(entry.blockStart)} — {dateLabel(entry.blockEnd)}{entry.note ? " · " + entry.note : ""}</span>
-              {entry.source === "MANUAL" ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void remove(entry.id)}>Удалить</Button> : null}
+            <div key={entry.id} className="flex items-center gap-2 py-2 text-sm">
+              <span className="min-w-0 flex-1">
+                <strong>{entry.source === "MANUAL" ? "Закрыто вручную" : "Внешняя блокировка"}</strong>
+                <span className="block text-[#6F675F]">{dateLabel(entry.blockStart)} — {dateLabel(entry.blockEnd)}{entry.note ? " · " + entry.note : ""}</span>
+              </span>
+              {entry.source === "MANUAL" ? <button type="button" disabled={busy} onClick={() => void remove(entry.id)} className="min-h-11 text-sm font-semibold text-[#9B1C31]">Удалить</button> : null}
             </div>
           ))}
         </div>
       )}
-      <Button type="button" variant="outline" disabled={busy} onClick={() => { setError(""); void refresh().catch(e => setError(e instanceof Error ? e.message : "Ошибка")); }}>Обновить занятость</Button>
-    </BusinessSurfaceCard>
+      <button type="button" disabled={busy} className="min-h-11 text-sm font-semibold text-[#0369A1]" onClick={() => { setError(""); void refresh().catch(e => setError(e instanceof Error ? e.message : "Ошибка")); }}>Обновить занятость</button>
+      <details>
+        <summary className="flex min-h-11 cursor-pointer items-center text-[15px] font-semibold text-[#0369A1]">Закрыть время вручную</summary>
+        <form onSubmit={event => void add(event)} className="grid gap-3 pt-1">
+          <label className={LABEL}>Начало<Input type="datetime-local" required value={start} onChange={event => setStart(event.target.value)} className={field} /></label>
+          <label className={LABEL}>Окончание<Input type="datetime-local" required value={end} onChange={event => setEnd(event.target.value)} className={field} /></label>
+          <Input aria-label="Причина" maxLength={500} value={note} onChange={event => setNote(event.target.value)} placeholder="Причина, например «ремонт»" className={field} />
+          <button type="submit" disabled={busy} className={soft}>{busy ? "Сохраняем…" : "Закрыть время"}</button>
+        </form>
+      </details>
+    </section>
   );
 }

@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { DISCOVERY_INTENT_CONFIG } from "@/lib/discovery/discoveryIntentConfig";
-import { IcArrow } from "./components/icons";
 
 interface Props {
   classesButtonClassName: string;
@@ -16,7 +15,7 @@ export function BookingEmptyStateActions({ classesButtonClassName, kudaButtonCla
         </Link>
       ) : null}
       <Link href="/minsk/events" className={kudaButtonClassName}>
-        Куда пойти <IcArrow />
+        Куда пойти
       </Link>
     </>
   );

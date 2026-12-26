@@ -41,14 +41,14 @@ assert.match(masonryGeometry, /return \{ columns: 2, gap: 20 \}/,
   "shared masonry uses two columns on phone viewports");
 assert.ok((discovery.match(/<OrderedMasonryGrid/g) ?? []).length >= 2,
   "primary and secondary discovery sections use the same masonry component");
-assert.ok((discovery.match(/grid grid-cols-2 gap-/g) ?? []).length >= 2,
-  "both discovery skeleton layouts match the two-column phone masonry");
+assert.match(discovery, /grid grid-cols-2 gap-/, "masonry skeleton matches the two-column phone masonry");
+assert.match(discovery, /grid grid-cols-1 gap-4 sm:grid-cols-3/, "afisha skeleton matches the one-column phone list");
 
 for (const [name, source] of [
   ["EventCard", eventCard],
   ["OfferCard", offerCard],
   ["ActivityCard", activityCard],
-  ["CityHome article card", homeRows],
+  // Redesign: home journal rows are plain links without a separate save action.
 ] as const) {
   assert.match(
     source,

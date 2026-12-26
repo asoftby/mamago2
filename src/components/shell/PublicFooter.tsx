@@ -54,7 +54,8 @@ export function PublicFooter({ legalLinks = [], withStickyCtaClearance = false, 
             ? PLAN_STICKY_FOOTER_PAD
             : withStickyCtaClearance
               ? cn(STICKY_CTA_FOOTER_PAD, "lg:pb-16")
-              : "pb-4 md:pb-[105px]",
+              // Пока видна beta-плашка, футер оставляет под неё место: иначе она накрывает нижние строки.
+              : "pb-4 max-md:[body:has([data-beta-tip])_&]:pb-[72px] md:pb-[105px]",
         )}
       >
         <nav aria-label="Футер" className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-12">

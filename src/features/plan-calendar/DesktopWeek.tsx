@@ -3,7 +3,9 @@
 import { useState } from "react";
 import type { DateKey } from "@/lib/date/dateKey";
 import { DayCell } from "./DayCell";
-import { MonthGrid } from "./MonthGrid";
+import { Calendar } from "@/components/ui/calendar";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { ownerColor } from "./lib/ownerColor";
 import { weekHeaderLabel } from "./lib/labels";
 import type { PlanDayMarkers } from "./usePlanDayCounts";
 import type { usePlanCalendar } from "./usePlanCalendar";
@@ -60,15 +62,16 @@ export function DesktopWeek({ value, variant, markers, minDate, maxDate, calenda
       </div>
 
       {monthOpen && (
-        <MonthGrid
-          value={value}
-          today={today}
-          markers={markers}
-          minDate={minDate}
-          maxDate={maxDate}
-          onMonthChange={(m) => onMonthView?.(m)}
-          onSelect={(d) => {
-            select(d);
+        <Calendar
+          className="mb-4 max-w-md"
+          disablePast={false}
+          value={new Date(`${value}T00:00:00`)}
+          markers={Object.fromEntries(Object.entries(markers).map(([day, owners]) => [day, owners.map(ownerColor)]))}
+          dateBounds={minDate || maxDate ? { from: minDate ?? "0000-01-01", to: maxDate ?? "9999-12-31" } : undefined}
+          onMonthChange={(m) => onMonthView?.(getLocalDateKey(m))}
+          onChange={(d) => {
+            if (!d) return;
+            select(getLocalDateKey(d));
             setMonthOpen(false);
             onMonthView?.(null);
           }}

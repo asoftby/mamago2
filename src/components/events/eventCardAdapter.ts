@@ -1,6 +1,6 @@
 import type { ActivityFormat } from "@prisma/client";
 import { formatRuShortDayMonthRange } from "@/lib/formatters/date";
-import { formatPublicCardPrice } from "@/domain/pricing/publicCardPrice";
+import { formatEventCardPrice } from "@/domain/pricing/publicCardPrice";
 import type { PublicationPriceMode } from "@prisma/client";
 import { getActivityFormatLabel } from "@/domain/activities/activity-format";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
@@ -35,7 +35,7 @@ type EventListingSource = {
 function buildPriceLabel(
   source: Pick<EventListingSource, "priceMin" | "priceMax" | "priceMode">,
 ): string | undefined {
-  return formatPublicCardPrice({ priceMode: source.priceMode, priceFrom: source.priceMin, priceTo: source.priceMax }) ?? undefined;
+  return formatEventCardPrice({ priceMode: source.priceMode, priceFrom: source.priceMin, priceTo: source.priceMax }) ?? undefined;
 }
 
 function buildCategoryLabel(
@@ -107,4 +107,17 @@ export function activityMockToEventCard(
     priceMode: activity.priceMode ?? null,
     cta: activity.cta ?? null,
   }), isPromoted: activity.isPromoted, rating: activity.rating, reviewsCount: activity.reviewsCount };
+}
+
+/** Same data as the poster card, arranged for a list row: «категория, возраст» above the title, date under it. */
+export function activityMockToEventRow(activity: ActivityMock, fallbackCitySlug: string): EventCardProps {
+  const card = activityMockToEventCard(activity, fallbackCitySlug);
+  const date = activity.dateStart
+    ? formatRuShortDayMonthRange(activity.dateStart, activity.dateEnd ?? null)
+    : activity.workingHours ?? undefined;
+  return {
+    ...card,
+    categoryLabel: [card.categoryLabel, formatCardAge(activity.ageFrom, activity.ageTo)].filter(Boolean).join(", ") || undefined,
+    metaLabel: date,
+  };
 }

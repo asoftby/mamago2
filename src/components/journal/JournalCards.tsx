@@ -1,5 +1,6 @@
 "use client";
 
+import { ROW_COVER_CLASS } from "@/components/events/rowCover";
 import Link from "next/link";
 import type { CityHomeJournalArticle } from "@/server/article/listCityHomeArticles";
 import { ArticleSaveHeart, type ArticleSaveStatus } from "@/features/save/ArticleSaveHeart";
@@ -57,23 +58,24 @@ function SaveOverlay({ article, saveStatus, source }: { article: CityHomeJournal
 export function JournalMainCard({ article, saveStatus }: { article: CityHomeJournalArticle; saveStatus?: ArticleSaveStatus }) {
   return (
     <div className="relative">
-      <Link href={article.href} className="group grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-center sm:gap-12">
+      <Link href={article.href} className="group grid grid-cols-1 gap-4 max-md:gap-3 md:grid-cols-2 md:items-center md:gap-12">
         <div className="relative">
-          <Cover article={article} tone={0} className="aspect-[4/3] rounded-[18px] sm:aspect-[5/4]" />
-          <JournalBadge variant="main" className="absolute left-3 top-3" />
+          <Cover article={article} tone={0} className="aspect-[4/3] rounded-[18px] max-md:aspect-square max-md:rounded-[24px] md:aspect-[5/4]" />
+          <JournalBadge variant="main" className="absolute left-3 top-3 max-md:hidden" />
         </div>
-        <div className="flex flex-col gap-3">
-          <JournalCategory article={article} />
-          <h2 className="m-0 font-heading text-[26px] leading-[1.1] tracking-[-0.025em] transition-colors group-hover:text-primary sm:text-[36px]">
+        <div className="flex flex-col gap-3 max-md:gap-1.5">
+          <p className="text-[16px] leading-[1.4] text-[#5C544B] md:hidden">{journalLabel(article)}</p>
+          <span className="max-md:hidden"><JournalCategory article={article} /></span>
+          <h2 className="m-0 font-heading text-[26px] leading-[1.1] tracking-[-0.025em] transition-colors group-hover:text-primary max-md:text-[20px] max-md:font-semibold max-md:leading-[1.22] md:text-[36px]">
             {article.title}
           </h2>
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground max-md:hidden">
             {[article.geographyLabel, journalCardMeta(article)].filter(Boolean).join(" · ")}
           </p>
         </div>
       </Link>
-      <div className="pointer-events-none absolute inset-0 grid grid-cols-1 sm:grid-cols-2 sm:gap-12">
-        <div className="relative aspect-[4/3] sm:aspect-[5/4]">
+      <div className="pointer-events-none absolute inset-0 grid grid-cols-1 max-md:hidden md:grid-cols-2 md:gap-12">
+        <div className="relative aspect-[4/3] md:aspect-[5/4]">
           <SaveOverlay article={article} saveStatus={saveStatus} source="journal-main" />
         </div>
       </div>
@@ -81,7 +83,7 @@ export function JournalMainCard({ article, saveStatus }: { article: CityHomeJour
   );
 }
 
-/** Breaking News: обложка stories, время и двухстрочный заголовок. */
+/** Breaking News: карточка размером с обложку события; время и заголовок внутри, на затемнении. */
 export function JournalNewsCard({ article }: { article: CityHomeJournalArticle }) {
   const relative = article.publishedAt
     ? formatJournalRelativeTime(article.publishedAt).replace(/^(\d+ (?:мин|ч))$/, "$1 назад")
@@ -90,16 +92,17 @@ export function JournalNewsCard({ article }: { article: CityHomeJournalArticle }
     <Link
       href={article.href}
       data-journal-news-card={article.id}
-      className="group relative block aspect-[3/5] overflow-hidden rounded-[18px] bg-muted text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      className={cn("relative block overflow-hidden rounded-2xl bg-[#F6F1E9] text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2", ROW_COVER_CLASS)}
     >
-      <Cover article={article} tone={1} className="absolute inset-0 h-full w-full transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none" />
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
-      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1.5 p-3 sm:p-4">
-        {relative ? <span className="text-[11px] leading-normal text-white/80">{relative}</span> : null}
-        <h3 className="m-0 line-clamp-2 text-[13px] font-semibold leading-snug sm:text-[14px]">
-          {article.title}
-        </h3>
-      </div>
+      {article.coverImageUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={article.coverImageUrl} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+      ) : null}
+      <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/5" />
+      <span className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 p-3">
+        {relative ? <span className="text-[11px] leading-snug text-white/80">{relative}</span> : null}
+        <h3 className="m-0 line-clamp-3 text-[12.5px] font-semibold leading-tight">{article.title}</h3>
+      </span>
     </Link>
   );
 }
@@ -124,13 +127,19 @@ export function JournalCollectionCard({ article, tone = 0 }: { article: CityHome
   );
 }
 
+/** Рубрика карточки; без неё — тип материала. */
+function journalLabel(article: CityHomeJournalArticle): string {
+  return article.category?.name?.trim()
+    || (article.publicationType === "COLLECTION" ? "Подборка" : article.publicationType === "BREAKING_NEWS" ? "Новость" : "Журнал");
+}
+
 export function JournalCategory({ article, typeHref }: {
   article: CityHomeJournalArticle;
   typeHref?: string | null;
 }) {
   const collection = article.publicationType === "COLLECTION";
   const news = article.publicationType === "BREAKING_NEWS";
-  const label = article.category?.name?.trim() || (collection ? "Подборка" : news ? "Новость" : "Журнал");
+  const label = journalLabel(article);
   const matchesType = (collection && /^подборк[аи]$/i.test(label)) || (news && /^новост[ьи]$/i.test(label));
   const style = "block truncate font-mono text-[10px] font-medium uppercase leading-5 tracking-[0.14em] text-[rgba(20,18,16,0.55)]";
   // A 20px line plus the 16px above and 8px below fills a 44px target without moving the title.
@@ -182,33 +191,16 @@ export function JournalFeedRow({
   );
 }
 
-/** Мобильная лента журнала: полноширинная обложка и типографика как в редакционном журнале. */
-export function JournalMobileCard({
-  article,
-  index,
-  saveStatus,
-}: {
-  article: CityHomeJournalArticle;
-  index: number;
-  saveStatus?: ArticleSaveStatus;
-}) {
+/** Строка ленты на телефоне: квадратная обложка, заголовок и рубрика. */
+export function JournalListRow({ article, index }: { article: CityHomeJournalArticle; index: number }) {
   return (
-    <article className="group relative min-w-0">
-      <div className="relative">
-        <Link href={article.href} className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-          <Cover article={article} tone={index} className="aspect-[1.22] rounded-xl" />
-          <div className="mt-[17px]">
-            <span className="block font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]">
-              {article.category?.name ?? (article.publicationType === "COLLECTION" ? "Подборка" : "Журнал")}
-            </span>
-            <h3 className="mt-[9px] line-clamp-2 text-[20px] font-semibold leading-[1.2] tracking-[-0.01em] text-[#141210] transition-colors duration-150 group-hover:text-[#C24E22]">
-              {article.title}
-            </h3>
-          </div>
-        </Link>
-        <SaveOverlay article={article} saveStatus={saveStatus} source="journal-mobile" />
-      </div>
-    </article>
+    <Link href={article.href} className="flex items-center gap-3.5 py-2.5">
+      <Cover article={article} tone={index} className="h-[76px] w-[76px] shrink-0 rounded-[14px]" />
+      <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+        <span className="text-[16px] leading-[1.4] text-[#5C544B]">{journalLabel(article)}</span>
+        <h3 className="m-0 line-clamp-3 text-[17px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210]">{article.title}</h3>
+      </span>
+    </Link>
   );
 }
 

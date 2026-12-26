@@ -88,7 +88,7 @@ export function ImprovementRequestsWidget({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-gray-500">Загрузка...</p>
+          <p className="text-sm text-[#6F675F]">Загрузка...</p>
         </CardContent>
       </Card>
     );
@@ -207,7 +207,7 @@ export function ImprovementRequestsWidget({
             const urgency = calculateUrgency(request.dueAt);
             const severityConfig = SEVERITY_CONFIG[request.severity as SeverityLevel] || {
               label: request.severity,
-              color: "bg-gray-100 text-gray-800",
+              color: "bg-[#F6F1E9] text-[#141210]",
               icon: "⚪"
             };
 
@@ -220,12 +220,12 @@ export function ImprovementRequestsWidget({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-2">
                       <span className="text-lg">{severityConfig.icon}</span>
-                      <h4 className="font-medium text-gray-900 truncate">
+                      <h4 className="font-medium text-[#141210] truncate">
                         {request.place?.title || "Место"}
                       </h4>
                     </div>
                     
-                    <p className="text-sm text-gray-700 mb-2 line-clamp-2">
+                    <p className="text-sm text-[#3A342E] mb-2 line-clamp-2">
                       {request.title}
                     </p>
                     
@@ -244,7 +244,7 @@ export function ImprovementRequestsWidget({
                       )}
                       
                       {request.dueAt && (
-                        <span className="text-xs text-gray-500 flex items-center gap-1">
+                        <span className="text-xs text-[#6F675F] flex items-center gap-1">
                           <Clock className="w-3 h-3" />
                           {new Date(request.dueAt).toLocaleDateString("ru-RU")}
                         </span>
@@ -256,7 +256,7 @@ export function ImprovementRequestsWidget({
                     asChild
                     size="sm"
                     variant={urgency?.urgent ? "business" : "outline"}
-                    className={urgency?.urgent ? "rounded-2xl bg-amber-600 hover:bg-amber-700" : "rounded-2xl border-stone-200 bg-white hover:bg-stone-50"}
+                    className={urgency?.urgent ? "rounded-[22px] bg-amber-600 hover:bg-amber-700" : "rounded-[22px] border-[#ECE6DD] bg-white hover:bg-[#FBF8F4]"}
                   >
                     <Link href={`/business/places/${request.entityId}/edit`}>
                       Исправить

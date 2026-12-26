@@ -243,7 +243,7 @@ function PlaceMapModalOpen({
           disabled={!tempPin}
           size="lg"
           className="pointer-events-auto shadow-xl"
-          style={{ backgroundColor: "#EF8759" }}
+          style={{ backgroundColor: "var(--brand)" }}
         >
           Подтвердить точку
         </Button>

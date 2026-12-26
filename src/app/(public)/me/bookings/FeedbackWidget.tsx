@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Star } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PhoneVerificationModal } from "@/components/place/PhoneVerificationModal";
 
 interface Props {
   bookingId: string;
@@ -17,6 +18,7 @@ export function FeedbackWidget({ bookingId, onSubmitted }: Props) {
   const [comment, setComment] = useState("");
   const [state, setState] = useState<State>("idle");
   const [expanded, setExpanded] = useState(false);
+  const [verifyOpen, setVerifyOpen] = useState(false);
 
   const displayRating = hovered || selected;
 
@@ -32,6 +34,11 @@ export function FeedbackWidget({ bookingId, onSubmitted }: Props) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
+        if ((data as { code?: string }).code === "PHONE_NOT_VERIFIED") {
+          setState("idle");
+          setVerifyOpen(true);
+          return;
+        }
         // 409 = already exists — treat as success
         if (res.status === 409) {
           setState("done");
@@ -98,37 +105,17 @@ export function FeedbackWidget({ bookingId, onSubmitted }: Props) {
             onChange={(e) => setComment(e.target.value)}
             placeholder="Расскажите подробнее (необязательно)"
             maxLength={1000}
-            rows={2}
-            className="w-full resize-none rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-800 placeholder:text-neutral-400 focus:border-[#EF8759] focus:bg-white focus:outline-none transition-colors"
+            rows={3}
+            className="w-full resize-none rounded-2xl bg-[#F6F1E9] px-4 py-3 text-[16px] text-[#141210] placeholder:text-[#857B71] focus:outline-none focus:ring-2 focus:ring-[#EF8759]"
           />
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={state === "submitting"}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#EF8759] px-4 text-[13px] font-semibold !text-white transition-all hover:bg-primary-hover disabled:opacity-60"
-            >
-              {state === "submitting" ? (
-                <>
-                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  Отправляем…
-                </>
-              ) : (
-                "Отправить"
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setExpanded(false);
-                setSelected(0);
-                setComment("");
-              }}
-              className="text-[12px] text-neutral-400 hover:text-neutral-600 transition-colors"
-            >
-              Отмена
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={state === "submitting"}
+            className="flex min-h-[52px] w-full items-center justify-center rounded-full bg-[#EF8759] text-[16px] font-semibold text-white disabled:opacity-60"
+          >
+            {state === "submitting" ? "Отправляем…" : "Отправить отзыв"}
+          </button>
           {state === "error" && (
             <p className="text-[12px] text-red-500">
               Не удалось отправить. Попробуйте ещё раз.
@@ -136,6 +123,12 @@ export function FeedbackWidget({ bookingId, onSubmitted }: Props) {
           )}
         </div>
       )}
+      <PhoneVerificationModal
+        open={verifyOpen}
+        onClose={() => setVerifyOpen(false)}
+        onVerified={() => void handleSubmit()}
+        reason="booking-feedback"
+      />
     </div>
   );
 }

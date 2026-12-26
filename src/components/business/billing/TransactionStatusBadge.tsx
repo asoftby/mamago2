@@ -27,7 +27,7 @@ export function TransactionStatusBadge({ status, size = "sm" }: TransactionStatu
     },
     refunded: {
       icon: RotateCcw,
-      color: "text-gray-700",
+      color: "text-[#3A342E]",
       tone: "muted" as const,
     },
   };

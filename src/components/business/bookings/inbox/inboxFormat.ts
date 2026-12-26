@@ -7,6 +7,15 @@ export function formatInboxDate(iso: string | null): string | null {
   return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: TZ });
 }
 
+/** «27» и «дек» для плашки даты в строке заявки. */
+export function formatInboxDay(iso: string | null): { day: string; month: string } | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const part = (options: Intl.DateTimeFormatOptions) => d.toLocaleDateString("ru-RU", { ...options, timeZone: TZ });
+  return { day: part({ day: "numeric" }), month: part({ day: "numeric", month: "short" }).replace(/^\d+\s*/, "").replace(".", "") };
+}
+
 export function formatInboxDateTime(iso: string | null): string | null {
   if (!iso) return null;
   const d = new Date(iso);

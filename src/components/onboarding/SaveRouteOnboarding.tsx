@@ -62,7 +62,7 @@ export function SaveRouteOnboarding({
             description: `Сохранено на ${formatDateRu(result.dateISO)}`,
             action: {
               label: "Открыть план",
-              onClick: () => router.push("/?myPlan=open"),
+              onClick: () => router.push("/me/plan"),
             },
             duration: 4000,
           });

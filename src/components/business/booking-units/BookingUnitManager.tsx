@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { CalendarClock, Pencil, Plus, RefreshCw, X } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { BusinessSurfaceCard } from "@/components/business/ui/BusinessSurfaceCard";
+import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
+import { BookingRow } from "@/components/business/bookings/BookingRow";
+import { StickyAddButton } from "@/components/business/shared/StickyAddButton";
+import { ToneChips } from "@/components/business/shared/ToneChips";
+import { FIELD, LABEL, SELECT, SUBMIT } from "@/components/business/shared/modalFields";
+import { CalendarIcon, CheckIcon, CloseIcon, PlusIcon } from "@/components/icons/solar";
+import { pluralize } from "@/lib/formatters/pluralize";
+import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 import { BookingUnitCalendar } from "./BookingUnitCalendar";
 import {
   WEEKDAYS, asMinutes, asTime, emptyUnitForm, fromUnitDetail, toUnitPayload,
@@ -24,16 +31,37 @@ async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   return body as unknown as T;
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+const SHORT_DAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+const CARD = "rounded-[22px] bg-white px-4";
+const ROUND = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]";
+const TIME = "h-11 w-full min-w-0 rounded-xl bg-[#F6F1E9] px-2 text-center text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1] [&::-webkit-calendar-picker-indicator]:hidden";
+const STATUSES = [
+  { value: "ACTIVE", label: "Активен", tone: "success" },
+  { value: "INACTIVE", label: "Выключен", tone: "muted" },
+] as const;
+const NUMBERS = [
+  { key: "capacity", label: "Вместимость", unit: "чел.", min: 1, max: 1000, required: false },
+  { key: "minDurationMinutes", label: "Минимум по времени", unit: "мин", min: 15, max: 1440, required: false },
+  { key: "prepMinutes", label: "Подготовка до", unit: "мин", min: 0, max: 240, required: true },
+  { key: "cleanupMinutes", label: "Уборка после", unit: "мин", min: 0, max: 240, required: true },
+  { key: "stepMinutes", label: "Шаг записи", unit: "мин", min: 5, max: 240, required: true },
+] as const;
+
+/** Начало и конец интервала. «00:00» в конце — это полночь, то есть 24:00. */
+function TimeRange({ label, start, end, onChange }: {
+  label: string; start: number; end: number;
+  onChange: (fields: { startMinutes?: number; endMinutes?: number }) => void;
+}) {
   return (
-    <label className="block space-y-1.5 text-sm font-medium text-stone-700">
-      <span>{label}</span>
-      {children}
-    </label>
+    <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:max-w-80">
+      <input aria-label={label + ": начало"} type="time" required className={TIME} value={asTime(start)}
+        onChange={(e) => onChange({ startMinutes: asMinutes(e.target.value) })} />
+      <span className="text-[#6F675F]">—</span>
+      <input aria-label={label + ": окончание"} type="time" required className={TIME} value={asTime(end % 1440)}
+        onChange={(e) => { const minutes = asMinutes(e.target.value); onChange({ endMinutes: minutes === 0 ? 1440 : minutes }); }} />
+    </div>
   );
 }
-
-const numberProps = { type: "number", min: 0, step: 1 } as const;
 
 export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
   const [units, setUnits] = useState<UnitSummary[]>([]);
@@ -41,7 +69,6 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
   const [listError, setListError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<UnitForm | null>(null);
 
@@ -69,7 +96,6 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
 
   function createUnit() {
     setError("");
-    setNotice("");
     setEditingId(null);
     setForm(emptyUnitForm());
   }
@@ -77,13 +103,12 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
   async function editUnit(id: string) {
     setBusy(true);
     setError("");
-    setNotice("");
     try {
       const data = await getJson<{ unit: UnitDetail }>(API + "/" + encodeURIComponent(id));
       setForm(fromUnitDetail(data.unit));
       setEditingId(id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось открыть ресурс");
+      toast.error(err instanceof Error ? err.message : "Не удалось открыть ресурс");
     } finally { setBusy(false); }
   }
 
@@ -103,7 +128,8 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
       if (!old) return old;
       const ends = old.rules.filter(rule => rule.weekday === weekday).map(rule => rule.endMinutes);
       const start = ends.length ? Math.min(ends[ends.length - 1], 1320) : 600;
-      return { ...old, rules: [...old.rules, { weekday, startMinutes: start, endMinutes: Math.min(1440, start + 120) }] };
+      // Первый интервал дня — обычные 10:00–18:00, следующий — ещё два часа.
+      return { ...old, rules: [...old.rules, { weekday, startMinutes: start, endMinutes: ends.length ? Math.min(1440, start + 120) : 1080 }] };
     });
   }
 
@@ -123,7 +149,6 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
     }
     setBusy(true);
     setError("");
-    setNotice("");
     try {
       const id = editingId;
       await getJson(id ? API + "/" + encodeURIComponent(id) : API, {
@@ -134,149 +159,111 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
       await reload();
       setForm(null);
       setEditingId(null);
-      setNotice(id ? "Ресурс обновлён" : "Ресурс создан");
+      toast.success(id ? "Ресурс обновлён" : "Ресурс создан");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ошибка сохранения");
     } finally { setBusy(false); }
   }
 
-  return (
-    <div className="space-y-5">
-      {error ? <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p> : null}
-      {notice ? <p role="status" className="rounded-xl border border-stone-200 bg-white p-3 text-sm text-stone-700">{notice}</p> : null}
+  const close = () => { if (!busy) { setForm(null); setEditingId(null); setError(""); } };
 
-      {!form ? (
-        <BusinessSurfaceCard className="space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-semibold text-stone-950">Мои ресурсы</h2>
-              <p className="mt-1 text-sm text-stone-600">Площадки, комнаты и исполнители для детских праздников.</p>
+  return (
+    <div>
+      {loading ? <div role="status" aria-label="Загрузка ресурсов" className="h-16 animate-pulse rounded-2xl bg-[#F6F1E9]" /> : null}
+      {listError ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-danger">{listError}</p>
+          <Button variant="outline" size="sm" onClick={() => void reload()}>Повторить</Button>
+        </div>
+      ) : null}
+      {!loading && !listError && units.length === 0 ? (
+        <p className="py-10 text-center text-[15px] text-[#6F675F]">Добавьте зал или исполнителя и укажите, когда он свободен.</p>
+      ) : null}
+      <ul className="divide-y divide-[#ECE6DD]">
+        {units.map(unit => (
+          <li key={unit.id}>
+            <BookingRow
+              tile={unit.capacity ? { main: unit.capacity, sub: "чел." } : { main: <CalendarIcon className="h-6 w-6" /> }}
+              title={unit.name}
+              details={pluralize(unit.offers.length, ["предложение", "предложения", "предложений"])}
+              tone={unit.status !== "ACTIVE" ? "muted" : unit.offers.length ? "success" : "alert"}
+              hint={unit.status !== "ACTIVE" ? "Выключен" : unit.offers.length ? "Активен" : "Клиенты пока не могут записаться"}
+              onOpen={() => { if (!busy) void editUnit(unit.id); }}
+            />
+          </li>
+        ))}
+      </ul>
+      <StickyAddButton label="Добавить ресурс" onClick={createUnit} />
+
+      {form ? (
+        <ResponsiveOverlay
+          open
+          onOpenChange={(open) => { if (!open) close(); }}
+          a11yTitle={editingId ? "Ресурс" : "Новый ресурс"}
+          title={editingId ? "Ресурс" : "Новый ресурс"}
+          dismissible={false}
+          sheetContentClassName="bg-[#FBF8F4]"
+          dialogContentClassName="bg-[#FBF8F4]"
+          footer={
+            <div className="space-y-2 p-3">
+              {error ? <p role="alert" className="text-sm text-[#9B1C31]">{error}</p> : null}
+              {error && editingId ? (
+                <button type="button" disabled={busy} onClick={() => void editUnit(editingId)} className="min-h-11 text-sm font-semibold text-[#0369A1]">
+                  Загрузить актуальную версию
+                </button>
+              ) : null}
+              <button type="submit" form="booking-unit" disabled={busy} className={SUBMIT}>
+                {busy ? "Сохраняем…" : editingId ? "Сохранить" : "Создать ресурс"}
+              </button>
             </div>
-            <Button variant="business" onClick={createUnit} disabled={busy || loading}><Plus /> Добавить ресурс</Button>
-          </div>
-          {loading ? <p role="status" className="text-sm text-stone-600">Загрузка ресурсов…</p> : null}
-          {listError ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <p role="alert" className="text-sm text-danger">{listError}</p>
-              <Button variant="outline" size="sm" onClick={() => void reload()}>Повторить</Button>
-            </div>
-          ) : null}
-          {!loading && !listError && units.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-stone-300 p-6 text-sm text-stone-600">
-              Ресурсов пока нет. Добавьте первый ресурс и настройте его рабочее время.
-            </div>
-          ) : null}
-          <div className="grid gap-3 md:grid-cols-2">
-            {units.map(unit => (
-              <div key={unit.id} className="rounded-2xl border border-stone-200 bg-stone-50/60 p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="break-words font-semibold text-stone-950">{unit.name}</h3>
-                    <p className="mt-1 text-xs text-stone-600">{unit.status === "ACTIVE" ? "Активен" : "Выключен"} · Услуг: {unit.offers.length} · Интервалов: {unit.rules.length}</p>
-                    {unit.offers.length === 0 ? <p className="mt-1 text-xs text-muted-foreground">Без предложений · клиентская запись недоступна</p> : null}
-                    {unit.capacity ? <p className="mt-1 text-xs text-stone-600">Вместимость: {unit.capacity}</p> : null}
-                  </div>
-                  <Button variant="outline" size="sm" disabled={busy || loading} onClick={() => void editUnit(unit.id)}>
-                    <Pencil /> Изменить
-                  </Button>
-                </div>
-              </div>
+          }
+        >
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
+        <form id="booking-unit" onSubmit={event => void save(event)} className="space-y-3">
+          <Input aria-label="Название ресурса" required maxLength={120} value={form.name} onChange={e => patch({ name: e.target.value })} placeholder="Название, например «Игровая комната»" className={FIELD} />
+          {editingId ? <ToneChips label="Статус ресурса" options={STATUSES} value={form.status} onChange={(status) => patch({ status })} /> : null}
+
+          <div className={cn(CARD, "divide-y divide-[#ECE6DD]")}>
+            {NUMBERS.map((field) => (
+              <label key={field.key} className="flex min-h-14 items-center gap-2 text-[16px] text-[#141210]">
+                <span className="min-w-0 flex-1">{field.label}</span>
+                <input type="number" inputMode="numeric" step={1} min={field.min} max={field.max} required={field.required}
+                  value={form[field.key]} onChange={e => patch({ [field.key]: e.target.value })} placeholder="—"
+                  className="h-11 w-20 rounded-xl bg-[#F6F1E9] px-2 text-center outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]" />
+                <span className="w-9 text-[13px] text-[#6F675F]">{field.unit}</span>
+              </label>
             ))}
           </div>
-        </BusinessSurfaceCard>
-      ) : (
-        <>
-        <form onSubmit={event => void save(event)} className="space-y-5">
-          <BusinessSurfaceCard className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold text-stone-950">{editingId ? "Редактировать ресурс" : "Новый ресурс"}</h2>
-              <Button type="button" variant="outline" onClick={() => { setForm(null); setEditingId(null); setError(""); }} disabled={busy}>
-                <X /> Закрыть
-              </Button>
-            </div>
-            {editingId ? (
-              <p className="rounded-lg bg-stone-100 p-3 text-sm text-stone-600">
-                Изменение настроек запрещено, если у ресурса есть будущая подтверждённая бронь или действующий резерв. Если ресурс изменил другой сотрудник, перед сохранением потребуется загрузить актуальную версию.
-              </p>
-            ) : null}
-            <div className="grid gap-4 md:grid-cols-2">
-              <Field label="Название ресурса">
-                <Input required maxLength={120} value={form.name} onChange={e => patch({ name: e.target.value })} placeholder="Например, игровая комната" />
-              </Field>
-              {editingId ? (
-                <Field label="Статус">
-                  <select className="h-10 w-full rounded-md border border-stone-300 bg-white px-3 text-sm" value={form.status} onChange={e => patch({ status: e.target.value as UnitForm["status"] })}>
-                    <option value="ACTIVE">Активен</option><option value="INACTIVE">Неактивен</option>
-                  </select>
-                </Field>
-              ) : null}
-              <Field label="Вместимость (человек, необязательно)">
-                <Input {...numberProps} min={1} max={1000} value={form.capacity} onChange={e => patch({ capacity: e.target.value })} placeholder="Без ограничения" />
-              </Field>
-              <Field label="Минимальная длительность (мин, необязательно)">
-                <Input {...numberProps} min={15} max={1440} value={form.minDurationMinutes} onChange={e => patch({ minDurationMinutes: e.target.value })} />
-              </Field>
-              <Field label="Подготовка до начала (мин)">
-                <Input {...numberProps} max={240} required value={form.prepMinutes} onChange={e => patch({ prepMinutes: e.target.value })} />
-              </Field>
-              <Field label="Уборка после (мин)">
-                <Input {...numberProps} max={240} required value={form.cleanupMinutes} onChange={e => patch({ cleanupMinutes: e.target.value })} />
-              </Field>
-              <Field label="Шаг записи (мин)">
-                <Input type="number" min={5} max={240} step={1} required value={form.stepMinutes} onChange={e => patch({ stepMinutes: e.target.value })} />
-              </Field>
-            </div>
-          </BusinessSurfaceCard>
 
-          <BusinessSurfaceCard className="space-y-4">
-            <div>
-              <h3 className="text-lg font-semibold">Предложения (необязательно)</h3>
-              <p className="mt-1 text-sm text-stone-600">Связать предложение можно позже. Пока у ресурса нет связанных предложений, клиенты не смогут на него записаться.</p>
-            </div>
-            {offers.length === 0 ? <p className="text-sm text-muted-foreground">Нет предложений для привязки.</p> : (
-              <div className="grid max-h-56 gap-2 overflow-y-auto sm:grid-cols-2">
-                {offers.map(offer => (
-                  <label key={offer.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-stone-200 p-3 text-sm">
-                    <input type="checkbox" className="mt-1 size-4 accent-primary" checked={form.offerIds.includes(offer.id)} onChange={event => patch({
-                      offerIds: event.target.checked ? [...form.offerIds, offer.id] : form.offerIds.filter(id => id !== offer.id),
-                    })} />
-                    <span>{offer.title}<span className="block text-xs text-stone-500">{offer.status}</span></span>
-                  </label>
-                ))}
-              </div>
-            )}
-          </BusinessSurfaceCard>
-
-          <BusinessSurfaceCard className="space-y-4">
-            <div className="flex items-center gap-2">
-              <CalendarClock className="size-5 text-stone-600" />
-              <h3 className="text-lg font-semibold">Рабочие часы</h3>
-            </div>
-            <p className="text-sm text-stone-600">Несколько интервалов в день допустимы. Время указано для Минска; интервалы не должны пересекаться.</p>
-            <div className="space-y-3">
+          <section aria-label="Рабочие часы" className={cn(CARD, "py-3")}>
+            <h3 className="text-[17px] font-semibold text-[#141210]">Рабочие часы</h3>
+            <p className="text-[13px] text-[#6F675F]">По Минску. «00:00» в конце — до полуночи.</p>
+            <div className="mt-2 space-y-2">
               {WEEKDAYS.map((day, dayIndex) => {
                 const weekday = dayIndex + 1;
                 const dayRules = form.rules.map((rule, index) => ({ rule, index })).filter(item => item.rule.weekday === weekday);
+                const works = dayRules.length > 0;
                 return (
-                  <div key={weekday} className="rounded-xl border border-stone-200 p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-semibold">{day}</span>
-                      <Button type="button" size="sm" variant="outline" onClick={() => addRule(weekday)}><Plus /> Интервал</Button>
-                    </div>
-                    {dayRules.length === 0 ? <p className="mt-2 text-xs text-stone-500">Выходной</p> : null}
-                    <div className="mt-2 space-y-2">
-                      {dayRules.map(({ rule, index }) => (
-                        <div className="flex flex-wrap items-center gap-2" key={index}>
-                          <input aria-label={day + ": начало"} type="time" required className="h-10 rounded-md border border-stone-300 bg-white px-2 text-sm" value={asTime(rule.startMinutes)} onChange={e => patchRule(index, { startMinutes: asMinutes(e.target.value) })} />
-                          <span className="text-stone-500">—</span>
-                          {rule.endMinutes === 1440 ? <span className="text-sm font-medium">24:00</span> : (
-                            <input aria-label={day + ": окончание"} type="time" required className="h-10 rounded-md border border-stone-300 bg-white px-2 text-sm" value={asTime(rule.endMinutes)} onChange={e => patchRule(index, { endMinutes: asMinutes(e.target.value) })} />
+                  <div key={weekday} className="flex items-start gap-2">
+                    <button type="button" aria-pressed={works} aria-label={day}
+                      onClick={() => works ? patch({ rules: form.rules.filter(rule => rule.weekday !== weekday) }) : addRule(weekday)}
+                      className={cn(ROUND, "text-[14px] font-semibold", works ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#6F675F]")}>
+                      {SHORT_DAYS[dayIndex]}
+                    </button>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      {!works ? <p className="flex h-11 items-center text-[15px] text-[#6F675F]">Выходной</p> : null}
+                      {dayRules.map(({ rule, index }, position) => (
+                        <div className="flex items-center gap-1.5" key={index}>
+                          <TimeRange label={day} start={rule.startMinutes} end={rule.endMinutes} onChange={(fields) => patchRule(index, fields)} />
+                          {position === 0 ? (
+                            <button type="button" aria-label={day + ": добавить интервал"} onClick={() => addRule(weekday)} className={ROUND}>
+                              <PlusIcon className="h-5 w-5" />
+                            </button>
+                          ) : (
+                            <button type="button" aria-label={day + ": удалить интервал"} onClick={() => patch({ rules: form.rules.filter((_, i) => i !== index) })} className={ROUND}>
+                              <CloseIcon className="h-5 w-5" />
+                            </button>
                           )}
-                          <label className="flex items-center gap-1 text-xs text-stone-600">
-                            <input type="checkbox" checked={rule.endMinutes === 1440} onChange={e => patchRule(index, { endMinutes: e.target.checked ? 1440 : 1080 })} />
-                            До 24:00
-                          </label>
-                          <Button type="button" aria-label={day + ": удалить интервал"} variant="ghost" size="icon" onClick={() => patch({ rules: form.rules.filter((_, i) => i !== index) })}><X /></Button>
                         </div>
                       ))}
                     </div>
@@ -284,66 +271,66 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
                 );
               })}
             </div>
-          </BusinessSurfaceCard>
+          </section>
+
+          <section aria-label="Предложения" className={cn(CARD, "py-3")}>
+            <h3 className="text-[17px] font-semibold text-[#141210]">Предложения</h3>
+            {offers.length === 0 ? (
+              <p className="text-[13px] text-[#6F675F]">Праздничных предложений пока нет. Привязать можно позже.</p>
+            ) : (
+              <div className="max-h-56 divide-y divide-[#ECE6DD] overflow-y-auto">
+                {offers.map(offer => (
+                  <label key={offer.id} className="flex min-h-12 cursor-pointer items-center gap-3 py-2 text-[15px]">
+                    <input type="checkbox" className="size-5 shrink-0 accent-[#0369A1]" checked={form.offerIds.includes(offer.id)} onChange={event => patch({
+                      offerIds: event.target.checked ? [...form.offerIds, offer.id] : form.offerIds.filter(id => id !== offer.id),
+                    })} />
+                    <span className="min-w-0 flex-1">{offer.title}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </section>
 
           {editingId ? (
-            <BusinessSurfaceCard className="space-y-4">
-              <div>
-                <h3 className="text-lg font-semibold">Исключения и закрытые даты</h3>
-                <p className="mt-1 text-sm text-stone-600">Закройте день целиком, часть дня или добавьте дополнительные часы на конкретную дату.</p>
-              </div>
+            <section aria-label="Закрытые даты" className="space-y-3">
+              <h3 className="text-[17px] font-semibold text-[#141210]">Закрытые даты</h3>
               {form.exceptions.map((exception, index) => (
-                <div key={index} className="space-y-3 rounded-xl border border-stone-200 p-3">
-                  <div className="flex flex-wrap items-end gap-3">
-                    <Field label="Дата">
-                      <Input type="date" required value={exception.date} onChange={e => patchException(index, { date: e.target.value })} />
-                    </Field>
-                    <Field label="Изменение">
-                      <select value={exception.kind} className="h-10 rounded-md border border-stone-300 bg-white px-3 text-sm" onChange={e => patchException(index, { kind: e.target.value as DateException["kind"] })}>
-                        <option value="CLOSED">Закрыто</option>
-                        <option value="OPEN_OVERRIDE">Открыто дополнительно</option>
-                      </select>
-                    </Field>
-                    <Button type="button" variant="ghost" onClick={() => patch({ exceptions: form.exceptions.filter((_, i) => i !== index) })}><X /> Удалить</Button>
+                <div key={index} className={cn(CARD, "space-y-3 py-3")}>
+                  <div className="flex items-end gap-2">
+                    <label className={cn(LABEL, "flex-1")}>Дата
+                      <Input type="date" required value={exception.date} onChange={e => patchException(index, { date: e.target.value })} className={cn(FIELD, "bg-[#F6F1E9]")} />
+                    </label>
+                    <button type="button" aria-label="Удалить дату" onClick={() => patch({ exceptions: form.exceptions.filter((_, i) => i !== index) })} className={cn(ROUND, "h-14")}>
+                      <CloseIcon className="h-5 w-5" />
+                    </button>
                   </div>
-                  <label className="flex items-center gap-2 text-sm text-stone-700">
-                    <input type="checkbox" className="size-4 accent-primary" checked={exception.startMinutes === null} onChange={e => patchException(index, e.target.checked
-                      ? { startMinutes: null, endMinutes: null }
-                      : { startMinutes: 600, endMinutes: 1080 })} />
+                  <select aria-label="Изменение" value={exception.kind} className={cn(SELECT, "bg-[#F6F1E9]")} onChange={e => patchException(index, { kind: e.target.value as DateException["kind"] })}>
+                    <option value="CLOSED">Закрыто</option>
+                    <option value="OPEN_OVERRIDE">Открыто дополнительно</option>
+                  </select>
+                  <button type="button" aria-pressed={exception.startMinutes === null}
+                    onClick={() => patchException(index, exception.startMinutes === null ? { startMinutes: 600, endMinutes: 1080 } : { startMinutes: null, endMinutes: null })}
+                    className={cn("flex h-11 items-center gap-1.5 rounded-full px-4 text-[15px] font-semibold", exception.startMinutes === null ? "bg-[#0369A1] text-white" : "bg-[#F6F1E9] text-[#141210]")}>
+                    {exception.startMinutes === null ? <CheckIcon className="h-4 w-4" /> : null}
                     Весь день
-                  </label>
+                  </button>
                   {exception.startMinutes !== null && exception.endMinutes !== null ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input aria-label="Начало исключения" type="time" required className="h-10 rounded-md border border-stone-300 px-2 text-sm" value={asTime(exception.startMinutes)} onChange={e => patchException(index, { startMinutes: asMinutes(e.target.value) })} />
-                      <span>—</span>
-                      {exception.endMinutes === 1440 ? <span className="text-sm font-medium">24:00</span> : (
-                        <input aria-label="Конец исключения" type="time" required className="h-10 rounded-md border border-stone-300 px-2 text-sm" value={asTime(exception.endMinutes)} onChange={e => patchException(index, { endMinutes: asMinutes(e.target.value) })} />
-                      )}
-                      <label className="flex items-center gap-1 text-xs text-stone-600">
-                        <input type="checkbox" checked={exception.endMinutes === 1440} onChange={e => patchException(index, { endMinutes: e.target.checked ? 1440 : 1080 })} />
-                        До 24:00
-                      </label>
-                    </div>
+                    <TimeRange label="Часы даты" start={exception.startMinutes} end={exception.endMinutes} onChange={(fields) => patchException(index, fields)} />
                   ) : null}
                 </div>
               ))}
-              <Button type="button" variant="outline" onClick={() => patch({
+              <button type="button" onClick={() => patch({
                 exceptions: [...form.exceptions, { date: "", kind: "CLOSED", startMinutes: null, endMinutes: null }],
-              })}><Plus /> Добавить исключение</Button>
-            </BusinessSurfaceCard>
-          ) : (
-            <p className="text-sm text-stone-600">Закрытые даты можно добавить сразу после создания ресурса через «Изменить».</p>
-          )}
-
-          <div className="flex flex-wrap gap-3">
-            <Button variant="business" type="submit" disabled={busy}>{busy ? "Сохранение…" : editingId ? "Сохранить изменения" : "Создать ресурс"}</Button>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => { setForm(null); setEditingId(null); setError(""); }}>Отмена</Button>
-            {editingId ? <Button type="button" variant="ghost" disabled={busy} onClick={() => void editUnit(editingId)}><RefreshCw /> Загрузить актуальную версию</Button> : null}
-          </div>
+              })} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#F6F1E9] text-[15px] font-semibold">
+                <PlusIcon className="h-5 w-5" /> Добавить дату
+              </button>
+            </section>
+          ) : null}
         </form>
         {editingId ? <BookingUnitCalendar unitId={editingId} /> : null}
-        </>
-      )}
+          </div>
+        </ResponsiveOverlay>
+      ) : null}
     </div>
   );
 }

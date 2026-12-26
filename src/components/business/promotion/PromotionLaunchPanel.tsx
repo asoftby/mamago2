@@ -34,24 +34,24 @@ const PRESETS = [
 function ValueBlock() {
   return (
     <div className="space-y-2.5">
-      <p className="text-xs font-semibold uppercase tracking-widest text-stone-400">
+      <p className="text-xs font-semibold uppercase tracking-widest text-[#8B837A]">
         Как это работает
       </p>
-      <ul className="space-y-2 text-sm text-stone-600">
+      <ul className="space-y-2 text-sm text-[#5C544B]">
         <li className="flex items-start gap-2">
-          <span className="mt-0.5 shrink-0 text-stone-300">→</span>
+          <span className="mt-0.5 shrink-0 text-[#B5ADA3]">→</span>
           Вы платите только за реальные действия — сохранения и клики
         </li>
         <li className="flex items-start gap-2">
-          <span className="mt-0.5 shrink-0 text-stone-300">→</span>
+          <span className="mt-0.5 shrink-0 text-[#B5ADA3]">→</span>
           Показы и просмотры бесплатны
         </li>
         <li className="flex items-start gap-2">
-          <span className="mt-0.5 shrink-0 text-stone-300">→</span>
+          <span className="mt-0.5 shrink-0 text-[#B5ADA3]">→</span>
           Бюджет не превышается — остановить можно в любой момент
         </li>
       </ul>
-      <div className="rounded-xl border border-stone-100 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-500">
+      <div className="rounded-[18px] border border-[#ECE6DD] bg-[#FBF8F4] px-3.5 py-2.5 text-xs text-[#6F675F]">
         {renderCurrencyText(
           normalizeUiCurrencyText("~0.5 BYN за сохранение · ~1 BYN за заинтересованного клиента"),
           { iconSize: "sm" },
@@ -65,7 +65,7 @@ function EstimationBlock({ amount }: { amount: number }) {
   if (amount <= 0 || !Number.isFinite(amount)) return null;
   const est = getEstimation(amount);
   return (
-    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5 space-y-1">
+    <div className="rounded-[22px] border border-emerald-200 bg-emerald-50 px-4 py-3.5 space-y-1">
       <p className="text-xs font-semibold uppercase tracking-widest text-emerald-600">
         На {formatPrice(amount)} вы получите примерно
       </p>
@@ -81,14 +81,14 @@ function InsufficientBalanceBlock({
   depositHref: string;
 }) {
   return (
-    <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 space-y-3">
+    <div className="rounded-[22px] border border-amber-200 bg-amber-50 px-4 py-4 space-y-3">
       <p className="text-sm font-medium text-amber-900">Недостаточно средств</p>
       <p className="text-sm text-amber-800">
         Пополните баланс, чтобы запустить продвижение и начать получать лиды.
       </p>
       <Link
         href={depositHref}
-        className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-4 py-2 text-sm font-medium text-amber-900 transition hover:bg-amber-100"
+        className="inline-flex items-center gap-1.5 rounded-[18px] border border-amber-300 bg-white px-4 py-2 text-sm font-medium text-amber-900 transition hover:bg-amber-100"
       >
         Пополнить баланс
       </Link>
@@ -170,16 +170,16 @@ export function PromotionLaunchPanel({
             ✓
           </div>
           <div>
-            <p className="text-xl font-semibold text-stone-950">Продвижение запущено</p>
-            <p className="mt-1 text-sm text-stone-500">
+            <p className="text-xl font-semibold text-[#141210]">Продвижение запущено</p>
+            <p className="mt-1 text-sm text-[#6F675F]">
               Бюджет {formatPrice(effectiveAmount)} · результаты появятся по мере действий пользователей
             </p>
           </div>
         </div>
 
         <BusinessSurfaceCard tone="success" className="p-4 text-left space-y-2">
-          <p className="text-sm font-medium text-stone-700">Что дальше:</p>
-          <ul className="space-y-1.5 text-sm text-stone-600">
+          <p className="text-sm font-medium text-[#3A342E]">Что дальше:</p>
+          <ul className="space-y-1.5 text-sm text-[#5C544B]">
             <li className="flex items-center gap-2">
               <span className="text-emerald-500">→</span>
               Сохранения и клики начнут появляться в статистике
@@ -196,7 +196,7 @@ export function PromotionLaunchPanel({
             <Link
               href={dashboardHref}
               onClick={onSuccess}
-              className="w-full rounded-2xl bg-stone-900 px-6 py-3.5 text-center text-sm font-semibold text-white transition hover:bg-stone-800"
+              className="w-full rounded-[22px] bg-[#0369A1] px-6 py-3.5 text-center text-sm font-semibold text-white transition hover:bg-[#075985]"
             >
               Перейти в дашборд
             </Link>
@@ -204,7 +204,7 @@ export function PromotionLaunchPanel({
           <button
             type="button"
             onClick={onSuccess}
-            className="w-full rounded-2xl border border-stone-200 px-6 py-3 text-sm font-medium text-stone-600 transition hover:bg-stone-50"
+            className="w-full rounded-[22px] border border-[#ECE6DD] px-6 py-3 text-sm font-medium text-[#5C544B] transition hover:bg-[#FBF8F4]"
           >
             Закрыть
           </button>
@@ -217,11 +217,11 @@ export function PromotionLaunchPanel({
   return (
     <div className="space-y-5">
       {/* Publication context */}
-      <div className="rounded-2xl border border-stone-100 bg-stone-50 px-4 py-3">
-        <p className="text-[11px] font-semibold uppercase tracking-widest text-stone-400">
+      <div className="rounded-[22px] border border-[#ECE6DD] bg-[#FBF8F4] px-4 py-3">
+        <p className="text-[11px] font-semibold uppercase tracking-widest text-[#8B837A]">
           {publicationTypeLabel}
         </p>
-        <p className="mt-1 text-sm font-semibold text-stone-900 line-clamp-2">
+        <p className="mt-1 text-sm font-semibold text-[#141210] line-clamp-2">
           {publicationTitle}
         </p>
       </div>
@@ -236,7 +236,7 @@ export function PromotionLaunchPanel({
         <>
           {/* Budget presets */}
           <div>
-            <p className="mb-3 text-sm font-medium text-stone-700">Выберите бюджет</p>
+            <p className="mb-3 text-sm font-medium text-[#3A342E]">Выберите бюджет</p>
             <div className="grid grid-cols-3 gap-2.5">
               {PRESETS.map((p) => (
                 <button
@@ -244,10 +244,10 @@ export function PromotionLaunchPanel({
                   type="button"
                   onClick={() => handlePreset(p.amount)}
                   className={cn(
-                    "relative flex flex-col items-center gap-1 rounded-2xl border px-3 py-3.5 text-center transition",
+                    "relative flex flex-col items-center gap-1 rounded-[22px] border px-3 py-3.5 text-center transition",
                     !isCustom && selected === p.amount
-                      ? "border-stone-900 bg-stone-900 text-white shadow-sm"
-                      : "border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50",
+                      ? "border-[#141210] bg-[#0369A1] text-white shadow-sm"
+                      : "border-[#ECE6DD] bg-white text-[#3A342E] hover:border-[#CFC8BF] hover:bg-[#FBF8F4]",
                   )}
                 >
                   {p.recommended && (
@@ -255,8 +255,8 @@ export function PromotionLaunchPanel({
                       className={cn(
                         "absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap",
                         !isCustom && selected === p.amount
-                          ? "bg-white text-stone-900"
-                          : "bg-stone-900 text-white",
+                          ? "bg-white text-[#141210]"
+                          : "bg-[#0369A1] text-white",
                       )}
                     >
                       Рекомендуем
@@ -268,7 +268,7 @@ export function PromotionLaunchPanel({
                   <span
                     className={cn(
                       "text-[11px] leading-tight",
-                      !isCustom && selected === p.amount ? "text-stone-300" : "text-stone-400",
+                      !isCustom && selected === p.amount ? "text-[#B5ADA3]" : "text-[#8B837A]",
                     )}
                   >
                     {p.hint}
@@ -281,11 +281,11 @@ export function PromotionLaunchPanel({
             <div className="mt-2.5">
               <div
                 className={cn(
-                  "flex items-center gap-2 rounded-2xl border px-4 py-3 transition",
-                  isCustom ? "border-stone-900 bg-white shadow-sm" : "border-stone-200 bg-stone-50",
+                  "flex items-center gap-2 rounded-[22px] border px-4 py-3 transition",
+                  isCustom ? "border-[#141210] bg-white shadow-sm" : "border-[#ECE6DD] bg-[#FBF8F4]",
                 )}
               >
-                <span className="text-sm text-stone-400">
+                <span className="text-sm text-[#8B837A]">
                   {renderCurrencyText(BYN_SYMBOL, { iconSize: "sm" })}
                 </span>
                 <input
@@ -296,10 +296,10 @@ export function PromotionLaunchPanel({
                   value={custom}
                   onFocus={() => { setIsCustom(true); setFeedback(null); }}
                   onChange={(e) => setCustom(e.target.value)}
-                  className="flex-1 bg-transparent text-sm font-medium text-stone-800 outline-none placeholder:text-stone-400"
+                  className="flex-1 bg-transparent text-sm font-medium text-[#141210] outline-none placeholder:text-[#8B837A]"
                 />
               </div>
-              <p className="mt-1.5 text-xs text-stone-400">
+              <p className="mt-1.5 text-xs text-[#8B837A]">
                 От {formatPrice(PROMOTION_MIN_BUDGET)} до {formatPrice(PROMOTION_MAX_BUDGET)}
               </p>
             </div>
@@ -310,7 +310,7 @@ export function PromotionLaunchPanel({
 
           {/* Error feedback */}
           {feedback && (
-            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <p className="rounded-[18px] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {feedback}
             </p>
           )}
@@ -321,10 +321,10 @@ export function PromotionLaunchPanel({
             disabled={!canLaunch || isPending}
             onClick={handleLaunch}
             className={cn(
-              "w-full rounded-2xl px-6 py-3.5 text-sm font-semibold transition",
+              "w-full rounded-[22px] px-6 py-3.5 text-sm font-semibold transition",
               canLaunch && !isPending
-                ? "bg-stone-900 text-white hover:bg-stone-800"
-                : "cursor-not-allowed bg-stone-100 text-stone-400",
+                ? "bg-[#0369A1] text-white hover:bg-[#075985]"
+                : "cursor-not-allowed bg-[#F6F1E9] text-[#8B837A]",
             )}
           >
             {isPending
@@ -338,7 +338,7 @@ export function PromotionLaunchPanel({
           <div className="flex flex-wrap gap-x-5 gap-y-1.5">
             {["Бюджет не превышается", "Остановить в любой момент", "Платите только за действия"].map(
               (item) => (
-                <span key={item} className="flex items-center gap-1.5 text-xs text-stone-400">
+                <span key={item} className="flex items-center gap-1.5 text-xs text-[#8B837A]">
                   <span className="text-emerald-500">✓</span>
                   {item}
                 </span>

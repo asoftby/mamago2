@@ -194,29 +194,29 @@ export function BusinessOnboardingTour({
       role="dialog"
       aria-label="Знакомство с бизнес-кабинетом mamaGo"
       aria-modal="false"
-      className="fixed bottom-4 right-4 z-[110] w-[calc(100%-2rem)] max-w-[440px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl sm:bottom-7 sm:right-7"
+      className="fixed bottom-4 right-4 z-[110] w-[calc(100%-2rem)] max-w-[440px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[22px] border border-[#ECE6DD] bg-white p-5 shadow-2xl sm:bottom-7 sm:right-7"
     >
       <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#6F675F]">
           Знакомство с кабинетом · {index + 1} из {STEPS.length}
         </p>
-        <button type="button" aria-label="Закрыть знакомство" onClick={() => finish("tour_skip")} className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-100">
+        <button type="button" aria-label="Закрыть знакомство" onClick={() => finish("tour_skip")} className="rounded-[14px] p-1.5 text-[#6F675F] hover:bg-[#F6F1E9]">
           <X className="h-4 w-4" />
         </button>
       </div>
-      <h3 className="mt-3 text-lg font-semibold text-stone-950">{STEPS[index].title}</h3>
-      <p className="mt-2 text-sm leading-relaxed text-stone-600">{STEPS[index].description}</p>
+      <h3 className="mt-3 text-lg font-semibold text-[#141210]">{STEPS[index].title}</h3>
+      <p className="mt-2 text-sm leading-relaxed text-[#5C544B]">{STEPS[index].description}</p>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-        <button type="button" onClick={() => finish("tour_skip")} className="text-sm text-stone-500 hover:text-stone-950">
+        <button type="button" onClick={() => finish("tour_skip")} className="text-sm text-[#6F675F] hover:text-[#141210]">
           Пропустить
         </button>
         <div className="flex items-center gap-2">
           {index > 0 && (
-            <button type="button" onClick={() => setIndex((value) => value - 1)} className="flex items-center gap-1 rounded-xl border border-stone-200 px-3 py-2 text-sm text-stone-700 hover:bg-stone-50">
+            <button type="button" onClick={() => setIndex((value) => value - 1)} className="flex items-center gap-1 rounded-[18px] border border-[#ECE6DD] px-3 py-2 text-sm text-[#3A342E] hover:bg-[#FBF8F4]">
               <ArrowLeft className="h-4 w-4" /> Назад
             </button>
           )}
-          <button ref={nextButton} type="button" onClick={() => index < STEPS.length - 1 ? setIndex((value) => value + 1) : finish("tour_complete")} className="flex items-center gap-1 rounded-xl bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800">
+          <button ref={nextButton} type="button" onClick={() => index < STEPS.length - 1 ? setIndex((value) => value + 1) : finish("tour_complete")} className="flex items-center gap-1 rounded-[18px] bg-[#0369A1] px-4 py-2 text-sm font-medium text-white hover:bg-[#075985]">
             {index === STEPS.length - 1 ? "Завершить" : "Далее"}
             {index < STEPS.length - 1 && <ArrowRight className="h-4 w-4" />}
           </button>

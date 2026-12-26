@@ -25,11 +25,7 @@ export default async function BusinessBookingUnitsPage() {
   });
   return (
     <div className="space-y-6">
-      <BusinessSectionHeader
-        eyebrow="ДЕТСКИЕ ПРАЗДНИКИ"
-        title="Ресурсы и расписание"
-        description="Настройте помещения и исполнителей, их рабочее время и закрытые даты. В конструкторе праздников можно подтвердить только доступный ресурс."
-      />
+      <BusinessSectionHeader title="Ресурсы и расписание" />
       <BookingUnitsGuide />
       <BookingUnitManager offers={offers} />
     </div>

@@ -15,5 +15,6 @@ export default function BusinessLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <>{children}</>;
+  // Метка кабинета: по ней основной цвет становится синим (globals.css), в том числе в окнах.
+  return <div data-business-cabinet className="contents">{children}</div>;
 }

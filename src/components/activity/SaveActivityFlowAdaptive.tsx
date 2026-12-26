@@ -1,4 +1,6 @@
 "use client";
+import { addToGuestPlan, guestPlanEntry, removeFromGuestPlan } from "@/lib/my-plan/guestPlan";
+import { toastAddedToPlan } from "@/lib/my-plan/toastAddedToPlan";
 import type { HomePlanAttribution } from "@/features/save/planAttribution";
 
 import * as React from "react";
@@ -7,8 +9,10 @@ import { persistIdeaCollectionSelection, type IdeaCollectionTarget } from "@/fea
 import { CheckCircle2 } from "lucide-react";
 import { toast } from "@/lib/toast";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
+import { AuthWindowBody } from "@/components/auth/AuthWindow";
 import { CompactSaveAuthPanel } from "@/components/auth/CompactSaveAuthPanel";
 import { SaveFlowContainer } from "./SaveFlowContainer";
+import { ActivityTicketCard } from "./ActivityTicketCard";
 import { cn } from "@/lib/utils";
 import {
   SaveToPlanPickerBody,
@@ -125,11 +129,13 @@ export function SaveActivityFlowAdaptive({
   const isIdeaOnly = scenario.kind === "quickdate" && scenario.ideaOnly === true;
   const [phase, setPhase] = React.useState<Phase>("select");
   const [pending, setPending] = React.useState<SaveToPlanResult | null>(null);
+  const [returned, setReturned] = React.useState(false);
 
   React.useEffect(() => {
     if (!open) {
       setPhase("select");
       setPending(null);
+      setReturned(false);
     }
   }, [open]);
 
@@ -169,6 +175,23 @@ export function SaveActivityFlowAdaptive({
         return;
       }
 
+      // Гость добавляет событие в план без входа: запись остаётся в этом браузере.
+      const guestActivityId = pendingEntityType === "activity" && !collectionTarget?.offerId
+        ? (pendingEntityId ?? activityId ?? collectionTarget?.activityId)
+        : undefined;
+      if (result.action === "plan" && guestActivityId) {
+        const previous = guestPlanEntry(guestActivityId);
+        if (addToGuestPlan({ activityId: guestActivityId, date: result.dateISO, timeSlotId: result.timeSlotId ?? null })) {
+          toastAddedToPlan(result.dateISO, {
+            time: result.time,
+            name: scenario.title,
+            undo: () => { if (previous) addToGuestPlan(previous); else removeFromGuestPlan(guestActivityId); },
+          });
+          onOpenChange(false);
+          return;
+        }
+      }
+
       // Сохраняем pending action и переходим на auth
       setPending(result);
 
@@ -204,6 +227,8 @@ export function SaveActivityFlowAdaptive({
       pendingEntityId,
       planAttribution,
       resolvedNext,
+      collectionTarget,
+      scenario.title,
     ],
   );
 
@@ -268,14 +293,17 @@ export function SaveActivityFlowAdaptive({
     <div
       className={cn(
         "flex flex-col",
-        phase === "auth" || phase === "completion"
+        phase === "completion"
           ? "h-full"
+          : phase === "auth"
+            ? "overflow-x-clip"
           : isIdeaOnly
             ? "min-h-[300px]"
             : "min-h-[420px]",
       )}
     >
       {phase === "select" && (
+        <div className={returned ? "animate-in slide-in-from-left duration-300" : undefined}>
         <SaveToPlanPickerBody
           key="pick"
           scenario={scenario}
@@ -291,34 +319,22 @@ export function SaveActivityFlowAdaptive({
           onClose={() => onOpenChange(false)}
           showVisibilityToggle={false}
         />
+        </div>
       )}
       {phase === "auth" && pending && (
-        <div className="flex flex-col h-full overflow-y-auto px-5 pt-5 pb-8">
-          <div className="flex items-center justify-between mb-auto pb-6">
-            <button
-              type="button"
-              onClick={() => { setPhase("select"); setPending(null); }}
-              className="flex items-center gap-1.5 text-sm font-medium text-neutral-500 hover:text-neutral-900 transition-colors"
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0">
-                <path d="M10 12L6 8l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-              Назад
-            </button>
-            <ModalCloseButton onClick={() => onOpenChange(false)} />
-          </div>
-          <div className="flex flex-1 flex-col justify-center">
-            <CompactSaveAuthPanel
-              embedded
-              resetKey="auth"
-              title={authCopy(pending).title}
-              subtitle={authCopy(pending).subtitle}
-              skipRedirect
-              nextHref={resolvedNext}
-              onAuthSuccess={handleAuthSuccess}
-            />
-          </div>
-        </div>
+        // Шаг входа приезжает сбоку, «Назад» возвращает к выбору даты.
+        <AuthWindowBody className="animate-in slide-in-from-right duration-300">
+          <CompactSaveAuthPanel
+            embedded
+            resetKey="auth"
+            title={authCopy(pending).title}
+            subtitle={authCopy(pending).subtitle}
+            cover={scenario.kind === "quickdate" && scenario.ticket ? <ActivityTicketCard source={scenario.ticket} /> : null}
+            skipRedirect
+            nextHref={resolvedNext}
+            onAuthSuccess={handleAuthSuccess}
+          />
+        </AuthWindowBody>
       )}
       {phase === "completion" && pending && (
         <div className="flex flex-col h-full overflow-y-auto">
@@ -364,8 +380,9 @@ export function SaveActivityFlowAdaptive({
       open={open}
       onOpenChange={onOpenChange}
       title={isIdeaOnly ? "Сохранить статью" : "Сохранить активность"}
-      fixedHeight={phase === "auth" || phase === "completion"}
-      showCloseButton={phase !== "auth" && phase !== "completion"}
+      fixedHeight={phase === "completion"}
+      showCloseButton={phase !== "completion"}
+      onBack={phase === "auth" ? () => { setPhase("select"); setPending(null); setReturned(true); } : undefined}
     >
       {body}
     </SaveFlowContainer>

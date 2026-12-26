@@ -1,5 +1,6 @@
 "use client";
 
+import { StepHeading } from "../StepHeading";
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
@@ -57,13 +58,13 @@ function OfferCard({
       <div className="space-y-3 p-4">
         <div>
           <p className="text-xs text-stone-500">{offer.businessName} · {offer.placeTitle}</p>
-          <h3 className="mt-1 line-clamp-2 text-lg font-semibold text-stone-950">{offer.title}</h3>
+          <h3 className="mt-1 line-clamp-2 text-[17px] font-semibold text-[#141210]">{offer.title}</h3>
         </div>
         <div className="flex items-center justify-between gap-3">
           <span className="font-semibold text-stone-900">{priceLabel(offer)}</span>
           <button type="button" onClick={onToggle} aria-pressed={selected}
             className={"rounded-full px-4 py-2 text-sm font-semibold " +
-              (selected ? "bg-stone-900 text-white" : "bg-orange-600 text-white")}>
+              (selected ? "bg-[#141210] text-white" : "bg-primary text-white")}>
             {selected ? "Выбрано" : type === "base" ? "Выбрать основу" : "Добавить"}
           </button>
         </div>
@@ -107,15 +108,15 @@ export function StepPick({
 
   if (error) return (
     <section className="mx-auto max-w-3xl space-y-4 py-16 text-center" role="alert">
-      <h2 className="text-2xl font-semibold">Каталог временно недоступен</h2>
+      <h2 className="text-[19px] font-semibold text-[#141210]">Каталог временно недоступен</h2>
       <p className="text-stone-600">{error}. Заявки не отправлены.</p>
-      <button className="rounded-full bg-stone-900 px-6 py-3 text-white" onClick={onRetry}>Повторить загрузку</button>
+      <button className="rounded-full bg-primary px-6 py-3 font-semibold text-white" onClick={onRetry}>Повторить загрузку</button>
     </section>
   );
 
   if (offers.length === 0) return (
     <section className="mx-auto max-w-3xl space-y-4 py-16 text-center">
-      <h2 className="text-3xl font-semibold">
+      <h2 className="text-[24px] font-semibold text-[#141210]">
         {allOfferCount === 0 ? "Пока нет опубликованных предложений" : "По выбранным условиям нет предложений"}
       </h2>
       <p className="text-stone-600">
@@ -124,7 +125,7 @@ export function StepPick({
           : "Попробуйте изменить бюджет или параметры праздника на предыдущем шаге."}
         {" "}Никаких бронирований и подтверждений не создано.
       </p>
-      <Link className="inline-flex rounded-full bg-stone-900 px-6 py-3 text-white"
+      <Link className="inline-flex rounded-full bg-primary px-6 py-3 font-semibold text-white"
         href={"/" + citySlug + "/birthday"}>Посмотреть раздел праздников</Link>
     </section>
   );
@@ -133,17 +134,16 @@ export function StepPick({
   return (
     <section className="space-y-9" aria-label="Реальные предложения для праздника">
       <header className="space-y-3">
-        <p className="text-xs uppercase tracking-widest text-orange-700">Шаг 4 · подбор услуг</p>
-        <h2 className="text-3xl font-semibold leading-tight sm:text-5xl">Соберите ваш праздник</h2>
+        <StepHeading title="Соберите ваш праздник" />
         <p className="max-w-2xl text-stone-600">
           Только опубликованные предложения бизнеса. Цены предварительные;
           дата, время и окончательная стоимость пока не подтверждены.
         </p>
       </header>
       <div className="space-y-4">
-        <h3 className="text-xl font-semibold">{baseTitle}</h3>
+        <h3 className="text-[19px] font-semibold text-[#141210]">{baseTitle}</h3>
         {bases.length === 0 ? (
-          <p className="rounded-xl bg-stone-100 p-5 text-stone-600">
+          <p className="rounded-[20px] bg-[#F6F1E9] p-5 text-[#5C544B]">
             Для выбранного формата подходящей основной услуги не найдено. Вернитесь к формату или измените бюджет.
           </p>
         ) : (
@@ -160,7 +160,7 @@ export function StepPick({
         if (groupOffers.length === 0 && group.categories.every(category => category === "OTHER")) return null;
         return (
           <div key={group.title} className="space-y-4">
-            <h3 className="text-xl font-semibold">{group.title} <span className="text-sm font-normal text-stone-500">· необязательно</span></h3>
+            <h3 className="text-[19px] font-semibold text-[#141210]">{group.title} <span className="text-sm font-normal text-stone-500">· необязательно</span></h3>
             <div className="flex flex-wrap gap-2">
               {group.categories.filter(category => category !== "OTHER").map(category => {
                 const labels: Partial<Record<PartyCategoryKey, string>> = {
@@ -191,7 +191,7 @@ export function StepPick({
           </div>
         );
       })}
-      <p className="rounded-xl bg-orange-50 p-4 text-sm text-stone-700">
+      <p className="rounded-[20px] bg-[#F6F1E9] p-4 text-[14px] text-[#5C544B]">
         Важно: выбор предложения не означает бронирование. Заявка будет отправлена только после запуска оформления заказа.
       </p>
     </section>

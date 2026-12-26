@@ -1,3 +1,4 @@
+import { ProfileUserProvider } from "@/components/account/ProfileUserContext";
 import type { AccountMenuUser } from "@/lib/account/types";
 import { NotificationSurfaceBootstrap } from "@/features/notifications/NotificationSurfaceBootstrap";
 import { BusinessCabinetNav } from "./BusinessCabinetNav";
@@ -14,7 +15,7 @@ interface BusinessShellProps {
 
 export function BusinessShell({ canBill, children, user, buildInfo }: BusinessShellProps) {
   return (
-    <div className="min-h-dvh bg-[linear-gradient(180deg,#f9f7f3_0%,#f5f5f4_100%)]">
+    <div className="biz-cabinet min-h-dvh bg-white">
       <NotificationSurfaceBootstrap surface="business" />
       <BusinessHeader canBill={canBill} user={user} buildInfo={buildInfo} />
 
@@ -29,7 +30,7 @@ export function BusinessShell({ canBill, children, user, buildInfo }: BusinessSh
         <main className="min-w-0 flex-1 w-full px-4 py-5 sm:px-6 sm:py-6 lg:w-auto lg:px-8">
           <div className="mx-auto w-full min-w-0 max-w-[1380px] space-y-6">
             <BusinessCabinetNav />
-            {children}
+            <ProfileUserProvider user={{ ...user, canBill }}>{children}</ProfileUserProvider>
           </div>
         </main>
       </div>

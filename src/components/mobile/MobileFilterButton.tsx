@@ -1,6 +1,6 @@
 "use client";
 
-import { SlidersHorizontal } from "lucide-react";
+import { TuningIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { useRefinementFilters } from "@/contexts/RefinementFiltersContext";
 import type { Intent } from "@/lib/intent";
@@ -33,17 +33,18 @@ export function MobileFilterButton({ intent, className }: MobileFilterButtonProp
       type="button"
       onClick={handleClick}
       className={cn(
-        "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border shadow-sm transition-all duration-200 active:scale-[0.98]",
-        "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50",
+        "relative flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full outline-none transition-transform focus-visible:ring-2 focus-visible:ring-[#EF8759] active:scale-[0.98]",
+        activeCount > 0 ? "bg-[#FFE8DC] text-[#A84A22]" : "bg-[#F6F1E9] text-[#141210]",
         className,
       )}
       aria-label={activeCount > 0 ? `Фильтры, активно: ${activeCount}` : "Открыть фильтры"}
     >
-      <SlidersHorizontal className="h-5 w-5 text-gray-600" />
+      <TuningIcon className="h-6 w-6" />
 
       {activeCount > 0 && (
-        <div className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-white" aria-hidden="true">
-        </div>
+        <span aria-hidden className="absolute -right-[3px] -top-[3px] flex h-[21px] min-w-[21px] items-center justify-center rounded-full bg-[#EF8759] px-1 text-[13px] font-semibold text-white">
+          {activeCount}
+        </span>
       )}
     </button>
   );

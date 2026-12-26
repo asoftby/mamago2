@@ -1,3 +1,4 @@
+import { boostPrice } from "@/lib/billing/boostOptions";
 import { isDeferredPublicFeatureEnabled } from "@/lib/config/publicReleaseScope";
 import { utcEventTimestampSql } from "@/server/services/analytics/canonicalAudience";
 import { BillingReferenceType, BillingTransactionType, Prisma } from "@prisma/client";
@@ -126,13 +127,15 @@ export async function purchaseOfferBoost(params: {
     }
 
     const endAt = new Date(now.getTime() + option.durationDays * 24 * 60 * 60 * 1000);
+    const price = boostPrice(option.price, targetRegionIds);
     const boost = await tx.boost.create({
       data: {
         offerId: offer.id,
+        businessId: params.businessId,
         startAt: now,
         endAt,
         durationDays: option.durationDays,
-        price: new Prisma.Decimal(option.price),
+        price: new Prisma.Decimal(price),
         currency: BILLING_CURRENCY,
         purchaseRequestKey: params.requestKey,
         targetRegionIds,
@@ -141,7 +144,7 @@ export async function purchaseOfferBoost(params: {
 
     const transaction = await debitBusinessDepositInTx(tx, {
       accountId: account.id,
-      amount: option.price,
+      amount: price,
       type: BillingTransactionType.FEATURE_CHARGE,
       description: `Boost предложения «${offer.title}» на ${option.durationDays} дн.`,
       referenceType: BillingReferenceType.OFFER,
@@ -152,7 +155,7 @@ export async function purchaseOfferBoost(params: {
         offerId: offer.id,
         optionId: option.id,
         durationDays: option.durationDays,
-        price: option.price,
+        price,
         currency: BILLING_CURRENCY,
         requestKey: params.requestKey,
         targetRegionIds,

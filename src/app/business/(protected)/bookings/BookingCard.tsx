@@ -86,10 +86,10 @@ export function BookingCard({ booking, onStatusChange }: BookingCardProps) {
   return (
     <div
       className={cn(
-        "rounded-2xl border bg-white transition-shadow",
+        "rounded-[22px] border bg-white transition-shadow",
         isNew
           ? "border-blue-200 bg-blue-50/30 shadow-[0_1px_3px_rgba(59,130,246,0.08)] hover:shadow-[0_4px_16px_rgba(59,130,246,0.12)]"
-          : "border-stone-200 shadow-[0_1px_3px_rgba(15,23,42,0.04)] hover:shadow-[0_4px_16px_rgba(15,23,42,0.07)]",
+          : "border-[#ECE6DD] shadow-[0_1px_3px_rgba(15,23,42,0.04)] hover:shadow-[0_4px_16px_rgba(15,23,42,0.07)]",
         sla === "danger" && "border-red-200 bg-red-50/20",
         isStale && staleType === "BOOKING_NEEDS_ATTENTION" && "border-violet-200 bg-violet-50/20",
       )}
@@ -105,7 +105,7 @@ export function BookingCard({ booking, onStatusChange }: BookingCardProps) {
             <BusinessChip tone={STATUS_TONE[booking.status]} size="compact">
               {STATUS_LABEL[booking.status]}
             </BusinessChip>
-            <span className="text-xs font-semibold tabular-nums text-stone-500">№ {booking.requestNumber}</span>
+            <span className="text-xs font-semibold tabular-nums text-[#6F675F]">№ {booking.requestNumber}</span>
             {/* Type label from display — extensible for any source type */}
             <BusinessChip tone="warning" size="compact">
               {display.typeLabel}
@@ -132,20 +132,20 @@ export function BookingCard({ booking, onStatusChange }: BookingCardProps) {
           </div>
 
           {(booking.classGroupTitle || booking.classTariffTitle) && (
-            <div className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-800">
+            <div className="rounded-[18px] border border-[#ECE6DD] bg-[#FBF8F4] px-3 py-2 text-sm text-[#141210]">
               {booking.classGroupTitle && <span className="font-medium">Группа: {booking.classGroupTitle}</span>}
               {booking.classTariffTitle && <span className="ml-2 font-medium">Тариф: {booking.classTariffTitle}</span>}
-              {booking.classTariffPrice ? <span className="ml-2 text-stone-600">· {booking.classTariffPrice} {booking.classTariffUnit ?? ""}</span> : null}
+              {booking.classTariffPrice ? <span className="ml-2 text-[#5C544B]">· {booking.classTariffPrice} {booking.classTariffUnit ?? ""}</span> : null}
             </div>
           )}
           {/* Title from display */}
-          <h3 className="text-[15px] font-semibold text-stone-900 leading-snug">
+          <h3 className="text-[15px] font-semibold text-[#141210] leading-snug">
             {display.title}
           </h3>
 
           {/* Subtitle from display (shift dates, event time, etc.) */}
           {display.subtitle && (
-            <div className="flex items-center gap-1.5 text-[13px] text-[#EF8759]">
+            <div className="flex items-center gap-1.5 text-[13px] text-brand">
               <CalendarDays className="h-3.5 w-3.5 shrink-0" />
               <span>{display.subtitle}</span>
             </div>
@@ -153,35 +153,35 @@ export function BookingCard({ booking, onStatusChange }: BookingCardProps) {
 
           {/* Meta from display (child info, etc.) */}
           {display.meta && (
-            <p className="text-[13px] text-stone-500">{display.meta}</p>
+            <p className="text-[13px] text-[#6F675F]">{display.meta}</p>
           )}
         </div>
 
         {/* Created at */}
-        <span className="shrink-0 text-[11px] text-stone-400 pt-0.5 whitespace-nowrap">
+        <span className="shrink-0 text-[11px] text-[#8B837A] pt-0.5 whitespace-nowrap">
           {formatDistanceToNow(new Date(booking.createdAt), { addSuffix: true, locale: ru })}
         </span>
       </div>
 
       {/* ── Customer info ── */}
-      <div className="grid grid-cols-1 gap-2.5 border-t border-stone-100 px-5 py-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2.5 border-t border-[#ECE6DD] px-5 py-4 sm:grid-cols-2">
         <div className="flex items-center gap-2">
-          <User className="h-4 w-4 shrink-0 text-stone-400" />
-          <span className="text-[14px] font-medium text-stone-900 truncate">
+          <User className="h-4 w-4 shrink-0 text-[#8B837A]" />
+          <span className="text-[14px] font-medium text-[#141210] truncate">
             {booking.customerName}
           </span>
           {booking.directThreadId ? (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] text-stone-600">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F6F1E9] px-2 py-0.5 text-[11px] text-[#5C544B]">
               <MessageCircle className="h-3 w-3" /> Есть чат
             </span>
           ) : null}
         </div>
 
         <div className="flex items-center gap-2">
-          <Phone className="h-4 w-4 shrink-0 text-stone-400" />
+          <Phone className="h-4 w-4 shrink-0 text-[#8B837A]" />
           <a
             href={`tel:${booking.customerPhone}`}
-            className="text-[14px] text-stone-700 hover:text-[#EF8759] transition-colors"
+            className="text-[14px] text-[#3A342E] hover:text-brand transition-colors"
           >
             {booking.customerPhone}
           </a>
@@ -189,8 +189,8 @@ export function BookingCard({ booking, onStatusChange }: BookingCardProps) {
 
         {(booking.childName || booking.childAge != null) && (
           <div className="flex items-center gap-2 sm:col-span-2">
-            <Baby className="h-4 w-4 shrink-0 text-stone-400" />
-            <span className="text-[14px] text-stone-700">
+            <Baby className="h-4 w-4 shrink-0 text-[#8B837A]" />
+            <span className="text-[14px] text-[#3A342E]">
               {[
                 booking.childName,
                 booking.childAge != null ? `${booking.childAge} лет` : null,
@@ -204,9 +204,9 @@ export function BookingCard({ booking, onStatusChange }: BookingCardProps) {
 
       {/* ── Comment ── */}
       {booking.customerComment && (
-        <div className="flex items-start gap-2 border-t border-stone-100 px-5 py-3">
-          <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-stone-400" />
-          <p className="text-[13px] italic text-stone-500 leading-relaxed">
+        <div className="flex items-start gap-2 border-t border-[#ECE6DD] px-5 py-3">
+          <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#8B837A]" />
+          <p className="text-[13px] italic text-[#6F675F] leading-relaxed">
             &ldquo;{booking.customerComment}&rdquo;
           </p>
         </div>
@@ -216,13 +216,13 @@ export function BookingCard({ booking, onStatusChange }: BookingCardProps) {
       <BookingHistory bookingId={booking.id} key={`${booking.id}-${booking.status}`} />
 
       {/* ── Actions ── */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 px-5 py-4">
+      <div className="flex flex-wrap items-center gap-2 border-t border-[#ECE6DD] px-5 py-4">
         <a
           href={`tel:${booking.customerPhone}`}
           onClick={handlePhoneClick}
           className={cn(
-            "inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5",
-            "text-[13px] font-medium text-stone-700 transition-colors hover:border-stone-300 hover:bg-stone-50",
+            "inline-flex h-9 items-center gap-1.5 rounded-[18px] border border-[#ECE6DD] bg-white px-3.5",
+            "text-[13px] font-medium text-[#3A342E] transition-colors hover:border-[#CFC8BF] hover:bg-[#FBF8F4]",
           )}
         >
           <Phone className="h-3.5 w-3.5" />
@@ -275,7 +275,7 @@ function ActionButton({
   const cls = {
     success: "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
     danger: "border-red-200 bg-red-50 text-red-700 hover:bg-red-100",
-    neutral: "border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100",
+    neutral: "border-[#ECE6DD] bg-[#FBF8F4] text-[#3A342E] hover:bg-[#F6F1E9]",
   }[tone];
 
   return (
@@ -284,7 +284,7 @@ function ActionButton({
       onClick={onClick}
       disabled={disabled || loading}
       className={cn(
-        "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5",
+        "inline-flex h-9 items-center gap-1.5 rounded-[18px] border px-3.5",
         "text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
         cls,
       )}

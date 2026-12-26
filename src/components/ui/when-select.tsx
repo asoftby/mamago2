@@ -1,5 +1,6 @@
 "use client";
 
+import { Calendar } from "@/components/ui/calendar";
 import * as React from "react";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { cn } from "@/lib/utils";
@@ -181,12 +182,6 @@ export function WhenSelect({
       }
     }
   }, [open, selected, today, tomorrow, weekStart, weekEnd, variant]);
-
-  const [month, setMonth] = React.useState(now.getMonth());
-  const [year, setYear] = React.useState(now.getFullYear());
-  const firstDay = new Date(year, month, 1);
-  const startOffset = (firstDay.getDay() === 0 ? 7 : firstDay.getDay()) - 1;
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
 
   const weekendRangeText = formatRange(weekStart, weekEnd);
   
@@ -422,121 +417,16 @@ export function WhenSelect({
     </button>
   );
 
-  const renderCalendar = () => {
-    // Create today at midnight for accurate past date comparison
-    const todayStart = new Date(now);
-    todayStart.setHours(0, 0, 0, 0);
-    
-    return (
-      <div className="space-y-4 pb-4">
-        <div className="flex items-center justify-between px-1">
-          <button
-            className="h-8 w-8 rounded-full hover:bg-muted/40 flex items-center justify-center"
-            onClick={() => {
-              const nm = month - 1;
-              if (nm < 0) {
-                setMonth(11);
-                setYear((y) => y - 1);
-              } else setMonth(nm);
-            }}
-            aria-label="Prev"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <div className="text-base font-semibold">
-            {new Date(year, month, 1).toLocaleDateString("ru-RU", { month: "long", year: "numeric" })}
-          </div>
-          <button
-            className="h-8 w-8 rounded-full hover:bg-muted/40 flex items-center justify-center"
-            onClick={() => {
-              const nm = month + 1;
-              if (nm > 11) {
-                setMonth(0);
-                setYear((y) => y + 1);
-              } else setMonth(nm);
-            }}
-            aria-label="Next"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="grid grid-cols-7 text-center text-xs text-muted-foreground">
-          {["п", "в", "с", "ч", "п", "с", "в"].map((w, i) => (
-            <div key={i} className="py-1">
-              {w}
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-7 gap-1">
-          {Array.from({ length: startOffset }).map((_, i) => (
-            <div key={`e-${i}`} className="h-9" />
-          ))}
-          {Array.from({ length: daysInMonth }).map((_, i) => {
-            const d = new Date(year, month, i + 1);
-            const isPast = d < todayStart;
-            const isToday =
-              d.getDate() === now.getDate() &&
-              d.getMonth() === now.getMonth() &&
-              d.getFullYear() === now.getFullYear();
-            const isTomorrow =
-              d.getDate() === tomorrow.getDate() &&
-              d.getMonth() === tomorrow.getMonth() &&
-              d.getFullYear() === tomorrow.getFullYear();
-            
-            // Нормализуем даты для корректного сравнения (убираем время)
-            const normalizedD = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-            const normalizedPendingFrom = pendingFrom ? new Date(pendingFrom.getFullYear(), pendingFrom.getMonth(), pendingFrom.getDate()) : null;
-            const normalizedPendingTo = pendingTo ? new Date(pendingTo.getFullYear(), pendingTo.getMonth(), pendingTo.getDate()) : null;
-            
-            // Исправляем логику для выходных - проверяем диапазон, а не только точные даты
-            const isWeekendDay = 
-              activePreset === "weekend" && 
-              normalizedPendingFrom && 
-              normalizedPendingTo && 
-              normalizedD >= normalizedPendingFrom && 
-              normalizedD <= normalizedPendingTo;
-            
-            const isInPendingRange =
-              normalizedPendingFrom &&
-              normalizedPendingTo &&
-              normalizedD >= normalizedPendingFrom &&
-              normalizedD <= normalizedPendingTo;
-            const isPendingStart = normalizedPendingFrom && normalizedD.getTime() === normalizedPendingFrom.getTime();
-            const isPendingEnd = normalizedPendingTo && normalizedD.getTime() === normalizedPendingTo.getTime();
-            
-            // Определяем, активна ли дата из-за пресета
-            const isPresetActive = 
-              (activePreset === "today" && isToday) ||
-              (activePreset === "tomorrow" && isTomorrow) ||
-              (activePreset === "weekend" && isWeekendDay);
-            
-            return (
-              <button
-                key={i}
-                className={cn(
-                  "h-9 rounded-full text-sm transition-colors",
-                  isPast && "opacity-50 text-muted-foreground cursor-not-allowed pointer-events-none",
-                  !isPast && "hover:bg-muted/40",
-                  isToday && !isPast && "text-foreground font-semibold",
-                  // Стандартная заливка для диапазона
-                  isInPendingRange && !isPast && !isPresetActive && "bg-muted",
-                  // Заливка для начала и конца диапазона
-                  isPendingStart && !isPast && !isPresetActive && "bg-primary/20",
-                  isPendingEnd && !isPast && !isPresetActive && "bg-primary/30",
-                  // Специальная заливка для пресетов (такая же как у кнопок)
-                  isPresetActive && !isPast && "border-[#EF8759] bg-[#EF8759]/5 text-[#EF8759] font-medium"
-                )}
-                onClick={() => !isPast && handleDateClick(d)}
-                disabled={isPast}
-              >
-                {i + 1}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
+  const renderCalendar = () => (
+    <div className="pb-4">
+      <Calendar
+        value={isValidDate(pendingFrom) ? pendingFrom : null}
+        rangeStart={pendingFrom}
+        rangeEnd={pendingTo}
+        onChange={(date) => date && handleDateClick(date)}
+      />
+    </div>
+  );
 
   const desktopContent = (
     <div className="grid grid-cols-2 gap-4">

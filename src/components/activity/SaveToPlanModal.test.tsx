@@ -56,44 +56,28 @@ const articleScenario: SaveScenario = {
   assert.equal(withInheritedSaveSearchContext(idea, context(["child-a"]), "FAMILY"), idea);
 }
 
-// Both quick-date and fixed-session confirmation remain available in free search.
+// Plan save asks for a date; a single date is preselected and ready to confirm.
 {
   const date = addDaysLocal(getLocalDateKey(), 5);
-  const quick = render({
-    scenario: { kind: "quickdate", title: "Событие", eventPlanDateOptions: [date] },
+  const one = render({ scenario: { kind: "quickdate", title: "Событие", eventPlanDateOptions: [date] } });
+  assert.ok(one.includes("В план: "), "date confirmation exists");
+  assert.ok(!/<button\b[^>]*\bdisabled=""/.test(one), "free-search save is enabled");
+
+  const many = render({
+    scenario: { kind: "quickdate", title: "Событие", eventPlanDateOptions: [date, addDaysLocal(date, 1)] },
   });
-  assert.ok(!quick.includes("Для кого сохраняем"));
-  const confirmButton = quick.match(/<button\b[^>]*aria-label="Добавить в план"[^>]*>/)?.[0];
-  assert.ok(confirmButton, "date confirmation exists");
-  assert.ok(!/\bdisabled\b/.test(confirmButton), "free-search save is enabled");
-  const fixed = render({
-    scenario: { kind: "confirm", title: "Событие", dateISO: date, dateLabel: date, timeLabel: "12:00" },
-  });
-  assert.ok(!fixed.includes("Для кого сохраняем"));
-  assert.ok(fixed.includes("Добавить в план"));
+  assert.ok(many.includes("Выберите день"), "no silent default date");
 }
 
 // ── Article: unsaved state ──────────────────────────────────────────────────
 {
   const html = render({ scenario: articleScenario, isIdea: false, inPlan: false });
 
-  // Required copy present (rendered lowercase in source; uppercase is a pure
-  // CSS text-transform, same convention as the pre-existing "сохранить
-  // активность" eyebrow — see IdeaOnlyView).
-  assert.ok(html.includes("сохранить публикацию"), "shared publication save header");
-  // "на потом" is a nested <span> (editorial serif italic accent) inside the
-  // heading, so match the two parts rather than one exact phrase.
-  assert.ok(html.includes("Сохранить"), "shared heading base present");
-  assert.ok(html.includes("в идеи"), "shared heading accent present");
-  assert.ok(
-    html.includes("Детская зона MamaGo на фестивале огня Феникс"),
-    "article title present",
-  );
+  // Тот же экран «Куда сохранить?», что и у событий, без стрелки «назад».
+  assert.ok(html.includes("Куда сохранить"), "shared save-to-ideas screen");
+  assert.ok(html.includes("Детская зона MamaGo на фестивале огня Феникс"), "article title present");
   assert.ok(html.includes("Сохранить в идеи"), "single action: save to ideas");
-  assert.ok(
-    html.includes("Вернуться к публикации позже"),
-    "ideas action subtitle: article-specific, no 'без конкретного дня'",
-  );
+  assert.ok(!html.includes('aria-label="Назад"'), "no back on the only step");
 
   // Date-picker UI must be entirely absent — not just hidden via CSS.
   assert.ok(!html.includes("Показать все"), "no 'show all dates' button");
@@ -101,7 +85,6 @@ const articleScenario: SaveScenario = {
   assert.ok(!html.includes("Время по записи"), "no time-chip/session UI");
   assert.ok(!html.includes("В какой"), "no date-slider heading");
   assert.ok(!html.includes("напомнить"), "no date-slider heading");
-  assert.ok(!html.includes("Куда сохранить"), "no editorial date-choice heading");
   // Activity's default IdeasRow copy must not leak into the Article view.
   assert.ok(!html.includes("или без даты"), "article still has no date selection");
 }
@@ -110,12 +93,8 @@ const articleScenario: SaveScenario = {
 {
   const html = render({ scenario: articleScenario, isIdea: true, inPlan: false });
 
-  assert.ok(html.includes("уже в идеях"), "saved-as-idea state shown in shared header");
-  assert.ok(
-    html.includes("Детская зона MamaGo на фестивале огня Феникс"),
-    "article title present in saved state",
-  );
-  assert.ok(html.includes("В коллекцию"), "collection selection remains available");
+  assert.ok(html.includes("Применить"), "collection selection remains available");
+  assert.ok(html.includes("Убрать из идей"), "removal remains available");
 
   // No upsell to plan a date, and no date UI at all, even if legacy
   // inPlan/planDate state existed.
@@ -155,10 +134,8 @@ const activityScenario: SaveScenario = {
 {
   const html = render({ scenario: activityScenario, isIdea: false, inPlan: false });
 
-  assert.ok(html.includes("В какой"), "date-slider heading still renders for activities");
-  assert.ok(html.includes("напомнить"), "date-slider heading still renders for activities");
-  assert.ok(html.includes("Показать все 7 дат"), "'show all dates' still available");
-  assert.ok(html.includes("или без даты"), "'or without date' divider still present");
+  assert.ok(html.includes("Когда идём?"), "date heading for activities");
+  assert.ok(html.includes("Другая дата"), "all dates stay reachable");
   assert.ok(html.includes("Сохранить в идеи"), "idea fallback still offered alongside dates, default copy unchanged");
   // Article-specific copy must never leak into the Activity scenario.
   assert.ok(!html.includes("Добавить в идеи"), "Article's idea CTA copy not reused for Activity");
@@ -168,10 +145,7 @@ const activityScenario: SaveScenario = {
 // Saved events use the same date slider as new events, with context actions.
 {
   const html = render({ scenario: activityScenario, isIdea: true, inPlan: false });
-  assert.ok(html.includes("На когда"), "saved events use the planning headline");
-  assert.ok(html.includes("запланируем"), "saved events prompt to plan");
-  assert.ok(html.includes("Запланировать"), "saved events use the planning action");
-  assert.ok(html.includes("уже в идеях"), "saved state appears in the shared header");
+  assert.ok(html.includes("Когда идём?"), "saved events use the planning headline");
   assert.ok(html.includes("Убрать из идей"), "saved state can still be removed");
   assert.ok(!html.includes("Готовы"), "old separate upsell screen is not rendered");
 }
@@ -185,7 +159,6 @@ const activityScenario: SaveScenario = {
     collectionTarget: { activityId: "test-activity" },
   });
   assert.ok(html.includes("В коллекцию"), "collection action is available");
-  assert.ok(html.includes("Выбрать или изменить коллекцию"), "collection card has subtitle");
   assert.ok(html.includes("Убрать из идей"), "removal remains available");
   assert.ok(!html.includes("rounded-full bg-surface-muted px-3 py-2"), "old chips are absent");
 }
@@ -197,8 +170,8 @@ const activityScenario: SaveScenario = {
     scenario: { kind: "quickdate", title: "Разовое событие", eventPlanDateISO: start },
     isIdea: true,
   });
-  assert.ok(html.includes("1 дата"), "one-day event exposes exactly one date");
-  assert.ok(!html.includes("Показать все 7 дат"), "no invented week of dates");
+  assert.ok(html.includes("В план: "), "one-day event is preselected");
+  assert.ok(!html.includes("Другая дата") && !html.includes("Выберите день"), "no invented week of dates");
 }
 
 // For existing plans the initial selection must be the plan date, not the first session.
@@ -211,20 +184,21 @@ const activityScenario: SaveScenario = {
     inPlan: true,
     planDate: planned,
   });
-  assert.ok(html.includes("Изменить дату"), "existing plan has contextual update action");
-  assert.ok(html.includes(planned.slice(8)), "existing plan date appears in the selected confirmation");
+  assert.ok(html.includes("Перенести: "), "existing plan has contextual update action");
+  assert.ok(html.includes(`${Number(planned.slice(8))} `), "existing plan date appears in the selected confirmation");
 }
 
-// The article collection slide retains its entity label and scrolls as a whole
+// The collection slide has one way to save (the main button) and scrolls as a whole
 // on short desktop viewports, keeping the footer reachable.
 {
-  const html = renderToStaticMarkup(<IdeaCollectionStep title="Статья" kicker="сохранить статью"
+  const html = renderToStaticMarkup(<IdeaCollectionStep title="Статья"
     isIdea={false} onBack={() => {}} onApply={() => {}} />);
-  assert.ok(html.includes("сохранить статью"));
-  assert.ok(!html.includes("сохранить активность"));
+  assert.ok(!html.includes("сохранить активность"), "no label above the heading");
+  assert.ok(html.includes('aria-label="Назад"'), "back sits next to the heading");
   assert.ok(html.includes("Куда сохранить"));
   assert.ok(html.includes("max-h-[85dvh] overflow-y-auto"));
-  assert.ok(html.includes("Без коллекции"));
+  assert.ok(html.includes("Сохранить в идеи"));
+  assert.ok(!html.includes("Без коллекции"), "no second way to save without a collection");
 }
 
 console.log("SaveToPlanModal (Article ideaOnly vs Activity regression) tests: OK");

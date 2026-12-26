@@ -46,6 +46,6 @@ settings.onClick();
 assert.equal(settingsCalls, 1, "row must call onGoToSettings (business surface in business mode)");
 
 // Without an owner balance, no top-up action.
-assert.equal((model as { topUpDisabled?: boolean }).topUpDisabled, true);
+assert.equal((model as { businessBalanceBYN?: number }).businessBalanceBYN, undefined);
 
 console.log("accountMenuBuilders.business.test: OK");

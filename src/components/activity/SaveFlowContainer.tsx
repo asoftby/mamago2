@@ -4,6 +4,7 @@ import * as React from "react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ModalBackButton } from "@/components/ui/modal-close-button";
 import { cn } from "@/lib/utils";
 
 export type SaveFlowContainerProps = {
@@ -11,6 +12,8 @@ export type SaveFlowContainerProps = {
   onOpenChange: (open: boolean) => void;
   children: React.ReactNode;
   title?: string;
+  /** Стрелка «Назад» в шапке окна, напротив крестика. */
+  onBack?: () => void;
   /** Фиксирует высоту Dialog чтобы не прыгала при смене фаз */
   fixedHeight?: boolean;
   /** false — фаза сама рендерит свою (inline) кнопку закрытия, контейнерная не нужна */
@@ -33,7 +36,10 @@ export function SaveFlowContainer({
   title = "Сохранить активность",
   fixedHeight = false,
   showCloseButton = true,
+  onBack,
 }: SaveFlowContainerProps) {
+  // Та же высота и отступ, что у крестика окна.
+  const back = onBack ? <ModalBackButton onClick={onBack} className="absolute left-4 top-4" /> : null;
   const isDesktop = useMediaQuery("(min-width: 640px)");
   const [mounted, setMounted] = React.useState(false);
   React.useEffect(() => { setMounted(true); }, []);
@@ -55,6 +61,7 @@ export function SaveFlowContainer({
           <DialogHeader className="sr-only">
             <DialogTitle>{title}</DialogTitle>
           </DialogHeader>
+          {back}
           <div className={cn("overflow-y-auto", fixedHeight ? "h-[520px]" : "")}>{children}</div>
         </DialogContent>
       </Dialog>
@@ -76,6 +83,7 @@ export function SaveFlowContainer({
           <div className="h-1 w-10 rounded-full" style={{ background: "rgba(20,18,16,.18)" }} />
         </div>
         <SheetTitle className="sr-only">{title}</SheetTitle>
+        {back}
         <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
         <div className="h-[env(safe-area-inset-bottom)] shrink-0" />
       </SheetContent>

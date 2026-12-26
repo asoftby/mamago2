@@ -93,7 +93,7 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
     const config: Record<string, { label: string; className: string }> = {
       ACTIVE: { label: "Активен", className: "bg-green-100 text-green-700" },
       SUSPENDED: { label: "Приостановлен", className: "bg-red-100 text-red-700" },
-      CLOSED: { label: "Закрыт", className: "bg-gray-100 text-gray-700" },
+      CLOSED: { label: "Закрыт", className: "bg-[#F6F1E9] text-[#3A342E]" },
     };
     const { label, className } = config[status] || config.ACTIVE;
     return (
@@ -120,7 +120,7 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
       SUCCEEDED: { label: "Успешно", className: "bg-green-100 text-green-700" },
       PENDING: { label: "В обработке", className: "bg-yellow-100 text-yellow-700" },
       FAILED: { label: "Ошибка", className: "bg-red-100 text-red-700" },
-      CANCELED: { label: "Отменено", className: "bg-gray-100 text-gray-700" },
+      CANCELED: { label: "Отменено", className: "bg-[#F6F1E9] text-[#3A342E]" },
     };
     const { label, className } = config[status] || config.PENDING;
     return (
@@ -152,14 +152,14 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
   if (loading) {
     return (
       <div className="text-center py-12">
-        <p className="text-gray-600">Загрузка...</p>
+        <p className="text-[#5C544B]">Загрузка...</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
+      <div className="p-4 bg-red-50 border border-red-200 rounded-[14px]">
         <p className="text-sm text-red-700">{error}</p>
       </div>
     );
@@ -167,8 +167,8 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
 
   if (!billingData) {
     return (
-      <div className="p-8 bg-gray-50 border border-gray-200 rounded-lg text-center">
-        <p className="text-gray-600">Billing-аккаунт не найден</p>
+      <div className="p-8 bg-[#FBF8F4] border border-[#ECE6DD] rounded-[14px] text-center">
+        <p className="text-[#5C544B]">Billing-аккаунт не найден</p>
       </div>
     );
   }
@@ -176,12 +176,12 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
   return (
     <div className="space-y-6">
       {/* Balance Card */}
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
+      <div className="bg-white border border-[#ECE6DD] rounded-[14px] p-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Left: Balance */}
           <div>
-            <p className="text-sm text-gray-600 mb-2">Текущий баланс</p>
-            <p className={`text-4xl font-bold mb-4 ${isLowBalance ? "text-orange-600" : "text-gray-900"}`}>
+            <p className="text-sm text-[#5C544B] mb-2">Текущий баланс</p>
+            <p className={`text-4xl font-bold mb-4 ${isLowBalance ? "text-orange-600" : "text-[#141210]"}`}>
               {formatPrice(billingData.depositBalance)}
             </p>
             {isLowBalance && (
@@ -192,14 +192,14 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
             )}
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
-                <span className="text-gray-600">Кредитный лимит:</span>
-                <span className="font-medium text-gray-900">
+                <span className="text-[#5C544B]">Кредитный лимит:</span>
+                <span className="font-medium text-[#141210]">
                   {formatPrice(billingData.creditLimit)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-600">Доступно всего:</span>
-                <span className="font-medium text-gray-900">
+                <span className="text-[#5C544B]">Доступно всего:</span>
+                <span className="font-medium text-[#141210]">
                   {formatPrice(billingData.availableBalance)}
                 </span>
               </div>
@@ -209,14 +209,14 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
           {/* Right: Status & Plan */}
           <div>
             <div className="mb-4">
-              <p className="text-sm text-gray-600 mb-2">Статус аккаунта</p>
+              <p className="text-sm text-[#5C544B] mb-2">Статус аккаунта</p>
               {getStatusBadge(billingData.status)}
             </div>
             {billingData.currentPlan && (
               <div>
-                <p className="text-sm text-gray-600 mb-2">Текущий тариф</p>
-                <p className="font-medium text-gray-900">{billingData.currentPlan.name}</p>
-                <p className="text-xs text-gray-500 mt-1">
+                <p className="text-sm text-[#5C544B] mb-2">Текущий тариф</p>
+                <p className="font-medium text-[#141210]">{billingData.currentPlan.name}</p>
+                <p className="text-xs text-[#6F675F] mt-1">
                   Действует до:{" "}
                   {format(new Date(billingData.currentPlan.currentPeriodEnd), "dd MMM yyyy", {
                     locale: ru,
@@ -229,7 +229,7 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
       </div>
 
       {/* Top-Up Info Block */}
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
+      <div className="bg-blue-50 border border-blue-200 rounded-[14px] p-6">
         <div className="flex items-start gap-4">
           <div className="flex-shrink-0">
             <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
@@ -237,8 +237,8 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
             </div>
           </div>
           <div className="flex-1">
-            <h3 className="font-medium text-gray-900 mb-1">Пополнение баланса</h3>
-            <p className="text-sm text-gray-700 mb-3">
+            <h3 className="font-medium text-[#141210] mb-1">Пополнение баланса</h3>
+            <p className="text-sm text-[#3A342E] mb-3">
               {billingData.topUpInstruction}
             </p>
             <a
@@ -253,9 +253,9 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
       </div>
 
       {/* Transactions Section */}
-      <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+      <div className="bg-white border border-[#ECE6DD] rounded-[14px] overflow-hidden">
         {/* Tabs */}
-        <div className="border-b border-gray-200 bg-gray-50">
+        <div className="border-b border-[#ECE6DD] bg-[#FBF8F4]">
           <div className="flex gap-1 p-2">
             {[
               { key: "all" as FilterType, label: "Все" },
@@ -269,8 +269,8 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
                 onClick={() => setFilter(tab.key)}
                 className={`px-4 py-2 text-sm font-medium rounded-md transition-colors ${
                   filter === tab.key
-                    ? "bg-white text-gray-900 shadow-sm"
-                    : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+                    ? "bg-white text-[#141210] shadow-sm"
+                    : "text-[#5C544B] hover:text-[#141210] hover:bg-[#F6F1E9]"
                 }`}
               >
                 {tab.label}
@@ -283,33 +283,33 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
         <TableContainer minWidthClassName="min-w-[640px]" scrollLabel="Операции по счёту, таблица">
           {filteredTransactions.length === 0 ? (
             <div className="p-12 text-center">
-              <p className="text-gray-600">Нет операций</p>
+              <p className="text-[#5C544B]">Нет операций</p>
             </div>
           ) : (
             <table className="w-full text-sm">
-              <thead className="bg-gray-50 border-b border-gray-200">
+              <thead className="bg-[#FBF8F4] border-b border-[#ECE6DD]">
                 <tr>
-                  <th className="text-left py-3 px-4 font-medium text-gray-700">Дата</th>
-                  <th className="text-left py-3 px-4 font-medium text-gray-700">Тип</th>
-                  <th className="text-right py-3 px-4 font-medium text-gray-700">Сумма</th>
-                  <th className="text-center py-3 px-4 font-medium text-gray-700">Статус</th>
-                  <th className="text-left py-3 px-4 font-medium text-gray-700">Описание</th>
+                  <th className="text-left py-3 px-4 font-medium text-[#3A342E]">Дата</th>
+                  <th className="text-left py-3 px-4 font-medium text-[#3A342E]">Тип</th>
+                  <th className="text-right py-3 px-4 font-medium text-[#3A342E]">Сумма</th>
+                  <th className="text-center py-3 px-4 font-medium text-[#3A342E]">Статус</th>
+                  <th className="text-left py-3 px-4 font-medium text-[#3A342E]">Описание</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {filteredTransactions.map((tx) => (
-                  <tr key={tx.id} className="hover:bg-gray-50">
-                    <td className="py-3 px-4 text-gray-700">
+                  <tr key={tx.id} className="hover:bg-[#FBF8F4]">
+                    <td className="py-3 px-4 text-[#3A342E]">
                       {format(new Date(tx.occurredAt), "dd MMM yyyy, HH:mm", {
                         locale: ru,
                       })}
                     </td>
                     <td className="py-3 px-4">
-                      <span className="font-medium text-gray-900">
+                      <span className="font-medium text-[#141210]">
                         {getTypeLabel(tx.type)}
                       </span>
                       {tx.subscription && (
-                        <p className="text-xs text-gray-500 mt-0.5">
+                        <p className="text-xs text-[#6F675F] mt-0.5">
                           {tx.subscription.planName}
                         </p>
                       )}
@@ -323,7 +323,7 @@ export function BillingOverviewClient({ businessId, initialBillingData }: Props)
                     <td className="py-3 px-4 text-center">
                       {getTransactionStatusBadge(tx.status)}
                     </td>
-                    <td className="py-3 px-4 text-gray-700">
+                    <td className="py-3 px-4 text-[#3A342E]">
                       {tx.publicDescription}
                     </td>
                   </tr>

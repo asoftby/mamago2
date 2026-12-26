@@ -2,7 +2,6 @@
 
 import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
 import * as React from "react";
-import { MapPin, Building2 } from "lucide-react";
 import { BYN_SYMBOL } from "@/lib/formatters/format-price";
 import { BelarusianRubleIcon } from "@/components/icons/BelarusianRubleIcon";
 
@@ -88,17 +87,18 @@ export function adaptActivityTicket(source: ActivityTicketSource): ActivityTicke
   };
 }
 
-export function ActivityTicketCard({ source, plain = false }: { source: ActivityTicketSource; plain?: boolean }) {
+/** Вырезы сверху и снизу на линии отрыва; `--stub` — ширина корешка. */
+const NOTCH = (y: string) => `radial-gradient(circle 9px at calc(100% - var(--stub)) ${y}, transparent 8.5px, black 9.5px)`;
+const TICKET_MASK = `${NOTCH("0")}, ${NOTCH("100%")}`;
+
+/** `coverOnly` — только обложка и корешок: название и место уже написаны рядом. */
+export function ActivityTicketCard({ source, coverOnly = false }: { source: ActivityTicketSource; coverOnly?: boolean }) {
   const ticket = adaptActivityTicket(source);
   return (
     <article
       aria-label={`Информация: ${ticket.title}`}
-      className="relative isolate flex min-h-[112px] w-full min-w-0 overflow-hidden rounded-[20px] bg-[#726d65] text-white shadow-[0_12px_30px_rgba(20,18,16,0.18)]"
-      // The save dialog uses a clean poster surface, not the perforated ticket variant.
-      style={plain ? undefined : {
-        maskImage: "radial-gradient(circle 10px at left center, transparent 9.5px, black 10.5px), radial-gradient(circle 10px at right center, transparent 9.5px, black 10.5px)",
-        maskComposite: "intersect",
-      }}
+      className={`relative isolate flex ${coverOnly ? "min-h-[150px]" : "min-h-[112px]"} w-full min-w-0 overflow-hidden rounded-[20px] bg-[#726d65] text-white [--stub:68px] sm:[--stub:78px]`}
+      style={{ maskImage: TICKET_MASK, maskComposite: "intersect" }}
     >
       {ticket.imageUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- ticket sources may use external media hosts.
@@ -123,26 +123,24 @@ export function ActivityTicketCard({ source, plain = false }: { source: Activity
       />
 
       <div className="flex min-w-0 flex-1 flex-col justify-center py-3 pl-5 pr-3 sm:pl-6 sm:pr-4">
+        {coverOnly ? null : <>
         <h3 className="line-clamp-2 text-[15px] font-semibold leading-[1.2] tracking-[-0.015em] drop-shadow-[0_1px_2px_rgba(0,0,0,.35)] sm:text-[16px]">
           {ticket.title}
         </h3>
         {ticket.venue ? (
           <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] font-medium leading-[1.2] text-white/90 drop-shadow-[0_1px_2px_rgba(0,0,0,.35)] sm:text-[12px]">
-            {!plain && <Building2 size={13} className="shrink-0" aria-hidden="true" />}
             <span className="truncate">{ticket.venue}</span>
           </p>
         ) : null}
         {ticket.address ? (
           <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[10px] leading-[1.2] text-white/75 drop-shadow-[0_1px_2px_rgba(0,0,0,.4)] sm:text-[11px]">
-            {!plain && <MapPin size={13} className="shrink-0" aria-hidden="true" />}
             <span className="truncate">{ticket.address}</span>
           </p>
         ) : null}
+        </>}
       </div>
 
-      <div className={plain
-        ? "relative flex w-[68px] shrink-0 items-center justify-center bg-black/10 sm:w-[78px]"
-        : "relative flex w-[68px] shrink-0 items-center justify-center border-l border-dashed border-white/80 bg-black/10 sm:w-[78px]"}>
+      <div className="relative flex w-[var(--stub)] shrink-0 items-center justify-center border-l-2 border-dashed border-white/80 bg-black/10">
         {ticket.price?.kind === "free" ? (
           <span className="rotate-180 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.12em] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,.5)] [writing-mode:vertical-rl]">
             Бесплатно

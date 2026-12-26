@@ -79,8 +79,6 @@ export function AddToPlanAfterExternalActionPrompt({
         hideTitle
         showCloseButton={false}
         height="auto"
-        className="rounded-t-[24px]"
-        headerClassName="border-b-0 bg-white px-4 pt-3 pb-0"
         headerContent={<div className="mx-auto h-1.5 w-12 rounded-full bg-neutral-200" />}
       >
         <div className="px-4 pb-5 pt-4">

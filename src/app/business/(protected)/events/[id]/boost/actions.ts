@@ -29,7 +29,7 @@ export async function purchaseEventBoostAction(input: z.input<typeof schema>) {
     const result = await purchaseEventBoost({ ...parsed.data, businessId: business.id, ownerUserId: user.id });
     revalidatePath("/business/events");
     revalidatePath("/business/billing");
-    return { ok: true as const, boostId: result.boostId, idempotentReplay: result.idempotentReplay };
+    return { ok: true as const, boostId: result.boostId, endsAt: result.endsAt.toISOString(), idempotentReplay: result.idempotentReplay };
   } catch (error) {
     return { ok: false as const, error: error instanceof Error ? error.message : "Не удалось купить Boost." };
   }

@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { buildPublicPath } from "@/lib/routing/surface";
 import { buildCityPublicPath } from "@/lib/routing/cityPaths";
 import type { CityBlogCategory } from "@/server/article/cityBlogCategories";
-import { JOURNAL_CHIP, JOURNAL_CHIP_THUMB } from "@/components/journal/journalCategoryChipStyles";
+import { JOURNAL_CHIP, JOURNAL_CHIP_ACTIVE, JOURNAL_CHIP_IDLE, JOURNAL_CHIP_THUMB } from "@/components/journal/journalCategoryChipStyles";
 import { JournalChipThumbnail } from "@/components/journal/JournalChipThumbnail";
 
 const JOURNAL_SEEN_KEY = "mamago.journal.article-seen.v1";
@@ -140,12 +140,16 @@ export function BlogPersistentNav({ citySlug, categories }: {
     ? [...categories].sort((a, b) => priorityOrder.indexOf(a.id) - priorityOrder.indexOf(b.id))
     : categories;
   const pills = [
-    { id: "all", slug: null, name: "Все", thumbnailUrl: null, hasNewArticle: categories.some(hasUnseen) },
+    { id: "all", slug: null, name: "Всё", thumbnailUrl: null, hasNewArticle: categories.some(hasUnseen) },
     ...sortedCategories.map((category) => ({ id: category.id, slug: category.slug, name: category.name, thumbnailUrl: category.thumbnailUrl, hasNewArticle: hasUnseen(category) })),
   ];
 
   return (
-    <section className="pt-3 sm:pt-4" aria-label="Разделы журнала">
+    <section className="pt-2 sm:pt-4" aria-label="Разделы журнала">
+      {/* Заголовок над чипами на телефоне; h1 страницы остаётся в разметке. */}
+      {!isArticle && (
+        <p aria-hidden className="px-6 pb-2 text-[28px] font-semibold leading-[1.15] tracking-[-0.03em] text-[#141210] md:hidden">Журнал</p>
+      )}
       <div className="site-wrap relative">
       <nav ref={scrollRef} className="no-scrollbar flex h-[56px] items-center gap-2 overflow-x-auto overflow-y-hidden whitespace-nowrap px-6 sm:px-7" aria-label="Разделы журнала">
         {pills.map((pill) => {
@@ -157,7 +161,7 @@ export function BlogPersistentNav({ citySlug, categories }: {
               href={pill.slug ? buildPublicPath(`${base}/category/${pill.slug}`) : base}
               prefetch
               aria-current={active ? "page" : undefined}
-              className={`${JOURNAL_CHIP} ${active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:border-primary/50"}`}
+              className={`${JOURNAL_CHIP} ${active ? JOURNAL_CHIP_ACTIVE : JOURNAL_CHIP_IDLE}`}
             >
               <span className={JOURNAL_CHIP_THUMB} aria-hidden="true">
                   <span className="h-full w-full overflow-hidden rounded-full">
@@ -172,7 +176,7 @@ export function BlogPersistentNav({ citySlug, categories }: {
                     ) : pill.thumbnailUrl ? (
                       <JournalChipThumbnail src={pill.thumbnailUrl} />
                     ) : (
-                      <span className="flex h-full w-full items-center justify-center text-base">{pill.slug ? pill.name.slice(0, 1) : "Все".slice(0, 1)}</span>
+                      <span className="flex h-full w-full items-center justify-center text-base">{pill.slug ? pill.name.slice(0, 1) : "Всё".slice(0, 1)}</span>
                     )}
                   </span>
                   {pill.hasNewArticle && <span className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full border-2 border-background bg-primary" />}

@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
+import { AuthWindow } from "./AuthWindow";
 import { AuthForm } from "./AuthForm";
 import { ProfileCompletionFlow } from "@/components/post-auth/ProfileCompletionFlow";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -104,44 +103,27 @@ export function DefaultAuthModal({
   );
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        dismissible={false}
-        showCloseButton={false}
-        className={cn(
-          "max-h-[min(90vh,680px)] overflow-y-auto overflow-x-visible gap-0 border-0 bg-transparent shadow-none",
-          "px-5 pb-6 pt-4 sm:px-8 sm:pb-8 sm:pt-6",
-          "sm:max-w-[420px]",
-        )}
-      >
-        <DialogHeader className="sr-only">
-          <DialogTitle>{dialogTitle}</DialogTitle>
-          <DialogDescription>
-            Модальное окно для входа или регистрации перед продолжением действия.
-          </DialogDescription>
-        </DialogHeader>
-
-        {phase === "auth" ? (
-          <AuthForm
-            open={open}
-            onRequestClose={() => onOpenChange(false)}
-            nextHref={nextHref}
-            postAuthSource={authEntryPoint}
-            title={title}
-            subtitle={subtitle}
-            onAuthSuccess={handleCredentialsAuthSuccess}
-            deferNavigation
-          />
-        ) : (
-          <div className="relative mx-auto w-full max-w-[400px] rounded-2xl border border-neutral-200/80 bg-white p-2 shadow-md">
-            <ProfileCompletionFlow
-              entryPoint={authEntryPoint}
-              returnTo={nextHref}
-              onFinished={handleCompletionFinished}
-            />
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+    <AuthWindow open={open} onOpenChange={handleOpenChange} title={dialogTitle}>
+      {phase === "auth" ? (
+        <AuthForm
+          embedded
+          hideCloseButton
+          open={open}
+          onRequestClose={() => handleOpenChange(false)}
+          nextHref={nextHref}
+          postAuthSource={authEntryPoint}
+          title={title}
+          subtitle={subtitle}
+          onAuthSuccess={handleCredentialsAuthSuccess}
+          deferNavigation
+        />
+      ) : (
+        <ProfileCompletionFlow
+          entryPoint={authEntryPoint}
+          returnTo={nextHref}
+          onFinished={handleCompletionFinished}
+        />
+      )}
+    </AuthWindow>
   );
 }

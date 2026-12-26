@@ -12,6 +12,12 @@ export function getPublicationPriceParts(value: string | null | undefined) {
   return { prefix: match[1]?.trim() ?? "", amount: formatted, suffix: match[3]?.trim() ?? "", numeric: true };
 }
 
+/** «от 18 BYN»: the same canonical parts in one line, without empty kopecks. */
+export function formatCompactPrice(label: string | null | undefined): string {
+  const { prefix, amount, suffix } = getPublicationPriceParts(label);
+  return [prefix, amount.replace(/[,.]00$/, ""), suffix].filter(Boolean).join(" ");
+}
+
 export function PublicationPriceDisplay({ label, className, showLabel = true, compactAmount = false }: {
   label: string | null | undefined;
   className?: string;

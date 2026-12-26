@@ -17,6 +17,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/server";
+import { hasVerifiedPhoneForComments } from "@/lib/phone-verification/businessContactVerification.shared";
 import {
   createBookingFeedback,
   FeedbackValidationError,
@@ -38,6 +39,19 @@ export async function POST(
   try {
     // Auth is optional for guest requests, which need their feedback token instead.
     const user = await getCurrentUser().catch(() => null);
+
+    // Отзыв из аккаунта — только с подтверждённым номером (то же правило, что для комментариев).
+    if (user && !hasVerifiedPhoneForComments({
+      accountPhoneE164: user.phoneE164,
+      accountPhoneVerifiedAt: user.phoneVerifiedAt,
+      businessContactVerifiedPhoneE164: user.businessContactVerifiedPhoneE164,
+      businessContactPhoneVerifiedAt: user.businessContactPhoneVerifiedAt,
+    })) {
+      return NextResponse.json(
+        { error: "Подтвердите номер телефона, чтобы оставить отзыв", code: "PHONE_NOT_VERIFIED" },
+        { status: 403 },
+      );
+    }
 
     const { id: bookingId } = await params;
 

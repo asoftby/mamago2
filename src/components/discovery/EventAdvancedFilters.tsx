@@ -3,13 +3,15 @@
 import * as React from "react";
 import { serializeAppliedToSearchParams, useDiscoveryFilters, getDiscoveryFilterActiveCount, defaultFilters, type DiscoveryFilters } from "@/features/filters/discovery/filters.store";
 import { toggleEventCategory, useEventTaxonomy } from "@/features/filters/discovery/eventTaxonomy";
-import { Chip } from "@/components/ui/Chip";
 import { DiscoveryWhoFilter } from "./DiscoveryWhoFilter";
-import { FESTIVE_CHIP_CLASS, FestiveOccasionIcon } from "./FestiveOccasion";
+import { ToggleChip } from "./quickChips";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { pluralize } from "@/lib/formatters/pluralize";
 import { useEventAvailableFacets } from "@/features/filters/discovery/useEventAvailableFacets";
 import { Button } from "@/components/ui/button";
+import { BookIcon, BrushIcon, CinemaIcon, GalleryIcon, GamepadIcon, GiftIcon, MapPointIcon, MusicIcon, SportIcon, StarIcon, TheatreIcon } from "@/components/icons/solar";
+import { EventWhenFilter } from "./EventWhenFilter";
+import { filterPillClass, filterTileClass } from "./filterStyles";
 import { ACTIVITY_FORMAT_OPTIONS } from "@/domain/activities/activity-format";
 import { MobileOverlayResetAction } from "@/components/mobile/MobileOverlayResetAction";
 import { MobileOverlayPrimaryAction } from "@/components/mobile/MobileOverlayPrimaryAction";
@@ -17,6 +19,12 @@ import { formatPrice } from "@/lib/formatters/format-price";
 import { renderPriceWithIcon } from "@/components/icons/BelarusianRubleIcon";
 import { cn } from "@/lib/utils";
 import { useEventListingExplore } from "@/lib/city/useEventListingCitySlug";
+
+const CATEGORY_ICONS: Record<string, typeof StarIcon> = {
+  theatre: TheatreIcon, cinema: CinemaIcon, workshops: BrushIcon, festivals: GiftIcon, shows: MusicIcon,
+  excursions: MapPointIcon, "sports-events": SportIcon, exhibitions: GalleryIcon, "play-programs": GamepadIcon,
+  classes: BookIcon, esports: GamepadIcon,
+};
 
 type PriceDistribution = {
   max: number | null;
@@ -261,50 +269,57 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
   }, [citySlug, draft, explore]);
 
   return (
-    <div className="space-y-6 pb-1">
-      <DiscoveryWhoFilter inline />
+    <div className="pb-1 [&>fieldset]:border-b [&>fieldset]:border-[#141210]/10 [&>fieldset]:py-6 [&>fieldset:last-of-type]:border-b-0 [&_legend]:float-left [&_legend]:mb-3.5 [&_legend]:w-full [&_legend]:text-[21px] [&_legend]:font-semibold [&_legend]:tracking-[-0.015em] [&_legend+*]:clear-left">
+      <fieldset>
+        <legend>Когда</legend>
+        <EventWhenFilter applied={draft} onChange={patch} />
+      </fieldset>
+
+      <div className="border-b border-[#141210]/10 py-6">
+        <DiscoveryWhoFilter inline />
+      </div>
 
       {facets && facets.occasionOptions.length > 0 && (
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-semibold">Повод</legend>
+        <fieldset>
+          <legend>Повод</legend>
           <div className="flex flex-wrap gap-2">
             {facets.occasionOptions.map((occasion) => (
-              <Chip
+              <ToggleChip
                 key={occasion.slug}
+                occasionSlug={occasion.slug}
                 active={draft.occasionSlug === occasion.slug}
-                aria-pressed={draft.occasionSlug === occasion.slug}
-                className={`${FESTIVE_CHIP_CLASS} shrink-0 gap-2 whitespace-nowrap`}
                 onClick={() => patch({
                   occasionSlug: draft.occasionSlug === occasion.slug ? null : occasion.slug,
                 })}
               >
-                <FestiveOccasionIcon slug={occasion.slug} />
                 {occasion.name}
-              </Chip>
+              </ToggleChip>
             ))}
           </div>
         </fieldset>
       )}
 
-      {categories.some(category => !facets || facets.categories.includes(category.slug) || draft.categories.includes(category.slug)) && <fieldset className="space-y-2">
-        <legend className="text-sm font-semibold">Категория</legend>
-        <div className="flex flex-wrap gap-2">
-          {categories.filter(category => !facets || facets.categories.includes(category.slug) || draft.categories.includes(category.slug)).map((category) => (
-            <Chip
-              key={category.id}
-              active={draft.categories.includes(category.slug)}
-              onClick={() => actions.commitFilters(toggleEventCategory(draft, category.slug, categories))}
-            >
-              {category.nameRu}
-            </Chip>
-          ))}
-          {taxonomyLoading && <span className="text-sm text-muted-foreground">Загрузка…</span>}
+      {categories.some(category => !facets || facets.categories.includes(category.slug) || draft.categories.includes(category.slug)) && <fieldset>
+        <legend>Что</legend>
+        <div className="grid grid-cols-2 gap-2.5">
+          {categories.filter(category => !facets || facets.categories.includes(category.slug) || draft.categories.includes(category.slug)).map((category) => {
+            const Icon = CATEGORY_ICONS[category.slug] ?? StarIcon;
+            const active = draft.categories.includes(category.slug);
+            return (
+              <button key={category.id} type="button" aria-pressed={active} className={filterTileClass(active)}
+                onClick={() => actions.commitFilters(toggleEventCategory(draft, category.slug, categories))}>
+                <Icon className="h-7 w-7" />
+                {category.nameRu}
+              </button>
+            );
+          })}
         </div>
+        {taxonomyLoading && <span className="text-sm text-muted-foreground">Загрузка…</span>}
       </fieldset>}
 
       {draft.categories.length > 0 && categories.some(category => draft.categories.includes(category.slug) && category.genres.some(genre => !facets || facets.genres.includes(genre.slug) || draft.genres.includes(genre.slug))) && (
         <fieldset className="space-y-4">
-          <legend className="text-sm font-semibold">Жанр</legend>
+          <legend>Жанр</legend>
           {categories
             .filter((category) => draft.categories.includes(category.slug))
             .map((category) => (
@@ -312,9 +327,11 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
                 <div className="text-xs font-medium text-muted-foreground">{category.nameRu}</div>
                 <div className="flex flex-wrap gap-2">
                   {category.genres.filter(genre => !facets || facets.genres.includes(genre.slug) || draft.genres.includes(genre.slug)).map((genre) => (
-                    <Chip
+                    <button
+                      type="button"
                       key={`${category.id}:${genre.id}`}
-                      active={draft.genres.includes(genre.slug)}
+                      aria-pressed={draft.genres.includes(genre.slug)}
+                      className={filterPillClass(draft.genres.includes(genre.slug))}
                       onClick={() => patch({
                         genres: draft.genres.includes(genre.slug)
                           ? draft.genres.filter((slug) => slug !== genre.slug)
@@ -322,7 +339,7 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
                       })}
                     >
                       {genre.nameRu}
-                    </Chip>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -331,24 +348,28 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
       )}
 
       {(!facets || facets.formats.length > 0 || draft.format != null) && <fieldset>
-        <legend className="mb-2 text-sm font-semibold">Формат</legend>
+        <legend>Формат</legend>
         <div className="flex flex-wrap gap-2">
           {ACTIVITY_FORMAT_OPTIONS.filter(option => !facets || facets.formats.includes(option.value) || draft.format === option.value).map(({ value, label }) => (
-            <Chip
+            <button
+              type="button"
               key={value}
-              active={draft.format === value}
+              aria-pressed={draft.format === value}
+              className={filterPillClass(draft.format === value)}
               onClick={() => patch({ format: draft.format === value ? null : value })}
             >
               {label}
-            </Chip>
+            </button>
           ))}
         </div>
       </fieldset>}
 
       {(!facets || facets.freeAvailable || distribution.max != null || draft.free || draft.priceMin != null || draft.priceMax != null) && <fieldset className="space-y-4">
-        <legend className="text-sm font-semibold">Цена</legend>
-        {(!facets || facets.freeAvailable || draft.free) && <Chip
-          active={draft.free}
+        <legend>Цена</legend>
+        {(!facets || facets.freeAvailable || draft.free) && <button
+          type="button"
+          aria-pressed={draft.free}
+          className={filterPillClass(draft.free)}
           onClick={() => patch({
             free: !draft.free,
             priceMin: null,
@@ -356,7 +377,7 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
           })}
         >
           Бесплатно
-        </Chip>}
+        </button>}
 
         {distribution.minPaid != null && distribution.maxPrice != null && (
           <PriceRangeControl
@@ -373,9 +394,9 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
         )}
       </fieldset>}
 
-      <div className="fixed bottom-0 left-0 right-0 z-20 flex items-center gap-2 border-t border-white/50 bg-white/75 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_32px_rgba(0,0,0,0.07)] backdrop-blur-2xl supports-[backdrop-filter]:bg-white/65 lg:sticky lg:-mx-5 lg:mb-0 lg:justify-between lg:px-5 lg:pb-4 lg:pt-4">
+      <div className="fixed bottom-0 left-0 right-0 z-20 flex items-center justify-between gap-4 border-t border-[#141210]/10 bg-white px-6 pt-3.5 pb-[max(1.5rem,env(safe-area-inset-bottom))] lg:sticky lg:-mx-5 lg:mb-0 lg:px-5 lg:pb-4 lg:pt-4">
         <MobileOverlayResetAction
-          className="min-h-11 px-2 lg:min-h-0 lg:rounded-none lg:px-0 lg:py-0 lg:font-semibold lg:text-foreground lg:underline lg:hover:bg-transparent lg:hover:text-foreground lg:active:bg-transparent"
+          className="min-h-12 rounded-none px-0 py-0 text-[16px] font-semibold text-[#141210] underline hover:bg-transparent hover:text-[#141210] active:bg-transparent"
           onClick={() => {
             family?.setSelectedPersonaIds([]);
             actions.commitFilters(resetEventRefinements(draft));
@@ -385,7 +406,7 @@ export function EventAdvancedFilters({ citySlug, onApply }: { citySlug: string; 
           <span className="sm:hidden">Сбросить</span>
           <span className="hidden sm:inline">Сбросить уточнения</span>
         </MobileOverlayResetAction>
-        <MobileOverlayPrimaryAction className="min-w-0 flex-1 lg:hidden" onClick={() => onApply?.()}>
+        <MobileOverlayPrimaryAction className="h-14 min-w-0 rounded-full px-6 text-[17px] shadow-none lg:hidden" onClick={() => onApply?.()}>
           Показать {count == null ? "…" : pluralize(count, ["событие", "события", "событий"])}
         </MobileOverlayPrimaryAction>
         <Button className="hidden min-h-11 rounded-full px-6 text-sm lg:inline-flex" onClick={() => onApply?.()}>

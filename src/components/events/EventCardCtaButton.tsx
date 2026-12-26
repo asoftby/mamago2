@@ -24,6 +24,8 @@ const BUTTON_CLASS = {
   inline: `${BASE_CLASS} mt-2.5 h-9 bg-primary text-primary-foreground hover:bg-primary-hover`,
   // Compact action beside a status in the plan.
   plan: `${BASE_CLASS} h-10 shrink-0 whitespace-nowrap bg-primary text-primary-foreground hover:bg-primary-hover`,
+  // In a listing row on phones, under the price.
+  row: `${BASE_CLASS} h-9 whitespace-nowrap bg-[#FFE8DC] text-[14px] text-[#A84A22] hover:bg-[#FBDCCB]`,
   // On the poster: white glass keeps the label legible on saturated artwork.
   cover: `${BASE_CLASS} pointer-events-auto h-9 border border-white/70 bg-white/90 text-neutral-900 shadow-[0_2px_12px_rgba(0,0,0,0.16)] ` +
     "backdrop-blur-xl backdrop-saturate-150 hover:bg-white",
@@ -40,8 +42,8 @@ export function EventCardCtaButton({ eventId, eventTitle, cta, citySlug, planAtt
   /** Called after our own booking form sent a request (e.g. to refresh «Мой план»). */
   onBooked?: () => void;
   externalConfirmed?: boolean;
-  /** "cover": overlaid on the card cover (bottom-right); "inline": under the text. */
-  variant?: "inline" | "cover" | "plan";
+  /** "cover": overlaid on the card cover (bottom-right); "row": listing row on phones; "inline": under the text. */
+  variant?: "inline" | "cover" | "plan" | "row";
 }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
@@ -53,7 +55,7 @@ export function EventCardCtaButton({ eventId, eventTitle, cta, citySlug, planAtt
         onClick={() => {
           // Cover links bypass the detail page's CTA handler. Count the explicit
           // click once, without blocking navigation or claiming a transaction.
-          if (variant === "cover") {
+          if (variant === "cover" || variant === "row") {
             void postProductTelemetryEvent(buildEventCardExternalCtaEvent({ eventId, citySlug, cta }));
           }
           if (planItemId && planOccurrence) trackExternalParticipationClick({ planItemId, activityId: eventId, date: planOccurrence.date, startsAt: planOccurrence.startsAt });

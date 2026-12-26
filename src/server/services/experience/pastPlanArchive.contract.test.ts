@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const history = readFileSync(new URL("./pastPlanEntries.service.ts", import.meta.url), "utf8");
-const page = readFileSync(new URL("../../../app/(public)/me/plan/page.tsx", import.meta.url), "utf8");
-const archive = readFileSync(new URL("../../../app/(public)/me/plan/PastPlanArchive.tsx", import.meta.url), "utf8");
+const page = readFileSync(new URL("../../../app/(public)/me/plan/history/page.tsx", import.meta.url), "utf8");
+const archive = readFileSync(new URL("../../../app/(public)/me/plan/history/VisitHistoryClient.tsx", import.meta.url), "utf8");
 const checkIn = readFileSync(new URL("../../../app/(public)/me/plan/ExperienceCheckIn.tsx", import.meta.url), "utf8");
 
 test("history is scoped to visible family plans and excludes future dates", () => {
@@ -19,7 +19,7 @@ test("history includes places, offers, manually entered tasks, and attendance st
   assert.match(history, /row\.activity\?\.type === "OFFER"/);
   assert.match(history, /row\.entryType === "TASK"/);
   assert.match(history, /sourcePlanItemId/);
-  assert.match(archive, /Архив событий/);
+  assert.match(archive, /История визитов/);
   assert.match(archive, /Ждёт оценки/);
   assert.match(archive, /Не получилось/);
   assert.match(page, /listPastPlanEntries/);

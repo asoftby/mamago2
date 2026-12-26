@@ -532,6 +532,18 @@ Before changing recommendations, personalization, ranking feedback, Telegram п�
 
 Mandatory rule: Telegram, My Plan, Home, Discovery and future delivery surfaces consume one shared recommendation/learning foundation. Surface-specific code may define composition/delivery policy, but must not create a duplicate recommendation engine, duplicate behavior weights, or separate feedback truth. `UserEvent` remains raw behavior truth; `RecommendationRun` / `RecommendationExposure` record what the shared pipeline returned; outcomes link back to those exposures.
 
+## Редизайн — принципы владельца (2026-12-23)
+
+**Решение владельца (2026-12-23):** редизайн разрешён и не откладывается из-за правила фокуса RC1 из Product Challenge. CI, проверки безопасности и порядок веток остаются в силе.
+
+Дополняют правила выше. Снаружи просто, легко и тепло, под капотом мощная и быстрая логика.
+
+- **Один источник истины.** Цвета, отступы, карточка, кнопка, модалка, расчёт цены существуют в одном месте. Сначала переиспользуй существующее.
+- **Лёгкий код.** Заменяя компонент, удаляй старый, если он больше не используется. Новые библиотеки и запросы к БД — только когда без них нельзя.
+- **Логика взаимодействий.** Для каждого действия проверь загрузку, успех, ошибку, пустое состояние, двойное нажатие и гостя без регистрации. Неправильную логику сначала покажи владельцу, не меняй молча.
+- **Эмоциональный, не чёрно-белый сервис.** Фирменные цвета не меняются. Тепло дают крупные живые фото, мягкие фирменные подложки у ключевых блоков, отклик на «добавил в план» и «записались», человеческие тексты. Один главный акцент на экран.
+- **Приёмка 10 из 10.** Проверки проекта, телефон и десктоп, разметка schema.org, скорость не хуже прежней. Всё непроверенное называй прямо.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

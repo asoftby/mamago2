@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Clock3, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useBoostCountdown } from "@/lib/promotion/useBoostCountdown";
+import { Price } from "@/components/ui/Price";
+import { EventRow } from "@/components/events/EventRow";
+import { BoltIcon } from "@/components/icons/solar";
+import { PublicationBoostActiveButton } from "@/components/business/shared/PublicationBoostActiveUi";
+import { clearStatisticsCache } from "@/lib/business/statisticsCache";
+import { boostPrice, type BoostOptionId } from "@/lib/billing/boostOptions";
 import {
   Dialog,
   DialogContent,
@@ -13,241 +18,246 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  createDailyFreeBoostAction,
-  getFreeBoostDialogStateAction,
-} from "@/app/business/(protected)/dashboard/actions";
-import type { FreeBoostCandidate } from "@/server/services/promotion/dailyFreeBoost.service";
+import { createDailyFreeBoostAction, getBoostDialogStateAction } from "@/app/business/(protected)/boost/actions";
+import { purchaseEventBoostAction } from "@/app/business/(protected)/events/[id]/boost/actions";
+import { purchaseOfferBoostAction } from "@/app/business/(protected)/offers/[id]/boost/actions";
 
-type DialogData = {
-  availableToday: boolean;
-  nextFreeAt: string | null;
-  candidates: FreeBoostCandidate[];
-};
+type DialogData = Extract<Awaited<ReturnType<typeof getBoostDialogStateAction>>, { ok: true }>["data"];
+type BoostTarget = { id: string; publicationType: "EVENT" | "OFFER" };
 
-type BoostTarget = {
-  id: string;
-  publicationType: "EVENT" | "OFFER";
-  title: string;
-};
+const ALL = "*";
+const days = (n: number) => (n === 1 ? "1 день" : n < 5 ? `${n} дня` : `${n} дней`);
+const keyOf = (item: BoostTarget) => `${item.publicationType}:${item.id}`;
+const nextFreeLabel = (iso: string) =>
+  new Intl.DateTimeFormat("ru-BY", { timeZone: "Europe/Minsk", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+const SOFT = "flex h-12 w-full items-center justify-center rounded-full bg-[#F6F1E9] text-[16px] font-semibold text-[#141210] disabled:opacity-50";
+const PRIMARY = "flex h-12 w-full items-center justify-center rounded-full bg-brand text-[16px] font-semibold text-white disabled:opacity-50";
 
 export function BoostLauncher({
   target,
   children,
   className,
   disabled = false,
-  cooldownUntil = null,
 }: {
   target?: BoostTarget;
   children: ReactNode;
   className?: string;
   disabled?: boolean;
-  /** End of an active free Boost on this target, never the business-wide quota. */
-  cooldownUntil?: string | null;
 }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        disabled={disabled}
+        className={cn(className, "disabled:cursor-not-allowed disabled:bg-[#ECE6DD] disabled:text-[#8B837A] disabled:shadow-none disabled:hover:bg-[#ECE6DD]")}
+      >
+        {children}
+      </button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Продвижение</DialogTitle>
+            <DialogDescription className="sr-only">Поднятие публикации в каталоге: платное или бесплатное на 24 часа</DialogDescription>
+          </DialogHeader>
+          {open ? <BoostPanel target={target} /> : null}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** Покупка продвижения: одно и то же в окне, внутри статистики и на странице «Продвижение». */
+export function BoostPanel({ target, onBought }: { target?: BoostTarget; onBought?: () => void }) {
+  const router = useRouter();
   const [data, setData] = useState<DialogData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [optionId, setOptionId] = useState<BoostOptionId | null>(null);
+  // null — ещё не меняли: отмечена область самой публикации.
+  const [chosen, setChosen] = useState<string[] | null>(null);
+  // Один ключ на одну покупку: повтор после обрыва связи не спишет деньги дважды.
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [pending, startTransition] = useTransition();
-  const { remainingMs, label: liveCountdown } = useBoostCountdown(cooldownUntil);
-  const refreshedForDeadline = useRef<string | null>(null);
 
-  // One server re-check at expiry; no API polling while seconds tick locally.
   useEffect(() => {
-    if (!cooldownUntil || remainingMs !== 0 || refreshedForDeadline.current === cooldownUntil) return;
-    refreshedForDeadline.current = cooldownUntil;
-    router.refresh();
-  }, [cooldownUntil, remainingMs, router]);
+    void getBoostDialogStateAction()
+      .then((result) => (result.ok ? setData(result.data) : setError(result.error)))
+      .catch(() => setError("Не удалось загрузить. Попробуйте снова."));
+  }, []);
 
-  const coolingDown = Boolean(cooldownUntil) && remainingMs !== 0;
-  const countdownLabel = liveCountdown ?? "--:--:--";
+  if (error) return <p className="rounded-[18px] bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>;
+  if (!data) return <p className="py-5 text-sm text-[#6F675F]" role="status">Загрузка…</p>;
 
-  function showDialog() {
-    if (disabled || coolingDown) return;
-    setOpen(true);
-    setLoading(true);
-    setData(null);
-    setError(null);
-    setSelectedKey(null);
-    // Fresh server-side eligibility and quota check on every opening.
-    void getFreeBoostDialogStateAction()
-      .then((result) => {
-        if (result.ok) setData(result.data);
-        else setError(result.error);
-      })
-      .catch(() => setError("Не удалось получить список публикаций. Попробуйте снова."))
-      .finally(() => setLoading(false));
+  const list = target
+    ? data.publications.filter((item) => keyOf(item) === keyOf(target))
+    : data.publications.filter((item) => !item.endsAt || keyOf(item) === picked);
+  const publication = list.find((item) => keyOf(item) === picked) ?? list[0];
+  const message = (text: string) => <p className="px-2 py-8 text-center text-[16px] text-[#141210]">{text}</p>;
+
+  if (!publication) return message("Нет активных публикаций для продвижения");
+  const active = publication.endsAt;
+  const paid = data.allowed && data.options.length > 0;
+  if (!active && !paid && !data.free.available) {
+    return message(data.allowed ? "Продвижение пока недоступно" : "Продвигать могут владелец и менеджер бизнеса");
   }
 
-  const key = target
-    ? `${target.publicationType}:${target.id}`
-    : selectedKey;
-  const candidate = data?.candidates.find(
-    (item) => `${item.publicationType}:${item.id}` === key,
-  );
-  const nextFreeLabel = data?.nextFreeAt
-    ? new Intl.DateTimeFormat("ru-BY", {
-        timeZone: "Europe/Minsk",
-        day: "numeric",
-        month: "long",
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(new Date(data.nextFreeAt))
-    : null;
-  const canConfirm = Boolean(
-    candidate?.eligible &&
-      !candidate.activeBoostUntil &&
-      data?.availableToday &&
-      !pending,
-  );
+  const option = data.options.find((item) => item.id === optionId) ?? data.options[0];
+  const regions = chosen ?? (publication.regionId ? [publication.regionId] : []);
+  const total = option ? boostPrice(option.price, regions) : 0;
+  const enough = data.balance >= total;
+  const change = (apply: () => void) => { apply(); setRequestKey(crypto.randomUUID()); };
 
-  function confirm() {
-    if (!canConfirm || !candidate) return;
+  /** Кнопка сразу становится таймером; срок окончания присылает сервер. */
+  function markBoosted(item: BoostTarget, endsAt: string | null, patch: (prev: DialogData) => Partial<DialogData>) {
+    setPicked(keyOf(item));
+    setData((prev) => prev && {
+      ...prev,
+      ...patch(prev),
+      publications: prev.publications.map((p) => (keyOf(p) === keyOf(item) ? { ...p, endsAt } : p)),
+    });
+    onBought?.();
+    router.refresh();
+  }
+
+  function boostFree() {
+    const item = publication!;
     startTransition(async () => {
       try {
-        const result = await createDailyFreeBoostAction({
-          publicationId: candidate.id,
-          publicationType: candidate.publicationType,
-        });
+        const result = await createDailyFreeBoostAction({ publicationId: item.id, publicationType: item.publicationType });
         if (!result.ok) {
           toast.error(result.error);
-          // The quota or target may have changed after the modal opened.
-          const updated = await getFreeBoostDialogStateAction();
-          if (updated.ok) setData(updated.data);
+          // Лимит мог быть использован в другой вкладке.
+          const fresh = await getBoostDialogStateAction();
+          if (fresh.ok) setData(fresh.data);
           return;
         }
-        setOpen(false);
+        clearStatisticsCache();
+        markBoosted(item, result.endsAt, () => ({ free: { available: false, nextAt: result.endsAt } }));
         toast.success("Публикация поднята на 24 часа");
-        router.refresh();
       } catch {
         toast.error("Не удалось поднять публикацию. Попробуйте ещё раз.");
       }
     });
   }
 
+  function buy() {
+    const item = publication!;
+    const chosenOption = option!.id;
+    const request = { optionId: chosenOption, requestKey, targetRegionIds: regions };
+    startTransition(async () => {
+      try {
+        const result = item.publicationType === "EVENT"
+          ? await purchaseEventBoostAction({ activityId: item.id, ...request })
+          : await purchaseOfferBoostAction({ offerId: item.id, ...request });
+        if (!result.ok) {
+          setRequestKey(crypto.randomUUID());
+          toast.error(result.error);
+          return;
+        }
+        clearStatisticsCache();
+        markBoosted(item, result.endsAt, (prev) => ({ balance: prev.balance - total }));
+        toast.success("Продвижение включено");
+      } catch {
+        toast.error("Не удалось включить продвижение. Попробуйте ещё раз.");
+      }
+    });
+  }
+
   return (
-    <>
-      <button
-        type="button"
-        onClick={showDialog}
-        disabled={disabled || coolingDown}
-        aria-label={coolingDown ? `Бесплатный Boost через ${countdownLabel}` : undefined}
-        title={coolingDown ? "До завершения активного бесплатного Boost" : undefined}
-        className={cn(className, "disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-400 disabled:shadow-none disabled:hover:bg-stone-200")}
-      >
-        {coolingDown ? (
-          <><Clock3 className="h-4 w-4" aria-hidden="true" />{countdownLabel}</>
-        ) : children}
-      </button>
+    <div className="space-y-4">
+      <div role="radiogroup" aria-label="Публикация" className="max-h-72 space-y-2 overflow-y-auto">
+        {list.map((item) => (
+          <div
+            key={keyOf(item)}
+            role="radio"
+            tabIndex={0}
+            aria-checked={item === publication}
+            onClick={() => change(() => { setPicked(keyOf(item)); setChosen(null); })}
+            onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.currentTarget.click(); } }}
+            className={cn("cursor-pointer rounded-[20px] border-2 bg-white px-2", item === publication && list.length > 1 ? "border-brand" : "border-transparent")}
+          >
+            <EventRow
+              id={item.id}
+              title={item.title}
+              headingLevel="span"
+              imageUrl={item.imageUrl}
+              categoryLabel={item.categoryLabel}
+              metaLabel={item.metaLabel}
+            />
+          </div>
+        ))}
+      </div>
 
-      <Dialog open={open} onOpenChange={(next) => { if (!pending) setOpen(next); }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Продвинуть публикацию?</DialogTitle>
-            <DialogDescription>
-              Одно бесплатное поднятие на бизнес каждые 24 часа. Без списания денег.
-            </DialogDescription>
-          </DialogHeader>
+      {active ? (
+        <PublicationBoostActiveButton endsAt={active} className="min-h-14 w-full flex-none rounded-full sm:w-full" />
+      ) : (
+      <>
+      {data.free.available ? (
+        <div className="space-y-2">
+          <button type="button" disabled={pending} onClick={boostFree} className={paid ? SOFT : PRIMARY}>Поднять бесплатно на 24 часа</button>
+          <p className="text-center text-[13px] text-[#6F675F]">В своей области, раз в сутки, без списания с баланса</p>
+        </div>
+      ) : data.free.nextAt ? (
+        <p className="text-center text-[13px] text-[#6F675F]">Следующее бесплатное поднятие: {nextFreeLabel(data.free.nextAt)}</p>
+      ) : null}
 
-          {loading ? (
-            <p className="py-5 text-sm text-stone-500" role="status">
-              Проверяем доступность продвижения…
-            </p>
-          ) : error ? (
-            <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>
-          ) : data ? (
-            <div className="space-y-4">
-              {target ? (
-                <div className="rounded-xl border border-stone-200 p-3">
-                  <p className="text-sm font-semibold text-stone-900">{target.title}</p>
-                  <p className="mt-1 text-xs text-stone-500">
-                    {target.publicationType === "EVENT" ? "Событие" : "Предложение"}
-                  </p>
-                </div>
-              ) : data.candidates.length ? (
-                <div className="max-h-64 space-y-2 overflow-y-auto" aria-label="Выбор публикации">
-                  {data.candidates.map((item) => {
-                    const itemKey = `${item.publicationType}:${item.id}`;
-                    return (
-                      <button
-                        type="button"
-                        key={itemKey}
-                        onClick={() => setSelectedKey(itemKey)}
-                        disabled={!item.eligible || Boolean(item.activeBoostUntil)}
-                        aria-pressed={selectedKey === itemKey}
-                        className={cn(
-                          "w-full rounded-xl border p-3 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50",
-                          selectedKey === itemKey
-                            ? "border-stone-900 bg-stone-50"
-                            : "border-stone-200 hover:bg-stone-50",
-                        )}
-                      >
-                        <span className="block font-semibold text-stone-900">{item.title}</span>
-                        <span className="mt-1 block text-xs text-stone-500">
-                          {item.publicationType === "EVENT" ? "Событие" : "Предложение"}
-                          {" · "}
-                          {item.activeBoostUntil
-                            ? "Продвижение уже активно"
-                            : item.eligible
-                              ? "Доступно"
-                              : item.reason}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-sm text-stone-600">
-                  У бизнеса нет событий или предложений. Места не участвуют в Boost.
-                </p>
-              )}
+      {paid ? <>
+      <div role="radiogroup" aria-label="Срок" className="grid grid-cols-3 gap-2">
+        {data.options.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="radio"
+            aria-checked={item.id === option!.id}
+            onClick={() => change(() => setOptionId(item.id))}
+            className={cn("rounded-[18px] border-2 py-3 text-center", item.id === option!.id ? "border-brand bg-white" : "border-transparent bg-[#F6F1E9]")}
+          >
+            <span className="block text-[13px] text-[#6F675F]">{days(item.durationDays)}</span>
+            <span className="block text-[18px] font-semibold text-[#141210]"><Price value={boostPrice(item.price, regions)} /></span>
+          </button>
+        ))}
+      </div>
 
-              {target && !candidate ? (
-                <p className="text-sm text-red-700">
-                  Публикация не найдена в списке вашего бизнеса.
-                </p>
-              ) : candidate?.activeBoostUntil ? (
-                <p className="text-sm text-stone-600">
-                  Для этой публикации уже действует продвижение. Повторное поднятие пока недоступно.
-                </p>
-              ) : candidate && !candidate.eligible ? (
-                <p className="text-sm text-amber-800">{candidate.reason}</p>
-              ) : null}
-
-              {!data.availableToday && (
-                <p className="text-sm text-stone-600">
-                  Бесплатное поднятие уже использовано.
-                  {nextFreeLabel ? ` Следующее: ${nextFreeLabel} (Минск).` : ""}
-                </p>
-              )}
-
-              <div className="flex items-center justify-between border-t border-stone-100 pt-3 text-sm">
-                <span className="text-stone-600">Стоимость</span>
-                <strong>0 BYN</strong>
-              </div>
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-stone-600">Продолжительность</span>
-                <strong>24 часа</strong>
-              </div>
-              <p className="text-xs leading-relaxed text-stone-500">
-                Поднятие повышает приоритет в своём регионе, но не гарантирует конкретную позицию.
-              </p>
+      <div role="group" aria-label="Где показывать">
+        <p className="mb-2 px-1 text-[15px] font-semibold text-[#141210]">Где показывать</p>
+        <div className="flex flex-wrap gap-2">
+          {[{ id: ALL, label: "Вся Беларусь" }, ...data.regions].map((item) => {
+            const on = regions.includes(item.id);
+            const rest = regions.filter((id) => id !== ALL && id !== item.id);
+            return (
               <button
+                key={item.id}
                 type="button"
-                disabled={!canConfirm}
-                onClick={confirm}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-500"
+                aria-pressed={on}
+                onClick={() => change(() => setChosen(item.id === ALL ? [ALL] : on ? rest : [...rest, item.id]))}
+                className={cn("h-10 rounded-full border-2 px-4 text-[14px] font-medium text-[#141210]", on ? "border-brand bg-white" : "border-transparent bg-[#F6F1E9]")}
               >
-                <Zap className="h-4 w-4" />
-                {pending ? "Поднимаем…" : "Подтвердить бесплатно"}
+                {item.label}
               </button>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
-    </>
+            );
+          })}
+        </div>
+      </div>
+
+      <p className="text-center text-[13px] text-[#6F675F]">На рекламном балансе <Price value={data.balance} iconSize="storyPrice" /></p>
+
+      {!regions.length ? (
+        <button type="button" disabled className={PRIMARY}>Выберите, где показывать</button>
+      ) : enough ? (
+        <button type="button" disabled={pending} onClick={buy} className={cn(PRIMARY, "gap-2")}>
+          {pending ? null : <BoltIcon className="h-5 w-5 animate-mg-bolt motion-reduce:animate-none" />}
+          {pending ? "Включаем…" : <span>Продвинуть за <Price value={total} /></span>}
+        </button>
+      ) : (
+        <Link href="/business/billing/deposit" className={PRIMARY}>Пополнить баланс</Link>
+      )}
+      </> : null}
+      </>
+      )}
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 
 type HorizontalCardRowProps = {
@@ -19,9 +19,9 @@ type HorizontalCardRowProps = {
   headerTitle?: React.ReactNode;
   /** In-flow chips or shortcuts between the shared heading and the cards. */
   underHeader?: React.ReactNode;
-  /** Journal uses a single responsive list/carousel, including one save control per article. */
-  mobileList?: boolean;
 };
+
+const PAGE_BUTTON = "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210] outline-none hover:bg-[#ECE6DD] focus-visible:ring-2 focus-visible:ring-[#EF8759] disabled:cursor-default disabled:opacity-45";
 
 /**
  * Горизонтальный ряд карточек с нативным скроллом (паттерн как в Airbnb-лентах).
@@ -35,7 +35,6 @@ export function HorizontalCardRow({
   headerHasQuickChips = false,
   headerTitle,
   underHeader,
-  mobileList = false,
 }: HorizontalCardRowProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [canLeft, setCanLeft] = useState(false);
@@ -49,6 +48,9 @@ export function HorizontalCardRow({
     setCanLeft(el.scrollLeft > eps);
     setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - eps);
   }, []);
+
+  // Cards arriving later (personal feed) change the scroll width, not the scroller box.
+  useEffect(() => { updateButtons(); }, [children, updateButtons]);
 
   useEffect(() => {
     updateButtons();
@@ -94,33 +96,11 @@ export function HorizontalCardRow({
   const navigationControls = (
     // Mobile (< sm) scrolls with a finger, so paging buttons are shown from sm up only.
     <div className="hidden shrink-0 items-center gap-2 sm:flex">
-      <button
-        type="button"
-        onClick={() => scrollByPage("left")}
-        disabled={!canLeft}
-        aria-label="Предыдущие публикации"
-        className={cn(
-          "inline-flex size-9 shrink-0 items-center justify-center rounded-full",
-          "bg-muted text-foreground transition-colors hover:bg-muted/80",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-          !canLeft && "cursor-default opacity-30",
-        )}
-      >
-        <ChevronLeft className="size-4" strokeWidth={1.75} aria-hidden />
+      <button type="button" onClick={() => scrollByPage("left")} disabled={!canLeft} aria-label="Предыдущие публикации" className={PAGE_BUTTON}>
+        <ChevronLeftIcon className="h-[18px] w-[18px]" />
       </button>
-      <button
-        type="button"
-        onClick={() => scrollByPage("right")}
-        disabled={!canRight}
-        aria-label="Следующие публикации"
-        className={cn(
-          "inline-flex size-9 shrink-0 items-center justify-center rounded-full",
-          "bg-muted text-foreground transition-colors hover:bg-muted/80",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-          !canRight && "cursor-default opacity-30",
-        )}
-      >
-        <ChevronRight className="size-4" strokeWidth={1.75} aria-hidden />
+      <button type="button" onClick={() => scrollByPage("right")} disabled={!canRight} aria-label="Следующие публикации" className={PAGE_BUTTON}>
+        <ChevronRightIcon className="h-[18px] w-[18px]" />
       </button>
     </div>
   );
@@ -128,13 +108,13 @@ export function HorizontalCardRow({
   return (
     <div className={cn("relative -mx-4 px-4 sm:mx-0 sm:px-0", padded && "pb-1")}>
       {headerTitle ? (
-        <div className="mb-[18px] flex min-h-9 flex-row items-start justify-between gap-3 sm:min-h-11 sm:flex-wrap sm:items-center">
-          <div className="min-w-0">{headerTitle}</div>
-          {/* Mobile: one row — title left, round arrow link top-right. sm+: text link + paging buttons on the right. */}
-          <div className="flex shrink-0 items-center justify-end gap-4">
+        // Title with its «в раздел» arrow on the left; paging on the far right (desktop).
+        <div className="mb-3.5 flex min-h-10 items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center justify-between gap-3 sm:flex-none sm:justify-start">
+            <div className="min-w-0">{headerTitle}</div>
             {navLeading}
-            {navigationControls}
           </div>
+          {navigationControls}
         </div>
       ) : navLeading ? (
         <div className={cn(
@@ -155,15 +135,12 @@ export function HorizontalCardRow({
 
       {underHeader ? <div>{underHeader}</div> : null}
       <div
-        role={mobileList ? "list" : undefined}
-        aria-label={mobileList ? "Статьи" : undefined}
         ref={scrollerRef}
         className={cn(
           // A flex pseudo-item creates a real scrollable end gutter on every breakpoint.
           // Padding alone may be swallowed by the scroll container, clipping the last card.
           "flex flex-nowrap gap-3 sm:gap-4 lg:gap-6 overflow-x-auto no-scrollbar pb-2 snap-x snap-mandatory",
           "scroll-ps-4 scroll-pe-4 after:content-[''] after:block after:w-4 after:shrink-0 sm:after:w-6 lg:after:w-8",
-          mobileList && "max-sm:flex-col max-sm:gap-0 max-sm:overflow-x-visible max-sm:snap-none max-sm:divide-y max-sm:divide-[rgba(20,18,16,0.08)] max-sm:after:hidden",
           className,
         )}
         style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}

@@ -27,7 +27,7 @@ export function BuilderProgressDots({ currentStep }: { currentStep: BuilderStep 
               borderRadius: 99,
               background:
                 i === idx
-                  ? "#E86A3A"
+                  ? "#EF8759"
                   : i < idx
                     ? "#141210"
                     : "rgba(20,18,16,.18)",
@@ -36,16 +36,8 @@ export function BuilderProgressDots({ currentStep }: { currentStep: BuilderStep 
           />
         ))}
       </div>
-      <span
-        style={{
-          fontFamily: "var(--font-mono, ui-monospace)",
-          fontSize: 11,
-          color: "rgba(20,18,16,.55)",
-          letterSpacing: ".08em",
-        }}
-      >
-        {String(idx + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")} ·{" "}
-        {STEPS[idx]?.label ?? ""}
+      <span className="text-[13px] text-[#6F675F]">
+        {idx + 1} из {STEPS.length}
       </span>
     </div>
   );

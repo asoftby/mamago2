@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
     const threads = await prisma.supportThread.findMany({
       where, orderBy: [{ lastMessageAt: "desc" }, { id: "desc" }],
       take: 21, ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-      select: { id: true, businessId: true, subject: true, status: true, lastMessageAt: true, createdAt: true },
+      select: { id: true, businessId: true, subject: true, status: true, lastMessageAt: true, createdAt: true, business: { select: { name: true } } },
     });
     return NextResponse.json({ threads: threads.slice(0, 20), nextCursor: threads.length > 20 ? threads[19].id : null });
   } catch (e) { return failure(e); }

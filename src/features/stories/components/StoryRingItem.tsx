@@ -50,7 +50,7 @@ function CountBadge({ count }: { count: number }) {
   const noun = count % 10 === 1 && count % 100 !== 11 ? "новое" : "новых";
   return (
     <span
-      className="absolute -bottom-1 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#EF8759] px-1.5 py-0.5 text-[9px] font-bold leading-none text-white shadow-sm ring-2 ring-white"
+      className="absolute -bottom-1 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#EF8759] px-2 py-1 text-[11px] font-semibold leading-none text-white ring-2 ring-white"
     >
       +{count} {noun}
     </span>
@@ -80,14 +80,14 @@ export function StoryRingItem({
     <button
       type="button"
       onClick={onClick}
-      className="flex flex-col items-center gap-2 shrink-0 group outline-none"
+      className="group flex shrink-0 flex-col items-center gap-2.5 outline-none"
       aria-label={ariaLabel ?? `Открыть: ${title}`}
     >
       <div
         className={cn(
           "relative h-[87px] w-[87px] md:h-[104px] md:w-[104px] rounded-full p-[2px] transition-transform duration-150",
-          "group-active:scale-[0.93] group-focus-visible:ring-2 group-focus-visible:ring-[#EF8759]/50 group-focus-visible:ring-offset-2",
-          isSeen ? "bg-neutral-300" : "bg-[#EF8759]",
+          "group-active:scale-[0.93] group-focus-visible:ring-2 group-focus-visible:ring-[#EF8759] group-focus-visible:ring-offset-2",
+          isSeen ? "bg-[#CFC8BF]" : "bg-[#EF8759]",
         )}
       >
         {/* 2px inset between brand ring and cover */}
@@ -117,8 +117,8 @@ export function StoryRingItem({
 
       <span
         className={cn(
-          "text-[12px] leading-tight text-center max-w-[87px] md:max-w-[104px] line-clamp-1 transition-colors",
-          isSeen ? "font-normal text-neutral-400" : "font-medium text-neutral-700",
+          "line-clamp-1 max-w-[87px] text-center text-[15px] font-medium md:max-w-[104px]",
+          isSeen ? "text-[#6F675F]" : "text-[#141210]",
         )}
       >
         {title}

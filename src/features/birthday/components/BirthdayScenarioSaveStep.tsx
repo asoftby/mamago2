@@ -4,8 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Plus } from "lucide-react";
 import { SaveActivityHeader } from "@/components/activity/SaveActivityHeader";
+import { AuthWindowBody } from "@/components/auth/AuthWindow";
 import { CompactSaveAuthPanel } from "@/components/auth/CompactSaveAuthPanel";
-import type { ActivityTicketSource } from "@/components/activity/ActivityTicketCard";
+import { ActivityTicketCard, type ActivityTicketSource } from "@/components/activity/ActivityTicketCard";
 import { toast } from "@/lib/toast";
 
 type Party = { id: string; childName: string | null; dateISO: string | null; status: string };
@@ -86,6 +87,22 @@ export function BirthdayScenarioSaveStep({ offerId, title, ticket, onBack, onClo
     finally { setSubmitting(false); }
   }
 
+  // Вход — то же окно, что и при добавлении в план.
+  if (loginRequired) return (
+    <AuthWindowBody className="pt-0 sm:pt-4">
+      <CompactSaveAuthPanel
+        embedded
+        resetKey={offerId}
+        title="Войдите, чтобы сохранить в сценарий ДР"
+        subtitle="После входа вы продолжите выбор праздника для этого предложения"
+        cover={<ActivityTicketCard source={ticket ?? { title }} />}
+        onBack={onBack}
+        skipRedirect
+        onAuthSuccess={handleAuthSuccess}
+      />
+    </AuthWindowBody>
+  );
+
   return <div className="max-h-[85dvh] overflow-y-auto px-6 pb-6 pt-3 text-[#141210]" aria-label="Сохранить в сценарий дня рождения">
     <SaveActivityHeader heading="В сценарий ДР" ticket={ticket ?? { title }} kicker="сохранить предложение" />
     {savedPartyId ? <div role="status" className="space-y-4">
@@ -99,16 +116,7 @@ export function BirthdayScenarioSaveStep({ offerId, title, ticket, onBack, onClo
         <ArrowLeft className="size-4" /> Назад
       </button>
       {loading && <p role="status" className="py-4 text-sm text-muted-foreground">Загружаем праздники…</p>}
-      {loginRequired ? (
-        <CompactSaveAuthPanel
-          embedded
-          resetKey={offerId}
-          title="Войдите, чтобы сохранить в сценарий ДР"
-          subtitle="После входа вы продолжите выбор праздника для этого предложения"
-          skipRedirect
-          onAuthSuccess={handleAuthSuccess}
-        />
-      ) : !loading ? <div className="space-y-3">
+      {!loading ? <div className="space-y-3">
         {parties.length > 0 && <div className="space-y-2">
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Мои сценарии</p>
           {parties.map(party => <label key={party.id} className="flex min-h-[60px] cursor-pointer items-center gap-3 rounded-xl border border-[rgba(20,18,16,.15)] bg-white p-3">
@@ -143,7 +151,7 @@ export function BirthdayScenarioSaveStep({ offerId, title, ticket, onBack, onClo
         </button>
         <p className="text-xs leading-5 text-muted-foreground">Сохранение не создаёт заявку, бронь или обязательство оплаты.</p>
       </div> : null}
-      {error && (loading || loginRequired) && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {error && loading && <p role="alert" className="text-sm text-red-700">{error}</p>}
     </>}
   </div>;
 }

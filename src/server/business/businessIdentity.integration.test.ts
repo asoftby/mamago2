@@ -5,7 +5,7 @@ import prisma from "@/lib/prisma";
 import { approveBusinessAccessRequest, rejectBusinessAccessRequest } from "./businessAccessRequest.service";
 import { getBusinessPayer, saveBusinessPayer } from "./payerProfile";
 import { recordNpdCheck } from "./npdCheck";
-import { registrationSchema, NPD_SOURCE, normalizeOtherPayerType } from "@/lib/business/registrationIdentity";
+import { defaultPublicName, registrationSchema, NPD_SOURCE, normalizeOtherPayerType } from "@/lib/business/registrationIdentity";
 import { approve } from "@/server/services/businessVerification.service";
 import { approvePlaceClaim, rejectPlaceClaim } from "@/server/services/placeClaim.service";
 import { createBusinessAction } from "@/app/business/onboarding/actions";
@@ -56,10 +56,10 @@ test("OTHER payer normalizes legacy and linked business types to an editable opt
 });
 
 test("NPD registration requires FIO and separate public name without legalName", () => {
-  const payload = { subjectType: "SELF_EMPLOYED_NPD", unp: "123456789", registrationFullName: "Иванов Иван", publicName: "Мастерская", phone: "+375291234567" };
+  const payload = { subjectType: "SELF_EMPLOYED_NPD", unp: "123456789", registrationFullName: "Иванов Иван", phone: "+375291234567" };
   assert.equal(registrationSchema.parse(payload).legalName, "");
   assert.equal(registrationSchema.safeParse({ ...payload, registrationFullName: "" }).success, false);
-  assert.equal(registrationSchema.safeParse({ ...payload, publicName: "" }).success, false);
+  assert.equal(defaultPublicName(registrationSchema.parse(payload)), "Иван И.");
   for (const subjectType of ["COMPANY", "SOLE_PROPRIETOR"]) {
     assert.equal(registrationSchema.safeParse({ ...payload, subjectType }).success, false);
     assert.equal(registrationSchema.safeParse({ ...payload, subjectType, legalName: "Официальное название" }).success, true);
@@ -201,7 +201,6 @@ test("real registration Server Action rejects revoked OWNER and preserves approv
     form.set("subjectType", "SELF_EMPLOYED_NPD");
     form.set("unp", business.unp!);
     form.set("registrationFullName", "Петров Пётр Петрович");
-    form.set("publicName", "Changed public name");
     form.set("phone", phone); // Already verified in Business; no OTP bypass mock.
     return form;
   }
@@ -222,7 +221,7 @@ test("real registration Server Action rejects revoked OWNER and preserves approv
   });
   await assert.rejects(submitIdentityChangeAs(owner.id, formData()), /NEXT_REDIRECT/);
   const changed = await prisma.business.findUniqueOrThrow({ where: { id: business.id } });
-  assert.equal(changed.name, "Changed public name");
+  assert.equal(changed.name, before.name);
   assert.equal(changed.registrationFullName, "Петров Пётр Петрович");
   assert.equal(changed.unp, before.unp);
   assert.equal(changed.verificationStatus, "PENDING");
@@ -260,7 +259,6 @@ test("admin-created draft follows normal owner onboarding and approval without g
   form.set("subjectType", "SELF_EMPLOYED_NPD");
   form.set("unp", input.unp);
   form.set("registrationFullName", "Иванов Иван Иванович");
-  form.set("publicName", input.name);
   form.set("phone", phone);
 
   // The actual onboarding action must require verified phone evidence; a

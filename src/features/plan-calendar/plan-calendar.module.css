@@ -170,44 +170,6 @@ button.monthLabel:hover { color: var(--plan-ink); }
 .selected .dowMonth { opacity: 0.85; }
 .selected .dot { opacity: 0.9; }
 
-/* ---- month grid ---- */
-.month {
-  margin: 0 0 14px;
-  padding: 12px;
-  border-radius: 16px;
-  background: var(--plan-surface);
-  border: 1px solid var(--plan-line);
-}
-.monthHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.monthTitle { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--plan-muted); }
-.monthGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
-.monthDow { text-align: center; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em; color: var(--plan-faint); padding: 4px 0; }
-.monthWeek { display: contents; }
-.monthWeekCurrent > * { background: color-mix(in srgb, var(--plan-ink) 6%, transparent); }
-.monthDay {
-  position: relative;
-  min-height: 40px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--plan-ink);
-  font-family: var(--font-display), ui-serif, serif;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-}
-.monthDayOther { color: var(--plan-faint); }
-.monthDayToday { color: var(--plan-accent-ink); }
-.monthDay.monthDaySelected { background: var(--plan-selected); color: var(--plan-on-selected); }
-.monthDay:focus-visible { outline: 2px solid var(--plan-accent-ink); outline-offset: 1px; }
-.monthDot { width: 4px; height: 4px; border-radius: 999px; background: currentColor; }
-.monthDotSlot { display: flex; gap: 2px; height: 4px; }
-
 /* ---- mobile strip ---- */
 .strip {
   display: flex;
@@ -326,3 +288,26 @@ button.monthLabel:hover { color: var(--plan-ink); }
 .rootPage .cell:not(.cellMobile).selected .dow { opacity: 0.66; }
 .rootPage .cell:not(.cellMobile) .dot { width: 6px; height: 6px; }
 }
+
+/* ---- «Мой план», лента на телефоне: пять дней, дни с делами — на кремовом ---- */
+.rootPage[data-mode="strip"] .cellMobile {
+  height: 68px;
+  padding: 0;
+  gap: 2px;
+  justify-content: center;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: none;
+  background: transparent;
+  color: #8a8179;
+}
+.rootPage[data-mode="strip"] .cellMobile .dow,
+.rootPage[data-mode="strip"] .cellMobile .num { color: inherit; opacity: 1; font-family: inherit; letter-spacing: 0; }
+.rootPage[data-mode="strip"] .cellMobile .dow { font-size: 13px; font-weight: 400; text-transform: lowercase; }
+.rootPage[data-mode="strip"] .cellMobile .dow::first-letter { text-transform: uppercase; }
+.rootPage[data-mode="strip"] .cellMobile .num { font-size: 18px; font-weight: 600; line-height: 1.2; }
+.rootPage[data-mode="strip"] .cellMobile .dots { height: 5px; }
+.rootPage[data-mode="strip"] .cellMobile.busy { background: #f6f1e9; color: #141210; }
+.rootPage[data-mode="strip"] .cellMobile.today:not(.selected) { color: #a84a22; }
+.rootPage[data-mode="strip"] .cellMobile.selected { background: #ef8759; color: #ffffff; }
+.rootPage[data-mode="strip"] .cellMobile.selected .dot { background: #ffffff; }

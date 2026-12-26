@@ -1,19 +1,18 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import type { SerializedPlanItem } from "./PlanPageClient";
 import { PlanItemCard, type VisibilityChange } from "./PlanItemCard";
 import type { FamilyView } from "@/features/my-plan/lib/planVisibilityView";
-import { addDays, dayOfMonth, monthGenitive, todayKey, weekdayFull } from "@/lib/date/dateKey";
+import { addDays, todayKey } from "@/lib/date/dateKey";
+import { DayHeading } from "./PlanTimeline";
 import { resolveScenarioCtaState, resolveScenarioCtaLabel } from "@/features/my-plan/lib/canOpenDayScenario";
 
-function formatDayLabel(dateStr: string): { weekday: string; day: number; month: string } {
-  return { weekday: weekdayFull(dateStr), day: dayOfMonth(dateStr), month: monthGenitive(dateStr) };
-}
-
-
 type Props = {
+  /** Меню у заголовка дня и кнопка под записями: только у выбранного дня. */
+  headingMenu?: ReactNode;
+  footer?: ReactNode;
   date: string;
   items: SerializedPlanItem[];
   focusItemId?: string | null;
@@ -23,8 +22,6 @@ type Props = {
   onVisibilityChange?: VisibilityChange;
   onEditManual: (item: SerializedPlanItem) => void;
   conflictIds: ReadonlySet<string>;
-  /** «Для всех» / «Для меня» / «Для Степана» / «Для выбранных». */
-  audienceLabel: string;
   /** undefined = no Scenario yet for this date. */
   scenarioStatus?: "ready" | "changed";
 };
@@ -65,8 +62,16 @@ function ScenarioCta({
   );
 }
 
-export function PlanDayList({ date, items, focusItemId, participantNameById, onRemove, familyView, onVisibilityChange, onEditManual, conflictIds, audienceLabel, scenarioStatus }: Props) {
-  const { weekday, day, month } = formatDayLabel(date);
+/** «В это же время: Шахматы (Степан)» — по записям того же дня с тем же началом. */
+function conflictNote(item: SerializedPlanItem, items: SerializedPlanItem[], conflictIds: ReadonlySet<string>, names: ReadonlyMap<string, string>) {
+  if (!conflictIds.has(item.id)) return undefined;
+  const other = items.find((o) => o.id !== item.id && conflictIds.has(o.id) && o.startsAt === item.startsAt);
+  if (!other) return "Пересекается по времени";
+  const name = names.get(other.childId ? `child:${other.childId}` : `adult:${other.assigneeUserId}`);
+  return `В это же время: ${other.activity?.title ?? other.title}${name ? ` (${name})` : ""}`;
+}
+
+export function PlanDayList({ headingMenu, footer, date, items, focusItemId, participantNameById, onRemove, familyView, onVisibilityChange, onEditManual, conflictIds, scenarioStatus }: Props) {
   const today = todayKey();
   const focusedRef = useRef<HTMLDivElement>(null);
   const hasFocusedItem = items.some((item) => item.id === focusItemId);
@@ -76,42 +81,22 @@ export function PlanDayList({ date, items, focusItemId, participantNameById, onR
 
   return (
     <div>
-      {/* Day header */}
-      <div style={{ marginBottom: 20 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "baseline",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 14,
-          }}
-        >
-          <h2 className="m-0 text-[30px] font-bold leading-[1.15] tracking-[-0.025em] text-[#141210]">
-            <span className="capitalize">{weekday}</span>, {day} {month}
-          </h2>
-          <span
-            style={{ fontFamily: "Menlo, ui-monospace, SFMono-Regular, Monaco, Consolas, monospace" }}
-            className="min-w-0 truncate text-right text-[12px] text-[var(--text-muted)]"
-          >
-            {audienceLabel}
-          </span>
-        </div>
-        <ScenarioCta date={date} itemCount={items.length} scenarioStatus={scenarioStatus} />
-      </div>
+      <DayHeading date={date}>{headingMenu}</DayHeading>
+      <ScenarioCta date={date} itemCount={items.length} scenarioStatus={scenarioStatus} />
 
       {/* Items or empty state */}
       {items.length > 0 ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {items.map((item) => (
+        <div className="flex flex-col">
+          {items.map((item, index) => (
             <div key={item.id} ref={item.id === focusItemId ? focusedRef : undefined}
-              className={item.id === focusItemId ? "rounded-[22px] ring-2 ring-blue-400 ring-offset-2" : undefined}>
+              className={item.id === focusItemId ? "rounded-xl ring-2 ring-blue-400 ring-offset-2" : undefined}>
             <PlanItemCard
               item={item}
               participantName={item.childId ? participantNameById.get(`child:${item.childId}`) : item.assigneeUserId ? participantNameById.get(`adult:${item.assigneeUserId}`) : undefined}
               onRemove={onRemove}
               onEdit={onEditManual}
-              hasConflict={conflictIds.has(item.id)}
+              conflictNote={conflictNote(item, items, conflictIds, participantNameById)}
+              last={index === items.length - 1}
               familyView={familyView}
               onVisibilityChange={onVisibilityChange}
             />
@@ -119,13 +104,11 @@ export function PlanDayList({ date, items, focusItemId, participantNameById, onR
           ))}
         </div>
       ) : (
-        <p
-          role="status"
-          className="m-0 flex min-h-[76px] items-center justify-center rounded-[22px] border border-[#d6e4f3] bg-[#eaf2fb] px-4 py-3 text-center text-[15px] font-normal leading-[1.5] text-[var(--text-muted)]"
-        >
+        <p role="status" className="m-0 text-[17px] leading-relaxed text-[#5C544B]">
           На {date === today ? "сегодня" : date === addDays(today, 1) ? "завтра" : "этот день"} планов нет.
         </p>
       )}
+      {footer ? <div className="mt-4">{footer}</div> : null}
     </div>
   );
 }

@@ -175,16 +175,10 @@ test("pure helpers: boost state is server-computed and conservative", () => {
     id: "x", title: "x", publicationType: "EVENT" as const, coverImageUrl: null, activeBoostUntil: null,
     activeFreeBoostUntil: null, eligible: true, reason: null, ...over,
   });
-  assert.equal(resolveBoostState({ availableToday: true, candidate: candidate({}) }).boostDisabled, false);
-  assert.equal(resolveBoostState({ availableToday: false, candidate: candidate({}) }).boostDisabled, true);
-  assert.equal(resolveBoostState({ availableToday: true, candidate: candidate({ eligible: false }) }).boostDisabled, true);
-  assert.equal(resolveBoostState({ availableToday: true, candidate: undefined }).boostDisabled, true);
-  const active = resolveBoostState({
-    availableToday: true,
-    candidate: candidate({ activeBoostUntil: "2026-01-01T00:00:00.000Z", activeFreeBoostUntil: "2026-01-01T00:00:00.000Z" }),
-  });
-  assert.equal(active.boostDisabled, true);
-  assert.equal(active.boostNextFreeAt, "2026-01-01T00:00:00.000Z");
+  assert.equal(resolveBoostState(candidate({})).boostDisabled, false);
+  assert.equal(resolveBoostState(candidate({ eligible: false })).boostDisabled, true);
+  assert.equal(resolveBoostState(undefined).boostDisabled, true);
+  assert.equal(resolveBoostState(candidate({ activeBoostUntil: "2026-01-01T00:00:00.000Z" })).boostDisabled, true);
 });
 
 test("completed tab partitions finite elapsed events without changing status", async () => {
@@ -218,7 +212,6 @@ test("event with future sessions: UPCOMING, nearest future date, boost available
     "Активно",
   );
   assert.equal(row.boostDisabled, false);
-  assert.equal(row.boostNextFreeAt, null);
 });
 
 test("withdrawn sessions do not count as availability", async () => {
@@ -256,11 +249,9 @@ test("active free Boost: timer on the boosted event only, quota blocks the rest"
   const rows = await list();
   const boosted = rows.get(ids.future)!;
   assert.equal(boosted.boostDisabled, true);
-  assert.ok(boosted.boostNextFreeAt, "countdown only on the selected publication");
   assert.equal(boosted.isPromoted, true);
   const other = rows.get(ids.future2)!;
-  assert.equal(other.boostDisabled, true, "quota exhausted");
-  assert.equal(other.boostNextFreeAt, null, "no timer on other publications");
+  assert.equal(other.boostDisabled, false, "paid boost has no shared daily quota");
 });
 
 test("both routes and /me/events use the single server loader", () => {

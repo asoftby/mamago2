@@ -35,8 +35,8 @@ export function QuickTopUpBlock({ onGenerateInvoice, disabled = false }: QuickTo
   const isValid = (selectedAmount && selectedAmount > 0) || (customAmount && parseFloat(customAmount) > 0);
 
   return (
-    <div className="rounded-3xl border border-stone-200 bg-white p-6">
-      <h3 className="text-lg font-semibold text-stone-950 mb-4">Пополнить баланс</h3>
+    <div className="rounded-[24px] border border-[#ECE6DD] bg-white p-6">
+      <h3 className="text-lg font-semibold text-[#141210] mb-4">Пополнить баланс</h3>
 
       {/* Quick Amounts */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
@@ -46,11 +46,11 @@ export function QuickTopUpBlock({ onGenerateInvoice, disabled = false }: QuickTo
             onClick={() => handleAmountSelect(amount)}
             disabled={disabled}
             className={`
-              px-4 py-3 rounded-xl font-medium transition-all
+              px-4 py-3 rounded-[18px] font-medium transition-all
               ${
                 selectedAmount === amount
-                  ? "bg-[#EF8759] text-white shadow-md"
-                  : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                  ? "bg-brand text-white shadow-md"
+                  : "bg-[#F6F1E9] text-[#3A342E] hover:bg-[#ECE6DD]"
               }
               ${disabled ? "opacity-50 cursor-not-allowed" : ""}
             `}
@@ -62,7 +62,7 @@ export function QuickTopUpBlock({ onGenerateInvoice, disabled = false }: QuickTo
 
       {/* Custom Amount */}
       <div className="mb-4">
-        <label className="block text-sm font-medium text-stone-700 mb-2">
+        <label className="block text-sm font-medium text-[#3A342E] mb-2">
           Или введите свою сумму
         </label>
         <div className="relative">
@@ -75,12 +75,12 @@ export function QuickTopUpBlock({ onGenerateInvoice, disabled = false }: QuickTo
             disabled={disabled}
             placeholder="Введите сумму"
             className="
-              w-full px-4 py-3 pr-16 rounded-xl border border-stone-300
-              focus:ring-2 focus:ring-[#EF8759] focus:border-[#EF8759]
+              w-full px-4 py-3 pr-16 rounded-[18px] border border-[#CFC8BF]
+              focus:ring-2 focus:ring-brand focus:border-brand
               disabled:opacity-50 disabled:cursor-not-allowed
             "
           />
-          <span className="absolute right-4 top-1/2 -translate-y-1/2 text-stone-500 font-medium">
+          <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[#6F675F] font-medium">
             {renderCurrencyText(BYN_SYMBOL, { iconSize: "sm" })}
           </span>
         </div>
@@ -92,8 +92,8 @@ export function QuickTopUpBlock({ onGenerateInvoice, disabled = false }: QuickTo
         disabled={!isValid || disabled}
         className="
           w-full inline-flex items-center justify-center gap-2 px-6 py-3
-          bg-stone-900 text-white font-medium rounded-xl
-          hover:bg-stone-800 transition-colors
+          bg-[#0369A1] text-white font-medium rounded-[18px]
+          hover:bg-[#075985] transition-colors
           disabled:opacity-50 disabled:cursor-not-allowed
         "
       >
@@ -101,7 +101,7 @@ export function QuickTopUpBlock({ onGenerateInvoice, disabled = false }: QuickTo
         Сформировать счет
       </button>
 
-      <p className="text-xs text-stone-500 mt-3 text-center">
+      <p className="text-xs text-[#6F675F] mt-3 text-center">
         После формирования счета вы сможете оплатить его удобным способом
       </p>
     </div>

@@ -17,12 +17,12 @@ export function BusinessSurfaceCard({
     <div
       data-business-tour={tourAnchor}
       className={cn(
-        "rounded-[28px] border p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_14px_36px_rgba(15,23,42,0.04)]",
-        tone === "default" && "border-stone-200/80 bg-white",
-        tone === "warm" && "border-amber-200/70 bg-[linear-gradient(180deg,#fffaf3_0%,#ffffff_100%)]",
-        tone === "accent" && "border-blue-200/70 bg-[linear-gradient(180deg,#f8fbff_0%,#ffffff_100%)]",
-        tone === "success" && "border-emerald-200/70 bg-[linear-gradient(180deg,#f5fdf8_0%,#ffffff_100%)]",
-        tone === "dark" && "border-slate-800 bg-[linear-gradient(145deg,#111827_0%,#1f2937_100%)] text-white",
+        "rounded-[24px] border p-5 sm:p-6",
+        tone === "default" && "border-[#ECE6DD] bg-white",
+        tone === "warm" && "border-transparent bg-[#FFF4E0]",
+        tone === "accent" && "border-transparent bg-[#E0F2FE]",
+        tone === "success" && "border-transparent bg-[#E7F5EC]",
+        tone === "dark" && "border-transparent bg-[#141210] text-white",
         className,
       )}
     >

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "@/lib/toast";
-import { Button } from "@/components/ui/button";
+import { SETTINGS_DANGER, SETTINGS_HINT, SETTINGS_SECONDARY } from "@/components/settings/settingsUi";
 import { DeleteAccountModal } from "@/components/account/DeleteAccountModal";
 import { Switch } from "@/components/ui/switch";
 
@@ -13,52 +13,21 @@ type PrivacyPrefs = {
 
 const PRIVACY_PREFS_STORAGE_KEY = "mamago.settings.privacy.prefs.v1";
 
-function PrivacyCard(props: {
-  title: string;
-  description?: string;
-  children: React.ReactNode;
-  danger?: boolean;
-}) {
-  return (
-    <section
-      className={[
-        "rounded-2xl border bg-white p-5 shadow-sm",
-        props.danger ? "border-red-200" : "border-neutral-100",
-      ].join(" ")}
-    >
-      <div className="mb-4 space-y-1">
-        <h3 className="text-base font-semibold text-neutral-900">{props.title}</h3>
-        {props.description ? (
-          <p className="text-sm text-neutral-500">{props.description}</p>
-        ) : null}
-      </div>
-      {props.children}
-    </section>
-  );
-}
-
 function ToggleRow(props: {
   label: string;
-  description?: string;
-  helperText?: string;
+  description: string;
   checked: boolean;
+  disabled?: boolean;
   onCheckedChange: (checked: boolean) => void;
 }) {
   return (
-    <div className="space-y-2 rounded-xl border border-neutral-100 px-4 py-3">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-neutral-800">{props.label}</p>
-          {props.description ? (
-            <p className="mt-0.5 text-xs text-neutral-500">{props.description}</p>
-          ) : null}
-        </div>
-        <Switch checked={props.checked} onCheckedChange={props.onCheckedChange} />
-      </div>
-      {props.helperText ? (
-        <p className="text-xs text-neutral-500">{props.helperText}</p>
-      ) : null}
-    </div>
+    <label className="flex cursor-pointer items-start justify-between gap-4 py-3">
+      <span className="min-w-0">
+        <span className="block text-[17px] font-semibold text-[#141210]">{props.label}</span>
+        <span className={`mt-0.5 block ${SETTINGS_HINT}`}>{props.description}</span>
+      </span>
+      <Switch className="mt-0.5" checked={props.checked} disabled={props.disabled} onCheckedChange={props.onCheckedChange} />
+    </label>
   );
 }
 
@@ -134,79 +103,33 @@ export function PrivacySettingsClient() {
   };
 
   return (
-    <div className="space-y-4">
-      <PrivacyCard title="Ваши данные">
-        <div className="space-y-3 rounded-xl border border-neutral-100 p-4">
-          <div>
-            <p className="text-sm font-medium text-neutral-900">Скачать данные</p>
-            <p className="mt-1 text-sm text-neutral-500">
-              Получите копию вашей активности и профиля
-            </p>
-          </div>
-          <Button type="button" size="sm" onClick={handleRequestData}>
-            Запросить
-          </Button>
-        </div>
-      </PrivacyCard>
+    <div className="space-y-8">
+      <div className="-mt-3">
+        <ToggleRow
+          label="Персонализация"
+          description={prefs.personalization ? "Рекомендации с учётом ваших интересов" : "Вы видите общие рекомендации"}
+          checked={prefs.personalization}
+          onCheckedChange={(checked) => setPrefs((prev) => ({ ...prev, personalization: checked }))}
+        />
+        <ToggleRow
+          label="Аналитика"
+          description="Помогает улучшать сервис и рекомендации"
+          checked={prefs.analytics}
+          onCheckedChange={(checked) => setPrefs((prev) => ({ ...prev, analytics: checked }))}
+        />
+        <ToggleRow
+          label="Показывать мою аватарку"
+          description="Может появиться среди пяти последних сохранивших событие, предложение или место, когда сохранений не меньше трёх. Имя и профиль не показываются. Согласие можно отозвать."
+          checked={publicSavesEnabled}
+          disabled={publicSavesLoading}
+          onCheckedChange={(checked) => { void changePublicSaves(checked); }}
+        />
+      </div>
 
-      <PrivacyCard title="Использование данных">
-        <div className="space-y-3">
-          <ToggleRow
-            label="Персонализация"
-            description="Рекомендации с учетом ваших интересов"
-            helperText={
-              prefs.personalization
-                ? undefined
-                : "Вы будете видеть общие рекомендации без учёта ваших интересов"
-            }
-            checked={prefs.personalization}
-            onCheckedChange={(checked) =>
-              setPrefs((prev) => ({ ...prev, personalization: checked }))
-            }
-          />
-          <ToggleRow
-            label="Аналитика"
-            description="Помогает улучшать качество рекомендаций и сервиса"
-            checked={prefs.analytics}
-            onCheckedChange={(checked) => setPrefs((prev) => ({ ...prev, analytics: checked }))}
-          />
-        </div>
-      </PrivacyCard>
-
-      <PrivacyCard title="Публичные сохранения" description="Только для событий, предложений и мест">
-        <div className="space-y-2 rounded-xl border border-neutral-100 px-4 py-3">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-medium text-neutral-800">Показывать мою аватарку</p>
-              <p className="mt-1 text-xs text-neutral-500">
-                Ваша аватарка может появиться среди пяти последних сохранивших публикацию,
-                когда у неё минимум три сохранения. Имя и профиль не показываются,
-                переходов нет. Согласие можно отозвать в любое время.
-              </p>
-            </div>
-            <Switch
-              aria-label="Согласие на публичный показ аватарки при сохранениях"
-              checked={publicSavesEnabled}
-              disabled={publicSavesLoading}
-              onCheckedChange={(checked) => { void changePublicSaves(checked); }}
-            />
-          </div>
-        </div>
-      </PrivacyCard>
-
-      <PrivacyCard
-        title="Удаление аккаунта"
-        description="Это действие нельзя отменить"
-        danger
-      >
-        <Button
-          type="button"
-          variant="destructive"
-          onClick={() => setIsDeleteOpen(true)}
-        >
-          Удалить аккаунт
-        </Button>
-      </PrivacyCard>
+      <div className="space-y-2">
+        <button type="button" className={SETTINGS_SECONDARY} onClick={handleRequestData}>Скачать мои данные</button>
+        <button type="button" className={SETTINGS_DANGER} onClick={() => setIsDeleteOpen(true)}>Удалить аккаунт</button>
+      </div>
 
       <DeleteAccountModal open={isDeleteOpen} onOpenChange={setIsDeleteOpen} />
     </div>

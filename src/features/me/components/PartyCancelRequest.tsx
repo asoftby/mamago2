@@ -48,25 +48,25 @@ export function PartyCancelRequest({ partyId, blocker, contacts }: {
         </ul>
       ) : null}
       {state === "sent" ? (
-        <p role="status" className="rounded-xl border border-border bg-muted/50 p-3 text-sm text-foreground">
+        <p role="status" className="rounded-[20px] bg-[#F6F1E9] p-4 text-[15px]">
           Исполнители получили ваш запрос на отмену. Бронь действует, пока они её не отменят. Условия отмены и возврата предоплаты — по их правилам.
         </p>
       ) : open ? (
         <div className="space-y-2">
           <label className="block text-sm" htmlFor="party-cancel-comment">Комментарий для исполнителей (необязательно)</label>
           <textarea id="party-cancel-comment" maxLength={500} value={comment} onChange={(event) => setComment(event.target.value)}
-            className="block min-h-20 w-full rounded-xl border border-border p-3 text-sm" />
+            className="block min-h-20 w-full rounded-[20px] border border-[#ECE6DD] p-4 text-[15px]" />
           <div className="flex flex-wrap gap-2">
-            <Button type="button" className="min-h-11" disabled={state === "sending"} onClick={() => void send()}>
+            <Button type="button" className="min-h-11 rounded-full px-5" disabled={state === "sending"} onClick={() => void send()}>
               {state === "sending" ? "Отправляем…" : "Отправить запрос на отмену"}
             </Button>
-            <Button type="button" variant="outline" className="min-h-11" disabled={state === "sending"} onClick={() => setOpen(false)}>
+            <Button type="button" variant="outline" className="min-h-11 rounded-full px-5" disabled={state === "sending"} onClick={() => setOpen(false)}>
               Не отменять
             </Button>
           </div>
         </div>
       ) : (
-        <Button type="button" variant="outline" className="min-h-11 border-destructive/40 text-destructive" onClick={() => setOpen(true)}>
+        <Button type="button" variant="outline" className="min-h-11 rounded-full border-destructive/40 px-5 text-destructive" onClick={() => setOpen(true)}>
           Запросить отмену
         </Button>
       )}

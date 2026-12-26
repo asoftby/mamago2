@@ -1,3 +1,5 @@
+import { pluralize } from "@/lib/formatters/pluralize";
+
 /**
  * Browser-only display helper. Server enforces the 24h quota; this countdown
  * does not grant permission to activate a Boost.
@@ -25,13 +27,15 @@ export function getBoostRemainingMs(
   return Math.max(0, endMs - nowMs);
 }
 
-/** Canonical live UI format: at least two digits for hours, always HH:MM:SS. */
+/** Canonical live UI format: HH:MM:SS; больше суток — «2 дня 23:59:59». */
 export function formatBoostCountdownHms(remainingMs: number): string {
   const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
-  const hours = Math.floor(totalSeconds / 3600);
+  const days = totalSeconds > 86_400 ? Math.floor(totalSeconds / 86_400) : 0;
+  const hours = Math.floor((totalSeconds - days * 86_400) / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
-  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  const clock = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  return days ? `${pluralize(days, ["день", "дня", "дней"])} ${clock}` : clock;
 }
 
 export function formatBoostCountdownAria(remainingMs: number): string {

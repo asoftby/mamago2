@@ -29,6 +29,8 @@ interface AgePanelProps {
   availableAgeValues?: string[] | null;
   /** Без карточки, рамки и заголовка — внутри моб. аккордеона */
   embedded?: boolean;
+  /** Окно фильтров даёт свой заголовок, отступы и вид кнопок. */
+  chipClass?: (active: boolean) => string;
   /** Лимит 3 персоны: нельзя добавить новую, пока не снять выбор с другой */
   personaPickAtLimit?: boolean;
   /** Режим «Свободный поиск» (никого не выбрано) */
@@ -52,6 +54,7 @@ export function AgePanel({
   autoAgeValues = [],
   availableAgeValues = null,
   embedded = false,
+  chipClass,
   personaPickAtLimit = false,
   whoFreeMode = false,
   onSelectEveryone,
@@ -84,7 +87,9 @@ export function AgePanel({
       label: ageGroup.label,
       active,
       disabled: readOnly,
-      className: isAuto
+      className: chipClass
+        ? chipClass(active)
+        : isAuto
         ? "ring-1 ring-[#EF8759]/30 bg-[#EF8759]/8 text-neutral-800 border-gray-200/80"
         : undefined,
       onClick: () => handleAgeToggle(ageGroup.value),
@@ -127,7 +132,7 @@ export function AgePanel({
 
   const childrenChips = showChildrenBlock ? (
     <div className="mb-4 space-y-2">
-      <h3 className="text-sm font-medium text-gray-900">Для кого?</h3>
+      {chipClass ? null : <h3 className="text-sm font-medium text-gray-900">Для кого?</h3>}
       <div
         className="flex max-w-full flex-wrap items-center gap-2"
         role="group"
@@ -148,7 +153,7 @@ export function AgePanel({
                 onClick={onToggleAdult}
                 disabled={personaPickAtLimit && !isSelected}
                 aria-pressed={isActive}
-                className={[
+                className={chipClass ? `${chipClass(isActive)} disabled:opacity-45` : [
                   "inline-flex max-w-full shrink-0 items-center justify-center rounded-full border px-5 py-2.5 text-sm font-medium transition-colors",
                   isActive
                     ? "border-transparent bg-[#F8C4B4] text-gray-900"
@@ -176,7 +181,7 @@ export function AgePanel({
               onClick={() => onToggleChild?.(child.id)}
               disabled={pickBlocked}
               aria-pressed={isActive}
-              className={[
+              className={chipClass ? `${chipClass(isActive)} disabled:opacity-45` : [
                 "inline-flex max-w-full shrink-0 items-center justify-center rounded-full border px-5 py-2.5 text-sm font-medium transition-colors",
                 isActive
                   ? "border-transparent bg-[#F8C4B4] text-gray-900"
@@ -193,7 +198,7 @@ export function AgePanel({
             type="button"
             onClick={onSelectEveryone}
             aria-pressed={whoFreeMode}
-            className={[
+            className={chipClass ? chipClass(whoFreeMode) : [
               "inline-flex max-w-full shrink-0 items-center justify-center rounded-full border px-5 py-2.5 text-sm font-medium transition-colors",
               whoFreeMode
                 ? "border-transparent bg-[#F8C4B4] text-gray-900"
@@ -210,14 +215,16 @@ export function AgePanel({
   const chips = (
     <>
       {childrenChips}
-      <h3 className="mb-3 text-sm font-medium text-gray-900">Возраст детей</h3>
-      <ChipsRow
-        layout="masonry"
-        aria-label="Возраст детей"
-        items={items}
-      />
+      {items.length ? (
+        <>
+          <h3 className="mb-3 text-sm font-medium text-gray-900">Возраст детей</h3>
+          <ChipsRow layout="masonry" aria-label="Возраст детей" items={items} />
+        </>
+      ) : null}
     </>
   );
+
+  if (chipClass) return <div>{chips}</div>;
 
   if (embedded) {
     return (

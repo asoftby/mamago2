@@ -44,7 +44,7 @@ export function RouteCard({ route, className, analyticsCitySlug = "minsk", homeC
       });
       if (!res.ok) throw new Error("plan_save_failed");
       toast.success("Маршрут добавлен в план", {
-        action: { label: "Открыть план", onClick: () => router.push("/?myPlan=open") },
+        action: { label: "Открыть план", onClick: () => router.push("/me/plan") },
       });
     } else if (result.action === "ideas") {
       const res = await fetch("/api/ideas/routes", {

@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
+import { PageSlide } from "@/components/shared/PageSlide";
+import { PlanTabs } from "@/components/account/PlanTabs";
 import type { EventCardCta } from "@/lib/event/eventCardCta";
 import React, { useCallback, useEffect, useState, useMemo, useRef } from "react";
-import Link from "next/link";
-import { ArrowRight, Heart } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { showFamilyUi, type FamilyView } from "@/features/my-plan/lib/planVisibilityView";
 import type { ExternalParticipationState, ExternalParticipationKind } from "@/features/my-plan/lib/externalParticipation";
@@ -14,7 +15,14 @@ import { PlanPersonFilter, planPersonFilterOptions } from "@/features/my-plan/co
 import { useSharedPlanAudienceFilters } from "@/features/my-plan/hooks/useSharedPlanAudienceFilters";
 import { filterVisiblePlanEntries, type PlanPersonSelection } from "@/features/my-plan/lib/filterPlanEntriesByPerson";
 import { PlanDayList } from "./PlanDayList";
-import { PlanOverviewDialog } from "./PlanOverviewDialog";
+import { useGuestDayRecovery, useMemberDayScenario } from "./PlanDayScenario";
+import { PlanNextCard, PlanStatusView, sortUpcoming, useUpcomingItems } from "./PlanUpcoming";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Calendar } from "@/components/ui/calendar";
+import { ownerColor } from "@/features/plan-calendar/lib/ownerColor";
+import { getLocalDateKey } from "@/lib/date/localDateKey";
+import { usePlanDayCounts } from "@/features/plan-calendar/usePlanDayCounts";
+import { CalendarDatesIcon, CloseIcon } from "@/components/icons/solar";
 import { PlanProfileCompletionGate } from "./PlanProfileCompletionGate";
 import type { PlanActivityPublicAvailability } from "@/lib/plan/publicVisibility";
 import {
@@ -22,13 +30,11 @@ import {
   type ExperienceCheckInCandidate,
   type ExperienceCheckInState,
 } from "./ExperienceCheckIn";
-import { PastPlanArchive } from "./PastPlanArchive";
-import type { PastPlanEntry } from "@/server/services/experience/pastPlanEntries.service";
 import { ManualPlanEntryDialog } from "./ManualPlanEntryDialog";
 import { PlanNewTaskDialog } from "./PlanNewTaskDialog";
 import { PlanStickyCounter } from "@/features/my-plan/components/PlanStickyCounter";
 import { MY_PLAN_REFETCH_DATE_EVENT } from "@/lib/my-plan/myPlanOpenIntent";
-import { addDays, startOfWeek, todayKey } from "@/lib/date/dateKey";
+import { addDays, monthMatrix, startOfWeek, todayKey } from "@/lib/date/dateKey";
 import {
   shouldFetchCalendarWeek,
   calendarWeekForRefetch,
@@ -41,7 +47,6 @@ import {
   findFamilyCalendarConflictIds,
 } from "@/features/my-plan/lib/familyCalendar";
 import { toast } from "@/lib/toast";
-import { PLAN_SELF_LABEL, planAudienceLabel } from "@/features/my-plan/lib/planAudienceLabel";
 
 export type SerializedPlanItem = {
   id: string;
@@ -62,6 +67,8 @@ export type SerializedPlanItem = {
   recurrenceSeriesId?: string | null;
   recurrenceDate?: string | null;
   offer?: { id: string; slug: string | null; title: string; place: { city: { slug: string } | null } | null } | null;
+  /** Место, маршрут, предложение или статья; у записей, добавленных на клиенте, до перезагрузки нет. */
+  link?: { kind: "place" | "route" | "offer" | "article"; href: string | null } | null;
   title: string | null;
   childId: string | null;
   assigneeUserId?: string | null;
@@ -99,20 +106,6 @@ export type SerializedPlanItem = {
   } | null;
 };
 
-export type SerializedIdea = {
-  id: string;
-  activityId: string;
-  createdAt: string;
-  activity: {
-    id: string;
-    title: string;
-    coverImageUrl: string | null;
-    type: string;
-    ageLabel: string | null;
-    slug: string | null;
-  } | null;
-};
-
 type Props = {
   initialItems: SerializedPlanItem[];
   /** Non-null only for a family with 2+ active adults (flag FAMILY_CORE_READS on). */
@@ -123,87 +116,21 @@ type Props = {
   familyChildren: Array<{ id: string; name: string }>;
   familyAdults: Array<{ id: string; name: string; avatarUrl?: string | null }>;
   accountDisplayName?: string | null;
-  ideaActivityIds: string[];
-  childrenAges: number[];
-  initialIdeas?: SerializedIdea[];
   /** date -> Scenario status; absent entries mean no Scenario exists yet. */
   scenarioStatusByDate?: Record<string, "ready" | "changed">;
   experienceCandidates?: ExperienceCheckInCandidate[];
   recentExperiences?: ExperienceCheckInState[];
   feedbackV1Enabled?: boolean;
-  pastEntries?: PastPlanEntry[];
-  pastEntriesHasNext?: boolean;
-  pastEntriesPage?: number;
-  activeReminder?: {
-    id: string;
-    title: string;
-    body: string;
-    ctaLabel: string | null;
-    ctaAction: string | null;
-    createdAt: string;
-    isRead: boolean;
-  } | null;
 };
 
 function itemForCacheMessage(item: SerializedPlanItem): string {
   return item.source === "MANUAL" ? "Календарь обновлён" : "План обновлён";
 }
 
-function pluralizeEvents(n: number) {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return "событие";
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "события";
-  return "событий";
-}
-
-function formatNearestWeekItem(date: string, todayISO: string): string {
-  if (date === todayISO) return "сегодня";
-  if (date === addDays(todayISO, 1)) return "завтра";
-  const parsed = new Date(`${date}T12:00:00`);
-  return parsed.toLocaleDateString("ru-RU", { weekday: "long" });
-}
-
-function IdeasRow({ count, onOpenHistory, historyOpen }: { count: number; onOpenHistory: () => void; historyOpen: boolean }) {
-  return (
-    <>
-      <div className="mt-8 mb-3.5 flex items-center gap-3.5" aria-hidden>
-        <i className="h-px flex-1 bg-[var(--border-strong)]" />
-        <span className="font-serif text-[21px] italic text-[var(--text-muted)]">или без даты</span>
-        <i className="h-px flex-1 bg-[var(--border-strong)]" />
-      </div>
-      <Link
-        href="/me/ideas"
-        className="group flex min-h-20 w-full items-center gap-3.5 rounded-[22px] border border-[var(--border)] bg-[var(--surface-subtle)] py-3 pr-[18px] pl-3.5 no-underline transition-colors hover:border-[var(--text-main)] hover:bg-white"
-      >
-        <span className="flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <Heart className="h-[19px] w-[19px] fill-current" strokeWidth={1.8} aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[17px] font-semibold leading-[1.3] tracking-[-0.01em] text-[var(--text-main)]">
-            Мои идеи{count > 0 ? ` · ${count}` : ""}
-          </span>
-          <span className="mt-0.5 block text-sm text-[var(--text-muted)]">
-            {count > 0 ? "Поставьте на свободный день" : "Сохраняйте активности в идеи — они появятся здесь"}
-          </span>
-        </span>
-        <ArrowRight
-          className="h-[18px] w-[18px] shrink-0 text-[var(--text-muted)] transition-[transform,color] group-hover:translate-x-[3px] group-hover:text-[var(--brand-active)]"
-          aria-hidden
-        />
-      </Link>
-      <button
-        type="button"
-        aria-controls="past-plan-history"
-        aria-expanded={historyOpen}
-        onClick={onOpenHistory}
-        className="mx-auto mt-[22px] block min-h-11 px-3 text-center text-[13px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-main)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        История визитов →
-      </button>
-    </>
-  );
-}
+const PLAN_VIEWS = [
+  { value: "date", label: "По датам" },
+  { value: "status", label: "По статусу" },
+] as const;
 
 export function PlanPageClient({
   initialItems,
@@ -214,14 +141,10 @@ export function PlanPageClient({
   familyChildren,
   familyAdults,
   accountDisplayName,
-  initialIdeas = [],
   scenarioStatusByDate = {},
   experienceCandidates = [],
   recentExperiences = [],
   feedbackV1Enabled = false,
-  pastEntries = [],
-  pastEntriesHasNext = false,
-  pastEntriesPage = 0,
 }: Props) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -252,12 +175,11 @@ export function PlanPageClient({
   const [manualDialogOpen, setManualDialogOpen] = useState(false);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [editingManualItem, setEditingManualItem] = useState<SerializedPlanItem | null>(null);
-  const [overviewOpen, setOverviewOpen] = useState(false);
-  const [archiveOpen, setArchiveOpen] = useState(pastEntriesPage > 0);
-  // Pagination links can navigate directly to the archive, including after a reload.
-  useEffect(() => {
-    if (searchParams.has("historyPage")) setArchiveOpen(true);
-  }, [searchParams]);
+  const [view, setView] = useState<"date" | "status">("date");
+  // Месяц на телефоне: null — закрыт, иначе дата показанного месяца.
+  const [month, setMonth] = useState<string | null>(null);
+  // Растёт по нажатию «Сегодня»: лента встаёт на сегодня, даже если её пролистали.
+  const [todayJump, setTodayJump] = useState(0);
   const familyUi = showFamilyUi(familyView);
   // Single audience source of truth: obsolete legacy scope must not silently
   // narrow entries when the visible participant chips say "Все доступные".
@@ -364,39 +286,32 @@ export function PlanPageClient({
   const displayedDayItems = focusedItem && !dayItems.some((item) => item.id === focusedItem.id)
     ? [...dayItems, focusedItem]
     : dayItems;
-  const audienceLabel = planAudienceLabel(
-    includedPeople.map((token) => {
-      if (token.startsWith("adult:")) {
-        const id = token.slice("adult:".length);
-        return id === currentUserId ? PLAN_SELF_LABEL : familyAdults.find((adult) => adult.id === id)?.name ?? "";
-      }
-      return familyChildren.find((child) => child.id === token.slice("child:".length))?.name ?? "";
-    }).filter(Boolean),
-    excludedPeople.length > 0,
-  );
   const participantNameById = new Map<string, string>([
     ...familyAdults.map((adult) => [`adult:${adult.id}`, adult.name] as const),
     ...familyChildren.map((child) => [`child:${child.id}`, child.name] as const),
   ]);
   const conflictIds = useMemo(() => findFamilyCalendarConflictIds(dayItems), [dayItems]);
-  const todayISO = todayKey();
-  const selectedWeekStart = startOfWeek(selectedDate);
-  const selectedWeekEnd = addDays(selectedWeekStart, 6);
-  const weekItems = filterVisiblePlanEntries(visibleItems, selection)
-    .filter((item) => item.date >= selectedWeekStart && item.date <= selectedWeekEnd)
-    .sort((a, b) => {
-      const byDate = a.date.localeCompare(b.date);
-      if (byDate !== 0) return byDate;
-      return (a.effectiveStartsAt ?? a.startsAt ?? "").localeCompare(
-        b.effectiveStartsAt ?? b.startsAt ?? "",
-      );
-    });
-  const selectedWeekByDate = weekItems.reduce<Record<string, SerializedPlanItem[]>>((acc, item) => {
-    (acc[item.date] ??= []).push(item);
-    return acc;
-  }, {});
-  const nearestWeekItem =
-    weekItems.find((item) => item.date >= todayISO) ?? weekItems[0] ?? null;
+  const upcoming = useUpcomingItems(itemsByWeek);
+  const upcomingItems = useMemo(() => sortUpcoming(upcoming ?? []), [upcoming]);
+  const visibleUpcoming = filterVisiblePlanEntries(upcomingItems, selection);
+  const monthRange = useMemo(() => {
+    const weeks = monthMatrix(month ?? selectedDate);
+    return { from: weeks[0]![0]!, to: weeks[weeks.length - 1]![6]! };
+  }, [month, selectedDate]);
+  const monthMarkers = usePlanDayCounts(monthRange, { enabled: month !== null, scope: "all" });
+
+  // После выбранного дня — следующие дни с записями, одной лентой.
+  const laterDays = [...new Set(visibleUpcoming.filter((item) => item.date > selectedDate).map((item) => item.date))];
+
+  const openDay = (date: string) => {
+    selectDate(date);
+    setView("date");
+  };
+
+  const dayScenario = useMemberDayScenario({
+    date: selectedDate, items: itemsByDate[selectedDate] ?? [], selectedPeople: includedPeople, familyChildren, onOpenDate: selectDate,
+  });
+  useGuestDayRecovery(openDay);
 
   const replaceCachedItem = useCallback((saved: SerializedPlanItem) => {
     setItemsByWeek((current) => upsertCalendarWeekItem(current, saved));
@@ -417,15 +332,6 @@ export function PlanPageClient({
     ));
   };
 
-  const openHistory = () => {
-    setArchiveOpen(true);
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        document.getElementById("past-plan-history")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    });
-  };
-
   const openCreate = () => {
     setNewTaskOpen(true);
   };
@@ -443,121 +349,132 @@ export function PlanPageClient({
     setItemsByWeek((current) => Object.fromEntries(Object.entries(current).map(([week, weekItems]) => [week, weekItems.map((i) => i.id === itemId ? { ...i, ...next } : i)])));
   };
 
+  // Кнопка месяца стоит в строке календаря, рядом со стрелками, в обоих видах.
+  const calendarToggle = (
+    <button
+      type="button"
+      onClick={() => setMonth(month === null ? selectedDate : null)}
+      aria-label={month === null ? "Календарь на месяц" : "Закрыть календарь"}
+      aria-expanded={month !== null}
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210] aria-expanded:bg-primary aria-expanded:text-white"
+    >
+      {month === null ? <CalendarDatesIcon className="h-5 w-5" /> : <CloseIcon className="h-5 w-5" />}
+    </button>
+  );
+  const today = todayKey();
+  const todayLink = selectedDate === today ? null : (
+    <button
+      type="button"
+      onClick={() => {
+        selectDate(today);
+        setMonth(null);
+        setTodayJump((jump) => jump + 1);
+      }}
+      className="relative text-[14px] font-normal leading-5 text-[#141210] bg-[linear-gradient(90deg,transparent_1.75px,#141210_1.75px,#141210_3.25px,transparent_3.25px)] bg-[length:5px_1px] bg-left-bottom [background-repeat:round_no-repeat] pb-0.5 before:absolute before:-inset-3"
+    >
+      Сегодня
+    </button>
+  );
+
   return (
     <div className="min-h-screen bg-white">
       <PlanProfileCompletionGate />
 
-      {/* Шапка в стиле каркаса кабинета (AccountPage), как на /me/ideas. */}
-      <Container className="pt-8">
-        <header className="min-w-0">
-          <h1 className="text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl">Мой план</h1>
-          <p className="mt-2 max-w-2xl text-neutral-600">
-            {weekItems.length > 0 ? "Что у нас на неделе?" : "Неделя пока свободна"}
-          </p>
-          {/* Явный чек-ин после события, сразу под подзаголовком; модалкой автоматически не открывается.
-              Пустая обёртка (нет кандидатов) отступа не даёт. */}
-          <div className="max-w-2xl [&:not(:empty)]:mt-4">
-            <ExperienceCheckIn
-              candidates={experienceCandidates}
-              recentExperiences={recentExperiences}
-              feedbackV1Enabled={feedbackV1Enabled}
-              onOpenVisits={() => setArchiveOpen(true)}
-            />
-          </div>
-        </header>
-      </Container>
+      {/* Кнопка «+» снаружи: во время въезда она не должна уезжать со страницей. */}
+      <PageSlide nested={false}>
+        <Container className="pb-10 pt-2 max-lg:px-6 lg:pt-4">
+          <div className="grid items-start gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="flex min-w-0 flex-col gap-4">
+              <PlanTabs current="plan" />
+              <SegmentedControl aria-label="Как показать план" options={PLAN_VIEWS} value={view} onChange={setView} />
+              <PlanPersonFilter
+                options={planPersonFilterOptions([
+                  ...familyAdults.map((adult) => ({ value: `adult:${adult.id}`, label: adult.name, avatarUrl: adult.avatarUrl })),
+                  ...familyChildren.map((child) => ({ value: `child:${child.id}`, label: child.name })),
+                ])}
+                selectedValues={includedPeople}
+                onAudienceChange={({ include, exclude }) => updateAudienceFilters({ ...audienceFilters, include, exclude })}
+                excludedValues={excludedPeople}
+              />
+              <div className="[&:not(:has(*))]:hidden">
+                <ExperienceCheckIn
+                  candidates={experienceCandidates}
+                  recentExperiences={recentExperiences}
+                  feedbackV1Enabled={feedbackV1Enabled}
+                  onOpenVisits={() => router.push("/me/plan/history")}
+                />
+              </div>
 
-      {/* Week Calendar */}
-      <Container className="pt-6 pb-2">
-        <PlanCalendar value={selectedDate} onChange={selectDate} variant="page" markerScope="all" />
-        {loadingWeek != null ? <span role="status" className="mt-2 block text-xs text-neutral-500">Загрузка…</span> : null}
-        <PlanPersonFilter
-          className="mt-3"
-          options={planPersonFilterOptions([
-            ...familyAdults.map((adult) => ({ value: `adult:${adult.id}`, label: adult.name, avatarUrl: adult.avatarUrl })),
-            ...familyChildren.map((child) => ({ value: `child:${child.id}`, label: child.name })),
-          ])}
-          selectedValues={includedPeople}
-          onAudienceChange={({ include, exclude }) => updateAudienceFilters({ ...audienceFilters, include, exclude })}
-          excludedValues={excludedPeople}
-        />
-      </Container>
+              {view === "date" ? (
+                <>
+                  {month === null ? (
+                    <PlanCalendar key={todayJump} value={selectedDate} onChange={selectDate} variant="page" markerScope="all" headerAction={calendarToggle} headerNote={todayLink} />
+                  ) : (
+                    <Calendar
+                      value={new Date(`${selectedDate}T00:00:00`)}
+                      markers={Object.fromEntries(Object.entries(monthMarkers).map(([day, owners]) => [day, owners.map(ownerColor)]))}
+                      onMonthChange={(shown) => setMonth(getLocalDateKey(shown))}
+                      onChange={(date) => {
+                        if (!date) return;
+                        selectDate(getLocalDateKey(date));
+                        setMonth(null);
+                      }}
+                      headerAction={calendarToggle}
+                      headerNote={todayLink}
+                    />
+                  )}
+                  {loadingWeek != null ? <span role="status" className="block text-xs text-neutral-500">Загрузка…</span> : null}
+                  <PlanDayList
+                    date={selectedDate}
+                    items={displayedDayItems}
+                    focusItemId={focusItemId}
+                    participantNameById={participantNameById}
+                    onRemove={handleRemoveItem}
+                    familyView={familyUi ? familyView : null}
+                    onVisibilityChange={handleVisibilityChange}
+                    onEditManual={openEdit}
+                    conflictIds={conflictIds}
+                    scenarioStatus={scenarioStatuses[selectedDate]}
+                    headingMenu={dayScenario.menu}
+                    footer={dayScenario.entry}
+                  />
+                  {laterDays.map((date) => (
+                    <PlanDayList
+                      key={date}
+                      date={date}
+                      items={visibleUpcoming.filter((item) => item.date === date)}
+                      participantNameById={participantNameById}
+                      onRemove={handleRemoveItem}
+                      familyView={familyUi ? familyView : null}
+                      onVisibilityChange={handleVisibilityChange}
+                      onEditManual={openEdit}
+                      conflictIds={findFamilyCalendarConflictIds(visibleUpcoming.filter((item) => item.date === date))}
+                      scenarioStatus={scenarioStatuses[date]}
+                    />
+                  ))}
+                </>
+              ) : upcoming === null ? (
+                <span role="status" className="block text-sm text-neutral-500">Загрузка…</span>
+              ) : (
+                <PlanStatusView items={visibleUpcoming} onOpen={openDay} />
+              )}
 
-      {/* Main: day list + ideas row | check-in, week overview, archive */}
-      <Container className="pt-6 pb-8">
-        <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="min-w-0">
-            <PlanDayList
-              date={selectedDate}
-              items={displayedDayItems}
-              focusItemId={focusItemId}
-              participantNameById={participantNameById}
-              onRemove={handleRemoveItem}
-              familyView={familyUi ? familyView : null}
-              onVisibilityChange={handleVisibilityChange}
-              onEditManual={openEdit}
-              conflictIds={conflictIds}
-              audienceLabel={audienceLabel}
-              scenarioStatus={scenarioStatuses[selectedDate]}
-            />
-            <IdeasRow count={initialIdeas.length} historyOpen={archiveOpen} onOpenHistory={openHistory} />
-          </div>
-
-          {/* На узкой ширине блок идёт перед списком дня (order-first), на десктопе — правая колонка. */}
-          <aside className="order-first flex min-w-0 flex-col gap-3.5 lg:order-none lg:sticky lg:top-6">
-            <div className="overflow-hidden rounded-[22px] border border-[var(--border)] bg-[var(--surface-subtle)]">
-              <button
-                type="button"
-                onClick={() => weekItems.length > 0 && setOverviewOpen(true)}
-                disabled={weekItems.length === 0}
-                aria-label={weekItems.length > 0 ? "Открыть обзор недели" : "На этой неделе план пока пуст"}
-                className="flex w-full flex-col gap-2 px-[22px] py-5 text-left transition-colors enabled:hover:bg-white/60 disabled:cursor-default"
+              <Link
+                href="/me/plan/history"
+                className="mx-auto mt-2 flex min-h-11 w-fit items-center px-3 text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text-main)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
-                <span className="font-mono text-[11.5px] uppercase tracking-[.14em] text-[var(--text-muted)]">
-                  На этой неделе
-                </span>
-                <span className="font-sans text-[27px] font-normal leading-tight text-[var(--text-main)]">
-                  {weekItems.length === 0 ? "Нет событий" : `${weekItems.length} ${pluralizeEvents(weekItems.length)}`}
-                </span>
-                {weekItems.length > 0 && (
-                  <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-primary">
-                    Посмотреть все <span aria-hidden="true">→</span>
-                  </span>
-                )}
-              </button>
+                История визитов →
+              </Link>
             </div>
-          </aside>
-        </div>
-      </Container>
 
-      {archiveOpen && (
-        <Container>
-          <PastPlanArchive
-            entries={pastEntries}
-            hasNext={pastEntriesHasNext}
-            page={pastEntriesPage}
-            selectedDate={selectedDate}
-            onClose={() => setArchiveOpen(false)}
-          />
+            <aside className="hidden lg:sticky lg:top-24 lg:block">
+              <PlanNextCard items={visibleUpcoming} onOpen={openDay} />
+            </aside>
+          </div>
         </Container>
-      )}
+      </PageSlide>
 
-      <PlanOverviewDialog
-        open={overviewOpen}
-        onOpenChange={setOverviewOpen}
-        itemsByDate={selectedWeekByDate}
-        totalItems={weekItems.length}
-        totalDays={Object.keys(selectedWeekByDate).length}
-        onRemove={handleRemoveItem}
-        familyView={familyUi ? familyView : null}
-        onVisibilityChange={handleVisibilityChange}
-        onOpenDay={(date) => {
-          selectDate(date);
-          setOverviewOpen(false);
-        }}
-      />
-
-      {/* Та же стеклянная кнопка «Что нужно сделать?», что и в виджете «Мой план». Не показываем под открытым диалогом. */}
+      {/* Кнопка «Новое дело». Под открытым диалогом не показываем. */}
       <div aria-hidden className="h-28" />
       {!newTaskOpen && !manualDialogOpen ? <PlanStickyCounter floating onAdd={openCreate} /> : null}
 

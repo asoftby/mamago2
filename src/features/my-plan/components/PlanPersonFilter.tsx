@@ -6,6 +6,7 @@ export type PlanPersonFilterOption = {
   avatarUrl?: string | null;
 };
 
+
 /**
  * Shared participant filter. The old single selection interface remains usable
  * during gradual migration of the page and the widget. Neither mode grants
@@ -74,20 +75,8 @@ export function PlanPersonFilter({
               type="button"
               aria-pressed={selected}
               onClick={() => toggle(option.value)}
-              className="inline-flex h-[46px] max-w-[180px] shrink-0 items-center justify-center gap-2 truncate rounded-full border px-[18px] text-[14px] font-semibold transition-colors hover:border-[#6f675e]"
-              style={{
-                color: "#141210",
-                background: selected ? "var(--mp-chip-on-bg, #f7c3ad)" : "#fff",
-                borderColor: selected ? "var(--mp-chip-on-line, #f3a684)" : "rgba(20,18,16,.18)",
-              }}
+              className={`h-11 max-w-[180px] shrink-0 truncate rounded-full px-[17px] text-[15.5px] font-medium ${selected ? "bg-[#EF8759] text-white" : "bg-[#F6F1E9] text-[#141210]"}`}
             >
-              {option.value !== "all" ? (option.avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={option.avatarUrl} alt="" className="h-[26px] w-[26px] shrink-0 rounded-full object-cover" />
-              ) : (
-                <span aria-hidden className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
-                style={{ background: "rgba(0,0,0,.1)" }}>{option.label.trim().charAt(0).toUpperCase() || "•"}</span>
-              )) : null}
               {option.label}
             </button>
           );
@@ -109,5 +98,5 @@ export function PlanPersonFilter({
 export function planPersonFilterOptions(
   people: readonly PlanPersonFilterOption[],
 ): PlanPersonFilterOption[] {
-  return [{ value: "all", label: "Для всех" }, ...people.filter((person) => person.value !== "all")];
+  return [{ value: "all", label: "Все" }, ...people.filter((person) => person.value !== "all")];
 }

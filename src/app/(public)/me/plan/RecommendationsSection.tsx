@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Plus } from "lucide-react";
 import { toast } from "@/lib/toast";
+import { toastAddedToPlan } from "@/lib/my-plan/toastAddedToPlan";
 import { persistIdeaCollectionSelection } from "@/features/save/persistIdeaCollectionSelection";
 import { AnalyticsCardViewTracker } from "@/components/analytics/AnalyticsCardViewTracker";
 import { SaveToPlanModal } from "@/components/activity/SaveToPlanModal";
@@ -91,6 +92,7 @@ function RecommendationCard({
           activity: null,
         });
         setModalOpen(false);
+        toastAddedToPlan(result.dateISO, { name: activity.title });
       }
     } finally {
       setSaving(false);

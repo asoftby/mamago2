@@ -1,11 +1,13 @@
 "use client";
 
 import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { PlaceCategoryIcon } from "@/components/place/PlaceCategoryIcon";
 import type { SearchResultItem as SearchResultItemType } from "@/lib/search/types";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
+import { ROW_COVER_CLASS } from "@/components/events/rowCover";
 
 const TYPE_LABELS: Record<SearchResultItemType["type"], string> = {
   activity: "Событие",
@@ -38,6 +40,33 @@ function MetaLine({ text }: { text: string }) {
     <p className="truncate text-xs text-neutral-500">
       {renderCurrencyText(normalizeUiCurrencyText(text), { iconSize: "sm" })}
     </p>
+  );
+}
+
+/** Крупная карточка результата на экране «Найти»: портретная обложка, как в списках каталога. */
+export function SearchResultCard({ item, onNavigate }: { item: SearchResultItemType; onNavigate: () => void }) {
+  const address = ["activity", "offer", "place"].includes(item.type) ? publicAddress(item.summaryLine) : null;
+  const meta = item.metaLine?.trim();
+
+  return (
+    <Link href={item.url} onClick={onNavigate} className="flex items-center gap-4 py-2 text-[#141210]">
+      {item.imageUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element -- динамические URL из каталога
+        <img src={item.imageUrl} alt="" loading="lazy" className={`${ROW_COVER_CLASS} shrink-0 rounded-2xl object-cover`} />
+      ) : (
+        <span aria-hidden className={`${ROW_COVER_CLASS} shrink-0 rounded-2xl bg-[#F6F1E9]`} />
+      )}
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-sm text-[#5C544B]">{TYPE_LABELS[item.type]}</span>
+        <span className="line-clamp-3 text-[17px] font-semibold leading-snug">{item.title}</span>
+        {meta ? (
+          <span className="text-[15px] leading-snug">
+            {renderCurrencyText(normalizeUiCurrencyText(meta), { iconSize: "sm" })}
+          </span>
+        ) : null}
+        {address ? <span className="line-clamp-2 text-sm text-[#5C544B]">{address}</span> : null}
+      </span>
+    </Link>
   );
 }
 

@@ -3,6 +3,7 @@
 import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 
+import { mobileBottomDialog, mobileBottomDialogOverlay } from "@/components/ui/overlay-layout"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { ModalCloseButton } from "@/components/ui/modal-close-button"
@@ -56,6 +57,7 @@ function DialogOverlay({
       data-slot="dialog-overlay"
       className={cn(
         "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:pointer-events-none fixed inset-0 z-[60] bg-black/50 pointer-events-auto",
+        mobileBottomDialogOverlay,
         className
       )}
       {...props}
@@ -68,6 +70,7 @@ function DialogContent({
   children,
   showCloseButton = true,
   dismissible = true,
+  mobileSheet = true,
   onPointerDownOutside,
   onInteractOutside,
   onEscapeKeyDown,
@@ -76,6 +79,8 @@ function DialogContent({
   showCloseButton?: boolean
   /** false: закрытие только программно / кнопкой (не по оверлею и не по Escape). */
   dismissible?: boolean
+  /** false: на телефоне тоже по центру (визарды, просмотр фото). */
+  mobileSheet?: boolean
 }) {
   const ariaDescribedBy = props["aria-describedby"]
 
@@ -98,7 +103,8 @@ function DialogContent({
         }}
         className={cn(
           "bg-background data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:pointer-events-none data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-[70] grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 outline-none pointer-events-auto sm:max-w-lg",
-          className
+          className,
+          mobileSheet && mobileBottomDialog
         )}
         {...props}
         aria-describedby={ariaDescribedBy ?? undefined}

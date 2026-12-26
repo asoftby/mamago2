@@ -21,7 +21,7 @@ assert.match(scheduleSource, /Не удалось загрузить настр�
 assert.match(scheduleSource, /Повторить/);
 assert.doesNotMatch(scheduleSource, />Часовой пояс</);
 assert.doesNotMatch(scheduleSource, />Вручную</);
-assert.match(scheduleSource, /accent="green"/);
+assert.doesNotMatch(scheduleSource, /accent=/, "один цвет переключателей — фирменный");
 
 const preferencesSource = readFileSync(
   "src/app/(public)/me/settings/notifications/NotificationPreferencesClient.tsx",

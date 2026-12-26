@@ -1,13 +1,11 @@
 "use client";
 
-import { X } from "lucide-react";
-import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import {
   PlanNewTaskScreen,
   type PlanNewTaskPerson,
 } from "@/features/my-plan/components/v3/PlanNewTaskScreen";
-import { MY_PLAN_V3_TOKENS } from "@/features/my-plan/components/v3/myPlanV3Tokens";
 import { todayKey } from "@/lib/date/dateKey";
 
 /**
@@ -43,38 +41,20 @@ export function PlanNewTaskDialog({
   const today = todayKey();
 
   return (
-    <ResponsiveOverlay
-      open={open}
-      onOpenChange={onOpenChange}
-      a11yTitle="Добавить в план"
-      variant="chromeless"
-      showCloseButton={false}
-      heightMode="tall"
-      dialogContentClassName="!w-[min(92vw,620px)] !max-w-[620px] !h-[min(90vh,760px)]"
-      bodyClassName="min-h-0 overflow-hidden"
-    >
-      <div
-        style={MY_PLAN_V3_TOKENS}
-        className="relative flex min-h-0 flex-1 flex-col bg-[var(--mp-bg)] text-[var(--mp-tx)]"
-      >
-        <button
-          type="button"
-          aria-label="Закрыть форму"
-          onClick={() => onOpenChange(false)}
-          className="absolute right-4 top-3 z-20 flex h-11 w-11 items-center justify-center rounded-full text-[var(--mp-tx2)] transition-colors hover:bg-[var(--mp-soft)]"
-        >
-          <X className="h-5 w-5" />
-        </button>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[92vh] max-w-md flex-col overflow-hidden bg-white p-0 pt-6" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">Добавить в план</DialogTitle>
         {open && (
           <PlanNewTaskScreen
             todayIso={today}
             initialDate={date < today ? today : date}
             people={people}
+            showBack={false}
             onBack={() => onOpenChange(false)}
             onSaved={onSaved}
           />
         )}
-      </div>
-    </ResponsiveOverlay>
+      </DialogContent>
+    </Dialog>
   );
 }

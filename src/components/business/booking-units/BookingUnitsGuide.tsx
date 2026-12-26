@@ -1,5 +1,8 @@
-import { ChevronDown, CircleHelp } from "lucide-react";
-import { BusinessSurfaceCard } from "@/components/business/ui/BusinessSurfaceCard";
+"use client";
+
+import { useState } from "react";
+import { CircleHelp } from "lucide-react";
+import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 
 /**
  * In-context help for the resource manager. Keep this copy aligned with the
@@ -8,30 +11,19 @@ import { BusinessSurfaceCard } from "@/components/business/ui/BusinessSurfaceCar
  * Deliberately read-only: the guide must not change schedule or booking state.
  */
 export function BookingUnitsGuide() {
+  const [open, setOpen] = useState(false);
   return (
-    <BusinessSurfaceCard className="px-5 py-4 md:px-6 md:py-5">
-      <details className="group">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
-          <span className="flex min-w-0 items-center gap-3">
-            <CircleHelp className="size-5 shrink-0 text-stone-600" aria-hidden="true" />
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold text-stone-950 md:text-base">
-                Как пользоваться ресурсами и расписанием
-              </span>
-              <span className="mt-0.5 block text-xs leading-5 text-stone-600 md:text-sm">
-                Что такое ресурс, как его добавить и управлять занятостью
-              </span>
-            </span>
-          </span>
-          <ChevronDown
-            className="size-5 shrink-0 text-stone-500 transition-transform group-open:rotate-180"
-            aria-hidden="true"
-          />
-        </summary>
-
-        <div className="mt-5 space-y-6 border-t border-stone-200 pt-5 text-sm leading-6 text-stone-700">
+    <>
+      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog"
+        className="flex min-h-11 items-center gap-2 rounded-full text-[15px] font-semibold text-[#0369A1] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]">
+        <CircleHelp className="size-5" aria-hidden="true" />
+        Как это работает
+      </button>
+      <ResponsiveOverlay open={open} onOpenChange={setOpen} a11yTitle="Как пользоваться ресурсами" title="Ресурсы и расписание"
+        sheetContentClassName="bg-[#FBF8F4]" dialogContentClassName="bg-[#FBF8F4]">
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain p-4 text-sm leading-6 text-[#3A342E] sm:p-5">
           <section className="space-y-2">
-            <h2 className="font-semibold text-stone-950">Что такое ресурс?</h2>
+            <h2 className="font-semibold text-[#141210]">Что такое ресурс?</h2>
             <p>
               Ресурс — это то, что нужно для проведения услуги: зал, игровая
               комната, кабинет или конкретный исполнитель. Например, один зал
@@ -39,15 +31,15 @@ export function BookingUnitsGuide() {
               забронирован на два праздника одновременно.
             </p>
             <p>
-              <strong className="font-semibold text-stone-900">Режим работы места</strong> показывает,
-              когда открыто заведение. <strong className="font-semibold text-stone-900">Расписание ресурса</strong> —
+              <strong className="font-semibold text-[#141210]">Режим работы места</strong> показывает,
+              когда открыто заведение. <strong className="font-semibold text-[#141210]">Расписание ресурса</strong> —
               когда доступен конкретный зал или исполнитель. Эти часы могут отличаться.
             </p>
           </section>
 
           <section className="space-y-3">
-            <h2 className="font-semibold text-stone-950">Как добавить ресурс</h2>
-            <ol className="list-decimal space-y-2 pl-5 marker:font-semibold marker:text-stone-600">
+            <h2 className="font-semibold text-[#141210]">Как добавить ресурс</h2>
+            <ol className="list-decimal space-y-2 pl-5 marker:font-semibold marker:text-[#5C544B]">
               <li>Нажмите «Добавить ресурс» и укажите понятное название, например «Игровой зал №1».</li>
               <li>
                 При необходимости задайте вместимость, минимальную длительность,
@@ -63,32 +55,32 @@ export function BookingUnitsGuide() {
           </section>
 
           <section className="space-y-3">
-            <h2 className="font-semibold text-stone-950">Как управлять ресурсом</h2>
+            <h2 className="font-semibold text-[#141210]">Как управлять ресурсом</h2>
             <ul className="list-disc space-y-2 pl-5">
               <li>
-                <strong className="font-semibold text-stone-900">Изменить:</strong> откройте ресурс,
+                <strong className="font-semibold text-[#141210]">Изменить:</strong> откройте ресурс,
                 чтобы обновить его настройки, рабочие часы и связанные предложения.
               </li>
               <li>
-                <strong className="font-semibold text-stone-900">Закрытые даты:</strong> после
+                <strong className="font-semibold text-[#141210]">Закрытые даты:</strong> после
                 создания ресурса через «Изменить» добавьте выходной или исключение
                 на конкретную дату.
               </li>
               <li>
-                <strong className="font-semibold text-stone-900">Закрыть время:</strong> в блоке
+                <strong className="font-semibold text-[#141210]">Закрыть время:</strong> в блоке
                 «Занятость и ручные блокировки» укажите будущий интервал,
                 например для ремонта или частного мероприятия.
               </li>
               <li>
-                <strong className="font-semibold text-stone-900">Проверить занятость:</strong> там
+                <strong className="font-semibold text-[#141210]">Проверить занятость:</strong> там
                 же отображаются действующие резервы, подтверждённые бронирования
                 и ручные блокировки. Свои ручные блокировки можно удалить.
               </li>
             </ul>
           </section>
 
-          <div className="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm leading-6 text-stone-700">
-            <p className="font-semibold text-stone-950">Важно знать</p>
+          <div className="rounded-[18px] bg-white px-4 py-3 text-sm leading-6 text-[#3A342E]">
+            <p className="font-semibold text-[#141210]">Важно знать</p>
             <p className="mt-1">
               Ресурс без связанного предложения можно настраивать, но клиенты
               пока не смогут записаться на него. Сейчас в этом разделе доступны
@@ -100,7 +92,7 @@ export function BookingUnitsGuide() {
             </p>
           </div>
         </div>
-      </details>
-    </BusinessSurfaceCard>
+      </ResponsiveOverlay>
+    </>
   );
 }

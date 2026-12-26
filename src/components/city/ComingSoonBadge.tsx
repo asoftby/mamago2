@@ -1,5 +1,8 @@
 import { cn } from "@/lib/utils";
 
+/** Плитка ещё не запущенного раздела: серая, пока раздел не включён в конфигурации навигации. */
+export const COMING_SOON_TILE = "bg-[#EFEFEF] text-[#5F5F5F] [&_svg]:text-[#8A8A8A]";
+
 interface ComingSoonBadgeProps {
   className?: string;
 }

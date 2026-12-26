@@ -1,11 +1,14 @@
 "use client";
 
 /**
- * Хедер для viewport **< lg** — одна строка (48px).
+ * Хедер для viewport **< lg** — одна строка (56px).
+ * Главная города: лого · город · погода · 🔔 (поиск, план и профиль — в нижнем баре).
  * Discovery: лого/«←» · чип «🧭 Минск · Я и Степан» (город, даты, спутники) · 🔔 · 👤. Кнопка ⚙ фильтров — в строке заголовка раздела.
  * Landing (любая публикация): «←» · «поделиться» · «сохранить» (если страница его регистрирует).
  * Скролл вниз → хедер уезжает через transform (без layout shift), скролл вверх → возвращается.
  */
+import { isEventsListingPath } from "@/lib/discovery/eventLandings";
+import { isArticlePath, isJournalListingPath } from "@/lib/journal/journalPaths";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -24,13 +27,15 @@ import { getSiteHeaderVariant } from "@/lib/site/siteHeaderVariant";
 import { useCity } from "@/contexts/CityContext";
 import { useHeaderSaveAction, usePublicationIntent, useResolvedEventDetail } from "@/contexts/PublicationIntentContext";
 import { useArticleGeoLabel } from "@/contexts/ArticleGeoLabelContext";
-import { useHeaderScrolled } from "@/hooks/useHeaderScrolled";
 import { useScrollDirection } from "@/hooks/useScrollDirection";
 import { useBranding } from "@/contexts/BrandingContext";
 import { OPEN_MOBILE_SEARCH_EVENT } from "@/lib/mobile/openMobileSearchEvent";
 import { MobileHeaderActions } from "./MobileHeaderActions";
 import { MobileEventActions } from "./MobileEventActions";
 import { MobileHeaderBackButton } from "./MobileHeaderBackButton";
+import { HeaderCityChip } from "./HeaderCityChip";
+import { HeaderWeather } from "./HeaderWeather";
+import { MamaGoLogoMark } from "@/components/brand/MamaGoLogoMark";
 
 const HEADER_BG = "bg-[#F6F2EA]";
 
@@ -49,7 +54,6 @@ export function MobileHeader() {
   const [isSearchSheetOpen, setIsSearchSheetOpen] = useState(false);
   const pathname = usePathname();
   const resolvedEventDetail = useResolvedEventDetail(pathname);
-  const isScrolled = useHeaderScrolled(50);
   const { logoUrl } = useBranding();
   const row1Ref = useRef<HTMLDivElement>(null);
   /** Не сворачиваем ряд, пока на нём клавиатурный фокус (иначе фокус «теряется» под inert). */
@@ -61,7 +65,7 @@ export function MobileHeader() {
       active.matches(":focus-visible")
     );
   }, []);
-  const collapsed = useScrollDirection({ isLocked: isRow1KeyboardFocused, resetKey: pathname });
+  const scrolledAway = useScrollDirection({ isLocked: isRow1KeyboardFocused, resetKey: pathname });
 
   const routeIntent = getIntentFromPath(pathname);
   const publicationIntent = usePublicationIntent();
@@ -90,6 +94,8 @@ export function MobileHeader() {
 
   const cityHubOnly = isPublicationPage || isJournalRoute;
   const isLanding = getSiteHeaderVariant(pathname, resolvedEventDetail) === "landing";
+  // Кнопки посадочной не прячутся при прокрутке.
+  const collapsed = scrolledAway && !isLanding;
   /** Корневые страницы города (хаб, витрины, подборки) — лого; внутренние — «←». */
   const pathSegments = pathname.split("/").filter(Boolean);
   const isRootPage = !isLanding && pathSegments.length <= 2 && pathSegments[0] !== "page";
@@ -120,8 +126,11 @@ export function MobileHeader() {
       }}
     />
   ) : (
-    <MobileHeaderBackButton fallbackHref={homeHref} />
+    <MobileHeaderBackButton fallbackHref={homeHref} glass={isLanding} />
   );
+
+  // Лёгкий хедер (лого · город · 🔔) без поля поиска: главная, «Найти», «Куда пойти», «Журнал», «Мой план» и «Профиль».
+  const isLightHeader = isCityHubRoute || isEventsListingPath(pathname) || isJournalListingPath(pathname) || pathname === `/${displayCity}/search` || pathname === "/me/plan" || pathname === "/me/plan/history" || pathname === "/me" || pathname === "/me/bookings" || pathname === "/me/family" || Boolean(pathname?.startsWith("/me/ideas")) || Boolean(pathname?.startsWith("/me/direct")) || Boolean(pathname?.startsWith("/me/settings")) || pathname === "/notifications";
 
   return (
     <>
@@ -129,34 +138,50 @@ export function MobileHeader() {
         data-header-shell
         inert={collapsed}
         className={cn(
-          "sticky top-0 z-50 w-full border-b border-[#EBEBEB] pt-[env(safe-area-inset-top)] text-foreground antialiased",
-          HEADER_BG,
-          "transition-[transform,box-shadow] duration-[220ms] ease-out motion-reduce:transition-none",
+          "sticky top-0 z-50 w-full border-b pt-[env(safe-area-inset-top)] text-foreground antialiased",
+          // На посадочной шапки нет: над контентом остаются только стеклянные кнопки, клики мимо них проходят насквозь.
+          isLanding
+            ? "pointer-events-none border-transparent bg-transparent [&_a]:pointer-events-auto [&_button]:pointer-events-auto"
+            : isLightHeader ? "border-transparent bg-white" : cn("border-[#EBEBEB]", HEADER_BG),
+          "transition-transform duration-[220ms] ease-out motion-reduce:transition-none",
           collapsed && "-translate-y-full",
-          isScrolled && !collapsed && "shadow-[0_4px_20px_rgba(0,0,0,0.08)]",
         )}
       >
         <div
           ref={row1Ref}
-          className={cn("flex min-w-0 items-center gap-2 px-3", "h-14")}
+          className={cn("flex min-w-0 items-center gap-2", isLightHeader ? "h-[68px] px-6" : "h-14 px-3")}
         >
-          {leading}
-          {isLanding ? (
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              <MobileEventActions saveAction={saveAction} fallbackNoun={shareNounForPath(pathname)} />
-            </div>
+          {isLightHeader ? (
+            <>
+              <MamaGoLogoMark href={homeHref} src={logoUrl} priority
+                imageClassName="h-10 w-10 rounded-full object-cover" />
+              <HeaderCityChip />
+              {isCityHubRoute ? <HeaderWeather citySlug={displayCity} /> : null}
+              <div className="ml-auto">
+                <MobileHeaderActions />
+              </div>
+            </>
           ) : (
             <>
-              <MobileSearchEntry
-                variant="chip"
-                cityHubOnly={cityHubOnly}
-                onSearchClick={() => setIsSearchSheetOpen(true)}
-                citySlug={displayCity}
-                currentIntent={displayIntent}
-                locationLabelOverride={articleGeoLabel}
-                className="!h-12"
-              />
-              <MobileHeaderActions />
+              {leading}
+              {isArticlePath(pathname) ? null : isLanding ? (
+                <div className="ml-auto flex shrink-0 items-center gap-2">
+                  <MobileEventActions saveAction={saveAction} fallbackNoun={shareNounForPath(pathname)} />
+                </div>
+              ) : (
+                <>
+                  <MobileSearchEntry
+                    variant="chip"
+                    cityHubOnly={cityHubOnly}
+                    onSearchClick={() => setIsSearchSheetOpen(true)}
+                    citySlug={displayCity}
+                    currentIntent={displayIntent}
+                    locationLabelOverride={articleGeoLabel}
+                    className="!h-12"
+                  />
+                  <MobileHeaderActions />
+                </>
+              )}
             </>
           )}
         </div>

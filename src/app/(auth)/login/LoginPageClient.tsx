@@ -35,27 +35,30 @@ export function LoginPageClient({
     ) : null;
 
   return (
-    <div className="relative min-h-screen bg-neutral-50 flex flex-col items-center justify-center px-4 py-8">
+    <div className="relative min-h-screen bg-white flex flex-col items-center justify-center px-6 py-20">
       <PageCloseButton href="/" />
-      <AuthForm
-        open
-        onRequestClose={() => {}}
-        nextHref={safeRedirectTo}
-        title="Вход в mamaGo"
-        subtitle="Планируйте лучшее время с детьми"
-        hideCloseButton
-        initialMode={initialMode}
-        initialEmail={initialEmail}
-        emailReadOnly={inviteKind === "business-team"}
-        invitationToken={invitationToken}
-        notice={
-          showResetSuccess ? (
-            <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-sm text-green-800">
-              Пароль успешно изменён. Войдите с новым паролем.
+      <div className="w-full max-w-md">
+        <AuthForm
+          open
+          embedded
+          onRequestClose={() => {}}
+          nextHref={safeRedirectTo}
+          title="Вход в mamaGo"
+          subtitle="Планируйте лучшее время с детьми"
+          hideCloseButton
+          initialMode={initialMode}
+          initialEmail={initialEmail}
+          emailReadOnly={inviteKind === "business-team"}
+          invitationToken={invitationToken}
+          notice={
+            showResetSuccess ? (
+              <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-sm text-green-800">
+                Пароль успешно изменён. Войдите с новым паролем.
             </div>
           ) : inviteNotice
         }
       />
+      </div>
     </div>
   );
 }

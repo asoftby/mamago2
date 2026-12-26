@@ -1,5 +1,6 @@
 "use client";
 
+import { DateField } from "@/components/ui/date-field";
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { SerializedPlanItem } from "./PlanPageClient";
@@ -285,10 +286,10 @@ export function ManualPlanEntryDialog({
               </select>
             </label>
           )}
-          {!editFollowing && <label className={labelClass}>
+          {!editFollowing && <div className={labelClass}>
             Дата
-            <input required type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} className={inputClass} />
-          </label>}
+            <DateField aria-label="Дата" disablePast={false} value={entryDate} onChange={setEntryDate} />
+          </div>}
           <div className="grid grid-cols-2 gap-3">
             <label className={labelClass}>
               Начало
@@ -348,11 +349,10 @@ export function ManualPlanEntryDialog({
                   ))}
                 </div>
               )}
-              <label className={labelClass}>
+              <div className={labelClass}>
                 Повторять до (необязательно)
-                <input type="date" min={series?.cutoff} value={repeatUntil} onChange={e => setRepeatUntil(e.target.value)}
-                  className={inputClass} />
-              </label>
+                <DateField aria-label="Повторять до" clearable min={series?.cutoff} value={repeatUntil} onChange={setRepeatUntil} />
+              </div>
               <label className={labelClass}>
                 Количество повторений с выбранной даты (необязательно)
                 <input type="number" min={1} max={10000} value={repeatCount} onChange={e => setRepeatCount(e.target.value)}

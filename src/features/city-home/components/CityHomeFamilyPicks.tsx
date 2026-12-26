@@ -2,20 +2,18 @@
 
 import type { EventLanding } from "@/lib/discovery/eventLandings";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthMe } from "@/lib/auth/useAuthMe";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { useDiscoveryFilters } from "@/features/filters/discovery/filters.store";
-import { EventCard, EVENT_CARD_SHELL, activityMockToEventCard } from "@/components/events";
+import { EventCard, HOME_CARD_IMAGE_SIZES, HOME_CARD_SHELL, activityMockToEventCard } from "@/components/events";
 import { AnalyticsCardViewTracker } from "@/components/analytics/AnalyticsCardViewTracker";
-import { CityHomeSection } from "./CityHomeSection";
-import { HomeCarouselHeading, CityHomeAllLink } from "./SectionHeader";
-import { HomeEventsQuickChips } from "./HomeSectionQuickChips";
-import { HorizontalCardRow } from "./HorizontalCardRow";
-import { HomeMoreEventsCard } from "./HomeMoreEventsCard";
+import { HomeEventsSection } from "./HomeEventsSection";
+import { whereToGoTitle } from "../lib/whereTitle";
+import { getCityLocativePhrase } from "@/lib/city/cityDisplayNames";
 import { postAnalyticsEvent } from "@/lib/analytics/client";
-import { formatPublicCardPrice } from "@/domain/pricing/publicCardPrice";
+import { formatEventCardPrice } from "@/domain/pricing/publicCardPrice";
 import { formatRuShortDayMonth } from "@/lib/formatters/date";
 import { getCityNominativeName } from "@/lib/city/cityDisplayNames";
 import { FAMILY_PERSONAS_CHANGED_EVENT } from "@/lib/family/familyPersonaEvents";
@@ -29,6 +27,8 @@ import { postFamilyPicks as post } from "../lib/familyPicksRequest";
 import { loadHomePublicFallback } from "../lib/loadHomePublicFallback";
 import { homeAgeEligible } from "../lib/rankHomeByAudience";
 import type { ActivityMock } from "@/types/activity";
+
+const HOME_EVENT_ROWS = 6;
 
 /** One read-only family recommendation feed. Audience filtering belongs in the header/catalog. */
 export function CityHomeFamilyPicks({ citySlug, initialContext, blockedLandings }: {
@@ -227,61 +227,51 @@ export function CityHomeFamilyPicks({ citySlug, initialContext, blockedLandings 
   const headerAudience = { personas: family?.personas ?? [], selectedPersonaIds: family?.selectedPersonaIds ?? [], manualAgeRanges: applied.age };
   const safeFallbackEvents = fallbackEvents === null ? null : homeAgeEligible(fallbackEvents, headerAudience,
     event => ({ ageFrom: event.ageFrom, ageTo: event.ageTo, agePolicy: event.agePolicy }));
-  const catalogHref = `/${citySlug}/events`;
-  const carouselHeader = <HomeCarouselHeading title="События, которые подходят вашей семье" />;
-  const carouselLink = <CityHomeAllLink href={catalogHref} label="[все события]" />;
-  const carouselChips = <HomeEventsQuickChips citySlug={citySlug} blockedLandings={blockedLandings} />;
-  return <CityHomeSection title="События, которые подходят вашей семье" hideHeader>
-    <div className="min-h-40" data-placement="HOME_FOR_FAMILY" aria-busy={state === "loading" && !data}>
-      {!actorMatches || (state === "loading" && !data) ? (
-        <div role="status"><span className="sr-only">Подбираем события…</span>
-          <HorizontalCardRow headerTitle={carouselHeader} navLeading={carouselLink} underHeader={carouselChips}>{[0, 1, 2, 3].map(id =>
-            <div key={id} className={EVENT_CARD_SHELL}>
-              <div className="aspect-[2/3] animate-pulse rounded-2xl bg-muted" />
-              <div className="mt-3 h-16 rounded bg-muted/50" />
-            </div>)}</HorizontalCardRow>
+  const title = whereToGoTitle(family?.personas ?? [], family?.selectedPersonaIds ?? [], getCityLocativePhrase(citySlug));
+  const frame = { title, citySlug, blockedLandings };
+
+  if (!actorMatches || (state === "loading" && !data)) {
+    return <HomeEventsSection {...frame}>
+      {[0, 1, 2, 3].map(id => <div key={id} className={HOME_CARD_SHELL} aria-busy="true">
+        {id === 0 && <span role="status" className="sr-only">Подбираем события…</span>}
+        <div className="aspect-square animate-pulse rounded-[18px] bg-muted" />
+        <div className="mt-3 h-10 rounded bg-muted/50" />
+      </div>)}
+    </HomeEventsSection>;
+  }
+  if (safeFallbackEvents !== null && !data) {
+    return <HomeEventsSection {...frame}
+      status={safeFallbackEvents.length === 0 ? <p role="status" className="py-6 text-sm text-muted-foreground">В этой подборке пока нет подходящих событий.</p> : null}>
+      {safeFallbackEvents.slice(0, HOME_EVENT_ROWS).map((event, index) => (
+        <div key={event.id} className={HOME_CARD_SHELL}>
+          <EventCard {...activityMockToEventCard(event, citySlug)} cta={null} coverRatio="1/1"
+            imageSizes={HOME_CARD_IMAGE_SIZES} imagePriority={index < 2} />
         </div>
-      ) : safeFallbackEvents !== null && !data ? (
-        <HorizontalCardRow headerTitle={carouselHeader} navLeading={carouselLink} underHeader={carouselChips}>
-          {safeFallbackEvents.map((event, index) => (
-            <div key={event.id} className={EVENT_CARD_SHELL}>
-              <EventCard {...activityMockToEventCard(event, citySlug)}
-                framing="fixed" coverRatio="2/3" coverFit="cover" imagePriority={index < 2} />
-            </div>
-          ))}
-          {safeFallbackEvents.length === 0 && <p role="status" className="py-6 text-sm text-muted-foreground">В этой подборке пока нет подходящих событий.</p>}
-          {safeFallbackEvents.length > 0 && <HomeMoreEventsCard href={catalogHref} />}
-        </HorizontalCardRow>
-      ) : state === "error" && !data ? (
-        <HorizontalCardRow headerTitle={carouselHeader} navLeading={carouselLink} underHeader={carouselChips}>
-          <p role="alert" className="py-6 text-sm text-muted-foreground">Не удалось загрузить события. Обновите страницу, чтобы повторить.</p>
-        </HorizontalCardRow>
-      ) : data ? (
-        <>
-          {/* Preserve authoritative server order and exposure positions. Only retain
-              the strict adult gate during the brief debounced audience transition. */}
-          <FamilyHomeResults showHomeHeader blockedLandings={blockedLandings} data={{ ...data, items: homeAgeEligible(data.items, headerAudience, item => ({
-            ageFrom: item.ageMinMonths == null ? null : item.ageMinMonths / 12,
-            ageTo: item.ageMaxMonths == null ? null : item.ageMaxMonths / 12,
-            agePolicy: item.agePolicy,
-          })) }} context={data.context} citySlug={citySlug} impressed={impressed}
-          onImpression={identity => setImpressed(previous => new Set([...previous, identity]))} />
-        </>
-      ) : null}
-    </div>
-  </CityHomeSection>;
+      ))}
+    </HomeEventsSection>;
+  }
+  if (!data) {
+    return <HomeEventsSection {...frame}
+      status={state === "error" ? <p role="alert" className="py-6 text-sm text-muted-foreground">Не удалось загрузить события. Обновите страницу, чтобы повторить.</p> : null} />;
+  }
+  // Preserve authoritative server order and exposure positions. Only retain
+  // the strict adult gate during the brief debounced audience transition.
+  return <FamilyHomeResults {...frame} data={{ ...data, items: homeAgeEligible(data.items, headerAudience, item => ({
+    ageFrom: item.ageMinMonths == null ? null : item.ageMinMonths / 12,
+    ageTo: item.ageMaxMonths == null ? null : item.ageMaxMonths / 12,
+    agePolicy: item.agePolicy,
+  })) }} context={data.context} impressed={impressed}
+    onImpression={identity => setImpressed(previous => new Set([...previous, identity]))} />;
 }
 
-export function FamilyHomeResults({ data, context, citySlug, impressed, onImpression, audienceSections, showHomeHeader = false, blockedLandings }: {
+export function FamilyHomeResults({ title, blockedLandings, data, context, citySlug, impressed, onImpression, audienceSections }: {
+  title: string; blockedLandings?: readonly EventLanding[];
   data: HomeFamilyDelivery; context: HomeFamilyContext; citySlug: string;
   impressed: Set<string>; onImpression: (identity: string) => void;
   audienceSections?: { primary: HomeFamilyDelivery["items"]; alternatives: HomeFamilyDelivery["items"]; active: boolean };
-  showHomeHeader?: boolean;
-  blockedLandings?: readonly EventLanding[];
 }) {
   const sections = audienceSections ?? { primary: data.items, alternatives: [], active: false };
   const items = [...sections.primary, ...sections.alternatives];
-  const href = `/${citySlug}/events`;
   function meta(item: HomeFamilyDelivery["items"][number]) {
     return { source: item.exposureId ? "recommendation" as const : "listing" as const,
       section: "home" as const, placement: "HOME_FOR_FAMILY", recommendationSurface: "home" as const,
@@ -289,43 +279,35 @@ export function FamilyHomeResults({ data, context, citySlug, impressed, onImpres
       ...(data.runId ? { recommendationRunId: data.runId } : {}),
       ...(item.exposureId ? { recommendationExposureId: item.exposureId } : {}) };
   }
-  return <HorizontalCardRow
-    headerTitle={showHomeHeader ? <HomeCarouselHeading title="События, которые подходят вашей семье" /> : undefined}
-    navLeading={showHomeHeader ? <CityHomeAllLink href={href} label="[все события]" /> : undefined}
-    underHeader={showHomeHeader ? <HomeEventsQuickChips citySlug={citySlug} blockedLandings={blockedLandings} /> : undefined}
-  >
-    {items.length === 0 && !data.hasCatalogEvents && <p role="status" className="py-6 text-sm text-muted-foreground">Пока нет опубликованных событий.</p>}
-    {items.slice(0, 10).map((item, index) => {
-      const recommendation = homeRecommendationLabel(item, context);
-      const identity = item.exposureId ?? `${context.signature}:all:${item.id}`;
-      return <Fragment key={identity}>
-        <div className={EVENT_CARD_SHELL + " flex flex-col"} data-recommendation-run={data.runId ?? undefined}>
-        <AnalyticsCardViewTracker entityType="EVENT" entityId={item.id} vertical="CITY" citySlug={citySlug}
-          threshold={0.5} dwellMs={1000} meta={meta(item)} wasImpressed={impressed.has(identity)}
-          onImpression={() => onImpression(identity)}>
-          <div className="flex h-full flex-col" onClickCapture={event => {
-            if ((event.target as HTMLElement).closest("a")?.getAttribute("href") === item.href) {
-              void postAnalyticsEvent({ eventType: "DETAIL_OPEN", entityType: "EVENT", entityId: item.id,
-                vertical: "CITY", citySlug, meta: meta(item) });
-            }
-          }}>
-            <EventCard id={item.id} title={item.title} href={item.href} imageUrl={item.imageUrl} cta={item.cta}
-              bookingOccurrence={item.cta?.kind === "booking" ? { date: minskPlanDate(item.startsAt), startsAt: item.startsAt } : undefined}
-              imageWidth={item.imageWidth} imageHeight={item.imageHeight} framing="fixed" coverRatio="2/3"
-              coverFit="cover" imagePriority={index < 2} saveMeta={{ dateISO: minskPlanDate(item.startsAt), source: "home-family-picks",
-                planAttribution: { planAddSource: "home-family-picks", recommendationExposureId: item.exposureId } }} categoryLabel={item.categoryName ?? undefined}
-              metaLabel={`${homeAgeLabel(item)} · ${formatRuShortDayMonth(item.startsAt)}`}
-              priceLabel={formatPublicCardPrice(item) ?? undefined} />
-            {item.physicalCitySlug && item.physicalCitySlug !== citySlug && <p className="pt-2 text-xs text-muted-foreground">
-              {getCityNominativeName(item.physicalCitySlug)}
-            </p>}
-            {recommendation && <p className="pt-2 text-xs font-medium">{recommendation}</p>}
-          </div>
-        </AnalyticsCardViewTracker>
-      </div>
-      </Fragment>;
-    })}
-    {data.hasCatalogEvents && <HomeMoreEventsCard href={href}
-      onClick={() => void postAnalyticsEvent(homeCatalogEvent(null, citySlug))} />}
-  </HorizontalCardRow>;
+  return <HomeEventsSection title={title} citySlug={citySlug} blockedLandings={blockedLandings}
+    onAllClick={() => void postAnalyticsEvent(homeCatalogEvent(null, citySlug))}
+    status={items.length === 0 && !data.hasCatalogEvents ? <p role="status" className="py-6 text-sm text-muted-foreground">Пока нет опубликованных событий.</p> : null}>
+      {items.slice(0, HOME_EVENT_ROWS).map((item, index) => {
+        const identity = item.exposureId ?? `${context.signature}:all:${item.id}`;
+        const note = [
+          item.physicalCitySlug && item.physicalCitySlug !== citySlug ? getCityNominativeName(item.physicalCitySlug) : null,
+          homeRecommendationLabel(item, context),
+        ].filter(Boolean).join(" · ");
+        return <div key={identity} className={HOME_CARD_SHELL} data-recommendation-run={data.runId ?? undefined}>
+          <AnalyticsCardViewTracker entityType="EVENT" entityId={item.id} vertical="CITY" citySlug={citySlug}
+            threshold={0.5} dwellMs={1000} meta={meta(item)} wasImpressed={impressed.has(identity)}
+            onImpression={() => onImpression(identity)}>
+            <div className="h-full" onClickCapture={event => {
+              if ((event.target as HTMLElement).closest("a")?.getAttribute("href") === item.href) {
+                void postAnalyticsEvent({ eventType: "DETAIL_OPEN", entityType: "EVENT", entityId: item.id,
+                  vertical: "CITY", citySlug, meta: meta(item) });
+              }
+            }}>
+              <EventCard id={item.id} title={item.title} href={item.href} imageUrl={item.imageUrl} imagePriority={index < 2}
+                coverRatio="1/1" imageSizes={HOME_CARD_IMAGE_SIZES}
+                categoryLabel={item.categoryName ?? undefined}
+                metaLabel={[homeAgeLabel(item) === "Возраст уточняется" ? null : homeAgeLabel(item), formatRuShortDayMonth(item.startsAt), note].filter(Boolean).join(" · ")}
+                priceLabel={formatEventCardPrice(item) ?? undefined}
+                saveMeta={{ dateISO: minskPlanDate(item.startsAt), source: "home-family-picks",
+                  planAttribution: { planAddSource: "home-family-picks", recommendationExposureId: item.exposureId } }} />
+            </div>
+          </AnalyticsCardViewTracker>
+        </div>;
+      })}
+  </HomeEventsSection>;
 }

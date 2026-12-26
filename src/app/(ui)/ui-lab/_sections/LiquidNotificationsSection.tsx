@@ -33,7 +33,6 @@ export function LiquidNotificationsSection() {
               variant={variant}
               title="Пример заголовка"
               description="Краткое описание под заголовком."
-              onClose={() => {}}
             />
             <Button
               type="button"
@@ -78,7 +77,6 @@ export function LiquidNotificationsSection() {
           description="Пока без реального undo на сервере."
           actionLabel="Отменить"
           onAction={() => {}}
-          onClose={() => {}}
         />
         <p className="text-xs text-muted-foreground">
           {/* TODO: подключить реальный undo, когда появится API */}

@@ -7,9 +7,9 @@ export const metadata = {
 
 export default function ForgotPasswordPage() {
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-neutral-50 px-4 py-8">
+    <div className="relative flex min-h-screen items-center justify-center bg-white px-4 py-8">
       <PageCloseButton href="/login" />
-      <div className="w-full max-w-[420px] rounded-2xl bg-white p-6 shadow-md sm:p-8">
+      <div className="w-full max-w-[420px]">
         <ForgotPasswordForm />
       </div>
     </div>

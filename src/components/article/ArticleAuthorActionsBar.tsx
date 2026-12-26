@@ -33,9 +33,9 @@ export function ArticleAuthorActionsBar({
       <div className="flex min-w-0 items-center gap-2.5">
         {author?.avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={author.avatarUrl} alt={authorName} className="h-9 w-9 shrink-0 rounded-full object-cover" />
+          <img src={author.avatarUrl} alt={authorName} className="h-11 w-11 shrink-0 rounded-full object-cover" />
         ) : (
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-orange-100 text-sm font-semibold text-orange-700">
+          <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-100 text-sm font-semibold text-orange-700">
             {authorInitial}
           </span>
         )}

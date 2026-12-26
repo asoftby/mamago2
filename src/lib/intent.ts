@@ -162,6 +162,9 @@ export function shouldHideMobileBottomNav(pathname: string | null, resolvedEvent
   if (segments[0] === "blog") return true;
   if (segments[0] === "p") return true;
 
+  // Открытый диалог: внизу только поле сообщения
+  if (segments[0] === "me" && segments[1] === "direct" && segments.length >= 3) return true;
+
   // Превью события в кабинете
   if (
     segments[0] === "me" &&
@@ -227,19 +230,6 @@ export function isMyPlanShellExcludedPath(pathname: string | null): boolean {
     isContentEditorPath(pathname) ||
     isStandaloneAuthPath(pathname)
   );
-}
-
-/**
- * FAB «Мой план»: скрыть вне публичного shell (admin, business, editor) и там же, где скрыт mobile bottom bar
- * (детали публикаций и т.д.), кроме страниц событий — там виджет показываем.
- */
-export function shouldHideMyPlanWidget(pathname: string | null): boolean {
-  if (isStandaloneAuthPath(pathname)) return true;
-  if (isMyPlanShellExcludedPath(pathname)) return true;
-  if (isBirthdayMakeWizardPath(pathname)) return true;
-  // На страницах событий виджет показываем
-  if (isPublicationDetailPath(pathname)) return false;
-  return shouldHideMobileBottomNav(pathname);
 }
 
 /**

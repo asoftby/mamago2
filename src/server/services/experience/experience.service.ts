@@ -33,7 +33,24 @@ export class ExperienceDomainError extends Error {
   }
 }
 
+const COVER_SELECT = {
+  coverImageUrl: true,
+  activity: { select: { title: true, coverImageUrl: true } },
+  place: { select: { title: true, images: { orderBy: { sortOrder: "asc" as const }, take: 1, select: { url: true } } } },
+  offer: { select: { title: true, coverImage: true } },
+} as const;
+
+function coverOf(item: {
+  coverImageUrl: string | null;
+  activity: { coverImageUrl: string | null } | null;
+  place: { images: Array<{ url: string }> } | null;
+  offer: { coverImage: string | null } | null;
+}): string | null {
+  return item.activity?.coverImageUrl || item.offer?.coverImage || item.coverImageUrl || item.place?.images[0]?.url || null;
+}
+
 export type PendingExperienceCandidate = {
+  imageUrl: string | null;
   planItemId: string;
   activityId: string | null;
   entityType: "EVENT" | "PLACE" | "OFFER";
@@ -44,6 +61,7 @@ export type PendingExperienceCandidate = {
 };
 
 export type ExperienceSummary = ReturnType<typeof serializeExperience> & {
+  imageUrl: string | null;
   title: string;
   canCorrectAttendance: boolean;
 };
@@ -63,7 +81,7 @@ export async function listRecentExperienceSummaries(input: {
   if (candidates.length === 0) return [];
   const planItems = await prisma.planItem.findMany({
     where: { id: { in: candidates.map((row) => row.sourcePlanItemId) }, ...scope },
-    select: { id: true, title: true, activity: { select: { title: true } }, place: { select: { title: true } }, offer: { select: { title: true } } },
+    select: { id: true, title: true, ...COVER_SELECT },
   });
   const visibleIds = new Set(planItems.map((item) => item.id));
   const rows = candidates
@@ -73,8 +91,10 @@ export async function listRecentExperienceSummaries(input: {
   const titleByPlanItemId = new Map(
     planItems.map((item) => [item.id, item.activity?.title || item.offer?.title || item.place?.title || item.title || "Посещение"]),
   );
+  const coverByPlanItemId = new Map(planItems.map((item) => [item.id, coverOf(item)]));
   return rows.map((row) => ({
     ...serializeExperience(row, input.userId),
+    imageUrl: coverByPlanItemId.get(row.sourcePlanItemId) ?? null,
     title: titleByPlanItemId.get(row.sourcePlanItemId) ?? "Посещение",
     canCorrectAttendance: row.userId === input.userId,
   }));
@@ -210,7 +230,7 @@ export async function listPendingExperienceCandidates(input: {
         date: true,
         startsAt: true,
         title: true,
-        activity: { select: { title: true } }, place: { select: { title: true } }, offer: { select: { title: true } },
+        ...COVER_SELECT,
       },
     });
     if (pool.length === 0) break;
@@ -226,6 +246,7 @@ export async function listPendingExperienceCandidates(input: {
       if (!target || item.date === null || completed.has(item.id)) continue;
       candidates.push({
         planItemId: item.id,
+        imageUrl: coverOf(item),
         activityId: item.activityId,
         entityType: target.type,
         entityId: target.id,

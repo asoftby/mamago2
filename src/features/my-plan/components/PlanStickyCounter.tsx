@@ -1,14 +1,13 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { MY_PLAN_V3_TOKENS } from "./v3/myPlanV3Tokens";
 
 /**
  * Обычный отступ снизу, но не ниже места, которое занимает открытая beta-плашка.
  * PublicFooter plan clearance uses the same max() so footer nav stays above this bar.
  */
 const FLOATING_PADDING_BOTTOM =
-  "max(1.25rem, env(safe-area-inset-bottom, 0px), var(--beta-tip-clearance-mobile, 0px), var(--beta-tip-clearance-desktop, 0px))";
+  "max(calc(env(safe-area-inset-bottom, 0px) + 5.25rem), var(--beta-tip-clearance-mobile, 0px), var(--beta-tip-clearance-desktop, 0px))";
 
 interface PlanStickyCounterProps {
   compact?: boolean;
@@ -18,25 +17,31 @@ interface PlanStickyCounterProps {
 }
 
 /**
- * Нижняя «стеклянная» кнопка плана «Добавим что-нибудь?» (открывает экран «Новое дело»).
- * Парит над списком, список добирает нижний отступ. Ссылка «Весь план» живёт под «Где мы уже были».
+ * Кнопка добавления дела: в виджете — плашка «Добавим что-нибудь?», на странице плана — круглый плюс.
  */
 export function PlanStickyCounter({ onAdd, floating = false }: PlanStickyCounterProps) {
   if (!onAdd) return null;
 
+  // Страница плана: круглая кнопка «Новое дело» в правом нижнем углу.
+  if (floating) {
+    return (
+      <div style={{ paddingBottom: FLOATING_PADDING_BOTTOM }} className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-5">
+        <div className="mx-auto flex w-full max-w-[1200px] justify-end">
+          <button
+            type="button"
+            onClick={onAdd}
+            aria-label="Новое дело"
+            className="pointer-events-auto flex h-[60px] w-[60px] cursor-pointer items-center justify-center rounded-full bg-primary text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          >
+            <Plus className="h-7 w-7" strokeWidth={2.2} aria-hidden />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div
-      // Вне виджета (страница плана) токены --mp-* не заданы предками — ставим их на самой кнопке.
-      // Плавающая кнопка поднимается над beta-плашкой, пока та открыта (переменные задаёт BetaTip).
-      style={floating ? { ...MY_PLAN_V3_TOKENS, paddingBottom: FLOATING_PADDING_BOTTOM } : undefined}
-      className={
-        "pointer-events-none inset-x-0 bottom-0 pt-6 " +
-        (floating ? "" : "pb-[max(1.25rem,env(safe-area-inset-bottom))] ") +
-        (floating ? "" : "bg-gradient-to-t from-[var(--mp-bg)] from-60% to-transparent ") +
-        (floating ? "fixed z-40 px-4 " : "absolute z-10 px-3.5")
-      }
-    >
-      <div className={floating ? "mx-auto w-full max-w-[560px]" : undefined}>
+    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[var(--mp-bg)] from-60% to-transparent px-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-6">
       <button
         type="button"
         onClick={onAdd}
@@ -47,7 +52,6 @@ export function PlanStickyCounter({ onAdd, floating = false }: PlanStickyCounter
           <Plus className="h-5 w-5" strokeWidth={2.4} aria-hidden />
         </span>
       </button>
-      </div>
     </div>
   );
 }

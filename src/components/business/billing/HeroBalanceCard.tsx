@@ -33,7 +33,7 @@ export function HeroBalanceCard({
   return (
     <div
       className={`
-        relative overflow-hidden rounded-3xl border p-5 sm:p-8
+        relative overflow-hidden rounded-[24px] border p-5 sm:p-8
         ${
           isLowBalance
             ? "border-orange-200 bg-gradient-to-br from-orange-50 to-white"
@@ -56,7 +56,7 @@ export function HeroBalanceCard({
           <div className="mb-4 flex min-w-0 items-center gap-3 sm:gap-4">
             <div
               className={`
-                flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl sm:h-16 sm:w-16
+                flex h-12 w-12 shrink-0 items-center justify-center rounded-[22px] sm:h-16 sm:w-16
                 ${isLowBalance ? "bg-orange-200" : "bg-green-200"}
               `}
             >
@@ -65,7 +65,7 @@ export function HeroBalanceCard({
               />
             </div>
             <div>
-              <p className="mb-1 text-sm font-medium text-stone-600">Текущий баланс</p>
+              <p className="mb-1 text-sm font-medium text-[#5C544B]">Текущий баланс</p>
               <p
                 className={`
                   break-words text-3xl font-bold tracking-tight sm:text-5xl
@@ -74,15 +74,15 @@ export function HeroBalanceCard({
               >
                 {renderCurrencyText(formatPrice(balance, { hideZero: true }), { iconSize: "sm" })}
               </p>
-              <p className="mt-1 text-sm font-medium text-stone-600">{statusLabel}</p>
+              <p className="mt-1 text-sm font-medium text-[#5C544B]">{statusLabel}</p>
             </div>
           </div>
 
           {/* Additional Info */}
-          <div className="flex flex-wrap gap-4 text-sm text-stone-600">
+          <div className="flex flex-wrap gap-4 text-sm text-[#5C544B]">
             {lastTopUpDate && (
               <div>
-                <span className="text-stone-500">Последнее пополнение:</span>{" "}
+                <span className="text-[#6F675F]">Последнее пополнение:</span>{" "}
                 <span className="font-medium">
                   {format(lastTopUpDate, "d MMMM yyyy", { locale: ru })}
                   {lastTopUpAmount && ` • ${formatPrice(lastTopUpAmount, { hideZero: true })}`}
@@ -91,7 +91,7 @@ export function HeroBalanceCard({
             )}
             {monthlySpend !== undefined && monthlySpend > 0 && (
               <div>
-                <span className="text-stone-500">Расход за месяц:</span>{" "}
+                <span className="text-[#6F675F]">Расход за месяц:</span>{" "}
                 <span className="font-medium">{formatPrice(monthlySpend, { hideZero: true })}</span>
               </div>
             )}

@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Toggle } from "@/components/ui/Toggle";
+import { ChevronDownIcon } from "@/components/icons/solar";
 import {
   getPlanReminderOffsetOptions,
   resolveBrowserTimeZone,
@@ -38,6 +39,32 @@ function formatOffsetLabel(minutes: number): string {
   if (minutes === 120) return "2 часа";
   if (minutes === 180) return "3 часа";
   return `${minutes} минут`;
+}
+
+const FIELD =
+  "h-11 rounded-full border-0 bg-[#F6F1E9] px-4 text-[14px] text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]";
+
+/** Одна настройка расписания; значение видно, только пока она включена. */
+function ScheduleRow(props: {
+  title: string;
+  hint: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (value: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[14px] font-semibold text-[#141210]">{props.title}</p>
+          <p className="text-[13px] leading-5 text-[#8a8179]">{props.hint}</p>
+        </div>
+        <Toggle checked={props.checked} onChange={props.onChange} disabled={props.disabled} aria-label={props.title} />
+      </div>
+      {props.checked ? <div className="mt-2">{props.children}</div> : null}
+    </div>
+  );
 }
 
 export function PlanNotificationScheduleSettings() {
@@ -119,8 +146,8 @@ export function PlanNotificationScheduleSettings() {
 
   if (loading) {
     return (
-      <div className="mt-3 flex items-center gap-2 text-xs text-neutral-400">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      <div className="mt-4 flex items-center gap-2 text-[13px] text-[#8a8179]">
+        <Loader2 className="h-4 w-4 animate-spin" />
         Загружаем расписание…
       </div>
     );
@@ -128,15 +155,11 @@ export function PlanNotificationScheduleSettings() {
 
   if (!schedule) {
     return (
-      <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-100 bg-rose-50/60 px-3 py-3 sm:px-4">
-        <p className="text-xs font-medium text-neutral-700">
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <p className="text-[14px] text-[#A84A22]">
           {loadFailed ? "Не удалось загрузить настройки" : "Настройки недоступны"}
         </p>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="shrink-0 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs font-semibold text-neutral-800 transition-colors hover:bg-neutral-50"
-        >
+        <button type="button" onClick={() => void load()} className={cn(FIELD, "font-medium")}>
           Повторить
         </button>
       </div>
@@ -148,81 +171,48 @@ export function PlanNotificationScheduleSettings() {
   );
 
   return (
-    <div className="mt-4 space-y-3 rounded-2xl bg-neutral-50 p-3 md:px-0 md:py-4">
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_88px_88px_88px] md:items-center">
-        <div className="md:pl-4">
-          <p className="text-xs font-semibold text-neutral-800">Вечером накануне</p>
-          <p className="mt-0.5 text-xs text-neutral-500">
-            Одна сводка обо всём плане на завтра
-          </p>
-        </div>
-        <div className="flex items-center gap-2 md:col-span-3 md:grid md:grid-cols-[88px_88px_88px]">
-          <input
-            type="time"
-            value={schedule.planEveningTime}
-            disabled={!schedule.planEveningEnabled || saving}
-            onChange={(event) => void save({ planEveningTime: event.target.value })}
-            className="h-9 rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-800 outline-none focus:border-neutral-400 disabled:opacity-50 md:col-span-2 md:w-full"
-            aria-label="Время вечернего уведомления"
-          />
-          <div className="md:flex md:justify-center">
-            <Toggle
-              accent="green"
-              checked={schedule.planEveningEnabled}
-              onChange={(value) => void save({ planEveningEnabled: value })}
-              disabled={saving}
-              aria-label="Вечером накануне"
-            />
-          </div>
-        </div>
-      </div>
-
-      <div className="border-t border-neutral-200/70 pt-3">
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_88px_88px_88px] md:items-center">
-          <div className="md:pl-4">
-            <p className="text-xs font-semibold text-neutral-800">Перед событием</p>
-            <p className="mt-0.5 text-xs text-neutral-500">
-              Напомнить незадолго до начала
-            </p>
-          </div>
-          <div className="flex items-center gap-2 md:col-span-3 md:grid md:grid-cols-[88px_88px_88px]">
-            <select
-              value={schedule.planReminderOffsetMinutes}
-              disabled={!schedule.planReminderEnabled || saving}
-              onChange={(event) =>
-                void save({ planReminderOffsetMinutes: Number(event.target.value) })
-              }
-              className={cn(
-                "h-9 min-w-0 rounded-xl border border-neutral-200 bg-white py-0 pl-3 pr-9 text-xs text-neutral-800 outline-none focus:border-neutral-400 md:col-span-2 md:w-full",
-                !schedule.planReminderEnabled && "opacity-50",
-              )}
-              aria-label="За сколько напоминать о событии"
-            >
-              {reminderOffsets.map((minutes) => (
-                <option key={minutes} value={minutes}>
-                  {formatOffsetLabel(minutes)}
-                </option>
-              ))}
-            </select>
-            <div className="md:flex md:justify-center">
-              <Toggle
-                accent="green"
-                checked={schedule.planReminderEnabled}
-                onChange={(value) => void save({ planReminderEnabled: value })}
-                disabled={saving}
-                aria-label="Напоминание перед событием"
-              />
-            </div>
-          </div>
-        </div>
-        {schedule.canUseFiveMinuteReminder ? (
-          <p className="mt-2 text-[11px] leading-5 text-neutral-400 md:px-4">
-            «5 минут · тест» доступно только администратору и использует реальные
-            данные и обычный канал доставки.
-          </p>
-        ) : null}
-      </div>
-
+    <div className="mt-4 space-y-4">
+      <ScheduleRow
+        title="Вечером накануне"
+        hint="Одна сводка обо всём плане на завтра"
+        checked={schedule.planEveningEnabled}
+        disabled={saving}
+        onChange={(value) => void save({ planEveningEnabled: value })}
+      >
+        <input
+          type="time"
+          value={schedule.planEveningTime}
+          disabled={saving}
+          onChange={(event) => void save({ planEveningTime: event.target.value })}
+          className={FIELD}
+          aria-label="Время вечернего уведомления"
+        />
+      </ScheduleRow>
+      <ScheduleRow
+        title="Перед событием"
+        hint="Напомнить незадолго до начала"
+        checked={schedule.planReminderEnabled}
+        disabled={saving}
+        onChange={(value) => void save({ planReminderEnabled: value })}
+      >
+        {/* своя стрелка: системную нельзя отодвинуть от края */}
+        <span className="relative inline-block">
+          <select
+            value={schedule.planReminderOffsetMinutes}
+            disabled={saving}
+            onChange={(event) => void save({ planReminderOffsetMinutes: Number(event.target.value) })}
+            className={cn(FIELD, "appearance-none pr-11")}
+            aria-label="За сколько напоминать о событии"
+          >
+            {reminderOffsets.map((minutes) => (
+              <option key={minutes} value={minutes}>
+                {formatOffsetLabel(minutes)}
+              </option>
+            ))}
+          </select>
+          <ChevronDownIcon aria-hidden className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#141210]" />
+        </span>
+      </ScheduleRow>
     </div>
   );
 }

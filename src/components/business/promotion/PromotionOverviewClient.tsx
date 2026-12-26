@@ -124,38 +124,38 @@ export function PromotionOverviewClient(props: {
     <div className="space-y-6">
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <BusinessSurfaceCard className="p-5">
-          <p className="text-sm font-medium text-stone-500">Spend</p>
-          <p className="mt-4 text-3xl font-semibold tracking-tight text-stone-950">
+          <p className="text-sm font-medium text-[#6F675F]">Spend</p>
+          <p className="mt-4 text-3xl font-semibold tracking-tight text-[#141210]">
             {formatMoney(props.totalSpend)}
           </p>
-          <p className="mt-3 text-sm leading-7 text-stone-600">
+          <p className="mt-3 text-sm leading-7 text-[#5C544B]">
             Реально списанный promotion budget.
           </p>
         </BusinessSurfaceCard>
         <BusinessSurfaceCard className="p-5">
-          <p className="text-sm font-medium text-stone-500">Saves to plan</p>
-          <p className="mt-4 text-3xl font-semibold tracking-tight text-stone-950">
+          <p className="text-sm font-medium text-[#6F675F]">Saves to plan</p>
+          <p className="mt-4 text-3xl font-semibold tracking-tight text-[#141210]">
             {props.totalSaveToPlan}
           </p>
-          <p className="mt-3 text-sm leading-7 text-stone-600">
+          <p className="mt-3 text-sm leading-7 text-[#5C544B]">
             Сохранения, которые были attributed к активным promotion-запускам.
           </p>
         </BusinessSurfaceCard>
         <BusinessSurfaceCard className="p-5">
-          <p className="text-sm font-medium text-stone-500">Leads / inquiries</p>
-          <p className="mt-4 text-3xl font-semibold tracking-tight text-stone-950">
+          <p className="text-sm font-medium text-[#6F675F]">Leads / inquiries</p>
+          <p className="mt-4 text-3xl font-semibold tracking-tight text-[#141210]">
             {props.totalLeads}
           </p>
-          <p className="mt-3 text-sm leading-7 text-stone-600">
+          <p className="mt-3 text-sm leading-7 text-[#5C544B]">
             Для MVP считаем CTA-клики к покупке или обращению как lead-like действия.
           </p>
         </BusinessSurfaceCard>
         <BusinessSurfaceCard className="p-5">
-          <p className="text-sm font-medium text-stone-500">Active promotions</p>
-          <p className="mt-4 text-3xl font-semibold tracking-tight text-stone-950">
+          <p className="text-sm font-medium text-[#6F675F]">Active promotions</p>
+          <p className="mt-4 text-3xl font-semibold tracking-tight text-[#141210]">
             {props.activeCount}
           </p>
-          <p className="mt-3 text-sm leading-7 text-stone-600">
+          <p className="mt-3 text-sm leading-7 text-[#5C544B]">
             Сколько публикаций сейчас реально получают promotion budget.
           </p>
         </BusinessSurfaceCard>
@@ -165,10 +165,10 @@ export function PromotionOverviewClient(props: {
         <BusinessSurfaceCard className="p-6 md:p-7">
           <div className="mb-5 flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-xl font-semibold tracking-tight text-stone-950">
+              <h2 className="text-xl font-semibold tracking-tight text-[#141210]">
                 Запустить продвижение
               </h2>
-              <p className="mt-1.5 text-sm text-stone-500">
+              <p className="mt-1.5 text-sm text-[#6F675F]">
                 Получайте лиды — платите только за реальные действия пользователей
               </p>
             </div>
@@ -190,14 +190,14 @@ export function PromotionOverviewClient(props: {
                 }}
               />
             ) : (
-              <div className="rounded-2xl border border-stone-100 bg-stone-50 px-5 py-4 space-y-2">
-                <p className="text-sm font-medium text-stone-700">{props.selectedTarget.title}</p>
-                <p className="text-sm text-stone-500">
+              <div className="rounded-[22px] border border-[#ECE6DD] bg-[#FBF8F4] px-5 py-4 space-y-2">
+                <p className="text-sm font-medium text-[#3A342E]">{props.selectedTarget.title}</p>
+                <p className="text-sm text-[#6F675F]">
                   {props.selectedTarget.reason ?? "Эту публикацию пока нельзя продвигать."}
                 </p>
                 <Link
                   href={props.overviewHref}
-                  className="inline-block text-sm text-stone-500 underline underline-offset-2 hover:text-stone-800"
+                  className="inline-block text-sm text-[#6F675F] underline underline-offset-2 hover:text-[#141210]"
                 >
                   Выбрать другую публикацию
                 </Link>
@@ -217,36 +217,36 @@ export function PromotionOverviewClient(props: {
 
         <BusinessSurfaceCard className="p-6 md:p-7">
           <div className="flex items-start gap-3">
-            <div className="rounded-2xl bg-stone-100 p-3 text-stone-700">
+            <div className="rounded-[22px] bg-[#F6F1E9] p-3 text-[#3A342E]">
               <Wallet className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-xl font-semibold tracking-tight text-stone-950">
+              <h2 className="text-xl font-semibold tracking-tight text-[#141210]">
                 Эффективность
               </h2>
-              <p className="mt-2 text-sm leading-7 text-stone-600">
+              <p className="mt-2 text-sm leading-7 text-[#5C544B]">
                 Только backed-by-data показатели. Если сигналов пока мало, кабинет честно это показывает.
               </p>
             </div>
           </div>
 
           <div className="mt-6 grid gap-4 md:grid-cols-2">
-            <div className="rounded-[22px] border border-stone-200/90 bg-stone-50/80 p-4">
-              <p className="text-sm font-medium text-stone-500">Cost per save</p>
-              <p className="mt-3 text-2xl font-semibold tracking-tight text-stone-950">
+            <div className="rounded-[22px] border border-[#ECE6DD]/90 bg-[#FBF8F4]/80 p-4">
+              <p className="text-sm font-medium text-[#6F675F]">Cost per save</p>
+              <p className="mt-3 text-2xl font-semibold tracking-tight text-[#141210]">
                 {props.costPerSave !== null ? formatMoney(props.costPerSave) : "Недостаточно данных"}
               </p>
             </div>
-            <div className="rounded-[22px] border border-stone-200/90 bg-stone-50/80 p-4">
-              <p className="text-sm font-medium text-stone-500">Cost per lead</p>
-              <p className="mt-3 text-2xl font-semibold tracking-tight text-stone-950">
+            <div className="rounded-[22px] border border-[#ECE6DD]/90 bg-[#FBF8F4]/80 p-4">
+              <p className="text-sm font-medium text-[#6F675F]">Cost per lead</p>
+              <p className="mt-3 text-2xl font-semibold tracking-tight text-[#141210]">
                 {props.costPerLead !== null ? formatMoney(props.costPerLead) : "Недостаточно данных"}
               </p>
             </div>
           </div>
 
-          <div className="mt-4 rounded-[22px] border border-stone-200/90 bg-white px-4 py-4 text-sm leading-7 text-stone-600">
-            Общий бюджет: <span className="font-semibold text-stone-950">{formatMoney(props.totalBudget)}</span>
+          <div className="mt-4 rounded-[22px] border border-[#ECE6DD]/90 bg-white px-4 py-4 text-sm leading-7 text-[#5C544B]">
+            Общий бюджет: <span className="font-semibold text-[#141210]">{formatMoney(props.totalBudget)}</span>
           </div>
         </BusinessSurfaceCard>
       </section>
@@ -264,10 +264,10 @@ export function PromotionOverviewClient(props: {
         <BusinessSurfaceCard className="p-6 md:p-7">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-xl font-semibold tracking-tight text-stone-950">
+              <h2 className="text-xl font-semibold tracking-tight text-[#141210]">
                 Активные и завершённые продвижения
               </h2>
-              <p className="mt-2 max-w-2xl text-sm leading-7 text-stone-600">
+              <p className="mt-2 max-w-2xl text-sm leading-7 text-[#5C544B]">
                 Здесь видно, какие публикации уже получают бюджет, сколько они потратили и какой реальный результат успели дать.
               </p>
             </div>
@@ -277,7 +277,7 @@ export function PromotionOverviewClient(props: {
             {props.promotions.map((promotion) => (
               <div
                 key={promotion.id}
-                className="flex flex-col gap-4 rounded-[24px] border border-stone-200/90 bg-stone-50/70 p-4 transition hover:border-stone-300 hover:bg-white md:flex-row md:items-center md:justify-between"
+                className="flex flex-col gap-4 rounded-[24px] border border-[#ECE6DD]/90 bg-[#FBF8F4]/70 p-4 transition hover:border-[#CFC8BF] hover:bg-white md:flex-row md:items-center md:justify-between"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -286,7 +286,7 @@ export function PromotionOverviewClient(props: {
                     </BusinessChip>
                     {statusChip(promotion.status)}
                   </div>
-                  <p className="mt-2 text-base font-semibold text-stone-950 md:text-lg">
+                  <p className="mt-2 text-base font-semibold text-[#141210] md:text-lg">
                     {promotion.publicationTitle}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -296,7 +296,7 @@ export function PromotionOverviewClient(props: {
                     <BusinessChip>Сохранения: {promotion.saveToPlanCount}</BusinessChip>
                     <BusinessChip>Лиды: {promotion.leadCount}</BusinessChip>
                   </div>
-                  <p className="mt-3 text-xs leading-6 text-stone-500">
+                  <p className="mt-3 text-xs leading-6 text-[#6F675F]">
                     {promotion.startedAt ? `Запущено ${formatDate(promotion.startedAt)}` : "Ещё не запущено"}
                     {promotion.endedAt ? ` · завершено ${formatDate(promotion.endedAt)}` : ""}
                     {promotion.pausedAt ? ` · на паузе с ${formatDate(promotion.pausedAt)}` : ""}
@@ -308,7 +308,7 @@ export function PromotionOverviewClient(props: {
                     <Button
                       type="button"
                       variant="outline"
-                      className="rounded-2xl"
+                      className="rounded-[22px]"
                       disabled={isPending}
                       onClick={() => handlePromotionStatusChange(promotion.id, "pause")}
                     >
@@ -319,7 +319,7 @@ export function PromotionOverviewClient(props: {
                   {promotion.status === PromotionStatus.PAUSED ? (
                     <Button variant="business"
                       type="button"
-                      className="rounded-2xl bg-stone-900"
+                      className="rounded-[22px] bg-[#0369A1]"
                       disabled={isPending}
                       onClick={() => handlePromotionStatusChange(promotion.id, "resume")}
                     >

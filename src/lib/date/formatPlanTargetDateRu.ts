@@ -31,3 +31,10 @@ export function formatPlanTargetDateShortRu(iso: string): string {
   const date = new Date(`${iso}T12:00:00`);
   return date.toLocaleDateString("ru-RU", { weekday: "short", day: "numeric" });
 }
+
+/** Дата в уведомлении о плане: "сб, 26 декабря", с сеансом — "сб, 26 дек, 12:30". */
+export function formatPlanToastDateRu(iso: string, time?: string): string {
+  const date = new Date(`${iso}T12:00:00`);
+  const day = date.toLocaleDateString("ru-RU", { weekday: "short", day: "numeric", month: time ? "short" : "long" });
+  return time ? `${day.replace(/\.$/, "")}, ${time}` : day;
+}

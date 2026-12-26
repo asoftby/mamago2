@@ -8,8 +8,7 @@ const service = read("src/server/services/telegram/businessTelegram.service.ts")
 const webhook = read("src/app/api/business/telegram/webhook/route.ts");
 const config = read("src/server/config/businessTelegram.config.ts");
 const schema = read("prisma/schema.prisma");
-const ui = read("src/components/business/notifications/NotificationSettingsInModal.tsx");
-const businessSettings = read("src/components/business/notifications/NotificationSettingsTable.tsx");
+const businessSettings = read("src/app/business/(protected)/settings/notifications/BusinessNotificationSettingsClient.tsx");
 const businessCard = read("src/components/business/notifications/BusinessTelegramStatusRow.tsx");
 const dashboard = read("src/components/business/dashboard/DashboardClient.tsx");
 const onboarding = read("src/components/business/dashboard/NewBusinessDashboard.tsx");
@@ -29,17 +28,13 @@ assert.match(schema, /model BusinessTelegramLinkToken/);
 assert.match(schema, /@@unique\(\[userId, environment\]\)/);
 assert.match(migration, /CREATE TABLE "BusinessTelegramConnection"/);
 assert.match(migration, /CREATE TABLE "BusinessTelegramLinkToken"/);
-// Dedicated Business Bot appears on the dashboard and both settings surfaces.
-assert.match(dashboard, /<BusinessTelegramStatusRow location="dashboard"/);
+// Dedicated Business Bot lives in the settings surfaces, not on the simple dashboard.
+assert.doesNotMatch(dashboard, /BusinessTelegramStatusRow/);
 assert.match(businessSettings, /<BusinessTelegramStatusRow/);
-assert.match(ui, /<BusinessNotificationSettingsClient/);
-assert.match(ui, /<TelegramStatusRow/); // Existing family connection remains accessible only for USER mode.
-assert.match(ui, /mode === "user" && <TelegramStatusRow/);
 assert.match(businessCard, /\/api\/business\/telegram/);
 assert.doesNotMatch(businessCard, /Проверить статус/);
-assert.match(businessCard, /Настроить уведомления/);
-assert.match(dashboard, /Возможности кабинета/);
-assert.match(dashboard, /setTourOpen\(true\)/);
+// The simple dashboard has no cabinet tour.
+assert.doesNotMatch(dashboard, /BusinessOnboardingTour/);
 assert.doesNotMatch(dashboard, /Возможности mamaGo/);
 assert.doesNotMatch(onboarding, /Обзор кабинета|Пройти обзор/);
 console.log("Business Telegram isolation and linking contracts: OK");

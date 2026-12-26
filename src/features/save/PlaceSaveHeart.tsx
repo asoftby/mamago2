@@ -5,6 +5,8 @@ import { Heart } from "lucide-react";
 import { PublicationSaveShare } from "@/components/shared/PublicationSaveShare";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
+import { toastAddedToPlan } from "@/lib/my-plan/toastAddedToPlan";
+import { planAddUndo, toastRemovedFromPlan } from "@/lib/my-plan/planUndo";
 import { SaveActivityFlowAdaptive } from "@/components/activity/SaveActivityFlowAdaptive";
 import type { SaveToPlanResult } from "@/components/activity/SaveToPlanModal";
 import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
@@ -113,7 +115,7 @@ export function PlaceSaveHeart({
     async (result: SaveToPlanResult) => {
       setIsLoading(true);
       try {
-        await persistPlaceSave(result, {
+        const outcome = await persistPlaceSave(result, {
           placeId,
           placeSlug,
           title: placeTitle,
@@ -121,8 +123,17 @@ export function PlaceSaveHeart({
         });
 
         if (result.action === "plan") {
-          toast.success("Добавлено в план", {
-            description: `Визит на ${formatPlanDateRu(result.dateISO)}`,
+          toastAddedToPlan(result.dateISO, {
+            time: result.time,
+            name: placeTitle,
+            // Прежняя дата визита известна не всегда: отменяем только новую запись.
+            undo: planAddUndo({
+              response: outcome.response ?? null,
+              target: { placeId },
+              previous: null,
+              date: result.dateISO,
+              onDone: checkSaveStatus,
+            }),
           });
         } else if (result.action === "ideas") {
           toast.success("Сохранено в идеи", {
@@ -131,7 +142,7 @@ export function PlaceSaveHeart({
         } else if (result.action === "remove-idea") {
           toast.success("Убрано из идей");
         } else if (result.action === "remove-plan") {
-          toast.success("Убрано из плана");
+          toastRemovedFromPlan(outcome.restore, checkSaveStatus);
         }
         window.dispatchEvent(new CustomEvent("publication-save-changed", { detail: { kind: "place", id: placeId } }));
         await checkSaveStatus();

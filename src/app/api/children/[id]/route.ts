@@ -90,16 +90,12 @@ export async function applyChildUpdate(childId: string, data: UpdateChildInput) 
 
 export async function PUT(
   request: NextRequest,
-  context: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  const url = new URL(request.url);
-  const pathSegments = url.pathname.split('/');
-  const idFromPath = pathSegments[pathSegments.length - 1];
-  const { params } = context;
-  const childId = params?.id || idFromPath;
+  const { id: childId } = await context.params;
 
   try {
-    if (!childId || childId === 'route.ts') {
+    if (!childId) {
       return NextResponse.json(
         { error: "Некорректный ID ребенка" },
         { status: 400 }
@@ -213,8 +209,11 @@ export async function PUT(
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
+  // Без await id был бы undefined, и Prisma вернула бы первого попавшегося ребёнка семьи.
+  const { id: childId } = await context.params;
+
   try {
     const user = await getCurrentUser();
     if (!user) {
@@ -223,8 +222,6 @@ export async function GET(
         { status: 401 }
       );
     }
-
-    const childId = params.id;
 
     const child = await prisma.child.findFirst({
       where: { id: childId, ...(await childScopeFor(user.id)) },
@@ -243,7 +240,7 @@ export async function GET(
 
     return NextResponse.json({ child });
   } catch (error) {
-    console.error("[children/GET] failed", { childId: params?.id, ...safeErrorInfo(error) });
+    console.error("[children/GET] failed", { childId, ...safeErrorInfo(error) });
     return NextResponse.json(
       { error: "Не удалось загрузить ребенка" },
       { status: 500 }
@@ -253,16 +250,12 @@ export async function GET(
 
 export async function DELETE(
   request: NextRequest,
-  context: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
-  const url = new URL(request.url);
-  const pathSegments = url.pathname.split('/');
-  const idFromPath = pathSegments[pathSegments.length - 1];
-  const { params } = context;
-  const childId = params?.id || idFromPath;
+  const { id: childId } = await context.params;
 
   try {
-    if (!childId || childId === 'route.ts') {
+    if (!childId) {
       return NextResponse.json(
         { error: "Некорректный ID ребенка" },
         { status: 400 }

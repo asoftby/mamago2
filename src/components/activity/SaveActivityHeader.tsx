@@ -14,7 +14,7 @@ export function SaveActivityHeader({ heading, ticket, kicker = "сохранит
       </div>
       <h2 style={{ ...MODAL_HEADING_STYLE, margin: "0 0 8px" }}>{heading}</h2>
       <div style={{ marginTop: 18, marginBottom: 18 }}>
-        <ActivityTicketCard source={ticket} plain />
+        <ActivityTicketCard source={ticket} />
       </div>
     </>
   );

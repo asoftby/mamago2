@@ -6,6 +6,9 @@ interface PhoneInputByMaskProps {
   valueE164: string;
   onChangeE164: (value: string) => void;
   disabled?: boolean;
+  /** Своё оформление поля вместо стандартного. */
+  className?: string;
+  "aria-label"?: string;
 }
 
 /**
@@ -19,14 +22,19 @@ export function PhoneInputByMask({
   valueE164,
   onChangeE164,
   disabled = false,
+  className,
+  "aria-label": ariaLabel,
 }: PhoneInputByMaskProps) {
   const [displayValue, setDisplayValue] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Normalize to E.164: "+" + digits only
   const normalizeToE164 = (input: string): string => {
-    const digits = input.replace(/\D/g, "");
-    return "+" + digits;
+    let digits = input.replace(/\D/g, "");
+    // «80 29 …» — белорусская запись того же номера.
+    if (/^80\d{9}$/.test(digits)) digits = "375" + digits.slice(2);
+    // Лишние цифры не принимаем.
+    return "+" + digits.slice(0, digits.startsWith("375") ? 12 : 15);
   };
 
   // Format for display
@@ -48,8 +56,6 @@ export function PhoneInputByMask({
               formatted += "-" + rest.slice(7, 9);
             }
           }
-        } else if (rest.length === 2) {
-          formatted += ")";
         }
       }
 
@@ -104,7 +110,9 @@ export function PhoneInputByMask({
       onChange={handleChange}
       onKeyDown={handleKeyDown}
       disabled={disabled}
-      className="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary focus:border-primary disabled:bg-gray-100 disabled:cursor-not-allowed text-base"
+      aria-label={ariaLabel}
+      inputMode="tel"
+      className={className ?? "w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-primary focus:border-primary disabled:bg-gray-100 disabled:cursor-not-allowed text-base"}
       placeholder="+375 (29) 123-45-67"
     />
   );

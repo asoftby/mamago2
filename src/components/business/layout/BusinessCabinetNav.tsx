@@ -3,7 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HistoryBackButton } from "@/components/navigation/HistoryBackButton";
+import { BusinessBackButton } from "./BusinessBackButton";
 import { buildBusinessCabinetNavModel } from "@/lib/business/cabinetCrumbs";
 
 /**
@@ -12,20 +12,20 @@ import { buildBusinessCabinetNavModel } from "@/lib/business/cabinetCrumbs";
  */
 export function BusinessCabinetNav() {
   const pathname = usePathname() ?? "";
-  const { showBack, crumbs, backFallbackHref } =
-    buildBusinessCabinetNavModel(pathname);
+  const { showBack, crumbs } = buildBusinessCabinetNavModel(pathname);
+
+  // The dashboard is the root: a lone «Кабинет» crumb says nothing.
+  if (!showBack) return null;
 
   return (
-    <div className="flex items-center gap-3">
-      {showBack ? (
-        <HistoryBackButton
-          fallbackHref={backFallbackHref}
-          ariaLabel="Назад"
-        />
-      ) : null}
+    // Если у экрана есть свой заголовок, «назад» стоит в одной строке с ним (BusinessSectionHeader).
+    <div className="flex items-center gap-3 [main:has([data-business-title])_&]:max-md:hidden">
+      <span className="[main:has([data-business-title])_&]:hidden">
+        <BusinessBackButton />
+      </span>
       <nav
         aria-label="Хлебные крошки"
-        className="min-w-0 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground"
+        className="hidden min-w-0 flex-wrap items-center gap-1.5 text-sm text-muted-foreground md:flex"
       >
         {crumbs.map((crumb, index) => {
           const isLast = index === crumbs.length - 1;

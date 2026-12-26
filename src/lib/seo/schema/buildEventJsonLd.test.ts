@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   buildEventJsonLd,
+  buildEventJsonLdList,
   fillEventJsonLdOverrideAddress,
   eventJsonLdOverrideHasMissingStartDate,
   pickEventStartDate,
@@ -42,7 +43,7 @@ const explicitStartDate = buildEventJsonLd({
 assert.ok(explicitStartDate);
 assert.equal(
   explicitStartDate.startDate,
-  "2026-08-31T09:00:00.000Z",
+  "2026-08-31T12:00:00+03:00",
   "authoritative schema start date must win over UI session filtering",
 );
 assert.equal(
@@ -216,7 +217,7 @@ const serializedIncomplete = JSON.stringify(incompletePhysicalLocation);
 assert.doesNotMatch(serializedIncomplete, /null|""/, "empty optional values must not be serialized");
 assert.match(
   String(incompletePhysicalLocation.startDate),
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+03:00$/,
   "startDate must remain ISO 8601",
 );
 
@@ -390,4 +391,29 @@ assert.equal(
   (((updatedGraph["@graph"] as Record<string, unknown>[])[1].location as Record<string, unknown>)
     .address as Record<string, unknown>).streetAddress,
   "Сула, 14, Сула, Минская область 222664",
+);
+
+const perSession = buildEventJsonLdList({
+  canonicalUrl,
+  title: "Two performances",
+  organizerName: " Театр ",
+  sessions: [
+    { startsAt: "2101-01-02T09:30:00.000Z", isSaleOpen: false },
+    { startsAt: "2000-01-01T09:30:00.000Z" },
+    { startsAt: "2101-01-01T07:00:00.000Z", isSaleOpen: true },
+  ],
+});
+assert.deepEqual(
+  perSession.map((node) => [node["@id"], node.startDate]),
+  [
+    [`${canonicalUrl}#event`, "2101-01-01T10:00:00+03:00"],
+    [`${canonicalUrl}#event-2`, "2101-01-02T12:30:00+03:00"],
+  ],
+  "each upcoming performance is its own Event, past ones are omitted",
+);
+assert.deepEqual(perSession[0]!.organizer, { "@type": "Organization", name: "Театр" });
+assert.equal(
+  buildEventJsonLdList({ canonicalUrl, title: "No dates" }).length,
+  0,
+  "no date, no markup",
 );

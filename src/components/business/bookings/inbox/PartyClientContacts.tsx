@@ -28,12 +28,12 @@ export function PartyClientContacts({ requestId }: { requestId: string }) {
 
   if (contacts) {
     return (
-      <dl className="space-y-1 rounded-2xl bg-stone-50 p-3 text-sm text-stone-700" data-testid="party-contacts">
-        <div><dt className="inline text-stone-500">Клиент: </dt><dd className="inline">{contacts.name ?? "имя не указано"}</dd></div>
-        <div><dt className="inline text-stone-500">Телефон: </dt><dd className="inline">
+      <dl className="space-y-1 rounded-[22px] bg-[#FBF8F4] p-3 text-sm text-[#3A342E]" data-testid="party-contacts">
+        <div><dt className="inline text-[#6F675F]">Клиент: </dt><dd className="inline">{contacts.name ?? "имя не указано"}</dd></div>
+        <div><dt className="inline text-[#6F675F]">Телефон: </dt><dd className="inline">
           {contacts.phone ? <a className="font-medium underline" href={`tel:${contacts.phone.replace(/[^+\d]/g, "")}`}>{contacts.phone}</a> : "не указан"}
         </dd></div>
-        {contacts.address ? <div><dt className="inline text-stone-500">Адрес: </dt><dd className="inline break-words">{contacts.address}</dd></div> : null}
+        {contacts.address ? <div><dt className="inline text-[#6F675F]">Адрес: </dt><dd className="inline break-words">{contacts.address}</dd></div> : null}
       </dl>
     );
   }

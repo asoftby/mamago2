@@ -274,7 +274,7 @@ export function PlaceCardHorizontal({ place, onDelete, onArchive, onUnarchive }:
           <>
             <div className={BUSINESS_PUBLICATION_ACTIONS_PRIMARY_ROW}>
               {place.archivedAt ? (
-                <span className="inline-flex h-10 shrink-0 items-center rounded-2xl bg-stone-100 px-3 text-xs font-medium text-stone-500">
+                <span className="inline-flex h-10 shrink-0 items-center rounded-[22px] bg-[#F6F1E9] px-3 text-xs font-medium text-[#6F675F]">
                   Архив
                 </span>
               ) : null}

@@ -4,7 +4,10 @@ import "@/styles/event-page.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRegisterHeaderSaveAction, useSetPublicationIntent } from "@/contexts/PublicationIntentContext";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
-import { matchesSelectedPersonaAudience } from "@/lib/discovery/audienceEligibility";
+import { getAgeYearsFromBirthDate, matchesSelectedPersonaAudience } from "@/lib/discovery/audienceEligibility";
+import { formatCompactPrice } from "@/components/shared/PublicationPriceDisplay";
+import { childNameDative } from "@/lib/family/fitBadgeLabel";
+import { pluralRu } from "@/lib/event/pluralRu";
 import { toast } from "@/lib/toast";
 import {
   Dialog,
@@ -15,23 +18,18 @@ import {
 import { Button } from "@/components/ui/button";
 import type { PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import type { EventPageData, EventPageSession } from "@/lib/event/eventPageTypes";
-import { formatRuSessionHero } from "@/lib/event/eventPageFormat";
 import { formatHHMM } from "@/lib/formatters/date";
-import { isFavorite, toggleFavorite } from "@/lib/favorites";
 import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import { SaveActivityFlowAdaptive } from "@/components/activity/SaveActivityFlowAdaptive";
 import type { SaveToPlanResult } from "@/components/activity/SaveToPlanModal";
 import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
-import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
-import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
 import { shouldFetchOwnSaveStatus, shouldRefetchAfterFlowClose } from "@/features/save/saveStatusFetchGuard";
-import { LocationBlock } from "@/components/shared/LocationBlock";
-import { EventPriceNotes } from "@/components/event-page/EventPriceNotes";
+import { EventBlock } from "./EventBlock";
+import { EventPriceCard, EventTopBar, EventVenueBlock } from "./EventPageBlocks";
 import { EventRichDescription } from "./EventRichDescription";
 import { resolveSessionPurchaseUrl } from "@/lib/event/resolveSessionPurchaseUrl";
-import { EventDecisionPanel, EventHeading } from "./EventDecisionPanel";
-import { EventSessionSelector } from "./EventSessionSelector";
+import { EventDecisionPanel, EventHeading, formatSessionShort } from "./EventDecisionPanel";
 import { EventStickyActionBar } from "./EventStickyActionBar";
 import {
   bookingForSession,
@@ -42,236 +40,36 @@ import {
   type OwnEventBooking,
 } from "@/lib/event/ownEventBooking";
 import { EventSimpleBookingModal } from "./EventSimpleBookingModal";
-import { SimilarEventsSection } from "./SimilarEventsSection";
+import { SimilarEventsList } from "./SimilarEventsList";
 import { FaqSection } from "@/components/public/FaqSection";
-import { EventWhyGo } from "./EventWhyGo";
-import { EventGoodFit } from "./EventGoodFit";
 import { PublicationMediaColumn } from "@/components/media/PublicationMediaColumn";
 import { PublicationStatsPanel } from "@/components/publication-stats";
 import { postAnalyticsEvent } from "@/lib/analytics/client";
-import { Container } from "@/components/ui/Container";
 import { PublicationPageLayout } from "@/components/publication-page/PublicationPageLayout";
 import { PublicationHeroLayout } from "@/components/publication-page/PublicationHeroLayout";
-import { PublicationFactsStrip } from "@/components/publication-page/PublicationFactsStrip";
-import { PublicationAboutSection } from "@/components/publication-page/PublicationAboutSection";
-import { PublicationSection } from "@/components/publication-page/PublicationSection";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { getEventSaveStatusLabel } from "@/lib/event/eventSaveStatusLabel";
 import { toastAddedToPlan } from "@/lib/my-plan/toastAddedToPlan";
+import { planAddUndo, readPlanRestore, toastRemovedFromPlan } from "@/lib/my-plan/planUndo";
 import { addLinkedEventToPlan } from "@/lib/my-plan/addLinkedEventToPlan";
 import { useUpcomingSessions } from "./useUpcomingSessions";
-import { formatVenueAddressForPublicDisplay } from "@/lib/event/formatVenueAddressForDisplay";
 
 /* ── Helpers ──────────────────────────────────────────────── */
 
-function venueOneLine(data: EventPageData): string | undefined {
-  const v = data.venue;
-  if (!v) return undefined;
-  const parts = [v.name, v.address].filter(Boolean);
-  return parts.join(" · ");
-}
-
-function pluralizeRu(count: number, forms: [string, string, string]): string {
-  const abs = Math.abs(count);
-  const mod100 = abs % 100;
-  const mod10 = abs % 10;
-
-  if (mod100 >= 11 && mod100 <= 14) return forms[2];
-  if (mod10 === 1) return forms[0];
-  if (mod10 >= 2 && mod10 <= 4) return forms[1];
-  return forms[2];
-}
-
-function formatSessionCount(count: number): string {
-  return `${count} ${pluralizeRu(count, ["сеанс", "сеанса", "сеансов"])}`;
-}
-
-/* ── Marquee ticker ───────────────────────────────────────── */
-function EventMarquee({ items }: { items: string[] }) {
-  const row = [...items, ...items, ...items];
-  return (
-    <div
-      className="overflow-hidden border-b border-[rgba(255,255,255,0.06)]"
-      style={{ background: "#141210", color: "#FAF7F1" }}
-    >
-      <div
-        className="ep-marquee-track flex whitespace-nowrap py-2.5"
-        style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, letterSpacing: "0.08em", textTransform: "uppercase" }}
-      >
-        {row.map((t, i) => (
-          <span key={i} className="inline-flex items-center gap-[18px] px-[18px]">
-            <span style={{ opacity: 0.55 }}>{t}</span>
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#E86A3A]" />
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ── About section ────────────────────────────────────────── */
-function EventAboutEditorial({
-  about,
-  descriptionHtml,
-}: {
-  about: EventPageData["about"];
-  descriptionHtml?: string;
-}) {
-  return (
-    <PublicationAboutSection kicker="О событии" title="Описание события">
-      {descriptionHtml ? (
-        <EventRichDescription
-          htmlContent={descriptionHtml}
-          collapsedHeight={960}
-          className="border-t-0 pt-0"
-        />
-      ) : about.summary ? (
-        <p className="text-[20px] leading-[1.5] tracking-[-0.005em] text-[#141210]">
-          {about.summary}
-        </p>
-      ) : null}
-
-      {about.highlights && about.highlights.length > 0 && (
-        <div className="mt-8 flex flex-wrap gap-2.5">
-          {about.highlights.map((h, i) => (
-            <span
-              key={i}
-              className="inline-flex h-7 items-center rounded-full border border-[rgba(20,18,16,0.18)] bg-[#FAF7F1] px-3 text-[13px] text-[#141210]"
-            >
-              {h}
-            </span>
-          ))}
-        </div>
-      )}
-    </PublicationAboutSection>
-  );
-}
-
-/* ── Location section ─────────────────────────────────────── */
-function EventLocationEditorial({ venue }: { venue: NonNullable<EventPageData["venue"]> }) {
-  return (
-    <LocationBlock
-      name={venue.name}
-      logoUrl={venue.logoUrl}
-      tagline={venue.landmark}
-      address={formatVenueAddressForPublicDisplay(venue.address) || undefined}
-      district={venue.district}
-      metro={venue.metro}
-      lat={venue.lat}
-      lng={venue.lng}
-      mapUrl={venue.mapUrl}
-      routeUrl={venue.routeUrl}
-      placeHref={venue.placeHref}
-      className="!border-0"
-    />
-  );
-}
-
-function EventOrganizerLegal({ organizer }: { organizer: NonNullable<EventPageData["organizer"]> }) {
-  return (
-    <section className="py-8 md:py-10">
-      <Container>
-        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
-          <span
-            className="shrink-0 text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]"
-            style={{ fontFamily: "Menlo, monospace" }}
-          >
-            Организатор события
-          </span>
-          <span className="h-px min-w-6 flex-1 bg-[rgba(20,18,16,0.10)]" />
-          <div className="flex basis-full flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] text-[rgba(20,18,16,0.60)] sm:basis-auto">
-            <span className="font-medium text-[#141210]">{organizer.name}</span>
-            {organizer.unp ? <span>УНП {organizer.unp}</span> : null}
-          </div>
-        </div>
-      </Container>
-    </section>
-  );
-}
-
-/* ── Final CTA section ────────────────────────────────────── */
-function EventFinalCta({
-  priceLabel,
-  buyLabel,
-  planLabel,
-  onBuy,
-  onPlan,
-  sessionTargetDate,
-  purchaseUrl,
-}: {
-  priceLabel: string;
-  buyLabel: string;
-  planLabel: string;
-  onBuy: () => void;
-  onPlan: () => void;
-  sessionTargetDate?: string;
-  purchaseUrl?: string;
-}) {
-  const [daysLeft, setDaysLeft] = useState<number | null>(null);
-  const [hoursLeft, setHoursLeft] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!sessionTargetDate) return;
-    const update = () => {
-      const ms = Math.max(0, new Date(sessionTargetDate).getTime() - Date.now());
-      setDaysLeft(Math.floor(ms / 86_400_000));
-      setHoursLeft(Math.floor((ms % 86_400_000) / 3_600_000));
-    };
-    update();
-    const id = setInterval(update, 60_000);
-    return () => clearInterval(id);
-  }, [sessionTargetDate]);
-
-  const dayWord =
-    daysLeft === 1 ? "день" : daysLeft !== null && daysLeft < 5 ? "дня" : "дней";
-
-  return (
-    <section className="py-24 md:py-32">
-      <Container>
-        <div className="mx-auto max-w-[900px] text-center">
-          {daysLeft !== null && (
-            <span className="mb-4 block text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]">
-              До события {daysLeft} {dayWord} · {hoursLeft} часов
-            </span>
-          )}
-          <h2
-            className="font-sans text-[clamp(52px,8vw,120px)] font-semibold leading-[0.95] tracking-[-0.025em] text-[#141210]"
-          >
-            Не пропустите
-            <br />
-            это{" "}
-            событие.
-          </h2>
-          <p className="mx-auto mt-6 max-w-[520px] text-[19px] leading-[1.5] text-[#3A332B]">
-            Купите билет за&nbsp;2&nbsp;минуты или отложите в&nbsp;план — мы&nbsp;напомним вечером накануне.
-          </p>
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-            {purchaseUrl && (
-              <a
-                href={purchaseUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={onBuy}
-                className="inline-flex h-16 items-center gap-2 rounded-full bg-[#E86A3A] px-7 text-[17px] font-semibold text-white transition-colors hover:bg-primary-hover active:translate-y-px"
-              >
-                {buyLabel}&nbsp;{renderCurrencyText(normalizeUiCurrencyText(priceLabel), { iconSize: "sm" })}
-              </a>
-            )}
-            <button
-              type="button"
-              onClick={onPlan}
-              className="inline-flex h-16 items-center rounded-full border border-[rgba(20,18,16,0.18)] px-7 text-[15px] font-semibold text-[#141210] transition-colors hover:border-[#141210]"
-            >
-              {planLabel}
-            </button>
-          </div>
-          <p className="mt-5 text-[13px] text-[rgba(20,18,16,0.55)]">
-            Билет приходит на e-mail · вход за&nbsp;30&nbsp;минут до&nbsp;начала
-          </p>
-        </div>
-      </Container>
-    </section>
-  );
+/** «Соне 6 лет — как раз по возрасту», from the family's children and the event's real age range. */
+function familyFitLine(
+  range: EventPageData["childAgeRange"],
+  personas: Array<{ kind: string; displayName: string; birthDate?: string | null }>,
+): string | undefined {
+  if (!range) return undefined;
+  const fits = personas.flatMap((persona) => {
+    const age = persona.kind === "child" ? getAgeYearsFromBirthDate(persona.birthDate ?? undefined) : null;
+    if (age === null || age < range.from || age > range.to) return [];
+    const dative = childNameDative(persona.displayName);
+    const years = `${age} ${pluralRu(age, ["год", "года", "лет"])}`;
+    return [dative ? `${dative} ${years}` : `${persona.displayName}: ${years}`];
+  });
+  return fits.length ? `${fits.join(" и ")} — как раз по возрасту.` : undefined;
 }
 
 export function EventPageView({
@@ -291,14 +89,15 @@ export function EventPageView({
   }, [data.discoveryIntent, setPublicationIntent]);
 
   const sessions = useUpcomingSessions(data.sessions);
+  // A session with closed sales cannot be chosen, so it is never the default.
   const [selectedId, setSelectedId] = useState<string | null>(
-    () => data.sessions[0]?.id ?? null,
+    () => (data.sessions.find((s) => !s.purchaseClosed) ?? data.sessions[0])?.id ?? null,
   );
 
   useEffect(() => {
     setSelectedId((prev) => {
       if (prev && sessions.some((s) => s.id === prev)) return prev;
-      return sessions[0]?.id ?? null;
+      return (sessions.find((s) => !s.purchaseClosed) ?? sessions[0])?.id ?? null;
     });
   }, [sessions]);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
@@ -367,16 +166,10 @@ export function EventPageView({
   const initialBookingSlotId = selectedSession ? getBookableSlotId(selectedSession) ?? selectedId : selectedId;
 
   const sessionLineHero = selectedSession
-    ? formatRuSessionHero(selectedSession.startsAt)
+    ? formatSessionShort(selectedSession.startsAt)
     : sessions.length === 0
       ? "Расписание уточняется"
       : undefined;
-
-  const sessionLineSticky = selectedSession
-    ? formatRuSessionHero(selectedSession.startsAt)
-    : undefined;
-
-  const venueShort = venueOneLine(data);
 
   const availablePlanDates = useMemo(() => {
     const set = new Set<string>();
@@ -521,9 +314,20 @@ export function EventPageView({
             }),
           });
           if (!res.ok) throw new Error("plan_save_failed");
-          const saved = await res.json() as { planItem?: { id?: string } };
+          const saved = await res.json() as { planItem?: { id?: string; created?: boolean } };
           const savedSession = sessions.find(session => session.id === result.timeSlotId && getLocalDateKey(new Date(session.startsAt)) === result.dateISO);
-          toastAddedToPlan(result.dateISO, prebookAction(saved.planItem?.id, result.dateISO, savedSession?.startsAt));
+          toastAddedToPlan(result.dateISO, {
+            time: result.time,
+            name: data.title,
+            book: prebookAction(saved.planItem?.id, result.dateISO, savedSession?.startsAt),
+            undo: planAddUndo({
+              response: saved,
+              target: { activityId: data.id, title: data.title, coverImageUrl: data.media.posterUrl },
+              previous: saveStatus.inPlan ? { date: saveStatus.planDate, startsAt: saveStatus.planStartsAt } : null,
+              date: result.dateISO,
+              onDone: loadSaveStatus,
+            }),
+          });
           requestPlanRefetchForDate(result.dateISO);
         } else if (result.action === "ideas") {
           const res = await fetch("/api/save/idea", {
@@ -540,7 +344,7 @@ export function EventPageView({
         } else if (result.action === "remove-plan") {
           const res = await fetch(`/api/save/plan?planItemId=${result.planItemId}`, { method: "DELETE" });
           if (!res.ok) throw new Error("plan_remove_failed");
-          toast.success("Убрано из плана");
+          toastRemovedFromPlan(await readPlanRestore(res), loadSaveStatus);
         }
         window.dispatchEvent(new CustomEvent("publication-save-changed", { detail: { kind: "event", id: data.id } }));
         await loadSaveStatus();
@@ -551,7 +355,7 @@ export function EventPageView({
         setIsPrimaryLoading(false);
       }
     },
-    [data.id, data.media.posterUrl, data.title, formatPlanDateRu, loadSaveStatus, prebookAction, sessions],
+    [data.id, data.media.posterUrl, data.title, formatPlanDateRu, loadSaveStatus, prebookAction, sessions, saveStatus],
   );
 
   const addToPlanByDate = useCallback(
@@ -571,7 +375,7 @@ export function EventPageView({
         await loadSaveStatus();
         requestPlanRefetchForDate(dateISO);
         const saved = await res.json() as { planItem?: { id?: string } };
-        toastAddedToPlan(dateISO, prebookAction(saved.planItem?.id, dateISO));
+        toastAddedToPlan(dateISO, { name: data.title, book: prebookAction(saved.planItem?.id, dateISO) });
       } catch {
         toast.error("Не получилось выполнить действие", { description: "Попробуйте еще раз" });
       }
@@ -606,25 +410,6 @@ export function EventPageView({
     });
   }, [availablePlanDates, data.citySlug, data.cta.buyLabel, data.id, data.media.posterUrl, data.title,
     isAuthenticated, loadSaveStatus, saveStatus.inPlan, selectedSession, sessions]);
-
-  const handleSave = useCallback(() => {
-    const was = isFavorite(data.id);
-    toggleFavorite(data.id);
-    toast.success(was ? "Убрано из идей" : "Сохранено в идеи");
-  }, [data.id]);
-
-  const handlePlanSimilar = useCallback((id: string) => {
-    toggleFavorite(id);
-    toast.success("В план", { description: `Событие ${id} — заглушка действия.` });
-  }, []);
-
-  const handlePlanDayCta = useCallback(() => {
-    if (availablePlanDates.length <= 1) {
-      setSaveModalOpen(true);
-      return;
-    }
-    setPlanDateChooserOpen(true);
-  }, [availablePlanDates]);
 
   const selectedPurchaseUrl = resolveSessionPurchaseUrl(selectedSession, data.cta.purchaseUrl);
   const hasPurchaseUrl = Boolean(selectedPurchaseUrl);
@@ -670,19 +455,20 @@ export function EventPageView({
       // Телеметрия не должна влиять на страницу.
     });
   }, [similarRunId, personasReady, shownSimilarKey]);
-  const hasSimilar = visibleSimilar.length > 0;
-  const hasWhyGo = data.whyGo.length > 0;
-  const hasGoodFit = data.goodFit.length > 0;
-
-  const marqueeItems = useMemo(() => {
-    const items: string[] = [];
-    if (sessionLineHero) items.push(sessionLineHero);
-    if (data.venue?.name) items.push(data.venue.name);
-    if (data.priceLabel) items.push(data.priceLabel);
-    if (data.venue?.metro) items.push(data.venue.metro);
-    items.push("Билет приходит на e-mail");
-    return items;
-  }, [sessionLineHero, data.venue, data.priceLabel]);
+  const price = formatCompactPrice(data.priceLabel);
+  const perTicket = data.cta.buyLabel === "Купить билет" && /\d/.test(price);
+  const personas = familyPersona?.personas ?? [];
+  // A family total only for family events priced per ticket from one numeric price.
+  const tickets = isAuthenticated && personas.length > 1 ? personas.length : 2;
+  const priceSummary = perTicket && data.priceFromAmount && data.childAgeRange
+    ? {
+        label: tickets > 2 || (isAuthenticated && personas.length > 1)
+          ? `Вся семья, ${tickets} ${pluralRu(tickets, ["билет", "билета", "билетов"])}`
+          : "Взрослый и ребёнок",
+        price: formatCompactPrice(data.priceLabel.replace(/\d[\d\s\u00a0]*(?:[.,]\d+)?/, String(data.priceFromAmount * tickets))),
+      }
+    : undefined;
+  const hasKnownPrice = /\d/.test(price) || /бесплатно/i.test(price);
 
   return (
     <PublicationPageLayout>
@@ -695,11 +481,21 @@ export function EventPageView({
         </div>
       )}
 
+      <EventTopBar
+        backHref={`/${data.citySlug}/events`}
+        title={data.title}
+        isSaved={saveStatus.isIdea || saveStatus.inPlan}
+        savedLabel={saveStatusLabel}
+        onSave={handlePlan}
+      />
+
+      <div className="h-3 lg:hidden" />
       <PublicationHeroLayout
         heading={<EventHeading data={data} />}
         media={
           <PublicationMediaColumn
             fullPoster
+            layout="tiles"
             media={data.media}
             galleryItems={data.galleryItems}
           />
@@ -711,109 +507,60 @@ export function EventPageView({
               isAuthenticated={isAuthenticated}
               onBooked={handleBookingSuccess}
               initialSessionId={initialBookingSlotId}
+              sessions={sessions}
+              selectedId={selectedSession?.id ?? null}
+              onSelect={setSelectedId}
+              getSessionBooking={getSessionBooking}
+              fitLine={familyFitLine(data.childAgeRange, personas)}
               sessionLine={sessionLineHero}
               sessionTargetDate={selectedSession?.startsAt}
-              venueShort={venueShort}
-              onPlan={handlePlan}
               onBuy={handleBuy}
-              onSave={handleSave}
-              isPlanned={saveStatus.isIdea || saveStatus.inPlan}
-              saveStatusLabel={saveStatusLabel}
-              planDate={saveStatus.planDate}
               bookedState={bookedState}
               onBookOther={bookedState && hasOtherBookableSlot ? handleBook : undefined}
             />
           </div>
         }
+        details={
+          <>
+            {(data.about.descriptionHtml || data.about.summary) && (
+              <EventBlock title="Что будет">
+                <EventRichDescription
+                  htmlContent={data.about.descriptionHtml ?? ""}
+                  plainTextSummary={data.about.summary}
+                  collapsedHeight={264}
+                  appearance="plain"
+                />
+              </EventBlock>
+            )}
+
+            {data.venue && <EventVenueBlock venue={data.venue} />}
+
+            {(data.priceNotesHtml || hasKnownPrice) && (
+              <EventPriceCard price={price} perTicket={perTicket} notesHtml={data.priceNotesHtml} summary={priceSummary} />
+            )}
+
+            {publicReviews}
+
+            <FaqSection items={data.faqItems} className="!border-t-0" />
+
+            <SimilarEventsList
+              items={visibleSimilar}
+              allHref={
+                data.categorySlug
+                  ? `/${data.citySlug}/events/category/${data.categorySlug}`
+                  : `/${data.citySlug}/events`
+              }
+            />
+
+            {data.organizer && (
+              <p className="mt-9 text-[13px] text-[#5C544B]">
+                Организатор: {data.organizer.name}
+                {data.organizer.unp ? `, УНП ${data.organizer.unp}` : ""}
+              </p>
+            )}
+          </>
+        }
       />
-
-      {data.importantFacts.length > 0 && (
-        <PublicationFactsStrip facts={data.importantFacts} />
-      )}
-
-      <EventAboutEditorial
-        about={data.about}
-        descriptionHtml={data.about.descriptionHtml}
-      />
-
-      {publicReviews}
-
-      {Boolean(data.priceNotesHtml) && (
-        <PublicationSection className="py-14 md:py-16">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <div className="mb-3 flex items-center gap-3.5">
-                <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "Menlo, monospace" }}>
-                  Стоимость
-                </span>
-                <span className="h-px w-[120px] bg-[rgba(20,18,16,0.10)]" />
-              </div>
-              <h2
-                style={{ fontSize: 30, fontWeight: 400, lineHeight: 1.3, letterSpacing: "-0.02em", color: "#141210" }}
-              >
-                Сколько это стоит
-              </h2>
-            </div>
-          </div>
-          <EventPriceNotes html={data.priceNotesHtml ?? ""} />
-        </PublicationSection>
-      )}
-
-      <FaqSection items={data.faqItems} className="!border-t-0" />
-
-      {sessions.length > 0 && (
-        <PublicationSection className="py-14 md:py-16">
-          <div className="mb-6">
-            <div className="mb-3 flex items-center gap-3.5">
-              <span className="text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "Menlo, monospace" }}>
-                Расписание и сеансы
-              </span>
-              <span className="h-px flex-1 bg-[rgba(20,18,16,0.10)]" />
-              <span className="inline-flex h-7 shrink-0 items-center rounded-full border border-[rgba(20,18,16,0.18)] px-3 text-[13px] text-[#141210]" style={{ fontFamily: "Menlo, monospace" }}>
-                {formatSessionCount(sessions.length)}
-              </span>
-            </div>
-            <h2
-              style={{ fontSize: 30, fontWeight: 400, lineHeight: 1.3, letterSpacing: "-0.02em", color: "#141210" }}
-            >
-              Выбери удобное время
-            </h2>
-          </div>
-          <EventSessionSelector
-            sessions={sessions}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            onPlan={handlePlan}
-            onBook={hasSimpleBooking ? handleBook : undefined}
-            getBookableSlotId={getBookableSlotId}
-            bookLabel={data.cta.simpleBooking?.label}
-            isPlanned={saveStatus.inPlan}
-            getSessionBooking={getSessionBooking}
-            priceLabel={data.priceLabel}
-            purchaseUrl={data.cta.purchaseUrl}
-            buyLabel={data.cta.buyLabel}
-            onBuy={handleBuy}
-          />
-        </PublicationSection>
-      )}
-
-      {data.venue && <EventLocationEditorial venue={data.venue} />}
-
-      {data.organizer && <EventOrganizerLegal organizer={data.organizer} />}
-
-      {hasSimilar && (
-        <PublicationSection className="py-14 md:py-16">
-          <SimilarEventsSection
-            items={visibleSimilar}
-            onPlan={handlePlanSimilar}
-            allHref={
-              data.categorySlug
-                ? `/${data.citySlug}/events/category/${data.categorySlug}`
-                : `/${data.citySlug}/events`
-            }
-          />
-        </PublicationSection>
-      )}
 
       {!data.hidePublicationStats && (
         <PublicationStatsPanel
@@ -824,7 +571,7 @@ export function EventPageView({
 
       <EventStickyActionBar
         ctaRef={ctaRef}
-        sessionLine={sessionLineSticky}
+        sessionLine={sessionLineHero}
         priceLabel={data.priceLabel}
         primaryLabel={data.cta.buyLabel}
         primaryHref={selectedPurchaseUrl}
@@ -837,6 +584,7 @@ export function EventPageView({
         bookedState={bookedState}
         onPlan={handlePlan}
         hasPurchaseUrl={hasPurchaseUrl}
+        hideDesktopBar
       />
 
       {data.cta.simpleBooking && (

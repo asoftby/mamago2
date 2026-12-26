@@ -13,6 +13,7 @@
  */
 
 import prisma from "@/lib/prisma";
+import { USER_NOTIFICATION_MATRIX_DEFINITIONS } from "@/lib/notifications/userNotificationPresentation";
 import {
   canArchiveNotification,
   enrichNotificationsWithLifecycle,
@@ -140,6 +141,12 @@ function mergeHideExternalOnlyTypes(base: Prisma.NotificationWhereInput): Prisma
   return { AND: [
     base,
     { NOT: { type: { in: EXTERNAL_ONLY_NOTIFICATION_TYPES } } },
+    // Канал «Сайт» выключен: уведомление остаётся в базе для других каналов,
+    // но не показывается в колокольчике. Только типы, у которых есть этот переключатель.
+    { OR: [
+      { type: { notIn: USER_NOTIFICATION_MATRIX_DEFINITIONS.map((row) => row.notificationType) } },
+      { deliveries: { none: { channel: "IN_APP", status: "SKIPPED" } } },
+    ] },
     // Assistant recommendations remain on the dashboard; a Telegram-only
     // notification must not create an unread item in the cabinet.
     { OR: [

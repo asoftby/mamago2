@@ -7,7 +7,7 @@ const options = planPersonFilterOptions([
   { value: "family", label: "Я" },
   { value: "child:1", label: "Степан" },
 ]);
-assert.deepEqual(options.map((option) => option.label), ["Для всех", "Я", "Степан"]);
+assert.deepEqual(options.map((option) => option.label), ["Все", "Я", "Степан"]);
 const markup = renderToStaticMarkup(
   <PlanPersonFilter options={options} value="all" onChange={() => {}} />,
 );

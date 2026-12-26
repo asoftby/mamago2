@@ -103,11 +103,7 @@ export async function loadPublicStoryCollections(input: {
   ]);
   const cityName = city?.name ?? null;
   const configByIntent = new Map(configs.map((row) => [row.intent, row]));
-  console.log("[DEBUG-free] rail.resolved ids:", rail.resolved.map((s) => s.id));
-  console.log("[DEBUG-free] free stat items:", rail.stats.find((s) => s.slot.id === "free")?.breakdown.items.length);
-  console.log("[DEBUG-free] free config:", configs.find((c) => c.intent === "free"));
   const resolved = applyRenderPolicy(rail.resolved);
-  console.log("[DEBUG-free] resolved after policy:", resolved.map((s) => s.id));
   const rangeStarts = rail.stats.map((stat) => stat.slot.range.start);
   const rangeEnds = rail.stats.map((stat) => stat.slot.range.end);
   // Next's persistent cache serializes nested Dates; normalize at the public
@@ -156,7 +152,6 @@ export async function loadPublicStoryCollections(input: {
           || (left?.manualOrder ?? Number.MAX_SAFE_INTEGER) - (right?.manualOrder ?? Number.MAX_SAFE_INTEGER);
       });
     slotItems.set(slot.id, items);
-    if (slot.id === "free") console.log("[DEBUG-free] slotItems free after filter:", items.length, items.map((i) => i.id));
   }
 
   // FORCE_INCLUDE is a canonical reference. It is added only when its current
@@ -253,7 +248,6 @@ export async function loadPublicStoryCollections(input: {
     const config = configByIntent.get(slot.id);
     if (config?.enabled === false) continue;
     const items = (slotItems.get(slot.id) ?? []).map((row) => hydrate(row, slot.id)).filter((row): row is StoryItem => row != null).slice(0, MAX_ITEMS);
-    if (slot.id === "free") console.log("[DEBUG-free] final hydrated free items:", items.length);
     if (items.length === 0) continue;
     collections.push({ id: slot.id, intent: slot.id as StoryIntent, title: config?.title || slot.label.toLowerCase(), emoji: slot.id === "today" ? "☀️" : slot.id === "free" ? "🎟️" : "▶️", items });
   }

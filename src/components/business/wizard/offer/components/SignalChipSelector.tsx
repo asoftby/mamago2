@@ -158,7 +158,7 @@ export function SignalChipSelector({
         {max && (
           <div className={cn(
             "text-muted-foreground",
-            isAtMax && "text-orange-500 font-medium"
+            isAtMax && "text-brand font-medium"
           )}>
             Выбрано: {value.length} / {max}
           </div>

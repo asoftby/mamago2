@@ -7,8 +7,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MY_PLAN_V3_TOKENS } from "@/features/my-plan/components/v3/myPlanV3Tokens";
 import { C } from "./tokens";
 import { fmtDateChip, fmtDateLong, fmtDateShort, formatSessionDotsLabel, pluralRu } from "./dateFormat";
-import { KickerLine } from "./KickerLine";
-import { SaveConfirmBar } from "./SaveConfirmBar";
 import { DateSlider } from "./DateSlider";
 
 // Tokens are frozen: changing them changes the look of the Save modal.
@@ -32,18 +30,6 @@ assert.equal(fmtDateShort("2026-12-06"), "6 декабря");
 assert.equal(pluralRu(2, ["сеанс", "сеанса", "сеансов"]), "сеанса");
 assert.equal(formatSessionDotsLabel(1), "1 сеанс в этот день");
 assert.equal(formatSessionDotsLabel(5), "3 или больше сеансов в этот день");
-
-// KickerLine.
-const kicker = renderToStaticMarkup(<KickerLine label="в плане" />);
-assert.ok(kicker.includes("в плане") && kicker.includes("text-transform:uppercase"));
-
-// SaveConfirmBar: label, date text, disabled gate decided by the caller.
-const enabled = renderToStaticMarkup(<SaveConfirmBar iso="2026-12-06" time="11:00" onConfirm={() => {}} label="Перенести" />);
-assert.ok(enabled.includes("Перенести") && enabled.includes("Воскресенье") && enabled.includes("декабря") && enabled.includes("11:00"));
-assert.ok(!enabled.includes("disabled"));
-const disabled = renderToStaticMarkup(<SaveConfirmBar iso="2026-12-06" onConfirm={() => {}} disabled />);
-assert.ok(disabled.includes("disabled") && disabled.includes("Выберите, для кого сохраняем"));
-assert.ok(!disabled.includes("<ArrowIcon"));
 
 // DateSlider.
 const slider = renderToStaticMarkup(

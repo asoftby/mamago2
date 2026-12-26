@@ -1,6 +1,6 @@
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
-import { SupportInbox } from "@/features/support/SupportInbox";
+import { BusinessSupportChat } from "@/features/support/BusinessSupportChat";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 import { redirect } from "next/navigation";
 
@@ -11,13 +11,9 @@ export default async function BusinessSupportPage({ searchParams }: { searchPara
   const business = await getMyBusiness(user.id);
   if (!business) redirect("/business");
   return (
-    <div className="space-y-6">
-      <BusinessSectionHeader
-        eyebrow="КАБИНЕТ"
-        title="Поддержка"
-        description="Обращения в поддержку отдельно от переписки с клиентами."
-      />
-      <SupportInbox businessId={business.id} initialThreadId={thread} embedded />
+    <div className="mx-auto max-w-2xl space-y-3">
+      <BusinessSectionHeader title="Поддержка" />
+      <BusinessSupportChat businessId={business.id} initialThreadId={thread} />
     </div>
   );
 }

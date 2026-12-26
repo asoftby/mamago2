@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { EventCard, EVENT_LISTING_IMAGE_SIZES, activityMockToEventCard } from "@/components/events";
+import { EventRow, EVENT_LISTING_IMAGE_SIZES, activityMockToEventCard, activityMockToEventRow } from "@/components/events";
 import { AnalyticsCardViewTracker } from "@/components/analytics/AnalyticsCardViewTracker";
 
 import {
@@ -44,7 +44,7 @@ const GAPS = "gap-x-5 sm:gap-x-6 lg:gap-x-8";
 
 /**
  * Viewport-driven column count. `null` until the first client layout effect
- * (SSR + hydration render), then 2 / 3 / 4 matching Tailwind `sm` / `md`.
+ * (SSR + hydration render) and on phones, then 3 / 4 matching Tailwind `sm` / `md`.
  * Only matchMedia change events trigger updates (no per-resize work).
  */
 function useColumnCount(): number | null {
@@ -52,7 +52,8 @@ function useColumnCount(): number | null {
   useLayoutEffect(() => {
     const sm = window.matchMedia("(min-width: 640px)");
     const md = window.matchMedia("(min-width: 768px)");
-    const update = () => setCount(columnCountForWidth(md.matches ? 768 : sm.matches ? 640 : 0));
+    // На телефоне — обычный список строк, колонки только с `sm`.
+    const update = () => setCount(sm.matches ? columnCountForWidth(md.matches ? 768 : 640) : null);
     update();
     sm.addEventListener("change", update);
     md.addEventListener("change", update);
@@ -102,7 +103,16 @@ function KudaListingRows({ items, columnCount }: { items: RowItem[]; columnCount
 
   useLayoutEffect(() => {
     const container = containerRef.current;
-    if (!container || !columns) return;
+    if (!container) return;
+    if (!columns) {
+      // Окно сузили до телефона: убираем позиции колонок, карточки встают списком.
+      container.style.height = "";
+      Array.from(container.children as HTMLCollectionOf<HTMLElement>).forEach((card) => {
+        card.style.width = "";
+        card.style.transform = "";
+      });
+      return;
+    }
     let lastWidth = -1;
     let frame = 0;
     const layout = () => {
@@ -143,7 +153,7 @@ function KudaListingRows({ items, columnCount }: { items: RowItem[]; columnCount
       className={
         masonry
           ? `relative ${GAPS}`
-          : `grid grid-cols-2 items-start gap-y-10 sm:grid-cols-3 md:grid-cols-4 ${GAPS}`
+          : `grid grid-cols-1 items-start sm:grid-cols-3 sm:gap-y-10 md:grid-cols-4 ${GAPS}`
       }
     >
       {items.map(({ key, content }) => (
@@ -341,9 +351,11 @@ export function KudaMasonryListing({
     list.map((activity, index) => {
       const position = positionBase + index;
       const card = activityMockToEventCard(activity, citySlug);
+      const row = activityMockToEventRow(activity, citySlug);
+      const frame = resolvePosterFrame(card.imageWidth, card.imageHeight);
       return {
         key: activity.id,
-        coverRatio: resolvePosterFrame(card.imageWidth, card.imageHeight).ratio,
+        coverRatio: frame.ratio,
         content: (
           <AnalyticsCardViewTracker
             threshold={0.5}
@@ -368,11 +380,14 @@ export function KudaMasonryListing({
               discoveryIntent: activity.discoveryIntent ?? null,
             }}
           >
-            <EventCard
-              {...card}
-              framing="poster"
-              imageSizes={EVENT_LISTING_IMAGE_SIZES}
+            <EventRow
+              {...row}
               imagePriority={activity.feedBucket === "primary" && position <= PRIORITY_COUNT}
+              poster={{
+                aspectRatio: String(frame.aspectRatio),
+                objectTop: frame.objectPosition === "top",
+                sizes: `(max-width: 639px) 105px, ${EVENT_LISTING_IMAGE_SIZES}`,
+              }}
             />
           </AnalyticsCardViewTracker>
         ),

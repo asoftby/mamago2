@@ -1,7 +1,7 @@
 "use client";
 
 import { formatVenueAddressForPublicDisplay as publicAddress } from "@/lib/event/formatVenueAddressForDisplay";
-import { Copy } from "lucide-react";
+import { CopyIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { resolveLocationMapUrl } from "@/lib/maps/locationMapUrl";
@@ -89,6 +89,45 @@ export interface LocationBlockProps {
   className?: string;
 }
 
+/** One rule for the «Маршрут» link, shared with compact venue rows. */
+export function resolveRouteHref({ routeUrl, mapUrl, lat, lng, address }: Pick<LocationBlockProps, "routeUrl" | "mapUrl" | "lat" | "lng" | "address">): string | undefined {
+  return (
+    routeUrl ??
+    resolveLocationMapUrl(mapUrl).navigationUrl ??
+    (typeof lat === "number" && typeof lng === "number"
+      ? `https://www.google.com/maps?q=${lat},${lng}`
+      : address
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
+      : undefined)
+  );
+}
+
+/** Карта места: живая по координатам, иначе сохранённая картинка; без данных ничего не рисует. */
+export function LocationMap({ name, lat, lng, mapUrl, className }: Pick<LocationBlockProps, "name" | "lat" | "lng" | "mapUrl" | "className">) {
+  const mapDoc = typeof lat === "number" && typeof lng === "number" ? buildMapHtml(lat, lng) : null;
+  const { mapImageUrl } = resolveLocationMapUrl(mapUrl);
+  if (!mapDoc && !mapImageUrl) return null;
+  return (
+    <div className={cn("relative overflow-hidden", className)}>
+      {mapDoc ? (
+        <iframe
+          srcDoc={mapDoc}
+          loading="lazy"
+          className="absolute inset-0 h-full w-full border-0"
+          title={`Карта: ${name}`}
+        />
+      ) : mapImageUrl ? (
+        <img
+          src={mapImageUrl}
+          loading="lazy"
+          alt={`Карта: ${name}`}
+          className="h-full w-full object-cover"
+        />
+      ) : null}
+    </div>
+  );
+}
+
 export function LocationBlock({
   name,
   logoUrl,
@@ -110,7 +149,7 @@ export function LocationBlock({
     ? `${lat!.toFixed(4)}° N, ${lng!.toFixed(4)}° E`
     : null;
   const coordsClipboard = hasCoords ? `${lat}, ${lng}` : null;
-  const { mapImageUrl, navigationUrl: legacyMapNavigationUrl } = resolveLocationMapUrl(mapUrl);
+  const { mapImageUrl } = resolveLocationMapUrl(mapUrl);
 
   const copyCoords = async () => {
     if (!coordsClipboard) return;
@@ -144,18 +183,9 @@ export function LocationBlock({
     }
   };
 
-  const mapsHref =
-    routeUrl ??
-    legacyMapNavigationUrl ??
-    (hasCoords
-      ? `https://www.google.com/maps?q=${lat},${lng}`
-      : address
-      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
-      : undefined);
+  const mapsHref = resolveRouteHref({ routeUrl, mapUrl, lat, lng, address });
 
-  const mapDoc = hasCoords ? buildMapHtml(lat!, lng!) : null;
-
-  const hasMap = mapDoc || mapImageUrl;
+  const hasMap = hasCoords || mapImageUrl;
 
   return (
     <section className={cn("py-14 md:py-16", className)}>
@@ -240,7 +270,7 @@ export function LocationBlock({
                 aria-label="Скопировать координаты"
               >
                 <span>{coordsLabel}</span>
-                <Copy className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
+                <CopyIcon className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
               </button>
             )}
 
@@ -276,26 +306,7 @@ export function LocationBlock({
               className="relative rounded-[18px] border border-[rgba(20,18,16,0.10)] bg-[#FAF7F1] p-2"
               style={{ minHeight: 280 }}
             >
-              <div
-                className="relative overflow-hidden rounded-[14px]"
-                style={{ aspectRatio: "4/3", minHeight: 264 }}
-              >
-                {mapDoc ? (
-                  <iframe
-                    srcDoc={mapDoc}
-                    loading="lazy"
-                    className="absolute inset-0 h-full w-full border-0"
-                    title={`Карта: ${name}`}
-                  />
-                ) : mapImageUrl ? (
-                  <img
-                    src={mapImageUrl}
-                    loading="lazy"
-                    alt={`Карта: ${name}`}
-                    className="h-full w-full object-cover"
-                  />
-                ) : null}
-              </div>
+              <LocationMap name={name} lat={lat} lng={lng} mapUrl={mapUrl} className="aspect-[4/3] min-h-[264px] rounded-[14px]" />
             </div>
           )}
 

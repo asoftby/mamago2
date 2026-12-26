@@ -1,6 +1,8 @@
 import { AnalyticsEntityType, Prisma } from "@prisma/client";
 import { PUBLICATION_METRIC_EVENT_TYPES, addPublicationMetricCount, emptyPublicationMetricCounts } from "@/lib/business/publicationMetricCounts";
 import prisma from "@/lib/prisma";
+import { labelForCtaTargetAction } from "@/lib/analytics/ctaTargetActionLabels";
+import type { PublicationCtaBreakdownRow } from "@/lib/analytics/analyticsContentPerformanceTypes";
 import { EXCLUDED_ROLES_SQL_LIST, utcEventTimestampSql } from "../analytics/canonicalAudience";
 
 export type PromotionPeriodMetrics = {
@@ -28,6 +30,11 @@ export type PromotionPeriod = {
   isActive: boolean;
   metrics: PromotionPeriodMetrics;
   baselineMetrics: PromotionPeriodMetrics;
+  /** Заявки и действия по кнопкам за тот же период и за равный период до него. */
+  requests: number;
+  baselineRequests: number;
+  actions: PublicationCtaBreakdownRow[];
+  baselineActions: PublicationCtaBreakdownRow[];
   comparison: PromotionPeriodComparison;
 };
 
@@ -72,7 +79,7 @@ export async function getActiveBoostEndByActivityIds(activityIds: string[], now 
   return new Map(rows.flatMap(row => row.activityId && row._max.endAt ? [[row.activityId, row._max.endAt] as const] : []));
 }
 
-/** One range aggregate for a bounded page, including overlapping periods.
+/** One range aggregate (events and booking requests) for a bounded page, including overlapping periods.
  * Each Boost has its own equal-length preceding baseline; comparisons are not causal.
  */
 export async function buildPromotionPeriods(boosts: BoostPeriod[], entityType: AnalyticsEntityType, entityId: string, now: Date): Promise<PromotionPeriod[]> {
@@ -85,11 +92,15 @@ export async function buildPromotionPeriods(boosts: BoostPeriod[], entityType: A
       durationMs: Math.max(boost.endAt.getTime() - boost.startAt.getTime(), 0),
       isActive: boost.startAt <= now && boost.endAt > now,
       metrics: emptyMetrics(), baselineMetrics: emptyMetrics(),
+      requests: 0, baselineRequests: 0,
+      actions: [] as PublicationCtaBreakdownRow[], baselineActions: [] as PublicationCtaBreakdownRow[],
     };
   });
   if (periods.length === 0) return [];
   const windows = Prisma.join(periods.map(p => Prisma.sql`(${p.id}::text, ${utcEventTimestampSql(p.baselineStart)}, ${utcEventTimestampSql(p.startAt)}, ${utcEventTimestampSql(p.measuredUntil)})`));
-  const rows = await prisma.$queryRaw<Array<{ id: string; eventType: string; during: bigint; before: bigint }>>(Prisma.sql`
+  const publication = entityType === "EVENT" ? Prisma.sql`b."activityId"` : Prisma.sql`b."offerId"`;
+  // Заявки идут тем же запросом: строка с eventType = 'BOOKING'.
+  const rows = await prisma.$queryRaw<Array<{ id: string; eventType: string; action: string; during: bigint; before: bigint }>>(Prisma.sql`
     WITH windows(id, baseline_start, start_at, end_at) AS (VALUES ${windows}),
     tainted_sessions AS (
       SELECT DISTINCT w.id, e."sessionId"
@@ -99,7 +110,8 @@ export async function buildPromotionPeriods(boosts: BoostPeriod[], entityType: A
         AND e."createdAt" >= w.baseline_start AND e."createdAt" < w.end_at
       WHERE e."sessionId" IS NOT NULL
     )
-    SELECT w.id, e."eventType",
+    SELECT w.id, e."eventType"::text AS "eventType",
+      CASE WHEN e."eventType" = 'CTA_CLICK' THEN COALESCE(e.meta->>'targetAction', '') ELSE '' END AS "action",
       COUNT(*) FILTER (WHERE e."createdAt" >= w.start_at) AS "during",
       COUNT(*) FILTER (WHERE e."createdAt" < w.start_at) AS "before"
     FROM windows w
@@ -110,13 +122,28 @@ export async function buildPromotionPeriods(boosts: BoostPeriod[], entityType: A
     LEFT JOIN tainted_sessions t ON t.id = w.id AND t."sessionId" = e."sessionId"
     WHERE (u.role IS NULL OR u.role NOT IN (${EXCLUDED_ROLES_SQL_LIST}))
       AND t."sessionId" IS NULL
-    GROUP BY w.id, e."eventType"
+    GROUP BY w.id, e."eventType", "action"
+    UNION ALL
+    SELECT w.id, 'BOOKING', '',
+      COUNT(*) FILTER (WHERE b."createdAt" >= w.start_at),
+      COUNT(*) FILTER (WHERE b."createdAt" < w.start_at)
+    FROM windows w
+    JOIN "BookingRequest" b ON ${publication} = ${entityId}
+      AND b."publicationType"::text = ${entityType} AND b."source" IS NULL
+      AND b."createdAt" >= w.baseline_start AND b."createdAt" < w.end_at
+    GROUP BY w.id
   `);
   const byId = new Map(periods.map(p => [p.id, p]));
   for (const row of rows) {
     const p = byId.get(row.id);
     if (!p) continue;
-    for (const [metrics, count] of [[p.metrics, row.during], [p.baselineMetrics, row.before]] as const) {
+    if (row.eventType === "BOOKING") {
+      p.requests = Number(row.during);
+      p.baselineRequests = Number(row.before);
+      continue;
+    }
+    for (const [metrics, actions, count] of [[p.metrics, p.actions, row.during], [p.baselineMetrics, p.baselineActions, row.before]] as const) {
+      if (row.action && Number(count) > 0) actions.push({ action: row.action, label: labelForCtaTargetAction(row.action), count: Number(count) });
       const counts = emptyPublicationMetricCounts();
       addPublicationMetricCount(counts, row.eventType, Number(count));
       metrics.views += counts.impressions;

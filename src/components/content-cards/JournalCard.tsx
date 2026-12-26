@@ -26,7 +26,7 @@ export function JournalCard({ href, title, imageUrl, categoryLabel, tone = 0, ho
                     "from-[#E6DBC8] to-[#C9BCA0]",
                   ][tone % 4],
                 )}
-                style={homeCard ? { aspectRatio: "4 / 5" } : undefined}
+                style={homeCard ? { aspectRatio: "1 / 1" } : undefined}
               >
                 {imageUrl && canOptimizeWithNextImage(imageUrl) ? (
                   <Image
@@ -49,7 +49,7 @@ export function JournalCard({ href, title, imageUrl, categoryLabel, tone = 0, ho
               </div>
               <div className="mb-1.5 flex items-center gap-2">
                 {categoryLabel && (
-                  <p className="min-w-0 truncate font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]">
+                  <p className="min-w-0 truncate text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]">
                     {categoryLabel}
                   </p>
                 )}
@@ -89,7 +89,7 @@ export function JournalListRow({ href, title, imageUrl, categoryLabel, tone = 0 
       </div>
       <div className="min-w-0 flex-1">
         {categoryLabel ? (
-          <p className="mb-1.5 truncate font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]">
+          <p className="mb-1.5 truncate text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]">
             {categoryLabel}
           </p>
         ) : null}

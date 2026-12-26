@@ -593,8 +593,7 @@ assert.deepEqual(
 // Business navigation: dashboard is the first task, messages next, support
 // remains available, and settings is distinct rather than duplicated help.
 const businessMenuLabels = businessNavigation.map(({ label }) => label);
-assert.equal(businessMenuLabels[0], "Панель управления");
-assert.equal(businessMenuLabels[1], "Сообщения");
+assert.deepEqual(businessMenuLabels.slice(0, 3), ["Главная", "Записи", "Сообщения"]);
 const messagesHref = businessNavigation.find(({ label }) => label === "Сообщения");
 assert.equal(messagesHref?.type, "item");
 assert.equal(messagesHref?.type === "item" ? messagesHref.href : null, "/business/direct");
@@ -605,8 +604,9 @@ assert.equal(
   }),
   "https://dev.mamago.by/me/direct",
 );
-assert.equal(businessMenuLabels.at(-2), "Поддержка");
-assert.equal(businessMenuLabels.at(-1), "Настройки");
+assert.equal(businessMenuLabels.length, 10);
+assert.equal(businessMenuLabels.at(-2), "Настройки");
+assert.equal(businessMenuLabels.at(-1), "Поддержка");
 assert.equal(businessMenuLabels.includes("Настройки и помощь"), false);
 
 console.log("subdomain middleware tests: OK");

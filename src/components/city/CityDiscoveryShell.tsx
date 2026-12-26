@@ -1,7 +1,13 @@
 "use client";
 
-import type { EventLanding } from "@/lib/discovery/eventLandings";
-import { useEffect } from "react";
+import { cn } from "@/lib/utils";
+import { ActiveFiltersLine } from "@/components/discovery/ActiveFiltersLine";
+import { ActiveOccasionsProvider } from "@/components/discovery/FestiveOccasion";
+import { ListingWhenChips } from "@/components/discovery/ListingWhenChips";
+import { isEventDateLanding, type EventLanding } from "@/lib/discovery/eventLandings";
+import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
+import { whereToGoTitle } from "@/features/city-home/lib/whereTitle";
+import { useEffect, useSyncExternalStore } from "react";
 import { Container } from "@/components/ui/Container";
 import { RouteCard } from "@/components/routes/RouteCard";
 import { DiscoveryActivitiesGrid } from "@/components/discovery/DiscoveryActivitiesGrid";
@@ -12,10 +18,13 @@ import { H1 } from "@/components/ui/typography";
 import { CityTitle } from "@/components/ui/CityTitle";
 
 /** Заголовок раздела — serif 400/30px; город выделяется курсивом (CityTitle). */
+const noSubscribe = () => () => {};
+const LANDING_WHEN = { today: " сегодня", tomorrow: " завтра", weekend: " на выходных" } as const;
+
 const DISCOVERY_TITLE_CLASS =
   "px-1 font-serif text-[30px] font-normal leading-[1.1] tracking-[-0.03em]";
 import { DISCOVERY_INTENT_CONFIG } from "@/lib/discovery/discoveryIntentConfig";
-import { formatCityTitle } from "@/lib/city/cityDisplayNames";
+import { formatCityTitle, getCityLocativePhrase } from "@/lib/city/cityDisplayNames";
 import { useDiscoveryFilters } from "@/features/filters/discovery/filters.store";
 import { kudaDateRangeTitleSuffix, whenPresetPageTitleSuffix } from "@/features/filters/discovery/whenLabel";
 import { ClassesChipBar } from "./ClassesChipBar";
@@ -31,62 +40,14 @@ import { EventQuickFilters } from "@/components/discovery/EventQuickFilters";
 import { MobileFilterButton } from "@/components/mobile/MobileFilterButton";
 import { buildScopedEventHref } from "@/lib/city/scopedEventBrowsing";
 import { useCity } from "@/contexts/CityContext";
+import { CityBirthdayCtaBlock } from "@/features/city-home/components/CityBirthdayCtaBlock";
+
+/** На телефоне заголовок «Куда пойти» — простой, без курсива. */
+const KUDA_PHONE_TITLE_CLASS =
+  "max-lg:px-0 max-lg:font-sans max-lg:text-[28px] max-lg:font-semibold max-lg:leading-[1.15] max-lg:[&>span]:not-italic max-lg:[&>span]:text-[#141210]";
 
 function BirthdayQuickStartBanner({ city }: { city: string }) {
-  return (
-    <div className="relative overflow-hidden rounded-3xl border border-[#F2D5C4] bg-[#FFF5F0] px-5 py-5 shadow-sm sm:px-6">
-      {/* Phone: icon and text on one row, the button full width below; wide screens keep one row. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-4 sm:flex-nowrap sm:justify-between sm:gap-6">
-        {/* Icon */}
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white shadow-sm">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect x="4" y="12" width="16" height="9" rx="1.5" fill="#EF8759"/>
-            <rect x="5" y="14" width="14" height="1" rx="0.5" fill="white" opacity="0.4"/>
-            <rect x="5" y="17" width="14" height="1" rx="0.5" fill="white" opacity="0.4"/>
-            <path d="M8 12V10C8 9.5 8 8 8 8C8 8 8.5 6 10 6C10 6 10 7 10 8V12" stroke="#EF8759" strokeWidth="1.5" strokeLinecap="round"/>
-            <path d="M12 12V8C12 7 12 6 12 6C12 6 12.5 4 14 4C14 4 14 5 14 6V12" stroke="#EF8759" strokeWidth="1.5" strokeLinecap="round"/>
-            <path d="M16 12V10C16 9.5 16 8 16 8C16 8 16.5 6 18 6C18 6 18 7 18 8V12" stroke="#EF8759" strokeWidth="1.5" strokeLinecap="round"/>
-            <circle cx="10" cy="5" r="1" fill="#FFD700"/>
-            <circle cx="14" cy="3" r="1" fill="#FFD700"/>
-            <circle cx="18" cy="5" r="1" fill="#FFD700"/>
-          </svg>
-        </div>
-
-        {/* Content */}
-        <div className="min-w-0 flex-1 basis-48">
-          <h2 className="text-base font-semibold leading-tight text-neutral-900">
-            Организовать День Рождения за <span className="text-[#EF8759]">10 минут</span>
-          </h2>
-          <p className="mt-1 text-sm leading-relaxed text-neutral-600">
-            Площадка, анимация, торт, декор и другие штуковины — в одном конструкторе легко и просто
-          </p>
-        </div>
-
-        {/* CTA Button */}
-        <Link
-          href={`/${city}/birthday/make`}
-          className="group inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#EF8759] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-hover hover:shadow-md sm:w-auto"
-        >
-          Собрать праздник
-          <svg 
-            width="16" 
-            height="16" 
-            viewBox="0 0 16 16" 
-            fill="none" 
-            className="transition-transform group-hover:translate-x-0.5"
-          >
-            <path 
-              d="M6 3L11 8L6 13" 
-              stroke="currentColor" 
-              strokeWidth="2" 
-              strokeLinecap="round" 
-              strokeLinejoin="round"
-            />
-          </svg>
-        </Link>
-      </div>
-    </div>
-  );
+  return <CityBirthdayCtaBlock href={`/${city}/birthday/make`} />;
 }
 
 interface CityDiscoveryShellProps {
@@ -144,14 +105,20 @@ export function CityDiscoveryShell({
   const { citySlug: globalCitySlug } = useCity();
   const budgetCtx = useOptionalDiscoveryBudgetConfig();
   const intentConfig = DISCOVERY_INTENT_CONFIG[intent];
-  const pageTitle =
-    (pageTitleOverride ?? formatCityTitle(intentConfig.titleTemplate, city)) +
-    (eventLanding ? "" : intent === "kuda" ? kudaDateRangeTitleSuffix(applied) : whenPresetPageTitleSuffix(applied));
+  // Семья известна только в браузере: сервер и первый рендер отдают общий заголовок.
+  const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const family = useFamilyPersona();
+  const dateLanding = eventLanding && isEventDateLanding(eventLanding) ? eventLanding : null;
+  const pageTitle = intent === "kuda" && hydrated && family?.personas.length && (!eventLanding || dateLanding)
+    ? whereToGoTitle(family.personas, family.selectedPersonaIds, getCityLocativePhrase(city),
+        dateLanding ? LANDING_WHEN[dateLanding] : kudaDateRangeTitleSuffix(applied))
+    : (pageTitleOverride ?? formatCityTitle(intentConfig.titleTemplate, city)) +
+      (eventLanding ? "" : intent === "kuda" ? kudaDateRangeTitleSuffix(applied) : whenPresetPageTitleSuffix(applied));
 
   /** Мобильная (< lg) кнопка ⚙ фильтров справа от заголовка раздела. */
   const filterButton = intentConfig.hasFilters ? (
     <div className="shrink-0 lg:hidden">
-      <MobileFilterButton intent={intent} className="h-11 w-11" />
+      <MobileFilterButton intent={intent} />
     </div>
   ) : null;
 
@@ -242,12 +209,25 @@ export function CityDiscoveryShell({
   // ── Default: activities ────────────────────────────────────────────────────
   return (
     <main className="min-h-screen bg-white pb-20">
-      <Container className="pt-10 space-y-6">
+      <Container className={cn("pt-10 space-y-6", intent === "kuda" && "max-lg:space-y-4 max-lg:px-6 max-lg:pt-2")}>
         <div className="flex items-center justify-between gap-3">
-          <H1 className={DISCOVERY_TITLE_CLASS}><CityTitle title={pageTitle} citySlug={city} /></H1>
+          <H1 className={cn(DISCOVERY_TITLE_CLASS, intent === "kuda" && KUDA_PHONE_TITLE_CLASS)}><CityTitle title={pageTitle} citySlug={city} /></H1>
           {filterButton}
         </div>
-        {intent === "kuda" ? <EventQuickFilters city={city} guest={guest} activeOccasions={activeOccasions} blockedLandings={blockedLandings} /> : null}
+        {intent === "kuda" ? (
+          <>
+            <div className="space-y-3 lg:hidden">
+              <ActiveOccasionsProvider occasions={activeOccasions}>
+                <ListingWhenChips />
+              </ActiveOccasionsProvider>
+              <ActiveFiltersLine city={city} />
+            </div>
+            {/* Ссылки «сегодня / выходные» остаются в HTML и на телефоне; выбор там — в окне фильтров. */}
+            <div className="max-lg:hidden">
+              <EventQuickFilters city={city} guest={guest} activeOccasions={activeOccasions} blockedLandings={blockedLandings} />
+            </div>
+          </>
+        ) : null}
         {intent === "classes" && classChips && classChips.length > 0 && activeClassChipSlug ? (
           <ClassesChipBar chips={classChips} activeChipSlug={activeClassChipSlug} />
         ) : null}
@@ -263,13 +243,7 @@ export function CityDiscoveryShell({
               ? "Пока нет занятий по вашему запросу"
               : outOfSeason ? "Новогодняя афиша вне сезона" : undefined
           }
-          emptyDescription={
-            intent === "classes"
-              ? "В этом городе пока нет подходящих опубликованных предложений — или стоит ослабить фильтры."
-              : outOfSeason
-                ? "Новогодняя подборка появится с началом сезона. Пока можно посмотреть ближайшие семейные события."
-                : eventLanding ? "Подходящих предстоящих событий пока нет. В общей афише можно выбрать другую дату." : undefined
-          }
+          emptyDescription={outOfSeason ? "Новогодняя подборка появится с началом сезона. Пока можно посмотреть ближайшие семейные события." : undefined}
         />
         {intent === "classes" && classesPagination && classesPagination.totalPages > 1 ? (
           <nav aria-label="Страницы занятий" className="flex flex-wrap items-center justify-center gap-3 pt-4">

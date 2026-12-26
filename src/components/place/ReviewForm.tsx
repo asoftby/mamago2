@@ -1,8 +1,9 @@
 "use client";
 
+import { StarRating } from "@/components/ui/stars";
 import { useState } from "react";
 import { reviewConflictMessage } from "@/lib/feedback/reviewTarget";
-import { Star, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -37,7 +38,6 @@ export function ReviewForm({
   onCancel,
 }: ReviewFormProps) {
   const [rating, setRating] = useState<number>(0);
-  const [hoveredRating, setHoveredRating] = useState<number>(0);
   const [text, setText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,7 +131,6 @@ export function ReviewForm({
     handleSubmit(new Event("submit") as unknown as React.FormEvent);
   };
 
-  const displayRating = hoveredRating || rating;
 
   if (success) {
     return (
@@ -178,24 +177,7 @@ export function ReviewForm({
           Ваша оценка <span className="text-red-500">*</span>
         </label>
         <div className="flex items-center gap-2">
-          {[1, 2, 3, 4, 5].map((star) => (
-            <button
-              key={star}
-              type="button"
-              onClick={() => setRating(star)}
-              onMouseEnter={() => setHoveredRating(star)}
-              onMouseLeave={() => setHoveredRating(0)}
-              className="transition-transform hover:scale-110 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 rounded"
-            >
-              <Star
-                className={`w-8 h-8 ${
-                  star <= displayRating
-                    ? "fill-yellow-400 text-yellow-400"
-                    : "fill-gray-200 text-gray-200"
-                }`}
-              />
-            </button>
-          ))}
+          <StarRating value={rating} onChange={setRating} />
           {rating > 0 && (
             <span className="ml-2 text-sm text-gray-600">
               {rating === 1 && "Плохо"}

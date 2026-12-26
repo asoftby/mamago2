@@ -56,11 +56,11 @@ function StatCell({
 }) {
   return (
     <div className="flex flex-col gap-0.5 min-w-0">
-      <span className="text-[11px] text-stone-400 whitespace-nowrap">{label}</span>
+      <span className="text-[11px] text-[#8B837A] whitespace-nowrap">{label}</span>
       <span
         className={cn(
           "text-[15px] font-bold leading-none tabular-nums",
-          highlight ? "text-[#EF8759]" : "text-stone-800",
+          highlight ? "text-brand" : "text-[#141210]",
         )}
       >
         {value}
@@ -73,11 +73,11 @@ function StatCell({
 
 function AnalyticsSkeleton() {
   return (
-    <div className="flex items-center gap-5 rounded-2xl border border-stone-200 bg-white px-5 py-4">
+    <div className="flex items-center gap-5 rounded-[22px] border border-[#ECE6DD] bg-white px-5 py-4">
       {[80, 64, 72, 68].map((w, i) => (
         <div key={i} className="flex flex-col gap-1.5">
-          <div className={`h-2.5 w-${w === 80 ? 16 : w === 64 ? 12 : 14} animate-pulse rounded bg-stone-100`} />
-          <div className="h-4 w-8 animate-pulse rounded bg-stone-100" />
+          <div className={`h-2.5 w-${w === 80 ? 16 : w === 64 ? 12 : 14} animate-pulse rounded bg-[#F6F1E9]`} />
+          <div className="h-4 w-8 animate-pulse rounded bg-[#F6F1E9]" />
         </div>
       ))}
     </div>
@@ -106,7 +106,7 @@ export function BookingAnalyticsStrip() {
   const hasSignals = data.trustSignals.length > 0;
 
   return (
-    <div className="rounded-2xl border border-stone-200 bg-white px-5 py-4">
+    <div className="rounded-[22px] border border-[#ECE6DD] bg-white px-5 py-4">
       {/* ── Metrics row ── */}
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <StatCell
@@ -115,21 +115,21 @@ export function BookingAnalyticsStrip() {
           highlight={data.todayNew > 0}
         />
 
-        <div className="h-8 w-px bg-stone-100 self-center hidden sm:block" />
+        <div className="h-8 w-px bg-[#F6F1E9] self-center hidden sm:block" />
 
         <StatCell
           label="Среднее время ответа"
           value={fmtResponseTime(data.avgResponseMinutes)}
         />
 
-        <div className="h-8 w-px bg-stone-100 self-center hidden sm:block" />
+        <div className="h-8 w-px bg-[#F6F1E9] self-center hidden sm:block" />
 
         <StatCell
           label="Подтверждено"
           value={`${data.confirmedRate}%`}
         />
 
-        <div className="h-8 w-px bg-stone-100 self-center hidden sm:block" />
+        <div className="h-8 w-px bg-[#F6F1E9] self-center hidden sm:block" />
 
         <StatCell
           label="Завершено"
@@ -139,9 +139,9 @@ export function BookingAnalyticsStrip() {
         {/* Stale count — shown only when > 0 */}
         {data.staleBookingsCount > 0 && (
           <>
-            <div className="h-8 w-px bg-stone-100 self-center hidden sm:block" />
+            <div className="h-8 w-px bg-[#F6F1E9] self-center hidden sm:block" />
             <div className="flex flex-col gap-0.5 min-w-0">
-              <span className="text-[11px] text-stone-400 whitespace-nowrap">Требуют внимания</span>
+              <span className="text-[11px] text-[#8B837A] whitespace-nowrap">Требуют внимания</span>
               <span className="inline-flex items-center gap-1 text-[15px] font-bold leading-none tabular-nums text-violet-700">
                 <BellDot className="h-3.5 w-3.5" />
                 {data.staleBookingsCount}
@@ -161,7 +161,7 @@ export function BookingAnalyticsStrip() {
       </div>
 
       {/* ── Period label ── */}
-      <p className="mt-2 text-[11px] text-stone-400">
+      <p className="mt-2 text-[11px] text-[#8B837A]">
         За последние {data.periodDays} дней
       </p>
     </div>

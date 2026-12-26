@@ -5,22 +5,14 @@ import { toast } from "@/lib/toast";
 import { requestPlanRefetchForDate } from "@/lib/my-plan/myPlanOpenIntent";
 import { externalPromptCopy } from "@/features/my-plan/lib/externalParticipation";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
 import type { NotificationEntityType, NotificationType } from "@prisma/client";
-import { formatDistanceToNow } from "date-fns";
-import { ru } from "date-fns/locale";
 import { displayWelcomeNotificationTitle } from "@/lib/notifications/welcomeNotification";
-import { getNotificationProductDomainBadge } from "@/lib/notifications/productDomains";
 import { getNotificationResponsibilityBadge } from "@/lib/notifications/responsibilityBadge";
 import type { NotificationApiRow } from "@/lib/notifications/types";
 import { resolveNotificationPageUrl } from "@/server/notifications/notification-action-resolver";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { NotificationMessageBody } from "./NotificationMessageBody";
-import {
-  getNotificationIcon,
-  getNotificationTypeLabel,
-} from "./notificationPresentation";
+import { getNotificationIcon } from "./notificationPresentation";
 
 type NotificationListItemProps = {
   notification: NotificationApiRow;
@@ -38,42 +30,25 @@ function isUnreadRow(notification: NotificationApiRow): boolean {
   return notification.readAt == null;
 }
 
-/** Contextual label for the single navigate-through CTA on navigable cards. */
-function resolveNavigableCtaLabel(type: string): string {
-  switch (type) {
-    case "BOOKING_REQUEST":
-    case "BOOKING_CREATED":
-      return "Открыть заявку";
-    case "DIRECT_THREAD_CREATED":
-    case "DIRECT_NEW_MESSAGE":
-    case "DIRECT_CLIENT_WAITING":
-    case "DIRECT_COMPLAINT_RESOLVED":
-      return "Открыть диалог";
-    case "BOOKING_CONFIRMED":
-    case "BOOKING_COMPLETED":
-    case "BOOKING_FEEDBACK_REQUEST":
-      return "Смотреть заказ";
-    case "PLACE_APPROVED":
-    case "PLACE_NEEDS_CHANGES":
-    case "PLACE_REJECTED":
-    case "PLACE_UPDATE_APPROVED":
-    case "PLACE_UPDATE_NEEDS_REVISION":
-    case "PLACE_IMPROVEMENT_REQUESTED":
-    case "PLACE_UPDATE_REJECTED":
-    case "OFFER_APPROVED":
-    case "OFFER_NEEDS_CHANGES":
-    case "OFFER_REJECTED":
-    case "ACTIVITY_APPROVED":
-    case "ACTIVITY_NEEDS_CHANGES":
-    case "ACTIVITY_REJECTED":
-      return "Открыть";
-    case "BUSINESS_VERIFIED":
-    case "BUSINESS_REJECTED":
-    case "BUSINESS_NEEDS_INFO":
-      return "Перейти";
-    default:
-      return "Перейти";
-  }
+/** Вид строки один на уведомления и сегодняшние дела из плана (по утверждённому макету). */
+export const NOTIFICATION_ROW = "px-6 py-3.5";
+export const NOTIFICATION_PILL = "min-h-11 rounded-full px-5 text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60";
+export const NOTIFICATION_TILE = "flex h-14 w-14 items-center justify-center rounded-[18px]";
+
+/** `dot` — цвет точки непрочитанного; без него строка прочитана. */
+export function NotificationRowContent({ tile, title, dot, children }: { tile: ReactNode; title: string; dot?: string; children: ReactNode }) {
+  return (
+    <div className="flex gap-3">
+      <span className={cn("mt-[7px] h-2.5 w-2.5 shrink-0 rounded-full", dot)}>
+        {dot ? <span className="sr-only">Не прочитано</span> : null}
+      </span>
+      <span className="relative h-14 w-14 shrink-0">{tile}</span>
+      <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
+        <p className={cn("text-[19px] leading-[1.3] text-[#141210]", dot ? "font-semibold" : "font-normal")}>{title}</p>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 export function NotificationListItem({
@@ -110,10 +85,10 @@ export function NotificationListItem({
     } catch { toast.error("Не удалось сохранить ответ"); }
     finally { setSavingAnswer(false); }
   }
-  const icon = getNotificationIcon(notification.type);
-  const typeLabel = getNotificationTypeLabel(notification.type);
-  const contextBadge = getNotificationProductDomainBadge(notification);
-  const responsibilityBadge = getNotificationResponsibilityBadge(notification);
+  const Icon = getNotificationIcon(notification.type);
+  // Цвет говорит, откуда сообщение: синий для бизнеса, оранжевый для семьи.
+  const { audience, label: audienceLabel } = getNotificationResponsibilityBadge(notification);
+  const business = audience === "BUSINESS";
 
   const resolvedCtaLabel = ctaLabel ?? notification.ctaLabel;
   const showCta = Boolean(resolvedCtaLabel && onCtaClick && notification.actionUrl != null);
@@ -139,71 +114,34 @@ export function NotificationListItem({
   };
 
   const content = (
-    <div className="flex gap-3">
-      <div className={cn("shrink-0", compact ? "text-xl" : "text-2xl")}>{icon}</div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600">
-                {typeLabel}
-              </span>
-              <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", responsibilityBadge.color)} data-notification-audience={responsibilityBadge.audience}>
-                {responsibilityBadge.label}
-              </span>
-              {contextBadge ? (
-                <span className={cn("rounded-full px-2 py-0.5 text-xs", contextBadge.color)}>
-                  {contextBadge.label}
-                </span>
-              ) : null}
-            </div>
-            <p
-              className={cn(
-                "mt-2 text-sm text-gray-900",
-                isUnread ? "font-semibold" : "font-medium text-gray-700",
-              )}
-            >
-              {notification.type === "WELCOME"
-                ? displayWelcomeNotificationTitle(notification.title)
-                : notification.title}
-            </p>
-          </div>
-          {isUnread ? (
-            <span className="mt-0.5 shrink-0 rounded-full bg-[#EF8759]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#C65D2E]">
-              Новое
-            </span>
-          ) : null}
-        </div>
-        <div className={cn(compact && "line-clamp-2")}>
-          <NotificationMessageBody body={notification.body} type={notification.type} />
-        </div>
-        <p className="mt-1 text-xs text-gray-400">
-          {formatDistanceToNow(new Date(notification.createdAt), {
-            addSuffix: true,
-            locale: ru,
-          })}
-        </p>
+    <NotificationRowContent
+      tile={
+        <span className={cn(NOTIFICATION_TILE, business ? "bg-[#E0F2FE] text-[#0369A1]" : "bg-[#F6F1E9] text-[#141210]")}>
+          <Icon className="h-[26px] w-[26px]" />
+        </span>
+      }
+      title={notification.type === "WELCOME" ? displayWelcomeNotificationTitle(notification.title) : notification.title}
+      dot={isUnread ? (business ? "bg-[#0369A1]" : "bg-brand") : undefined}
+    >
+      <div className={cn(compact && "line-clamp-2")}>
+        <NotificationMessageBody body={notification.body} type={notification.type} />
       </div>
-    </div>
+      {audience !== "USER" ? (
+        <p className="text-[14px] text-[#5C544B]" data-notification-audience={audience}>{audienceLabel}</p>
+      ) : null}
+    </NotificationRowContent>
   );
 
+  const pill = NOTIFICATION_PILL;
+
   return (
-    <div
-      className={cn(
-        "transition-colors hover:bg-gray-50/90",
-        compact ? "px-4 py-3" : "p-4",
-        isUnread
-          ? "border-l-[3px] border-[#EF8759] bg-[#FFF8F4]"
-          : "border-l border-transparent bg-white",
-        notification.isPinned && isUnread && "bg-amber-50/50",
-      )}
-    >
+    <div className={NOTIFICATION_ROW}>
       <div className="flex items-start gap-3">
         {externalQuestion ? <div className="min-w-0 flex-1">{content}</div> : isNavigable ? (
           // External / modified clicks retain the shared server-side resolver.
           <Link
             href={`/n/${notification.id}`} prefetch={false} onClick={handleLinkClick}
-            className="min-w-0 flex-1 cursor-pointer text-left"
+            className="min-w-0 flex-1 cursor-pointer rounded-2xl text-left outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             {content}
           </Link>
@@ -211,50 +149,28 @@ export function NotificationListItem({
           <button
             type="button"
             onClick={() => void onClick(notification)}
-            className="min-w-0 flex-1 text-left"
+            className="min-w-0 flex-1 rounded-2xl text-left outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             {content}
           </button>
         )}
-        {isNavigable && compact ? (
-          // Dropdown (compact): chevron affordance instead of a full CTA button.
-          <ChevronRight className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-        ) : null}
         {trailingAction}
       </div>
       {showQuestion && (externalKind === "ticket" || externalKind === "registration") ? (
-        <div className="mt-3 flex flex-wrap gap-2 pl-8">
-          <Button type="button" size="sm" disabled={savingAnswer} onClick={() => void answerQuestion("yes")}>{externalPromptCopy(externalKind).yes}</Button>
-          <Button type="button" size="sm" variant="outline" disabled={savingAnswer} onClick={() => void answerQuestion("no")}>Пока нет</Button>
+        <div className="mt-3 flex flex-wrap gap-2 pl-[90px]">
+          <button type="button" className={cn(pill, "bg-brand text-white")} disabled={savingAnswer} onClick={() => void answerQuestion("yes")}>{externalPromptCopy(externalKind).yes}</button>
+          <button type="button" className={cn(pill, "bg-[#F6F1E9] text-[#141210]")} disabled={savingAnswer} onClick={() => void answerQuestion("no")}>Пока нет</button>
         </div>
       ) : externalQuestion && finalAnswer ? (
-        <p className="mt-2 pl-8 text-xs text-neutral-500">
+        <p className="mt-2 pl-[90px] text-[13px] text-[#6F675F]">
           {finalAnswer === "yes" ? externalPromptCopy(externalKind as "ticket" | "registration").confirmed : finalAnswer === "no" ? "Пока нет" : "Вопрос больше не актуален"}
         </p>
       ) : null}
-      {isNavigable && !showCta && !compact ? (
-        // Full-page feed: single navigate-through CTA. Rendered as a sibling of
-        // the card <Link> (not nested inside the anchor) and is itself a link to
-        // the same click handler / external fallback as the card body.
-        <div className="mt-2 pl-9">
-          <Button asChild type="button" variant="outline" size="xs">
-            <Link href={`/n/${notification.id}`} prefetch={false} onClick={handleLinkClick}>
-              {resolveNavigableCtaLabel(notification.type)}
-            </Link>
-          </Button>
-        </div>
-      ) : null}
       {showCta ? (
-        <div className={cn("mt-2", compact ? "pl-8" : "pl-9")}>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            disabled={ctaDisabled || ctaLoading}
-            onClick={() => void onCtaClick?.(notification)}
-          >
+        <div className="mt-3 pl-[90px]">
+          <button type="button" className={cn(pill, "bg-[#F6F1E9] text-[#141210]")} disabled={ctaDisabled || ctaLoading} onClick={() => void onCtaClick?.(notification)}>
             {resolvedCtaLabel}
-          </Button>
+          </button>
         </div>
       ) : null}
     </div>

@@ -1007,8 +1007,8 @@ export function Step1Basics({
           </p>
         </div>
         <ChipsRow layout="wrap" aria-label="Формат участия" items={formatItems} />
-        <div className="flex items-center gap-2 rounded-xl border border-orange-100 bg-orange-50/70 px-3 py-2 text-[12px] text-orange-950">
-          <selectedFormat.icon className="h-4 w-4 shrink-0 text-orange-500" />
+        <div className="flex items-center gap-2 rounded-xl border border-brand/20 bg-brand/5 px-3 py-2 text-[12px] text-brand-active">
+          <selectedFormat.icon className="h-4 w-4 shrink-0 text-brand" />
           <span>{selectedFormat.description}</span>
         </div>
       </div>

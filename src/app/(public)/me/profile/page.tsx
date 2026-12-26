@@ -12,7 +12,8 @@ import { FamilyMembersCard } from "@/features/family/components/FamilyMembersCar
 import { AccountPage } from "@/components/account/AccountPage";
 import { wishlistEnabled } from "@/server/wishlist/wishlistPure";
 
-export default async function FamilyProfilePage() {
+export default async function FamilyProfilePage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
+  const { edit } = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect("/login?redirectTo=/me/profile");
 
@@ -46,6 +47,7 @@ export default async function FamilyProfilePage() {
           preferenceDisplayLine,
         }}
         familyChildren={children}
+        editAdultFirst={edit === "me"}
       />
       {wishlistEnabled() ? (
         <Link
@@ -66,13 +68,16 @@ export default async function FamilyProfilePage() {
         </Link>
       ) : null}
       {familyView ? (
-        <FamilyMembersCard
-          myRole={familyView.myRole}
-          adults={familyView.adults}
-          invites={familyView.invites}
-          invitesEnabled={familyView.invitesEnabled}
-          hasChildren={children.length > 0}
-        />
+        <section className="mt-6">
+          <h2 className="mb-2 text-[18px] font-semibold text-[#141210]">Взрослые в семье</h2>
+          <FamilyMembersCard
+            myRole={familyView.myRole}
+            adults={familyView.adults}
+            invites={familyView.invites}
+            invitesEnabled={familyView.invitesEnabled}
+            hasChildren={children.length > 0}
+          />
+        </section>
       ) : null}
     </AccountPage>
   );

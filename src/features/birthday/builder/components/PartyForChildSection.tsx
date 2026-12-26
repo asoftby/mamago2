@@ -182,7 +182,7 @@ function ChildPickerPanelSections({
           type="button"
           onClick={onAdd}
           className={cn(
-            "w-full rounded-xl border-2 border-dashed border-border py-3 text-sm font-semibold",
+            "w-full rounded-[20px] border-2 border-dashed border-[#CFC8BF] py-3 text-sm font-semibold",
             "text-muted-foreground hover:text-foreground hover:border-[#EF8759]/50 hover:bg-orange-50/20",
             "transition-colors",
           )}
@@ -852,7 +852,7 @@ function PartyForChildSectionInner({
             type="button"
             onClick={() => openAddModal()}
             className={cn(
-              "w-full rounded-xl border-2 border-dashed border-border py-3 text-sm font-semibold",
+              "w-full rounded-[20px] border-2 border-dashed border-[#CFC8BF] py-3 text-sm font-semibold",
               "text-muted-foreground hover:text-foreground hover:border-[#EF8759]/50 hover:bg-orange-50/20",
               "transition-colors",
             )}
@@ -864,7 +864,7 @@ function PartyForChildSectionInner({
             type="button"
             onClick={openChildPicker}
             className={cn(
-              "w-full rounded-xl border-2 border-dashed border-border px-4 py-3 text-sm font-semibold text-left",
+              "w-full rounded-[20px] border-2 border-dashed border-[#CFC8BF] px-4 py-3 text-sm font-semibold text-left",
               "text-muted-foreground hover:text-foreground hover:border-[#EF8759]/50 hover:bg-orange-50/20",
               "transition-colors",
             )}
@@ -884,22 +884,22 @@ function PartyForChildSectionInner({
           </button>
         ) : (
           <button type="button" onClick={openFreeEditor} aria-expanded={freeOpen}
-            className="w-full rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm font-semibold text-left hover:border-[#EF8759]">
+            className="w-full rounded-[20px] border-2 border-dashed border-[#CFC8BF] px-4 py-3 text-sm font-semibold text-left hover:border-[#EF8759]">
             + Другой человек · свободный выбор
           </button>
         )}
         {freeOpen && (
-          <div className="rounded-xl border border-zinc-200 p-3 space-y-3">
-            <label className="block text-xs font-medium">Имя (необязательно)
+          <div className="space-y-3 rounded-[24px] bg-[#FBF8F4] p-4">
+            <label className="block text-sm font-semibold">Имя (необязательно)
               <input value={freeName} onChange={(e) => setFreeName(e.target.value)}
-                placeholder="Имя именинника" className="mt-1 w-full rounded-lg border p-2 text-sm" />
+                placeholder="Имя именинника" className="mt-1.5 h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 text-base" />
             </label>
-            <label className="block text-xs font-medium">Возраст на дату праздника (необязательно)
+            <label className="block text-sm font-semibold">Возраст на дату праздника (необязательно)
               <input type="number" min={0} max={110} value={freeAge} onChange={(e) => setFreeAge(e.target.value)}
-                placeholder="Возраст" className="mt-1 w-full rounded-lg border p-2 text-sm" />
+                placeholder="Возраст" className="mt-1.5 h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-4 text-base" />
             </label>
             <button type="button" onClick={selectFree}
-              className="rounded-full bg-[#141210] px-5 py-2 text-sm font-semibold text-white">Выбрать</button>
+              className="h-[46px] rounded-full bg-primary px-6 text-[15px] font-semibold text-white">Выбрать</button>
           </div>
         )}
         {partyForChild && (

@@ -1,16 +1,6 @@
 import { formatRuShortDayMonthRange } from "@/lib/formatters/date";
 import type { IdeaItem } from "@/app/(public)/me/ideas/types";
 
-export function pluralRu(n: number, one: string, few: string, many: string): string {
-  const m = n % 10;
-  const h = n % 100;
-  return m === 1 && h !== 11 ? one : m >= 2 && m <= 4 && (h < 10 || h >= 20) ? few : many;
-}
-
-export function ideasWord(n: number): string {
-  return `${n} ${pluralRu(n, "идея", "идеи", "идей")}`;
-}
-
 /** Тип идеи для кикера карточки: «Статья · Каникулы». */
 export function ideaKindLabel(idea: IdeaItem): string {
   switch (idea.ideaType) {
@@ -43,20 +33,24 @@ export function isPastIdea(idea: IdeaItem): boolean {
   return idea.ideaType === "ACTIVITY" && idea.activity.temporalState === "PAST";
 }
 
-const TONES = ["#7E9A6A", "#5E7FA8", "#B07A55", "#8C94C4", "#C98A6B", "#6FA39A"] as const;
+export type IdeaSort = "new" | "az" | "big";
 
-/** Стабильный фон обложки для идей без картинки. */
-export function toneForIdea(id: string): string {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
-  return TONES[hash % TONES.length]!;
+/** Порядок коллекций: новые сверху, по алфавиту или по числу идей. */
+export function sortCollections<T extends { title: string; count: number }>(collections: T[], sort: IdeaSort): T[] {
+  const newest = [...collections].reverse();
+  if (sort === "az") return newest.sort((a, b) => a.title.localeCompare(b.title, "ru"));
+  return sort === "big" ? newest.sort((a, b) => b.count - a.count) : newest;
 }
 
-export type CollectionSort = "new" | "az" | "big";
+/** Идеи уже идут от новых к старым; прошедшие всегда остаются в конце. */
+export function sortIdeas(ideas: IdeaItem[], sort: IdeaSort): IdeaItem[] {
+  if (sort !== "az") return ideas;
+  return [...ideas].sort((a, b) => Number(isPastIdea(a)) - Number(isPastIdea(b)) || a.activity.title.localeCompare(b.activity.title, "ru"));
+}
 
-export function sortCollections<T extends { title: string; index: number; count: number }>(collections: T[], sort: CollectionSort): T[] {
-  const list = [...collections];
-  if (sort === "az") return list.sort((a, b) => a.title.localeCompare(b.title, "ru"));
-  if (sort === "big") return list.sort((a, b) => b.count - a.count || b.index - a.index);
-  return list.sort((a, b) => b.index - a.index);
+/** Цена как на карточках сервиса; нет данных — нет строки. */
+export function ideaPriceLine(idea: IdeaItem): string | null {
+  const price = idea.activity.priceFrom;
+  if (price === 0) return "Бесплатно";
+  return price != null ? `от ${price} BYN` : null;
 }

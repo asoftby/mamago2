@@ -1,5 +1,11 @@
 import { homePlanAttributionFields, type HomePlanAttribution } from "./planAttribution";
 import type { SaveToPlanResult } from "@/components/activity/SaveToPlanModal";
+import { readPlanRestore, type PlanRestore } from "@/lib/my-plan/planUndo";
+
+export type PlanSaveOutcome = {
+  response?: { planItem?: { id?: string; created?: boolean } } | null;
+  restore?: PlanRestore | null;
+};
 
 export type PersistActivityMeta = {
   activityId: string;
@@ -16,8 +22,8 @@ export type PersistActivityMeta = {
 export async function persistActivitySave(
   result: SaveToPlanResult,
   meta: PersistActivityMeta,
-): Promise<void> {
-  if (result.action === "cancel") return;
+): Promise<PlanSaveOutcome> {
+  if (result.action === "cancel") return {};
 
   if (result.action === "plan") {
     const res = await fetch("/api/save/plan", {
@@ -34,7 +40,7 @@ export async function persistActivitySave(
       }),
     });
     if (!res.ok) throw new Error("plan_save_failed");
-    return;
+    return { response: await res.json().catch(() => null) };
   }
 
   if (result.action === "ideas") {
@@ -47,7 +53,7 @@ export async function persistActivitySave(
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error("idea_save_failed");
-    return;
+    return {};
   }
 
   if (result.action === "remove-idea") {
@@ -56,7 +62,7 @@ export async function persistActivitySave(
       : `activityId=${encodeURIComponent(meta.activityId)}`;
     const res = await fetch(`/api/save/idea?${query}`, { method: "DELETE" });
     if (!res.ok) throw new Error("idea_remove_failed");
-    return;
+    return {};
   }
 
   if (result.action === "remove-plan") {
@@ -65,5 +71,7 @@ export async function persistActivitySave(
       { method: "DELETE" },
     );
     if (!res.ok) throw new Error("plan_remove_failed");
+    return { restore: await readPlanRestore(res) };
   }
+  return {};
 }

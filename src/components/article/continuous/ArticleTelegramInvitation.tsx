@@ -111,7 +111,7 @@ export function ArticleTelegramInvitation({
       )}
     >
       <div className="flex flex-col items-start gap-4">
-        <h2 className="font-serif text-xl sm:text-2xl leading-snug tracking-tight text-foreground">
+        <h2 className="whitespace-nowrap font-serif text-[length:min(20px,calc((100vw_-_72px)/22))] sm:text-2xl leading-snug tracking-tight text-foreground">
           Ещё больше идей для фамилинга — в Telegram
         </h2>
         <a

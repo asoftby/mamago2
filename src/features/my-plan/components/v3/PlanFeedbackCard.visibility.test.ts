@@ -48,10 +48,10 @@ assert.match(planSource, /return current === null \? current : null;/,
 assert.match(planSource, /История визитов/,
   "history remains available through the existing lower navigation link");
 
-assert.match(feedbackSource, /if \(text\.trim\(\)\) \{/,
-  "auto-hide only after a written comment, not on initial emoji");
-assert.match(feedbackSource, /!saved \|\| feedbackV1 \|\| !commentSubmitted/,
-  "comment remains editable after rating");
+assert.match(feedbackSource, /setReviewStatus\(status\);\s*hideTimer\.current = setTimeout/,
+  "auto-hide only after a sent review, not on the first star");
+assert.match(feedbackSource, /if \(saved && !feedbackV1\) return;/,
+  "without feedback v1 the stored reaction is written once");
 assert.match(visitsSource, /Добавить комментарий/,
   "history must let users complete their review");
 assert.match(visitsSource, /lockSentiment/,

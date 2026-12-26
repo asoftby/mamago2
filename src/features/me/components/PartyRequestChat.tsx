@@ -15,7 +15,7 @@ export function PartyRequestChat({ requestId, threadId }: { requestId: string; t
 
   if (threadId) {
     return (
-      <Button asChild variant="outline" className="min-h-11">
+      <Button asChild variant="ghost" className="h-[46px] rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]">
         <Link href={`/me/direct/${threadId}`}>Открыть чат с исполнителем</Link>
       </Button>
     );
@@ -41,7 +41,7 @@ export function PartyRequestChat({ requestId, threadId }: { requestId: string; t
   }
 
   if (!open) {
-    return <Button type="button" variant="outline" className="min-h-11" onClick={() => setOpen(true)}>Написать исполнителю</Button>;
+    return <Button type="button" variant="ghost" className="h-[46px] rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold text-[#141210] hover:bg-[#ECE6DD]" onClick={() => setOpen(true)}>Написать исполнителю</Button>;
   }
   return (
     <div className="space-y-2">

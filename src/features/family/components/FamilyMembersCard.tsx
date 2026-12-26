@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Surface } from "@/components/ui/surface";
-import { H2, BodyMuted } from "@/components/ui/typography";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
+import { ChevronRightIcon, CopyIcon, PlusIcon } from "@/components/icons/solar";
+import { SETTINGS_DANGER, SETTINGS_ERROR, SETTINGS_HINT, SETTINGS_INPUT, SETTINGS_PRIMARY, SETTINGS_SECONDARY } from "@/components/settings/settingsUi";
 import {
   adultDisplayName,
   familyActions,
@@ -34,10 +35,11 @@ async function call(url: string, method: string, body?: unknown): Promise<{ ok: 
   }
 }
 
-const BTN =
-  "inline-flex min-h-11 items-center justify-center rounded-xl border border-neutral-300 px-4 text-sm font-medium text-neutral-900 hover:bg-neutral-50 disabled:opacity-50";
-const BTN_PRIMARY =
-  "inline-flex min-h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary-hover disabled:opacity-50";
+const ROW = "flex min-h-[68px] w-full items-center gap-4 text-left";
+const CIRCLE = "flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[19px] font-semibold";
+
+/** Что открыто в нижней шторке: приглашение, передача роли или выход. */
+type Sheet = { kind: "invite" } | { kind: "transfer"; userId: string; name: string } | { kind: "leave" };
 
 export function FamilyMembersCard(props: FamilyMembersCardProps) {
   const router = useRouter();
@@ -50,11 +52,15 @@ export function FamilyMembersCard(props: FamilyMembersCardProps) {
   const [link, setLink] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [leaveOpen, setLeaveOpen] = useState(false);
   const [copyChildren, setCopyChildren] = useState(true);
-  const [transferTo, setTransferTo] = useState("");
+  const [sheet, setSheet] = useState<Sheet | null>(null);
 
-  const others = adults.filter((a) => !a.isMe);
+  const open = (next: Sheet | null) => {
+    setError(null);
+    setNotice(null);
+    setLink(null);
+    setSheet(next);
+  };
 
   async function run(fn: () => Promise<{ ok: boolean; data: Record<string, unknown> }>, onOk: (data: Record<string, unknown>) => void) {
     setBusy(true);
@@ -100,132 +106,131 @@ export function FamilyMembersCard(props: FamilyMembersCardProps) {
 
   const leave = () =>
     run(() => call("/api/family/leave", "POST", { copyChildren: hasChildren ? copyChildren : false }), () => {
+      setSheet(null);
       router.refresh();
     });
 
-  const transfer = () =>
-    run(() => call("/api/family/transfer-owner", "POST", { targetUserId: transferTo }), () => {
-      setTransferTo("");
+  const transfer = (targetUserId: string) =>
+    run(() => call("/api/family/transfer-owner", "POST", { targetUserId }), () => {
+      setSheet(null);
       router.refresh();
     });
 
-  const btn = BTN;
-  const btnPrimary = BTN_PRIMARY;
-  const inputCls = "min-h-11 flex-1 rounded-xl border border-neutral-300 px-3 text-sm";
+  const errorLine = error ? <p role="alert" className={SETTINGS_ERROR}>{error}</p> : null;
+  const title = sheet?.kind === "invite" ? "Пригласить в семью" : sheet?.kind === "transfer" ? "Сделать владельцем?" : "Выйти из семьи?";
 
   return (
-    <Surface className="mt-6 p-5 sm:p-6" data-testid="family-members-block">
-      <H2>Взрослые в семье</H2>
-      <ul className="mt-3 divide-y divide-neutral-100">
-        {adults.map((a) => (
-          <li key={a.userId} className="flex items-center justify-between gap-3 py-2.5">
-            <span className="text-neutral-900">{adultDisplayName(a)}</span>
-            <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-600">{roleLabel(a.role)}</span>
+    <div data-testid="family-members-block">
+      <ul>
+        {adults.map((a) => {
+          const name = adultDisplayName(a);
+          const canPick = actions.canTransfer && !a.isMe;
+          const content = (
+            <>
+              <span className={`${CIRCLE} bg-[#F6F1E9] text-[#141210]`} aria-hidden>{name.charAt(0).toUpperCase()}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[17px] font-semibold text-[#141210]">{name}</span>
+                <span className="block text-[14px] text-[#6F675F]">{roleLabel(a.role)}</span>
+              </span>
+              {canPick ? <ChevronRightIcon className="h-5 w-5 shrink-0 text-[#6F675F]" /> : null}
+            </>
+          );
+          return (
+            <li key={a.userId}>
+              {canPick ? (
+                <button type="button" className={`${ROW} rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]`}
+                  onClick={() => open({ kind: "transfer", userId: a.userId, name })}>
+                  {content}
+                </button>
+              ) : <div className={ROW}>{content}</div>}
+            </li>
+          );
+        })}
+        {actions.canInvite ? (
+          <li>
+            <button type="button" className={`${ROW} rounded-2xl text-[17px] font-semibold text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]`}
+              onClick={() => open({ kind: "invite" })}>
+              <span className={`${CIRCLE} border-2 border-dashed border-[#EF8759] bg-[#FFF6F1] text-[#EF8759]`}><PlusIcon className="h-6 w-6" /></span>
+              Пригласить взрослого
+            </button>
           </li>
-        ))}
+        ) : null}
       </ul>
+
       {adults.length > 1 ? (
-        <BodyMuted className="mt-2">Дети и общие записи плана видны всем взрослым. Личные записи видите только вы.</BodyMuted>
+        <p className={`mt-3 ${SETTINGS_HINT}`}>Дети и общие записи плана видны всем взрослым. Личные записи видите только вы.</p>
       ) : null}
 
-      {error ? <p role="alert" className="mt-3 text-sm text-red-600">{error}</p> : null}
-      {notice ? <p className="mt-3 text-sm text-green-700">{notice}</p> : null}
-
-      {actions.canInvite ? (
-        <div className="mt-5 border-t border-neutral-100 pt-5">
-          <h3 className="text-base font-semibold text-neutral-900">Пригласить взрослого</h3>
-          <BodyMuted className="mt-1">
-            Ссылка одноразовая и действует 7 дней. Email нужен только чтобы отправить письмо — мы его не сохраняем.
-          </BodyMuted>
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <input
-              type="email"
-              inputMode="email"
-              autoComplete="off"
-              placeholder="Email (необязательно)"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={inputCls}
-            />
-            <button type="button" className={btnPrimary} disabled={busy} onClick={createInvite}>
-              {email.trim() ? "Отправить приглашение" : "Создать ссылку"}
-            </button>
-          </div>
-          {link ? (
-            <div className="mt-3 rounded-xl bg-neutral-50 p-3">
-              <p className="break-all text-sm text-neutral-800">{link}</p>
-              <button type="button" className={`${btn} mt-2`} onClick={copyLink}>
-                {copied ? "Скопировано" : "Скопировать ссылку"}
+      {invites.length > 0 ? (
+        <ul className="mt-5 border-t border-[#EFE9DF] pt-2">
+          {invites.map((i) => (
+            <li key={i.id} className="flex min-h-14 items-center justify-between gap-3">
+              <span className={SETTINGS_HINT}>Ссылка от {new Date(i.createdAt).toLocaleDateString("ru-RU")}</span>
+              <button type="button" className="min-h-11 text-[15px] font-semibold text-[#B42318]" disabled={busy} onClick={() => revoke(i.id)}>
+                Отозвать
               </button>
-              <p className="mt-2 text-xs text-neutral-500">Ссылка показывается один раз — позже её не восстановить.</p>
-            </div>
-          ) : null}
-          {invites.length > 0 ? (
-            <ul className="mt-4 space-y-2">
-              {invites.map((i) => (
-                <li key={i.id} className="flex items-center justify-between gap-3 text-sm text-neutral-700">
-                  <span>Активная ссылка от {new Date(i.createdAt).toLocaleDateString("ru-RU")}</span>
-                  <button type="button" className={btn} disabled={busy} onClick={() => revoke(i.id)}>
-                    Отозвать
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+            </li>
+          ))}
+        </ul>
       ) : null}
 
-      {actions.canTransfer ? (
-        <div className="mt-5 border-t border-neutral-100 pt-5">
-          <h3 className="text-base font-semibold text-neutral-900">Передать роль владельца</h3>
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <select
-              value={transferTo}
-              onChange={(e) => setTransferTo(e.target.value)}
-              className={inputCls}
-            >
-              <option value="">Выберите взрослого</option>
-              {others.map((a) => (
-                <option key={a.userId} value={a.userId}>{adultDisplayName(a)}</option>
-              ))}
-            </select>
-            <button type="button" className={btn} disabled={busy || !transferTo} onClick={transfer}>
-              Передать
-            </button>
-          </div>
-          <BodyMuted className="mt-2">Владелец не может выйти из семьи, пока не передаст роль.</BodyMuted>
-        </div>
-      ) : null}
+      {!sheet ? errorLine : null}
 
       {actions.canLeave ? (
-        <div className="mt-5 border-t border-neutral-100 pt-5">
-          {!leaveOpen ? (
-            <button type="button" className={btn} onClick={() => setLeaveOpen(true)}>
-              Выйти из семьи
-            </button>
-          ) : (
-            <div className="rounded-xl border border-neutral-200 p-4">
-              <p className="text-sm text-neutral-800">
-                Вы создадите свою семью. Ваши личные записи плана уйдут с вами, общие останутся у семьи. Доступ к общим данным пропадёт.
-              </p>
+        <button type="button" className={`mt-5 ${SETTINGS_DANGER}`} onClick={() => open({ kind: "leave" })}>Выйти из семьи</button>
+      ) : null}
+
+      <BottomSheet open={sheet !== null} onOpenChange={(value) => { if (!value) open(null); }} title={title} height="auto">
+        <div className="space-y-3 px-5 pb-6 pt-2">
+          {sheet?.kind === "invite" && !link ? (
+            <>
+              <p className={SETTINGS_HINT}>Мужа, жену, бабушку или няню. Ссылка одноразовая и действует 7 дней.</p>
+              <input type="email" inputMode="email" autoComplete="off" placeholder="Email (необязательно)" aria-label="Email"
+                value={email} onChange={(e) => setEmail(e.target.value)} className={SETTINGS_INPUT} />
+              <p className="text-[13px] text-[#6F675F]">Email нужен только чтобы отправить письмо — мы его не сохраняем.</p>
+              <button type="button" className={SETTINGS_PRIMARY} disabled={busy} onClick={createInvite}>
+                {email.trim() ? "Отправить приглашение" : "Создать ссылку"}
+              </button>
+            </>
+          ) : null}
+
+          {sheet?.kind === "invite" && link ? (
+            <>
+              {notice ? <p className="text-[15px] text-[#1E7A46]">{notice}</p> : null}
+              <p className="break-all rounded-2xl bg-[#F6F1E9] p-4 text-[15px] text-[#141210]">{link}</p>
+              <p className={SETTINGS_HINT}>Ссылка показывается один раз — позже её не восстановить.</p>
+              <button type="button" className={SETTINGS_PRIMARY} onClick={copyLink}>
+                <CopyIcon className="h-5 w-5" />
+                {copied ? "Скопировано" : "Скопировать ссылку"}
+              </button>
+            </>
+          ) : null}
+
+          {sheet?.kind === "transfer" ? (
+            <>
+              <p className={SETTINGS_HINT}>{sheet.name} станет владельцем семьи, а вы — обычным взрослым.</p>
+              <button type="button" className={SETTINGS_PRIMARY} disabled={busy} onClick={() => transfer(sheet.userId)}>Передать роль</button>
+              <button type="button" className={SETTINGS_SECONDARY} disabled={busy} onClick={() => open(null)}>Отмена</button>
+            </>
+          ) : null}
+
+          {sheet?.kind === "leave" ? (
+            <>
+              <p className={SETTINGS_HINT}>Вы создадите свою семью. Личные записи плана уйдут с вами, общие останутся у семьи. Доступ к общим данным пропадёт.</p>
               {hasChildren ? (
-                <label className="mt-3 flex items-start gap-2 text-sm text-neutral-800">
-                  <input type="checkbox" checked={copyChildren} onChange={(e) => setCopyChildren(e.target.checked)} className="mt-1" />
+                <label className="flex items-start gap-3 text-[15px] text-[#141210]">
+                  <input type="checkbox" checked={copyChildren} onChange={(e) => setCopyChildren(e.target.checked)} className="mt-0.5 h-5 w-5 accent-[#EF8759]" />
                   <span>Забрать копию профилей детей (дальше они будут независимы)</span>
                 </label>
               ) : null}
-              <div className="mt-3 flex gap-2">
-                <button type="button" className={btnPrimary} disabled={busy} onClick={leave}>
-                  Выйти
-                </button>
-                <button type="button" className={btn} disabled={busy} onClick={() => setLeaveOpen(false)}>
-                  Отмена
-                </button>
-              </div>
-            </div>
-          )}
+              <button type="button" className={SETTINGS_PRIMARY} disabled={busy} onClick={leave}>Выйти</button>
+              <button type="button" className={SETTINGS_SECONDARY} disabled={busy} onClick={() => open(null)}>Отмена</button>
+            </>
+          ) : null}
+
+          {errorLine}
         </div>
-      ) : null}
-    </Surface>
+      </BottomSheet>
+    </div>
   );
 }

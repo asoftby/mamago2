@@ -33,8 +33,8 @@ for (const file of initial) {
 // ImportDependency -> AsyncDependenciesBlock -> ChunkGroup graph. Do not
 // search arbitrary non-entry files: another route may own the same markers.
 const loadable = JSON.parse(readFileSync(join(dist, "react-loadable-manifest.json"), "utf8"));
-const edge = loadable["features/my-plan/components/MyPlanOverlay.tsx -> ./MyPlanPanelContent"];
-assert.ok(edge && edge.id != null && Array.isArray(edge.files), "Missing webpack import edge: MyPlanOverlay -> MyPlanPanelContent");
+const edge = loadable["features/my-plan/components/dayScenario/DayScenarioOverlay.tsx -> ./DayScenarioScreen"];
+assert.ok(edge && edge.id != null && Array.isArray(edge.files), "Missing webpack import edge: DayScenarioOverlay -> DayScenarioScreen");
 const deferred = [...new Set(edge.files.filter((file) => file.endsWith(".js")).map(decodeURIComponent))]
   .filter((file) => !initial.has(file));
 assert.ok(deferred.length > 0, "My Plan import has no deferred JS chunks");

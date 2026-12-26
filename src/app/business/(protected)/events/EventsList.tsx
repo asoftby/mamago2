@@ -52,15 +52,9 @@ interface Activity {
   temporalState: EventTemporalState;
   isPromoted?: boolean;
   boostDisabled: boolean;
-  boostNextFreeAt: string | null;
   boostEndsAt?: Date | string | null;
   hasBookingHistory: boolean;
-  metrics?: {
-    views: number;
-    saves: number;
-    planAdds: number;
-    ctaClicks: number;
-  };
+  participants?: number | null;
 }
 
 interface EventsListProps {
@@ -136,22 +130,22 @@ export function EventsList({ activities, currentView }: EventsListProps) {
   return (
     <BusinessContentList
       items={activities}
+      itemsClassName="divide-y divide-[#ECE6DD]"
       currentView={currentView}
       enableCompletedView
-      emptyIcon={<Calendar className="w-8 h-8 text-gray-400" />}
+      emptyIcon={<Calendar className="w-8 h-8 text-[#8B837A]" />}
       emptyTitle="Событий пока нет"
       emptyDescription="Добавьте первое событие, чтобы запустить спрос и увидеть, что именно сохраняют семьи и куда они переходят дальше."
       addButtonText="Добавить событие"
       addButtonHref="/business/events/new"
       renderItem={(activity, handlers) => (
-        <div key={activity.id} id={`event-${activity.id}`}>
-          <EventCardHorizontal
-            activity={activity}
-            onDelete={handlers.onDelete}
-            onArchive={handlers.onArchive}
-            onUnarchive={handlers.onUnarchive}
-          />
-        </div>
+        <EventCardHorizontal
+          key={activity.id}
+          activity={activity}
+          onDelete={handlers.onDelete}
+          onArchive={handlers.onArchive}
+          onUnarchive={handlers.onUnarchive}
+        />
       )}
       onDelete={handleDelete}
       deleteEntityLabel="событие"

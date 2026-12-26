@@ -51,7 +51,7 @@ for (const file of [
 // Исключения: превью, /me/plan, деталь записи-билета (не используется).
 // У личной переписки общий layout для списка и выбранного диалога.
 assert.match(read("src/app/(public)/me/direct/layout.tsx"), /<DirectInbox variant="customer"/);
-assert.match(read("src/app/(public)/me/direct/[threadId]/DirectThreadClient.tsx"), /businessPage/);
+assert.match(read("src/app/(public)/me/direct/[threadId]/DirectThreadClient.tsx"), /styles\.toneBusiness/);
 // Ссылки «← Мой аккаунт» нет нигде: страницы не ведут назад на корневую /me.
 assert.doesNotMatch(shell, /"← Мой аккаунт"/);
 assert.doesNotMatch(read("src/components/settings/SettingsScaffold.tsx"), /"← Мой аккаунт"/);

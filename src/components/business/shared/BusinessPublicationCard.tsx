@@ -14,24 +14,24 @@ import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 // ─── Action button style tokens ───────────────────────────────────────────────
 
 export const BUSINESS_PUBLICATION_ACTION_BUTTON =
-  "inline-flex min-h-12 h-auto min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 sm:min-h-10 sm:w-auto sm:flex-none sm:shrink-0";
+  "inline-flex min-h-12 h-auto min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[18px] px-3.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 sm:min-h-10 sm:w-auto sm:flex-none sm:shrink-0";
 
 export const BUSINESS_PUBLICATION_ACTION_NEUTRAL =
-  "border border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50 hover:text-stone-950";
+  "border border-[#ECE6DD] bg-white text-[#3A342E] hover:border-[#CFC8BF] hover:bg-[#FBF8F4] hover:text-[#141210]";
 
 export const BUSINESS_PUBLICATION_ACTION_PROMOTE =
   "bg-[#3D7A3D] text-white shadow-[0_4px_14px_rgba(61,122,61,0.28)] hover:bg-[#2f6b2f] px-4 font-semibold";
 
 /** Active Boost: muted stone slot + outer amber glow (see animate-mg-boost-amber-glow). No grey stroke. */
 export const BUSINESS_PUBLICATION_ACTION_PROMOTE_ACTIVE =
-  "cursor-not-allowed border border-transparent bg-stone-50 px-4 font-semibold text-stone-500 disabled:opacity-100 animate-mg-boost-amber-glow";
+  "cursor-not-allowed border border-transparent bg-[#FBF8F4] px-4 font-semibold text-[#6F675F] disabled:opacity-100 animate-mg-boost-amber-glow";
 
 /** Icon-only actions: ≥44px tap target on mobile; compact on desktop. */
 export const BUSINESS_PUBLICATION_ACTION_ICON =
-  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-0 text-stone-500 hover:bg-stone-100 hover:text-stone-900 disabled:pointer-events-none disabled:opacity-50 sm:h-9 sm:w-9";
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[18px] p-0 text-[#6F675F] hover:bg-[#F6F1E9] hover:text-[#141210] disabled:pointer-events-none disabled:opacity-50 sm:h-9 sm:w-9";
 
 export const BUSINESS_PUBLICATION_ACTION_DANGER_ICON =
-  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-0 text-stone-400 hover:bg-red-50 hover:text-red-600 disabled:pointer-events-none disabled:opacity-50 sm:h-9 sm:w-9";
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[18px] p-0 text-[#8B837A] hover:bg-red-50 hover:text-red-600 disabled:pointer-events-none disabled:opacity-50 sm:h-9 sm:w-9";
 
 /** Primary labeled actions (Статистика / Продвинуть): full-width pair on mobile.
  *  items-stretch equalizes height when the active Boost button is two-line. */
@@ -48,9 +48,6 @@ export const BUSINESS_PUBLICATION_BOOST_LIGHTNING_ICON = "text-amber-500";
 export const BUSINESS_PUBLICATION_BOOST_BORDER = "border-amber-200";
 
 /** Caption inside the active Boost timer button — lowercase, lightning accent. */
-export const BUSINESS_PUBLICATION_PROMOTE_ACTIVE_LABEL =
-  "text-[10px] font-medium leading-tight text-amber-500";
-
 /** Icon actions: second row on mobile; inline after buttons on sm+. */
 export const BUSINESS_PUBLICATION_ACTIONS_ICON_ROW =
   "flex w-full items-center justify-evenly gap-4 sm:w-auto sm:justify-start sm:gap-2";
@@ -125,12 +122,12 @@ function MetricCell({
   const isNegative = delta?.startsWith("-");
   const trendIcon = isPositive ? "↑" : isNegative ? "↓" : null;
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1 rounded-2xl bg-stone-50 px-4 py-3">
-      <div className="flex items-center gap-1.5 text-stone-400">
+    <div className="flex min-w-0 flex-1 flex-col gap-1 rounded-[22px] bg-[#FBF8F4] px-4 py-3">
+      <div className="flex items-center gap-1.5 text-[#8B837A]">
         {icon}
         <span className="text-xs font-medium">{label}</span>
       </div>
-      <p className="text-[22px] font-bold leading-none tracking-tight text-stone-900">
+      <p className="text-[22px] font-bold leading-none tracking-tight text-[#141210]">
         {value}
       </p>
       {delta ? (
@@ -141,7 +138,7 @@ function MetricCell({
               ? "text-emerald-600"
               : isNegative
                 ? "text-red-500"
-                : "text-stone-500",
+                : "text-[#6F675F]",
           )}
         >
           {trendIcon ? `${trendIcon} ` : ""}{delta}
@@ -193,7 +190,7 @@ export function BusinessPublicationCard({
 
   // ── Avatar ──
   const avatar = (
-    <div className="relative shrink-0 overflow-hidden rounded-full bg-stone-100 ring-1 ring-stone-200/70 size-[72px]">
+    <div className="relative shrink-0 overflow-hidden rounded-full bg-[#F6F1E9] ring-1 ring-stone-200/70 size-[72px]">
       {imageUrl ? (
         isAppMediaUrl(imageUrl) ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -212,7 +209,7 @@ export function BusinessPublicationCard({
           />
         )
       ) : (
-        <div className="flex h-full w-full items-center justify-center text-stone-400">
+        <div className="flex h-full w-full items-center justify-center text-[#8B837A]">
           <PlaceholderIcon className="h-8 w-8" />
         </div>
       )}
@@ -234,7 +231,7 @@ export function BusinessPublicationCard({
         "transition-shadow hover:shadow-[0_6px_24px_rgba(15,23,42,0.07)]",
         isPromoted
           ? BUSINESS_PUBLICATION_BOOST_BORDER
-          : "border-stone-200/90",
+          : "border-[#ECE6DD]/90",
         className,
       )}
       data-publication-type={type}
@@ -261,12 +258,12 @@ export function BusinessPublicationCard({
             {/* Title */}
             {titleHref ? (
               <Link href={titleHref} className="block min-w-0">
-                <h3 className="truncate text-base font-bold text-stone-950 transition-colors hover:text-stone-700 sm:text-xl">
+                <h3 className="truncate text-base font-bold text-[#141210] transition-colors hover:text-[#3A342E] sm:text-xl">
                   {title}
                 </h3>
               </Link>
             ) : (
-              <h3 className="min-w-0 truncate text-base font-bold text-stone-950 sm:text-xl">
+              <h3 className="min-w-0 truncate text-base font-bold text-[#141210] sm:text-xl">
                 {title}
               </h3>
             )}
@@ -274,11 +271,11 @@ export function BusinessPublicationCard({
             {/* Subtitle: string stays one truncated line; ReactNode can be multi-line */}
             {subtitle ? (
               typeof subtitle === "string" ? (
-                <p className="truncate text-sm text-stone-500">
+                <p className="truncate text-sm text-[#6F675F]">
                   {renderCurrencyText(normalizeUiCurrencyText(subtitle), { iconSize: "sm" })}
                 </p>
               ) : (
-                <div className="min-w-0 w-full space-y-0.5 text-sm text-stone-500">{subtitle}</div>
+                <div className="min-w-0 w-full space-y-0.5 text-sm text-[#6F675F]">{subtitle}</div>
               )
             ) : null}
 
@@ -292,7 +289,7 @@ export function BusinessPublicationCard({
           <div className="flex w-full flex-col gap-1.5 sm:w-auto sm:shrink-0 sm:self-center">
             {metricsPeriodLabel ? (
               <p
-                className="text-xs font-medium text-stone-500"
+                className="text-xs font-medium text-[#6F675F]"
                 aria-label={`Период статистики: ${metricsPeriodLabel}`}
               >
                 {metricsPeriodLabel === "сегодня"
@@ -329,9 +326,9 @@ export function BusinessPublicationCard({
       </div>
 
       {/* ── Bottom action bar ── */}
-      <div className="space-y-3 border-t border-stone-100 px-5 py-3">
+      <div className="space-y-3 border-t border-[#ECE6DD] px-5 py-3">
         {hasHydrated && (updatedLine || createdLine) ? (
-          <div className="min-w-0 text-xs text-stone-400">
+          <div className="min-w-0 text-xs text-[#8B837A]">
             {updatedLine ? <p>{updatedLine}</p> : null}
             {createdLine ? <p>{createdLine}</p> : null}
           </div>
@@ -343,9 +340,9 @@ export function BusinessPublicationCard({
 
       {/* ── Tip row ── */}
       {tip ? (
-        <div className="flex items-start justify-between gap-4 border-t border-stone-100 px-5 py-3">
+        <div className="flex items-start justify-between gap-4 border-t border-[#ECE6DD] px-5 py-3">
           <div className="flex min-w-0 items-start gap-2.5">
-            <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-stone-100 text-stone-500">
+            <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] text-[#6F675F]">
               <svg
                 className="h-3.5 w-3.5"
                 viewBox="0 0 24 24"
@@ -362,8 +359,8 @@ export function BusinessPublicationCard({
               </svg>
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-stone-700">Совет</p>
-              <p className="text-xs text-stone-500">{tip.text}</p>
+              <p className="text-xs font-semibold text-[#3A342E]">Совет</p>
+              <p className="text-xs text-[#6F675F]">{tip.text}</p>
             </div>
           </div>
           {tip.ctaLabel && tip.ctaHref ? (

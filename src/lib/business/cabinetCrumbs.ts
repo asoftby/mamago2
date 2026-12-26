@@ -9,7 +9,8 @@ export type BusinessCabinetCrumb = {
 export type BusinessCabinetNavModel = {
   showBack: boolean;
   crumbs: BusinessCabinetCrumb[];
-  backFallbackHref: string;
+  /** «Назад» ведёт на уровень выше, а не по истории браузера. */
+  parentHref: string;
 };
 
 /** Visible labels for known cabinet path segments (after stripping `/business`). */
@@ -33,7 +34,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   requisites: "Реквизиты",
   history: "История операций",
   settings: "Настройки",
-  company: "Компания",
+  company: "Реквизиты",
   account: "Аккаунт и безопасность",
   profile: "Профиль",
   email: "Email",
@@ -81,6 +82,24 @@ function stripCabinetPrefix(pathname: string): string {
   return path.slice(prefix.length) || "/";
 }
 
+/** Разделы без собственного экрана: выше них — сразу главная кабинета. */
+const NO_PAGE_SEGMENTS = new Set(["publications", "documents"]);
+
+/** «Моя команда» открывается из настроек — «назад» возвращает туда. */
+const PARENT_OVERRIDES: Record<string, string> = { team: "/settings" };
+
+function getParentPath(segments: string[]): string {
+  const override = segments.length === 1 ? PARENT_OVERRIDES[segments[0]!] : undefined;
+  if (override) return override;
+  const parent = segments.slice(0, -1);
+  while (parent.length) {
+    const last = parent[parent.length - 1]!;
+    if (!isDynamicIdSegment(last) && !NO_PAGE_SEGMENTS.has(last)) break;
+    parent.pop();
+  }
+  return parent.length ? `/${parent.join("/")}` : "";
+}
+
 function isDynamicIdSegment(segment: string): boolean {
   if (SEGMENT_LABELS[segment]) return false;
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(segment)) {
@@ -111,12 +130,12 @@ export function buildBusinessCabinetNavModel(
   pathname: string,
 ): BusinessCabinetNavModel {
   const prefix = getCabinetPathPrefix(pathname);
-  const backFallbackHref = joinCabinetHref(prefix, "/dashboard");
+  const dashboardHref = joinCabinetHref(prefix, "/dashboard");
 
   if (isBusinessDashboardPath(pathname)) {
     return {
       showBack: false,
-      backFallbackHref,
+      parentHref: dashboardHref,
       crumbs: [{ label: "Кабинет" }],
     };
   }
@@ -124,7 +143,7 @@ export function buildBusinessCabinetNavModel(
   const relative = stripCabinetPrefix(pathname);
   const segments = relative.split("/").filter(Boolean);
   const crumbs: BusinessCabinetCrumb[] = [
-    { label: "Кабинет", href: backFallbackHref },
+    { label: "Кабинет", href: dashboardHref },
   ];
 
   let accumulated = "";
@@ -151,7 +170,7 @@ export function buildBusinessCabinetNavModel(
 
   return {
     showBack: true,
-    backFallbackHref,
+    parentHref: joinCabinetHref(prefix, getParentPath(segments)),
     crumbs,
   };
 }

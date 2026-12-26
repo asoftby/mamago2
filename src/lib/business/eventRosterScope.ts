@@ -51,3 +51,32 @@ export function canShowEventRosterNames(input: {
     effectiveEnd !== null &&
     effectiveEnd.getTime() > input.now.getTime();
 }
+
+/**
+ * Число на значке участников: люди в заявках на предстоящие сеансы. Заявка
+ * относится к сеансу по тому же правилу, что и в eventRosterWhere.
+ */
+export function countRosterPeople(
+  sessions: Array<{ id: string; activityId: string; startsAt: Date }>,
+  bookings: Array<{
+    activityId: string | null; selectedSessionId: string | null;
+    requestedDate: Date | null; requestedTime: string | null; people: number;
+  }>,
+  dayOnlyIds: ReadonlySet<string>,
+): Map<string, number> {
+  const ids = new Set(sessions.map((s) => s.id));
+  const slots = new Set(sessions.map((s) =>
+    `${s.activityId}|${getLocalDateKey(s.startsAt)}|${dayOnlyIds.has(s.activityId) ? "" : formatHHMM(s.startsAt)}`));
+  const counts = new Map<string, number>();
+  for (const b of bookings) {
+    if (!b.activityId) continue;
+    const dayOnly = dayOnlyIds.has(b.activityId);
+    const bySlot = b.requestedDate !== null
+      && (dayOnly ? b.selectedSessionId === null && b.requestedTime === null : b.requestedTime !== null)
+      && slots.has(`${b.activityId}|${b.requestedDate.toISOString().slice(0, 10)}|${dayOnly ? "" : b.requestedTime}`);
+    if (bySlot || (b.selectedSessionId !== null && ids.has(b.selectedSessionId))) {
+      counts.set(b.activityId, (counts.get(b.activityId) ?? 0) + b.people);
+    }
+  }
+  return counts;
+}

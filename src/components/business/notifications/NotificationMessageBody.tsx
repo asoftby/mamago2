@@ -22,9 +22,9 @@ export function NotificationMessageBody({
       .filter((p) => p !== WELCOME_DEPRECATED_TELEGRAM_PROMPT_LINE);
 
     return (
-      <div className="mt-1 space-y-3">
+      <div className="space-y-3">
         {paragraphs.map((p, i) => (
-          <p key={i} className="text-sm leading-relaxed text-gray-600">
+          <p key={i} className="text-[16px] leading-[1.45] text-[#5C544B]">
             {p}
           </p>
         ))}
@@ -35,7 +35,7 @@ export function NotificationMessageBody({
   return (
     <p
       className={cn(
-        "mt-1 text-sm text-gray-600",
+        "text-[16px] leading-[1.45] text-[#5C544B]",
         lineClamp && "line-clamp-2",
       )}
     >

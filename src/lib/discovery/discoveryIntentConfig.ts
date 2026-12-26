@@ -29,7 +29,7 @@ export const DISCOVERY_INTENT_CONFIG: Record<Intent, DiscoveryIntentConfig> = {
   kuda: {
     id: "kuda",
     label: "Куда пойти",
-    titleTemplate: "Куда пойти с ребёнком в {city}",
+    titleTemplate: "Куда сходить с ребёнком в {city}",
     /** Канонический листинг — `/{city}/events` (редирект с `/{city}/kuda`). */
     href: (city) => `/${city}/events`,
     hasFilters: true,

@@ -1300,7 +1300,7 @@ export function OfferWizard({
       />
 
       <AlertDialog open={leaveDialogOpen} onOpenChange={onLeaveDialogOpenChange}>
-        <AlertDialogContent>
+        <AlertDialogContent mobileSheet={false}>
           <AlertDialogHeader>
             <AlertDialogTitle>Уйти со страницы?</AlertDialogTitle>
             <AlertDialogDescription>

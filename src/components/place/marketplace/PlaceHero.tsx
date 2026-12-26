@@ -5,17 +5,11 @@ import { useState } from "react";
 import { ShareModal } from "@/components/shared/ShareModal";
 import { PlaceSaveHeart } from "@/features/save/PlaceSaveHeart";
 import Link from "next/link";
-import Image from "next/image";
-import { isAppMediaUrl } from "@/lib/media/isAppMediaUrl";
 import { OwnerPlaceEditDropdown } from "./OwnerPlaceEditDropdown";
 import type { NormalizedPlacePhone } from "@/lib/place/placePhones";
 import { PlacePhoneActionButton } from "@/components/place/PlacePhoneActions";
 import { postAnalyticsEvent } from "@/lib/analytics/client";
-import {
-  SidebarCard,
-  SidebarCardTopSection,
-  SidebarCardAddressRow,
-} from "@/components/shared/SidebarCard";
+import { SidebarCardTopSection } from "@/components/shared/SidebarCard";
 import { MediaGalleryStrip } from "@/components/media/MediaGalleryStrip";
 import type { MediaGalleryItem } from "@/lib/media/galleryTypes";
 
@@ -35,6 +29,7 @@ interface PlaceHeroProps {
   website?: string;
   instagramUrl?: string;
   logoUrl?: string | null;
+  mapsDirectionsUrl?: string;
   rating?: number;
   reviewCount?: number;
   ratingSource?: "MAMAGO" | "GOOGLE";
@@ -75,6 +70,7 @@ export function PlaceHero({
   website,
   instagramUrl,
   logoUrl,
+  mapsDirectionsUrl,
   rating,
   reviewCount,
   ratingSource,
@@ -88,17 +84,6 @@ export function PlaceHero({
   media,
 }: PlaceHeroProps) {
   const [shareOpen, setShareOpen] = useState(false);
-  const trimmedTitle = title.trim();
-  // Заголовок одной строкой (без принудительного переноса после первого слова),
-  // с editorial-точкой в конце, если её ещё нет.
-  const titleDisplay = /[.!?]$/.test(trimmedTitle) ? trimmedTitle : `${trimmedTitle}.`;
-
-  const logoInitials = title
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? "")
-    .join("");
-
   const websiteDisplay = website
     ? website.replace(/^https?:\/\//, "").replace(/\/$/, "")
     : null;
@@ -127,7 +112,7 @@ export function PlaceHero({
 
   return (
     <section
-      style={{ paddingTop: 16, paddingBottom: 56, background: "#ffffff" }}
+      style={{ paddingTop: 16, paddingBottom: 20, background: "#ffffff" }}
     >
       {/* Breadcrumbs */}
       <div
@@ -243,7 +228,7 @@ export function PlaceHero({
               color: "#141210",
             }}
           >
-            {titleDisplay}
+            {title}
           </h1>
 
           {/* Subtitle */}
@@ -268,61 +253,38 @@ export function PlaceHero({
 
         {/* Right: sticky decision card */}
         <aside>
-          <SidebarCard sticky>
-            {/* Логотип + название места + адрес и статус работы */}
-            <div
-              style={{
-                marginBottom: 14,
-                paddingBottom: metro || district ? 16 : 0,
-                borderBottom: metro || district ? "1px solid rgba(20,18,16,.10)" : "none",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  {/* Logo circle */}
-                  <div style={{ width: 44, height: 44, borderRadius: 99, overflow: "hidden", flexShrink: 0, background: "#E86A3A", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                    {logoUrl ? (
-                      isAppMediaUrl(logoUrl) ? (
-                        <img src={logoUrl} alt={title} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                      ) : (
-                        <Image src={logoUrl} alt={title} width={44} height={44} className="object-cover" />
-                      )
-                    ) : (
-                      <span style={{ fontFamily: "var(--font-display)", fontStyle: "italic", fontWeight: 400, fontSize: 18, color: "#fff" }}>
-                        {logoInitials}
-                      </span>
+          <div className="lg:sticky lg:top-24">
+            {(address || metro || district) && (
+              <div className="mb-5">
+                <h2 className="mb-3 text-[21px] font-semibold tracking-[-0.015em] text-[#141210]">Где</h2>
+                <div className="flex items-center gap-4">
+                  <div className="min-w-0 flex-1">
+                    {address && <p className="text-[17px] font-medium leading-snug text-[#141210]">{address}</p>}
+                    {(metro || district) && (
+                      <p className="mt-0.5 text-[15px] text-[#6F675F]">{[metro && `м. ${metro}`, district].filter(Boolean).join(" · ")}</p>
                     )}
                   </div>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontFamily: "var(--font-sans)", fontWeight: 600, fontSize: 16, lineHeight: 1.25, color: "#141210", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {title}
-                  </div>
-                  {address && (
-                    <div style={{ marginTop: 3, fontSize: 13, color: "rgba(20,18,16,.55)", lineHeight: 1.35 }}>{address}</div>
-                  )}
-                  {isOpenNow != null && (
-                    <div style={{ marginTop: 3, display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 500, lineHeight: 1.35, color: isOpenNow ? "#1F8A5B" : "#E5322D" }}>
-                      <span aria-hidden style={{ width: 7, height: 7, borderRadius: 99, background: "currentColor", flexShrink: 0 }} />
-                      <span>
-                        {isOpenNow
-                          ? hoursStatusShort ? `Сейчас открыто ${hoursStatusShort}` : "Сейчас открыто"
-                          : hoursStatusDetail
-                            ? hoursStatusDetail.charAt(0).toUpperCase() + hoursStatusDetail.slice(1)
-                            : "Сейчас закрыто"}
-                      </span>
-                    </div>
+                  {mapsDirectionsUrl && (
+                    <a href={mapsDirectionsUrl} target="_blank" rel="noopener noreferrer" onClick={() => trackCta("route")}
+                      className="inline-flex h-12 shrink-0 items-center rounded-full bg-[#F6F1E9] px-5 text-[15px] font-medium text-[#141210] hover:bg-[#ECE6DD]">
+                      Маршрут
+                    </a>
                   )}
                 </div>
               </div>
-            </div>
-
-            {/* Метро / район (адрес вынесен в шапку карточки) */}
-            {(metro || district) && (
-              <div style={{ marginBottom: 14 }}>
-                <SidebarCardAddressRow metro={metro} district={district} />
-              </div>
+            )}
+            {isOpenNow != null && (
+              <p className={`mb-4 text-[15px] font-medium ${isOpenNow ? "text-[#1F8A5B]" : "text-[#B3261E]"}`}>
+                {isOpenNow
+                  ? hoursStatusShort ? `Сейчас открыто ${hoursStatusShort}` : "Сейчас открыто"
+                  : hoursStatusDetail
+                    ? hoursStatusDetail.charAt(0).toUpperCase() + hoursStatusDetail.slice(1)
+                    : "Сейчас закрыто"}
+              </p>
             )}
 
             {/* Позвонить */}
+            {phones.length > 0 && (
             <SidebarCardTopSection>
               <div ref={ctaRef} className="flex items-center gap-3">
                 {phones.length > 0 && (
@@ -338,6 +300,7 @@ export function PlaceHero({
                 )}
               </div>
             </SidebarCardTopSection>
+            )}
 
             {/* Owner edit */}
             {ownerEditPlaceId && (
@@ -425,7 +388,7 @@ export function PlaceHero({
                 </div>
               </SidebarCardTopSection>
             )}
-          </SidebarCard>
+          </div>
         </aside>
       </div>
 

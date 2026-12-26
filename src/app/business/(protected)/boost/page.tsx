@@ -1,9 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/server";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
-import { getDailyFreeBoostDashboardData } from "@/server/services/promotion/dailyFreeBoost.service";
-import { DailyFreeBoostCard } from "@/components/business/dashboard/DailyFreeBoostCard";
-import type { DashboardData } from "@/components/business/dashboard/DashboardClient";
+import { BoostPanel } from "@/components/business/promotion/BoostLauncher";
 import { BusinessSectionHeader } from "@/components/business/sections/BusinessSectionHeader";
 
 export default async function BusinessBoostHubPage({
@@ -13,40 +11,17 @@ export default async function BusinessBoostHubPage({
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  const business = await getMyBusiness(user.id);
-  if (!business) redirect("/business/onboarding");
+  if (!(await getMyBusiness(user.id))) redirect("/business/onboarding");
 
-  const query = (await searchParams) ?? {};
-  const initialTarget =
-    (query.publicationType === "EVENT" || query.publicationType === "OFFER") &&
-    query.publicationId
-      ? `${query.publicationType}:${query.publicationId}`
-      : undefined;
-
-  const current = await getDailyFreeBoostDashboardData({
-    businessId: business.id,
-    userId: user.id,
-  });
-  const data: DashboardData["dailyFreeBoost"] = {
-    availableToday: current.availableToday,
-    nextFreeAt: current.nextFreeAt?.toISOString() ?? null,
-    candidates: current.candidates,
-    boost: current.boost
-      ? {
-          ...current.boost,
-          startAt: current.boost.startAt.toISOString(),
-          endAt: current.boost.endAt.toISOString(),
-        }
-      : null,
-  };
+  const { publicationType, publicationId } = (await searchParams) ?? {};
+  const target = (publicationType === "EVENT" || publicationType === "OFFER") && publicationId
+    ? { publicationType: publicationType as "EVENT" | "OFFER", id: publicationId }
+    : undefined;
 
   return (
-    <main className="mx-auto max-w-2xl space-y-5 p-4 sm:p-6">
-      <BusinessSectionHeader
-        title="Boost публикаций"
-        description="Выберите опубликованное событие или предложение. Раз в 24 часа доступно одно бесплатное поднятие в своём регионе. Другие публикации можно продвигать платно, если тарифы активированы. Результат зависит от интересов семьи и актуальности публикации."
-      />
-      <DailyFreeBoostCard key={initialTarget ?? "general"} data={data} initialTarget={initialTarget} />
+    <main className="mx-auto max-w-md space-y-5 p-4 sm:p-6">
+      <BusinessSectionHeader title="Продвижение" description="Поднимите публикацию в каталоге на 1, 3 или 7 дней." />
+      <BoostPanel target={target} />
     </main>
   );
 }

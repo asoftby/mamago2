@@ -142,6 +142,8 @@ test("returns sorted Boost history with per-period metrics and an equal precedin
   assert.equal(completed?.baselineMetrics.planAdds, 1);
   assert.equal(completed?.comparison.viewsMultiplier, 3);
   assert.equal(completed?.comparison.planAddsPercentChange, 200);
+  // Нажатие без targetAction попадает в общий счётчик, но не в список действий; заявок не было.
+  assert.deepEqual([completed?.actions, completed?.requests, completed?.baselineRequests], [[], 0, 0]);
 });
 
 test("returns an empty, non-promoted shape for events without Boost history", async () => {

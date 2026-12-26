@@ -1,5 +1,5 @@
 import { getCurrentUser } from "@/lib/auth/server";
-import { NotificationCenter } from "@/components/business/notifications/NotificationCenter";
+import { NotificationsPageClient } from "./NotificationsPageClient";
 import { redirectToLogin } from "@/lib/auth/requireAuthRedirect";
 
 export default async function NotificationsPage() {
@@ -9,8 +9,8 @@ export default async function NotificationsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-4 py-6">
-      <NotificationCenter stream="user" />
-    </main>
+    <div className="mx-auto w-full max-w-2xl pb-8 lg:pt-4">
+      <NotificationsPageClient />
+    </div>
   );
 }

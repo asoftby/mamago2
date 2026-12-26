@@ -19,6 +19,7 @@ import { PublicationStatsPanel } from "@/components/publication-stats";
 import { postAnalyticsEvent } from "@/lib/analytics/client";
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { toastAddedToPlan } from "@/lib/my-plan/toastAddedToPlan";
+import { planAddUndo, readPlanRestore, toastRemovedFromPlan } from "@/lib/my-plan/planUndo";
 import { useUpcomingSessions } from "./useUpcomingSessions";
 import { formatHHMM } from "@/lib/formatters/date";
 
@@ -229,7 +230,17 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
             }),
           });
           if (!res.ok) throw new Error("plan_save_failed");
-          toastAddedToPlan(result.dateISO);
+          toastAddedToPlan(result.dateISO, {
+            time: result.time,
+            name: data.title,
+            undo: planAddUndo({
+              response: await res.json().catch(() => null),
+              target: { activityId: data.id, title: data.title, coverImageUrl: data.media.posterUrl },
+              previous: saveStatus.inPlan ? { date: saveStatus.planDate, startsAt: saveStatus.planStartsAt } : null,
+              date: result.dateISO,
+              onDone: loadSaveStatus,
+            }),
+          });
         } else if (result.action === "ideas") {
           const res = await fetch("/api/save/idea", {
             method: "POST",
@@ -249,7 +260,7 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
             method: "DELETE",
           });
           if (!res.ok) throw new Error("plan_remove_failed");
-          toast.success("Убрано из плана");
+          toastRemovedFromPlan(await readPlanRestore(res), loadSaveStatus);
         }
         // loadSaveStatus вызывается через useEffect когда saveModalOpen=false.
       } catch (e) {
@@ -279,7 +290,7 @@ export function ConversionEventPageView({ data }: { data: EventPageData }) {
         });
         if (!res.ok) throw new Error("plan_save_failed");
         await loadSaveStatus();
-        toastAddedToPlan(dateISO);
+        toastAddedToPlan(dateISO, { name: data.title });
       } catch {
         toast.error("Не получилось выполнить действие", {
           description: "Попробуйте еще раз",

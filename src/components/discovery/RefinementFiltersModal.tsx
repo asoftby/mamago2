@@ -92,14 +92,15 @@ export function RefinementFiltersModal() {
   const intent = currentIntent as Intent;
 
   const stickyHeader = (
-    <div className="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-200/90 bg-white px-4 py-3 sm:px-5">
-      <h2 className="text-lg font-semibold text-neutral-900">Фильтры</h2>
+    <div className="flex shrink-0 items-center border-b border-[#141210]/10 bg-white px-3.5 py-3">
       <ModalCloseButton
         type="button"
         onClick={() => setIsOpen(false)}
         size="touch"
         className="shrink-0"
       />
+      <h2 className="flex-1 text-center text-[17px] font-semibold text-[#141210]">Фильтры</h2>
+      <span aria-hidden className="w-11" />
     </div>
   );
 
@@ -119,13 +120,13 @@ export function RefinementFiltersModal() {
 
         <div
           className={cn(
-            "fixed bottom-0 left-0 right-0 flex h-[88dvh] max-h-[calc(100dvh-0.75rem)] flex-col overflow-hidden rounded-t-3xl bg-white transition-transform duration-300 ease-out motion-reduce:transition-none",
+            "fixed bottom-0 left-0 right-0 flex h-[92dvh] max-h-[calc(100dvh-0.75rem)] flex-col overflow-hidden rounded-t-[32px] bg-white transition-transform duration-300 ease-out motion-reduce:transition-none",
             isEntered ? "translate-y-0" : "translate-y-full",
           )}
         >
           <div className="flex-shrink-0">{stickyHeader}</div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 sm:px-6 pb-32 lg:pb-0">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-32 lg:pb-0">
             {intent === "kuda" ? (
               <EventAdvancedFilters citySlug={citySlug} onApply={() => setIsOpen(false)} />
             ) : (

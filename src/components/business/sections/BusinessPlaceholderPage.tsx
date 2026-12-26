@@ -39,10 +39,10 @@ export function BusinessPlaceholderPage(props: {
 
       <section className="grid gap-6 lg:grid-cols-[1.25fr_0.9fr]">
         <BusinessSurfaceCard className="p-6 md:p-7">
-          <p className="text-sm leading-7 text-stone-700">{summary}</p>
-          <ul className="mt-5 space-y-3 text-sm text-stone-600">
+          <p className="text-sm leading-7 text-[#3A342E]">{summary}</p>
+          <ul className="mt-5 space-y-3 text-sm text-[#5C544B]">
             {bullets.map((bullet) => (
-              <li key={bullet} className="rounded-[22px] border border-stone-200/80 bg-stone-50/80 px-4 py-3 leading-7">
+              <li key={bullet} className="rounded-[22px] border border-[#ECE6DD]/80 bg-[#FBF8F4]/80 px-4 py-3 leading-7">
                 {bullet}
               </li>
             ))}
@@ -63,7 +63,7 @@ export function BusinessPlaceholderPage(props: {
 
           <Link
             href={nextActionHref}
-            className="mt-6 inline-flex items-center gap-2 rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-stone-950 transition hover:bg-stone-100"
+            className="mt-6 inline-flex items-center gap-2 rounded-[22px] bg-white px-4 py-3 text-sm font-semibold text-[#141210] transition hover:bg-[#F6F1E9]"
           >
             {nextActionLabel}
             <ArrowRight className="h-4 w-4" />

@@ -1,16 +1,14 @@
 import type { LucideIcon } from "lucide-react";
 import {
   BarChart3,
-  Bell,
   CalendarDays,
   CalendarRange,
   CircleHelp,
   ClipboardList,
   LayoutDashboard,
-  Megaphone,
   MessageSquareText,
   Settings,
-  Users,
+  Star,
   Wallet,
 } from "lucide-react";
 import { buildBusinessPath } from "@/lib/routing/surface";
@@ -28,6 +26,8 @@ export type BusinessNavItem =
       href: string;
       icon: LucideIcon;
       match?: string[];
+      /** Перед пунктом — тонкая черта между группами меню. */
+      sectionStart?: boolean;
     }
   | {
       type: "group";
@@ -35,6 +35,8 @@ export type BusinessNavItem =
       icon: LucideIcon;
       children: Array<BusinessNavLink>;
       match?: string[];
+      /** Перед пунктом — тонкая черта между группами меню. */
+      sectionStart?: boolean;
     };
 
 export const businessRoute = (path: string) => buildBusinessPath(path);
@@ -69,16 +71,14 @@ export const BUSINESS_ACTS_HREF = businessRoute("/documents/acts");
 export const BUSINESS_OFFERS_HREF = businessRoute("/offers");
 
 export const businessNavigation: BusinessNavItem[] = [
-  {
-    type: "item",
-    label: "Панель управления",
-    href: BUSINESS_DASHBOARD_HREF,
-    icon: LayoutDashboard,
-    match: [businessRoute("/dashboard")],
-  },
+  // Каждый день.
+  { type: "item", label: "Главная", href: BUSINESS_DASHBOARD_HREF, icon: LayoutDashboard, match: [businessRoute("/dashboard")] },
+  { type: "item", label: "Записи", href: BUSINESS_BOOKINGS_HREF, icon: CalendarDays, match: [businessRoute("/bookings")] },
   { type: "item", label: "Сообщения", href: BUSINESS_DIRECT_HREF, icon: MessageSquareText, match: [businessRoute("/direct")] },
+  // Что вы предлагаете.
   {
     type: "group",
+    sectionStart: true,
     label: "Публикации",
     icon: ClipboardList,
     children: [
@@ -101,70 +101,13 @@ export const businessNavigation: BusinessNavItem[] = [
       ...(BUSINESS_OFFERS_ENABLED ? [businessRoute("/publications/offers")] : []),
     ],
   },
-  {
-    type: "item",
-    label: "Записи и заказы",
-    href: BUSINESS_BOOKINGS_HREF,
-    icon: CalendarDays,
-    match: [businessRoute("/bookings")],
-  },
-  {
-    type: "item",
-    label: "Ресурсы и расписание",
-    href: BUSINESS_BOOKING_UNITS_HREF,
-    icon: CalendarRange,
-    match: [businessRoute("/booking-units")],
-  },
-  {
-    type: "item",
-    label: "Уведомления",
-    href: BUSINESS_NOTIFICATIONS_HREF,
-    icon: Bell,
-    match: [businessRoute("/notifications")],
-  },
-  {
-    type: "item",
-    label: "Отзывы",
-    href: BUSINESS_REVIEWS_HREF,
-    icon: MessageSquareText,
-    match: [businessRoute("/reviews")],
-  },
-  {
-    type: "item",
-    label: "Моя команда",
-    href: BUSINESS_TEAM_HREF,
-    icon: Users,
-    match: [businessRoute("/team")],
-  },
-  {
-    type: "item",
-    label: "Аналитика",
-    href: BUSINESS_ANALYTICS_HREF,
-    icon: BarChart3,
-    match: [businessRoute("/analytics")],
-  },
-  {
-    type: "item",
-    label: "Продвижение",
-    href: BUSINESS_PROMOTION_OVERVIEW_HREF,
-    icon: Megaphone,
-    match: [businessRoute("/promotion"), businessRoute("/commercial")],
-  },
-  {
-    type: "item",
-    label: "Тариф и оплата",
-    href: BUSINESS_BILLING_PLAN_HREF,
-    icon: Wallet,
-    match: [businessRoute("/billing")],
-  },
-  { type: "item", label: "Поддержка", href: businessRoute("/support"), icon: CircleHelp },
-  {
-    type: "item",
-    label: "Настройки",
-    href: BUSINESS_SETTINGS_HREF,
-    icon: Settings,
-    match: [businessRoute("/settings")],
-  },
+  { type: "item", label: "Расписание", href: BUSINESS_BOOKING_UNITS_HREF, icon: CalendarRange, match: [businessRoute("/booking-units")] },
+  { type: "item", label: "Отзывы", href: BUSINESS_REVIEWS_HREF, icon: Star, match: [businessRoute("/reviews")] },
+  { type: "item", label: "Аналитика", href: BUSINESS_ANALYTICS_HREF, icon: BarChart3, match: [businessRoute("/analytics")] },
+  // Служебное. Уведомления — колокольчик в шапке, команда — в настройках.
+  { type: "item", label: "Тариф и оплата", href: BUSINESS_BILLING_HREF, icon: Wallet, match: [businessRoute("/billing")], sectionStart: true },
+  { type: "item", label: "Настройки", href: BUSINESS_SETTINGS_HREF, icon: Settings, match: [businessRoute("/settings"), businessRoute("/team")] },
+  { type: "item", label: "Поддержка", href: businessRoute("/support"), icon: CircleHelp, match: [businessRoute("/support")] },
 ];
 
 export const businessQuickActions = {

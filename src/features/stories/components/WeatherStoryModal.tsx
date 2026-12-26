@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarDays, ChevronRight, Thermometer, Umbrella, Wind } from "lucide-react";
+import { CalendarIcon, ChevronRightIcon, TemperatureIcon, UmbrellaIcon, WindIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { HeroMoodIcon } from "@/features/hero-weather/ui/HeroMoodIcon";
@@ -17,6 +17,8 @@ interface WeatherStoryModalProps {
   onClose: () => void;
   /** Progress ran out: continue to the next topic instead of just closing. */
   onComplete?: () => void;
+  /** `false` — a plain detail card: no progress bar, auto-close, pause or «next». */
+  story?: boolean;
 }
 
 /**
@@ -25,7 +27,7 @@ interface WeatherStoryModalProps {
  * screen (mobile) is the weather animation; city, icon, temperature, details,
  * advice and the CTA sit on top of it.
  */
-export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryModalProps) {
+export function WeatherStoryModal({ model, onClose, onComplete, story = true }: WeatherStoryModalProps) {
   const backdropRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
 
@@ -46,11 +48,11 @@ export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryMo
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
-      if (event.key === "ArrowRight") (onComplete ?? onClose)();
+      if (story && event.key === "ArrowRight") (onComplete ?? onClose)();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, onComplete]);
+  }, [onClose, onComplete, story]);
 
   const handleBackdropClick = useCallback(
     (e: React.MouseEvent) => {
@@ -60,11 +62,11 @@ export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryMo
   );
 
   const meta = [
-    { icon: Thermometer, text: model.feelsLikeLabel },
-    { icon: CalendarDays, text: model.rangeLabel },
-    { icon: Umbrella, text: model.precipitationLabel },
-    { icon: Wind, text: model.windLabel },
-  ].filter((row): row is { icon: typeof Thermometer; text: string } => Boolean(row.text));
+    { icon: TemperatureIcon, text: model.feelsLikeLabel },
+    { icon: CalendarIcon, text: model.rangeLabel },
+    { icon: UmbrellaIcon, text: model.precipitationLabel },
+    { icon: WindIcon, text: model.windLabel },
+  ].filter((row): row is { icon: typeof TemperatureIcon; text: string } => Boolean(row.text));
 
   return (
     <div
@@ -107,31 +109,35 @@ export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryMo
           className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-b from-[rgba(12,20,32,0.22)] via-[rgba(12,20,32,0.34)] to-[rgba(12,20,32,0.62)]"
         />
 
-        <div
-          className={cn(
-            "absolute inset-x-0 z-[5]",
-            "md:top-0 md:pt-3",
-            "max-md:top-[calc(env(safe-area-inset-top)+8px)]",
-          )}
-        >
-          <StoryProgress
-            total={1}
-            current={0}
-            progressKey={0}
-            paused={paused}
-            durationMs={WEATHER_STORY_DURATION_MS}
-            onComplete={onComplete ?? onClose}
-          />
-        </div>
+        {story ? (
+          <div
+            className={cn(
+              "absolute inset-x-0 z-[5]",
+              "md:top-0 md:pt-3",
+              "max-md:top-[calc(env(safe-area-inset-top)+8px)]",
+            )}
+          >
+            <StoryProgress
+              total={1}
+              current={0}
+              progressKey={0}
+              paused={paused}
+              durationMs={WEATHER_STORY_DURATION_MS}
+              onComplete={onComplete ?? onClose}
+            />
+          </div>
+        ) : null}
 
         {/* Tap/click anywhere over the card pauses or resumes, like the stories viewer. */}
-        <button
-          type="button"
-          className="absolute inset-x-0 bottom-0 top-[72px] z-[3] cursor-pointer"
-          onClick={() => setPaused((value) => !value)}
-          aria-label={paused ? "Продолжить сторис" : "Поставить сторис на паузу"}
-          aria-pressed={paused}
-        />
+        {story ? (
+          <button
+            type="button"
+            className="absolute inset-x-0 bottom-0 top-[72px] z-[3] cursor-pointer"
+            onClick={() => setPaused((value) => !value)}
+            aria-label={paused ? "Продолжить сторис" : "Поставить сторис на паузу"}
+            aria-pressed={paused}
+          />
+        ) : null}
 
         <div
           className={cn(
@@ -188,18 +194,20 @@ export function WeatherStoryModal({ model, onClose, onComplete }: WeatherStoryMo
         </div>
 
         {/* Next-story arrow, same look as the regular stories viewer. */}
-        <button
-          type="button"
-          onClick={onComplete ?? onClose}
-          className={cn(
-            "absolute right-3 top-1/2 z-[7] -translate-y-1/2",
-            "flex h-11 w-11 items-center justify-center rounded-full md:h-9 md:w-9",
-            "border border-white/10 bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50",
-          )}
-          aria-label="Вперёд"
-        >
-          <ChevronRight className="h-5 w-5 md:h-4 md:w-4" />
-        </button>
+        {story ? (
+          <button
+            type="button"
+            onClick={onComplete ?? onClose}
+            className={cn(
+              "absolute right-3 top-1/2 z-[7] -translate-y-1/2",
+              "flex h-11 w-11 items-center justify-center rounded-full md:h-9 md:w-9",
+              "border border-white/10 bg-black/30 text-white backdrop-blur-sm transition-all hover:bg-black/50",
+            )}
+            aria-label="Вперёд"
+          >
+            <ChevronRightIcon className="h-5 w-5 md:h-4 md:w-4" />
+          </button>
+        ) : null}
       </div>
     </div>
   );

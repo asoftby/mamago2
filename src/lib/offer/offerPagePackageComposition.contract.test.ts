@@ -56,10 +56,8 @@ assert.deepEqual(projectPackageIncludedItems([
 ]);
 assert.deepEqual(projectPackageIncludedItems([], null), []);
 
-// Birthday section banner: icon and text share a row on a phone, the button gets its own full-width row.
+// Birthday section banner: one shared block for the home page and the catalog.
 const shell = readFileSync(join(process.cwd(), "src/components/city/CityDiscoveryShell.tsx"), "utf8");
-assert.ok(shell.includes("flex flex-wrap items-center gap-x-4 gap-y-4 sm:flex-nowrap"));
-assert.ok(shell.includes("min-w-0 flex-1 basis-48"));
-assert.ok(shell.includes("w-full shrink-0 items-center justify-center") && shell.includes("sm:w-auto"));
+assert.match(shell, /<CityBirthdayCtaBlock href=\{`\/\$\{city\}\/birthday\/make`\}/);
 
 console.log("offer page package composition contract passed");

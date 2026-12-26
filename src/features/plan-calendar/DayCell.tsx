@@ -39,6 +39,7 @@ export const DayCell = forwardRef<HTMLButtonElement, DayCellProps>(function DayC
     selected ? styles.selected : "",
     isToday ? styles.today : "",
     isPast ? styles.past : "",
+    owners.length ? styles.busy : "",
   ].filter(Boolean).join(" ");
 
   return (

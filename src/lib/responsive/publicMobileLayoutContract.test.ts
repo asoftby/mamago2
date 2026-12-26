@@ -43,7 +43,7 @@ assert.doesNotMatch(
 
 assert.match(
   refinementModal,
-  /h-\[88dvh\]/,
+  /h-\[92dvh\]/,
   "Refinement filter sheet must size from the dynamic mobile viewport",
 );
 assert.match(
@@ -53,8 +53,8 @@ assert.match(
 );
 assert.match(
   refinementModal,
-  /min-h-0 flex-1 overflow-y-auto px-4 pt-4 sm:px-6/,
-  "Refinement filter sheet must keep a wide 16px mobile content inset",
+  /min-h-0 flex-1 overflow-y-auto px-6/,
+  "Refinement filter sheet must keep a wide 24px mobile content inset",
 );
 assert.match(
   refinementModal,
@@ -90,7 +90,7 @@ assert.match(
 );
 assert.match(
   eventFilters,
-  /<MobileOverlayPrimaryAction className="min-w-0 flex-1 lg:hidden"/,
+  /<MobileOverlayPrimaryAction className="h-14 min-w-0 rounded-full px-6 text-\[17px\] shadow-none lg:hidden"/,
   "Event filter mobile primary action must use the shared header-derived button",
 );
 const mobilePrimaryAction = readFileSync("src/components/mobile/MobileOverlayPrimaryAction.tsx", "utf8");

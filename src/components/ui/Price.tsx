@@ -6,6 +6,8 @@ interface PriceProps {
   /** Числовое или строковое значение суммы. null/undefined → компонент не рендерится. */
   value: number | string | null | undefined;
   className?: string;
+  /** «digit» — рядом с жирной суммой, «storyPrice» — в обычном тексте. Высота всегда по цифрам. */
+  iconSize?: "digit" | "storyPrice";
 }
 
 /**
@@ -16,14 +18,14 @@ interface PriceProps {
  *   <Price value={15.5} />   // «15,50 [SVG-символ]»
  *   <Price value={null} />   // ничего не рендерится
  */
-export function Price({ value, className }: PriceProps) {
+export function Price({ value, className, iconSize = "digit" }: PriceProps) {
   const formatted = formatPriceAmount(value);
   if (!formatted) return null;
 
   return (
     <span className={cn("inline-flex items-baseline gap-[0.18em]", className)}>
       <span>{formatted}</span>
-      <BelarusianRubleIcon />
+      <BelarusianRubleIcon size={iconSize} />
     </span>
   );
 }

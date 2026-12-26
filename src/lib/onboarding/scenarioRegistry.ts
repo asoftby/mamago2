@@ -82,7 +82,7 @@ const SCENARIO_REGISTRY: Record<OnboardingEntryPoint, OnboardingScenario> = {
     completionStrategy: {
       outcome: OnboardingOutcome.OPEN_MY_PLAN,
       getReturnUrl: (context) => {
-        return context.returnUrl || "/?myPlan=open&firstRun=true";
+        return context.returnUrl || "/me/plan?firstRun=true";
       },
     },
     deferredPrompts: [],
@@ -100,7 +100,7 @@ const SCENARIO_REGISTRY: Record<OnboardingEntryPoint, OnboardingScenario> = {
     completionStrategy: {
       outcome: OnboardingOutcome.OPEN_MY_PLAN,
       getReturnUrl: (context) => {
-        return context.returnUrl || "/?myPlan=open";
+        return context.returnUrl || "/me/plan";
       },
     },
     deferredPrompts: [

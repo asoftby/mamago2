@@ -15,6 +15,9 @@ test("legacy minute API remains compatible", () => {
 
 test("one live HH:MM:SS formatter for active and free Boost", () => {
   assert.equal(formatBoostCountdownHms(86_400_000), "24:00:00");
+  assert.equal(formatBoostCountdownHms(86_401_000), "1 день 00:00:01");
+  assert.equal(formatBoostCountdownHms(3 * 86_400_000 - 4_000), "2 дня 23:59:56");
+  assert.equal(formatBoostCountdownHms(7 * 86_400_000), "7 дней 00:00:00");
   assert.equal(formatBoostCountdownHms(3_599_000), "00:59:59");
   assert.equal(formatBoostCountdownHms(3_600_000), "01:00:00");
   assert.equal(formatBoostCountdownHms(999), "00:00:01");

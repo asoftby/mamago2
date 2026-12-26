@@ -1,9 +1,10 @@
 import type { Business } from "@prisma/client";
+import { BIZ } from "@/components/business/onboardingStyles";
 
 const CONTAINER_CLASS_BY_TONE: Record<"info" | "warn" | "success", string> = {
-  info: "mt-2 rounded-md bg-blue-50 border border-blue-200 px-3 py-2 text-xs text-blue-800",
-  warn: "mt-2 rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800",
-  success: "mt-2 rounded-md bg-green-50 border border-green-200 px-3 py-2 text-xs text-green-800",
+  info: `mt-2 ${BIZ.card} ${BIZ.tone.neutral}`,
+  warn: `mt-2 ${BIZ.card} ${BIZ.tone.warning}`,
+  success: `mt-2 ${BIZ.card} ${BIZ.tone.success}`,
 };
 
 /**

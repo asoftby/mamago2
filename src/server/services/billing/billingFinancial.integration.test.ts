@@ -22,6 +22,8 @@ import {
   getConfiguredBoostOptions,
   purchaseOfferBoost,
 } from "./boostPurchase.service";
+import { purchaseEventBoost } from "./eventBoostPurchase.service";
+import { boostPrice } from "@/lib/billing/boostOptions";
 import { reconcileBillingAccounts } from "./billingReconciliation.service";
 import { getBillingOverview } from "./billingAdmin.service";
 import { getBusinessWorkspaceData } from "../business/businessWorkspace.service";
@@ -240,6 +242,65 @@ test("Boost uses server price and atomically links one debit", async () => {
   assert.equal(purchase.transaction?.amount.toFixed(2), "-12.00");
   assert.equal((await prisma.billingAccount.findUniqueOrThrow({ where: { id: accountId } })).depositBalance.toFixed(2), "88.00");
   assert.equal(await prisma.boost.count({ where: { offerId } }), 1);
+});
+
+test("Boost charges exactly the price shown for the chosen reach, for offers and events", async () => {
+  const country = await prisma.country.upsert({
+    where: { slug: "belarus" }, update: { isActive: true }, create: { slug: "belarus", name: "Беларусь", isoCode: "BY", isActive: true },
+  });
+  const regionIds: string[] = [];
+  for (const n of [1, 2, 3]) {
+    const region = await prisma.region.create({
+      data: { countryId: country.id, type: "OBLAST", isActive: true, name: `${prefix} oblast ${n}`, slug: `${prefix}-oblast-${n}` },
+    });
+    regionIds.push(region.id);
+  }
+  const startsAt = new Date(Date.now() + 7 * 86_400_000);
+  const event = await prisma.activity.create({
+    data: {
+      type: "EVENT", title: `${prefix} event`, shortDesc: "Disposable event", status: "PUBLISHED", scheduleMode: "MULTI_DATE",
+      ownerUserId: userId, businessId, nextOccurrenceAt: startsAt, sessions: { create: { startsAt } },
+    },
+  });
+  const [a, b, c] = regionIds;
+  // The dialog renders boostPrice(option.price, regions); the literal sums pin the approved rule.
+  const cases = [
+    { regions: [a], charged: "12.00" },
+    { regions: [a, b], charged: "14.40" },
+    { regions: [a, b, c], charged: "16.80" },
+    { regions: ["*"], charged: "24.00" },
+  ];
+  try {
+    for (const [index, { regions, charged }] of cases.entries()) {
+      const shown = boostPrice(12, regions);
+      assert.equal(shown.toFixed(2), charged);
+      const common = { businessId, optionId: "BOOST_3_DAYS" as const, targetRegionIds: regions };
+      const buyers = {
+        offer: async () => (await purchaseOfferBoost({
+          ...common, actorUserId: userId, offerId, requestKey: `${prefix}:reach-offer-${index}`,
+        })).boost.id,
+        event: async () => (await purchaseEventBoost({
+          ...common, ownerUserId: userId, activityId: event.id, requestKey: `${prefix}:reach-event-${index}`,
+        })).boostId,
+      };
+      for (const [kind, buy] of Object.entries(buyers)) {
+        await prisma.boost.deleteMany({ where: { activityId: event.id } });
+        await resetFinancialState("100.00");
+        const boost = await prisma.boost.findUniqueOrThrow({
+          where: { id: await buy() }, include: { billingTransaction: true },
+        });
+        assert.equal(boost.price?.toFixed(2), charged, `${kind}: stored price`);
+        assert.equal(boost.billingTransaction?.amount.toFixed(2), `-${charged}`, `${kind}: debit`);
+        assert.deepEqual(boost.targetRegionIds, regions, `${kind}: reach`);
+        const account = await prisma.billingAccount.findUniqueOrThrow({ where: { id: accountId } });
+        assert.equal(account.depositBalance.toFixed(2), (100 - shown).toFixed(2), `${kind}: balance`);
+      }
+    }
+  } finally {
+    await prisma.boost.deleteMany({ where: { activityId: event.id } });
+    await prisma.activity.delete({ where: { id: event.id } });
+    await prisma.region.deleteMany({ where: { id: { in: regionIds } } });
+  }
 });
 
 test("LX-03: paid Offer Boost is refused without a debit while «Занятия» are not public", async () => {

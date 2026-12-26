@@ -19,6 +19,8 @@ export interface BottomSheetProps {
   className?: string;
   /** Дополнительные классы для хедера */
   headerClassName?: string;
+  /** Дополнительные классы затемнения */
+  overlayClassName?: string;
   /** Контент хедера (если нужен кастомный) */
   headerContent?: React.ReactNode;
   children: React.ReactNode;
@@ -35,6 +37,7 @@ export function BottomSheet({
   height = "85dvh",
   className,
   headerClassName,
+  overlayClassName,
   headerContent,
   children,
   dismissible = true,
@@ -43,17 +46,19 @@ export function BottomSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className={cn("p-0 rounded-t-2xl flex flex-col gap-0 bg-white", className)}
+        className={cn("flex flex-col gap-0 rounded-t-3xl bg-white p-0 md:mx-auto md:max-w-md", className)}
         style={{ height }}
         showCloseButton={false}
         dismissible={dismissible}
+        overlayClassName={overlayClassName}
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
         
         {/* Unified Header */}
         <div
           className={cn(
-            "relative flex items-center flex-shrink-0 border-b border-gray-200 px-4 py-5 bg-gray-50 rounded-t-2xl",
+            "relative flex flex-shrink-0 items-center rounded-t-3xl bg-white px-5 pb-2 pt-5",
+            !headerContent && "min-h-[60px]",
             headerClassName
           )}
         >
@@ -62,13 +67,13 @@ export function BottomSheet({
           ) : (
             <>
               {!hideTitle && (
-                <h3 className="text-base font-semibold text-gray-900">{title}</h3>
+                <h3 className="pr-12 text-[22px] font-semibold leading-8 text-[#141210]">{title}</h3>
               )}
               {showCloseButton && (
                 <ModalCloseButton
                   type="button"
                   onClick={() => onOpenChange(false)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 bg-transparent shadow-none hover:bg-gray-200"
+                  className="absolute right-4 top-4"
                   aria-label="Закрыть"
                 />
               )}

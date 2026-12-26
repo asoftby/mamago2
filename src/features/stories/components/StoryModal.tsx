@@ -86,6 +86,9 @@ export function StoryModal({
     /* ── Backdrop ── */
     <div
       ref={backdropRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`История: ${activeStory.title}`}
       className="fixed inset-0 z-[100] flex items-center justify-center"
       style={{ background: "rgba(10,10,10,0.72)", backdropFilter: "blur(10px)" }}
       onClick={handleBackdropClick}
@@ -153,7 +156,7 @@ export function StoryModal({
           onScroll={onPause}
         >
           {seenGroupStart === activeItemIndex && (
-            <div data-testid="stories-seen-divider" className="mx-5 border-t border-neutral-200 shrink-0" />
+            <div data-testid="stories-seen-divider" className="mx-5 border-t border-[#ECE6DD] shrink-0" />
           )}
           <StoryModalActionCard
             item={currentItem}

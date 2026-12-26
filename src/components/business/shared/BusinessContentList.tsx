@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useEffect, ReactNode } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
 import { ConfirmDestructiveActionDialog } from "@/components/ui/confirm-destructive-action-dialog";
-import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { ArchiveIcon, HistoryIcon } from "@/components/icons/solar";
+import { StickyAddButton } from "./StickyAddButton";
 import { BusinessEmptyState } from "@/components/business/ui/BusinessEmptyState";
 
 interface BusinessContentListProps<T> {
@@ -26,6 +27,8 @@ interface BusinessContentListProps<T> {
   deleteEntityLabel?: string;
   archivedDeleteDescription?: string;
   getDeleteEntityName?: (item: T) => string | undefined;
+  /** Как разделены элементы списка; по умолчанию — карточки с отступом. */
+  itemsClassName?: string;
 }
 
 export interface ItemHandlers {
@@ -51,6 +54,7 @@ export function BusinessContentList<T extends { id: string }>({
   onUnarchive: onUnarchiveProp,
   getDeleteEntityName,
   archivedDeleteDescription,
+  itemsClassName = "space-y-3",
 }: BusinessContentListProps<T>) {
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
@@ -140,20 +144,16 @@ export function BusinessContentList<T extends { id: string }>({
 
   const tabs = [
     { view: "active" as const, label: "Активные" },
-    ...(enableCompletedView ? [{ view: "completed" as const, label: "Завершённые" }] : []),
+    ...(enableCompletedView ? [{ view: "completed" as const, label: "Прошедшие" }] : []),
     { view: "archived" as const, label: "Архив" },
   ];
   const renderTabs = () => (
-    <div className="flex flex-wrap gap-1 border-b border-stone-200">
-      {tabs.map(tab => (
-        <button key={tab.view} type="button" onClick={() => handleViewChange(tab.view)}
-          className={`px-3 py-2 font-medium transition-colors ${currentView === tab.view
-            ? "border-b-2 border-stone-900 text-stone-950"
-            : "text-stone-500 hover:text-stone-900"}`}>
-          {tab.label}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      aria-label="Какие показывать"
+      options={tabs.map(tab => ({ value: tab.view, label: tab.label }))}
+      value={currentView}
+      onChange={handleViewChange}
+    />
   );
 
   if (items.length === 0) {
@@ -163,7 +163,7 @@ export function BusinessContentList<T extends { id: string }>({
         {renderTabs()}
 
         <BusinessEmptyState
-          icon={emptyIcon}
+          icon={currentView === "active" ? emptyIcon : currentView === "completed" ? <HistoryIcon className="h-8 w-8" /> : <ArchiveIcon className="h-8 w-8" />}
           title={currentView === "active" ? emptyTitle : currentView === "completed" ? "Пока нет завершённых событий" : "Пока нет архивных элементов"}
           description={
             currentView === "active"
@@ -194,28 +194,12 @@ export function BusinessContentList<T extends { id: string }>({
       {/* Filter Tabs */}
       {renderTabs()}
 
-      {/* Add Button */}
-      {allowCreate && currentView === "active" && (
-        <div className="flex justify-stretch md:justify-end">
-          <Button
-            variant="business"
-            asChild
-            className="w-full justify-center rounded-2xl px-4 py-2.5 text-sm font-semibold md:w-auto"
-          >
-            <Link href={addButtonHref}>
-              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-              </svg>
-              {addButtonText}
-            </Link>
-          </Button>
-        </div>
-      )}
-
       {/* Items List */}
-      <div className="space-y-3">
+      <div className={itemsClassName}>
         {items.map((item) => renderItem(item, handlers))}
       </div>
+
+      {allowCreate && currentView === "active" && <StickyAddButton label={addButtonText} href={addButtonHref} />}
     </div>
   );
 }

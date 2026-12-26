@@ -12,5 +12,5 @@ assert.match(city, /\{filterButton\}/);
 assert.match(chips, /-mx-4 -mt-2 mb-0 flex items-center gap-3 overflow-x-auto scroll-smooth px-4 pb-6 pt-2/);
 assert.doesNotMatch(chips, /scroll-smooth pb-3 pt-0/);
 assert.ok(desktop.includes("h-[5px] w-[5px] rounded-full bg-red-500"));
-assert.match(mobile, /SlidersHorizontal/);
+assert.match(mobile, /TuningIcon/);
 console.log("Afisha title / quick filters presentation: OK");

@@ -4,7 +4,7 @@ import { BYN_SYMBOL } from "@/lib/formatters/format-price";
 
 interface BelarusianRubleIconProps {
   className?: string;
-  size?: "default" | "sm" | "md" | "mono" | "card" | "text" | "xs" | "storyPrice";
+  size?: "default" | "sm" | "md" | "mono" | "card" | "text" | "xs" | "storyPrice" | "digit";
 }
 
 const ICON_SIZE = {
@@ -20,9 +20,11 @@ const ICON_SIZE = {
   card: { width: "calc(0.56em + 0.78px)", height: "calc(0.72em + 1px)", align: "middle", translateY: "-0.03em" },
   /** Story modal price: same height as the price digits, sitting on their baseline. */
   storyPrice: { width: "0.58em", height: "0.72em", align: "baseline", translateY: undefined },
+  /** Bold prices: cap height of the digits, stroke thickened to their weight. */
+  digit: { width: "0.6em", height: "0.72em", align: "baseline", translateY: undefined },
 } as const;
 
-const BASELINE_SIZES: ReadonlySet<keyof typeof ICON_SIZE> = new Set(["text", "xs", "storyPrice", "md", "mono"]);
+const BASELINE_SIZES: ReadonlySet<keyof typeof ICON_SIZE> = new Set(["text", "xs", "storyPrice", "md", "mono", "digit"]);
 
 /**
  * Официальный графический символ белорусского рубля (BYN).
@@ -35,7 +37,7 @@ export function BelarusianRubleIcon({ className, size = "default" }: BelarusianR
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 945 1170"
+      viewBox={size === "digit" ? "-24 -24 993 1218" : "0 0 945 1170"}
       aria-label="бел. руб."
       role="img"
       className={cn("inline-block", className)}
@@ -47,8 +49,8 @@ export function BelarusianRubleIcon({ className, size = "default" }: BelarusianR
         flexShrink: 0,
       }}
       fill="currentColor"
-      stroke={size === "text" ? "currentColor" : undefined}
-      strokeWidth={size === "text" ? 28 : undefined}
+      stroke={size === "text" || size === "digit" ? "currentColor" : undefined}
+      strokeWidth={size === "text" ? 28 : size === "digit" ? 48 : undefined}
       strokeLinejoin="round"
     >
       {/* Outer contour + inner counter (hole) extracted from nbrb.ttf glyph "BYN" */}

@@ -91,7 +91,7 @@ export function OffersList({ offers, currentView, offerBoostAvailable = false }:
     <BusinessContentList
       items={offers}
       currentView={currentView}
-      emptyIcon={<Tag className="w-8 h-8 text-gray-400" />}
+      emptyIcon={<Tag className="w-8 h-8 text-[#8B837A]" />}
       emptyTitle="Предложений пока нет"
       emptyDescription="Добавьте первое предложение, чтобы семьи могли быстрее понять выгоду и оставить заявку или перейти к записи."
       addButtonText="Добавить предложение"

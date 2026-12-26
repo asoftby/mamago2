@@ -130,7 +130,7 @@ export function SearchResults({
         "overflow-y-auto overscroll-contain",
         variant === "sheet"
           ? "mt-0 min-h-0 flex-1"
-          : "mt-2 max-sm:min-h-0 max-sm:flex-1 sm:mt-4 sm:max-h-[min(50vh,420px)]",
+          : "mt-2 max-sm:min-h-0 max-sm:flex-1 sm:mt-4 sm:min-h-0 sm:max-h-[min(50vh,420px)]",
       )}
     >
       {showEmptyPanel ? (

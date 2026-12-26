@@ -20,7 +20,7 @@ export default async function DirectLayout({ children }: { children: ReactNode }
   const counts = countConversationsByTab(conversations);
 
   return (
-    <main className="mx-auto min-h-[70vh] w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="mx-auto min-h-[70vh] w-full max-w-6xl px-4 pb-8 pt-4 sm:px-6 lg:px-8 lg:pt-8">
       <DirectInbox variant="customer" initialConversations={conversations} initialCounts={counts}>
         {children}
       </DirectInbox>
