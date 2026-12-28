@@ -468,7 +468,8 @@
 
 .inputBar {
   position: sticky;
-  bottom: 0;
+  /* в кабинете под полем стоит нижняя панель */
+  bottom: var(--biz-bar, 0px);
   margin-top: 22px;
   /* Compact pill: 40px controls + 8px frame, text centred against the send icon. */
   padding: 8px 8px 8px 18px;
