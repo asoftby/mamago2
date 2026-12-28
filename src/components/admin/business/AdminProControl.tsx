@@ -23,14 +23,22 @@ const ERRORS: Record<string, string> = {
 
 type Confirmation = { path: "pro-payment" | "pro-grant"; body: object; lines: string[]; success: string };
 
-export function AdminProControl({ businessId, term, plans }: { businessId: string; term: AdminProTerm; plans: AdminProPlan[] }) {
+export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid }: {
+  businessId: string;
+  term: AdminProTerm;
+  plans: AdminProPlan[];
+  /** Plan named by the invoice being paid. */
+  defaultPlanId?: string;
+  /** Called after a confirmed bank payment, not after a free grant. */
+  onPaid?: () => void;
+}) {
   const router = useRouter();
   const [mode, setMode] = useState<"payment" | "grant" | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [pending, setPending] = useState(false);
   const [refreshing, startTransition] = useTransition();
   const [error, setError] = useState("");
-  const [planId, setPlanId] = useState(plans[0]?.id ?? "");
+  const [planId, setPlanId] = useState(defaultPlanId ?? plans[0]?.id ?? "");
   const [amount, setAmount] = useState("");
   const [documentNumber, setDocumentNumber] = useState("");
   const [documentDate, setDocumentDate] = useState("");
@@ -94,6 +102,7 @@ export function AdminProControl({ businessId, term, plans }: { businessId: strin
       }
       const until = formatAdminDateTime(result.paidUntil ?? result.until);
       toast.success(result.replay ? `Уже учтено ранее, период был до ${until}` : `${confirmation.success} ${until}`);
+      if (confirmation.path === "pro-payment") onPaid?.();
       grantRequest.current = null;
       setAmount("");
       setDocumentNumber("");

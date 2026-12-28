@@ -9,3 +9,16 @@ export async function loadInvoice(id: string, owner?: { businessId: string; crea
   });
   return request && { createdAt: request.createdAt, body: request.messages[0]?.body ?? "" };
 }
+
+/** The admin queue: invoices still waiting for money, or the closed ones. */
+export function listInvoices(closed: boolean) {
+  return prisma.supportThread.findMany({
+    where: { subject: { startsWith: INVOICE_SUBJECT }, status: closed ? "CLOSED" : { not: "CLOSED" } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 100,
+    select: {
+      id: true, createdAt: true, business: { select: { id: true, name: true } },
+      messages: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 1, select: { body: true } },
+    },
+  });
+}

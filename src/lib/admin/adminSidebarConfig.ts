@@ -59,6 +59,7 @@ export const GROUP_MONEY: AdminSidebarGroup = {
   label: "Деньги",
   icon: CreditCard,
   children: [
+    { id: "billing-invoices", label: "Счета", href: adminPath("/billing/invoices"), matchers: [{ type: "prefix", value: adminPath("/billing/invoices") }] },
     { id: "billing-overview", label: "Итоги", href: adminPath("/billing"), matchers: [{ type: "exact", value: adminPath("/billing") }] },
     { id: "billing-transactions", label: "Операции", href: adminPath("/billing/transactions"), matchers: [{ type: "prefix", value: adminPath("/billing/transactions") }] },
     { id: "billing-businesses", label: "Балансы", href: adminPath("/billing/businesses"), matchers: [{ type: "prefix", value: adminPath("/billing/businesses") }] },
