@@ -6,7 +6,7 @@ const chips = readFileSync(new URL("./EventQuickFilters.tsx", import.meta.url), 
 const desktop = readFileSync(new URL("./RefinementFiltersButtonCompact.tsx", import.meta.url), "utf8");
 const mobile = readFileSync(new URL("../mobile/MobileFilterButton.tsx", import.meta.url), "utf8");
 
-assert.match(city, /<div className="flex items-center justify-between gap-3">\s*<H1[^>]*><CityTitle/);
+assert.match(city, /<div className="flex items-center justify-between gap-3">\s*<h1[^>]*><CityTitle/);
 assert.match(city, /\{filterButton\}/);
 // Shadow room lives inside the scroller (pt-2/pb-6) and is offset by margins: outer spacing stays 24px.
 assert.match(chips, /-mx-4 -mt-2 mb-0 flex items-center gap-3 overflow-x-auto scroll-smooth px-4 pb-6 pt-2/);

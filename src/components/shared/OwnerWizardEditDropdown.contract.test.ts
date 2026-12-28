@@ -9,7 +9,7 @@ test("event owner edit button is canonical for all publication editors", () => {
   const event = source("../event-page/OwnerEditDropdown.tsx");
   const offer = source("../offers/OwnerOfferEditDropdown.tsx");
   const publicOffer = source("../offers/PublicOfferHero.tsx");
-  assert.match(canonical, /h-14 w-full rounded-full border-black bg-black/);
+  assert.match(canonical, /<SheetDialog/);
   assert.match(canonical, /label = "Редактировать"/);
   assert.match(canonical, /returnTo=/);
   assert.match(event, /<OwnerWizardEditDropdown steps=\{steps\}/);

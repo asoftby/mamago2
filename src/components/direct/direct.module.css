@@ -7,7 +7,7 @@
 .businessPage {
   --font-display: var(--font-pt-serif), Georgia, serif;
   --font-body: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: Menlo, ui-monospace, monospace;
+  --font-mono: var(--font-sans);
   --page: #ffffff;
   --bg: #f6f2ea;
   --paper: #faf7f1;

@@ -3,6 +3,8 @@ import { getCurrentUser } from "@/lib/auth/server";
 import prisma from "@/lib/prisma";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { getBusinessPayer } from "@/server/business/payerProfile";
+import { invoicePayer } from "@/lib/billing/payer";
 import { getMyBusiness } from "@/server/business/getMyBusiness";
 import { buildSurfaceRedirectDestination } from "@/lib/routing/surface";
 import { getCurrentRequestRoutingContext } from "@/lib/routing/requestContext";
@@ -110,6 +112,7 @@ export default async function BusinessDashboardPage({
       averageRating: stats.averageRating,
       items: reviews.map((r) => ({ id: r.id, authorName: r.authorName, rating: r.rating, text: r.text, createdAt: r.createdAt, canReply: r.source === "MAMAGO" && !r.ownerReplyText, placeTitle: r.target.title })),
     },
+    needsRequisites: canBill && !invoicePayer((await getBusinessPayer(user.id)).profile),
     billing: canBill
       ? { plan: await currentPlan(business.id), balance: workspace.billingSummary?.account.depositBalance?.toNumber() ?? 0 }
       : null,

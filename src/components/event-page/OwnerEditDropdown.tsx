@@ -4,9 +4,9 @@ import { usePathname } from "next/navigation";
 import { OwnerWizardEditDropdown } from "@/components/shared/OwnerWizardEditDropdown";
 import { editorEventEditHref } from "@/lib/content-editor/types";
 import {
-  EVENT_WIZARD_STEPS,
+  EVENT_WIZARD_GROUPS,
   TOTAL_EVENT_WIZARD_STEPS,
-} from "@/components/business/wizard/event/eventWizardSteps.config";
+} from "@/components/business/wizard/event/groups";
 import { businessFormCopy } from "@/components/business/wizard/businessFormLabels";
 
 /**
@@ -24,7 +24,7 @@ export function OwnerEditDropdown({
   const returnTo = encodeURIComponent(pathname);
 
   const steps = [
-    ...EVENT_WIZARD_STEPS.map((s) => ({
+    ...EVENT_WIZARD_GROUPS.map((s) => ({
       href: `${base}?step=${encodeURIComponent(String(s.id))}&returnTo=${returnTo}`,
       label: s.title,
     })),

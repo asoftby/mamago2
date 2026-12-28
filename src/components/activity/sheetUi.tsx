@@ -72,7 +72,9 @@ export function SheetDialog({ open, onOpenChange, title, children }: {
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* Фокус на само окно: иначе первая плитка выглядит выбранной. */}
       <DialogContent aria-describedby={undefined}
+        onOpenAutoFocus={(event) => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus(); }}
         className="max-h-[calc(100dvh-2rem)] min-w-0 gap-0 overflow-x-hidden overflow-y-auto bg-white p-0 sm:max-w-md sm:rounded-3xl">
         <DialogTitle className="sr-only">{title}</DialogTitle>
         {children}

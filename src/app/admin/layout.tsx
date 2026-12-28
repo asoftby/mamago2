@@ -96,7 +96,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <BackofficeProviders>
       <NotificationSurfaceBootstrap surface="admin" />
-      <div className="min-h-screen bg-gray-50 font-sans antialiased">
+      <div data-admin-cabinet className="biz-cabinet min-h-screen bg-gray-50 font-sans antialiased">
         {/* Global Header */}
         <AdminHeader
           userEmail={user.email || undefined}

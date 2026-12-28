@@ -61,7 +61,7 @@ export const desktopDialogShellLarge = [
  * Только Dialog: DefaultAuthModal, SiteAuthModal, FamilyMemberSheet,
  * AddParticipantModal, EventPageView, auth modals, и др.
  *
- * Кастом fixed overlay: MobileSearchSheet, MyPlanProvider preview, RefinementFiltersModal,
+ * Кастом fixed overlay: MyPlanProvider preview, RefinementFiltersModal,
  * StoryModal, AddParticipantModal overlay, admin billing, и др.
  *
  * Стандарт дальше: новые экраны — через ResponsiveOverlay; миграция постепенная.

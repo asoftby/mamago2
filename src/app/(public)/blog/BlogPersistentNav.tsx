@@ -1,8 +1,12 @@
 "use client";
 
+import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
+import { cn } from "@/lib/utils";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { BoltIcon } from "@/components/icons/solar";
+import { journalTypeFilterHref, parseJournalTypeFilter } from "@/lib/journal/journalCardMeta";
 import { buildPublicPath } from "@/lib/routing/surface";
 import { buildCityPublicPath } from "@/lib/routing/cityPaths";
 import type { CityBlogCategory } from "@/server/article/cityBlogCategories";
@@ -36,6 +40,9 @@ export function BlogPersistentNav({ citySlug, categories }: {
   const sectionPrefix = `${base}/category/`;
   const articlePrefix = `${base}/`;
   const isArticle = pathname.startsWith(articlePrefix) && !pathname.startsWith(sectionPrefix) && pathname !== base;
+  // «Breaking News» is a section of the journal too; it lives at ?type= on the journal page.
+  const inNews = parseJournalTypeFilter(useSearchParams().get("type")) === "BREAKING_NEWS" && pathname === base;
+  const newsHref = buildPublicPath(journalTypeFilterHref(base, "BREAKING_NEWS"));
   const activeSlug = pathname.startsWith(sectionPrefix)
     ? pathname.slice(sectionPrefix.length).split("/")[0]
     : isArticle ? articleSection : null;
@@ -102,7 +109,7 @@ export function BlogPersistentNav({ citySlug, categories }: {
     else if (left + active.offsetWidth > scroller.scrollLeft + scroller.clientWidth) {
       scroller.scrollLeft = left + active.offsetWidth - scroller.clientWidth;
     }
-  }, [activeSlug, priorityOrder]);
+  }, [activeSlug, inNews, priorityOrder]);
 
   // The scrollbar is visually hidden; desktop needs visible navigation controls.
   useLayoutEffect(() => {
@@ -148,13 +155,13 @@ export function BlogPersistentNav({ citySlug, categories }: {
     <section className="pt-2 sm:pt-4" aria-label="Разделы журнала">
       {/* Заголовок над чипами на телефоне; h1 страницы остаётся в разметке. */}
       {!isArticle && (
-        <p aria-hidden className="px-6 pb-2 text-[28px] font-semibold leading-[1.15] tracking-[-0.03em] text-[#141210] md:hidden">Журнал</p>
+        <p aria-hidden className={cn(SECTION_TITLE_CLASS, "px-6 pb-2 md:hidden")}>Журнал</p>
       )}
       <div className="site-wrap relative">
       <nav ref={scrollRef} className="no-scrollbar flex h-[56px] items-center gap-2 overflow-x-auto overflow-y-hidden whitespace-nowrap px-6 sm:px-7" aria-label="Разделы журнала">
         {pills.map((pill) => {
-          const active = pill.slug === activeSlug;
-          return (
+          const active = !inNews && pill.slug === activeSlug;
+          const chip = (
             <Link
               key={pill.id}
               ref={active ? activeRef : undefined}
@@ -183,6 +190,17 @@ export function BlogPersistentNav({ citySlug, categories }: {
                 </span>
               {pill.name}
             </Link>
+          );
+          if (pill.id !== "all") return chip;
+          return (
+            <Fragment key={pill.id}>
+              {chip}
+              <Link ref={inNews ? activeRef : undefined} href={newsHref} prefetch aria-current={inNews ? "page" : undefined}
+                className={`${JOURNAL_CHIP} ${inNews ? JOURNAL_CHIP_ACTIVE : JOURNAL_CHIP_IDLE}`}>
+                <span className={JOURNAL_CHIP_THUMB} aria-hidden="true"><BoltIcon className="h-5 w-5" /></span>
+                Breaking News
+              </Link>
+            </Fragment>
           );
         })}
       </nav>

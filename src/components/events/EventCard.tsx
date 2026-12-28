@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { PublicCatalogCardCover, PublicCatalogCardDetails, PublicCatalogCardCategory } from "@/components/catalog/PublicCatalogCardCore";
+import { DISCUSSIONS_COUNT, REPUTATION_SAMPLE } from "@/features/discussions/count";
 import { cn } from "@/lib/utils";
 import { SaveHeart } from "@/features/save/SaveHeart";
 import type { HomePlanAttribution } from "@/features/save/planAttribution";
@@ -17,8 +18,11 @@ export type EventCardProps = {
   title: string;
   rating?: number;
   reviewsCount?: number;
+  discussionsCount?: number;
   isPromoted?: boolean;
   href: string;
+  /** Обычный клик открывает быстрый просмотр; ссылка остаётся для новой вкладки и поиска. */
+  onOpen?: () => void;
   imageUrl?: string | null;
   /** Keep genuinely above-the-fold covers eager and high priority. */
   imagePriority?: boolean;
@@ -50,6 +54,8 @@ export type EventCardProps = {
     dateISO?: string | null;
     dateEndISO?: string | null;
     source?: string;
+    /** Занятия и предложения сохраняются по offerId. */
+    offerId?: string;
     /** Preserve recommendation conversion attribution through shared EventCard. */
     planAttribution?: HomePlanAttribution;
   };
@@ -61,9 +67,11 @@ export type EventCardProps = {
 export function EventCard({
   id,
   title,
-  rating,
-  reviewsCount,
+  rating: realRating,
+  reviewsCount: realReviews,
+  discussionsCount = DISCUSSIONS_COUNT,
   href,
+  onOpen,
   imageUrl,
   imagePriority = false,
   categoryLabel,
@@ -84,9 +92,17 @@ export function EventCard({
   const aspectRatio = poster ? poster.aspectRatio : coverRatio;
   // Fixed framing keeps the legacy default (center) without extra classes.
   const objectPositionClass = poster?.objectPosition === "top" ? "object-top" : undefined;
+  const sample = realReviews ? null : REPUTATION_SAMPLE;
+  const rating = sample?.rating ?? realRating;
+  const reviewsCount = sample?.reviewsCount ?? realReviews;
   return (
     <div className={cn("group relative select-none", className)}>
-      <Link href={href} className="block focus:outline-none">
+      <Link href={href} className="block focus:outline-none"
+        onClick={onOpen ? (event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onOpen();
+        } : undefined}>
         <PublicCatalogCardCover
           imageUrl={imageUrl} title={title} aspectRatio={aspectRatio}
           imagePriority={imagePriority} coverFit={coverFit}
@@ -95,7 +111,7 @@ export function EventCard({
           placeholder={categoryLabel ? <PublicCatalogCardCategory label={categoryLabel} placeholder /> : null}
         />
 
-        <PublicCatalogCardDetails rating={rating} reviewsCount={reviewsCount} title={title} label={metaLabel} priceLabel={priceLabel}
+        <PublicCatalogCardDetails rating={rating} reviewsCount={reviewsCount} discussionsCount={discussionsCount} title={title} label={metaLabel} priceLabel={priceLabel}
           category={categoryLabel ? <PublicCatalogCardCategory label={categoryLabel} /> : null} />
       </Link>
 
@@ -110,6 +126,7 @@ export function EventCard({
       {saveMeta && (
         <SaveHeart
           activityId={id}
+          offerId={saveMeta.offerId}
           activityTitle={title}
           coverImageUrl={imageUrl}
           ticket={{ priceLabel }}

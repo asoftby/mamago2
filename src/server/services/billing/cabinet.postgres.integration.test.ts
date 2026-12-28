@@ -34,7 +34,7 @@ test("verified owners can ask for an invoice without activating PRO or moving mo
   assert.equal(url.pathname, "/gate");
   const owner = await prisma.user.create({ data: { email: randomUUID() + "@example.test" } });
   const business = await prisma.business.create({ data: {
-    name: "Synthetic cabinet", ownerUserId: owner.id, verificationStatus: "APPROVED", operationalStatus: "ACTIVE",
+    name: "Synthetic cabinet", legalName: "Synthetic payer", subjectType: "COMPANY", unp: "100000000", ownerUserId: owner.id, verificationStatus: "APPROVED", operationalStatus: "ACTIVE",
     members: { create: { userId: owner.id, role: "OWNER" } },
   } });
   const businessId = business.id;
@@ -46,12 +46,28 @@ test("verified owners can ask for an invoice without activating PRO or moving mo
   assert.deepEqual((await proOffers()).map(o => o.price), ["59.00", "490.00"]);
   const payload = { businessId, requestKey: randomUUID(), invoice: { code: "business_pro", price: "59.00" } };
   assert.equal((await postAs(owner.id, { ...payload, businessId: "other" })).status, 403);
-  assert.equal((await postAs(owner.id, { ...payload, invoice: { code: "business_pro", price: "1.00" } })).status, 409);
+  // Nothing is issued until the recipient's bank details are filled in.
+  assert.equal((await postAs(owner.id, payload)).status, 409);
+  await prisma.billingSeller.create({ data: {
+    name: "Synthetic seller", unp: "100000000", address: "Synthetic address", email: "seller@example.test",
+    bankAccount: "BY00TEST00000000000000000000", bankName: "Synthetic bank", bankCode: "TESTBY22",
+  } });
   assert.equal((await postAs(owner.id, payload)).status, 201);
   assert.equal((await postAs(owner.id, payload)).status, 201);
   assert.equal(await prisma.supportThread.count({ where: { businessId } }), 1);
-  assert.equal((await postAs(owner.id, { businessId, requestKey: randomUUID(), invoice: { code: "advertising" } })).status, 201);
+  assert.equal((await postAs(owner.id, { businessId, requestKey: randomUUID(), invoice: { code: "advertising", price: "50.00" } })).status, 201);
   assert.equal(await prisma.supportThread.count({ where: { businessId } }), 2);
+  // A second owner: creating requests is rate limited per user.
+  const other = await prisma.user.create({ data: { email: randomUUID() + "@example.test" } });
+  const shop = await prisma.business.create({ data: {
+    name: "Synthetic shop", ownerUserId: other.id, verificationStatus: "APPROVED", operationalStatus: "ACTIVE",
+    members: { create: { userId: other.id, role: "OWNER" } },
+  } });
+  const attempt = async (payload: object) => (await postAs(other.id, { businessId: shop.id, requestKey: randomUUID(), ...payload })).status;
+  assert.equal(await attempt({ invoice: { code: "advertising" } }), 400);
+  assert.equal(await attempt({ invoice: { code: "business_pro", price: "1.00" } }), 409);
+  assert.equal(await attempt({ invoice: { code: "advertising", price: "50.00" } }), 409);
+  assert.equal(await attempt({ subject: "Счёт на PRO", body: "1.00" }), 400);
   assert.equal(await prisma.billingAccount.count({ where: { businessId } }), 0);
   assert.equal((await currentPlan(businessId)).name, "FREE");
 });

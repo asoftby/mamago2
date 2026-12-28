@@ -1,22 +1,18 @@
 "use client";
 
-import { OfferCard } from "./OfferCard";
-import { EVENT_CARD_SHELL } from "@/components/events/eventCardLayout";
+import { OfferCard, type OfferCardProps } from "./OfferCard";
+import { HOME_CARD_IMAGE_SIZES, HOME_CARD_SHELL } from "@/components/events/eventCardLayout";
 import { HorizontalCardRow } from "@/features/city-home/components/HorizontalCardRow";
 import { CityHomeAllLink } from "@/features/city-home/components/CityHomeAllLink";
 
-export type RelatedOffer = {
-  id: string;
-  title: string;
-  href: string;
-  image: string | null;
-  price: string | null;
-};
+export type RelatedOffer = Pick<OfferCardProps, "id" | "title" | "href" | "imageUrl" | "priceLabel" | "dateLabel" | "categoryLabel" |
+  "rating" | "reviewsCount" | "isPromoted" | "saveDateISO" | "saveDateEndISO">;
 
 /** Same carousel, poster sizing and offer cards as the city homepage classes row. */
-export function RelatedOffersCarousel({ offers, citySlug }: {
+export function RelatedOffersCarousel({ offers, citySlug, title = "Другие наши предложения" }: {
   offers: RelatedOffer[];
   citySlug: string;
+  title?: string;
 }) {
   if (!offers.length) return null;
 
@@ -25,20 +21,14 @@ export function RelatedOffersCarousel({ offers, citySlug }: {
       <HorizontalCardRow
         headerTitle={
           <h2 id="other-business-offers-title" className="font-editorial text-2xl md:text-3xl">
-            Другие наши предложения
+            {title}
           </h2>
         }
         navLeading={<CityHomeAllLink href={`/${citySlug}/classes`} label="[все занятия]" />}
       >
         {offers.map((item) => (
-          <div key={item.id} className={EVENT_CARD_SHELL}>
-            <OfferCard
-              id={item.id}
-              title={item.title}
-              href={item.href}
-              imageUrl={item.image}
-              priceLabel={item.price ?? undefined}
-            />
+          <div key={item.id} className={HOME_CARD_SHELL}>
+            <OfferCard {...item} coverRatio="1/1" imageSizes={HOME_CARD_IMAGE_SIZES} />
           </div>
         ))}
       </HorizontalCardRow>

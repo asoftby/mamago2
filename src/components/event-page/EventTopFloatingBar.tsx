@@ -92,7 +92,7 @@ export function EventTopFloatingBar({
                   {numPart}
                 </span>
                 {currencyPart && (
-                  <span className="text-[11px] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "Menlo, monospace" }}>
+                  <span className="text-[11px] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "var(--font-sans)" }}>
                     {currencyPart}
                   </span>
                 )}

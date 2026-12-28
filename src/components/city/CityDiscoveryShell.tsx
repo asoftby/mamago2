@@ -3,10 +3,11 @@
 import { cn } from "@/lib/utils";
 import { ActiveFiltersLine } from "@/components/discovery/ActiveFiltersLine";
 import { ActiveOccasionsProvider } from "@/components/discovery/FestiveOccasion";
+import { ListingWhoRow } from "@/components/discovery/ListingWhoRow";
 import { ListingWhenChips } from "@/components/discovery/ListingWhenChips";
 import { isEventDateLanding, type EventLanding } from "@/lib/discovery/eventLandings";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
-import { whereToGoTitle } from "@/features/city-home/lib/whereTitle";
+import { forWhomTitle, whereToGoTitle } from "@/features/city-home/lib/whereTitle";
 import { useEffect, useSyncExternalStore } from "react";
 import { Container } from "@/components/ui/Container";
 import { RouteCard } from "@/components/routes/RouteCard";
@@ -14,15 +15,12 @@ import { DiscoveryActivitiesGrid } from "@/components/discovery/DiscoveryActivit
 import type { KudaListingProps } from "@/components/discovery/KudaMasonryListing";
 import type { ImplicitListingFilters } from "@/features/filters/discovery/discoveryFilterParams";
 import { Intent } from "@/lib/intent";
-import { H1 } from "@/components/ui/typography";
+import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
 import { CityTitle } from "@/components/ui/CityTitle";
 
-/** Заголовок раздела — serif 400/30px; город выделяется курсивом (CityTitle). */
 const noSubscribe = () => () => {};
 const LANDING_WHEN = { today: " сегодня", tomorrow: " завтра", weekend: " на выходных" } as const;
 
-const DISCOVERY_TITLE_CLASS =
-  "px-1 font-serif text-[30px] font-normal leading-[1.1] tracking-[-0.03em]";
 import { DISCOVERY_INTENT_CONFIG } from "@/lib/discovery/discoveryIntentConfig";
 import { formatCityTitle, getCityLocativePhrase } from "@/lib/city/cityDisplayNames";
 import { useDiscoveryFilters } from "@/features/filters/discovery/filters.store";
@@ -42,13 +40,8 @@ import { buildScopedEventHref } from "@/lib/city/scopedEventBrowsing";
 import { useCity } from "@/contexts/CityContext";
 import { CityBirthdayCtaBlock } from "@/features/city-home/components/CityBirthdayCtaBlock";
 
-/** На телефоне заголовок «Куда пойти» — простой, без курсива. */
-const KUDA_PHONE_TITLE_CLASS =
-  "max-lg:px-0 max-lg:font-sans max-lg:text-[28px] max-lg:font-semibold max-lg:leading-[1.15] max-lg:[&>span]:not-italic max-lg:[&>span]:text-[#141210]";
-
-function BirthdayQuickStartBanner({ city }: { city: string }) {
-  return <CityBirthdayCtaBlock href={`/${city}/birthday/make`} />;
-}
+/** «Куда пойти» sets the look of section pages; on the phone the city is not highlighted. */
+const KUDA_PHONE_TITLE_CLASS = "max-lg:px-0 max-lg:[&>span]:not-italic max-lg:[&>span]:text-[#141210]";
 
 interface CityDiscoveryShellProps {
   city: string;
@@ -109,11 +102,15 @@ export function CityDiscoveryShell({
   const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
   const family = useFamilyPersona();
   const dateLanding = eventLanding && isEventDateLanding(eventLanding) ? eventLanding : null;
-  const pageTitle = intent === "kuda" && hydrated && family?.personas.length && (!eventLanding || dateLanding)
+  // «Занятия для Степана», «Праздники для Степана»: на общих страницах разделов, не в категориях.
+  const named = hydrated && family && (intent === "birthday" || (intent === "classes" && activeClassChipSlug === "all"))
+    ? forWhomTitle(intent === "classes" ? "Занятия" : "Праздники", family.personas, family.selectedPersonaIds, getCityLocativePhrase(city))
+    : null;
+  const pageTitle = named ?? (intent === "kuda" && hydrated && family?.personas.length && (!eventLanding || dateLanding)
     ? whereToGoTitle(family.personas, family.selectedPersonaIds, getCityLocativePhrase(city),
         dateLanding ? LANDING_WHEN[dateLanding] : kudaDateRangeTitleSuffix(applied))
     : (pageTitleOverride ?? formatCityTitle(intentConfig.titleTemplate, city)) +
-      (eventLanding ? "" : intent === "kuda" ? kudaDateRangeTitleSuffix(applied) : whenPresetPageTitleSuffix(applied));
+      (eventLanding ? "" : intent === "kuda" ? kudaDateRangeTitleSuffix(applied) : whenPresetPageTitleSuffix(applied)));
 
   /** Мобильная (< lg) кнопка ⚙ фильтров справа от заголовка раздела. */
   const filterButton = intentConfig.hasFilters ? (
@@ -137,7 +134,7 @@ export function CityDiscoveryShell({
       <main className="min-h-screen bg-white pb-20">
         <Container className="pt-6 space-y-6">
           <div className="flex items-start justify-between">
-            <H1 className={DISCOVERY_TITLE_CLASS}><CityTitle title={pageTitle} citySlug={city} /></H1>
+            <h1 className={cn(SECTION_TITLE_CLASS, "px-1")}><CityTitle title={pageTitle} citySlug={city} /></h1>
             <div className="flex shrink-0 items-center gap-2">
               {filterButton}
               <Link
@@ -168,52 +165,18 @@ export function CityDiscoveryShell({
     );
   }
 
-  // ── Birthday: CTA block + approved party offers ───────────────────────────────────────
-  if (intent === "birthday") {
-    return (
-      <main className="min-h-screen bg-white pb-20">
-        <Container className="pt-10 space-y-6">
-          <div className="flex items-start justify-between gap-3">
-            <H1 className={DISCOVERY_TITLE_CLASS}><CityTitle title={pageTitle} citySlug={city} /></H1>
-            {filterButton}
-          </div>
-
-          <BirthdayQuickStartBanner city={city} />
-          <DiscoveryActivitiesGrid
-            listingCitySlug={city}
-            activities={discoveryActivities ?? []}
-            coverRatio="1/1"
-            emptyTitle="Пока нет предложений для праздника"
-            emptyDescription="В этом городе пока нет опубликованных услуг и пакетов для праздников. Собрать свой праздник можно в конструкторе выше."
-          />
-          {birthdayPagination && birthdayPagination.totalPages > 1 ? (
-            <nav aria-label="Страницы предложений для праздника" className="flex flex-wrap items-center justify-center gap-3 pt-4">
-              {birthdayPagination.page > 1 ? (
-                <Link className="rounded-full border px-5 py-2 text-sm" href={birthdayPagination.page === 2 ? `/${city}/birthday` : `/${city}/birthday?page=${birthdayPagination.page - 1}`}>
-                  Назад
-                </Link>
-              ) : null}
-              <span className="text-sm text-muted-foreground">Страница {birthdayPagination.page} из {birthdayPagination.totalPages}</span>
-              {birthdayPagination.page < birthdayPagination.totalPages ? (
-                <Link className="rounded-full border px-5 py-2 text-sm" href={`/${city}/birthday?page=${birthdayPagination.page + 1}`}>
-                  Далее
-                </Link>
-              ) : null}
-            </nav>
-          ) : null}
-        </Container>
-      </main>
-    );
-  }
-
-  // ── Default: activities ────────────────────────────────────────────────────
+  // ── «Куда пойти», «Занятия», «Праздник»: one page ──────────────────────────
+  const pagination = intent === "classes" ? classesPagination : intent === "birthday" ? birthdayPagination : undefined;
+  const pageHref = (page: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(listingSearchParams).map(([key, value]) => [key, Array.isArray(value) ? value[0] ?? "" : value ?? ""])), page: String(page) })}`;
   return (
     <main className="min-h-screen bg-white pb-20">
-      <Container className={cn("pt-10 space-y-6", intent === "kuda" && "max-lg:space-y-4 max-lg:px-6 max-lg:pt-2")}>
+      <Container className={cn("pt-10 space-y-6", "max-lg:space-y-4 max-lg:px-6 max-lg:pt-2")}>
         <div className="flex items-center justify-between gap-3">
-          <H1 className={cn(DISCOVERY_TITLE_CLASS, intent === "kuda" && KUDA_PHONE_TITLE_CLASS)}><CityTitle title={pageTitle} citySlug={city} /></H1>
+          <h1 className={cn(SECTION_TITLE_CLASS, "px-1", KUDA_PHONE_TITLE_CLASS)}><CityTitle title={pageTitle} citySlug={city} /></h1>
           {filterButton}
         </div>
+        <ListingWhoRow citySlug={city} />
+        {intent === "birthday" ? <CityBirthdayCtaBlock href={`/${city}/birthday/make`} /> : null}
         {intent === "kuda" ? (
           <>
             <div className="space-y-3 lg:hidden">
@@ -237,23 +200,21 @@ export function CityDiscoveryShell({
           activities={discoveryActivities ?? []}
           kudaListing={intent === "kuda" ? kudaListing : undefined}
           implicitFilters={implicitFilters}
-          coverRatio={intent === "classes" ? "1/1" : undefined}
+          coverRatio={intent === "kuda" ? undefined : "1/1"}
           emptyTitle={
             intent === "classes"
               ? "Пока нет занятий по вашему запросу"
+              : intent === "birthday" ? "Пока нет предложений для праздника"
               : outOfSeason ? "Новогодняя афиша вне сезона" : undefined
           }
-          emptyDescription={outOfSeason ? "Новогодняя подборка появится с началом сезона. Пока можно посмотреть ближайшие семейные события." : undefined}
+          emptyDescription={intent === "birthday" ? "Измените фильтры или соберите свой праздник в конструкторе выше."
+            : outOfSeason ? "Новогодняя подборка появится с началом сезона. Пока можно посмотреть ближайшие семейные события." : undefined}
         />
-        {intent === "classes" && classesPagination && classesPagination.totalPages > 1 ? (
-          <nav aria-label="Страницы занятий" className="flex flex-wrap items-center justify-center gap-3 pt-4">
-            {classesPagination.page > 1 ? (
-              <Link className="rounded-full border px-5 py-2 text-sm" href={`?${new URLSearchParams({ ...Object.fromEntries(Object.entries(listingSearchParams).map(([key, value]) => [key, Array.isArray(value) ? value[0] ?? "" : value ?? ""])), page: String(classesPagination.page - 1) }).toString()}`}>Назад</Link>
-            ) : null}
-            <span className="text-sm text-muted-foreground">Страница {classesPagination.page} из {classesPagination.totalPages}</span>
-            {classesPagination.page < classesPagination.totalPages ? (
-              <Link className="rounded-full border px-5 py-2 text-sm" href={`?${new URLSearchParams({ ...Object.fromEntries(Object.entries(listingSearchParams).map(([key, value]) => [key, Array.isArray(value) ? value[0] ?? "" : value ?? ""])), page: String(classesPagination.page + 1) }).toString()}`}>Далее</Link>
-            ) : null}
+        {pagination && pagination.totalPages > 1 ? (
+          <nav aria-label="Страницы" className="flex flex-wrap items-center justify-center gap-3 pt-4">
+            {pagination.page > 1 ? <Link className="rounded-full border px-5 py-2 text-sm" href={pageHref(pagination.page - 1)}>Назад</Link> : null}
+            <span className="text-sm text-muted-foreground">Страница {pagination.page} из {pagination.totalPages}</span>
+            {pagination.page < pagination.totalPages ? <Link className="rounded-full border px-5 py-2 text-sm" href={pageHref(pagination.page + 1)}>Далее</Link> : null}
           </nav>
         ) : null}
         {intent === "kuda" && city !== globalCitySlug && (

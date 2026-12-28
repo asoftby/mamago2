@@ -5,10 +5,13 @@ import { PRIMARY_NAVIGATION_ITEMS } from "@/lib/discovery/discoveryIntentConfig"
 import { appendCityQuery } from "@/lib/city/appendCityQuery";
 import { cn } from "@/lib/utils";
 
+/** Цвет Журнала — один для главной и «Найти». */
+export const JOURNAL_TONE = { background: "bg-[#DCEFE2]", color: "text-[#245C3B]" };
+
 const TILES = [
   { id: "classes", Icon: BrushIcon, background: "bg-[#F7E3B0]", color: "text-[#6B4A08]" },
   { id: "birthday", Icon: CakeIcon, background: "bg-[#FFE0C9]", color: "text-[#A84A22]" },
-  { id: "journal", Icon: BookIcon, background: "bg-[#D3E4E6]", color: "text-[#1D4552]" },
+  { id: "journal", Icon: BookIcon, ...JOURNAL_TONE },
 ] as const;
 
 /** Занятия · Праздник · Журнал: вытянутые чипы под семьёй. Labels, links and availability come from the shared navigation config. */

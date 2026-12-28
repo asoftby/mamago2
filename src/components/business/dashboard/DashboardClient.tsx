@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { VerifiedIcon } from "@/components/icons/solar";
+import { PayerNotice } from "@/components/business/billing/PayerNotice";
 import { AddPublicationButton } from "@/components/business/dashboard/AddPublicationButton";
 import { DashboardBillingBlock, type DashboardBilling } from "@/components/business/dashboard/DashboardBillingBlock";
 import { DashboardReviews, type DashboardReviewsData } from "@/components/business/dashboard/DashboardReviews";
@@ -28,6 +29,8 @@ export type DashboardData = {
   publications: DashboardPublication[];
   bookings: DashboardBooking[];
   reviews: DashboardReviewsData;
+  /** Владельцу без реквизитов плательщика счёт выставить нельзя. */
+  needsRequisites: boolean;
   /** null — участник команды без доступа к деньгам. */
   billing: DashboardBilling | null;
   hrefs: {
@@ -63,6 +66,8 @@ export function DashboardClient({ data, verification, assistant }: {
       </h1>
       {data.verified ? null : verification}
       <DashboardLearning autoOpen={data.tourAutoOpen} />
+
+      {data.needsRequisites && <PayerNotice />}
 
       {data.cardCount === 0 ? (
         <NewBusinessDashboard />

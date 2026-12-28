@@ -1277,7 +1277,7 @@ export function PlanMainContent({
         <h3 className="m-0 text-[18px] font-semibold tracking-[-.01em] text-[var(--mp-tx)]">{dayContextLabel}</h3>
         <span className="flex min-w-0 items-center gap-1">
           <span
-            style={{ fontFamily: "Menlo, ui-monospace, SFMono-Regular, Monaco, Consolas, monospace" }}
+            style={{ fontFamily: "var(--font-sans)" }}
             className="min-w-0 truncate text-right text-[12px] text-[var(--mp-tx2)]"
           >
             {audienceLabel}

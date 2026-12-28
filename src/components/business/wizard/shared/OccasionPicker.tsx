@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { cn } from "@/lib/utils";
-import { Check } from "lucide-react";
+import { ToggleChip } from "@/components/discovery/quickChips";
 
 type OccasionOption = {
   id: string;
@@ -100,24 +99,16 @@ export function OccasionPicker({
           const selected = value.includes(o.id);
           const chipDisabled = disabled || (!selected && limitReached);
           return (
-            <button
+            // Тот же праздничный чип, что и на сайте.
+            <ToggleChip
               key={o.id}
-              type="button"
+              occasionSlug={o.slug}
+              active={selected}
               disabled={chipDisabled}
-              aria-pressed={selected}
               onClick={() => toggle(o.id)}
-              className={cn(
-                "inline-flex items-center rounded-full border px-3 py-1 text-sm transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
-                selected
-                  ? "border-primary bg-primary text-white"
-                  : "border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50",
-                chipDisabled && "cursor-not-allowed opacity-50",
-              )}
             >
-              {selected ? <Check className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> : null}
               {o.name}
-            </button>
+            </ToggleChip>
           );
         })}
       </div>

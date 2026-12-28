@@ -13,8 +13,9 @@ import { EventPriceNotes } from "./EventPriceNotes";
 import { EventBlock } from "./EventBlock";
 
 /** Back to the catalogue, share and save: the only actions above the cover. */
-export function EventTopBar({ backHref, title, isSaved, savedLabel, onSave }: {
+export function EventTopBar({ backHref, backLabel = "Куда пойти", title, isSaved, savedLabel, onSave }: {
   backHref: string;
+  backLabel?: string;
   title: string;
   isSaved: boolean;
   savedLabel?: string | null;
@@ -28,7 +29,7 @@ export function EventTopBar({ backHref, title, isSaved, savedLabel, onSave }: {
       <div className="flex items-center">
         <Link href={backHref} className="flex h-11 items-center gap-2 font-semibold text-[#141210]">
           <ArrowLeftIcon className="h-5 w-5" aria-hidden />
-          Куда пойти
+          {backLabel}
         </Link>
         <span className="flex-1" />
         <button type="button" onClick={() => setShareOpen(true)} aria-label="Поделиться" className={icon}>

@@ -103,10 +103,10 @@ export function ModerationQueueRowActions({ item, onResolved }: Props) {
 
   return (
     <>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Link
           href={item.reviewHref}
-          className="text-sm font-medium text-stone-600 transition hover:text-stone-950 hover:underline"
+          className="text-sm font-medium text-gray-600 transition hover:text-gray-950 hover:underline"
         >
           Открыть
         </Link>
@@ -146,7 +146,7 @@ export function ModerationQueueRowActions({ item, onResolved }: Props) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-2">
-            <label htmlFor={`revision-reason-${item.id}`} className="text-sm font-medium text-stone-800">
+            <label htmlFor={`revision-reason-${item.id}`} className="text-sm font-medium text-gray-800">
               Что необходимо исправить
             </label>
             <Textarea
@@ -176,7 +176,7 @@ export function ModerationQueueRowActions({ item, onResolved }: Props) {
           </AlertDialogHeader>
 
           <div className="space-y-2">
-            <label htmlFor={`reject-reason-${item.id}`} className="text-sm font-medium text-stone-800">
+            <label htmlFor={`reject-reason-${item.id}`} className="text-sm font-medium text-gray-800">
               Причина
             </label>
             <Textarea
@@ -186,7 +186,7 @@ export function ModerationQueueRowActions({ item, onResolved }: Props) {
               placeholder={getRejectPlaceholder(item.kind)}
               className="min-h-[88px] resize-none"
             />
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-gray-500">
               Если поле оставить пустым, будет использована короткая системная причина.
             </p>
           </div>

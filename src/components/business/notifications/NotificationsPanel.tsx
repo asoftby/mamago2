@@ -283,7 +283,7 @@ export function NotificationsPanel({
   const round = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-brand";
   const quiet = "min-h-11 rounded-full px-3 text-[15px] font-medium text-[#6F675F] underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand";
 
-  // На странице кнопка стоит напротив заголовка, в окне — напротив счётчика: там справа крестик.
+  // Кнопка отбора стоит в строке заголовка: на странице справа, в окне слева от крестика.
   const filterButton = isAdminBell ? null : <FilterButton label="Отбор уведомлений" active={filtered} onClick={() => setFiltersOpen(true)} />;
 
   const markAllButton = archived || freshCount === 0 ? null : (
@@ -316,7 +316,7 @@ export function NotificationsPanel({
               </button>
             ) : null}
             <Title className={cn("!m-0 min-w-0 flex-1 truncate !text-[32px] font-semibold !leading-[1.12] tracking-[-0.03em] text-[#141210]", !page && "md:!text-[22px]")}>{title}</Title>
-            {page ? filterButton : null}
+            {filterButton}
             {showHeaderClose && !page ? (
               <button type="button" onClick={handleClosePanel} aria-label="Закрыть уведомления" className={round}>
                 <CloseIcon className="h-5 w-5" />
@@ -341,13 +341,10 @@ export function NotificationsPanel({
             />
           </div>
         ) : null}
-        {page || isAdminBell ? null : (
+        {page || isAdminBell || !markAllButton ? null : (
           <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 px-6 pb-2">
-            <p className="text-[16px] font-medium text-[#5C544B]">{archived || freshCount === 0 ? "" : `${freshCount} ${freshCount === 1 ? "непрочитанное" : "непрочитанных"}`}</p>
-            <div className="flex items-center gap-1">
-              {markAllButton}
-              {filterButton}
-            </div>
+            <p className="text-[16px] font-medium text-[#5C544B]">{`${freshCount} ${freshCount === 1 ? "непрочитанное" : "непрочитанных"}`}</p>
+            {markAllButton}
           </div>
         )}
         {isAdminBell ? (

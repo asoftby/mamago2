@@ -13,7 +13,7 @@ import {
 import { loadEventForWizard } from "@/lib/content-editor/loadEventForWizard";
 import { canEditEventActivity } from "@/lib/permissions/eventEditPermissions";
 import { parseEventEditorStepQuery } from "@/lib/business/eventEditorStepQuery";
-import { TOTAL_EVENT_WIZARD_STEPS } from "@/components/business/wizard/event/eventWizardSteps.config";
+import { TOTAL_EVENT_WIZARD_STEPS } from "@/components/business/wizard/event/groups";
 import { buildSurfaceRedirectDestination, resolveSurfaceFromHostAndPathname } from "@/lib/routing/surface";
 import { getCurrentRequestRoutingContext } from "@/lib/routing/requestContext";
 import { ExternalLink } from "lucide-react";

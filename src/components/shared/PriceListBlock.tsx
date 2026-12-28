@@ -91,11 +91,11 @@ export function PriceListBlock({
         <div className="flex items-center justify-between px-5 py-3.5 bg-[#FAF7F1] border-b border-[rgba(20,18,16,0.10)]">
           <span
             className="text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]"
-            style={{ fontFamily: "Menlo, monospace" }}
+            style={{ fontFamily: "var(--font-sans)" }}
           >
             Сколько стоит
           </span>
-          <span className="text-xs text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "Menlo, monospace" }}>
+          <span className="text-xs text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "var(--font-sans)" }}>
             {items.length} позиций
           </span>
         </div>

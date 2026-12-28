@@ -3,6 +3,8 @@
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ChipsRow } from "@/components/ui/chips-row";
+import { parseClassDurationMinutes } from "@/lib/offers/offerClassSchedule";
 import { Checkbox } from "@/components/ui/checkbox";
 import { StableCardSelector } from "@/components/ui/stable-card-selector";
 import type { OfferFormData, PlaceAmenityKey } from "../types";
@@ -79,25 +81,21 @@ export function Step4Conditions({ data, onChange, isEditable }: Step4ConditionsP
   const renderClassFields = () => (
     <div className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="classDuration">
+        <Label>
           Продолжительность занятия <span className="text-red-500">*</span>
         </Label>
+        <ChipsRow layout="wrap" aria-label="Продолжительность занятия" items={[30, 45, 60, 90, 120].map((minutes) => ({
+          id: String(minutes),
+          label: `${minutes} мин`,
+          active: parseClassDurationMinutes(data.classDuration) === minutes,
+          disabled: !isEditable,
+          onClick: () => onChange({ classDuration: `${minutes} минут` }),
+        }))} />
         <Input
-          id="classDuration"
-          placeholder="Например: 60 минут, 1.5 часа"
+          aria-label="Другая продолжительность"
+          placeholder="Другая: например, 1.5 часа"
           value={data.classDuration}
           onChange={(e) => onChange({ classDuration: e.target.value })}
-          disabled={!isEditable}
-        />
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="classGroupSize">Размер группы</Label>
-        <Input
-          id="classGroupSize"
-          placeholder="Например: до 8 человек, индивидуально"
-          value={data.classGroupSize}
-          onChange={(e) => onChange({ classGroupSize: e.target.value })}
           disabled={!isEditable}
         />
       </div>

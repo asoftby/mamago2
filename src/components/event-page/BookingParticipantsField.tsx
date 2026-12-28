@@ -34,6 +34,24 @@ type Props = {
 
 let manualSeq = 0;
 
+const STEP = "flex size-11 items-center justify-center rounded-full bg-[#F6F1E9] text-[20px] outline-none focus-visible:ring-2 focus-visible:ring-[#141210] disabled:opacity-40";
+
+/** Счётчик людей «− N +»: общий для окон записи. */
+export function Stepper({ label, of, value, max, onChange }: {
+  label: string; of: string; value: number; max: number; onChange: (next: number) => void;
+}) {
+  return (
+    <div className="mt-3 flex items-center justify-between gap-3">
+      <span className="text-[16px]">{label}</span>
+      <div className="flex items-center gap-3">
+        <button type="button" aria-label={`Меньше ${of}`} disabled={value <= 0} className={STEP} onClick={() => onChange(value - 1)}>−</button>
+        <span className="min-w-6 text-center text-[17px] font-semibold" aria-live="polite">{value}</span>
+        <button type="button" aria-label={`Больше ${of}`} disabled={value >= max} className={STEP} onClick={() => onChange(value + 1)}>+</button>
+      </div>
+    </div>
+  );
+}
+
 function Warning({ text }: { text: string }) {
   return (
     <p className="m-0 mt-1.5 text-xs font-semibold" style={{ color: "#8A5A00" }} role="status">
@@ -54,8 +72,7 @@ export function BookingParticipantsField({ value, onChange, profile = [], ageRul
   };
 
   const selectedProfile = profile.filter((child) => value.profileChildIds.includes(child.id));
-  const step = "flex size-11 items-center justify-center rounded-full bg-[#F6F1E9] text-[20px] outline-none focus-visible:ring-2 focus-visible:ring-[#141210] disabled:opacity-40";
-
+  
   return (
     <div>
       <h3 className={LABEL}>Кто идёт?</h3>
@@ -94,7 +111,7 @@ export function BookingParticipantsField({ value, onChange, profile = [], ageRul
                 onChange={(e) => patch({ age: e.target.value.replace(/\D/g, "") })} />
               <input type="text" maxLength={BOOKING_CHILD_NAME_MAX} placeholder="Имя" aria-label="Имя ребёнка"
                 className={FIELD} value={child.name} onChange={(e) => patch({ name: e.target.value })} />
-              <button type="button" aria-label="Убрать ребёнка" className={step}
+              <button type="button" aria-label="Убрать ребёнка" className={STEP}
                 onClick={() => onChange({ ...value, manual: value.manual.filter((m) => m.key !== child.key) })}>
                 ×
               </button>
@@ -106,16 +123,8 @@ export function BookingParticipantsField({ value, onChange, profile = [], ageRul
       })}
 
       {seatMode !== "CHILDREN" ? (
-        <div className="mt-3 flex items-center justify-between gap-3">
-          <span className="text-[16px]">Взрослые</span>
-          <div className="flex items-center gap-3">
-            <button type="button" aria-label="Меньше взрослых" disabled={value.adults <= 0} className={step}
-              onClick={() => onChange({ ...value, adults: clampAdults(value.adults - 1) })}>−</button>
-            <span className="min-w-6 text-center text-[17px] font-semibold" aria-live="polite">{value.adults}</span>
-            <button type="button" aria-label="Больше взрослых" disabled={value.adults >= BOOKING_MAX_ADULTS} className={step}
-              onClick={() => onChange({ ...value, adults: clampAdults(value.adults + 1) })}>+</button>
-          </div>
-        </div>
+        <Stepper label="Взрослые" of="взрослых" value={value.adults} max={BOOKING_MAX_ADULTS}
+          onChange={(adults) => onChange({ ...value, adults: clampAdults(adults) })} />
       ) : null}
     </div>
   );

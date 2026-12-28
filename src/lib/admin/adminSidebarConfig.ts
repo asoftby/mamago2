@@ -19,6 +19,7 @@ import {
   Search,
   Server,
 } from "lucide-react";
+import { DISCUSSIONS_ENABLED } from "@/features/discussions/enabled";
 
 /**
  * Admin Sidebar Navigation Configuration
@@ -189,6 +190,16 @@ export const GROUP_MODERATION: AdminSidebarGroup = {
       matchers: [{ type: "prefix", value: adminPath("/moderation/reviews") }],
       badgeCountKey: "reviewsPendingCount",
     },
+    ...(DISCUSSIONS_ENABLED
+      ? [
+          {
+            id: "moderation-discussions",
+            label: "Обсуждения",
+            href: adminPath("/moderation/discussions"),
+            matchers: [{ type: "prefix" as const, value: adminPath("/moderation/discussions") }],
+          },
+        ]
+      : []),
   ],
 };
 
@@ -248,7 +259,7 @@ export const GROUP_BILLING: AdminSidebarGroup = {
       id: "billing-overview",
       label: "Обзор",
       href: adminPath("/billing"),
-      matchers: [{ type: "prefix", value: adminPath("/billing") }],
+      matchers: [{ type: "exact", value: adminPath("/billing") }],
     },
     {
       id: "billing-transactions",
@@ -267,6 +278,12 @@ export const GROUP_BILLING: AdminSidebarGroup = {
       label: "Тарифы",
       href: adminPath("/billing/plans"),
       matchers: [{ type: "prefix", value: adminPath("/billing/plans") }],
+    },
+    {
+      id: "billing-seller",
+      label: "Наши реквизиты",
+      href: adminPath("/billing/seller"),
+      matchers: [{ type: "prefix", value: adminPath("/billing/seller") }],
     },
   ],
 };

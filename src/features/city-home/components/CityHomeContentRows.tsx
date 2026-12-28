@@ -1,19 +1,20 @@
 "use client";
 
+import { forWhomTitle } from "../lib/whereTitle";
 import { Fragment, useMemo } from "react";
-import { EventCard, activityMockToEventCard, EVENT_CARD_SHELL } from "@/components/events";
+import { EventCard, activityMockToEventCard, EVENT_CARD_SHELL, HOME_CARD_IMAGE_SIZES, HOME_CARD_SHELL } from "@/components/events";
 import { OfferCard } from "@/components/offers/OfferCard";
+import { classCardProps } from "@/components/offers/classCardProps";
+import { HomeHeading } from "./HomeHeading";
+import { SectionArrowLink } from "./SectionArrowLink";
 import { RouteCard } from "@/components/routes/RouteCard";
 import { CityHomeSection } from "@/features/city-home/components/CityHomeSection";
 import { HorizontalCardRow } from "@/features/city-home/components/HorizontalCardRow";
-import { CityHomeAllLink, HomeCarouselHeading } from "@/features/city-home/components/SectionHeader";
+import { allLinkAccessibleName } from "@/features/city-home/components/CityHomeAllLink";
 import { useCity } from "@/contexts/CityContext";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
 import { getCityLocativePhrase, getCityNominativeName } from "@/lib/city/cityDisplayNames";
 import { formatRuShortDayMonth, formatRuShortDayMonthRange } from "@/lib/formatters/date";
-import { formatPublicCardPrice } from "@/domain/pricing/publicCardPrice";
-import { getActivityFormatLabel } from "@/domain/activities/activity-format";
-import { publicActivityPath } from "@/lib/business/eventPublicLink";
 import { formatCardAge } from "@/lib/discovery/formatCardAge";
 import type { ActivityMock } from "@/types/activity";
 import type { PublicRouteCardModel } from "@/components/routes/types";
@@ -120,8 +121,8 @@ export function CityHomeKudaSection({ activities }: { activities: ActivityMock[]
       hideHeader
     >
       <HorizontalCardRow
-        headerTitle={<HomeCarouselHeading title={title} />}
-        navLeading={<CityHomeAllLink href={eventsHref} label={eventsLabel} />}
+        headerTitle={<HomeHeading>{title}</HomeHeading>}
+        navLeading={<SectionArrowLink href={eventsHref} label={allLinkAccessibleName(eventsLabel)} />}
       >
         {preview.map((activity, index) => (
           <div key={activity.id} className={kudaCardShell}>
@@ -165,37 +166,29 @@ export function CityHomeClassesSection({
     return null;
   }
 
+  const title = mode !== "local" ? "Занятия рядом"
+    : forWhomTitle("Занятия", family?.personas ?? [], family?.selectedPersonaIds ?? [], getCityLocativePhrase(citySlug))
+      ?? `Занятия для детей ${getCityLocativePhrase(citySlug)}`;
+
   return (
     <CityHomeSection
-      title={mode === "local" ? `Занятия ${getCityLocativePhrase(citySlug)}` : "Занятия рядом"}
+      title={title}
       subtitle={
         mode === "nearby" ? `В ${cityName} пока немного вариантов — посмотрите рядом` : undefined
       }
       hideHeader
     >
       <HorizontalCardRow
-        headerTitle={<HomeCarouselHeading title={mode === "local" ? `Занятия ${getCityLocativePhrase(citySlug)}` : "Занятия рядом"} subtitle={mode === "nearby" ? `В ${cityName} пока немного вариантов — посмотрите рядом` : null} />}
+        headerTitle={<HomeHeading>{title}</HomeHeading>}
         underHeader={<HomeSectionQuickChips label="Категории занятий" chips={classChips.map(chip => ({ label: chip.title, href: `/${citySlug}/classes/${chip.slug}` }))} />}
         navLeading={
-          <CityHomeAllLink
-            href={appendCityQuery(`/${citySlug}/classes`)}
-            label="[все занятия]"
-          />
+          <SectionArrowLink href={appendCityQuery(`/${citySlug}/classes`)} label="Все занятия" />
         }
       >
         {preview.map((activity) => {
-          const href =
-            activity.href ??
-            publicActivityPath(activity.id, activity.citySlug ?? citySlug, activity.slug);
-          const dateRange = activity.dateStart
-            ? formatRuShortDayMonthRange(activity.dateStart, activity.dateEnd ?? null)
-            : undefined;
-          const ageLabel = formatCardAge(activity.ageFrom, activity.ageTo);
-          const dateLabel = [ageLabel, dateRange].filter(Boolean).join(" · ");
-          const priceLabel = formatPublicCardPrice({ priceMode: activity.priceMode, priceFrom: activity.priceMin, priceTo: activity.priceMax, currency: activity.currency }) ?? undefined;
           return (
             <Fragment key={activity.id}>
-            <div className={cardShell + " flex flex-col"}>
+            <div className={HOME_CARD_SHELL}>
               <AnalyticsCardViewTracker
                 entityType="OFFER"
                 entityId={activity.id}
@@ -203,23 +196,7 @@ export function CityHomeClassesSection({
                 citySlug={activity.citySlug ?? citySlug}
                 meta={{ section: "classes", isPromoted: activity.isPromoted ?? false, crossRegionReason: activity.crossRegionReason ?? null, exposureId: activity.exposureId ?? null }}
               >
-                <OfferCard
-                  rating={activity.rating}
-                  reviewsCount={activity.reviewsCount}
-                  isPromoted={activity.isPromoted}
-                  id={activity.id}
-                  title={activity.title}
-                  href={href}
-                  imageUrl={activity.image}
-                  categoryLabel={[
-                    activity.badge || null,
-                    activity.format ? getActivityFormatLabel(activity.format) : null,
-                  ].filter(Boolean).join(" · ") || undefined}
-                  dateLabel={dateLabel || undefined}
-                  priceLabel={priceLabel}
-                  saveDateISO={activity.dateStart ?? null}
-                  saveDateEndISO={activity.dateEnd ?? null}
-                />
+                <OfferCard {...classCardProps(activity, citySlug)} coverRatio="1/1" imageSizes={HOME_CARD_IMAGE_SIZES} />
               </AnalyticsCardViewTracker>
               {activity.citySlug && activity.citySlug !== citySlug && <p className="pt-2 text-xs text-muted-foreground">
                 {getCityNominativeName(activity.citySlug)}
@@ -261,12 +238,9 @@ export function CityHomeRoutesSection({
       hideHeader
     >
       <HorizontalCardRow
-        headerTitle={<HomeCarouselHeading title={mode === "local" ? `Маршруты ${getCityLocativePhrase(citySlug)}` : "Маршруты рядом"} subtitle={mode === "nearby" ? "Подобрали маршруты недалеко от вас" : null} />}
+        headerTitle={<HomeHeading>{mode === "local" ? `Маршруты ${getCityLocativePhrase(citySlug)}` : "Маршруты рядом"}</HomeHeading>}
         navLeading={
-          <CityHomeAllLink
-            href={appendCityQuery(`/${citySlug}/routes`)}
-            label="[все маршруты]"
-          />
+          <SectionArrowLink href={appendCityQuery(`/${citySlug}/routes`)} label="Все маршруты" />
         }
       >
         {preview.map((route) => (

@@ -115,7 +115,7 @@ export function EventStickyActionBar({
                   {amount}
                 </span>
                 {suffix ? (
-                  <span className="text-[11px] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "Menlo, monospace" }}>
+                  <span className="text-[11px] text-[rgba(20,18,16,0.55)]" style={{ fontFamily: "var(--font-sans)" }}>
                     {renderCurrencyText(suffix, { iconSize: "md" })}
                   </span>
                 ) : null}

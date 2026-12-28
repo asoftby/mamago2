@@ -13,6 +13,7 @@ import { markBreakingNewsSeen } from "@/features/stories/lib/seen";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { PublicationTagLinks } from "@/components/article/PublicationTagLinks";
+import { PublicationDiscussions, PublicationDiscussionsLink } from "@/features/discussions/PublicationDiscussions";
 import type { ArticleMvpResolvedBlock, PlaceCardExtra } from "@/lib/article/articleMvpRenderData";
 import { ArticleLivePlaceBlock } from "@/components/article/blocks/ArticleLivePlaceBlock";
 import { ArticleInfoCard } from "@/components/article/blocks/ArticleStructuredInfoBlocks";
@@ -23,6 +24,7 @@ import { ArticleGallery } from "@/components/article/mvp/ArticleGallery";
 import { ArticleBreadcrumbs } from "@/components/article/ArticleBreadcrumbs";
 import { ArticleAuthorActionsBar } from "@/components/article/ArticleAuthorActionsBar";
 import { ContentEmojiRating } from "@/components/content/ContentEmojiRating";
+import { articleRatingTitle } from "@/lib/article/articleRatingTitle";
 import { groupArticleInfoBlocks } from "@/lib/article/articleInfoBlockGrouping";
 import {
   ArticlePerformanceArticleTracker,
@@ -188,7 +190,11 @@ function NewsHero({
   articleHref,
   citySlug,
   coverImageUrl,
+  draftWatermark,
+  primary,
 }: {
+  draftWatermark?: boolean;
+  primary: boolean;
   articleId: string;
   title: string;
   excerpt: string | null;
@@ -257,6 +263,10 @@ function NewsHero({
             }}>
               {excerpt}
             </p>
+          )}
+
+          {draftWatermark ? null : (
+            <PublicationDiscussionsLink articleId={articleId} primary={primary} className="mt-3" />
           )}
 
           <ArticleAuthorActionsBar
@@ -797,7 +807,7 @@ function GlobalStyles() {
       .bn-body strong, .bn-body b { font-weight: 600; }
       .bn-body em, .bn-body i { font-style: italic; }
       .bn-body a { color: ${C.accent}; text-decoration: underline; text-underline-offset: 3px; }
-      .bn-body code { font-family: Menlo, ui-monospace, SFMono-Regular, 'SF Mono', Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size: 13px; color: ${C.ink3}; }
+      .bn-body code { font-family: var(--font-sans); font-size: 13px; color: ${C.ink3}; }
       @keyframes bn-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
       @keyframes bn-blink { 0%, 60% { opacity: 1; } 80% { opacity: .25; } 100% { opacity: 1; } }
       @keyframes bn-pulse { 0% { box-shadow: 0 0 0 0 rgba(214,52,43,.55); } 70% { box-shadow: 0 0 0 12px rgba(214,52,43,0); } 100% { box-shadow: 0 0 0 0 rgba(214,52,43,0); } }
@@ -901,6 +911,8 @@ export function BreakingNewsView({
         <ArticleBreadcrumbs title={title} homeHref={cityHomeHref} journalHref={journalHref} className="hidden lg:block" />
       </div>
       <NewsHero
+        draftWatermark={draftWatermark}
+        primary={showBreakingTicker}
         articleId={articleId}
         title={title}
         excerpt={excerpt}
@@ -948,15 +960,17 @@ export function BreakingNewsView({
       )}
 
       {!draftWatermark && (
-        <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+        <div className="mx-auto w-full max-w-3xl px-4 pt-4 pb-8 sm:px-6">
           <ContentEmojiRating
             entityType="ARTICLE"
             entityId={articleId}
-            title="Была полезна статья?"
+            title={articleRatingTitle("BREAKING_NEWS")}
             getPath={`/api/articles/ratings/${articleId}`}
             postPath="/api/articles/rate"
             postBodyKey="articleId"
           />
+          {/* showBreakingTicker есть только у открытой новости, не у подгруженных. */}
+          <PublicationDiscussions articleId={articleId} title={title} caption="Breaking News" primary={showBreakingTicker} />
         </div>
       )}
 

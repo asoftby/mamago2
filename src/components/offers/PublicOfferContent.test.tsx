@@ -130,15 +130,14 @@ for (const text of ["Что входит в праздник", "Зал на 2 ч
 assert.ok(!render({ productType: "PARTY_PACKAGE" }).includes("Что входит в праздник"));
 const noAction = render({ hasPrimaryAction: false });
 assert.ok(!noAction.includes(">Записаться</button>"));
-assert.match(noAction, /aria-label="Сохранить публикацию"/);
+assert.match(noAction, /aria-label="Сохранить"/);
 // The presentation passes the controller's exact callbacks through, with no new action policy.
 // The hero uses React state. Render it through React rather than calling
 // a component as a plain function (which violates the Rules of Hooks).
 const heroHtml = renderToStaticMarkup(createElement(PublicOfferHero, props));
 assert.match(heroHtml, />Записаться<\/button>/);
-assert.match(heroHtml, /aria-label="Сохранить публикацию"/);
-assert.match(heroHtml, />Поделиться<\/span>/);
-assert.match(heroHtml, /publication-save-summary|Сохранить/);
+assert.match(heroHtml, /aria-label="Сохранить"/);
+assert.match(heroHtml, /aria-label="Поделиться"/);
 console.log(
   "Public Offer presentation: empty sections, no mock fallbacks, preview compatibility, real content, prices, tariffs and action callbacks OK",
 );
@@ -187,7 +186,7 @@ for (const mode of ["FREE", "NONE", "ON_REQUEST"] as const) {
     },
   });
   assert.ok(!html.includes("Старый платный тариф"));
-  assert.ok(!html.includes("999"));
+  assert.ok(!html.replace(/<svg[\s\S]*?<\/svg>/g, "").includes("999"));
   assert.ok(!html.includes("Старая скидка"));
   assert.ok(!html.includes("Сколько это стоит"));
 }

@@ -3490,6 +3490,19 @@ model BillingTransaction {
   @@index([subscriptionId])
 }
 
+/// The recipient of every invoice: one row, edited in the admin panel.
+model BillingSeller {
+  id          String   @id @default("singleton")
+  name        String
+  unp         String
+  address     String
+  email       String
+  bankAccount String
+  bankName    String
+  bankCode    String
+  updatedAt   DateTime @updatedAt
+}
+
 model BillingDispute {
   id               String         @id @default(cuid())
   billingAccountId String

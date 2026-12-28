@@ -1,5 +1,6 @@
 "use client";
 
+import { DISCUSSIONS_COUNT } from "@/features/discussions/count";
 import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 const ReviewDialog = dynamic(() => import("@/components/place/ReviewDialog").then(m => m.ReviewDialog), { ssr: false });
@@ -21,6 +22,9 @@ import type { NormalizedPlacePhone } from "@/lib/place/placePhones";
 import type { MediaGalleryItem } from "@/lib/media/galleryTypes";
 import type { CanonicalCtaObject } from "@/lib/cta-platform";
 import { LocationMap } from "@/components/shared/LocationBlock";
+
+import { DiscussionsSection } from "@/features/discussions/DiscussionsSection";
+import { DISCUSSIONS_ENABLED } from "@/features/discussions/enabled";
 
 interface MarketplacePlacePageProps {
   place: {
@@ -127,6 +131,8 @@ interface MarketplacePlacePageProps {
   /** Показать «Редактировать» с шагами визарда (те же права, что у редактора места). */
   reputation?: PlaceReputationOverview;
   allowReviewSubmission?: boolean;
+  /** Гость читает обсуждения, но для ответа и сердечка должен войти. */
+  viewerIsGuest?: boolean;
   ownerEditPlaceId?: string;
   relatedPlaces?: NetworkPlace[];
   sectionNotes?: {
@@ -145,6 +151,7 @@ export function MarketplacePlacePage({
   reviews = [],
   reputation,
   allowReviewSubmission = false,
+  viewerIsGuest = true,
   ownerEditPlaceId,
   relatedPlaces = [],
   sectionNotes,
@@ -197,6 +204,7 @@ export function MarketplacePlacePage({
         ageRange={place.ageRange}
         rating={displayRating}
         reviewCount={displayReviewCount}
+        discussionsCount={DISCUSSIONS_COUNT}
         ratingSource={place.ratingSource}
         reputationSummary={reputation ? {
           mamaGoSignals: reputation.mamaGoSignals,
@@ -300,6 +308,19 @@ export function MarketplacePlacePage({
         <button type="button" className="h-12 rounded-full bg-[#F6F1E9] px-5 text-[15px] font-semibold hover:bg-[#ECE6DD]" onClick={() => setReviewOpen(true)}>Оставить публичный отзыв</button>
         {reviewOpen ? <ReviewDialog isOpen onClose={() => setReviewOpen(false)} placeId={place.id} placeName={place.title} /> : null}
       </section> : null}
+
+      {DISCUSSIONS_ENABLED ? (
+        <div className="py-5">
+          <DiscussionsSection
+            guest={viewerIsGuest}
+            place={{
+              name: place.title,
+              caption: [place.categoryLabel, place.district].filter(Boolean).join(", ") || null,
+              rating: displayRating ?? null,
+            }}
+          />
+        </div>
+      ) : null}
 
       {relatedPlaces.length > 0 && (
         <>

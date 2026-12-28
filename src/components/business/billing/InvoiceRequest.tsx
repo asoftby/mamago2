@@ -2,55 +2,151 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { SUBMIT } from "@/components/business/shared/modalFields";
+import { useRouter } from "next/navigation";
+import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
+import { CheckIcon } from "@/components/icons/solar";
+import { FIELD, SUBMIT } from "@/components/business/shared/modalFields";
+import { formatPrice } from "@/lib/formatters/format-price";
 import { BUSINESS_BILLING_REQUISITES_HREF } from "@/lib/business/navigation";
 import { buildBusinessPath } from "@/lib/routing/surface";
+import { cn } from "@/lib/utils";
 
-type Offer = { code: string; price: string; period: string; description: string | null };
+type Offer = { code: string; price: string; period: string };
+export type InvoicePayer = { name: string; organization: boolean } | null;
 
 const LINK = "font-semibold text-[#0369A1]";
+const CHOICE = "cursor-pointer rounded-2xl bg-white ring-[#0369A1] has-[:checked]:ring-2 has-[:focus-visible]:ring-2";
+const PRESETS = [20, 50, 100];
+const MIN_TOP_UP = 5;
+/** Only what the paid plan really lifts from the free one. */
+const PRO_BENEFITS = [
+  { title: "Предложения без ограничений", free: "на бесплатном — одно" },
+  { title: "Онлайн-запись на все события", free: "на бесплатном — на одно" },
+];
 
-export function InvoiceRequest({ businessId, offers }: { businessId: string; offers?: Offer[] }) {
-  const [thread, setThread] = useState("");
-  const [index, setIndex] = useState(0);
-  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+const money = (value: number | string) => renderCurrencyText(formatPrice(value, { hideZero: true }), { iconSize: "digit" });
+
+/** One invoice request for both purchases: PRO (with offers) and an advertising top-up. */
+export function InvoiceRequest({ businessId, offers, payer, invoicing }: { businessId: string; offers?: Offer[]; payer: InvoicePayer; invoicing: boolean }) {
+  const pro = Boolean(offers);
+  const monthly = offers?.find(item => item.code === "business_pro");
+  const yearly = offers?.find(item => item.code === "business_pro_yearly");
+  const giftMonths = monthly && yearly ? Math.floor(12 - Number(yearly.price) / Number(monthly.price)) : 0;
+  const [code, setCode] = useState((yearly ?? monthly)?.code);
+  const [amount, setAmount] = useState("50");
+  const router = useRouter();
+  const [status, setStatus] = useState<"idle" | "sending" | "failed">("idle");
   const key = useRef<string | null>(null);
-  const offer = offers?.[index];
+
+  const offer = offers?.find(item => item.code === code);
+  const sum = Number(amount.replace(",", "."));
+  const valid = offer ? true : /^\d{1,5}([.,]\d{1,2})?$/.test(amount) && sum >= MIN_TOP_UP;
   const pending = status === "sending";
-  if (status === "sent") return <p role="status" className="text-[16px] text-[#141210]">Заявка отправлена. Счёт придёт в <Link className={LINK} href={buildBusinessPath("/support?thread=" + encodeURIComponent(thread))}>«Поддержку»</Link>. Деньги не списаны.</p>;
-  if (offers && !offer) return <p className="text-[16px] text-[#141210]">Условия PRO подскажет <Link className={LINK} href={buildBusinessPath("/support")}>поддержка</Link>.</p>;
+  const choose = (apply: () => void) => { apply(); key.current = null; setStatus("idle"); };
+
+  if (pro && !offer) return <p className="text-[16px] text-[#141210]">Условия PRO подскажет <Link className={LINK} href={buildBusinessPath("/support")}>поддержка</Link>.</p>;
+
   async function send() {
-    if (pending) return;
+    if (pending || !valid) return;
     setStatus("sending");
     try {
       key.current ??= crypto.randomUUID();
       const response = await fetch("/api/support/threads", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ businessId, requestKey: key.current,
-          invoice: offer ? { code: offer.code, price: offer.price } : { code: "advertising" },
+          invoice: offer ? { code: offer.code, price: offer.price } : { code: "advertising", price: sum.toFixed(2) },
         }),
       });
       if (!response.ok) throw new Error();
       const result = await response.json();
       if (!result.id) throw new Error();
-      setThread(result.id);
-      setStatus("sent");
+      router.push(buildBusinessPath("/billing/invoice/" + encodeURIComponent(result.id)));
     } catch { setStatus("failed"); }
   }
-  return <div className="space-y-3">
-    {offers && <fieldset disabled={pending} className="space-y-2">
-      <legend className="sr-only">Срок PRO</legend>
-      {offers.map((item, i) => <label key={item.code} className="flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 ring-[#0369A1] has-[:checked]:ring-2">
-        <input type="radio" name="period" checked={index === i} onChange={() => { setIndex(i); key.current = null; setStatus("idle"); }} className="mt-1 h-4 w-4 accent-[#0369A1]" />
-        <span className="min-w-0">
-          <strong className="block text-[16px] text-[#141210]">{item.period} · {item.price.replace(".", ",")} BYN</strong>
-          {item.description ? <span className="block text-[13px] text-[#6F675F]">{item.description}</span> : null}
-          {item.code === "business_pro_yearly" && <span className="block text-[13px] font-medium text-[#1E7A46]">+50 BYN на продвижение после оплаты</span>}
-        </span>
-      </label>)}
-    </fieldset>}
-    <p className="text-[14px] text-[#6F675F]">{offers ? "Пришлём счёт по вашим" : "Поддержка уточнит сумму и пришлёт счёт по вашим"} <Link className={LINK} href={BUSINESS_BILLING_REQUISITES_HREF}>реквизитам</Link>.{offers ? " PRO включится после оплаты." : ""}</p>
-    <button type="button" disabled={pending} onClick={send} className={SUBMIT}>{pending ? "Отправляем…" : offers ? "Получить счёт" : "Запросить счёт"}</button>
-    {status === "failed" && <p role="alert" className="text-[14px] text-[#9B1C31]">Отправку не удалось подтвердить. Проверьте обращения в поддержке и повторите.</p>}
-  </div>;
+
+  const steps = [
+    "Получаете счёт и пересылаете бухгалтеру",
+    "Оплачиваете с расчётного счёта",
+    pro ? "Включаем PRO" : "Зачисляем деньги на баланс",
+  ];
+  const stepList = (
+    <ol className="space-y-2">
+      {steps.map((step, i) => (
+        <li key={step} className="flex items-center gap-3 text-[14px] text-[#141210]">
+          <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[12px] font-semibold text-[#0369A1]">{i + 1}</span>
+          {step}
+        </li>
+      ))}
+    </ol>
+  );
+
+  return (
+    <div className="space-y-4">
+      {offers ? (
+        <>
+          <div>
+            <p className="text-[22px] font-semibold leading-tight text-[#141210]">Больше записей без ограничений</p>
+            <ul className="mt-3 space-y-2">
+              {PRO_BENEFITS.map(item => (
+                <li key={item.title} className="flex items-start gap-3">
+                  <CheckIcon className="mt-0.5 h-5 w-5 shrink-0 text-[#0369A1]" />
+                  <span className="text-[16px] font-medium text-[#141210]">{item.title}<span className="block text-[13px] font-normal text-[#6F675F]">{item.free}</span></span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <fieldset disabled={pending} className="space-y-2">
+            <legend className="sr-only">Срок PRO</legend>
+            {[yearly, monthly].map(item => item && (
+              <label key={item.code} className={cn(CHOICE, "flex items-center gap-3 p-4")}>
+                <input type="radio" name="period" checked={code === item.code} onChange={() => choose(() => setCode(item.code))} className="h-4 w-4 accent-[#0369A1]" />
+                <span className="min-w-0 flex-1">
+                  <strong className="block text-[16px] text-[#141210]">{item.period}</strong>
+                  {item === yearly && <span className="block text-[13px] font-medium text-[#1E7A46]">{giftMonths > 0 ? `${giftMonths} мес. в подарок и ` : ""}+{money(50)} на продвижение</span>}
+                </span>
+                <strong className="shrink-0 text-[18px] tabular-nums text-[#141210]">{money(item.price)}</strong>
+              </label>
+            ))}
+          </fieldset>
+        </>
+      ) : (
+        <fieldset disabled={pending} className="space-y-2">
+          <legend className="mb-2 text-[13px] text-[#6F675F]">Сумма пополнения</legend>
+          <div className="grid grid-cols-3 gap-2">
+            {PRESETS.map(value => (
+              <label key={value} className={cn(CHOICE, "py-3 text-center text-[18px] font-semibold text-[#141210]")}>
+                <input type="radio" name="amount" checked={sum === value} onChange={() => choose(() => setAmount(String(value)))} className="sr-only" />
+                {money(value)}
+              </label>
+            ))}
+          </div>
+          <input inputMode="decimal" value={amount} aria-label="Другая сумма" aria-invalid={!valid} onChange={event => choose(() => setAmount(event.target.value.trim()))} className={FIELD} />
+          {!valid && <p className="text-[13px] text-[#9B1C31]">Введите сумму от {MIN_TOP_UP} BYN</p>}
+        </fieldset>
+      )}
+
+      {stepList}
+
+      <p className="text-[14px] text-[#6F675F]">
+        {payer ? <>Плательщик: <span className="font-medium text-[#141210]">{payer.name}</span>. </> : "Чтобы выставить счёт, обязательно заполните реквизиты. "}
+        {payer && <Link className={LINK} href={BUSINESS_BILLING_REQUISITES_HREF}>Изменить</Link>}
+      </p>
+
+      {!invoicing ? (
+        <p role="status" className="rounded-2xl bg-white p-4 text-center text-[14px] text-[#6F675F]">Счета пока не выставляются. Скоро откроем.</p>
+      ) : payer ? (
+        <button type="button" disabled={pending || !valid} onClick={send} className={SUBMIT}>
+          {pending ? "Готовим счёт…" : "Получить счёт"}
+        </button>
+      ) : (
+        <Link className={cn(SUBMIT, "flex items-center justify-center")} href={BUSINESS_BILLING_REQUISITES_HREF}>Заполнить реквизиты</Link>
+      )}
+      {status === "failed" && <p role="alert" className="text-[14px] text-[#9B1C31]">Не получилось создать счёт. Повторите ещё раз.</p>}
+
+      <p className="text-[13px] text-[#6F675F]">
+        {!pro && "Деньги тратятся на продвижение в mamaGo и не сгорают. Возврат остатка — по условиям договора. "}
+        {!pro && payer?.organization && "Сбор за рекламу 20% вы платите в бюджет сами, в сумму он не входит."}
+      </p>
+    </div>
+  );
 }

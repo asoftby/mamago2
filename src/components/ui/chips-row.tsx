@@ -34,6 +34,7 @@ function ChipButton({
       return (
         <button
           type="button"
+          data-chip={isActive ? "on" : "off"}
           disabled={it.disabled}
           onClick={it.onClick}
           className={cn(
@@ -62,6 +63,7 @@ function ChipButton({
     return (
       <button
         type="button"
+        data-chip={isActive ? "on" : "off"}
         disabled={it.disabled}
         onClick={it.onClick}
         className={cn(
@@ -116,7 +118,7 @@ function ChipButton({
   }
 
   return (
-    <button type="button" disabled={it.disabled} onClick={it.onClick} className={className}>
+    <button type="button" data-chip={isActive ? "on" : "off"} disabled={it.disabled} onClick={it.onClick} className={className}>
       {labelContent}
     </button>
   );

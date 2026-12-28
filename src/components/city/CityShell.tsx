@@ -111,10 +111,15 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
     // Only published party-specific offers approved for this section.
     const rawPage = Array.isArray(searchParams.page) ? searchParams.page[0] : searchParams.page;
     const requestedPage = Number(rawPage);
-    const requestedCategory = Array.isArray(searchParams.category) ? searchParams.category[0] : searchParams.category;
-    const partyCategory = requestedCategory && Object.values(PartyCategory).includes(requestedCategory as PartyCategory)
-      ? requestedCategory as PartyCategory : null;
-    const result = await getBirthdayDiscoveryPage(city.id, city.slug, Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1, 24, partyCategory);
+    const filters = parseAppliedFromUrl(toUrlSearchParams(searchParams));
+    const [category] = filters.categories;
+    const result = await getBirthdayDiscoveryPage(city.id, city.slug, Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1, 24, {
+      category: category === "PACKAGE" || Object.values(PartyCategory).includes(category as PartyCategory) ? category as PartyCategory | "PACKAGE" : null,
+      age: filters.age,
+      free: filters.free,
+      priceMin: filters.priceMin,
+      priceMax: filters.priceMax,
+    });
     if (result.page > result.totalPages && result.total > 0) notFound();
     discoveryActivities = result.activities;
     birthdayPagination = { page: result.page, totalPages: result.totalPages, total: result.total };

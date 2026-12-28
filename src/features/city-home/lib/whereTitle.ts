@@ -43,3 +43,32 @@ export function whereToGoTitle(
 ): string {
   return `${["Куда сходить", companions(personas, selectedIds), cityPhrase].filter(Boolean).join(" ")}${when}`;
 }
+
+const IRREGULAR_GENITIVE: Record<string, string> = { лев: "Льва", павел: "Павла", пётр: "Петра", петр: "Петра", любовь: "Любови" };
+
+/** Имя в родительном падеже («для Степана»). Что склонить нельзя, остаётся как есть. */
+export function genitiveName(name: string): string {
+  const lower = name.toLowerCase();
+  if (IRREGULAR_GENITIVE[lower]) return IRREGULAR_GENITIVE[lower];
+  if (UNCHANGED.has(lower) || !/^[а-яё-]+$/.test(lower)) return name;
+  const stem = name.slice(0, -1);
+  if (/[гкхжшщч]а$/.test(lower) || lower.endsWith("я")) return `${stem}и`;
+  if (lower.endsWith("а")) return `${stem}ы`;
+  if (/[йь]$/.test(lower)) return `${stem}я`;
+  if (/[бвгдзклмнпрстфхжшщчц]$/.test(lower)) return `${name}а`;
+  return name;
+}
+
+/** «Занятия для Степана в Минске». null — никто, кроме себя, не выбран: заголовок остаётся общим. */
+export function forWhomTitle(
+  what: string, personas: readonly FamilyPersona[], selectedIds: readonly string[], cityPhrase: string,
+): string | null {
+  const self = personas.find((p) => p.kind === "adult")?.id;
+  const others = personas.filter((p) => selectedIds.includes(p.id) && p.id !== self);
+  if (!others.length) return null;
+  const whom = others.length > 2 ? "всей семьи" : others.map((p) => {
+    const name = personaName(p);
+    return name === "Ребёнок" ? "ребёнка" : genitiveName(name);
+  }).join(" и ");
+  return `${what} для ${whom} ${cityPhrase}`;
+}

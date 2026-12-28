@@ -8,6 +8,7 @@ import type { OfferProductType } from "@/lib/offers/offer-types/registry";
 import type { FaqItem } from "@/lib/faq/faqItems";
 import type { CanonicalCtaObject } from "@/lib/cta-platform";
 
+
 export interface OfferMediaItem {
   id: string;
   url: string;
@@ -110,6 +111,8 @@ export interface OfferPageData {
   offerType: OfferType;
   productType?: OfferProductType | null;
   classSlotBookingEnabled?: boolean;
+  /** Группы, расписание, тарифы и преподаватели занятия. */
+  /** Бизнес включил запись по заявке. */
   /** Set for PARTY_* offers while the builder is public: the primary CTA opens it with this offer as the base. */
   partyBuilderHref?: string | null;
   /**

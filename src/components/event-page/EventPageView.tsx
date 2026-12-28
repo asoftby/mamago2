@@ -4,6 +4,8 @@ import "@/styles/event-page.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRegisterHeaderSaveAction, useSetPublicationIntent } from "@/contexts/PublicationIntentContext";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
+import { DiscussionsSection } from "@/features/discussions/DiscussionsSection";
+import { DISCUSSIONS_ENABLED } from "@/features/discussions/enabled";
 import { getAgeYearsFromBirthDate, matchesSelectedPersonaAudience } from "@/lib/discovery/audienceEligibility";
 import { formatCompactPrice } from "@/components/shared/PublicationPriceDisplay";
 import { childNameDative } from "@/lib/family/fitBadgeLabel";
@@ -541,6 +543,14 @@ export function EventPageView({
 
             {publicReviews}
 
+            {DISCUSSIONS_ENABLED ? (
+              <DiscussionsSection
+                embedded
+                guest={!isAuthenticated}
+                place={{ name: data.title, caption: data.venue?.name ?? data.categoryLabel ?? null, rating: null }}
+              />
+            ) : null}
+
             <FaqSection items={data.faqItems} className="!border-t-0" />
 
             <SimilarEventsList
@@ -594,6 +604,7 @@ export function EventPageView({
           eventTitle={data.title}
           eventImageUrl={data.media?.posterUrl}
           eventVenue={data.venue?.name}
+          eventAddress={data.venue?.address}
           eventCategory={data.categoryLabel}
           priceLabel={data.priceLabel}
           booking={data.cta.simpleBooking}

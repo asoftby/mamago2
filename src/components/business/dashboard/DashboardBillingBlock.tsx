@@ -1,3 +1,5 @@
+import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
+import { formatPrice } from "@/lib/formatters/format-price";
 import Link from "next/link";
 
 export type DashboardBilling = {
@@ -29,7 +31,7 @@ export function DashboardBillingBlock({ billing, planHref, balanceHref }: { bill
       <div className="flex items-center justify-between gap-3 py-4">
         <div>
           <h2 className={LABEL}>Рекламный бюджет</h2>
-          <p className={VALUE}>{balance.toFixed(2).replace(".", ",")} BYN</p>
+          <p className={VALUE}>{renderCurrencyText(formatPrice(balance, { hideZero: true }), { iconSize: "digit" })}</p>
         </div>
         <Link href={balanceHref} className="shrink-0 py-2 text-[16px] font-semibold text-[#0369A1]">Пополнить</Link>
       </div>

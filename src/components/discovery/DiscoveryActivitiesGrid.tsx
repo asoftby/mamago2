@@ -192,7 +192,8 @@ export function DiscoveryActivitiesGrid({
           imageUrl={activity.image}
           categoryLabel={[
             activity.badge || null,
-            activity.format ? getActivityFormatLabel(activity.format) : null,
+            // «Офлайн» — обычный случай, на карточке отмечаем только онлайн.
+            activity.format === "ONLINE" ? getActivityFormatLabel(activity.format) : null,
           ]
             .filter(Boolean)
             .join(" · ") || undefined}

@@ -56,6 +56,7 @@ const NAV_SECTIONS: NavSection[] = [
       { label: "Транзакции", href: adminPath("/billing/transactions") },
       { label: "Балансы", href: adminPath("/billing/businesses") },
       { label: "Тарификация", href: adminPath("/billing/plans") },
+      { label: "Наши реквизиты", href: adminPath("/billing/seller") },
     ],
   },
   {

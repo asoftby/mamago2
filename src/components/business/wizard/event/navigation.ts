@@ -2,7 +2,7 @@ import type { Role } from "@prisma/client";
 import { canFreelyNavigateWizard } from "../shared/canFreelyNavigateWizard";
 import { formatWizardStepIssues } from "../shared/formatStepIssues";
 import type { EventFormData } from "./types";
-import { validateStep, type EventValidationContext } from "./validation";
+import { validateEventGroup, type EventValidationContext } from "./validation";
 
 export interface EventStepNavigationResult {
   canContinue: boolean;
@@ -33,7 +33,7 @@ export function evaluateEventStepNavigation({
   if (isLoadingGenres) {
     return { canContinue: false, issues: ["Дождитесь загрузки жанров"] };
   }
-  const validation = validateStep(step, data, context);
+  const validation = validateEventGroup(step, data, context);
   if (validation.isComplete) {
     return { canContinue: true, issues: [] };
   }
