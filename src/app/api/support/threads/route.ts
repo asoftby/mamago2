@@ -18,7 +18,7 @@ import { PRO_SALE_CODES } from "@/lib/billing/proTerms";
 const invoiceInput = z.object({
   businessId: z.string().min(1),
   requestKey: z.string().uuid(),
-  invoice: z.object({ code: z.enum(["advertising", ...PRO_SALE_CODES]), price: z.string().optional() }),
+  invoice: z.object({ code: z.enum(["advertising", ...PRO_SALE_CODES]), price: z.string().optional(), offer: z.string().max(200).optional() }),
 });
 
 const createInput = z.object({
@@ -93,6 +93,8 @@ export async function POST(request: NextRequest) {
       if (!profile || !payer) return NextResponse.json({ error: "Payer required" }, { status: 409 });
       const address = "legalAddress" in profile ? profile.legalAddress ?? "" : "";
       const offer = await getCurrentOffer();
+      // The invoice goes out only under the edition the business has been shown.
+      if (offer && invoice.offer !== offer.offer) return NextResponse.json({ error: "Offer changed" }, { status: 409 });
       const body = writeInvoice({ service, amount, payer: payer.name, unp: payer.unp, address, offer: offer?.offer ?? "", offerDate: offer?.offerDate ?? "" });
       input = createInput.parse({ ...requestData, subject, body });
     } else {

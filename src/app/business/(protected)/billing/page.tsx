@@ -14,6 +14,7 @@ import { currentPlan, proOffers } from "@/server/services/billing/cabinet";
 import { PayerNotice } from "@/components/business/billing/PayerNotice";
 import { invoicePayer } from "@/lib/billing/payer";
 import { getSeller } from "@/server/billing/seller";
+import { getCabinetOffer } from "@/server/billing/currentOffer";
 import { getBusinessPayer } from "@/server/business/payerProfile";
 
 export const dynamic = "force-dynamic";
@@ -32,8 +33,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   });
   if (!business) redirect("/business/onboarding");
 
-  const [plan, offers, data, { profile }, seller, { open }] = await Promise.all([
-    currentPlan(business.id), proOffers(), getAdvertisingBalancePageData(business.id), getBusinessPayer(user.id), getSeller(), searchParams,
+  const [plan, offers, data, { profile }, seller, terms, { open }] = await Promise.all([
+    currentPlan(business.id), proOffers(), getAdvertisingBalancePageData(business.id), getBusinessPayer(user.id), getSeller(), getCabinetOffer(business.id), searchParams,
   ]);
   const payer = invoicePayer(profile);
   const invoicing = Boolean(seller);
@@ -50,7 +51,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         <p className="text-[28px] font-semibold leading-tight text-[#141210]">{plan.name === "FREE" ? "Бесплатный" : plan.name}</p>
         {plan.validity ? <p className="text-[14px] text-[#6F675F]">{plan.validity}</p> : null}
         <BillingAction primary label={plan.action} title={plan.action} initiallyOpen={open === "pro"}>
-          <InvoiceRequest businessId={business.id} offers={offers} payer={payer} invoicing={invoicing} />
+          <InvoiceRequest businessId={business.id} offers={offers} payer={payer} invoicing={invoicing} terms={terms} />
         </BillingAction>
       </section>
 
@@ -64,7 +65,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         </p>
         {suspended ? null : (
           <BillingAction label="Пополнить" title="Пополнить баланс" initiallyOpen={open === "topup"}>
-            <InvoiceRequest businessId={business.id} payer={payer} invoicing={invoicing} />
+            <InvoiceRequest businessId={business.id} payer={payer} invoicing={invoicing} terms={terms} />
           </BillingAction>
         )}
       </section>

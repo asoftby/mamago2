@@ -5,9 +5,11 @@ import prisma from "@/lib/prisma";
 import { AccountRow } from "@/components/account/AccountRow";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { formatPrice } from "@/lib/formatters/format-price";
-import { ClipboardIcon } from "@/components/icons/solar";
+import { BookIcon, ClipboardIcon } from "@/components/icons/solar";
 import { INVOICE_SUBJECT } from "@/lib/billing/invoice";
 import { businessRoute } from "@/lib/business/navigation";
+import { getPagePublicUrl } from "@/lib/pagePublicUrl";
+import { getCurrentOffer } from "@/server/billing/currentOffer";
 
 // Force dynamic rendering
 export const dynamic = "force-dynamic";
@@ -36,9 +38,16 @@ export default async function BillingDocumentsPage() {
     orderBy: { createdAt: "desc" }, take: 30, select: { id: true, subject: true, createdAt: true },
   });
 
+  const offer = await getCurrentOffer();
+
   return (
     <div>
       <BusinessSectionHeader title="Счета и документы" />
+      {offer && (
+        <nav aria-label="Документы" className="mt-2">
+          <AccountRow href={getPagePublicUrl({ type: "LEGAL", slug: offer.offer })} Icon={BookIcon} label={`Публичная оферта · редакция от ${offer.offerDate}`} />
+        </nav>
+      )}
       {requests.length === 0 ? (
         <p className="py-10 text-center text-[15px] text-[#8a8179]">Здесь будут храниться ваши счета.</p>
       ) : (

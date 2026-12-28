@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BelarusianRubleIcon, renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { CheckIcon } from "@/components/icons/solar";
+import { OfferReader, type CabinetOffer } from "./OfferReader";
 import { FIELD, LABEL, SUBMIT } from "@/components/business/shared/modalFields";
 import { PRO_TERMS } from "@/lib/billing/proTerms";
 import { formatPrice } from "@/lib/formatters/format-price";
@@ -25,7 +26,7 @@ const PRO_BENEFITS = ["Предложения без ограничений", "�
 const money = (value: number | string) => renderCurrencyText(formatPrice(value, { hideZero: true }), { iconSize: "digit" });
 
 /** One invoice request for both purchases: PRO (with offers) and an advertising top-up. */
-export function InvoiceRequest({ businessId, offers, payer, invoicing }: { businessId: string; offers?: Offer[]; payer: InvoicePayer; invoicing: boolean }) {
+export function InvoiceRequest({ businessId, offers, payer, invoicing, terms }: { businessId: string; offers?: Offer[]; payer: InvoicePayer; invoicing: boolean; terms: CabinetOffer | null }) {
   const pro = Boolean(offers);
   const yearly = offers?.find(item => item.code === "business_pro_yearly");
   const quarter = offers?.find(item => item.code === "business_pro_quarter");
@@ -36,6 +37,9 @@ export function InvoiceRequest({ businessId, offers, payer, invoicing }: { busin
   const router = useRouter();
   const [status, setStatus] = useState<"idle" | "sending" | "failed">("idle");
   const key = useRef<string | null>(null);
+  const [accepted, setAccepted] = useState(terms?.accepted ? terms.offer : null);
+  const [reading, setReading] = useState(false);
+  const mustAccept = Boolean(terms) && accepted !== terms?.offer;
 
   const offer = offers?.find(item => item.code === code);
   const sum = Number(amount.replace(",", "."));
@@ -53,9 +57,11 @@ export function InvoiceRequest({ businessId, offers, payer, invoicing }: { busin
       const response = await fetch("/api/support/threads", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ businessId, requestKey: key.current,
-          invoice: offer ? { code: offer.code, price: offer.price } : { code: "advertising", price: sum.toFixed(2) },
+          invoice: { ...(offer ? { code: offer.code, price: offer.price } : { code: "advertising", price: sum.toFixed(2) }), offer: terms?.offer },
         }),
       });
+      // A new price or a new edition of the offer: show it before trying again.
+      if (response.status === 409) router.refresh();
       if (!response.ok) throw new Error();
       const result = await response.json();
       if (!result.id) throw new Error();
@@ -121,12 +127,21 @@ export function InvoiceRequest({ businessId, offers, payer, invoicing }: { busin
 
       {!invoicing ? (
         <p role="status" className="rounded-2xl bg-white p-4 text-center text-[14px] text-[#6F675F]">Счета пока не выставляются. Скоро откроем.</p>
+      ) : payer && mustAccept ? (
+        <button type="button" onClick={() => setReading(true)} className={SUBMIT}>Читать оферту</button>
       ) : payer ? (
         <button type="button" disabled={pending || !valid} onClick={send} className={SUBMIT}>
           {pending ? "Готовим счёт…" : "Получить счёт"}
         </button>
       ) : (
         <Link className={cn(SUBMIT, "flex items-center justify-center")} href={BUSINESS_BILLING_REQUISITES_HREF}>Заполнить реквизиты</Link>
+      )}
+      {terms && !mustAccept && (
+        <button type="button" onClick={() => setReading(true)} className={cn(LINK, "w-full text-center text-[14px]")}>Оферта от {terms.offerDate}</button>
+      )}
+      {terms && (
+        <OfferReader offer={terms} open={reading} onOpenChange={setReading}
+          onAccept={mustAccept ? () => { setAccepted(terms.offer); setReading(false); } : undefined} />
       )}
       {status === "failed" && <p role="alert" className="text-[14px] text-[#9B1C31]">Не получилось создать счёт. Повторите ещё раз.</p>}
 
