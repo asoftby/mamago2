@@ -965,8 +965,8 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
 /* Business cabinet and admin: one place for control shapes, so every screen matches. */
 :is(.biz-cabinet, :root:has([data-editor])) [data-slot="button"] { border-radius: 9999px; }
 :is(.biz-cabinet, :root:has([data-editor])) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea, [data-slot="select-trigger"]) { border-radius: 14px; }
-.biz-cabinet [data-slot="button"][data-variant="business"] { background: #0369A1; color: #fff; }
-.biz-cabinet [data-slot="button"][data-variant="business"]:hover { background: #075985; }
+.biz-cabinet [data-slot="button"][data-variant="business"] { background: var(--brand); color: #fff; }
+.biz-cabinet [data-slot="button"][data-variant="business"]:hover { background: var(--brand-hover); }
 /* Редактор публикаций: те же мягкие формы, что в кабинете, и кнопки без теней. */
 :root:has([data-editor]) { --radius: 1rem; }
 :root:has([data-editor]) [data-slot="button"] { --tw-shadow: 0 0 #0000; }
@@ -981,10 +981,8 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
 }
 @keyframes biz-sheet-in { from { transform: translateY(100%); } }
 
-/* Кабинеты (бизнес и админка): те же токены, что на сайте, но основной цвет синий.
-   Через :has, чтобы цвет получали и окна, вынесенные в body. */
+/* Кабинеты: бизнес — синий, админка — графит. */
 :root:has([data-business-cabinet]),
-:root:has([data-admin-cabinet]),
 :root:has([data-editor="business"]) {
   --brand: #0369A1;
   --brand-hover: #075985;
@@ -994,7 +992,8 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
   --brand-ink: #075985;
 }
 
-/* Редактор публикаций, открытый из админки: тёмно-серый вместо синего. */
+/* Админка и редактор, открытый из неё: тёмно-серый вместо синего. */
+:root:has([data-admin-cabinet]),
 :root:has([data-editor="admin"]) {
   --brand: #433E39;
   --brand-hover: #2A2623;
@@ -1017,9 +1016,25 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
   --color-gray-700: #433E39;
   --color-gray-800: #2A2623;
   --color-gray-900: #141210;
-  --color-blue-500: #0284C7;
-  --color-blue-600: #0369A1;
-  --color-blue-700: #075985;
+  /* Синий в админке не используется: те же ступени, но графит. Красный, зелёный и жёлтый — статусы. */
+  --color-blue-50: #F6F1E9;
+  --color-blue-100: #ECE6DD;
+  --color-blue-200: #DDD5C9;
+  --color-blue-300: #A29A90;
+  --color-blue-400: #6F675F;
+  --color-blue-500: #5C554E;
+  --color-blue-600: #433E39;
+  --color-blue-700: #2A2623;
+  --color-blue-800: #2A2623;
+  --color-blue-900: #141210;
+  --color-sky-50: #F6F1E9;
+  --color-sky-100: #ECE6DD;
+  --color-sky-200: #DDD5C9;
+  --color-sky-500: #5C554E;
+  --color-sky-600: #433E39;
+  --color-sky-700: #2A2623;
+  --color-sky-800: #2A2623;
+  --color-sky-900: #141210;
 }
 
 /* Заголовки: одна шкала на весь сервис (Google Sans). Новые размеры не заводим. */

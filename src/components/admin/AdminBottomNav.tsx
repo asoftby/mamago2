@@ -13,8 +13,8 @@ import { cn } from "@/lib/utils";
 import { AdminSidebar, normalizeAdminNavPath, type AdminSidebarProps } from "./AdminSidebar";
 import { useSupportUnreadCount } from "./useSupportUnreadCount";
 
-const TAB = cn(BOTTOM_TAB, "focus-visible:ring-[#0369A1]");
-const ACTIVE = "text-[#0369A1]";
+const TAB = cn(BOTTOM_TAB, "focus-visible:ring-[#433E39]");
+const ACTIVE = "text-[#141210] font-semibold";
 
 function Badge({ count }: { count: number }) {
   if (count <= 0) return null;

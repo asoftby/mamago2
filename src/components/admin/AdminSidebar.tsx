@@ -112,7 +112,6 @@ export function AdminSidebar({
   const pathname = usePathname();
   const supportUnreadCount = useSupportUnreadCount();
   const sheet = variant === "sheet";
-  const tone = sheet ? "business" : "admin";
   const publicSite = (
     <SidebarPublicSiteEntry
       onNavigate={onNavigate}
@@ -173,7 +172,7 @@ export function AdminSidebar({
           <SidebarGroup
             icon={item.icon!}
             label={item.label}
-            sidebarVariant={tone}
+            sidebarVariant="admin"
             isActive={active}
             defaultOpen={active}
             hasAttention={hasPendingInChildren(item.children, getBadgeCount)}
@@ -191,7 +190,7 @@ export function AdminSidebar({
           href={item.href}
           label={item.label}
           isActive={active}
-          sidebarVariant={tone}
+          sidebarVariant="admin"
           onClick={onNavigate}
           count={getBadgeCount(item.badgeCountKey)}
         />
@@ -207,7 +206,7 @@ export function AdminSidebar({
         icon={item.icon}
         label={item.label}
         isActive={active}
-        sidebarVariant={tone}
+        sidebarVariant="admin"
         onClick={onNavigate}
         hasAttention={count !== undefined && count > 0}
       />
@@ -225,7 +224,7 @@ export function AdminSidebar({
               key={entry.id}
               icon={entry.icon}
               label={entry.label}
-              sidebarVariant={tone}
+              sidebarVariant="admin"
               isActive={entry.children.some((child) => isDeepActive(pathname, child))}
               isOpen={openSection === entry.id}
               onToggle={() => toggleSection(entry.id)}
