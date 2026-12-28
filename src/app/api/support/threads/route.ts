@@ -9,6 +9,7 @@ import { checkRateLimit } from "@/lib/security/rateLimit";
 import { getBusinessMembership } from "@/server/permissions/business-permissions";
 import { getBusinessPayer } from "@/server/business/payerProfile";
 import { INVOICE_SUBJECT, writeInvoice } from "@/lib/billing/invoice";
+import { getCurrentOffer } from "@/server/billing/currentOffer";
 import { invoicePayer } from "@/lib/billing/payer";
 import { getSeller } from "@/server/billing/seller";
 import { isSupportStaff, requireSupportBusinessAccess, requireSupportMessageActor, SupportAccessError } from "@/server/support/supportAccess";
@@ -81,17 +82,18 @@ export async function POST(request: NextRequest) {
         service = "Пополнение баланса на продвижение в mamaGo";
         subject = INVOICE_SUBJECT + "пополнение баланса · " + amount + " BYN";
       } else {
-        const offer = (await proOffers()).find(p => p.code === invoice.code);
-        if (!offer || offer.price !== invoice.price) return NextResponse.json({ error: "Offer changed" }, { status: 409 });
-        amount = offer.price;
-        service = "Тариф PRO в mamaGo, " + offer.period.toLowerCase();
-        subject = INVOICE_SUBJECT + "PRO · " + offer.period + " · " + amount + " BYN";
+        const plan = (await proOffers()).find(p => p.code === invoice.code);
+        if (!plan || plan.price !== invoice.price) return NextResponse.json({ error: "Offer changed" }, { status: 409 });
+        amount = plan.price;
+        service = "Тариф PRO в mamaGo, " + plan.period.toLowerCase();
+        subject = INVOICE_SUBJECT + "PRO · " + plan.period + " · " + amount + " BYN";
       }
       const { profile } = await getBusinessPayer(user.id);
       const payer = invoicePayer(profile);
       if (!profile || !payer) return NextResponse.json({ error: "Payer required" }, { status: 409 });
       const address = "legalAddress" in profile ? profile.legalAddress ?? "" : "";
-      const body = writeInvoice({ service, amount, payer: payer.name, unp: payer.unp, address });
+      const offer = await getCurrentOffer();
+      const body = writeInvoice({ service, amount, payer: payer.name, unp: payer.unp, address, offer: offer?.offer ?? "", offerDate: offer?.offerDate ?? "" });
       input = createInput.parse({ ...requestData, subject, body });
     } else {
       input = createInput.parse(raw);

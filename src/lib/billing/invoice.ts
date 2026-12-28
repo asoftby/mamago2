@@ -10,6 +10,8 @@ const LINES = {
   payer: "Плательщик",
   unp: "УНП плательщика",
   address: "Адрес плательщика",
+  offer: "Оферта",
+  offerDate: "Редакция оферты",
 } as const;
 
 export type Invoice = Record<keyof typeof LINES, string>;

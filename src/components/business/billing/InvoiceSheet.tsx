@@ -1,5 +1,6 @@
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { formatPrice } from "@/lib/formatters/format-price";
+import { getPagePublicUrl } from "@/lib/pagePublicUrl";
 import { invoiceStamp, type Invoice } from "@/lib/billing/invoice";
 import type { Seller } from "@/lib/billing/seller";
 import { InvoiceActions } from "./InvoiceActions";
@@ -21,6 +22,7 @@ function Party({ title, name, lines }: { title: string; name: string; lines: (st
 export function InvoiceSheet({ id, createdAt, invoice, seller }: { id: string; createdAt: Date; invoice: Invoice; seller: Seller }) {
   const { number, date } = invoiceStamp(id, createdAt);
   const total = renderCurrencyText(formatPrice(invoice.amount, { hideZero: true }), { iconSize: "digit" });
+  const offerUrl = invoice.offer && getPagePublicUrl({ type: "LEGAL", slug: invoice.offer });
 
   return (
     <>
@@ -46,6 +48,12 @@ export function InvoiceSheet({ id, createdAt, invoice, seller }: { id: string; c
           </div>
         </div>
         <p className="text-[14px] text-[#6F675F]">Назначение платежа: оплата по счёту № {number} от {date}.</p>
+        {offerUrl && (
+          <p className="text-[14px] text-[#141210]">
+            Оплата счёта означает принятие публичной оферты (редакция от {invoice.offerDate}):{" "}
+            <a href={offerUrl} className="break-all font-medium underline">{offerUrl}</a>
+          </p>
+        )}
       </article>
       <InvoiceActions />
     </>
