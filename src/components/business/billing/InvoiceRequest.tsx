@@ -3,9 +3,9 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
+import { BelarusianRubleIcon, renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { CheckIcon } from "@/components/icons/solar";
-import { FIELD, SUBMIT } from "@/components/business/shared/modalFields";
+import { FIELD, LABEL, SUBMIT } from "@/components/business/shared/modalFields";
 import { formatPrice } from "@/lib/formatters/format-price";
 import { BUSINESS_BILLING_REQUISITES_HREF } from "@/lib/business/navigation";
 import { buildBusinessPath } from "@/lib/routing/surface";
@@ -120,7 +120,13 @@ export function InvoiceRequest({ businessId, offers, payer, invoicing }: { busin
               </label>
             ))}
           </div>
-          <input inputMode="decimal" value={amount} aria-label="Другая сумма" aria-invalid={!valid} onChange={event => choose(() => setAmount(event.target.value.trim()))} className={FIELD} />
+          <label className={cn(LABEL, "pt-2")}>
+            Своя сумма
+            <span className="relative block">
+              <input inputMode="decimal" value={amount} aria-invalid={!valid} onChange={event => choose(() => setAmount(event.target.value.trim()))} className={cn(FIELD, "pr-12")} />
+              <BelarusianRubleIcon className="pointer-events-none absolute right-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[#6F675F]" />
+            </span>
+          </label>
           {!valid && <p className="text-[13px] text-[#9B1C31]">Введите сумму от {MIN_TOP_UP} BYN</p>}
         </fieldset>
       )}

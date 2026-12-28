@@ -16,7 +16,8 @@ interface FormWizardShellProps {
  * (см. data-editor в globals.css). Из админки редактор открывают и с `?returnTo=/admin…`.
  */
 export function FormWizardShell({ children, surface, className }: FormWizardShellProps) {
-  const fromAdmin = surface === "admin" || Boolean(useSearchParams()?.get("returnTo")?.startsWith("/admin"));
+  const returnTo = useSearchParams()?.get("returnTo");
+  const fromAdmin = surface === "admin" || Boolean(returnTo?.startsWith("/admin"));
   return (
     <div data-editor={fromAdmin ? "admin" : "business"} className={cn("min-h-screen bg-muted/40", className)}>
       {children}

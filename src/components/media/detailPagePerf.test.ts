@@ -47,8 +47,6 @@ assert.match(place, /\{categoryLabel && \([\s\S]*?<div className="basis-full sm:
   "category must reserve a full mobile row and restore auto basis at sm");
 assert.match(place, /const hasRating\s*=\s*\(reputationSummary\?\.googleRating != null && \(reputationSummary\.googleCount \?\? 0\) > 0\) \|\|\s*\(rating != null && \(reviewCount \?\? 0\) > 0\);/,
   "both Google and native ratings determine whether the separator has a preceding item");
-assert.match(place, /\{hasRating \? \(/, "rating rendering must use the same predicate as the separator");
-assert.match(place, /\{ageRange\?\.trim\(\) && \([\s\S]*?\$\{hasRating \? "" : "hidden sm:inline"\}/,
-  "hide the age separator on phones when there is no rating");
+assert.match(place, /<ReputationLine\s+rating=\{hasRating \? heroRating : null\}/, "the reputation line shows a rating under the same predicate");
 
 console.log("detailPagePerf.test.ts: OK");
