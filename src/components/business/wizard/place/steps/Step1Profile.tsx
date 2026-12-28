@@ -250,7 +250,7 @@ export function Step1Profile({ data, onChange, isEditable = true }: Step1Profile
 
       {/* Тип места */}
       <div className="space-y-3">
-        <h3 className="text-base font-semibold">Тип места</h3>
+        <h3 className="t-card">Тип места</h3>
 
         <div>
           <Label htmlFor="place-category">Категория *</Label>
@@ -304,7 +304,7 @@ export function Step1Profile({ data, onChange, isEditable = true }: Step1Profile
 
       {/* Описание */}
       <div className="space-y-4">
-        <h3 className="text-base font-semibold">Описание</h3>
+        <h3 className="t-card">Описание</h3>
 
         <div>
           <Label htmlFor="shortDesc">Коротко о месте *</Label>
@@ -373,7 +373,7 @@ export function Step1Profile({ data, onChange, isEditable = true }: Step1Profile
 
       {/* Для кого */}
       <div className="space-y-4">
-        <h3 className="text-base font-semibold">Для кого</h3>
+        <h3 className="t-card">Для кого</h3>
 
         <div>
           <Label>Для какого возраста подходит? *</Label>

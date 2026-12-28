@@ -168,7 +168,7 @@ export function QuickAddPlanNoteSheet({
         <div className="mx-auto mt-2 h-1 w-12 rounded-full bg-border-strong" />
         <SheetHeader className="flex-row items-center justify-between px-5 py-3 text-left">
           <div>
-            <SheetTitle className="text-[26px] font-semibold tracking-[-.03em] text-text-main">
+            <SheetTitle className="t-window text-text-main">
               Добавить в план
             </SheetTitle>
             <SheetDescription className="sr-only">Добавить заметку в семейный план</SheetDescription>

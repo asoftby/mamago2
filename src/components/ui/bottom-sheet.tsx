@@ -67,7 +67,7 @@ export function BottomSheet({
           ) : (
             <>
               {!hideTitle && (
-                <h3 className="pr-12 text-[22px] font-semibold leading-8 text-[#141210]">{title}</h3>
+                <h3 className="t-window pr-12 text-[#141210]">{title}</h3>
               )}
               {showCloseButton && (
                 <ModalCloseButton

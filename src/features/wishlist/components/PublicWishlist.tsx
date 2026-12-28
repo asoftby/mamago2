@@ -74,7 +74,7 @@ export function PublicWishlist({
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold text-neutral-950">{wishlist.title}</h1>
+      <h1 className="t-page text-neutral-950">{wishlist.title}</h1>
       <p className="mt-1 text-sm text-neutral-600">
         {[wishlist.recipientLabel, date].filter(Boolean).join(" · ")}
       </p>

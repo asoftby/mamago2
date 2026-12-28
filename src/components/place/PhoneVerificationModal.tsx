@@ -189,7 +189,7 @@ export function PhoneVerificationModal({
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <DialogContent className="max-w-md bg-white px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6">
-        <DialogTitle className="pr-12 text-left text-[26px] font-semibold leading-tight tracking-tight text-[#141210]">
+        <DialogTitle className="pr-12 text-left t-window text-[#141210]">
           {step === "confirm" ? "Введите код от mamaGo" : "Подтвердите номер"}
         </DialogTitle>
         <DialogDescription className="mt-2 text-left text-[16px] text-[#5C544B]">

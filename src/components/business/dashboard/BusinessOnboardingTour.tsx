@@ -204,7 +204,7 @@ export function BusinessOnboardingTour({
           <X className="h-4 w-4" />
         </button>
       </div>
-      <h3 className="mt-3 text-lg font-semibold text-[#141210]">{STEPS[index].title}</h3>
+      <h3 className="t-card mt-3 text-[#141210]">{STEPS[index].title}</h3>
       <p className="mt-2 text-sm leading-relaxed text-[#5C544B]">{STEPS[index].description}</p>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         <button type="button" onClick={() => finish("tour_skip")} className="text-sm text-[#6F675F] hover:text-[#141210]">

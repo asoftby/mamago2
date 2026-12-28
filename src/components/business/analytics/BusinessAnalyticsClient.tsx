@@ -57,7 +57,7 @@ export function BusinessAnalyticsClient() {
         <BusinessAnalyticsMetrics metrics={total} active={sort} onSelect={setSort}/>
         <BusinessAnalyticsBookings bookings={bookings}/>
         <div>
-          <h2 className="text-[18px] font-bold text-[#141210]">Публикации</h2>
+          <h2 className="t-section text-[#141210]">Публикации</h2>
           <p className="text-[13px] text-[#8a8179]">{rows.length ? `По показателю «${BUSINESS_METRIC_LABELS[sort]}». Выберите другой в списке выше.` : "Здесь появится статистика ваших публикаций."}</p>
           <ul className="divide-y divide-[#EFE9DF]">{rows.map(row=><li key={row.entityType+":"+row.entityId}>
             <button type="button" onClick={()=>setSelected(row)} className="flex w-full items-center gap-3 py-3 text-left">

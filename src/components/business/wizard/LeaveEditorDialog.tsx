@@ -24,7 +24,7 @@ export function LeaveEditorDialog({ open, onOpenChange, title, description, busy
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="gap-2 border-0 bg-[#FBF8F4] px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-6 sm:max-w-md sm:rounded-[24px]">
-        <AlertDialogTitle className="text-center text-[22px] text-[#141210]">{title}</AlertDialogTitle>
+        <AlertDialogTitle className="text-center text-[#141210]">{title}</AlertDialogTitle>
         <AlertDialogDescription className="mb-3 text-center text-[15px] text-[#6F675F]">{description}</AlertDialogDescription>
         {onSaveDraft ? (
           <>

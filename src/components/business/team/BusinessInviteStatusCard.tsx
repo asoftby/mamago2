@@ -85,7 +85,7 @@ export function BusinessInviteStatusCard({
               <p className={cn("text-sm font-semibold tracking-[0.08em] uppercase", toneStyles.eyebrowClassName)}>
                 {eyebrow}
               </p>
-              <h1 className="max-w-[18ch] text-[28px] font-extrabold leading-tight tracking-[-0.02em] text-[#1F1F1F] sm:text-[32px]">
+              <h1 className="t-page max-w-[18ch] text-[#1F1F1F]">
                 {title}
               </h1>
               <div className="max-w-[44ch] text-[15px] leading-7 text-[#5F5A55] sm:text-base">

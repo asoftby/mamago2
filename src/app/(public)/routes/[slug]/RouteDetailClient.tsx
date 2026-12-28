@@ -558,7 +558,7 @@ export function RouteDetailClient({ route, canEdit }: Props) {
             <div className="absolute bottom-0 left-0 right-0 p-3">
               <div className="bg-white/95 backdrop-blur-md rounded-2xl px-4 py-3 shadow-lg border border-white/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <h1 className="text-base font-bold text-neutral-900 leading-snug">
+                  <h1 className="t-page text-neutral-900">
                     Маршрут «{route.title}»
                   </h1>
                   {routeStats.distance > 0 && (

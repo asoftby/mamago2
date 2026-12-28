@@ -1,6 +1,6 @@
 "use client";
 
-import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
+import { SECTION_TITLE_CLASS, BLOCK_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { Archive, ArrowLeft } from "lucide-react";
@@ -121,7 +121,7 @@ export function JournalPageView({
       {typeFilter !== "BREAKING_NEWS" && feed.length > 0 ? (
         <section aria-labelledby="journal-feed-title" className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-3 max-md:sr-only">
-            <h2 id="journal-feed-title" className={SECTION_TITLE_CLASS}>
+            <h2 id="journal-feed-title" className={BLOCK_TITLE_CLASS}>
               {typeFilter ? "Все материалы" : "Свежие материалы"}
             </h2>
             {!typeFilter && (

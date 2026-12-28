@@ -180,7 +180,7 @@ export function Step5Pricing({
       publicationAccess.method === "prebooking";
     return (
       <div className="space-y-3">
-        <h2 className="text-xl font-semibold">Как родители записываются в лагерь?</h2>
+        <h2 className="t-section">Как родители записываются в лагерь?</h2>
         <StableCardSelector
           value={requestSelected ? "REQUEST" : null}
           onValueChange={() =>
@@ -267,7 +267,7 @@ export function Step5Pricing({
         </select>
       </label>}
       <div>
-        <h2 className="text-xl font-semibold mb-2">Стоимость и участие</h2>
+        <h2 className="t-section mb-2">Стоимость и участие</h2>
         <p className="text-muted-foreground">
           Настройте цену, способ получения и дополнительные условия в одном шаге
         </p>

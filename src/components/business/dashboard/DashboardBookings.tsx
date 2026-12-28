@@ -24,7 +24,7 @@ export function DashboardBookings({ items, newCount, href }: { items: DashboardB
   return (
     <section aria-labelledby="dashboard-bookings">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="dashboard-bookings" className="text-[21px] font-semibold text-[#141210]">
+        <h2 id="dashboard-bookings" className="t-section text-[#141210]">
           Записи{" "}
           {newCount > 0 ? <small className="text-[13px] font-semibold text-[#0369A1]">новых: {newCount}</small> : null}
         </h2>

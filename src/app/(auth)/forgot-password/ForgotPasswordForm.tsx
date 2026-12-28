@@ -68,7 +68,7 @@ export function ForgotPasswordForm() {
     return (
       <div className="space-y-5" aria-live="polite">
         <div className="space-y-1.5">
-          <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">Проверьте почту</h1>
+          <h1 className="t-page text-[#141210]">Проверьте почту</h1>
           <p className="text-[15px] leading-6 text-[#6F675F]">
             Если аккаунт <span className="font-medium text-neutral-700">{state.email}</span> существует,
             мы отправили на него ссылку для восстановления пароля.
@@ -110,7 +110,7 @@ export function ForgotPasswordForm() {
   return (
     <div className="space-y-5">
       <div className="space-y-1.5">
-        <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">Восстановление пароля</h1>
+        <h1 className="t-page text-[#141210]">Восстановление пароля</h1>
         <p className="text-[15px] leading-6 text-[#6F675F]">
           Введите email, и мы пришлём ссылку для восстановления пароля.
         </p>

@@ -69,7 +69,7 @@ function Interests({ value, onToggle }: { value: string[]; onToggle: (slug: stri
   if (isLoading) return <div className="h-12" aria-busy="true" />;
   return (
     <div>
-      <h3 className="text-[17px] font-semibold">Интересы</h3>
+      <h3 className="t-card">Интересы</h3>
       <p className="mb-3 text-[14px] text-[#6F675F]">Необязательно. Так подборка будет точнее.</p>
       {error ? (
         <button type="button" onClick={retry} className="min-h-11 text-[15px] font-medium text-[#A84A22]">
@@ -203,7 +203,7 @@ function KidFields({ guest, personId, initial, submitLabel = "Сохранить
         ))}
       </div>
       <div>
-        <h3 className="text-[17px] font-semibold">Месяц рождения</h3>
+        <h3 className="t-card">Месяц рождения</h3>
         <p className="mb-3 text-[14px] text-[#6F675F]">Заранее предложим идеи к празднику. Число не нужно.</p>
         <div role="group" aria-label="Месяц рождения" className="grid grid-cols-6 gap-2">
           {MONTHS.map((label, index) => (

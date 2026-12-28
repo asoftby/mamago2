@@ -101,7 +101,7 @@ export function ResponsiveOverlay({
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-200/90 px-4 py-3 sm:px-5">
         <div className="min-w-0 flex-1 space-y-0.5">
           {title != null ? (
-            <h2 className="text-lg font-semibold leading-snug text-neutral-900">{title}</h2>
+            <h2 className="t-window text-[#141210]">{title}</h2>
           ) : null}
           {subtitle != null ? (
             // Announced by screen readers when the panel opens (Sheet uses the same Radix root).

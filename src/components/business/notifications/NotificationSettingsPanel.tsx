@@ -17,7 +17,7 @@ export function NotificationSettingsPanel({
   return (
     <div className="space-y-5 px-4 py-5 sm:px-6">
       <div className="space-y-2">
-        <h2 className="text-xl font-semibold text-neutral-950">{title}</h2>
+        <h2 className="t-section text-neutral-950">{title}</h2>
         <p className="max-w-2xl text-sm text-neutral-500">{description}</p>
         <p className="text-xs font-medium text-neutral-400">
           Изменения сохраняются автоматически

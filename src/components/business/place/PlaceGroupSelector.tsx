@@ -224,7 +224,7 @@ export function PlaceGroupSelector({
   return (
     <section className={cn("rounded-3xl border bg-background p-6", className)}>
       <div className="space-y-1">
-        <h3 className="text-base font-semibold text-foreground">Наши филиалы</h3>
+        <h3 className="t-card text-foreground">Наши филиалы</h3>
         <p className="text-sm text-muted-foreground">
           Выберите другие филиалы вашего бизнеса. Они появятся на странице места в блоке «Наши филиалы».
         </p>

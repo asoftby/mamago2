@@ -17,7 +17,7 @@ export function Step2Description({ data, onChange, isEditable }: Step2Descriptio
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Описание</h2>
+        <h2 className="t-section mb-2">Описание</h2>
         <p className="text-[12px] text-muted-foreground">
           Расскажите подробнее о событии
         </p>

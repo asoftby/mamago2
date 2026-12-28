@@ -177,7 +177,7 @@ export function EventParticipantsDialog({ open, onOpenChange, onChanged, activit
               ) : (
                 <section className={`${CARD} divide-y divide-[#ECE6DD]`}>
                   <header className="py-4">
-                    <h3 className="text-[17px] font-semibold text-[#141210]">{session.title || when(session.startsAt)}</h3>
+                    <h3 className="t-card text-[#141210]">{session.title || when(session.startsAt)}</h3>
                     <p className="text-[14px] text-[#6F675F]">{filled(session)}</p>
                   </header>
                   {session.rows.map((row) => (

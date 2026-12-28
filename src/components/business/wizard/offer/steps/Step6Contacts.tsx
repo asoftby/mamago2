@@ -252,7 +252,7 @@ export function Step6Contacts({ data, onChange, isEditable, placeFixed = false, 
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Контакты</h2>
+        <h2 className="t-section mb-2">Контакты</h2>
         <p className="text-muted-foreground">
           {withoutPlace ? "Занятие проходит онлайн, без места. Укажите, как с вами связаться"
             : placeFixed ? "Возьмите контакты места или укажите свои для этого занятия" : "Выберите место или укажите дополнительные способы связи"}

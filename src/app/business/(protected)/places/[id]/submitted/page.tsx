@@ -52,7 +52,7 @@ export default async function PlaceSubmittedPage({
           <Clock className="h-16 w-16 text-amber-500 mx-auto" />
         </div>
 
-        <h1 className="text-2xl font-bold mb-2">
+        <h1 className="t-page mb-2">
           {isRevisionSubmission
             ? "Изменения отправлены на модерацию"
             : "Публикация отправлена на модерацию"}

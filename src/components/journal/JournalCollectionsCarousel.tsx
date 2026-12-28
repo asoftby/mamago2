@@ -1,6 +1,6 @@
 "use client";
 
-import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
+import { BLOCK_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
 import Link from "next/link";
 import type { CityHomeJournalArticle } from "@/server/article/listCityHomeArticles";
 import { HorizontalCardRow } from "@/features/city-home/components/HorizontalCardRow";
@@ -34,7 +34,7 @@ export function JournalCollectionsCarousel({
   return (
     <section aria-labelledby="journal-collections-title" className="space-y-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="journal-collections-title" className={SECTION_TITLE_CLASS}>
+        <h2 id="journal-collections-title" className={BLOCK_TITLE_CLASS}>
           {title}
         </h2>
         <Link

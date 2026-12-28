@@ -15,7 +15,7 @@ export function BillingDepositWidget({ href }: { href: string }) {
             <Wallet className="w-5 h-5 text-green-600" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-[#141210]">Депозит</h3>
+            <h3 className="t-card text-[#141210]">Депозит</h3>
             <p className="text-sm text-[#6F675F]">Баланс для списаний</p>
           </div>
         </div>

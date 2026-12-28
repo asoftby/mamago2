@@ -914,7 +914,7 @@ export function PlaceLocationPicker({
           the same values (see placeLocationPresentation.ts). */}
       {showSelects && (
         <div id="geo-selects" className="space-y-4">
-          <h3 className="text-base font-semibold">Район и метро</h3>
+          <h3 className="t-card">Район и метро</h3>
 
           {geoOptionsWarning && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">

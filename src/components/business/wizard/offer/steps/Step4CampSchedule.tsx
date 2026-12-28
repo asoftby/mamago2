@@ -76,7 +76,7 @@ export function Step4CampSchedule({ data, onChange, isEditable, v2 = false }: St
   return (
     <div className="space-y-8">
       <div className="space-y-1">
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">
+        <h2 className="t-section text-foreground">
           Смены лагеря
         </h2>
         <p className="text-sm text-muted-foreground leading-relaxed">

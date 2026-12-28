@@ -47,7 +47,7 @@ export function BalanceStats({
 }: BalanceStatsProps) {
   return (
     <div>
-      <h3 className="text-lg font-semibold text-[#141210] mb-4">Статистика за месяц</h3>
+      <h3 className="t-card text-[#141210] mb-4">Статистика за месяц</h3>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard
           icon={TrendingDown}

@@ -101,7 +101,7 @@ export function PlaceHero({
 
         <div className="space-y-5">
           <div className="space-y-3">
-            <h1 className="max-w-4xl text-[32px] font-black leading-[0.95] tracking-[-0.02em] text-[#0D1025]">
+            <h1 className="max-w-4xl t-page text-[#0D1025]">
               {mainTitle}
             </h1>
             {subtitle && (

@@ -31,7 +31,7 @@ export default async function FamilyInvitePage({
 
   const invalid = (
     <Shell>
-      <h1 className="text-2xl font-semibold text-neutral-950">Ссылка недействительна</h1>
+      <h1 className="t-page text-neutral-950">Ссылка недействительна</h1>
       <p className="mt-2 text-neutral-600">Её уже использовали или отозвали. Попросите прислать новую.</p>
       <Link href="/" className="mt-6 inline-flex min-h-11 items-center text-sm underline">На главную</Link>
     </Shell>
@@ -42,7 +42,7 @@ export default async function FamilyInvitePage({
   if (info.status === "already_member") {
     return (
       <Shell>
-        <h1 className="text-2xl font-semibold text-neutral-950">Вы уже состоите в этой семье</h1>
+        <h1 className="t-page text-neutral-950">Вы уже состоите в этой семье</h1>
         <p className="mt-2 text-neutral-600">Повторное присоединение не требуется.</p>
         <Link href="/me/profile" className="mt-6 inline-flex min-h-11 items-center text-sm underline">Открыть мою семью</Link>
       </Shell>
@@ -51,7 +51,7 @@ export default async function FamilyInvitePage({
   if (info.status === "expired") {
     return (
       <Shell>
-        <h1 className="text-2xl font-semibold text-neutral-950">Срок приглашения истёк</h1>
+        <h1 className="t-page text-neutral-950">Срок приглашения истёк</h1>
         <p className="mt-2 text-neutral-600">Ссылка действовала 7 дней. Попросите владельца семьи отправить новую.</p>
         <Link href="/" className="mt-6 inline-flex min-h-11 items-center text-sm underline">На главную</Link>
       </Shell>
@@ -62,7 +62,7 @@ export default async function FamilyInvitePage({
   if (!familyConsentConfigured()) {
     return (
       <Shell>
-        <h1 className="text-2xl font-semibold text-neutral-950">{inviterTitle(info.inviterName)}</h1>
+        <h1 className="t-page text-neutral-950">{inviterTitle(info.inviterName)}</h1>
         <p className="mt-2 text-neutral-600">Присоединение к семье пока недоступно. Загляните сюда чуть позже.</p>
       </Shell>
     );
@@ -72,7 +72,7 @@ export default async function FamilyInvitePage({
   if (!user) {
     return (
       <Shell>
-        <h1 className="text-2xl font-semibold text-neutral-950">{inviterTitle(info.inviterName)}</h1>
+        <h1 className="t-page text-neutral-950">{inviterTitle(info.inviterName)}</h1>
         <p className="mt-2 text-neutral-600">
           Вместе вы будете видеть детей и общие планы на mamaGo. Личные записи остаются личными. Войдите или зарегистрируйтесь, чтобы продолжить.
         </p>
@@ -96,7 +96,7 @@ export default async function FamilyInvitePage({
 
   return (
     <Shell>
-      <h1 className="text-2xl font-semibold text-neutral-950">{inviterTitle(info.inviterName)}</h1>
+      <h1 className="t-page text-neutral-950">{inviterTitle(info.inviterName)}</h1>
       <FamilyJoinClient
         token={token}
         consentVersion={FAMILY_CONSENT_TEXT_VERSION}

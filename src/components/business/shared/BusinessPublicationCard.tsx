@@ -258,12 +258,12 @@ export function BusinessPublicationCard({
             {/* Title */}
             {titleHref ? (
               <Link href={titleHref} className="block min-w-0">
-                <h3 className="truncate text-base font-bold text-[#141210] transition-colors hover:text-[#3A342E] sm:text-xl">
+                <h3 className="t-card truncate text-[#141210] transition-colors hover:text-[#3A342E]">
                   {title}
                 </h3>
               </Link>
             ) : (
-              <h3 className="min-w-0 truncate text-base font-bold text-[#141210] sm:text-xl">
+              <h3 className="t-card min-w-0 truncate text-[#141210]">
                 {title}
               </h3>
             )}

@@ -24,7 +24,7 @@ export function DashboardReviews({ data, href }: { data: DashboardReviewsData; h
   return (
     <section aria-labelledby="dashboard-reviews">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="dashboard-reviews" className="text-[21px] font-semibold text-[#141210]">
+        <h2 id="dashboard-reviews" className="t-section text-[#141210]">
           Отзывы{" "}
           {data.total > 0 ? <small className={`font-normal ${MUTED}`}>{data.averageRating.toFixed(1).replace(".", ",")} из 5 · всего {data.total}</small> : null}
         </h2>

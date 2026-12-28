@@ -460,13 +460,13 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
     @apply max-lg:rounded-2xl max-lg:bg-white max-lg:shadow-[0_4px_24px_rgba(0,0,0,0.07)];
   }
   .ui-h1 {
-    @apply text-2xl md:text-3xl font-semibold tracking-[-0.5px] leading-tight text-foreground;
+    @apply t-page text-foreground;
   }
   .ui-h2 {
-    @apply text-xl md:text-2xl font-semibold tracking-tight leading-tight text-foreground;
+    @apply t-section text-foreground;
   }
   .ui-h3 {
-    @apply text-lg md:text-xl font-semibold tracking-tight leading-snug text-foreground;
+    @apply t-card text-foreground;
   }
 }
 
@@ -852,9 +852,6 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
 
 /* Личный кабинет /me/*: единый размер заголовка страницы на телефоне (эталон — «Моя семья»). */
 @media (max-width: 767px) {
-  .me-page h1 {
-    font-size: 34px !important;
-  }
 }
 
 /* Weather story hero animation (WeatherStoryAnimation) */
@@ -1024,3 +1021,9 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
   --color-blue-600: #0369A1;
   --color-blue-700: #075985;
 }
+
+/* Заголовки: одна шкала на весь сервис (Google Sans). Новые размеры не заводим. */
+@utility t-page { font-size: 1.375rem; font-weight: 600; @variant lg { font-size: 1.5rem; } }
+@utility t-section { font-size: 1.125rem; font-weight: 600; }
+@utility t-window { font-size: 1.25rem; font-weight: 600; }
+@utility t-card { font-size: 1rem; font-weight: 600; }

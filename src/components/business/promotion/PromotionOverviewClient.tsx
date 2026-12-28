@@ -165,7 +165,7 @@ export function PromotionOverviewClient(props: {
         <BusinessSurfaceCard className="p-6 md:p-7">
           <div className="mb-5 flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-xl font-semibold tracking-tight text-[#141210]">
+              <h2 className="t-section text-[#141210]">
                 Запустить продвижение
               </h2>
               <p className="mt-1.5 text-sm text-[#6F675F]">
@@ -221,7 +221,7 @@ export function PromotionOverviewClient(props: {
               <Wallet className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-xl font-semibold tracking-tight text-[#141210]">
+              <h2 className="t-section text-[#141210]">
                 Эффективность
               </h2>
               <p className="mt-2 text-sm leading-7 text-[#5C544B]">
@@ -264,7 +264,7 @@ export function PromotionOverviewClient(props: {
         <BusinessSurfaceCard className="p-6 md:p-7">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-xl font-semibold tracking-tight text-[#141210]">
+              <h2 className="t-section text-[#141210]">
                 Активные и завершённые продвижения
               </h2>
               <p className="mt-2 max-w-2xl text-sm leading-7 text-[#5C544B]">

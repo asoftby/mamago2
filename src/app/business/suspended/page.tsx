@@ -53,7 +53,7 @@ export default async function BusinessSuspendedPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-white px-4 py-12">
       <div className="w-full max-w-md rounded-[24px] bg-[#FFF4E0] p-8 text-center">
-        <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">
+        <h1 className="t-page text-[#141210]">
           {isArchived ? "Бизнес в архиве" : "Бизнес временно отключён"}
         </h1>
         <p className="mt-3 text-[15px] leading-relaxed text-[#5C544B]">

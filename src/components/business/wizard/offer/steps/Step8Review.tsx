@@ -64,7 +64,7 @@ export function Step8Review({ data, isSubmitting, onGoToStep, validation, varian
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Проверка предложения</h2>
+        <h2 className="t-section mb-2">Проверка предложения</h2>
         <p className="text-muted-foreground">
           Проверьте все данные перед отправкой на модерацию
         </p>

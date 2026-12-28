@@ -350,7 +350,7 @@ export function Step7Contacts({ data, onChange, isEditable, eventId }: Step7Cont
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Контакты</h2>
+        <h2 className="t-section mb-2">Контакты</h2>
         <p className="text-[12px] text-muted-foreground">
           Телефон, сайт и социальные сети
         </p>

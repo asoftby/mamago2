@@ -68,7 +68,7 @@ export function Step5OpeningHours({
       {/* Prices */}
       <div className="space-y-3">
         <div>
-          <h3 className="text-base font-semibold">Цены</h3>
+          <h3 className="t-card">Цены</h3>
           <p className="text-sm text-muted-foreground mt-0.5">
             Укажите стоимость посещения — это отобразится на странице места.
           </p>

@@ -39,7 +39,7 @@ export function StepReview({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Проверка и отправка</h2>
+        <h2 className="t-section mb-2">Проверка и отправка</h2>
         <p className="text-sm text-muted-foreground">
           Проверьте все данные перед отправкой на модерацию
         </p>

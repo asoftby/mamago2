@@ -93,7 +93,7 @@ export function Step2Placements({
   return (
     <div className="space-y-6">
       <div className="space-y-1">
-        <h2 className="text-xl font-semibold text-foreground">{isService ? "Об услуге" : "О празднике"}</h2>
+        <h2 className="t-section text-foreground">{isService ? "Об услуге" : "О празднике"}</h2>
         <p className="text-sm text-muted-foreground">Укажите основные условия. Остальное — по желанию.</p>
       </div>
 
@@ -192,7 +192,7 @@ export function Step2Placements({
 
       {v2 && isService && data.partyCategory && isPartyCategoryFieldsEnabled() && getPartyCategoryFieldDefs(data.partyCategory, birthday.categoryFields ?? {}).length > 0 && (
         <section className="space-y-3" aria-label="Особенности услуги">
-          <h3 className="text-base font-semibold text-foreground">Подробнее об услуге</h3>
+          <h3 className="t-card text-foreground">Подробнее об услуге</h3>
           <p className="text-sm text-muted-foreground">Необязательно. Эти пункты родитель увидит на странице предложения.</p>
           <PartyCategoryDetailsFields
             category={data.partyCategory}

@@ -312,7 +312,7 @@ function ParticipantFlow({ isOpen, onClose, onSaved }: AddParticipantModalProps)
               <ArrowLeft className="h-5 w-5" />
             </button>
             <div className="min-w-0 flex-1">
-              <h2 className="text-base font-semibold text-neutral-900 truncate">
+              <h2 className="t-section text-neutral-900 truncate">
                 Изменить мой профиль
               </h2>
             </div>

@@ -31,7 +31,7 @@ export function FirstTopUpModal({ onClose }: FirstTopUpModalProps) {
             <div className="flex h-10 w-10 items-center justify-center rounded-[18px] bg-blue-100">
               <Building2 className="w-5 h-5 text-blue-600" />
             </div>
-            <h2 id="first-topup-modal-title" className="text-xl font-bold text-[#141210]">
+            <h2 id="first-topup-modal-title" className="t-section text-[#141210]">
               Заполните реквизиты
             </h2>
           </div>

@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 
 /** The one set of form styles for business registration (mockup «Регистрация бизнеса»). */
 export const BIZ = {
-  title: "m-0 text-[28px] font-semibold leading-[1.15] tracking-[-.02em] text-[#141210]",
+  title: "t-page m-0 text-[#141210]",
   lead: "mt-2.5 text-[16px] leading-[1.45] text-[#5C544B]",
   label: "mb-2 block text-[14px] font-semibold text-[#141210]",
   field: "h-[54px] w-full rounded-[18px] border border-[#CFC8BF] bg-white px-[18px] text-[17px] text-[#141210] shadow-none placeholder:text-[#8A8179] md:text-[17px] focus-visible:border-[#0369A1] focus-visible:ring-2 focus-visible:ring-[#0369A1]/25",

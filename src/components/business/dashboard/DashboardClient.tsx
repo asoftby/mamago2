@@ -52,7 +52,7 @@ export function DashboardClient({ data, verification, reputation }: {
 
   return (
     <div className="mx-auto w-full max-w-[720px] space-y-5">
-      <h1 className="break-words text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210] md:text-[32px]">
+      <h1 className="t-page break-words text-[#141210]">
         {data.businessName}{" "}
         {/* Цвет на самом значке: внутри заголовков span всегда берёт цвет текста. */}
         {data.verified ? (

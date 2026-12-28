@@ -342,7 +342,7 @@ export function Step8Organizer({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Организатор</h2>
+        <h2 className="t-section mb-2">Организатор</h2>
         <p className="text-[12px] text-muted-foreground">
           Бизнес, которому принадлежит публикация, и организатор события — разные роли.
           Выберите подтверждённую компанию из поиска, используйте свой бизнес-профиль

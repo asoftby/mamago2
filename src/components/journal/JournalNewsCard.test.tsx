@@ -52,7 +52,7 @@ test("mobile journal list row keeps the square cover and compact heading", () =>
   const cardSource = readFileSync(new URL("./JournalCards.tsx", import.meta.url), "utf8");
   const row = cardSource.slice(cardSource.indexOf("export function JournalListRow"));
   assert.match(row, /h-\[76px\] w-\[76px\]/);
-  assert.match(row, /<h3 className="[^"]*line-clamp-3 text-\[17px\]/);
+  assert.match(row, /<h3 className="t-card[^"]*line-clamp-3/);
 });
 
 test("feed shows one fixed-height category label and keeps the collection link", () => {

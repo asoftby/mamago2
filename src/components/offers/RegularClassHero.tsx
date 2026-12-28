@@ -47,7 +47,7 @@ export function RegularClassHero({
         </nav>
         <div className="space-y-3">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Занятия</span>
-          <h1 className="text-[32px] font-semibold leading-tight tracking-tight text-foreground md:text-[40px]">{data.title}</h1>
+          <h1 className="t-page text-foreground">{data.title}</h1>
           {data.shortDescription ? <p className="text-base leading-relaxed text-muted-foreground">{data.shortDescription}</p> : null}
         </div>
         {data.metaGrid.length > 0 ? (

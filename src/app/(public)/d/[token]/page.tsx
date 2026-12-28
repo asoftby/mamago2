@@ -26,7 +26,7 @@ export default async function SharedDayPage({ params }: PageProps) {
   return (
     <main className="mx-auto min-h-[70vh] w-full max-w-2xl px-4 py-8 sm:px-6">
       <p className="m-0 text-[12px] font-semibold uppercase tracking-[.14em] text-[var(--brand-active,#C85F35)]">✦ от mamaGo</p>
-      <h1 className="mb-6 mt-1 text-[28px] font-bold leading-tight tracking-tight">{multiDay ? "План на несколько дней" : dayTitle(days[0]!.date)}</h1>
+      <h1 className="mb-6 mt-1 t-page">{multiDay ? "План на несколько дней" : dayTitle(days[0]!.date)}</h1>
       {days.map((day) => (
         <section key={day.date} aria-label={dayTitle(day.date)} className="mb-8">
           {multiDay ? (

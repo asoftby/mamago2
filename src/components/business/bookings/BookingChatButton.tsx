@@ -158,7 +158,7 @@ export function BookingChatComposer({
           </button>
         </div>
 
-        <h3 className="mt-5 text-[1.6rem] font-bold leading-tight tracking-tight text-[#141210] sm:text-[1.75rem]">
+        <h3 className="t-card mt-5 text-[#141210]">
           Написать клиенту
         </h3>
         <div className="mt-2 text-[15px] text-[#5C544B]">

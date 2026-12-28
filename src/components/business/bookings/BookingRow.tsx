@@ -30,7 +30,7 @@ export function BookingRow({
           {tile.sub ? <span className="mt-1 text-[12px] text-[#6F675F]">{tile.sub}</span> : null}
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-[16px] font-semibold text-[#141210]">{title}</h3>
+          <h3 className="t-card truncate text-[#141210]">{title}</h3>
           {details ? <p className="text-[13px] text-[#6F675F]">{details}</p> : null}
           <p className={cn("text-[13px] font-medium", TONE[tone])}>{hint}</p>
         </div>

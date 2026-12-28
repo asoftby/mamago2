@@ -36,7 +36,7 @@ export function FormWizardHeader({
       <div className={`${SHELL_MAX} px-4 py-3 sm:px-6 sm:py-4 lg:px-8`}>
         <div className="mb-2 flex flex-col gap-2 sm:mb-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-bold leading-tight tracking-tight sm:text-2xl">{title}</h1>
+            <h1 className="t-page">{title}</h1>
             {subtitle != null && (
               <p className="mt-1 text-sm leading-snug text-muted-foreground">{subtitle}</p>
             )}

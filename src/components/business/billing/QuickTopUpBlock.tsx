@@ -36,7 +36,7 @@ export function QuickTopUpBlock({ onGenerateInvoice, disabled = false }: QuickTo
 
   return (
     <div className="rounded-[24px] border border-[#ECE6DD] bg-white p-6">
-      <h3 className="text-lg font-semibold text-[#141210] mb-4">Пополнить баланс</h3>
+      <h3 className="t-card text-[#141210] mb-4">Пополнить баланс</h3>
 
       {/* Quick Amounts */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">

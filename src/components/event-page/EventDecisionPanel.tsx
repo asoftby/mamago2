@@ -84,7 +84,7 @@ export function EventHeading({ data }: { data: Pick<EventPageData, "categoryLabe
         {/* Формат, если событие не обычное офлайн. */}
         {data.factChips?.[0] && <span className={cn(chip, "bg-[#F6F1E9] text-[#141210]")}>{data.factChips[0].label}</span>}
       </div>
-      <h1 className="mt-3 font-sans text-[29px] font-semibold leading-[1.15] tracking-[-0.03em] text-[#141210]">{data.title}</h1>
+      <h1 className="mt-3 t-page text-[#141210]">{data.title}</h1>
       <ReputationLine discussionsCount={DISCUSSIONS_COUNT} className="mt-2" />
     </div>
   );

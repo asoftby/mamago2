@@ -164,7 +164,7 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Расскажите о предложении</h2>
+        <h2 className="t-section mb-2">Расскажите о предложении</h2>
         <p className="text-sm text-muted-foreground">
           Эти данные увидят родители.
         </p>
@@ -357,7 +357,7 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
       {characteristicGroups && characteristicGroups.length > 0 ? (
         <div className="space-y-4">
           <div>
-            <h3 className="text-lg font-semibold mb-1">Характеристики предложения</h3>
+            <h3 className="t-card mb-1">Характеристики предложения</h3>
             <p className="text-sm text-muted-foreground">
               Что подходит именно для вашего предложения?
             </p>

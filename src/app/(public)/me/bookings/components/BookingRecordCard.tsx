@@ -110,7 +110,7 @@ export function BookingRecordCard({ booking }: Props) {
                 }}
               />
             </div>
-            <DialogTitle className="mt-5 text-left text-[26px] font-semibold leading-tight tracking-tight text-[#141210]">{display.title}</DialogTitle>
+            <DialogTitle className="mt-5 text-left t-window text-[#141210]">{display.title}</DialogTitle>
             <p className="mt-3 text-[17px] font-medium text-[#141210]">{when}</p>
             {place ? <p className="mt-1 text-[16px] text-[#141210]">{place}</p> : null}
             {organizer ? <p className="mt-2 text-[14px] text-[#857B71]">Организатор: {organizer}</p> : null}

@@ -44,7 +44,7 @@ export function ParentBookingsClient({ bookings }: Props) {
           <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210]">
             <NoteEditIcon className="h-9 w-9" />
           </span>
-          <h2 className="mt-5 text-[21px] font-semibold text-[#141210]">Здесь будут ваши записи</h2>
+          <h2 className="t-section mt-5 text-[#141210]">Здесь будут ваши записи</h2>
           <p className="mt-2 text-[16px] text-[#5C544B]">О решении организатора придёт уведомление.</p>
           <div className="mt-6 flex w-full flex-col gap-2">
             <BookingEmptyStateActions

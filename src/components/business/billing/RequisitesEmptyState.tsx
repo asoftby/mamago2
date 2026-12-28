@@ -17,7 +17,7 @@ export function RequisitesEmptyState({
       </div>
 
       {/* Title */}
-      <h2 className="text-2xl font-bold text-[#141210] mb-3">
+      <h2 className="t-section text-[#141210] mb-3">
         Заполните реквизиты
       </h2>
 

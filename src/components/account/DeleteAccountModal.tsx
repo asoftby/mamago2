@@ -54,7 +54,7 @@ function DeleteAccountBody({ onClose }: { onClose: () => void }) {
           <AlertTriangle className="h-6 w-6 text-red-500" />
         </div>
         <div>
-          <h2 className="text-[17px] font-semibold text-neutral-900">Удалить аккаунт</h2>
+          <h2 className="t-section text-neutral-900">Удалить аккаунт</h2>
           <p className="mt-1 text-sm text-neutral-600">
             Вы уверены, что хотите удалить аккаунт?
             <br />

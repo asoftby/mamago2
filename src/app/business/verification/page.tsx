@@ -142,7 +142,7 @@ export default async function BusinessVerificationPage() {
 
         {verificationLogs.length > 0 && (
           <>
-            <h2 className="mb-1 mt-8 text-[19px] font-semibold text-[#141210]">История проверки</h2>
+            <h2 className="t-section mb-1 mt-8 text-[#141210]">История проверки</h2>
             {verificationLogs.map((log) => (
               <div key={log.id} className="border-b border-[#ECE6DD] py-3 text-[14px]">
                 <div className="flex items-start justify-between gap-3">

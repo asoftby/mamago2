@@ -203,7 +203,7 @@ export function DirectThreadClient({ initialDetail, businessMode = false }: Prop
             )}
           </span>
           <div className="min-w-0">
-            <h2 className="!m-0 truncate !text-[18px] font-semibold !leading-tight text-[#141210]">{detail.counterpartyName}</h2>
+            <h2 className="t-section !m-0 truncate text-[#141210]">{detail.counterpartyName}</h2>
             {latestOccasion ? <p className="truncate text-[13px] text-[#8a8179]">{statusLabel(latestOccasion.status)}</p> : null}
           </div>
           <button type="button" onClick={() => setComplaintOpen(true)} className="ml-auto min-h-11 shrink-0 text-[13px] text-[#8a8179]">

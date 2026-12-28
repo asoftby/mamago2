@@ -494,7 +494,7 @@ export function IdeasCollections({
 
       {current ? (
         <div className="mt-4 flex items-center justify-between gap-3">
-          <h2 className="min-w-0 break-words text-[24px] font-semibold leading-tight tracking-tight text-[#141210]">{current.title}</h2>
+          <h2 className="min-w-0 break-words t-section text-[#141210]">{current.title}</h2>
           <button type="button" aria-label="Действия с коллекцией" onClick={() => openSheet("menu")} className="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[22px] font-bold tracking-widest text-[#141210]">
             ⋯
           </button>
@@ -537,7 +537,7 @@ export function IdeasCollections({
                 <ArrowLeftIcon className="h-6 w-6" />
               </button>
             ) : null}
-            <DialogTitle className="min-w-0 break-words text-left text-[26px] font-semibold leading-tight tracking-tight text-[#141210]">{sheetTitle}</DialogTitle>
+            <DialogTitle className="min-w-0 break-words text-left t-window text-[#141210]">{sheetTitle}</DialogTitle>
           </div>
 
           {sheet === "menu" ? (

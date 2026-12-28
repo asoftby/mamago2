@@ -36,7 +36,7 @@ export function SupportInbox({ initialThreadId }: { initialThreadId?: string }) 
 
   return (
     <section className="mx-auto max-w-5xl space-y-3 px-4 py-6">
-      <h1 className="text-2xl font-semibold">Поддержка</h1>
+      <h1 className="t-page">Поддержка</h1>
       {error || statusError ? <p role="alert" className="text-sm text-red-700">{error || statusError}</p> : null}
       <div className="md:grid md:grid-cols-[minmax(240px,1fr)_2fr] md:gap-6">
         <div className={cn(selected && "max-md:hidden")}>

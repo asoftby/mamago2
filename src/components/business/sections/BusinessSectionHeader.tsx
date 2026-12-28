@@ -31,7 +31,7 @@ export function BusinessSectionHeader({
         ) : null}
         <div data-business-title={showBack || undefined} className="flex items-center gap-3">
           {showBack ? <BusinessBackButton /> : null}
-          <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210] md:text-[32px]">
+          <h1 className="t-page text-[#141210]">
             {title}
           </h1>
         </div>

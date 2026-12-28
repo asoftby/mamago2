@@ -325,7 +325,7 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
     <div className="space-y-5">
       <section aria-label="Календарь записей" className="mx-auto max-w-md">
         <div className="flex items-center gap-2">
-          <h2 className="min-w-0 flex-1 text-[19px] font-semibold capitalize text-[#141210]">{monthTitle}</h2>
+          <h2 className="t-section min-w-0 flex-1 capitalize text-[#141210]">{monthTitle}</h2>
           {key !== toDateKey(today) ? (
             <button type="button" onClick={() => setSelected(today)}
               className="h-11 rounded-full px-3 text-[15px] font-semibold text-[#0369A1] outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]">
@@ -423,7 +423,7 @@ export function BookingsPageClient({ revision = 0 }: { revision?: number } = {})
         </section>
       ) : (
       <section aria-label="Записи выбранного дня" className="border-t border-[#ECE6DD] pt-4">
-        <h2 className="text-[19px] font-semibold text-[#141210] first-letter:uppercase">{dayTitle}</h2>
+        <h2 className="t-section text-[#141210] first-letter:uppercase">{dayTitle}</h2>
         {items === null ? (
           <div className="mt-3 h-16 animate-pulse rounded-2xl bg-[#F6F1E9]" aria-hidden />
         ) : daySlots.length + dayBookings.length === 0 ? (
@@ -651,7 +651,7 @@ export function BookingDetailsDrawer({
           </div>
 
           <section className="mt-4 rounded-[24px] bg-white px-5 py-4">
-            <h3 className="text-[19px] font-semibold leading-snug text-[#141210]">{booking.display.title}</h3>
+            <h3 className="t-card text-[#141210]">{booking.display.title}</h3>
             <p className="mt-0.5 text-[13px] text-[#6F675F]">{booking.display.typeLabel}</p>
             <dl className="mt-3 divide-y divide-[#ECE6DD]">
               {orderRows.map((row) => (

@@ -448,7 +448,7 @@ export function NotificationSettingsTable({
     >
       {!compact && pageTitle ? (
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-stone-950">
+          <h1 className="t-page text-stone-950">
             {pageTitle}
           </h1>
           {pageDescription ? (

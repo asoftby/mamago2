@@ -96,7 +96,7 @@ export function PlanStatusView({ items, onOpen }: { items: SerializedPlanItem[];
 
       {groups.filter((group) => group.rows.length > 0 && (!active || active === group.key)).map((group) => (
         <section key={group.key} className="mb-5">
-          <h2 className="mb-1 text-lg font-semibold text-[#141210]">{group.title}</h2>
+          <h2 className="t-section mb-1 text-[#141210]">{group.title}</h2>
           {group.rows.map((item) => (
             <button
               key={item.id}

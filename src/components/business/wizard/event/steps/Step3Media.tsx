@@ -731,7 +731,7 @@ export function Step3Media({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="mb-2 text-xl font-semibold">Медиа</h2>
+        <h2 className="t-section mb-2">Медиа</h2>
         <p className="text-[12px] text-muted-foreground">
           Сначала выберите подходящее изображение из источника, затем при необходимости замените его.
         </p>

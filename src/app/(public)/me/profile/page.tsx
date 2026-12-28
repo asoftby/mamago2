@@ -69,7 +69,7 @@ export default async function FamilyProfilePage({ searchParams }: { searchParams
       ) : null}
       {familyView ? (
         <section className="mt-6">
-          <h2 className="mb-2 text-[18px] font-semibold text-[#141210]">Взрослые в семье</h2>
+          <h2 className="t-section mb-2 text-[#141210]">Взрослые в семье</h2>
           <FamilyMembersCard
             myRole={familyView.myRole}
             adults={familyView.adults}

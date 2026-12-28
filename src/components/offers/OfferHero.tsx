@@ -130,7 +130,7 @@ export function OfferHero({
           </div>
 
           {/* Title */}
-          <h1 style={{ margin: 0, fontFamily: "var(--font-sans)", fontSize: 40, fontWeight: 600, lineHeight: 1.1, letterSpacing: "-0.025em", color: "#141210" }}>
+          <h1 className="t-page m-0 text-[#141210]">
             {data.title}
           </h1>
 

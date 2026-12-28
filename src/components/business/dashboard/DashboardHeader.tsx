@@ -25,7 +25,7 @@ export function DashboardHeader({
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight text-[#141210] md:text-[1.75rem]">
+      <h1 className="t-page text-[#141210]">
         Панель управления
       </h1>
       <Link

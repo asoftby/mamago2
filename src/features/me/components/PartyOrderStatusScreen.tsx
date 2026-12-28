@@ -213,7 +213,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
         ) : null}
         {showPlanSummary ? (
           <section aria-label="Итоговый план" className="space-y-3 rounded-[24px] border border-[#ECE6DD] bg-white p-5">
-            <h2 className="text-lg font-semibold text-foreground">Итоговый план</h2>
+            <h2 className="t-section text-foreground">Итоговый план</h2>
             {planServices.length > 0 ? (
               <ul className="space-y-1 text-sm">
                 {planServices.map((item) => (
@@ -259,7 +259,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
               <section key={item.id} className="space-y-3 rounded-[24px] border border-[#ECE6DD] bg-white p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
-                    <h2 className="text-[19px] font-semibold text-[#141210]">{item.title}</h2>
+                    <h2 className="t-section text-[#141210]">{item.title}</h2>
                     <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                       {confirmed ? <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden /> :
                         <Clock3 className="h-4 w-4" aria-hidden />}
@@ -345,7 +345,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
         </div>
         {party.savedOffers && party.savedOffers.length > 0 ? (
           <section className="space-y-3 rounded-[24px] border border-[#ECE6DD] bg-white p-5">
-            <h2 className="text-[19px] font-semibold text-[#141210]">Идеи для сценария</h2>
+            <h2 className="t-section text-[#141210]">Идеи для сценария</h2>
             <p className="text-sm text-muted-foreground">
               Сохранённые предложения не забронированы и не включены в стоимость праздника.
             </p>
@@ -361,7 +361,7 @@ export function PartyOrderStatusScreen({ party }: { party: PartyOrderScreenData 
         ) : null}
         {!cancelled && party.giftsHref ? (
           <section className="space-y-2 border-t border-border pt-5">
-            <h2 className="text-[19px] font-semibold text-[#141210]">Подарки</h2>
+            <h2 className="t-section text-[#141210]">Подарки</h2>
             <p className="text-sm text-muted-foreground">
               Составьте список желаний и отправьте ссылку гостям: каждый отметит, что принесёт, без регистрации.
             </p>

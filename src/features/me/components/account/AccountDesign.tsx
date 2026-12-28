@@ -110,7 +110,7 @@ function AccountActions() {
 
       {hasBusiness ? null : (
         <section aria-label="Для бизнеса" className={`rounded-3xl bg-[#E0F2FE] p-5 ${profileCabinets("public", user).length ? "mt-2" : "mt-4"}`}>
-          <h2 className="text-[18px] font-semibold text-[#141210]">Для бизнеса</h2>
+          <h2 className="t-section text-[#141210]">Для бизнеса</h2>
           {pending ? (
             <>
               <button type="button" onClick={handlers.onGoToBusinessAccount}

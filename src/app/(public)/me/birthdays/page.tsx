@@ -51,7 +51,7 @@ export default async function MeBirthdaysPage() {
           <div className="space-y-8">
             {active.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-[19px] font-semibold text-[#141210]">
+                <h2 className="t-section text-[#141210]">
                   Активные
                 </h2>
                 <div className="space-y-2.5">
@@ -63,7 +63,7 @@ export default async function MeBirthdaysPage() {
             )}
             {archive.length > 0 && (
               <section className="space-y-3">
-                <h2 className="text-[19px] font-semibold text-[#141210]">
+                <h2 className="t-section text-[#141210]">
                   Архив
                 </h2>
                 <div className="space-y-2.5">

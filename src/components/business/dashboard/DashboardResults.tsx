@@ -21,7 +21,7 @@ export function DashboardResults({ data }: { data: DashboardResultsData }) {
 
   return (
     <section aria-labelledby="dashboard-results" className="space-y-3">
-      <h2 id="dashboard-results" className="text-[21px] font-semibold text-[#141210]">Результаты</h2>
+      <h2 id="dashboard-results" className="t-section text-[#141210]">Результаты</h2>
       <DashboardPeriodSwitcher
         value={data.period}
         customLabel={data.customLabel}

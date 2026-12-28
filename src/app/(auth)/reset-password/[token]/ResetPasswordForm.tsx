@@ -37,7 +37,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
     return (
       <div className="space-y-5" aria-live="polite">
         <div className="space-y-1.5">
-          <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">Ссылка больше не действует</h1>
+          <h1 className="t-page text-[#141210]">Ссылка больше не действует</h1>
           <p className="text-[15px] leading-6 text-[#6F675F]">{state.message}</p>
         </div>
 
@@ -63,7 +63,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
   return (
     <div className="space-y-5">
       <div className="space-y-1.5">
-        <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">Новый пароль</h1>
+        <h1 className="t-page text-[#141210]">Новый пароль</h1>
         <p className="text-[15px] leading-6 text-[#6F675F]">
           Придумайте новый пароль — не менее {PASSWORD_MIN_LENGTH} символов.
         </p>

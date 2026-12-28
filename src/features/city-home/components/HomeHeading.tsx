@@ -1,6 +1,8 @@
 /** One typography for the title of every section: home blocks and section pages. */
-export const SECTION_TITLE_CLASS = "m-0 text-balance text-[21px] font-semibold leading-tight tracking-[-0.015em] text-[#141210] lg:text-2xl";
+export const SECTION_TITLE_CLASS = "t-page m-0 text-balance text-[#141210]";
+
+export const BLOCK_TITLE_CLASS = "t-section m-0 text-balance text-[#141210]";
 
 export function HomeHeading({ children }: { children: React.ReactNode }) {
-  return <h2 className={SECTION_TITLE_CLASS}>{children}</h2>;
+  return <h2 className={BLOCK_TITLE_CLASS}>{children}</h2>;
 }

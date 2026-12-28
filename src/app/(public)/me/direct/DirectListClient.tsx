@@ -73,7 +73,7 @@ export function DirectListClient({ initialConversations, initialCounts, selected
           <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#F6F1E9]">
             <ChatIcon className="h-8 w-8" />
           </span>
-          <h2 className="mt-5 text-[20px] font-semibold text-[#141210]">Сообщений пока нет</h2>
+          <h2 className="t-section mt-5 text-[#141210]">Сообщений пока нет</h2>
           <p className="mt-2 text-[15px] text-[#5C544B]">Здесь будут переписки с организациями.</p>
         </div>
       ) : (

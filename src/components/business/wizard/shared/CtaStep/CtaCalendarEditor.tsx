@@ -81,7 +81,7 @@ export function CtaCalendarEditor({
       <div className="space-y-1">
         <h3
           id="cta-calendar-title"
-          className="text-base font-semibold text-foreground"
+          className="t-card text-foreground"
         >
           Настроить календарь
         </h3>

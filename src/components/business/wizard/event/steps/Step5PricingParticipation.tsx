@@ -229,7 +229,7 @@ export function Step5PricingParticipation({
   // standalone wizard section above the action selector.
   const seatModeFields = (
     <section className="space-y-3 rounded-2xl border border-stone-200 bg-stone-50 p-4" aria-labelledby="event-seat-mode-title">
-          <h3 id="event-seat-mode-title" className="text-base font-semibold text-stone-900">Кто занимает место?</h3>
+          <h3 id="event-seat-mode-title" className="t-card text-stone-900">Кто занимает место?</h3>
           <p className="text-sm text-stone-600">Выберите, чьё участие уменьшает число свободных мест в каждом сеансе. Контактное лицо само по себе не считается участником.</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {EVENT_SEAT_MODES.map((mode) => {
@@ -262,14 +262,14 @@ export function Step5PricingParticipation({
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Стоимость и запись</h2>
+        <h2 className="t-section mb-2">Стоимость и запись</h2>
         <p className="text-[12px] text-muted-foreground">
           Быстро настройте цену и сценарий участия
         </p>
       </div>
 
       <div className="space-y-4">
-        <h3 className="text-base font-semibold text-gray-900">Стоимость</h3>
+        <h3 className="t-card text-gray-900">Стоимость</h3>
         <div className="flex flex-wrap gap-2">
           {[
             { value: "free", label: "Бесплатно" },

@@ -49,7 +49,7 @@ export default async function LegalPage({ params }: PageProps) {
       <div className="max-w-4xl mx-auto px-4 py-12 sm:px-6 lg:px-8">
         {/* Header */}
         <header className="mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">
+          <h1 className="t-page text-gray-900 mb-4">
             {page.title}
           </h1>
           

@@ -182,7 +182,7 @@ export function Step4DateTime({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Дата и время</h2>
+        <h2 className="t-section mb-2">Дата и время</h2>
         <p className="text-[12px] text-muted-foreground">
           Укажите даты проведения и расписание события
         </p>

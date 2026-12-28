@@ -315,7 +315,7 @@ export function NotificationsPanel({
                 <ArrowLeftIcon className="h-5 w-5" />
               </button>
             ) : null}
-            <Title className={cn("!m-0 min-w-0 flex-1 truncate !text-[32px] font-semibold !leading-[1.12] tracking-[-0.03em] text-[#141210]", !page && "md:!text-[22px]")}>{title}</Title>
+            <Title className={cn("!m-0 min-w-0 flex-1 truncate t-page text-[#141210]", !page && "md:!text-xl")}>{title}</Title>
             {filterButton}
             {showHeaderClose && !page ? (
               <button type="button" onClick={handleClosePanel} aria-label="Закрыть уведомления" className={round}>

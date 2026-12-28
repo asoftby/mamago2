@@ -73,7 +73,7 @@ export function BookingUnitCalendar({ unitId }: { unitId: string }) {
   return (
     <section aria-label="Занятость" className="space-y-3 rounded-[22px] bg-white p-4">
       <div>
-        <h3 className="text-[17px] font-semibold text-[#141210]">Занятость</h3>
+        <h3 className="t-card text-[#141210]">Занятость</h3>
         <p className="text-[13px] text-[#6F675F]">31 день, по Минску. Подтверждённые брони удалить нельзя.</p>
       </div>
       {error ? <p role="alert" className="text-sm text-[#9B1C31]">{error}</p> : null}

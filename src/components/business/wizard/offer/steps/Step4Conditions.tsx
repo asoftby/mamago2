@@ -110,7 +110,7 @@ export function Step4Conditions({ data, onChange, isEditable }: Step4ConditionsP
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Формат и условия</h2>
+        <h2 className="t-section mb-2">Формат и условия</h2>
         <p className="text-muted-foreground">
           Укажите условия, которые помогут родителям спланировать посещение.
         </p>

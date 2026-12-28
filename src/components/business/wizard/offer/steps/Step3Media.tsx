@@ -128,7 +128,7 @@ export function Step3Media({ data, onChange, isEditable }: Step3MediaProps) {
   return (
     <div className="space-y-8">
       <div className="space-y-2">
-        <h2 className="text-xl font-semibold">Медиа</h2>
+        <h2 className="t-section">Медиа</h2>
         <p className="text-muted-foreground">
           Добавьте изображения для привлечения внимания к предложению
         </p>

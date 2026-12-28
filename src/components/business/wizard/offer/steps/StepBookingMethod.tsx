@@ -53,7 +53,7 @@ export function StepBookingMethod({ data, onChange, isEditable, externalUrlLocke
   return (
     <section className="space-y-4" aria-labelledby="schedule-booking-title">
       <div>
-        <h3 id="schedule-booking-title" className="text-base font-semibold">
+        <h3 id="schedule-booking-title" className="t-card">
           {isClass ? "Приём заявок" : `${number}. Как к вам записываются`}
         </h3>
         <p className="text-sm text-muted-foreground">

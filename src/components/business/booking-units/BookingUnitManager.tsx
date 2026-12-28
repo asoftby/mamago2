@@ -236,7 +236,7 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
           </div>
 
           <section aria-label="Рабочие часы" className={cn(CARD, "py-3")}>
-            <h3 className="text-[17px] font-semibold text-[#141210]">Рабочие часы</h3>
+            <h3 className="t-card text-[#141210]">Рабочие часы</h3>
             <p className="text-[13px] text-[#6F675F]">По Минску. «00:00» в конце — до полуночи.</p>
             <div className="mt-2 space-y-2">
               {WEEKDAYS.map((day, dayIndex) => {
@@ -274,7 +274,7 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
           </section>
 
           <section aria-label="Предложения" className={cn(CARD, "py-3")}>
-            <h3 className="text-[17px] font-semibold text-[#141210]">Предложения</h3>
+            <h3 className="t-card text-[#141210]">Предложения</h3>
             {offers.length === 0 ? (
               <p className="text-[13px] text-[#6F675F]">Праздничных предложений пока нет. Привязать можно позже.</p>
             ) : (
@@ -293,7 +293,7 @@ export function BookingUnitManager({ offers }: { offers: OfferOption[] }) {
 
           {editingId ? (
             <section aria-label="Закрытые даты" className="space-y-3">
-              <h3 className="text-[17px] font-semibold text-[#141210]">Закрытые даты</h3>
+              <h3 className="t-card text-[#141210]">Закрытые даты</h3>
               {form.exceptions.map((exception, index) => (
                 <div key={index} className={cn(CARD, "space-y-3 py-3")}>
                   <div className="flex items-end gap-2">

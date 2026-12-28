@@ -66,7 +66,7 @@ export function JournalMainCard({ article, saveStatus }: { article: CityHomeJour
         <div className="flex flex-col gap-3 max-md:gap-1.5">
           <p className="text-[16px] leading-[1.4] text-[#5C544B] md:hidden">{journalLabel(article)}</p>
           <span className="max-md:hidden"><JournalCategory article={article} /></span>
-          <h2 className="m-0 font-heading text-[26px] leading-[1.1] tracking-[-0.025em] transition-colors group-hover:text-primary max-md:text-[20px] max-md:font-semibold max-md:leading-[1.22] md:text-[36px]">
+          <h2 className="t-section m-0 font-heading transition-colors group-hover:text-primary max-md:text-[20px] max-md:font-semibold max-md:leading-[1.22]">
             {article.title}
           </h2>
           <p className="text-[13px] text-muted-foreground max-md:hidden">
@@ -119,7 +119,7 @@ export function JournalCollectionCard({ article, tone = 0 }: { article: CityHome
           className="absolute left-3 top-3"
         />
       </div>
-      <h3 className="m-0 line-clamp-3 font-heading text-[19px] leading-[1.15] tracking-[-0.015em] text-foreground transition-colors group-hover:text-primary">
+      <h3 className="t-card m-0 line-clamp-3 font-heading text-foreground transition-colors group-hover:text-primary">
         {article.title}
       </h3>
       <p className="text-[13px] text-muted-foreground">{journalCardMeta(article)}</p>
@@ -170,7 +170,7 @@ export function JournalFeedRow({
       <div className="flex min-w-0 flex-col gap-2 pr-12 sm:pr-14">
         <JournalCategory article={article} typeHref={typeHref} />
         <Link href={article.href} className="min-h-11">
-          <h3 className="m-0 line-clamp-2 text-[19px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210] transition-colors duration-150 group-hover:text-[#C24E22]">
+          <h3 className="t-card m-0 line-clamp-2 text-[#141210] transition-colors duration-150 group-hover:text-[#C24E22]">
             {article.title}
           </h3>
         </Link>
@@ -198,7 +198,7 @@ export function JournalListRow({ article, index }: { article: CityHomeJournalArt
       <Cover article={article} tone={index} className="h-[76px] w-[76px] shrink-0 rounded-[14px]" />
       <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
         <span className="text-[16px] leading-[1.4] text-[#5C544B]">{journalLabel(article)}</span>
-        <h3 className="m-0 line-clamp-3 text-[17px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210]">{article.title}</h3>
+        <h3 className="t-card m-0 line-clamp-3 text-[#141210]">{article.title}</h3>
       </span>
     </Link>
   );
@@ -229,7 +229,7 @@ export function JournalFeedGridCard({
       <div className="mt-4 flex min-w-0 flex-col gap-2">
         <JournalCategory article={article} typeHref={typeHref} />
         <Link href={article.href} className="min-h-11">
-          <h3 className="m-0 line-clamp-2 text-[19px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210] transition-colors duration-150 group-hover:text-[#C24E22]">
+          <h3 className="t-card m-0 line-clamp-2 text-[#141210] transition-colors duration-150 group-hover:text-[#C24E22]">
             {article.title}
           </h3>
         </Link>

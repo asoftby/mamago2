@@ -24,7 +24,7 @@ export default async function ResetPasswordPage({
         ) : (
           <div className="space-y-5">
             <div className="space-y-1.5">
-              <h1 className="text-[28px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#141210]">Ссылка больше не действует</h1>
+              <h1 className="t-page text-[#141210]">Ссылка больше не действует</h1>
               <p className="text-[15px] leading-6 text-[#6F675F]">
                 Срок действия ссылки истёк или она уже была использована. Запросите новую ссылку —
                 это займёт меньше минуты.

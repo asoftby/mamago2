@@ -184,7 +184,7 @@ export default async function CityTagPage({ params, searchParams }: PageProps) {
           <span className="mx-2 text-muted-foreground">/</span>
           <span className="text-muted-foreground">Теги</span>
         </p>
-        <h1 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+        <h1 className="t-page text-foreground">
           {data.tag.title}
         </h1>
         <p className="mt-3 max-w-2xl text-base leading-7 text-muted-foreground">

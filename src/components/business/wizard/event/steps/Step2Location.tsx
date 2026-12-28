@@ -618,7 +618,7 @@ export function Step2Location({ data, onChange, isEditable, eventId }: Step2Loca
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold mb-2">Локация</h2>
+        <h2 className="t-section mb-2">Локация</h2>
         <p className="text-[12px] text-muted-foreground">
           Где проходит событие?
         </p>

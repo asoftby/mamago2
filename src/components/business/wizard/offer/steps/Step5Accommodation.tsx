@@ -43,7 +43,7 @@ export function Step5Accommodation({ data, onChange, isEditable }: Step5Accommod
   return (
     <div className="space-y-8">
       <div className="space-y-1">
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">Размещение</h2>
+        <h2 className="t-section text-foreground">Размещение</h2>
         <p className="text-sm text-muted-foreground leading-relaxed max-w-2xl">
           Спокойно опишите быт и безопасность — это снимает типовые вопросы родителей ещё до
           звонка вам.

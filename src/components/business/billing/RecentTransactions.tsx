@@ -43,7 +43,7 @@ export function RecentTransactions({ transactions }: RecentTransactionsProps) {
   return (
     <div className="rounded-[24px] border border-[#ECE6DD] bg-white p-4 sm:p-6">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-[#141210]">Последние операции</h3>
+        <h3 className="t-card text-[#141210]">Последние операции</h3>
         <Link
           href={BUSINESS_BILLING_HISTORY_HREF}
           className="

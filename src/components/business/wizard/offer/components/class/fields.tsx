@@ -42,7 +42,7 @@ export function Field({ label, labelNode, required, hint, children }: {
 export function BlockTitle({ title, text }: { title: string; text?: string }) {
   return (
     <div>
-      <h3 className="text-base font-semibold">{title}</h3>
+      <h3 className="t-card">{title}</h3>
       {text ? <p className="text-sm text-muted-foreground">{text}</p> : null}
     </div>
   );

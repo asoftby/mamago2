@@ -89,7 +89,7 @@ export function PartyResourceSchedule({ offerId, hallCoverRequired = false }: {
   return (
     <section className="space-y-4 rounded-2xl border p-4" aria-label="Доступность праздничных ресурсов">
       <div>
-        <h3 className="text-base font-semibold">Ресурсы и доступные интервалы</h3>
+        <h3 className="t-card">Ресурсы и доступные интервалы</h3>
         <p className="text-sm text-muted-foreground">
           Здесь настраивается календарный ресурс для бронирования, отдельно от общих часов работы.
           Фактические слоты рассчитываются с учётом занятости и блокировок.
