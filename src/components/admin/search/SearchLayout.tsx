@@ -11,11 +11,7 @@ interface SearchLayoutProps {
 
 const tabs = [
   { id: "overview", label: "Обзор", href: "/admin/search" },
-  { id: "quick-tags", label: "Быстрые теги", href: "/admin/search/quick-tags" },
-  { id: "synonyms", label: "Синонимы", href: "/admin/search/synonyms" },
   { id: "zero-results", label: "Без результата", href: "/admin/search/zero-results" },
-  { id: "index", label: "Индекс", href: "/admin/search/index" },
-  { id: "ranking", label: "Ранжирование", href: "/admin/search/ranking" },
 ];
 
 export function SearchLayout({ children }: SearchLayoutProps) {

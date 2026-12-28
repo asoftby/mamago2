@@ -341,8 +341,8 @@ assert.match(
 // System diagnostics use the same role-aware sidebar on both surfaces.
 const sidebarConfig = read("src/lib/admin/adminSidebarConfig.ts");
 const sidebar = read("src/components/admin/AdminSidebar.tsx");
-const systemNav = sidebarConfig.slice(sidebarConfig.indexOf("export const GROUP_SYSTEM"), sidebarConfig.indexOf("export const GROUP_SECURITY"));
-assert.match(systemNav, /id: "system-notifications",[\s\S]*?href: adminPath\("\/system\/notifications"\),[\s\S]*?adminOnly: true/);
+const systemNav = sidebarConfig.slice(sidebarConfig.indexOf('id: "system",'));
+assert.match(systemNav, /id: "system-notifications",[^\n]*href: adminPath\("\/system\/notifications"\),[^\n]*adminOnly: true/);
 assert.match(sidebar, /if \(item\.adminOnly && role !== "ADMIN"\) return null/);
 const diagnostics = read("src/app/admin/system/notifications/page.tsx");
 const testButtons = read("src/app/admin/system/notifications/AdminNotificationsDiagnosticsClient.tsx");

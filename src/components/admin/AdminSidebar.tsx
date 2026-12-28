@@ -65,32 +65,21 @@ function isNavItemActive(pathname: string, item: AdminSidebarNavItem): boolean {
   );
 }
 
-/** Returns the children of a top-level config entry regardless of its type. */
-function getTopLevelChildren(
-  entry: AdminSidebarNavItem | AdminSidebarGroup,
-): AdminSidebarNavItem[] {
-  // AdminSidebarGroup has no `href`; both types carry `children`
-  const children = (entry as AdminSidebarGroup).children;
-  return Array.isArray(children) ? children : [];
-}
-
 /** True when entry is a group without its own href (AdminSidebarGroup). */
 function isGroupEntry(entry: AdminSidebarNavItem | AdminSidebarGroup): entry is AdminSidebarGroup {
   return !("href" in entry);
 }
 
-/**
- * Determine which top-level entry should be open based on the current pathname.
- * Returns the entry's `id`, or null if no entry has an active child.
- */
+/** Активен сам пункт или любой вложенный в него. */
+function isDeepActive(pathname: string, item: AdminSidebarNavItem): boolean {
+  if (item.children?.length) return item.children.some((child) => isDeepActive(pathname, child));
+  return isNavItemActive(pathname, item);
+}
+
+/** Id of the top-level entry that holds the current page. */
 function findActiveGroupId(pathname: string): string | null {
-  for (const entry of ADMIN_SIDEBAR_CONFIG) {
-    const children = getTopLevelChildren(entry);
-    if (children.some((child) => isNavItemActive(pathname, child))) {
-      return entry.id;
-    }
-  }
-  return null;
+  const entry = ADMIN_SIDEBAR_CONFIG.find((item) => item.children?.some((child) => isDeepActive(pathname, child)));
+  return entry?.id ?? null;
 }
 
 /** True when any descendant nav item has a non-zero badge count. */
@@ -175,23 +164,23 @@ export function AdminSidebar({
   /** Render a single nav item (may recurse for nested children). */
   const renderNavItem = (item: AdminSidebarNavItem, level = 0) => {
     if (item.adminOnly && role !== "ADMIN") return null;
-    const active = isNavItemActive(pathname, item);
-    const childIsActive = item.children?.some((c) => isNavItemActive(pathname, c)) ?? false;
+    const active = isDeepActive(pathname, item);
 
     if (item.children?.length) {
+      // Вложенная группа раскрывается сама по себе и не закрывает верхнюю.
       return (
-        <SidebarGroup
-          key={item.id}
-          icon={item.icon!}
-          label={item.label}
-          sidebarVariant={tone}
-          isActive={active || childIsActive}
-          isOpen={openSection === item.id}
-          onToggle={() => toggleSection(item.id)}
-          hasAttention={hasPendingInChildren(item.children, getBadgeCount)}
-        >
-          {item.children.map((child) => renderNavItem(child, level + 1))}
-        </SidebarGroup>
+        <div key={item.id} className="ml-7">
+          <SidebarGroup
+            icon={item.icon!}
+            label={item.label}
+            sidebarVariant={tone}
+            isActive={active}
+            defaultOpen={active}
+            hasAttention={hasPendingInChildren(item.children, getBadgeCount)}
+          >
+            {item.children.map((child) => renderNavItem(child, level + 1))}
+          </SidebarGroup>
+        </div>
       );
     }
 
@@ -230,31 +219,24 @@ export function AdminSidebar({
       <nav className={sheet ? "flex flex-col gap-1 px-4 pb-4" : "flex flex-col gap-1.5 p-4 flex-1"}>
         {sheet ? null : publicSite}
 
-        {ADMIN_SIDEBAR_CONFIG.filter((entry) => (entry.id !== "security" || role === "ADMIN") && !(sheet && entry.id === "main")).map((entry) => {
-          if (isGroupEntry(entry)) {
-            // AdminSidebarGroup — collapsible with no own href
-            const groupHasActive = getTopLevelChildren(entry).some((child) =>
-              isNavItemActive(pathname, child)
-            );
-            return (
-              <SidebarGroup
-                key={entry.id}
-                icon={entry.icon}
-                label={entry.label}
-                sidebarVariant={tone}
-                isActive={groupHasActive}
-                isOpen={openSection === entry.id}
-                onToggle={() => toggleSection(entry.id)}
-                hasAttention={hasPendingInChildren(entry.children, getBadgeCount)}
-              >
-                {entry.children.map((child) => renderNavItem(child))}
-              </SidebarGroup>
-            );
-          }
-
-          // AdminSidebarNavItem — standalone or with nested children
-          return renderNavItem(entry as AdminSidebarNavItem);
-        })}
+        {ADMIN_SIDEBAR_CONFIG.filter((entry) => !(sheet && entry.id === "main")).map((entry) =>
+          isGroupEntry(entry) ? (
+            <SidebarGroup
+              key={entry.id}
+              icon={entry.icon}
+              label={entry.label}
+              sidebarVariant={tone}
+              isActive={entry.children.some((child) => isDeepActive(pathname, child))}
+              isOpen={openSection === entry.id}
+              onToggle={() => toggleSection(entry.id)}
+              hasAttention={hasPendingInChildren(entry.children, getBadgeCount)}
+            >
+              {entry.children.map((child) => renderNavItem(child, 1))}
+            </SidebarGroup>
+          ) : (
+            renderNavItem(entry)
+          ),
+        )}
         {sheet ? publicSite : null}
       </nav>
       {buildInfo && !sheet && (
