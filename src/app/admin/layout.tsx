@@ -1,6 +1,7 @@
 import { ProfileUserProvider } from "@/components/account/ProfileUserContext";
 import type { Metadata } from "next";
 import React from "react";
+import { AdminBottomNav } from "@/components/admin/AdminBottomNav";
 import { AdminHeader } from "@/components/admin/AdminHeader";
 import { AdminSidebar } from "@/components/admin/AdminSidebar";
 import { getCurrentUser } from "@/lib/auth/server";
@@ -96,18 +97,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <BackofficeProviders>
       <NotificationSurfaceBootstrap surface="admin" />
-      <div data-admin-cabinet className="biz-cabinet min-h-screen bg-gray-50 font-sans antialiased">
+      <div data-admin-cabinet className="biz-cabinet min-h-screen bg-gray-50 font-sans antialiased max-lg:has-[[data-biz-bottom-bar]]:[--biz-bar:calc(65px+max(0.5rem,env(safe-area-inset-bottom)))]">
         {/* Global Header */}
         <AdminHeader
           userEmail={user.email || undefined}
-          role={user.role}
           userDisplayName={user.displayName}
           hasApprovedBusinessProfile={hasApprovedBusinessProfile}
-          moderationCounts={moderationCounts}
-          b2bPendingVerificationCount={b2bPendingVerificationCount}
-          importPendingReviewCount={importPendingReviewCount}
-          reviewsPendingCount={reviewsPendingCount}
-          buildInfo={buildInfo}
         />
 
         {/* Two-column layout: Sidebar + Content */}
@@ -126,7 +121,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
           {/* Right Content Area — min-w-0 чтобы flex не раздувал ширину по таблице; скролл остаётся внутри страниц */}
           <main className="min-w-0 flex-1 w-full lg:w-auto">
-            <div className="mx-auto w-full min-w-0 max-w-[1400px]">
+            <div className="mx-auto w-full min-w-0 max-w-[1400px] pb-[var(--biz-bar,0px)]">
               <ProfileUserProvider
                 user={{ id: user.id, email: user.email ?? "", role: user.role, displayName: user.displayName, hasApprovedBusinessProfile }}
               >
@@ -135,6 +130,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             </div>
           </main>
         </div>
+
+        <AdminBottomNav
+          role={user.role}
+          moderationCounts={moderationCounts}
+          b2bPendingVerificationCount={b2bPendingVerificationCount}
+          importPendingReviewCount={importPendingReviewCount}
+          reviewsPendingCount={reviewsPendingCount}
+        />
       </div>
     </BackofficeProviders>
   );

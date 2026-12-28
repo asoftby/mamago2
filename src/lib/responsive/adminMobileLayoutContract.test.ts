@@ -4,7 +4,7 @@
  * Protects the mobile/tablet UX decisions from the 2026-09 Admin responsive
  * audit:
  * - admin shell keeps the `lg` sidebar/drawer breakpoint contract;
- * - mobile nav drawer exposes a 44px hamburger trigger and forwards the same
+ * - mobile navigation is the business-style bottom bar, which gets the same
  *   moderation/import/review badge counts as the desktop sidebar;
  * - the shared BottomSheet primitive (admin nav drawer, and other mobile
  *   sheets built on it) uses the dynamic viewport and clears the bottom
@@ -97,36 +97,21 @@ assert.match(
   "Desktop admin sidebar must stay hidden below lg (mobile uses the drawer)",
 );
 
-// --- Mobile hamburger touch target ----------------------------------------
+// --- Mobile navigation: the same bottom bar as the business cabinet -------
 
-assert.match(
-  header,
-  /lg:hidden shrink-0 -ml-2 flex h-11 w-11 items-center justify-center rounded-lg/,
-  "Admin mobile nav trigger must expose a 44px touch target",
-);
-
-// --- Mobile drawer badge-count parity (regression: was silently defaulting to 0) ---
-
+const bottomNav = read("src/components/admin/AdminBottomNav.tsx");
+assert.match(bottomNav, /BOTTOM_BAR, BOTTOM_ICON, BOTTOM_TAB/);
+assert.doesNotMatch(header, /AdminSidebar|BottomSheet/, "the header must not keep a second mobile menu");
 assert.match(
   layout,
-  /<AdminHeader\s+userEmail=\{user\.email \|\| undefined\}[\s\S]*?importPendingReviewCount=\{importPendingReviewCount\}[\s\S]*?reviewsPendingCount=\{reviewsPendingCount\}[\s\S]*?\/>/,
-  "Admin layout must forward importPendingReviewCount/reviewsPendingCount to AdminHeader",
+  /<AdminBottomNav\b[\s\S]*?importPendingReviewCount=\{importPendingReviewCount\}[\s\S]*?reviewsPendingCount=\{reviewsPendingCount\}/,
+  "The bottom bar must receive the same badge counts as the desktop sidebar",
 );
-assert.match(
-  header,
-  /importPendingReviewCount\?: number;\s*\n\s*reviewsPendingCount\?: number;/,
-  "AdminHeader must accept importPendingReviewCount/reviewsPendingCount props",
-);
-assert.match(
-  header,
-  /<AdminSidebar\s+moderationCounts=\{moderationCounts\}\s*\n\s*b2bPendingVerificationCount=\{b2bPendingVerificationCount\}\s*\n\s*importPendingReviewCount=\{importPendingReviewCount\}\s*\n\s*reviewsPendingCount=\{reviewsPendingCount\}/,
-  "Mobile AdminSidebar (inside the drawer) must receive the same badge counts as the desktop sidebar",
-);
+assert.match(bottomNav, /<AdminSidebar \{\.\.\.props\} variant="sheet"/);
 
 // Both desktop and mobile must receive the authenticated staff role.
-assert.match(layout, /<AdminHeader\b[^>]*role=\{user\.role\}/);
+assert.match(layout, /<AdminBottomNav\b[^>]*role=\{user\.role\}/);
 assert.match(layout, /<AdminSidebar\b[^>]*role=\{user\.role\}/);
-assert.match(header, /<AdminSidebar\b[^>]*role=\{role\}/);
 
 // --- Shared BottomSheet: dynamic viewport + safe area ---------------------
 
@@ -186,7 +171,7 @@ assert.match(
 
 assert.match(
   importReviewTable,
-  /fixed bottom-\[calc\(1rem\+env\(safe-area-inset-bottom\)\)\]/,
+  /fixed bottom-\[calc\(var\(--biz-bar,env\(safe-area-inset-bottom\)\)\+1rem\)\]/,
   "Import review bulk-action bar must clear the bottom safe area",
 );
 assert.match(
