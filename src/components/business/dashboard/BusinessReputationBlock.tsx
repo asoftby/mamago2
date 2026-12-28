@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { MedalIcon } from "@/components/icons/solar";
 import { cn } from "@/lib/utils";
 import type {
   BusinessReputation,
@@ -192,11 +193,12 @@ export function BusinessReputationBlock() {
         </p>
         <span
           className={cn(
-            "rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+            "inline-flex items-center gap-1 rounded-full border py-1 pl-2 pr-2.5 text-[13px] font-semibold",
             cfg.borderColor,
             cfg.scoreColor,
           )}
         >
+          <MedalIcon className="h-4 w-4" />
           {cfg.label}
         </span>
       </div>
