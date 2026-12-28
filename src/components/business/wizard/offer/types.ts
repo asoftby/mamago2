@@ -1,6 +1,7 @@
 // Offer Wizard Types
 // Refactored for multi-type support (SINGLE, REGULAR, CAMP)
 
+import type { ClassAudience, Teacher } from "@/lib/offers/classDetailsFields";
 import type { PartyCategory, PartyOccasion } from "@prisma/client";
 import type { PublicationAccess } from "@/features/publication-access";
 import type { FaqItem } from "@/lib/faq/faqItems";
@@ -170,6 +171,10 @@ export interface OfferFormData {
   classDuration: string;
   classGroupSize: string;
   classFormat: "trial" | "course" | "subscription" | null;
+  classAudience: ClassAudience;
+  classTeachers: Teacher[];
+  /** Офлайн или онлайн — колонка Offer.activityFormat. */
+  activityFormat: "OFFLINE" | "ONLINE" | "HYBRID";
   
   // Camp schedule fields (CAMP only): JSON в БД (campSessions)
   campSessions: CampSessionEntry[];
@@ -230,6 +235,8 @@ export interface OfferFormData {
   signalIds: string[];
   /** Привязка к чипам публичной витрины /[city]/classes. */
   classChipSlugs: string[];
+  classLanguages: string[];
+  classDirections: string[];
   /** Категории предложения (до 3, обязательна хотя бы одна в новом мастере). */
   categoryIds: string[];
   /** Интересы ребёнка (до 5): slug из SYSTEM_INTERESTS. */

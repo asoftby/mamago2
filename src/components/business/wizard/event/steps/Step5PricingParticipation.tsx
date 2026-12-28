@@ -270,7 +270,7 @@ export function Step5PricingParticipation({
 
       <div className="space-y-4">
         <h3 className="text-base font-semibold text-gray-900">Стоимость</h3>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+        <div className="flex flex-wrap gap-2">
           {[
             { value: "free", label: "Бесплатно" },
             { value: "fixed", label: "Фиксированная цена" },
@@ -290,7 +290,8 @@ export function Step5PricingParticipation({
                 });
               }}
               disabled={!isEditable}
-              className={`px-4 py-3 rounded-lg border text-sm font-medium transition-colors ${
+              data-chip={data.pricingMode === mode.value ? "on" : "off"}
+              className={`min-h-11 rounded-full border px-4 text-sm font-medium transition-colors ${
                 data.pricingMode === mode.value
                   ? "bg-primary text-primary-foreground border-primary"
                   : "bg-white text-gray-700 border-gray-300 hover:border-primary/50"

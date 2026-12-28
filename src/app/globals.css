@@ -125,7 +125,8 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
   --color-foreground: var(--foreground);
   /* next/font/local defines Google Sans on <html> via --font-sans. */
   --font-heading: var(--font-google-sans);
-  --font-mono: Menlo, ui-monospace, SFMono-Regular, Monaco, Consolas, monospace;
+  /* Шрифтов два: Google Sans и PT Serif. Моноширинный — тоже Google Sans. */
+  --font-mono: var(--font-google-sans);
   
   /* Sidebar */
   --color-sidebar-ring: var(--sidebar-ring);
@@ -964,23 +965,62 @@ body:has([data-slot="alert-dialog-overlay"][data-state="open"]) {
   to { opacity: 0; transform: scale(1.7); }
 }
 
-/* Business cabinet: one place for control shapes, so every screen matches. */
-.biz-cabinet [data-slot="button"] { border-radius: 9999px; }
-.biz-cabinet :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea, [data-slot="select-trigger"]) { border-radius: 14px; }
+/* Business cabinet and admin: one place for control shapes, so every screen matches. */
+:is(.biz-cabinet, :root:has([data-editor])) [data-slot="button"] { border-radius: 9999px; }
+:is(.biz-cabinet, :root:has([data-editor])) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea, [data-slot="select-trigger"]) { border-radius: 14px; }
 .biz-cabinet [data-slot="button"][data-variant="business"] { background: #0369A1; color: #fff; }
 .biz-cabinet [data-slot="button"][data-variant="business"]:hover { background: #075985; }
+/* Редактор публикаций: те же мягкие формы, что в кабинете, и кнопки без теней. */
+:root:has([data-editor]) { --radius: 1rem; }
+:root:has([data-editor]) [data-slot="button"] { --tw-shadow: 0 0 #0000; }
+:root:has([data-editor]) [data-slot="button"][data-variant="business"] { background: var(--brand); color: #fff; }
+:root:has([data-editor]) [data-slot="button"][data-variant="business"]:hover { background: var(--brand-hover); }
+/* Чипы редактора — ровно два вида: выбран (заливка, белый текст) и не выбран (белый). */
+:root:has([data-editor]) [data-chip] { border-radius: 9999px; min-height: 2.75rem; }
+:root:has([data-editor]) [data-chip="on"] { background: var(--brand); border-color: var(--brand); color: #fff; }
+:root:has([data-editor]) [data-chip="off"] { background: #fff; border-color: #ECE6DD; color: #141210; }
 @media (max-width: 639px) {
   .biz-sheet > * { border-bottom-left-radius: 0; border-bottom-right-radius: 0; animation: biz-sheet-in 0.25s ease-out; }
 }
 @keyframes biz-sheet-in { from { transform: translateY(100%); } }
 
-/* Кабинет бизнеса: тот же набор токенов, что на сайте, но основной цвет синий.
+/* Кабинеты (бизнес и админка): те же токены, что на сайте, но основной цвет синий.
    Через :has, чтобы цвет получали и окна, вынесенные в body. */
-:root:has([data-business-cabinet]) {
+:root:has([data-business-cabinet]),
+:root:has([data-admin-cabinet]),
+:root:has([data-editor="business"]) {
   --brand: #0369A1;
   --brand-hover: #075985;
   --brand-active: #0C4A6E;
   --brand-soft: #E0F2FE;
   --brand-soft-hover: #BAE6FD;
   --brand-ink: #075985;
+}
+
+/* Редактор публикаций, открытый из админки: тёмно-серый вместо синего. */
+:root:has([data-editor="admin"]) {
+  --brand: #433E39;
+  --brand-hover: #2A2623;
+  --brand-active: #141210;
+  --brand-soft: #F6F1E9;
+  --brand-soft-hover: #ECE6DD;
+  --brand-ink: #2A2623;
+}
+
+/* Админка написана на серой и синей шкале Tailwind: перекрашиваем шкалу один раз,
+   а не 160 страниц по отдельности. Через :has — окна в body получают то же. */
+:root:has([data-admin-cabinet]) {
+  --color-gray-50: #FBF8F4;
+  --color-gray-100: #F6F1E9;
+  --color-gray-200: #ECE6DD;
+  --color-gray-300: #DDD5C9;
+  --color-gray-400: #A29A90;
+  --color-gray-500: #6F675F;
+  --color-gray-600: #5C554E;
+  --color-gray-700: #433E39;
+  --color-gray-800: #2A2623;
+  --color-gray-900: #141210;
+  --color-blue-500: #0284C7;
+  --color-blue-600: #0369A1;
+  --color-blue-700: #075985;
 }

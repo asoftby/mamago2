@@ -3,7 +3,10 @@ import { BusinessSectionHeader } from "@/components/business/sections/BusinessSe
 import { redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { AccountRow } from "@/components/account/AccountRow";
+import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
+import { formatPrice } from "@/lib/formatters/format-price";
 import { ClipboardIcon } from "@/components/icons/solar";
+import { INVOICE_SUBJECT } from "@/lib/billing/invoice";
 import { businessRoute } from "@/lib/business/navigation";
 
 // Force dynamic rendering
@@ -29,7 +32,7 @@ export default async function BillingDocumentsPage() {
   }
 
   const requests = await prisma.supportThread.findMany({
-    where: { businessId: business.id, createdById: user.id, subject: { startsWith: "Счёт на " } },
+    where: { businessId: business.id, createdById: user.id, subject: { startsWith: INVOICE_SUBJECT } },
     orderBy: { createdAt: "desc" }, take: 30, select: { id: true, subject: true, createdAt: true },
   });
 
@@ -37,14 +40,21 @@ export default async function BillingDocumentsPage() {
     <div>
       <BusinessSectionHeader title="Счета и документы" />
       {requests.length === 0 ? (
-        <p className="py-10 text-center text-[15px] text-[#8a8179]">Здесь появятся ваши заявки на счёт.</p>
+        <p className="py-10 text-center text-[15px] text-[#8a8179]">Здесь будут храниться ваши счета.</p>
       ) : (
-        <nav aria-label="Заявки на счёт" className="mt-2">
-          {requests.map((item) => (
-            <AccountRow key={item.id} href={businessRoute("/support?thread=" + encodeURIComponent(item.id))} Icon={ClipboardIcon}
-              label={item.subject.replace(/^Счёт на /, "")}
-              value={item.createdAt.toLocaleDateString("ru-BY", { timeZone: "Europe/Minsk" })} />
-          ))}
+        <nav aria-label="Счета" className="mt-2">
+          {requests.map((item) => {
+            // Subject: «Счёт на <что> · <сумма> BYN».
+            const parts = item.subject.slice(INVOICE_SUBJECT.length).split(" · ");
+            const sum = parts.at(-1)?.endsWith(" BYN") ? parts.pop()!.slice(0, -4) : "";
+            const name = parts.join(" · ");
+            const date = item.createdAt.toLocaleDateString("ru-RU", { timeZone: "Europe/Minsk", day: "2-digit", month: "2-digit" });
+            return (
+              <AccountRow key={item.id} href={businessRoute("/billing/invoice/" + encodeURIComponent(item.id))} Icon={ClipboardIcon}
+                label={`${name.charAt(0).toUpperCase()}${name.slice(1)} · ${date}`}
+                value={sum && renderCurrencyText(formatPrice(sum, { hideZero: true }), { iconSize: "digit" })} />
+            );
+          })}
         </nav>
       )}
     </div>

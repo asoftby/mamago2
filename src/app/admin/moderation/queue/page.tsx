@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma";
 import { MODERATION_PENDING_EVENT_WHERE } from "@/lib/admin/queuePredicates";
-import { Badge } from "@/components/ui/badge";
+import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
 import { getPlaceDetailHref } from "@/lib/admin/placeDetailNavigation";
@@ -177,17 +177,7 @@ export default async function ModerationQueuePage() {
 
   return (
     <div className="p-4 sm:p-6 space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Очередь модерации</h1>
-          <p className="text-sm text-gray-600 mt-1">
-            Единый inbox: места, изменения, события и предложения ({items.length})
-          </p>
-        </div>
-        <Badge variant="secondary" className="w-fit">
-          Публикации — на следующем этапе
-        </Badge>
-      </div>
+      <AdminPageHeader title="Очередь модерации" subtitle={`Ждут решения: ${items.length}`} />
 
       <ModerationQueueTable items={items} />
     </div>

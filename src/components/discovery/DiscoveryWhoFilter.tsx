@@ -22,7 +22,7 @@ import { ClearableQuickFilterChip } from "./ClearableQuickFilterChip";
 import { filterPillClass } from "./filterStyles";
 
 /** Выбор «для кого»: семья и фильтр по возрасту всегда меняются вместе. */
-function useWhoSelection(setDraft: (patch: Partial<DiscoveryFilters>) => void) {
+export function useWhoSelection(setDraft: (patch: Partial<DiscoveryFilters>) => void) {
   const family = useFamilyPersona();
   return (ids: string[]) => {
     if (!family) return;
@@ -32,7 +32,7 @@ function useWhoSelection(setDraft: (patch: Partial<DiscoveryFilters>) => void) {
 }
 
 /** Shared who/age controls for the Kuda row and dialog; never a second age state. */
-export function DiscoveryWhoFilter({ inline = false, draftFilters, onDraftPatch }: { inline?: boolean; draftFilters?: DiscoveryFilters; onDraftPatch?: (patch: Partial<DiscoveryFilters>) => void }) {
+export function DiscoveryWhoFilter({ inline = false, eventFacets = true, draftFilters, onDraftPatch }: { inline?: boolean; /** false outside events: the counts below are event counts. */ eventFacets?: boolean; draftFilters?: DiscoveryFilters; onDraftPatch?: (patch: Partial<DiscoveryFilters>) => void }) {
   const shared = useDiscoveryFilters();
   const applied = draftFilters ?? shared.applied;
   const actions = { setDraft: onDraftPatch ?? shared.actions.setDraft };
@@ -41,7 +41,7 @@ export function DiscoveryWhoFilter({ inline = false, draftFilters, onDraftPatch 
   const family = useFamilyPersona();
   const [open, setOpen] = useState(false);
   const mobile = useIsMobile();
-  const facets = useEventAvailableFacets(controlled ? shared.applied : applied, inline || open);
+  const facets = useEventAvailableFacets(controlled ? shared.applied : applied, eventFacets && (inline || open));
   const selected = controlled ? draftPersonaIds : family?.selectedPersonaIds ?? [];
   const children = !family?.loading ? family?.childPersonasForFilter ?? [] : [];
   const childIds = children.map(child => child.id);

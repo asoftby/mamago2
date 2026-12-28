@@ -12,7 +12,6 @@ type Props = {
   children?: React.ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  bookingIntent?: boolean;
 };
 
 /**
@@ -34,7 +33,6 @@ export function DirectRequestCta({
   children,
   open: controlledOpen,
   onOpenChange,
-  bookingIntent = false,
 }: Props) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = controlledOpen ?? localOpen;
@@ -77,7 +75,6 @@ export function DirectRequestCta({
         publicationTitle={publicationTitle}
         brandName={brandName}
         initialValues={initialValues}
-        bookingIntent={bookingIntent}
       />
     </>
   );

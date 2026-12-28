@@ -29,6 +29,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   campaigns: "Кампании",
   placements: "Размещения",
   billing: "Финансы",
+  invoice: "Счёт",
   plan: "Тариф",
   documents: "Документы",
   requisites: "Реквизиты",
@@ -83,7 +84,7 @@ function stripCabinetPrefix(pathname: string): string {
 }
 
 /** Разделы без собственного экрана: выше них — сразу главная кабинета. */
-const NO_PAGE_SEGMENTS = new Set(["publications", "documents"]);
+const NO_PAGE_SEGMENTS = new Set(["publications", "documents", "invoice"]);
 
 /** «Моя команда» открывается из настроек — «назад» возвращает туда. */
 const PARENT_OVERRIDES: Record<string, string> = { team: "/settings" };

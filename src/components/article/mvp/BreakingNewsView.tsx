@@ -5,7 +5,7 @@
  *
  * Design: mamaGo 2.0 / News page.html (exported from Claude Design).
  * Palette: cream #F6F2EA · paper #FAF7F1 · ink #141210 · accent #E86A3A · breaking #D6342B
- * Fonts: project primary sans for UI and display · editorial serif · system mono
+ * Fonts: project primary sans for UI and display · editorial serif
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -13,6 +13,7 @@ import { markBreakingNewsSeen } from "@/features/stories/lib/seen";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { PublicationTagLinks } from "@/components/article/PublicationTagLinks";
+import { PublicationDiscussions, PublicationDiscussionsLink } from "@/features/discussions/PublicationDiscussions";
 import type { ArticleMvpResolvedBlock, PlaceCardExtra } from "@/lib/article/articleMvpRenderData";
 import { ArticleLivePlaceBlock } from "@/components/article/blocks/ArticleLivePlaceBlock";
 import { ArticleInfoCard } from "@/components/article/blocks/ArticleStructuredInfoBlocks";
@@ -23,6 +24,7 @@ import { ArticleGallery } from "@/components/article/mvp/ArticleGallery";
 import { ArticleBreadcrumbs } from "@/components/article/ArticleBreadcrumbs";
 import { ArticleAuthorActionsBar } from "@/components/article/ArticleAuthorActionsBar";
 import { ContentEmojiRating } from "@/components/content/ContentEmojiRating";
+import { articleRatingTitle } from "@/lib/article/articleRatingTitle";
 import { groupArticleInfoBlocks } from "@/lib/article/articleInfoBlockGrouping";
 import {
   ArticlePerformanceArticleTracker,
@@ -53,12 +55,11 @@ const C = {
 } as const;
 
 const FONT_DISPLAY = "var(--font-sans), ui-sans-serif, system-ui, sans-serif";
-const FONT_MONO = "var(--font-mono), Menlo, ui-monospace, monospace";
 
 // ─── Shared micro-styles ──────────────────────────────────────────────────────
 
 const capsStyle: React.CSSProperties = {
-  fontFamily: FONT_MONO,
+  fontFamily: FONT_DISPLAY,
   textTransform: "uppercase",
   fontSize: 11,
   letterSpacing: ".14em",
@@ -107,7 +108,7 @@ function Marquee({ items }: { items: string[] }) {
         width: "max-content",
         animation: "bn-marquee 18s linear infinite",
         padding: "9px 0",
-        fontFamily: FONT_MONO,
+        fontFamily: FONT_DISPLAY,
         fontSize: 11,
         letterSpacing: ".08em",
         textTransform: "uppercase",
@@ -189,7 +190,11 @@ function NewsHero({
   articleHref,
   citySlug,
   coverImageUrl,
+  draftWatermark,
+  primary,
 }: {
+  draftWatermark?: boolean;
+  primary: boolean;
   articleId: string;
   title: string;
   excerpt: string | null;
@@ -208,7 +213,7 @@ function NewsHero({
             <span style={{
               display: "inline-flex", alignItems: "center", gap: 8,
               color: C.breaking,
-              fontFamily: FONT_MONO, letterSpacing: ".14em", textTransform: "uppercase",
+              fontFamily: FONT_DISPLAY, letterSpacing: ".14em", textTransform: "uppercase",
               fontSize: 11, fontWeight: 500,
             }}>
               <span
@@ -258,6 +263,10 @@ function NewsHero({
             }}>
               {excerpt}
             </p>
+          )}
+
+          {draftWatermark ? null : (
+            <PublicationDiscussionsLink articleId={articleId} primary={primary} className="mt-3" />
           )}
 
           <ArticleAuthorActionsBar
@@ -315,7 +324,7 @@ function Lightbox({ urls, startIndex, onClose }: { urls: string[]; startIndex: n
         <img key={idx} src={urls[idx]} alt={`Фото ${idx + 1} из ${total}`}
           style={{ maxHeight: "88vh", maxWidth: "88vw", borderRadius: 16, objectFit: "contain" }} />
         {total > 1 && (
-          <div style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", borderRadius: 999, background: "rgba(0,0,0,.5)", padding: "4px 14px", fontSize: 12, color: "#fff", fontFamily: FONT_MONO }}>
+          <div style={{ position: "absolute", bottom: 12, left: "50%", transform: "translateX(-50%)", borderRadius: 999, background: "rgba(0,0,0,.5)", padding: "4px 14px", fontSize: 12, color: "#fff", fontFamily: FONT_DISPLAY }}>
             {idx + 1} / {total}
           </div>
         )}
@@ -672,7 +681,7 @@ function LinkedEntityCard({
               {coordsLabel && (
                 <span style={{
                   position: "absolute", top: 14, left: 14,
-                  fontFamily: FONT_MONO, fontSize: 10, color: "rgba(20,18,16,.5)",
+                  fontFamily: FONT_DISPLAY, fontSize: 10, color: "rgba(20,18,16,.5)",
                   letterSpacing: ".1em",
                 }}>
                   {coordsLabel}
@@ -720,7 +729,7 @@ function LinkedEntityCard({
               {workingHoursLabel && (
                 <span style={{
                   display: "inline-flex", alignItems: "center", gap: 6,
-                  fontFamily: FONT_MONO, fontSize: 10, letterSpacing: ".12em", textTransform: "uppercase",
+                  fontFamily: FONT_DISPLAY, fontSize: 10, letterSpacing: ".12em", textTransform: "uppercase",
                   color: C.accentDeep,
                 }}>
                   <span style={{ width: 6, height: 6, borderRadius: 99, background: C.accentDeep }} />
@@ -798,7 +807,7 @@ function GlobalStyles() {
       .bn-body strong, .bn-body b { font-weight: 600; }
       .bn-body em, .bn-body i { font-style: italic; }
       .bn-body a { color: ${C.accent}; text-decoration: underline; text-underline-offset: 3px; }
-      .bn-body code { font-family: Menlo, ui-monospace, SFMono-Regular, 'SF Mono', Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size: 13px; color: ${C.ink3}; }
+      .bn-body code { font-family: var(--font-sans); font-size: 13px; color: ${C.ink3}; }
       @keyframes bn-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
       @keyframes bn-blink { 0%, 60% { opacity: 1; } 80% { opacity: .25; } 100% { opacity: 1; } }
       @keyframes bn-pulse { 0% { box-shadow: 0 0 0 0 rgba(214,52,43,.55); } 70% { box-shadow: 0 0 0 12px rgba(214,52,43,0); } 100% { box-shadow: 0 0 0 0 rgba(214,52,43,0); } }
@@ -902,6 +911,8 @@ export function BreakingNewsView({
         <ArticleBreadcrumbs title={title} homeHref={cityHomeHref} journalHref={journalHref} className="hidden lg:block" />
       </div>
       <NewsHero
+        draftWatermark={draftWatermark}
+        primary={showBreakingTicker}
         articleId={articleId}
         title={title}
         excerpt={excerpt}
@@ -949,15 +960,17 @@ export function BreakingNewsView({
       )}
 
       {!draftWatermark && (
-        <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+        <div className="mx-auto w-full max-w-3xl px-4 pt-4 pb-8 sm:px-6">
           <ContentEmojiRating
             entityType="ARTICLE"
             entityId={articleId}
-            title="Была полезна статья?"
+            title={articleRatingTitle("BREAKING_NEWS")}
             getPath={`/api/articles/ratings/${articleId}`}
             postPath="/api/articles/rate"
             postBodyKey="articleId"
           />
+          {/* showBreakingTicker есть только у открытой новости, не у подгруженных. */}
+          <PublicationDiscussions articleId={articleId} title={title} caption="Breaking News" primary={showBreakingTicker} />
         </div>
       )}
 

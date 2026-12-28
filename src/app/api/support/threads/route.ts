@@ -7,6 +7,10 @@ import { notifySupportMessage } from "@/server/support/supportNotifications";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/security/rateLimit";
 import { getBusinessMembership } from "@/server/permissions/business-permissions";
+import { getBusinessPayer } from "@/server/business/payerProfile";
+import { INVOICE_SUBJECT, writeInvoice } from "@/lib/billing/invoice";
+import { invoicePayer } from "@/lib/billing/payer";
+import { getSeller } from "@/server/billing/seller";
 import { isSupportStaff, requireSupportBusinessAccess, requireSupportMessageActor, SupportAccessError } from "@/server/support/supportAccess";
 
 const invoiceInput = z.object({
@@ -63,21 +67,35 @@ export async function POST(request: NextRequest) {
       const business = await billingOwner(user.id);
       if (business?.id !== requestData.businessId) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
       const { invoice } = requestData;
-      let subject = "Счёт на пополнение рекламного баланса";
-      let body = "Прошу согласовать сумму пополнения рекламного баланса в BYN.";
-      if (invoice.code !== "advertising") {
+      // No invoice without complete details of both sides.
+      if (!(await getSeller())) return NextResponse.json({ error: "Invoices unavailable" }, { status: 409 });
+      let subject: string;
+      let service: string;
+      let amount = invoice.price ?? "";
+      if (invoice.code === "advertising") {
+        // The sum goes on the invoice, not into the deposit: it is credited after payment.
+        if (!/^\d{1,5}\.\d{2}$/.test(amount) || Number(amount) < 5) {
+          return NextResponse.json({ error: "Invalid amount" }, { status: 400 });
+        }
+        service = "Пополнение баланса на продвижение в mamaGo";
+        subject = INVOICE_SUBJECT + "пополнение баланса · " + amount + " BYN";
+      } else {
         const offer = (await proOffers()).find(p => p.code === invoice.code);
         if (!offer || offer.price !== invoice.price) return NextResponse.json({ error: "Offer changed" }, { status: 409 });
-        subject = "Счёт на PRO · " + offer.period + " · " + offer.price + " BYN";
-        body = "Прошу выставить счёт на PRO. " + offer.period + " · " + offer.price + " BYN.";
+        amount = offer.price;
+        service = "Тариф PRO в mamaGo, " + offer.period.toLowerCase();
+        subject = INVOICE_SUBJECT + "PRO · " + offer.period + " · " + amount + " BYN";
       }
-      const payer = await prisma.billingPayerProfile.findUnique({
-        where: { businessId: business.id }, select: { id: true },
-      });
-      body += payer ? " Реквизиты — в карточке плательщика организации." : " Реквизиты нужно уточнить.";
+      const { profile } = await getBusinessPayer(user.id);
+      const payer = invoicePayer(profile);
+      if (!profile || !payer) return NextResponse.json({ error: "Payer required" }, { status: 409 });
+      const address = "legalAddress" in profile ? profile.legalAddress ?? "" : "";
+      const body = writeInvoice({ service, amount, payer: payer.name, unp: payer.unp, address });
       input = createInput.parse({ ...requestData, subject, body });
     } else {
       input = createInput.parse(raw);
+      // Invoices are written by the server only, never typed by hand.
+      if (input.subject.startsWith(INVOICE_SUBJECT)) return NextResponse.json({ error: "Validation error" }, { status: 400 });
     }
     // An active OWNER/MANAGER membership is required, even for a platform admin.
     const membership = await getBusinessMembership(user.id, input.businessId);

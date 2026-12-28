@@ -7,20 +7,20 @@ import { EVENT_CARD_IMAGE_SIZES } from "@/components/events/eventCardLayout";
 import { canOptimizeWithNextImage } from "@/lib/media/nextImagePolicy";
 import { normalizeUiCurrencyText } from "@/lib/formatters/format-price";
 import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
+import { ReputationLine } from "@/components/reputation/ReputationLine";
 
 /** Canonical cover used by public event, class and party offer cards. */
 export function PublicCatalogCardCover({
   imageUrl, title, aspectRatio = "4/5", imagePriority = false, coverFit = "cover",
-  imageSizes = EVENT_CARD_IMAGE_SIZES, objectPositionClass, animateOnHover = false,
+  imageSizes = EVENT_CARD_IMAGE_SIZES, objectPositionClass,
   posterCrop, placeholder, children,
 }: {
   imageUrl?: string | null; title: string; aspectRatio?: string; imagePriority?: boolean;
   coverFit?: "contain" | "cover"; imageSizes?: string; objectPositionClass?: string;
-  animateOnHover?: boolean; posterCrop?: string; placeholder?: ReactNode; children?: ReactNode;
+  posterCrop?: string; placeholder?: ReactNode; children?: ReactNode;
 }) {
   const fit = coverFit === "contain" ? "object-contain" : "object-cover";
-  const imageClassName = cn(fit, objectPositionClass,
-    animateOnHover && "transition-transform duration-[1000ms] ease-[cubic-bezier(0.2,0.7,0.2,1)] group-hover:scale-[1.04]");
+  const imageClassName = cn(fit, objectPositionClass);
   return <div className="relative overflow-hidden rounded-[18px] bg-[#EDE8DF]"
     style={{ aspectRatio }} data-masonry-media data-poster-crop={posterCrop}>
     {imageUrl && canOptimizeWithNextImage(imageUrl) ? (
@@ -85,15 +85,15 @@ export function PublicCatalogCardMeta({ label, priceLabel }: {
   </div>;
 }
 
-export function PublicCatalogCardDetails({ category, title, label, priceLabel, rating, reviewsCount }: {
-  category?: ReactNode; title: string; label?: string | null; priceLabel?: string | null; rating?: number; reviewsCount?: number;
+export function PublicCatalogCardDetails({ category, title, label, priceLabel, rating, reviewsCount, discussionsCount }: {
+  category?: ReactNode; title: string; label?: string | null; priceLabel?: string | null; rating?: number; reviewsCount?: number; discussionsCount?: number;
 }) {
+  // A rating from fewer than five reviews says too little to show on a card.
+  const rated = reviewsCount != null && reviewsCount >= 5;
   return <div className="mt-3 flex flex-col gap-1 px-0.5">
-    {rating != null && reviewsCount != null && reviewsCount >= 5 ? <div className="flex items-start justify-between gap-1.5">
-      <div className="min-w-0">{category}</div>
-      <span className="shrink-0 text-[11px] font-medium tabular-nums text-[#141210]" aria-label={`Оценка ${rating.toFixed(1)} из 5, ${reviewsCount} оценок`}>★ {rating.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ({reviewsCount})</span>
-    </div> : category}
+    {category}
     <div className="line-clamp-2 text-[15px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210] transition-colors duration-150 group-hover:text-[#C24E22]">{title}</div>
     <PublicCatalogCardMeta label={label} priceLabel={priceLabel} />
+    <ReputationLine compact rating={rated ? rating : null} reviewsCount={reviewsCount} discussionsCount={discussionsCount} />
   </div>;
 }

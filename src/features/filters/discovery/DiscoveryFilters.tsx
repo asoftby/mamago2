@@ -344,6 +344,7 @@ export function DiscoveryFilters({
              dateTo: applied.dateTo,
              whenPreset: applied.whenPreset,
              format: applied.format,
+             topics: applied.topics,
              free: applied.free,
              priceMin: applied.priceMin,
              priceMax: applied.priceMax,

@@ -21,7 +21,6 @@ function read(path: string): string {
 const discovery = read("src/components/discovery/DiscoveryActivitiesGrid.tsx");
 const masonryGeometry = read("src/components/ideas/orderedMasonryGeometry.ts");
 const eventCard = read("src/components/events/EventCard.tsx");
-const offerCard = read("src/components/offers/OfferCard.tsx");
 const activityCard = read("src/components/activity/ActivityCard.tsx");
 const homeRows = read("src/features/city-home/components/CityHomeContentRows.tsx");
 const placeHero = read("src/components/place/marketplace/PlaceHero.tsx");
@@ -42,11 +41,10 @@ assert.match(masonryGeometry, /return \{ columns: 2, gap: 20 \}/,
 assert.ok((discovery.match(/<OrderedMasonryGrid/g) ?? []).length >= 2,
   "primary and secondary discovery sections use the same masonry component");
 assert.match(discovery, /grid grid-cols-2 gap-/, "masonry skeleton matches the two-column phone masonry");
-assert.match(discovery, /grid grid-cols-1 gap-4 sm:grid-cols-3/, "afisha skeleton matches the one-column phone list");
+assert.doesNotMatch(discovery, /grid grid-cols-1/, "afisha skeleton is two columns on phones too");
 
 for (const [name, source] of [
   ["EventCard", eventCard],
-  ["OfferCard", offerCard],
   ["ActivityCard", activityCard],
   // Redesign: home journal rows are plain links without a separate save action.
 ] as const) {
@@ -62,16 +60,6 @@ for (const [name, source] of [
   );
 }
 
-assert.match(
-  offerCard,
-  /absolute left-3 top-3[^"]*max-w-\[calc\(100%-4\.5rem\)\]/,
-  "Offer promo must stay in the left corner and reserve room for the save action",
-);
-assert.doesNotMatch(
-  offerCard,
-  /promoBadge[\s\S]{0,500}absolute right-3 top-3/,
-  "Offer promo must not return to the same top-right corner as the save action",
-);
 
 assert.match(
   placeHero,

@@ -17,8 +17,8 @@ export function PublicationIdentityBadges({
   return (
     <div className={cn("flex flex-wrap items-center gap-2.5", className)}>
       {category ? <span className={PUBLICATION_BADGE_CLASS}>{category}</span> : null}
-      {age ? <span className={secondary} style={{ fontFamily: "Menlo, monospace" }}>{age}</span> : null}
-      {format ? <span className={secondary} style={{ fontFamily: "Menlo, monospace" }}>{format}</span> : null}
+      {age ? <span className={secondary} style={{ fontFamily: "var(--font-sans)" }}>{age}</span> : null}
+      {format ? <span className={secondary} style={{ fontFamily: "var(--font-sans)" }}>{format}</span> : null}
     </div>
   );
 }

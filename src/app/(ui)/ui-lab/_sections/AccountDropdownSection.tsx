@@ -20,9 +20,7 @@ import {
 } from "@/lib/account/accountMenuBuilders";
 
 function pickContent(model: AccountDropdownModel): AccountDropdownContentProps {
-  const { sheetTitle, ...content } = model;
-  void sheetTitle;
-  return content;
+  return model;
 }
 
 function DropdownChrome({ children }: { children: ReactNode }) {

@@ -31,7 +31,13 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
  * «Для кого ищем»: the family as circles. The selection is the one shared with filters
  * (FamilyPersonaContext); nothing selected means everyone.
  */
-export function HomeWhoRow({ citySlug }: { citySlug: string }) {
+export function HomeWhoRow({ citySlug, onSelect, customAge = false }: {
+  citySlug: string;
+  /** Replaces the plain selection where it also drives filters. */
+  onSelect?: (ids: string[]) => void;
+  /** An age chosen by hand: «Все» is not marked then. */
+  customAge?: boolean;
+}) {
   const family = useFamilyPersona();
   const [dialog, setDialog] = useState<null | "auth" | { kind: FamilyMemberKind; personId?: string }>(null);
   const [editing, setEditing] = useState(false);
@@ -47,16 +53,17 @@ export function HomeWhoRow({ citySlug }: { citySlug: string }) {
   const hasAdult = personas.some((p) => p.kind === "adult");
   const canEdit = personas.length > 0;
   const editMode = editing && canEdit;
-  const toggle = (id: string) =>
-    family.setSelectedPersonaIds(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  const select = onSelect ?? family.setSelectedPersonaIds;
+  const toggle = (id: string) => select(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  const everyone = !selected.length && !customAge;
 
   return (
     <>
       <div role="group" aria-label="Для кого ищем" className="no-scrollbar -mx-6 flex gap-4 overflow-x-auto pl-[30px] pr-6 py-[7px] [scrollbar-width:none] lg:mx-0 lg:gap-6 lg:px-[7px]">
         {personas.length > 1 && !editMode && (
-          <button type="button" aria-pressed={!selected.length} onClick={() => family.setSelectedPersonaIds([])}
-            className={cn(ITEM, !selected.length && "text-[#A84A22]")}>
-            <span className={cn(CIRCLE, "bg-[#F6F1E9] text-[#141210]", !selected.length && SELECTED)}>
+          <button type="button" aria-pressed={everyone} onClick={() => select([])}
+            className={cn(ITEM, everyone && "text-[#A84A22]")}>
+            <span className={cn(CIRCLE, "bg-[#F6F1E9] text-[#141210]", everyone && SELECTED)}>
               <UsersIcon className="h-[30px] w-[30px]" />
             </span>
             Все
@@ -132,7 +139,7 @@ export function HomeWhoRow({ citySlug }: { citySlug: string }) {
             title="Сохранить данные" subtitle="Сейчас они только на этом устройстве. Войдите, и ничего не потеряется." />
         )}
         {dialog && dialog !== "auth" && (
-          <FamilyMemberSheet key={dialog.personId ?? dialog.kind} {...dialog} guest={guest} onClose={closeDialog} />
+          <FamilyMemberSheet key={dialog.personId ?? dialog.kind} {...dialog} guest={guest} addLabel="Показать, что подходит" onClose={closeDialog} />
         )}
       </Suspense>
     </>

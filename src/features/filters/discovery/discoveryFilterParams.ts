@@ -23,6 +23,8 @@ export type DiscoveryFilters = {
   whenPreset: WhenPreset;
   age: string[];
   format: "OFFLINE" | "ONLINE" | "HYBRID" | null;
+  /** Языки и направления занятий (`?topic=`). */
+  topics: string[];
   metro: string | null;
   district: string | null;
   nearby: boolean;
@@ -42,6 +44,7 @@ export const defaultFilters: DiscoveryFilters = {
   whenPreset: null,
   age: [],
   format: null,
+  topics: [],
   metro: null,
   district: null,
   nearby: false,
@@ -123,6 +126,7 @@ export function parseAppliedFromUrl(
   const district = searchParams.get("district") || null;
   const format = parseActivityFormatQuery(searchParams.get("format"));
 
+  const topics = (searchParams.get("topic")?.split(",") ?? []).map((item) => item.trim()).filter(Boolean).slice(0, 12);
   const nearby = searchParams.get("nearby") === "true";
   const free = searchParams.get("free") === "true";
   const priceMinRaw = searchParams.get("priceMin");
@@ -143,6 +147,7 @@ export function parseAppliedFromUrl(
     whenPreset,
     age: mappedAge,
     format,
+    topics: [...new Set(topics)],
     metro,
     district,
     nearby,
@@ -169,6 +174,7 @@ export function discoveryFiltersSignature(f: DiscoveryFilters): string {
     occasion: f.occasionSlug ?? null,
     profile: f.profile ?? null,
     format: f.format,
+    topics: [...f.topics].sort(),
     metro: f.metro,
     district: f.district,
     nearby: f.nearby,

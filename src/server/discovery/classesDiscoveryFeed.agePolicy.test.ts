@@ -31,3 +31,11 @@ test("adult-only offer projects canonical adult bounds", () => {
     },
   );
 });
+
+// «Для кого»: a class fits when its range overlaps any chosen group.
+void import("./classesDiscoveryFeed").then(({ buildClassesAgeWhere }) => {
+  assert.equal(buildClassesAgeWhere([]), null);
+  const where = buildClassesAgeWhere(["3-5"]);
+  assert.equal(where?.OR?.length, 1);
+  assert.deepEqual(where?.agePolicy, { not: "ADULT_ONLY" });
+});

@@ -62,6 +62,9 @@ export function getDefaultFormData(defaultPlaceId: string | null = null): OfferF
     classDuration: "",
     classGroupSize: "",
     classFormat: null,
+    classAudience: "CHILDREN",
+    classTeachers: [],
+    activityFormat: "OFFLINE",
     
     // Camp schedule fields
     campSessions: [],
@@ -120,6 +123,8 @@ export function getDefaultFormData(defaultPlaceId: string | null = null): OfferF
     // Signals (DISCOVERY domain, entityType=OFFER)
     signalIds: [],
     classChipSlugs: [],
+    classLanguages: [],
+    classDirections: [],
     categoryIds: [],
     interestSlugs: [],
     schedule: defaultOfferSchedule(),

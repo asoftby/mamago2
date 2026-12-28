@@ -1,3 +1,4 @@
+import { buildClassInfo } from "@/lib/offer/classInfo";
 import prisma from "@/lib/prisma";
 import { formatPartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import { isPartyCategoryFieldsEnabled } from "@/lib/offers/partyCategoryFields";
@@ -37,7 +38,13 @@ interface GetOfferPageDataParams {
 }
 
 const offerPageInclude = {
-  offerBooking: { select: { externalKind: true, externalUrl: true } },
+  offerBooking: { select: { externalKind: true, externalUrl: true, durationMin: true, timezone: true, exceptions: { select: { date: true } } } },
+  classGroups: {
+    where: { active: true },
+    orderBy: { position: "asc" as const },
+    include: { tariffs: { where: { active: true }, orderBy: { position: "asc" as const } }, rules: true },
+  },
+  sessions: { where: { isCancelled: false }, orderBy: { startAt: "asc" as const }, select: { startAt: true } },
   openingHours: { include: { rules: { include: { intervals: true } }, exceptions: true } },
   place: {
     include: {
@@ -72,6 +79,7 @@ type CampSessionJson = {
   spotsLeft?: number;
   capacity?: number;
 };
+
 
 function isCampSessionJson(value: Prisma.JsonValue): value is Prisma.JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -481,6 +489,11 @@ async function buildOfferPageDataFromOffer(
     ctaType = "записаться";
     primaryLabel = "Записаться";
   }
+  // Занятие без настроенной записи: «Подробнее» на сайт организатора, без формы заявки.
+  const isClass = offer.productType === "REGULAR_ACTIVITY" || offer.productType === "ONE_TIME_ACTIVITY";
+  const classWithoutBooking = isClass && !offer.bookingEnabled && offer.bookingMode !== "EXTERNAL";
+  const moreLink = offer.contactWebsite || offer.place?.website || undefined;
+  if (classWithoutBooking) primaryLabel = moreLink ? "Подробнее" : "Позвонить";
   if (partyOrderHref) {
     ctaType = "отправить_заявку";
     primaryLabel = PARTY_OFFER_PRIMARY_LABEL;
@@ -504,7 +517,7 @@ async function buildOfferPageDataFromOffer(
       secondaryLabel: "В план",
       phone: phones[0]?.value,
       phones,
-      link: offer.bookingMode === "EXTERNAL"
+      link: classWithoutBooking ? moreLink : offer.bookingMode === "EXTERNAL"
         ? offer.offerBooking?.externalUrl || undefined
         : offer.bookingMode === "NONE" ? undefined : offer.contactWebsite || offer.place?.website || undefined,
       instructions: offer.bookingNote || undefined,
@@ -520,6 +533,8 @@ async function buildOfferPageDataFromOffer(
     description: offer.description || "",
     offerType,
     productType: offer.productType ?? null,
+    ...(isClass ? { classInfo: buildClassInfo(offer), classRequestEnabled: offer.bookingEnabled &&
+      (offer.bookingMode == null || offer.bookingMode === "REQUEST_ONLY") } : {}),
     classSlotBookingEnabled: Boolean(
       (offer.productType === "REGULAR_ACTIVITY" || offer.productType === "ONE_TIME_ACTIVITY") &&
       offer.bookingEnabled &&
@@ -540,7 +555,7 @@ async function buildOfferPageDataFromOffer(
     ...(partyServiceDetails.length > 0 ? { partyServiceDetails } : {}),
     ...(packageComposition && (packageComposition.included.length || packageComposition.addons.length)
       ? { packageComposition } : {}),
-    hasPrimaryAction: partyOrderHref ? true : offer.bookingMode !== "NONE" &&
+    hasPrimaryAction: partyOrderHref || classWithoutBooking ? true : offer.bookingMode !== "NONE" &&
       (offer.bookingMode !== "EXTERNAL" || Boolean(offer.offerBooking?.externalUrl)),
     
     pricing: {
@@ -643,8 +658,8 @@ async function buildOfferPageDataFromOffer(
         ctaLink: cta.link,
         ctaInstructions: cta.instructions,
         bookingEnabled: offer.bookingEnabled,
-        bookingMode: offer.bookingMode,
-        bookingExternalUrl: offer.offerBooking?.externalUrl,
+        bookingMode: classWithoutBooking && moreLink ? "EXTERNAL" : offer.bookingMode,
+        bookingExternalUrl: classWithoutBooking ? moreLink : offer.offerBooking?.externalUrl,
         bookingExternalKind: offer.offerBooking?.externalKind,
         bookingPhone: offer.bookingPhone,
         bookingNote: offer.bookingNote,

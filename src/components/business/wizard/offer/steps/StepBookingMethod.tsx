@@ -96,7 +96,8 @@ export function StepBookingMethod({ data, onChange, isEditable, externalUrlLocke
             label: "По заявке",
             description: "Родитель оставляет заявку и желаемую дату, вы отвечаете в кабинете",
           },
-          ...(isClass ? [{
+          // Онлайн-запись на время отложена; уже выбранная остаётся видна.
+          ...(isClass && schedule.bookingMethod === "USE_PUBLICATION_SLOTS" ? [{
             value: "USE_PUBLICATION_SLOTS" as const,
             label: "Онлайн-запись на время",
             description: "Родитель выбирает группу и время, место удерживается 2 часа до вашего подтверждения",

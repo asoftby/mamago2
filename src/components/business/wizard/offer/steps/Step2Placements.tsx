@@ -109,6 +109,7 @@ export function Step2Placements({
                 type="button"
                 disabled={!isEditable}
                 aria-pressed={data.partyCategory === option.value}
+                data-chip={data.partyCategory === option.value ? "on" : "off"}
                 onClick={() => onChange({ partyCategory: option.value })}
                 className={cn(
                   "min-h-11 rounded-xl border px-3 py-2 text-left text-sm transition-colors",
@@ -133,6 +134,7 @@ export function Step2Placements({
               key={option.value}
               type="button"
               aria-pressed={birthday.locationType === option.value}
+              data-chip={birthday.locationType === option.value ? "on" : "off"}
               disabled={!isEditable}
               onClick={() => updateBirthdayDetails({ locationType: option.value })}
               className={cn(

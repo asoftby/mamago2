@@ -77,7 +77,6 @@ export function ProfileDropdown({
       onOpenChange={onOpenChange}
       narrow={narrow}
       trigger={trigger}
-      sheetTitle={mode === "business" ? "Бизнес-аккаунт" : "Профиль"}
     >
       <ProfileMenuContent
         mode={mode}

@@ -149,25 +149,17 @@ export function ContentEmojiRating({
 
   return (
     <div
-      className={cn("flex flex-col items-center gap-6 py-[30px]", className)}
+      className={cn("flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-5", className)}
       role="group"
       aria-labelledby={titleId}
     >
-      <div className="flex w-full items-center gap-4">
-        <div className="h-px flex-1 bg-neutral-200" />
-        <p
-          id={titleId}
-          className="text-[11px] font-medium tracking-[0.18em] text-neutral-400 uppercase font-mono"
-        >
-          {title}
-        </p>
-        <div className="h-px flex-1 bg-neutral-200" />
-      </div>
+      <p id={titleId} className="text-base font-semibold text-[#141210]">
+        {hasVoted && !error ? "Спасибо!" : title}
+      </p>
 
-      <div className="flex justify-center items-center gap-4">
+      <div className="flex items-center gap-2">
         {EMOJI_RATING_OPTIONS.map(({ type, emoji, labelRu }) => {
           const isSelected = selectedRating === type;
-          const isDimmed = hasVoted && !isSelected;
           return (
             <button
               key={type}
@@ -175,24 +167,18 @@ export function ContentEmojiRating({
               onClick={() => void handleRate(type)}
               disabled={hasVoted || loading}
               aria-pressed={isSelected}
-              aria-label={`${labelRu}${hasVoted ? (isSelected ? ", выбрано" : "") : ""}`}
+              aria-label={`${labelRu}${hasVoted && isSelected ? ", выбрано" : ""}`}
               className={cn(
-                "flex flex-col items-center justify-center gap-2.5 w-[100px] h-[100px] rounded-2xl bg-white transition-all duration-200",
-                "shadow-[0_2px_8px_rgba(0,0,0,0.06)] border border-neutral-100",
-                "motion-reduce:transition-none motion-reduce:hover:scale-100",
-                !hasVoted &&
-                  !loading &&
-                  "hover:scale-105 hover:shadow-[0_4px_14px_rgba(0,0,0,0.1)] active:scale-95 cursor-pointer",
-                isDimmed && "opacity-40",
-                isSelected && "ring-2 ring-neutral-300",
+                "flex h-11 min-w-16 items-center justify-center gap-1.5 rounded-full border border-transparent bg-[#F6F1E9] px-3",
+                !hasVoted && !loading && "cursor-pointer hover:border-[#141210]/20",
+                hasVoted && !isSelected && "opacity-40",
+                isSelected && "border-[#141210]",
               )}
             >
-              <span className="text-[36px] leading-none select-none" aria-hidden>
+              <span className="text-xl leading-none select-none" aria-hidden>
                 {emoji}
               </span>
-              <span className="text-sm text-neutral-500 font-medium font-mono">
-                {counts[type]}
-              </span>
+              <span className="text-sm font-medium text-[#6F675F]">{counts[type]}</span>
             </button>
           );
         })}
@@ -203,7 +189,7 @@ export function ContentEmojiRating({
       </p>
 
       {error ? (
-        <div className="flex flex-col items-center gap-2 text-center">
+        <div className="flex w-full items-center justify-between gap-3">
           <p className="text-sm text-red-600" role="alert">
             {error}
           </p>
@@ -219,12 +205,6 @@ export function ContentEmojiRating({
             Повторить
           </button>
         </div>
-      ) : null}
-
-      {hasVoted && !error ? (
-        <p className="text-sm text-muted-foreground font-serif" aria-hidden>
-          Спасибо!
-        </p>
       ) : null}
     </div>
   );

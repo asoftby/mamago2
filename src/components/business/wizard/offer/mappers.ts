@@ -1,3 +1,5 @@
+import { ageMonthsFromGroups } from "@/lib/offers/classTaxonomy";
+import { namedTeachers } from "@/lib/offers/classDetailsFields";
 import type { OfferKind, OfferStatus, PartyCategory, PartyOccasion } from "@prisma/client";
 import type {
   OfferFormData,
@@ -120,14 +122,18 @@ function parseActivityDetailsFromDb(details: unknown): {
   classDuration: string;
   classGroupSize: string;
   classFormat: OfferFormData["classFormat"];
+  classAudience: OfferFormData["classAudience"];
+  classTeachers: OfferFormData["classTeachers"];
 } {
   const parsed = classDetailsSchema.safeParse(details);
-  if (!parsed.success) return { classDuration: "", classGroupSize: "", classFormat: null };
-  const { duration, groupSize, format } = parsed.data;
+  if (!parsed.success) return { classDuration: "", classGroupSize: "", classFormat: null, classAudience: "CHILDREN", classTeachers: [] };
+  const { duration, groupSize, format, audience, teachers } = parsed.data;
   return {
     classDuration: duration ?? "",
     classGroupSize: groupSize ?? "",
     classFormat: (format ?? null) as OfferFormData["classFormat"],
+    classAudience: audience ?? "CHILDREN",
+    classTeachers: teachers ?? [],
   };
 }
 
@@ -698,6 +704,7 @@ export function buildOfferCreatePayload(
     visitorNote: data.visitorNote?.trim() || null,
     ageMinMonths: data.agePolicy === "SPECIFIC" ? ages.ageMinMonths ?? null : null,
     ageMaxMonths: data.agePolicy === "SPECIFIC" ? ages.ageMaxMonths ?? null : null,
+    ...classGroupsAge(data),
     agePolicy: data.agePolicy,
     coverImage: data.coverImage ?? undefined,
     videoUrl: data.videoUrl?.trim() || undefined,
@@ -750,6 +757,9 @@ export function buildOfferCreatePayload(
       })),
     discoverySignalIds: data.signalIds,
     classChipSlugs: data.classChipSlugs,
+    activityFormat: data.activityFormat,
+    classLanguages: data.classLanguages,
+    classDirections: data.classDirections,
     categoryIds: data.categoryIds,
     interestSlugs: data.interestSlugs,
     ...(opts?.includeSchedule ? { schedule: opts.status === "DRAFT"
@@ -796,6 +806,9 @@ function buildTypeDetails(
     if (data.classDuration) result.duration = data.classDuration;
     if (data.classGroupSize) result.groupSize = data.classGroupSize;
     if (data.classFormat != null) result.format = data.classFormat;
+    result.audience = data.classAudience;
+    const teachers = namedTeachers(data.classTeachers);
+    if (teachers.length > 0) result.teachers = teachers;
     if (includeClassPricingDraft && data.productType === "REGULAR_ACTIVITY") {
       result.classPricingDraft = data.schedule.classSchedule.groups;
     }
@@ -944,6 +957,7 @@ export function buildOfferUpdatePayload(
     visitorNote: data.visitorNote?.trim() || null,
     ageMinMonths: data.agePolicy === "SPECIFIC" ? ages.ageMinMonths ?? null : null,
     ageMaxMonths: data.agePolicy === "SPECIFIC" ? ages.ageMaxMonths ?? null : null,
+    ...classGroupsAge(data),
     agePolicy: data.agePolicy,
     coverImage: data.coverImage ?? undefined,
     videoUrl: data.videoUrl?.trim() || undefined,
@@ -996,6 +1010,9 @@ export function buildOfferUpdatePayload(
       })),
     discoverySignalIds: data.signalIds,
     classChipSlugs: data.classChipSlugs,
+    activityFormat: data.activityFormat,
+    classLanguages: data.classLanguages,
+    classDirections: data.classDirections,
     categoryIds: data.categoryIds,
     interestSlugs: data.interestSlugs,
     ...(opts?.includeSchedule ? { schedule: opts.preserveClassPricingDraft
@@ -1048,7 +1065,7 @@ type OfferOpeningHoursRow = {
 
 /** Расписание формы из строки оффера. Прежние режимы записи остаются как есть (`legacyBookingMode`). */
 function scheduleFromOffer(offer: {
-  classGroups?: Array<{ id: string; title: string; tariffs: Array<{ id: string; title: string; price: string; unit: string; periodDays: number | null; visitsCount?: number | null; active: boolean }> }>;
+  classGroups?: Array<{ id: string; title: string; ageGroups?: string[]; tariffs: Array<{ id: string; title: string; price: string; unit: string; periodDays: number | null; visitsCount?: number | null; active: boolean }> }>;
   productType?: OfferProductType | null;
   bookingEnabled?: boolean | null;
   bookingMode?: string | null;
@@ -1116,8 +1133,15 @@ type OfferBookingRow = {
 const dateKeyOf = (value: Date | string) => (typeof value === "string" ? value : value.toISOString()).slice(0, 10);
 
 /** Занятия: группы/даты и закрытые дни из OfferScheduleRule/Session/Exception. */
+/** У регулярных занятий возраст задаётся в группах: общий возраст считаем из них. */
+function classGroupsAge(data: OfferFormData) {
+  if (data.productType !== "REGULAR_ACTIVITY") return {};
+  const age = ageMonthsFromGroups(data.schedule.classSchedule.groups);
+  return age ? { agePolicy: "SPECIFIC" as const, ...age } : {};
+}
+
 function classScheduleFromOffer(offer: {
-  classGroups?: Array<{ id: string; title: string; tariffs: Array<{ id: string; title: string; price: string; unit: string; periodDays: number | null; visitsCount?: number | null; active: boolean }> }>;
+  classGroups?: Array<{ id: string; title: string; ageGroups?: string[]; tariffs: Array<{ id: string; title: string; price: string; unit: string; periodDays: number | null; visitsCount?: number | null; active: boolean }> }>;
   productType?: OfferProductType | null;
   offerBooking?: OfferBookingRow | null;
   sessions?: Array<{ startAt: Date | string; capacity?: number | null }> | null;
@@ -1129,6 +1153,7 @@ function classScheduleFromOffer(offer: {
     classSchedule.groups = classSchedule.groups.map((group) => ({
       ...group,
       title: offer.classGroups?.find((item) => item.id === group.id)?.title,
+      ageGroups: offer.classGroups?.find((item) => item.id === group.id)?.ageGroups ?? [],
       tariffs: offer.classGroups?.find((item) => item.id === group.id)?.tariffs
         .filter((item) => item.active)
         .map(({ id, title, price, unit, periodDays, visitsCount }) => ({ id, title, price, unit, periodDays, visitsCount: visitsCount ?? null })) ?? [],
@@ -1165,7 +1190,7 @@ function classScheduleFromOffer(offer: {
 export function mapOfferToFormData(offer: {
   components?: Array<{ id: string; title: string; category: import("./types").PartyCategory; isOptional?: boolean; addon?: import("@/lib/birthday/packageAddonConfiguration").PackageAddonConfiguration; removalPolicy: import("./types").PackageComponentFormRow["removalPolicy"]; removalCreditByn: unknown }>;
   packageComponentsBaseline?: Array<{ id: string; title: string; category: import("./types").PartyCategory; isOptional?: boolean; addon?: import("@/lib/birthday/packageAddonConfiguration").PackageAddonConfiguration; removalPolicy: import("./types").PackageComponentFormRow["removalPolicy"]; removalCreditByn: unknown }>;
-  classGroups?: Array<{ id: string; title: string; tariffs: Array<{ id: string; title: string; price: string; unit: string; periodDays: number | null; active: boolean }> }>;
+  classGroups?: Array<{ id: string; title: string; ageGroups?: string[]; tariffs: Array<{ id: string; title: string; price: string; unit: string; periodDays: number | null; active: boolean }> }>;
   placeId?: string | null;
   place?: { title?: string | null } | null;
   kind: OfferKind;
@@ -1190,6 +1215,9 @@ export function mapOfferToFormData(offer: {
   agePolicy: import("@prisma/client").AgePolicy;
   discoverySignalIds?: string[];
   classChipSlugs?: string[];
+  activityFormat?: OfferFormData["activityFormat"];
+  classLanguages?: string[];
+  classDirections?: string[];
   categoryLinks?: Array<{ categoryId: string; sortOrder: number }> | null;
   interestSlugs?: string[] | null;
   // Camp fields
@@ -1416,6 +1444,9 @@ export function mapOfferToFormData(offer: {
     ...legacyCtaFields,
     signalIds: offer.discoverySignalIds ?? [],
     classChipSlugs: offer.classChipSlugs ?? [],
+    activityFormat: offer.activityFormat ?? "OFFLINE",
+    classLanguages: offer.classLanguages ?? [],
+    classDirections: offer.classDirections ?? [],
     interestSlugs: offer.interestSlugs ?? [],
     schedule: restoredSchedule,
     categoryIds: [...(offer.categoryLinks ?? [])]

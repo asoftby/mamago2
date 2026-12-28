@@ -1,5 +1,7 @@
 "use client";
 
+import { ReputationLine } from "@/components/reputation/ReputationLine";
+import { DISCUSSIONS_COUNT } from "@/features/discussions/count";
 import "@/styles/event-page.css";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -81,6 +83,7 @@ export function EventHeading({ data }: { data: Pick<EventPageData, "categoryLabe
         {data.ageFromBadge && <span className={cn(chip, "bg-[#F6F1E9] text-[#141210]")}>{data.ageFromBadge}</span>}
       </div>
       <h1 className="mt-3 font-sans text-[29px] font-semibold leading-[1.15] tracking-[-0.03em] text-[#141210]">{data.title}</h1>
+      <ReputationLine discussionsCount={DISCUSSIONS_COUNT} className="mt-2" />
     </div>
   );
 }
@@ -269,6 +272,7 @@ export function EventDecisionPanel({
             eventTitle={data.title}
             eventImageUrl={data.media?.posterUrl}
             eventVenue={data.venue?.name}
+            eventAddress={data.venue?.address}
             eventCategory={data.categoryLabel}
             priceLabel={data.priceLabel}
             booking={data.cta.simpleBooking}

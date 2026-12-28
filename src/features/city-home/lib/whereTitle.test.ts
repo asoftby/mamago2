@@ -1,3 +1,4 @@
+import { forWhomTitle, genitiveName } from "./whereTitle";
 import assert from "node:assert/strict";
 import { instrumentalName, whereToGoTitle } from "./whereTitle";
 
@@ -24,3 +25,9 @@ assert.equal(
 );
 
 console.log("whereTitle tests: OK");
+
+for (const [name, genitive] of [["Степан", "Степана"], ["Соня", "Сони"], ["Саша", "Саши"], ["Анна", "Анны"], ["Андрей", "Андрея"], ["Лев", "Льва"], ["Марко", "Марко"]]) {
+  assert.equal(genitiveName(name!), genitive);
+}
+assert.equal(forWhomTitle("Занятия", [{ id: "s", kind: "child", displayName: "Степан" }], ["s"], "в Минске"), "Занятия для Степана в Минске");
+assert.equal(forWhomTitle("Праздники", [], [], "в Минске"), null);

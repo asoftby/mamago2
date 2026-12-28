@@ -1,5 +1,6 @@
 "use client";
 
+import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
 import { useState } from "react";
 import Link from "next/link";
 import type {
@@ -46,7 +47,7 @@ export function DirectListClient({ initialConversations, initialCounts, selected
 
   return (
     <>
-      <h1 className="mb-4 text-[30px] font-semibold leading-tight tracking-[-0.025em] text-[#141210]">Мои сообщения</h1>
+      <h1 className={cn(SECTION_TITLE_CLASS, "mb-4")}>Мои сообщения</h1>
 
       {tabs.length > 2 ? (
         <div role="group" aria-label="Фильтр переписок" className="-mx-4 mb-2 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">

@@ -5,6 +5,7 @@ import { recordDiscoveryExposures } from "@/server/services/recommendations/Reco
 import { placeInTerritoryScopeWhere, resolveTerritoryScope, resolveCountryScopeForTerritory } from "@/server/territory/territoryScope";
 import { ActivityFormat, type AgePolicy, type Prisma, type PublicationPriceMode } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { selectedAgeValuesToRanges } from "@/server/discovery/ageMapping";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
 import type { ActivityMock } from "@/types/activity";
 import { getPublicPublishedOfferWhere } from "@/server/public/publicContentVisibility";
@@ -80,6 +81,7 @@ const NUMERIC_PRICE_MODES = ["FREE", "EXACT", "FROM", "RANGE"] as const;
 
 type CanonicalOfferPriceFilter = {
   free?: boolean;
+  priceMin?: number | null;
   priceMax?: number | null;
 };
 
@@ -87,12 +89,13 @@ export function buildCanonicalOfferPriceWhere(
   input: CanonicalOfferPriceFilter,
 ): Prisma.OfferWhereInput | null {
   if (input.free) return { priceMode: "FREE" };
-  if (input.priceMax == null || !Number.isFinite(input.priceMax) || input.priceMax < 0) {
-    return null;
-  }
+  const bound = (value: number | null | undefined) => (value != null && Number.isFinite(value) && value >= 0 ? value : null);
+  const min = bound(input.priceMin);
+  const max = bound(input.priceMax);
+  if (min == null && max == null) return null;
   return {
     priceMode: { in: [...NUMERIC_PRICE_MODES] },
-    priceFrom: { lte: input.priceMax },
+    priceFrom: { ...(min == null ? {} : { gte: min }), ...(max == null ? {} : { lte: max }) },
   };
 }
 
@@ -105,7 +108,12 @@ type GetClassesDiscoveryFeedOptions = {
   chipSlug?: string | null;
   chipTitleBySlug?: Map<string, string>;
   free?: boolean;
+  priceMin?: number | null;
   priceMax?: number | null;
+  /** Age groups chosen in «Для кого». */
+  age?: string[];
+  format?: ActivityFormat | null;
+  topics?: string[];
 };
 
 type CanonicalOfferPrice = {
@@ -135,6 +143,8 @@ export async function getClassesDiscoveryFeed(
   const chipSlug = options?.chipSlug && options.chipSlug !== "all" ? options.chipSlug : null;
   const free = options?.free === true;
   const priceMax = free ? null : (options?.priceMax ?? null);
+  const priceMin = free ? null : (options?.priceMin ?? null);
+  const age = options?.age ?? [];
   const publicWhere = getPublicPublishedOfferWhere();
   const publicWhereParts = (publicWhere.AND ?? []) as Prisma.OfferWhereInput[];
   const now = new Date();
@@ -148,7 +158,7 @@ export async function getClassesDiscoveryFeed(
   let classChipSlugsAvailable = true;
 
   try {
-    rows = await runQuery({ publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMax, take, onlyIds: options?.onlyIds, productTypes: options?.productTypes });
+    rows = await runQuery({ publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMin, priceMax, age, format: options?.format, topics: options?.topics, take, onlyIds: options?.onlyIds, productTypes: options?.productTypes });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const isMissingColumn =
@@ -168,7 +178,11 @@ export async function getClassesDiscoveryFeed(
           chipSlug: null,
           now,
           free,
+          priceMin,
           priceMax,
+          age,
+          format: options?.format,
+          topics: options?.topics,
           skipChipSlugsSelect: true,
           take,
           onlyIds: options?.onlyIds,
@@ -191,7 +205,7 @@ export async function getClassesDiscoveryFeed(
         publicWhereParts, cityId,
         placeWhere: placeInTerritoryScopeWhere(country.territoryIds),
         excludePlaceWhere: placeWhere,
-        targetRegionId: null, chipSlug, now, free, priceMax,
+        targetRegionId: null, chipSlug, now, free, priceMin, priceMax, age,
         take: Math.min(24, Math.max(10 - rows.length, 1) * 3),
         productTypes: options.productTypes, skipChipSlugsSelect: !classChipSlugsAvailable,
       });
@@ -259,7 +273,7 @@ export async function getClassesDiscoveryFeed(
       ...projectCanonicalOfferPrice(offer),
       dateStart,
       dateEnd,
-      format: ActivityFormat.OFFLINE,
+      format: offer.activityFormat,
       tags: chipSlugs,
       badge:
         chipTitles[0] ??
@@ -301,6 +315,8 @@ export async function getClassesDiscoveryFeed(
 // ─── Internal query helper ────────────────────────────────────────────────────
 
 type RunQueryParams = {
+  format?: ActivityFormat | null;
+  topics?: string[];
   publicWhereParts: Prisma.OfferWhereInput[];
   cityId: string;
   placeWhere?: Prisma.PlaceWhereInput;
@@ -308,7 +324,9 @@ type RunQueryParams = {
   chipSlug: string | null;
   now: Date;
   free: boolean;
+  priceMin?: number | null;
   priceMax: number | null;
+  age?: string[];
   skipChipSlugsSelect?: boolean;
   take?: number;
   onlyIds?: string[];
@@ -337,9 +355,25 @@ export function buildClassesMembershipWhere(now: Date): Prisma.OfferWhereInput {
   };
 }
 
-export function buildClassesDiscoveryWhere(input: Pick<RunQueryParams, "publicWhereParts" | "cityId" | "placeWhere" | "targetRegionId" | "chipSlug" | "now" | "free" | "priceMax" | "skipChipSlugsSelect" | "productTypes">): Prisma.OfferWhereInput {
-  const { publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMax, skipChipSlugsSelect = false, productTypes } = input;
-  const priceWhere = buildCanonicalOfferPriceWhere({ free, priceMax });
+/** A class fits when its age range overlaps any chosen group; an unset bound is open. */
+export function buildClassesAgeWhere(age: string[]): Prisma.OfferWhereInput | null {
+  const ranges = selectedAgeValuesToRanges(age);
+  if (ranges.length === 0) return null;
+  return {
+    ...(ranges.some((range) => range.maxMonths == null) ? {} : { agePolicy: { not: "ADULT_ONLY" } }),
+    OR: ranges.map((range) => ({
+      AND: [
+        ...(range.maxMonths == null ? [] : [{ OR: [{ ageMinMonths: null }, { ageMinMonths: { lt: range.maxMonths } }] }]),
+        { OR: [{ ageMaxMonths: null }, { ageMaxMonths: { gt: range.minMonths } }] },
+      ],
+    })),
+  };
+}
+
+export function buildClassesDiscoveryWhere(input: Pick<RunQueryParams, "publicWhereParts" | "cityId" | "placeWhere" | "targetRegionId" | "chipSlug" | "now" | "free" | "priceMin" | "priceMax" | "skipChipSlugsSelect" | "productTypes" | "age" | "format" | "topics">): Prisma.OfferWhereInput {
+  const { publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMin, priceMax, skipChipSlugsSelect = false, productTypes } = input;
+  const priceWhere = buildCanonicalOfferPriceWhere({ free, priceMin, priceMax });
+  const ageWhere = buildClassesAgeWhere(input.age ?? []);
   return {
       AND: [
         ...publicWhereParts,
@@ -362,6 +396,10 @@ export function buildClassesDiscoveryWhere(input: Pick<RunQueryParams, "publicWh
           ],
         },
         ...(priceWhere ? [priceWhere] : []),
+        ...(ageWhere ? [ageWhere] : []),
+        // «Микс» подходит и тем, кто ищет офлайн, и тем, кто ищет онлайн.
+        ...(input.format ? [{ activityFormat: { in: [...new Set([input.format, ActivityFormat.HYBRID])] } }] : []),
+        ...(input.topics?.length ? [{ OR: [{ classLanguages: { hasSome: input.topics } }, { classDirections: { hasSome: input.topics } }] }] : []),
         // Only add chip filter when column exists and chip is requested
         ...(chipSlug && !skipChipSlugsSelect
           ? [{ classChipSlugs: { has: chipSlug } } as Prisma.OfferWhereInput]
@@ -378,14 +416,18 @@ async function runQuery({
   chipSlug,
   now,
   free,
+  priceMin,
   priceMax,
+  age,
+  format,
+  topics,
   skipChipSlugsSelect = false,
   take = 80,
   onlyIds,
   productTypes,
   excludePlaceWhere,
 }: RunQueryParams) {
-  const where = buildClassesDiscoveryWhere({ publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMax, skipChipSlugsSelect, productTypes });
+  const where = buildClassesDiscoveryWhere({ publicWhereParts, cityId, placeWhere, targetRegionId, chipSlug, now, free, priceMin, priceMax, age, format, topics, skipChipSlugsSelect, productTypes });
   return prisma.offer.findMany({
     where: { AND: [where, ...(onlyIds ? [{ id: { in: onlyIds } }] : []),
       ...(excludePlaceWhere ? [{ NOT: { place: excludePlaceWhere } }] : [])] },
@@ -402,6 +444,7 @@ async function runQuery({
       ageMinMonths: true,
       ageMaxMonths: true,
       agePolicy: true,
+      activityFormat: true,
       priceMode: true,
       priceFrom: true,
       priceTo: true,

@@ -23,7 +23,8 @@ import {
   type GroupConfig,
   type SignalGroup,
 } from "../../shared/StructuredDiscoverySignalPicker";
-import { OfferClassChipPicker } from "../components/OfferClassChipPicker";
+import { ClassTaxonomyFields } from "./ClassTaxonomyFields";
+import { ClassGroupsFields } from "./ClassGroupsFields";
 import { OfferCategoryPicker } from "../components/OfferCategoryPicker";
 import { AgePolicy, SignalEntityType } from "@prisma/client";
 import { getProgramTypeLabel } from "@/lib/public/publicVerticalResolver";
@@ -178,6 +179,7 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
             value={data.categoryIds}
             onChange={(categoryIds) => onChange({ categoryIds })}
             isEditable={isEditable}
+            renderExtra={isClassOffer ? (slugs) => <ClassTaxonomyFields slugs={slugs} data={data} onChange={onChange} isEditable={isEditable} /> : undefined}
           />
         </section>
       )}
@@ -322,6 +324,9 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
       )}
 
       {/* Age Groups */}
+      {data.productType === "REGULAR_ACTIVITY" ? (
+        <ClassGroupsFields data={data} onChange={onChange} isEditable={isEditable} />
+      ) : (
       <div className="space-y-2">
         <Label>Возрастные группы</Label>
         <ChipsRow
@@ -345,6 +350,7 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
           Для кого подходит это предложение
         </p>
       </div>
+      )}
 
       <Collapsible open={moreOpen} onOpenChange={setMoreOpen}>
         <CollapsibleTrigger asChild>
@@ -433,16 +439,6 @@ export function Step2Information({ data, onChange, isEditable, v2 = false }: Ste
             value={data.faqItems}
             onChange={(faqItems) => onChange({ faqItems })}
           />
-          {isClassOffer && (
-            <div className="space-y-3">
-              <h3 className="text-sm font-semibold">Разделы занятий</h3>
-              <OfferClassChipPicker
-                value={data.classChipSlugs ?? []}
-                onChange={(classChipSlugs) => onChange({ classChipSlugs })}
-                disabled={!isEditable}
-              />
-            </div>
-          )}
         </div>
         </CollapsibleContent>
       </Collapsible>

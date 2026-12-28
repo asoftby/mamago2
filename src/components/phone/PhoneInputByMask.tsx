@@ -106,6 +106,7 @@ export function PhoneInputByMask({
     <input
       ref={inputRef}
       type="tel"
+      autoComplete="tel"
       value={displayValue}
       onChange={handleChange}
       onKeyDown={handleKeyDown}

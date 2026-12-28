@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CLASS_AUDIENCES, teacherSchema } from "../classDetailsFields";
 
 // PLACE_VISIT — посещение места (Offer.details)
 // workingHours deferred — needs dedicated editor design
@@ -16,6 +17,8 @@ export const classDetails = z.object({
   duration: z.string().optional(),       // replaces classDuration (was never persisted)
   groupSize: z.string().optional(),      // replaces classGroupSize (was never persisted)
   format: z.enum(["trial", "course", "subscription"]).nullable().optional(), // was classFormat
+  audience: z.enum(CLASS_AUDIENCES).optional(),
+  teachers: z.array(teacherSchema).optional(),
 });
 
 // REGULAR_ACTIVITY — регулярная программа (same class fields, re-used)
@@ -23,6 +26,8 @@ export const programDetails = z.object({
   duration: z.string().optional(),
   groupSize: z.string().optional(),
   format: z.enum(["trial", "course", "subscription"]).nullable().optional(),
+  audience: z.enum(CLASS_AUDIENCES).optional(),
+  teachers: z.array(teacherSchema).optional(),
 });
 
 // CAMP — лагерь / смена

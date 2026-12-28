@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { RS, RsChip, RsChipRow, RsConfirmBar, RsDateCards, RsInput, RsSection, RsSuccess, RsTextarea, RequestSheetFrame } from "@/components/request/requestSheetKit";
+import { ActivityTicketCard } from "@/components/activity/ActivityTicketCard";
+import { BODY, DayTiles, HEADING, LABEL, PILL, PRIMARY, SheetDialog, choice } from "@/components/activity/sheetUi";
+import { PhoneInputByMask } from "@/components/phone/PhoneInputByMask";
+import { RequestSent } from "@/components/request/RequestSent";
+import { cn } from "@/lib/utils";
 import { restrictPlanBookingSlots, type PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
 import type { EventSimpleBookingData, EventBookingSlot } from "@/lib/event/eventPageTypes";
-import { BookingParticipantsField } from "./BookingParticipantsField";
-import { getEventSeatError, occupiedEventSeats, type EventSeatAvailability } from "@/lib/booking/eventSeatPolicy";
+import { BookingParticipantsField, FIELD, type ProfileChild } from "./BookingParticipantsField";
+import { getEventSeatError, type EventSeatAvailability } from "@/lib/booking/eventSeatPolicy";
 import {
   INITIAL_PARTICIPANTS_DRAFT,
   participantsDraftToPayload,
@@ -24,47 +27,20 @@ const schema = z.object({
   customerName: z.string().min(2, "Введите имя (минимум 2 символа)").max(120),
   customerPhone: z
     .string()
-    .min(7, "Введите телефон")
-    .max(30)
-    .regex(/^\+?[\d\s\-().]{7,30}$/, "Некорректный формат"),
+    .regex(/^\+\d{7,15}$/, "Введите телефон")
+    .refine((v) => !v.startsWith("+375") || v.length === 13, "Номер введён не полностью"),
   comment: z.string().max(500),
 });
 type FormValues = z.infer<typeof schema>;
 type Phase = "form" | "submitting" | "success" | "error";
 
 /* ─────────────── helpers ─────────────── */
-const RU_MONTHS_SHORT = ["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"];
-const RU_DAYS_SHORT   = ["Вс","Пн","Вт","Ср","Чт","Пт","Сб"];
-
-type DateGroup = {
-  isoDate: string;
-  dow: string;
-  d: string;
-  m: string;
-  slots: EventBookingSlot[];
-};
-
-function groupSlotsByDate(slots: EventBookingSlot[]): DateGroup[] {
-  const map = new Map<string, DateGroup>();
-  for (const slot of slots) {
-    if (!map.has(slot.isoDate)) {
-      const dt = new Date(slot.isoDate + "T12:00:00");
-      map.set(slot.isoDate, {
-        isoDate: slot.isoDate,
-        dow: RU_DAYS_SHORT[dt.getDay()] ?? "",
-        d: String(dt.getDate()),
-        m: RU_MONTHS_SHORT[dt.getMonth()] ?? "",
-        slots: [],
-      });
-    }
-    map.get(slot.isoDate)!.slots.push(slot);
-  }
-  return Array.from(map.values());
-}
-
 function slotTimeLabel(slot: EventBookingSlot) {
   return slot.endTime ? `${slot.startTime}–${slot.endTime}` : slot.startTime;
 }
+
+/** Остаток мест показываем, только когда их мало. */
+const FEW_SEATS = 5;
 
 type SlotSeats = Record<string, EventSeatAvailability>;
 
@@ -78,6 +54,7 @@ type Props = {
   /** Постер и площадка для карточки с названием в шапке окна (как в окне «Сохранить»). */
   eventImageUrl?: string | null;
   eventVenue?: string | null;
+  eventAddress?: string | null;
   booking: EventSimpleBookingData;
   planItemId?: string;
   planOccurrence?: PlanBookingOccurrence;
@@ -88,7 +65,7 @@ type Props = {
 
 export function EventSimpleBookingModal({
   open, onOpenChange,
-  eventTitle, eventCategory, priceLabel, eventImageUrl, eventVenue,
+  eventTitle, priceLabel, eventImageUrl, eventVenue, eventAddress,
   booking, planItemId, planOccurrence, initialSessionId, isAuthenticated = false, onBooked,
 }: Props) {
   const slots = useMemo(() => restrictPlanBookingSlots(booking.slots ?? [], planOccurrence), [booking.slots, planOccurrence]);
@@ -96,7 +73,7 @@ export function EventSimpleBookingModal({
   // «Оставить заявку»: заявка на участие без выбора времени — другие слова, чем у записи на слот.
   const isRequest = booking.label === "Оставить заявку";
   const isPrebooking = booking.label === "Предварительная запись";
-  const dateGroups = useMemo(() => groupSlotsByDate(slots), [slots]);
+  const dates = useMemo(() => [...new Set(slots.map((slot) => slot.isoDate))].sort(), [slots]);
 
   const [phase, setPhase]       = useState<Phase>("form");
   const [apiError, setApiError] = useState<string | null>(null);
@@ -106,13 +83,16 @@ export function EventSimpleBookingModal({
   const [participantsDraft, setParticipants] = useState<ParticipantsDraft>(INITIAL_PARTICIPANTS_DRAFT);
   const [participantErrors, setParticipantErrors] = useState<Record<string, string>>({});
   const [seatsBySlot, setSeatsBySlot] = useState<SlotSeats>({});
+  const [profile, setProfile] = useState<ProfileChild[]>([]);
+  const [commentOpen, setCommentOpen] = useState(false);
   const errorRef = useRef<HTMLParagraphElement | null>(null);
   const contactRef = useRef<HTMLDivElement | null>(null);
   const inFlight = useRef(false);
   const initialSlot = slots.find((slot) => slot.id === initialSessionId);
 
-  const selectedDate = dateGroups.find((group) => group.isoDate === (dateId || initialSlot?.isoDate)) ?? dateGroups[0];
-  const selectedSlot = selectedDate?.slots.find((slot) => slot.id === (timeId || initialSlot?.id)) ?? selectedDate?.slots[0];
+  const selectedDate = [dateId, initialSlot?.isoDate].find((iso) => iso && dates.includes(iso)) ?? dates[0] ?? null;
+  const daySlots = slots.filter((slot) => slot.isoDate === selectedDate);
+  const selectedSlot = daySlots.find((slot) => slot.id === (timeId || initialSlot?.id)) ?? daySlots[0];
 
   const selectedSeats = selectedSlot ? seatsBySlot[selectedSlot.id] : undefined;
   const seatMode = selectedSeats?.mode ?? booking.seatMode ?? "ALL";
@@ -122,7 +102,6 @@ export function EventSimpleBookingModal({
     if (seatMode === "CHILDREN") setParticipants((draft) => participantsForSeatMode(draft, seatMode));
   }, [seatMode]);
   const childrenCount = totalChildren(participants);
-  const requestedPlaces = occupiedEventSeats(seatMode, participants.adults, childrenCount);
   const seatError = getEventSeatError(selectedSeats, participants.adults, childrenCount, seatMode);
   // Advisory UX; transactional write remains authoritative.
   const valid = !occurrenceUnavailable && (slots.length === 0 || Boolean(selectedSlot)) && !seatError;
@@ -153,10 +132,28 @@ export function EventSimpleBookingModal({
     };
   }, [open, hasBookableSlots, booking.activityId]);
 
-  const { register, handleSubmit, formState: { errors }, reset } = useForm<FormValues>({
+  const { register, control, handleSubmit, formState: { errors }, reset, getValues, setValue } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { customerName: "", customerPhone: "", comment: "" },
   });
+
+  // Вошедшему подставляем имя и телефон из профиля и показываем его детей.
+  useEffect(() => {
+    if (!open || !isAuthenticated) return;
+    let cancelled = false;
+    fetch("/api/public/bookings/camp-shift/prefill", { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { user?: { displayName: string | null; phone: string | null } | null; children?: ProfileChild[] } | null) => {
+        if (cancelled || !json) return;
+        setProfile(json.children ?? []);
+        if (json.user?.displayName && !getValues("customerName")) setValue("customerName", json.user.displayName);
+        if (json.user?.phone && getValues("customerPhone").length <= 4) setValue("customerPhone", json.user.phone);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isAuthenticated, getValues, setValue]);
 
   useEffect(() => {
     if (apiError) {
@@ -217,6 +214,7 @@ export function EventSimpleBookingModal({
       setTimeId("");
       setParticipants(INITIAL_PARTICIPANTS_DRAFT);
       setParticipantErrors({});
+      setCommentOpen(false);
       // Never show an outdated seat count when the sheet is reopened.
       setSeatsBySlot({});
     }
@@ -224,129 +222,81 @@ export function EventSimpleBookingModal({
   }
 
   const submitting = phase === "submitting";
-  const summary = selectedDate
-    ? `${selectedDate.dow.toLowerCase()}, ${selectedDate.d} ${selectedDate.m}${selectedSlot?.startTime ? ` · ${slotTimeLabel(selectedSlot)}` : ""}`
-    : (isRequest || isPrebooking ? "Без выбора времени" : (eventCategory ?? "Запись на событие"));
+  const nobody = participants.adults + childrenCount === 0;
+  const heading = phase === "success" ? null
+    : dates.length > 0 ? "Когда идём?"
+    : isRequest ? "Оставить заявку" : isPrebooking ? "Предварительная запись" : "Записаться";
+  const action = submitting ? "Отправляем…"
+    : nobody ? "Выберите, кто идёт"
+    : isRequest || isPrebooking ? "Отправить заявку" : "Записаться";
+  const seatsLeft = !selectedSeats ? null
+    : seatMode === "SEPARATE" ? Math.min(selectedSeats.adultsRemaining ?? 0, selectedSeats.childrenRemaining ?? 0)
+    : selectedSeats.remaining;
+  const seatsText = !selectedSeats || seatsLeft === null || seatsLeft > FEW_SEATS ? null
+    : seatMode === "SEPARATE" ? `Свободно: взрослых мест — ${selectedSeats.adultsRemaining ?? 0}, детских — ${selectedSeats.childrenRemaining ?? 0}`
+    : `Свободных мест: ${selectedSeats.remaining}`;
 
   return (
-    <RequestSheetFrame
-      open={open}
-      onOpenChange={handleClose}
-      ticket={{ title: eventTitle, imageUrl: eventImageUrl ?? null, venue: eventVenue ?? null, priceLabel: priceLabel ?? null }}
-      heading={phase === "success" ? <>Заявка получена</> : isRequest ? <>Оставить заявку</> : isPrebooking ? <>Предварительная запись</> : <>Записаться на событие</>}
-    >
-      {phase === "success" ? (
-        <RsSuccess
-          title="Заявка принята"
-          text="Она ожидает подтверждения организатора. Это ещё не подтверждённая бронь."
-        >
-          {createdRequestNumber !== null && (
-            <p className="my-3 text-center text-sm text-stone-600">
-              <span className="font-semibold">Заявка № {createdRequestNumber}</span>
-            </p>
-          )}
-          {isAuthenticated ? (
-            <Link href="/me/bookings" className="mb-3 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-stone-900 text-[15px] font-semibold text-white">
-              Мои записи
-            </Link>
-          ) : (
-            <p className="mb-3 text-center text-sm text-stone-600">
-              Заявка создана без входа в аккаунт, поэтому она не появится в плане, в «Моих записях» и на странице события. Сохраните номер заявки — организатор свяжется с вами по телефону. Чтобы будущие записи отображались в плане и на странице события, войдите в аккаунт перед записью.
-            </p>
-          )}
-          <button type="button" onClick={() => handleClose(false)} className="inline-flex min-h-12 w-full items-center justify-center rounded-full border text-[15px] font-semibold" style={{ borderColor: RS.line2 }}>
-            Закрыть
-          </button>
-        </RsSuccess>
-      ) : (
-        <form onSubmit={handleSubmit(onSubmit)} noValidate>
-          {apiError ? <p ref={errorRef} tabIndex={-1} role="alert" className="mb-4 rounded-2xl bg-[#FDECEA] px-4 py-3 text-sm font-semibold text-[#8C2A20]">{apiError}</p> : null}
-          {occurrenceUnavailable && <p role="alert" className="mb-4 text-sm text-red-700">На выбранную дату или время запись недоступна. Выберите другое событие или измените дату в плане.</p>}
-          {dateGroups.length > 0 ? (
-            <>
-              <RsSection label="Дата">
-                <RsDateCards
-                  items={dateGroups.map((dg) => ({ key: dg.isoDate, weekday: dg.dow.toLowerCase(), day: Number(dg.d), month: dg.m }))}
-                  value={selectedDate?.isoDate ?? ""}
-                  onChange={(iso) => {
-                    setDateId(iso);
-                    setTimeId(dateGroups.find((g) => g.isoDate === iso)?.slots[0]?.id ?? "");
-                  }}
-                />
-                {!selectedSlot?.startTime && selectedSeats ? (
-                  <p role="status" className="mt-2 text-sm font-medium text-stone-700">
-                    {seatMode === "SEPARATE"
-                      ? `Свободно: взрослых мест — ${selectedSeats.adultsRemaining ?? 0}, детских — ${selectedSeats.childrenRemaining ?? 0}`
-                      : `Свободных мест: ${selectedSeats.remaining}`}
-                  </p>
-                ) : null}
-              </RsSection>
-              {selectedSlot?.startTime && selectedDate ? (
-                <RsSection label="Время">
-                  <RsChipRow>
-                    {selectedDate.slots.map((slot) => (
-                      <RsChip key={slot.id} active={slot.id === selectedSlot?.id} onClick={() => setTimeId(slot.id)}>
-                        {slotTimeLabel(slot)}
-                      </RsChip>
-                    ))}
-                  </RsChipRow>
-                  {selectedSeats && (
-                    <p role="status" className={`mt-2 text-xs font-medium ${selectedSeats.remaining === 0 ? "text-red-700" : "text-stone-600"}`}>
-                      {seatMode === "SEPARATE"
-                        ? `Свободно: взрослых мест — ${selectedSeats.adultsRemaining ?? 0}, детских — ${selectedSeats.childrenRemaining ?? 0}`
-                        : seatMode === "CHILDREN" ? `Свободно детских мест: ${selectedSeats.remaining}`
-                        : seatMode === "ADULTS" ? `Свободно взрослых мест: ${selectedSeats.remaining}`
-                        : `Свободных мест: ${selectedSeats.remaining}`}
-                    </p>
-                  )}
-                </RsSection>
-              ) : null}
-            </>
-          ) : null}
+    <SheetDialog open={open} onOpenChange={handleClose} title={isRequest ? "Оставить заявку" : "Запись на событие"}>
+      <div className={BODY}>
+        {heading ? <h2 className={HEADING}>{heading}</h2> : null}
+        <div className="mt-4">
+          <ActivityTicketCard source={{ title: eventTitle, imageUrl: eventImageUrl ?? null, venue: eventVenue ?? null, address: eventAddress ?? null, priceLabel: priceLabel ?? null }} />
+        </div>
+        {phase === "success" ? (
+          <RequestSent requestNumber={createdRequestNumber} authenticated={isAuthenticated} onClose={() => handleClose(false)} />
+        ) : (
+          <form onSubmit={handleSubmit(onSubmit)} noValidate>
+            {occurrenceUnavailable && <p role="alert" className="mt-4 text-sm text-red-700">На выбранную дату или время запись недоступна. Выберите другое событие или измените дату в плане.</p>}
+            {dates.length > 0 ? (
+              <DayTiles options={dates} value={selectedDate}
+                onPick={(iso) => { setDateId(iso); setTimeId(slots.find((slot) => slot.isoDate === iso)?.id ?? ""); }} />
+            ) : null}
+            {selectedSlot?.startTime ? (
+              <>
+                <h3 className={LABEL}>Сеанс</h3>
+                <div role="group" aria-label="Сеанс" className="flex flex-wrap gap-2.5">
+                  {daySlots.map((slot) => (
+                    <button key={slot.id} type="button" aria-pressed={slot.id === selectedSlot.id} onClick={() => setTimeId(slot.id)}
+                      className={cn(choice(slot.id === selectedSlot.id), PILL)}>
+                      {slotTimeLabel(slot)}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : null}
+            {seatsText ? <p role="status" className="mt-2 text-[14px] font-medium text-[#5C544B]">{seatsText}</p> : null}
 
-          <div ref={contactRef} className="mb-4 rounded-2xl border border-stone-200 bg-white p-3 sm:p-4">
-            <h3 className="mb-2 text-base font-semibold text-stone-900">1. Контакт для связи</h3>
-            <p className="mb-3 text-sm text-stone-600">Организатор свяжется с вами по этому номеру. Контактное лицо не становится участником автоматически.</p>
-          <RsSection label="Имя контактного лица" error={errors.customerName?.message}>
-            <RsInput placeholder="Как вас зовут" autoComplete="name" invalid={!!errors.customerName} {...register("customerName")} />
-          </RsSection>
-          <RsSection label="Телефон" error={errors.customerPhone?.message}>
-            <RsInput type="tel" inputMode="tel" placeholder="+375 XX XXX-XX-XX" autoComplete="tel" invalid={!!errors.customerPhone} {...register("customerPhone")} />
-          </RsSection>
-          </div>
-          <div className="mb-4 rounded-2xl border border-stone-200 bg-white p-3 sm:p-4">
-            <h3 className="mb-2 text-base font-semibold text-stone-900">2. Участники</h3>
-          <BookingParticipantsField
-            value={participants}
-            onChange={setParticipants}
-            isAuthenticated={isAuthenticated}
-            ageRule={booking.ageRule ?? null}
-            errors={participantErrors}
-            seatMode={seatMode}
-          />
-          <p className="mt-2 text-sm font-semibold text-stone-700" aria-live="polite">{seatMode === "CHILDREN" ? `Дети: ${childrenCount} · Мест: ${requestedPlaces}` : `Придёт: ${participants.adults} взрослых, ${childrenCount} детей · Занимают ${requestedPlaces} мест`}</p>
-          {seatError && participants.adults + childrenCount > 0 ? (
-            <p role="alert" className="mt-2 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{seatError}</p>
-          ) : null}
-          {participants.adults + childrenCount === 0 ? (
-            <p className="mt-2 text-xs text-stone-600">{seatMode === "CHILDREN" ? "Добавьте хотя бы одного ребёнка, чтобы отправить заявку." : "Добавьте хотя бы одного участника, чтобы отправить заявку."}</p>
-          ) : null}
-          </div>
-          <RsSection label="Комментарий" hint="необязательно" error={errors.comment?.message}>
-            <RsTextarea rows={3} placeholder="Вопросы организатору…" {...register("comment")} />
-          </RsSection>
- 
-          <RsConfirmBar
-            summary={summary}
-            label={selectedSlot ? "выбрано" : isRequest ? "заявка на участие" : "запись"}
-            actionLabel={isRequest || isPrebooking ? "Отправить заявку" : "Записаться"}
-            onAction={() => void handleSubmit(onSubmit)()}
-            busy={submitting}
-            disabled={!valid}
-            note="Организатор свяжется для подтверждения"
-          />
-        </form>
-      )}
-    </RequestSheetFrame>
+            <BookingParticipantsField
+              value={participants}
+              onChange={setParticipants}
+              profile={profile}
+              ageRule={booking.ageRule ?? null}
+              errors={participantErrors}
+              seatMode={seatMode}
+            />
+            {seatError && !nobody ? <p role="alert" className="mt-3 rounded-2xl bg-red-50 p-3 text-sm font-semibold text-red-700">{seatError}</p> : null}
+
+            <div ref={contactRef} className="space-y-2 pt-[22px]">
+              <Controller name="customerPhone" control={control} render={({ field }) => (
+                <PhoneInputByMask valueE164={field.value} onChangeE164={field.onChange} aria-label="Телефон" className={FIELD} />
+              )} />
+              {errors.customerPhone ? <p role="alert" className="text-[13px] font-semibold text-red-700">{errors.customerPhone.message}</p> : null}
+              <input type="text" placeholder="Ваше имя" aria-label="Ваше имя" autoComplete="name" aria-invalid={!!errors.customerName} className={FIELD} {...register("customerName")} />
+              {errors.customerName ? <p role="alert" className="text-[13px] font-semibold text-red-700">{errors.customerName.message}</p> : null}
+              {commentOpen ? (
+                <textarea rows={3} autoFocus maxLength={500} placeholder="Вопросы организатору" aria-label="Комментарий" className={cn(FIELD, "h-auto resize-none py-3")} {...register("comment")} />
+              ) : (
+                <button type="button" onClick={() => setCommentOpen(true)} className="min-h-11 text-[16px] font-medium text-[#6F675F]">+ Комментарий</button>
+              )}
+            </div>
+
+            {apiError ? <p ref={errorRef} tabIndex={-1} role="alert" className="mt-3 rounded-2xl bg-[#FDECEA] px-4 py-3 text-sm font-semibold text-[#8C2A20]">{apiError}</p> : null}
+            <button type="submit" disabled={!valid || submitting} className={PRIMARY}>{action}</button>
+            <p className="mt-2 text-center text-[13px] text-[#6F675F]">Организатор свяжется для подтверждения</p>
+          </form>
+        )}
+      </div>
+    </SheetDialog>
   );
 }

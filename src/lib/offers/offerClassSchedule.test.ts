@@ -36,16 +36,16 @@ assert.equal(parseSeats("2.5"), null);
 // регулярные: группа без дней или с неверным временем отбрасывается; дни сортируются и не дублируются
 const regular = defaultClassSchedule();
 regular.groups = [
-  { id: "a", days: [4, 2, 2], time: "17:30", seats: "8" },
-  { id: "b", days: [], time: "10:00", seats: "5" },
-  { id: "c", days: [6], time: "25:00", seats: "" },
+  { id: "a", days: [4, 2, 2], time: "17:30", seats: "8", ageGroups: ["5-7"] },
+  { id: "b", days: [], time: "10:00", seats: "5", ageGroups: ["5-7"] },
+  { id: "c", days: [6], time: "25:00", seats: "", ageGroups: ["5-7"] },
 ];
 regular.periodFrom = "2026-10-19";
 regular.periodTo = "2026-12-14";
 assert.deepEqual(buildClassScheduleInput(regular, ["2026-11-07", "2026-11-07", "bad"], "REGULAR_ACTIVITY", "1 час"), {
   kind: "recurring",
   durationMin: 60,
-  groups: [{ id: "a", tariffs: [], days: [2, 4], time: "17:30", seats: 8 }],
+  groups: [{ id: "a", ageGroups: ["5-7"], tariffs: [], days: [2, 4], time: "17:30", seats: 8 }],
   dates: [],
   period: { from: "2026-10-19", to: "2026-12-14" },
   closedDates: ["2026-11-07"],
@@ -73,7 +73,7 @@ assert.deepEqual(getClassScheduleMissingFields(defaultClassSchedule(), "REGULAR_
 assert.deepEqual(getClassScheduleMissingFields(defaultClassSchedule(), "ONE_TIME_ACTIVITY", "60"), ["Даты занятий"]);
 assert.deepEqual(getClassScheduleMissingFields(regular, "REGULAR_ACTIVITY", "60"), []);
 const late = defaultClassSchedule();
-late.groups = [{ id: "x", days: [1], time: "23:30", seats: "" }];
+late.groups = [{ id: "x", ageGroups: ["5-7"], days: [1], time: "23:30", seats: "" }];
 assert.deepEqual(getClassScheduleMissingFields(late, "REGULAR_ACTIVITY", "60"), ["Занятие заканчивается после полуночи"]);
 const reversed = { ...regular, periodFrom: "2026-12-14", periodTo: "2026-10-19" };
 assert.ok(getClassScheduleMissingFields(reversed, "REGULAR_ACTIVITY", "60").includes("Даты курса"));
@@ -150,7 +150,7 @@ assert.equal(classScheduleInputSchema.safeParse({
   groups: [{ id: "reversed", days: [1], time: "17:00", seats: 10, period: { from: "2026-11-30", to: "2026-11-01" } }],
 }).success, false);
 const invalidGroupPeriod = { ...defaultClassSchedule(), groups: [{
-  id: "bad-period", days: [1], time: "17:00", seats: "10",
+  id: "bad-period", ageGroups: ["5-7"], days: [1], time: "17:00", seats: "10",
   period: { from: "2026-11-30", to: "2026-11-01" },
 }] };
 assert.ok(getClassScheduleMissingFields(invalidGroupPeriod, "REGULAR_ACTIVITY", "60").includes("Даты курса"));
@@ -168,7 +168,7 @@ assert.deepEqual(groupsFromRules(stableRules), groupsFromRules(stableRules));
 for (const productType of ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] as const) {
   for (const seats of ["0", "-1", "1.5", "1001", "abc"]) {
     const form = defaultClassSchedule();
-    form.groups = [{ id: "g", days: [1], time: "17:00", seats }];
+    form.groups = [{ id: "g", ageGroups: ["5-7"], days: [1], time: "17:00", seats }];
     form.dates = [{ id: "d", date: "2026-11-01", time: "17:00", seats }];
     assert.ok(
       getClassScheduleMissingFields(form, productType, "60").includes("Количество мест должно быть целым числом от 1 до 1000"),
@@ -176,14 +176,14 @@ for (const productType of ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] as const) {
     );
   }
   const unlimited = defaultClassSchedule();
-  unlimited.groups = [{ id: "g", days: [1], time: "17:00", seats: "" }];
+  unlimited.groups = [{ id: "g", ageGroups: ["5-7"], days: [1], time: "17:00", seats: "" }];
   unlimited.dates = [{ id: "d", date: "2026-11-01", time: "17:00", seats: "" }];
   assert.deepEqual(getClassScheduleMissingFields(unlimited, productType, "60"), []);
 }
 
 // Stable IDs and group-scoped tariff options must survive build/parse cycles.
 const withTariff = defaultClassSchedule();
-withTariff.groups = [{ id: "grp-001", days: [1], time: "17:00", seats: "8",
+withTariff.groups = [{ id: "grp-001", ageGroups: ["5-7"], days: [1], time: "17:00", seats: "8",
   tariffs: [{ id: "tariff-001", title: "Месяц", price: "120", unit: "BYN", periodDays: 30 }] }];
 // Existing group tariffs with ordinary numeric BYN prices must remain editable
 // when the six-step wizard reaches Schedule before the Services/pricing step.

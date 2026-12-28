@@ -5,7 +5,7 @@ import {
   offerCategoryScopeForProductType,
 } from "@/lib/offers/offerCategories";
 
-type CategoryDb = Pick<Prisma.TransactionClient, "eventCategory" | "offerCategory" | "discoveryClassChip">;
+type CategoryDb = Pick<Prisma.TransactionClient, "eventCategory" | "offerCategory" | "discoveryClassChip" | "offer">;
 type CategoryReadDb = Pick<Prisma.TransactionClient, "eventCategory" | "discoveryClassChip">;
 
 export class OfferCategoriesError extends Error {
@@ -146,6 +146,14 @@ export async function syncOfferCategories(params: {
         sortOrder: index,
       })),
     });
+    // Раздел занятий — один выбор: чипы каталога выводятся из категорий.
+    if (params.productType === "REGULAR_ACTIVITY" || params.productType === "ONE_TIME_ACTIVITY") {
+      const rows = await params.db.eventCategory.findMany({ where: { id: { in: ids } }, select: { slug: true } });
+      await params.db.offer.update({
+        where: { id: params.offerId },
+        data: { classChipSlugs: rows.map((row) => row.slug).filter((slug) => slug.startsWith("class-")).map((slug) => slug.slice(6)) },
+      });
+    }
   }
   return ids;
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
+import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { Archive, ArrowLeft } from "lucide-react";
 import { orderBreakingNewsBySeen } from "@/features/stories/lib/seen";
@@ -11,7 +13,7 @@ import {
   journalTypeFilterHref,
   type JournalTypeFilter,
 } from "@/lib/journal/journalCardMeta";
-import { JournalMainCard, JournalNewsCard } from "./JournalCards";
+import { JournalMainCard } from "./JournalCards";
 import { JournalFeedCards } from "./JournalFeedCards";
 import { BreakingNewsStories, useSeenBreakingNews } from "./BreakingNewsStories";
 
@@ -56,7 +58,7 @@ export function JournalPageView({
     <div className="site-wrap space-y-10 px-4 pb-16 pt-6 max-md:space-y-4 max-md:px-6 max-md:pt-3 md:space-y-14 md:px-7 md:pt-10">
       <header className={`space-y-3 ${compact && !intro ? "max-md:sr-only" : ""}`}>
         <div className={`flex flex-wrap items-center justify-between gap-3 ${compact ? "max-md:sr-only" : ""}`}>
-          <h1 className={`m-0 font-heading text-[34px] leading-[.98] tracking-[-0.03em] sm:text-[40px] ${newsArchive ? "text-muted-foreground" : ""}`}>
+          <h1 className={cn(SECTION_TITLE_CLASS, newsArchive && "text-muted-foreground")}>
             {typeFilter === "BREAKING_NEWS" ? (newsArchive ? "Архив Breaking News" : "Breaking News") : typeFilter ? JOURNAL_TYPE_FILTER_TITLE[typeFilter] : title}
           </h1>
           {typeFilter === "BREAKING_NEWS" && newsArchive && (
@@ -97,13 +99,9 @@ export function JournalPageView({
       {typeFilter === "BREAKING_NEWS" ? (
         <section aria-label={newsArchive ? "Архив Breaking News" : "Актуальные Breaking News"}>
           {displayedNews.length > 0 ? (
-            <div className="flex flex-wrap gap-3">
-              {displayedNews.map((article, index) => (
-                <AnalyticsCardViewTracker key={article.id} entityType="ARTICLE" entityId={article.id} vertical="CITY" citySlug={citySlug} meta={{ section: "journal", block: newsArchive ? "news-archive" : "news-current", position: index }}>
-                  <JournalNewsCard article={article} />
-                </AnalyticsCardViewTracker>
-              ))}
-            </div>
+            // A journal section like any other: the same article rows.
+            <JournalFeedCards articles={displayedNews} saveStatuses={saveStatuses} citySlug={citySlug} blogHref={basePath}
+              typeFilter={typeFilter} trackingSection={newsArchive ? "journal-news-archive" : "journal-news"} />
           ) : (
             <p className="py-8 text-sm text-muted-foreground">
               {newsArchive ? "В архиве пока нет материалов." : "Сейчас нет актуальных Breaking News."}
@@ -123,7 +121,7 @@ export function JournalPageView({
       {typeFilter !== "BREAKING_NEWS" && feed.length > 0 ? (
         <section aria-labelledby="journal-feed-title" className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-3 max-md:sr-only">
-            <h2 id="journal-feed-title" className="m-0 font-heading text-[24px] leading-tight tracking-[-0.02em] sm:text-[28px]">
+            <h2 id="journal-feed-title" className={SECTION_TITLE_CLASS}>
               {typeFilter ? "Все материалы" : "Свежие материалы"}
             </h2>
             {!typeFilter && (

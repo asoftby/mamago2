@@ -38,7 +38,12 @@ export type MasonryLayout = {
   assignment: Map<string, number>;
   /** keys per column in feed order */
   columnKeys: string[][];
+  /** all keys in feed order */
+  order: string[];
 };
+
+/** Columns this close in height count as level: the next card goes to the leftmost of them. */
+export const MASONRY_LEVEL_PX = 24;
 
 function itemHeight(item: MasonryItemInput, columnWidth: number): number {
   const ratio = Number.isFinite(item.ratio) && item.ratio > 0 ? item.ratio : MASONRY_DEFAULT_RATIO;
@@ -52,10 +57,10 @@ function itemHeight(item: MasonryItemInput, columnWidth: number): number {
  * Greedy "shortest column" placement in feed order.
  *
  * - Deterministic: same items + widths + measured text heights → same layout.
- * - Stable: when `previous` has the same column count, already placed items
- *   keep their column; only new keys are placed (load-more never moves shown
- *   cards). Items that disappeared are dropped.
- * - Ties go to the leftmost column, so the first row reads in feed order.
+ * - Stable: `previous` is reused only for the same column count and the same
+ *   feed with cards appended (or not all loaded yet), so load-more never moves
+ *   shown cards. A changed feed is laid out afresh — reused columns left holes.
+ * - Level columns (within MASONRY_LEVEL_PX) go to the leftmost one.
  */
 export function layoutMasonry(
   items: MasonryItemInput[],
@@ -67,15 +72,16 @@ export function layoutMasonry(
   const counts = new Array<number>(columns).fill(0);
   const columnKeys: string[][] = Array.from({ length: columns }, () => []);
   const assignment = new Map<string, number>();
-  const keep = previous && previous.columns === columns ? previous.assignment : null;
+  const order = items.map((item) => item.key);
+  const sameFeed = previous?.columns === columns
+    && previous.order.slice(0, order.length).every((key, index) => key === order[index]);
+  const keep = sameFeed ? previous!.assignment : null;
 
   for (const item of items) {
     let column = keep?.get(item.key);
     if (column === undefined || column >= columns) {
-      column = 0;
-      for (let c = 1; c < columns; c++) {
-        if (heights[c]! < heights[column]! - 0.5) column = c;
-      }
+      const level = Math.min(...heights) + MASONRY_LEVEL_PX;
+      column = heights.findIndex((height) => height <= level);
     }
     heights[column]! += (counts[column]! > 0 ? config.gap : 0) + itemHeight(item, config.columnWidth);
     counts[column]! += 1;
@@ -83,7 +89,7 @@ export function layoutMasonry(
     assignment.set(item.key, column);
   }
 
-  return { columns, assignment, columnKeys };
+  return { columns, assignment, columnKeys, order };
 }
 
 export function masonryColumnWidth(containerWidth: number, config: MasonryColumnsConfig): number {

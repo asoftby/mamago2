@@ -225,7 +225,7 @@ export function SidebarCardShare({
           gap: 6,
           alignItems: "center",
           cursor: "pointer",
-          fontFamily: "Menlo, monospace",
+          fontFamily: "var(--font-sans)",
           fontSize: 13,
           letterSpacing: ".02em",
         }}

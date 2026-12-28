@@ -33,6 +33,7 @@ import { ArticleReadingScrollPadding } from "@/components/article/mvp/ArticleRea
 import { articleBlockHtmlForEditor, articleBlockHtmlForPublic } from "@/lib/article/articleBlockHtml";
 import { ArticleGallery } from "@/components/article/mvp/ArticleGallery";
 import { PublicationTagLinks } from "@/components/article/PublicationTagLinks";
+import { PublicationDiscussions, PublicationDiscussionsLink } from "@/features/discussions/PublicationDiscussions";
 import { getCityHomeHref } from "@/lib/header/getCityHomeHref";
 import { parseArticleEmbed } from "@/lib/article/articleEmbedSanitize";
 import { ArticleInfoCard } from "@/components/article/blocks/ArticleStructuredInfoBlocks";
@@ -256,6 +257,9 @@ export function ArticleMvpView({
           publishedAt={publishedAt ?? undefined}
           editHref={editHref}
         />
+        {articleId ? (
+          <PublicationDiscussionsLink articleId={articleId} primary={!isContinuation} className="-mt-1 mb-5" />
+        ) : null}
 
         {coverImageUrl && (
           <figure className="mb-4 md:mb-3">
@@ -418,6 +422,12 @@ export function ArticleMvpView({
         </ArticlePerformanceProvider>
 
         <PublicationTagLinks tags={tags} citySlug={citySlug} className="mt-8 md:mt-10" />
+
+        {/* В ленте статей обсуждения ставит ArticleIntermission, после реакций.
+            В предпросмотре черновика articleId не передаётся. */}
+        {articleId && continuousVariant === "standalone" ? (
+          <PublicationDiscussions articleId={articleId} title={title} caption={categoryLabel} />
+        ) : null}
 
         {showJournalFooter ? (
           <footer className="mt-14 md:mt-16 pt-8 border-t border-border/60 text-sm text-muted-foreground">

@@ -16,7 +16,7 @@ export function PublicationAboutSection({
       <div className="mb-4 flex items-center gap-3.5">
         <span
           className="text-[10px] font-medium uppercase tracking-[0.14em] text-[rgba(20,18,16,0.55)]"
-          style={{ fontFamily: "Menlo, monospace" }}
+          style={{ fontFamily: "var(--font-sans)" }}
         >
           {kicker}
         </span>

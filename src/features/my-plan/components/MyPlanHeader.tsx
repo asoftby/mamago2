@@ -20,7 +20,7 @@ export function MyPlanHeader({ onClose, compact = false, tight = false }: MyPlan
       }
     >
       <p
-        style={{ fontFamily: "Menlo, ui-monospace, SFMono-Regular, Monaco, Consolas, monospace" }}
+        style={{ fontFamily: "var(--font-sans)" }}
         className="m-0 text-[10px] font-medium uppercase leading-none tracking-[.14em] text-[var(--mp-ac-dark)]">
         Мой план
       </p>

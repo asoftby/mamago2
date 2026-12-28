@@ -1,5 +1,7 @@
 "use client";
 
+import { SECTION_TITLE_CLASS } from "@/features/city-home/components/HomeHeading";
+import { cn } from "@/lib/utils";
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -59,7 +61,7 @@ export function GuestPlan() {
     <div className="min-h-screen bg-white">
       <Container className="pb-10 pt-2 max-lg:px-6 lg:pt-4">
         <div className="flex max-w-[716px] flex-col gap-4">
-          <h1 className="m-0 mb-2 text-[32px] font-semibold leading-tight tracking-[-0.03em] text-[#141210] lg:mb-0 lg:text-[26px]">Мой план</h1>
+          <h1 className={cn(SECTION_TITLE_CLASS, "mb-2 lg:mb-0")}>Мой план</h1>
 
           {items && items.length > 0 ? (
             <div className="flex items-center justify-between gap-3 rounded-[18px] bg-[#F6F1E9] py-2 pl-4 pr-2">

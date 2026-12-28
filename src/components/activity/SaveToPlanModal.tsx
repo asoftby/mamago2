@@ -5,7 +5,7 @@ import { PlanWhenView } from "@/components/activity/PlanWhenView";
 import { IdeaCollectionStep } from "@/components/activity/IdeaCollectionStep";
 import { BirthdayScenarioSaveStep } from "@/features/birthday/components/BirthdayScenarioSaveStep";
 import type { IdeaCollectionTarget, IdeaCollectionSelection } from "@/features/save/persistIdeaCollectionSelection";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { SheetDialog } from "@/components/activity/sheetUi";
 import { toast } from "@/lib/toast";
 import { useFamilySharedPlan } from "@/features/my-plan/hooks/useFamilySharedPlan";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
@@ -208,6 +208,9 @@ function PickerBodyInner({
   onClose, collectionTarget, birthdayOfferId, onCollectionStepChange,
 }: SaveToPlanPickerBodyProps) {
   const [view, setView] = React.useState<"main" | "collections" | "birthday">("main");
+  // «Назад» returns with the reverse slide; the first appearance has none.
+  const [returned, setReturned] = React.useState(false);
+  const back = () => { setReturned(true); setView("main"); };
   React.useEffect(() => { onCollectionStepChange?.(view === "collections" || view === "birthday"); }, [view, onCollectionStepChange]);
   const [collectionLink, setCollectionLink] = React.useState<{ title: string; href: string } | null>(null);
 
@@ -263,7 +266,7 @@ function PickerBodyInner({
   if (view === "birthday" && birthdayOfferId) {
     return <BirthdayScenarioSaveStep offerId={birthdayOfferId} title={scenario.title}
       ticket={scenario.kind === "quickdate" ? scenario.ticket : undefined}
-      onBack={() => setView("main")} onClose={() => onClose?.()} />;
+      onBack={back} onClose={() => onClose?.()} />;
   }
 
   if (view === "collections") {
@@ -274,7 +277,7 @@ function PickerBodyInner({
         ticket={scenario.kind === "quickdate" ? scenario.ticket : undefined}
         isIdea={isIdea}
         target={collectionTarget}
-        onBack={() => setView("main")}
+        onBack={back}
         onApply={(selection) => onCommit({ action: "ideas", ...selection })}
       />
       </div>
@@ -305,6 +308,7 @@ function PickerBodyInner({
     : isPastEvent ? [] : Array.from({ length: 7 }, (_, i) => addDaysLocal(todayISO, i));
 
   return (
+    <div className={returned ? "animate-in slide-in-from-left duration-300" : undefined}>
     <PlanWhenView
       options={sliderOptions}
       initialDateISO={normalizePlanDateISO(planDate)}
@@ -324,6 +328,7 @@ function PickerBodyInner({
       onRemoveIdea={isIdea ? () => onCommit({ action: "remove-idea" }) : undefined}
       onRemovePlan={inPlan && planItemId ? () => onCommit({ action: "remove-plan", planItemId }) : undefined}
     />
+    </div>
   );
 }
 
@@ -365,12 +370,8 @@ function ModalContent(props: ModalContentProps) {
 export function SaveToPlanModal(props: SaveToPlanModalProps) {
   const { open, onOpenChange } = props;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={undefined}
-        className="max-h-[calc(100dvh-2rem)] min-w-0 gap-0 overflow-x-hidden overflow-y-auto bg-white p-0 sm:max-w-md sm:rounded-3xl">
-        <DialogTitle className="sr-only">Добавить в план</DialogTitle>
-        <ModalContent {...props} onClose={() => onOpenChange(false)} />
-      </DialogContent>
-    </Dialog>
+    <SheetDialog open={open} onOpenChange={onOpenChange} title="Добавить в план">
+      <ModalContent {...props} onClose={() => onOpenChange(false)} />
+    </SheetDialog>
   );
 }

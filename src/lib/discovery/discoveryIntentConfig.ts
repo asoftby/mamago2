@@ -44,8 +44,8 @@ export const DISCOVERY_INTENT_CONFIG: Record<Intent, DiscoveryIntentConfig> = {
     href: (city) => `/${city}/classes`,
     hasFilters: true,
     image: "/intent-classes.webp",
-    navigationEnabled: false,
-    comingSoon: true,
+    navigationEnabled: true,
+    comingSoon: false,
   },
   birthday: {
     id: "birthday",
@@ -54,8 +54,8 @@ export const DISCOVERY_INTENT_CONFIG: Record<Intent, DiscoveryIntentConfig> = {
     href: (city) => `/${city}/birthday`,
     hasFilters: true,
     image: "/intent-birthday.webp",
-    navigationEnabled: false,
-    comingSoon: true,
+    navigationEnabled: true,
+    comingSoon: false,
   },
   routes: {
     id: "routes",

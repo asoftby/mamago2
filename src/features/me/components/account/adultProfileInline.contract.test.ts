@@ -25,10 +25,7 @@ assert.match(modal, /convertHeicFileToJpegIfNeeded\(avatarFile\)/);
 assert.match(modal, /uploadMediaFile\(file\)/);
 assert.match(modal, /\{ avatarUrl \}/);
 assert.equal((modal.match(/type="file"/g) ?? []).length, 1, "only one photo input");
-const adultFormStart = modal.indexOf("{showAdultForm ? (");
-const childFormStart = modal.indexOf("{showChildForm ? (");
-assert.ok(childFormStart >= 0 && adultFormStart > childFormStart);
-assert.ok(modal.indexOf('type="file"') > adultFormStart, "photo input lives in the adult form only, children have no photo");
+assert.doesNotMatch(read("src/components/family/FamilyMemberSheet.tsx"), /type="file"/, "children have no photo");
 
 // The profile API persists the avatar, but only the user's own upload.
 const meRoute = read("src/app/api/auth/me/route.ts");

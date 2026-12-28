@@ -1,3 +1,4 @@
+import { CLASS_TAXONOMY_LIMIT, CLASS_TAXONOMY_TEXT } from "@/lib/offers/classTaxonomy";
 import { packageComponentInputSchema, PackageComponentsError, componentRows, savePackageComponents, validatePackageCredits } from "@/server/offers/packageComponents";
 import { sanitizePartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import { NextRequest, NextResponse } from "next/server";
@@ -148,6 +149,9 @@ const updateOfferSchema = z.object({
   status: z.enum(["DRAFT", "PENDING", "PUBLISHED"]).optional(),
   discoverySignalIds: z.array(z.string()).optional(),
   classChipSlugs: z.array(z.string()).optional(),
+  activityFormat: z.enum(["OFFLINE", "ONLINE", "HYBRID"]).optional(),
+  classLanguages: z.array(z.string().trim().min(1).max(CLASS_TAXONOMY_TEXT)).max(CLASS_TAXONOMY_LIMIT).optional(),
+  classDirections: z.array(z.string().trim().min(1).max(CLASS_TAXONOMY_TEXT)).max(CLASS_TAXONOMY_LIMIT).optional(),
   /** Шаги мастера, явно завершённые пользователем */
   wizardCompletedSteps: z.array(offerWizardStepKeySchema).optional(),
   productType: offerProductTypeSchema.optional(),
@@ -460,6 +464,9 @@ export async function PATCH(
     if (data.promotionalOffer !== undefined) updateData.promotionalOffer = data.promotionalOffer;
     if (data.discoverySignalIds !== undefined) updateData.discoverySignalIds = data.discoverySignalIds;
     if (data.classChipSlugs !== undefined) updateData.classChipSlugs = data.classChipSlugs;
+    if (data.activityFormat !== undefined) updateData.activityFormat = data.activityFormat;
+    if (data.classLanguages !== undefined) updateData.classLanguages = data.classLanguages;
+    if (data.classDirections !== undefined) updateData.classDirections = data.classDirections;
     if (data.wizardCompletedSteps !== undefined) updateData.wizardCompletedSteps = data.wizardCompletedSteps;
     if (faqItems !== undefined) updateData.faqItems = faqItems as unknown as Prisma.InputJsonValue;
     if (data.details && "categoryFields" in data.details) {

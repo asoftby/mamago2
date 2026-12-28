@@ -3,10 +3,12 @@
  * Этот файл — единственный источник правды для всех компонентов секции /offers.
  */
 
+import type { ClassInfo } from "./classInfo";
 import type { NormalizedPhone } from "@/lib/phones/normalizePhones";
 import type { OfferProductType } from "@/lib/offers/offer-types/registry";
 import type { FaqItem } from "@/lib/faq/faqItems";
 import type { CanonicalCtaObject } from "@/lib/cta-platform";
+
 
 export interface OfferMediaItem {
   id: string;
@@ -110,6 +112,10 @@ export interface OfferPageData {
   offerType: OfferType;
   productType?: OfferProductType | null;
   classSlotBookingEnabled?: boolean;
+  /** Группы, расписание, тарифы и преподаватели занятия. */
+  classInfo?: ClassInfo;
+  /** Бизнес включил запись по заявке. */
+  classRequestEnabled?: boolean;
   /** Set for PARTY_* offers while the builder is public: the primary CTA opens it with this offer as the base. */
   partyBuilderHref?: string | null;
   /**

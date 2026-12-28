@@ -60,6 +60,7 @@ export function PartyDurationCapacityFields({
                 type="button"
                 key={duration}
                 aria-pressed={selected}
+                data-chip={selected ? "on" : "off"}
                 disabled={!isEditable}
                 onClick={() => {
                   setCustomDuration(false);
@@ -81,6 +82,7 @@ export function PartyDurationCapacityFields({
           <button
             type="button"
             aria-pressed={isCustom}
+            data-chip={isCustom ? "on" : "off"}
             disabled={!isEditable}
             onClick={() => {
               setCustomDuration(true);

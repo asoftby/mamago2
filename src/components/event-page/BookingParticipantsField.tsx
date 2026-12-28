@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import type { EventSeatMode } from "@/lib/booking/eventSeatPolicy";
-import { RS, RsChip, RsChipRow, RsInput, RsSection } from "@/components/request/requestSheetKit";
+import { LABEL, PILL, choice } from "@/components/activity/sheetUi";
+import { cn } from "@/lib/utils";
 import {
   BOOKING_CHILD_NAME_MAX,
   BOOKING_MAX_ADULTS,
   childAgeWarning,
-  formatChildAge,
   type EventAgeRule,
 } from "@/lib/booking/bookingParticipants";
 import {
@@ -17,27 +16,41 @@ import {
   type ParticipantsDraft,
 } from "./participantsDraft";
 
-type ProfileChild = { id: string; name: string | null; age: number | null };
+export type ProfileChild = { id: string; name: string | null; age: number | null };
+
+/** Поле ввода окна записи. */
+export const FIELD = "h-14 w-full min-w-0 rounded-2xl border-0 bg-[#F6F1E9] px-4 text-[16px] text-[#141210] outline-none placeholder:text-[#6F675F] focus-visible:ring-2 focus-visible:ring-[#EF8759] aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-red-500";
 
 type Props = {
   value: ParticipantsDraft;
   onChange: (next: ParticipantsDraft) => void;
-  /** Профиль запрашиваем только для вошедших; гостю — только ручной ввод. */
-  isAuthenticated: boolean;
+  /** Дети из профиля вошедшего; у гостя пусто — только ручной ввод. */
+  profile?: ProfileChild[];
   ageRule?: EventAgeRule | null;
   /** Ошибки ручных детей по key (после попытки отправки). */
   errors?: Record<string, string>;
   seatMode?: EventSeatMode;
 };
 
-function profileChildLabel(child: ProfileChild): string {
-  const name = child.name?.trim();
-  if (name && child.age !== null) return `${name}, ${formatChildAge(child.age)}`;
-  if (name) return name;
-  return child.age !== null ? formatChildAge(child.age) : "Ребёнок";
-}
-
 let manualSeq = 0;
+
+const STEP = "flex size-11 items-center justify-center rounded-full bg-[#F6F1E9] text-[20px] outline-none focus-visible:ring-2 focus-visible:ring-[#141210] disabled:opacity-40";
+
+/** Счётчик людей «− N +»: общий для окон записи. */
+export function Stepper({ label, of, value, max, onChange }: {
+  label: string; of: string; value: number; max: number; onChange: (next: number) => void;
+}) {
+  return (
+    <div className="mt-3 flex items-center justify-between gap-3">
+      <span className="text-[16px]">{label}</span>
+      <div className="flex items-center gap-3">
+        <button type="button" aria-label={`Меньше ${of}`} disabled={value <= 0} className={STEP} onClick={() => onChange(value - 1)}>−</button>
+        <span className="min-w-6 text-center text-[17px] font-semibold" aria-live="polite">{value}</span>
+        <button type="button" aria-label={`Больше ${of}`} disabled={value >= max} className={STEP} onClick={() => onChange(value + 1)}>+</button>
+      </div>
+    </div>
+  );
+}
 
 function Warning({ text }: { text: string }) {
   return (
@@ -47,25 +60,8 @@ function Warning({ text }: { text: string }) {
   );
 }
 
-/** Блок «Кого записываем»: взрослые, дети из профиля и ручные дети. Данные детей — только возраст и имя. */
-export function BookingParticipantsField({ value, onChange, isAuthenticated, ageRule = null, errors = {}, seatMode = "ALL" }: Props) {
-  const [profile, setProfile] = useState<ProfileChild[]>([]);
-
-  // Один запрос за детьми профиля — только для вошедших.
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    let cancelled = false;
-    fetch("/api/public/bookings/camp-shift/prefill", { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: { children?: ProfileChild[] } | null) => {
-        if (!cancelled && json?.children) setProfile(json.children.map((c) => ({ id: c.id, name: c.name, age: c.age })));
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [isAuthenticated]);
-
+/** Блок «Кто идёт?»: дети из профиля, ручные дети и взрослые. Данные детей — только возраст и имя. */
+export function BookingParticipantsField({ value, onChange, profile = [], ageRule = null, errors = {}, seatMode = "ALL" }: Props) {
   const toggleProfile = (id: string) => {
     const selected = value.profileChildIds.includes(id);
     if (!selected && !canAddChild(value)) return;
@@ -76,117 +72,60 @@ export function BookingParticipantsField({ value, onChange, isAuthenticated, age
   };
 
   const selectedProfile = profile.filter((child) => value.profileChildIds.includes(child.id));
-
+  
   return (
-    <RsSection
-      label={seatMode === "CHILDREN" ? "Кого записываем" : "Кто придёт на мероприятие"}
-      hint={seatMode === "CHILDREN"
-        ? "Выберите детей. Из детского профиля передаём только имя и возраст."
-        : "Контактное лицо не добавляется в участники автоматически. Укажите всех, кто действительно придёт. Из детского профиля передаём только имя и возраст."}
-    >
-      {seatMode !== "CHILDREN" ? (
-      <div className="flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5" style={{ borderColor: RS.line2, background: "#fff" }}>
-        <span className="text-[15px]" style={{ color: RS.ink }}>Взрослые участники</span>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            aria-label="Меньше взрослых"
-            disabled={value.adults <= 0}
-            onClick={() => onChange({ ...value, adults: clampAdults(value.adults - 1) })}
-            className="h-10 w-10 rounded-full border text-lg disabled:opacity-40"
-            style={{ borderColor: RS.line2 }}
-          >
-            −
+    <div>
+      <h3 className={LABEL}>Кто идёт?</h3>
+      <div role="group" aria-label="Кто идёт" className="flex flex-wrap gap-2">
+        {profile.map((child) => {
+          const on = value.profileChildIds.includes(child.id);
+          return (
+            <button key={child.id} type="button" aria-pressed={on} onClick={() => toggleProfile(child.id)} className={cn(choice(on), PILL)}>
+              {child.name?.trim().split(/\s+/)[0] || "Ребёнок"}
+            </button>
+          );
+        })}
+        {canAddChild(value) ? (
+          <button type="button" className={cn(choice(false), PILL)}
+            onClick={() => onChange({ ...value, manual: [...value.manual, { key: `m${++manualSeq}`, age: "", name: "" }] })}>
+            + Ребёнок
           </button>
-          <span className="min-w-6 text-center text-[16px] font-semibold" aria-live="polite">{value.adults}</span>
-          <button
-            type="button"
-            aria-label="Больше взрослых"
-            disabled={value.adults >= BOOKING_MAX_ADULTS}
-            onClick={() => onChange({ ...value, adults: clampAdults(value.adults + 1) })}
-            className="h-10 w-10 rounded-full border text-lg disabled:opacity-40"
-            style={{ borderColor: RS.line2 }}
-          >
-            +
-          </button>
-        </div>
+        ) : null}
       </div>
-      ) : null}
+      {selectedProfile.map((child) => {
+        const warning = childAgeWarning(child.age, ageRule);
+        return warning ? <Warning key={child.id} text={`${child.name?.trim() || "Ребёнок"}: ${warning.toLowerCase()}`} /> : null;
+      })}
 
-      {profile.length > 0 ? (
-        <div className="mt-3">
-          <div className="mb-2 text-xs" style={{ color: RS.ink3 }}>Дети из профиля</div>
-          <RsChipRow>
-            {profile.map((child) => (
-              <RsChip key={child.id} active={value.profileChildIds.includes(child.id)} onClick={() => toggleProfile(child.id)}>
-                {profileChildLabel(child)}
-              </RsChip>
-            ))}
-          </RsChipRow>
-          {selectedProfile.map((child) => {
-            const warning = childAgeWarning(child.age, ageRule);
-            return warning ? <Warning key={child.id} text={`${child.name?.trim() || "Ребёнок"}: ${warning.toLowerCase()}`} /> : null;
-          })}
-        </div>
-      ) : null}
-
-      {value.manual.map((child, index) => {
+      {value.manual.map((child) => {
         const age = parseManualAge(child.age);
         const warning = age !== null ? childAgeWarning(age, ageRule) : null;
         const error = age === null ? errors[child.key] : undefined;
+        const patch = (next: Partial<typeof child>) =>
+          onChange({ ...value, manual: value.manual.map((m) => (m.key === child.key ? { ...m, ...next } : m)) });
         return (
-          <div key={child.key} className="mt-3 rounded-2xl border p-3" style={{ borderColor: RS.line2, background: "#fff" }}>
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs" style={{ color: RS.ink3 }}>Ребёнок {value.profileChildIds.length + index + 1}</span>
-              <button
-                type="button"
-                onClick={() => onChange({ ...value, manual: value.manual.filter((m) => m.key !== child.key) })}
-                className="text-xs font-semibold underline"
-                style={{ color: RS.ink3 }}
-              >
-                Убрать
+          <div key={child.key} className="mt-2">
+            <div className="grid grid-cols-[92px_1fr_44px] items-center gap-2">
+              <input type="text" inputMode="numeric" maxLength={2} placeholder="Возраст" aria-label="Возраст ребёнка"
+                aria-invalid={Boolean(error)} className={FIELD} value={child.age}
+                onChange={(e) => patch({ age: e.target.value.replace(/\D/g, "") })} />
+              <input type="text" maxLength={BOOKING_CHILD_NAME_MAX} placeholder="Имя" aria-label="Имя ребёнка"
+                className={FIELD} value={child.name} onChange={(e) => patch({ name: e.target.value })} />
+              <button type="button" aria-label="Убрать ребёнка" className={STEP}
+                onClick={() => onChange({ ...value, manual: value.manual.filter((m) => m.key !== child.key) })}>
+                ×
               </button>
             </div>
-            <div className="grid grid-cols-[96px_1fr] gap-2">
-              <RsInput
-                type="text"
-                inputMode="numeric"
-                maxLength={2}
-                placeholder="Возраст"
-                aria-label="Возраст ребёнка"
-                invalid={Boolean(error)}
-                value={child.age}
-                onChange={(e) =>
-                  onChange({ ...value, manual: value.manual.map((m) => (m.key === child.key ? { ...m, age: e.target.value.replace(/\D/g, "") } : m)) })
-                }
-              />
-              <RsInput
-                type="text"
-                maxLength={BOOKING_CHILD_NAME_MAX}
-                placeholder="Имя (необязательно)"
-                aria-label="Имя ребёнка"
-                value={child.name}
-                onChange={(e) =>
-                  onChange({ ...value, manual: value.manual.map((m) => (m.key === child.key ? { ...m, name: e.target.value } : m)) })
-                }
-              />
-            </div>
-            {error ? <p role="alert" className="m-0 mt-1.5 text-xs font-semibold" style={{ color: RS.danger }}>{error}</p> : null}
+            {error ? <p role="alert" className="m-0 mt-1.5 text-[13px] font-semibold text-red-700">{error}</p> : null}
             {warning ? <Warning text={warning} /> : null}
           </div>
         );
       })}
 
-      {canAddChild(value) ? (
-        <button
-          type="button"
-          onClick={() => onChange({ ...value, manual: [...value.manual, { key: `m${++manualSeq}`, age: "", name: "" }] })}
-          className="mt-3 inline-flex min-h-10 items-center rounded-full border px-4 text-[13px] font-semibold"
-          style={{ borderColor: RS.line2, color: RS.ink }}
-        >
-          + Добавить ребёнка
-        </button>
+      {seatMode !== "CHILDREN" ? (
+        <Stepper label="Взрослые" of="взрослых" value={value.adults} max={BOOKING_MAX_ADULTS}
+          onChange={(adults) => onChange({ ...value, adults: clampAdults(adults) })} />
       ) : null}
-    </RsSection>
+    </div>
   );
 }

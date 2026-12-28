@@ -28,9 +28,5 @@ export function nextStepAfterAdultSave(): ProfileCompletionStepId {
 }
 
 export function nextStepAfterChildSave(): ProfileCompletionStepId {
-  return "child_interests";
-}
-
-export function nextStepAfterInterests(): ProfileCompletionStepId {
   return "add_more_children";
 }

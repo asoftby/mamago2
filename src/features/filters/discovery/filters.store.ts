@@ -45,6 +45,7 @@ export function isDiscoveryFiltersEmpty(f: DiscoveryFilters): boolean {
     !f.whenPreset &&
     f.age.length === 0 &&
     !f.format &&
+    f.topics.length === 0 &&
     !f.metro &&
     !f.district &&
     !f.nearby &&
@@ -61,6 +62,7 @@ export function discoveryFiltersEqual(a: DiscoveryFilters, b: DiscoveryFilters):
     a.dateTo !== b.dateTo ||
     a.whenPreset !== b.whenPreset ||
     a.format !== b.format ||
+    a.topics.join("\0") !== b.topics.join("\0") ||
     a.metro !== b.metro ||
     a.district !== b.district ||
     a.nearby !== b.nearby ||
@@ -151,6 +153,7 @@ export function normalizeStoredDiscoveryFilters(parsed: Partial<DiscoveryFilters
     age: Array.isArray(parsed.age) ? parsed.age : [],
     categories: Array.isArray(parsed.categories) ? parsed.categories : [],
     genres: Array.isArray(parsed.genres) ? parsed.genres : [],
+    topics: Array.isArray(parsed.topics) ? parsed.topics : [],
     profile: null,
   };
 }
@@ -202,6 +205,7 @@ function hasDiscoveryFilterParamsInUrl(
     searchParams.get("occasion") ||
     searchParams.get("profile") ||
     searchParams.get("format") ||
+    searchParams.get("topic") ||
     searchParams.get("metro") ||
     searchParams.get("district") ||
     searchParams.get("nearby") === "true" ||
@@ -329,6 +333,9 @@ export function serializeAppliedToSearchParams(
   if (formatQuery) params.set("format", formatQuery);
   else params.delete("format");
 
+  if (next.topics.length > 0) params.set("topic", next.topics.join(","));
+  else params.delete("topic");
+
   if (next.metro) params.set("metro", next.metro);
   else params.delete("metro");
 
@@ -358,6 +365,7 @@ export function getDiscoveryFilterActiveCount(filters: DiscoveryFilters): number
     (filters.occasionSlug ? 1 : 0) +
     (filters.age.length > 0 || filters.profile ? 1 : 0) +
     (filters.format ? 1 : 0) +
+    (filters.topics.length > 0 ? 1 : 0) +
     (filters.metro ? 1 : 0) +
     (filters.district ? 1 : 0) +
     (filters.nearby ? 1 : 0) +
@@ -380,6 +388,7 @@ export function getModalFilterCount(filters: DiscoveryFilters): number {
     (filters.dateFrom || filters.dateTo || filters.whenPreset ? 1 : 0) +
     (filters.age.length > 0 || filters.profile || filters.adultOnly ? 1 : 0) +
     (filters.format ? 1 : 0) +
+    (filters.topics.length > 0 ? 1 : 0) +
     (filters.metro || filters.district ? 1 : 0) +
     (filters.free || filters.priceMin != null || filters.priceMax != null ? 1 : 0)
   );
@@ -719,6 +728,7 @@ export function useDiscoveryFilters(blockedEventLandings?: readonly EventLanding
       !!filters.whenPreset ||
       filters.age.length > 0 ||
       !!filters.format ||
+      filters.topics.length > 0 ||
       !!filters.metro ||
       !!filters.district ||
       filters.nearby ||

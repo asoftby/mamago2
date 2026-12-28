@@ -4,6 +4,17 @@ import { useMemo } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChipsRow, type ChipItem } from "@/components/ui/chips-row";
 
+/** Address of a class category, keeping the chosen filters. */
+export function classChipHref(pathname: string, search: string, slug: string): string {
+  const params = new URLSearchParams(search);
+  params.delete("chip");
+  params.delete("page");
+  const basePath = pathname.replace(/\/classes(?:\/[^/]+)?$/, "/classes");
+  const destination = slug === "all" ? basePath : `${basePath}/${encodeURIComponent(slug)}`;
+  const next = params.toString();
+  return next ? `${destination}?${next}` : destination;
+}
+
 type ClassesChipBarProps = {
   chips: Array<{
     id: string;
@@ -27,19 +38,7 @@ export function ClassesChipBar({
         id: chip.id,
         label: chip.title,
         active: chip.slug === activeChipSlug,
-        onClick: () => {
-          const params = new URLSearchParams(searchParams.toString());
-          params.delete("chip");
-          params.delete("page");
-          const basePath = pathname.replace(/\/classes(?:\/[^/]+)?$/, "/classes");
-          const destination = chip.slug === "all" ? basePath : `${basePath}/${encodeURIComponent(chip.slug)}`;
-          const next = params.toString();
-          router.push(next ? `${destination}?${next}` : destination, { scroll: false });
-        },
-        className:
-          chip.slug === activeChipSlug
-            ? "border-[#EF8759] bg-[#EF8759] text-white"
-            : "border-[#E7DED9] bg-[#FFF8F4] text-neutral-800 hover:border-border-brand-soft hover:bg-brand-soft",
+        onClick: () => router.push(classChipHref(pathname, searchParams.toString(), chip.slug), { scroll: false }),
       })),
     [activeChipSlug, chips, pathname, router, searchParams],
   );

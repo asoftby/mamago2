@@ -20,12 +20,19 @@ import { resolveOfferCanonicalUrl } from "@/lib/seo/resolveOfferCanonicalUrl";
 import { getOfferPageData } from "@/lib/offer/offerPageData";
 import { OfferPageView } from "@/components/offers";
 import { getCurrentUser } from "@/lib/auth/server";
-import { canShowOfferOwnerEditOnPublicPage } from "@/lib/permissions/offerEditPermissions";
+import { canEditOfferForUser } from "@/lib/permissions/offerEditPermissions";
 import { resolveOfferStructuredDataType } from "@/lib/seo/schema/buildOfferJsonLd";
 import { isOfferPubliclyVisible, isReleaseScopedOfferPubliclyVisible } from "@/lib/offers/offerVisibility";
 import { isOfferTypeInPublicReleaseScope } from "@/lib/config/publicReleaseScope";
 import { tryResolvePublicationForCta } from "@/server/services/direct/directThread.service";
 import { PublicationType } from "@prisma/client";
+import { unstable_cache } from "next/cache";
+import { classCardProps } from "@/components/offers/classCardProps";
+import { getClassesDiscoveryFeed } from "@/server/discovery/classesDiscoveryFeed";
+
+/** Одна выборка на город раз в минуту: страница занятия не грузит базу. */
+const getOtherClasses = (cityId: string, citySlug: string) =>
+  unstable_cache(() => getClassesDiscoveryFeed(cityId, citySlug, { take: 13 }), ["offer-page-classes-v1", cityId], { revalidate: 60 })();
 
 /**
  * `/{city}/offers/{slug}` — the canonical Offer detail page.
@@ -179,8 +186,8 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
 
   const user = await getCurrentUser();
   let canEditOffer = false;
-  if (user && offer.place) {
-    canEditOffer = await canShowOfferOwnerEditOnPublicPage(user, offer.place);
+  if (user) {
+    canEditOffer = await canEditOfferForUser(user, offer);
   }
 
   // The Offer's own city — never the URL's. Falls back to the requested
@@ -199,9 +206,11 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
   const data = await getOfferPageData({ citySlug: actualCitySlug, slug: offer.slug ?? slug, offerId: offer.id });
   if (!data) notFound();
 
+  // Занятие показывает другие занятия города; остальное — предложения того же бизнеса.
+  const isClass = offer.productType === "REGULAR_ACTIVITY" || offer.productType === "ONE_TIME_ACTIVITY";
   // Only offers from the same verified owning business, never merely matching names.
   const ownerBusinessId = offer.place?.ownerBusinessId;
-  const otherOffersRaw = ownerBusinessId
+  const otherOffersRaw = !isClass && ownerBusinessId
     ? await prisma.offer.findMany({
         where: {
           id: { not: offer.id },
@@ -241,19 +250,21 @@ export default async function CanonicalOfferPage({ params }: PageProps) {
         take: 8,
       })
     : [];
-  const otherOffers = otherOffersRaw
+  const otherOffers = isClass
+    ? (await getOtherClasses(city.id, city.slug)).filter((item) => item.id !== offer.id).slice(0, 12).map((item) => classCardProps(item, city.slug))
+    : otherOffersRaw
     .filter((candidate) => isReleaseScopedOfferPubliclyVisible(candidate) && candidate.slug && candidate.place?.city?.slug)
     .map((candidate) => ({
       id: candidate.id,
       title: candidate.title,
       href: getOfferPublicPath({ slug: candidate.slug! }, candidate.place!.city!.slug),
-      image: candidate.coverImage,
-      price: formatPublicCardPrice({
+      imageUrl: candidate.coverImage,
+      priceLabel: formatPublicCardPrice({
         priceMode: candidate.priceMode,
         priceFrom: candidate.priceFrom,
         priceTo: candidate.priceTo,
         currency: candidate.currency,
-      }) ?? (candidate.priceMode === "UNKNOWN" ? candidate.priceText?.trim() ?? null : null),
+      }) ?? (candidate.priceMode === "UNKNOWN" ? candidate.priceText?.trim() ?? undefined : undefined),
     }));
 
 

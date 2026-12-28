@@ -1,10 +1,17 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { ChipsRow } from "@/components/ui/chips-row";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { addClassGroupForPricing, newClassScheduleId, type ClassSessionGroup } from "@/lib/offers/offerClassSchedule";
 import type { OfferFormData } from "../types";
+
+const TARIFF_TYPES = [
+  { unit: "занятие", label: "Разовое", title: "Разовое занятие" },
+  { unit: "абонемент", label: "Абонемент", title: "Абонемент" },
+  { unit: "пробное", label: "Пробное", title: "Пробное занятие" },
+] as const;
 
 /** Same OfferClassGroup tariff objects used by schedule; no shadow pricing state. */
 export function ClassTariffsEditor({ data, onChange, isEditable }: {
@@ -53,10 +60,19 @@ export function ClassTariffsEditor({ data, onChange, isEditable }: {
                   })}>Удалить</Button>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <ChipsRow layout="wrap" aria-label={`Тип тарифа ${index + 1}`} items={TARIFF_TYPES.map((type) => ({
+                    id: type.unit, label: type.label, active: tariff.unit === type.unit, disabled: !isEditable,
+                    onClick: () => updateGroup(group.id, { tariffs: (group.tariffs ?? []).map(item => item.id === tariff.id
+                      ? { ...item, unit: type.unit, title: !item.title || TARIFF_TYPES.some(t => t.title === item.title) ? type.title : item.title,
+                        ...(type.unit === "абонемент" ? { visitsCount: item.visitsCount && item.visitsCount > 1 ? item.visitsCount : 8, periodDays: item.periodDays ?? 30 }
+                          : { visitsCount: 1, periodDays: null }) }
+                      : item) }),
+                  }))} />
+                </div>
                 {([
                   ["title", "Название", tariff.title],
-                  ["price", "Цена, BYN", tariff.price],
-                  ["unit", "Единица", tariff.unit],
+                  ["price", "Цена, BYN (0 — бесплатно)", tariff.price],
                 ] as const).map(([field, label, value]) => (
                   <div key={field} className="space-y-1">
                     <Label htmlFor={`tariff-${group.id}-${tariff.id}-${field}`}>{label}</Label>
@@ -67,8 +83,8 @@ export function ClassTariffsEditor({ data, onChange, isEditable }: {
                       })} />
                   </div>
                 ))}
-                {([
-                  ["periodDays", "Дней", tariff.periodDays],
+                {tariff.unit === "абонемент" && ([
+                  ["periodDays", "Срок, дней", tariff.periodDays],
                   ["visitsCount", "Посещений", tariff.visitsCount],
                 ] as const).map(([field, label, value]) => (
                   <div key={field} className="space-y-1">

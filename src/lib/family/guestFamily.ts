@@ -8,7 +8,7 @@ import { buildChildPersonas } from "./buildChildPersonas";
 export const GUEST_FAMILY_KEY = "mamago:guestFamily";
 export const GUEST_ADULT_ID = "guest-me";
 
-export type GuestKid = { id: string; name: string; birthYear: number; birthMonth: number };
+export type GuestKid = { id: string; name: string; birthYear: number; birthMonth: number; interests?: string[] };
 export type GuestMe = { name: string; preferenceSignalIds: string[] };
 export type GuestFamily = { kids: GuestKid[]; me: GuestMe | null };
 
@@ -79,7 +79,7 @@ async function transfer(
       birthPrecision: "MONTH",
       birthYear: kid.birthYear,
       birthMonth: kid.birthMonth,
-      systemInterests: [],
+      systemInterests: kid.interests ?? [],
       customInterests: [],
     });
     // Удаляем по одному: при сбое на сервере несохранённое остаётся и переносится в следующий раз.

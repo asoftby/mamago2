@@ -108,10 +108,15 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
     // Only published party-specific offers approved for this section.
     const rawPage = Array.isArray(searchParams.page) ? searchParams.page[0] : searchParams.page;
     const requestedPage = Number(rawPage);
-    const requestedCategory = Array.isArray(searchParams.category) ? searchParams.category[0] : searchParams.category;
-    const partyCategory = requestedCategory && Object.values(PartyCategory).includes(requestedCategory as PartyCategory)
-      ? requestedCategory as PartyCategory : null;
-    const result = await getBirthdayDiscoveryPage(city.id, city.slug, Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1, 24, partyCategory);
+    const filters = parseAppliedFromUrl(toUrlSearchParams(searchParams));
+    const [category] = filters.categories;
+    const result = await getBirthdayDiscoveryPage(city.id, city.slug, Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1, 24, {
+      category: category === "PACKAGE" || Object.values(PartyCategory).includes(category as PartyCategory) ? category as PartyCategory | "PACKAGE" : null,
+      age: filters.age,
+      free: filters.free,
+      priceMin: filters.priceMin,
+      priceMax: filters.priceMax,
+    });
     if (result.page > result.totalPages && result.total > 0) notFound();
     discoveryActivities = result.activities;
     birthdayPagination = { page: result.page, totalPages: result.totalPages, total: result.total };
@@ -174,17 +179,17 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
     const freeParam = Array.isArray(searchParams.free)
       ? searchParams.free[0]
       : searchParams.free;
-    const priceMaxParam = Array.isArray(searchParams.priceMax)
-      ? searchParams.priceMax[0]
-      : searchParams.priceMax;
     const classFree = freeParam === "true";
-    const classPriceMax =
-      classFree || priceMaxParam == null
-        ? null
-        : (() => {
-            const value = Number(priceMaxParam);
-            return Number.isFinite(value) && value >= 0 ? value : null;
-          })();
+    const priceBound = (raw: string | string[] | undefined) => {
+      const value = Number((Array.isArray(raw) ? raw[0] : raw) ?? Number.NaN);
+      return !classFree && Number.isFinite(value) && value >= 0 ? value : null;
+    };
+    const classPriceMin = priceBound(searchParams.priceMin);
+    const classPriceMax = priceBound(searchParams.priceMax);
+
+    const rawAge = Array.isArray(searchParams.age) ? searchParams.age[0] : searchParams.age;
+    const classAge = rawAge?.split(",").filter(Boolean) ?? [];
+    const { format: classFormat, topics: classTopics } = parseAppliedFromUrl(toUrlSearchParams(searchParams));
 
     const configuredClassChips = await listDiscoveryClassChips();
     activeClassChipSlug = resolveDiscoveryClassChipSlug(requestedChip, configuredClassChips);
@@ -202,19 +207,26 @@ export async function CityShell({ citySlug, intent, searchParams: rawSearchParam
       chipSlug: activeClassChipSlug,
       chipTitleBySlug,
       free: classFree,
+      priceMin: classPriceMin,
       priceMax: classPriceMax,
+      age: classAge,
+      format: classFormat,
+      topics: classTopics,
     });
     if (listing.page > listing.totalPages && listing.total > 0) notFound();
     discoveryActivities = listing.activities;
     classesPagination = { page: listing.page, totalPages: listing.totalPages, total: listing.total };
     if (budgetEnabled && discoveryActivities) {
       let budgetActivities = discoveryActivities;
-      if (classPriceMax != null) {
+      if (classPriceMin != null || classPriceMax != null) {
         budgetActivities = await getClassesDiscoveryFeed(city.id, city.slug, {
           chipSlug: activeClassChipSlug,
           chipTitleBySlug,
           free: false,
           priceMax: null,
+          age: classAge,
+          format: classFormat,
+          topics: classTopics,
         });
       }
       const max = computeMaxBudget(budgetActivities);

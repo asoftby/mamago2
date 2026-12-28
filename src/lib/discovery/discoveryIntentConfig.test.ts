@@ -30,11 +30,13 @@ assert.equal(isJournalPath("/minsk/blog"), true);
 assert.equal(isJournalPath("/minsk/blog/how-to-play"), true);
 assert.equal(isJournalPath("/minsk/events"), false);
 
-// Текущий релиз: «Куда пойти» и «Журнал» кликабельны в primary navigation.
-assert.equal(DISCOVERY_INTENT_CONFIG.kuda.navigationEnabled, true);
-assert.equal(DISCOVERY_INTENT_CONFIG.kuda.comingSoon, false);
+// Релиз 2.0: «Куда пойти», «Занятия» и «Праздник» кликабельны, «Маршруты» — скоро.
+for (const id of ["kuda", "classes", "birthday"] as const) {
+  assert.equal(DISCOVERY_INTENT_CONFIG[id].navigationEnabled, true, `${id}.navigationEnabled`);
+  assert.equal(DISCOVERY_INTENT_CONFIG[id].comingSoon, false, `${id}.comingSoon`);
+}
 
-for (const id of ["classes", "birthday", "routes"] as const) {
+for (const id of ["routes"] as const) {
   assert.equal(DISCOVERY_INTENT_CONFIG[id].navigationEnabled, false, `${id}.navigationEnabled`);
   assert.equal(DISCOVERY_INTENT_CONFIG[id].comingSoon, true, `${id}.comingSoon`);
 }

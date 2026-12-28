@@ -18,6 +18,8 @@ type Props = PublicOfferHeroProps & {
   onItemCta: (itemId: string) => void;
   /** «Где» and reviews, supplied by the page so they sit in the reading column. */
   afterAbout?: React.ReactNode;
+  /** Занятие по макету: «Группа», «Когда», цена, «Где», преподаватели — перед «Что будет». */
+  classSections?: React.ReactNode;
 };
 
 /** Adapts existing presentation data only. No booking, save or CTA policy lives here. */
@@ -51,7 +53,8 @@ export function PublicOfferContent(props: Props) {
   const hours = data.openingHours;
   const details = (
     <>
-      {facts.length > 0 && (
+      {props.classSections}
+      {!props.classSections && facts.length > 0 && (
         <dl className="mt-6 grid grid-cols-2 gap-2 lg:grid-cols-4">
           {facts.map((fact) => (
             <div key={fact.id} className="rounded-[18px] bg-[#F6F1E9] px-3.5 py-3">
@@ -62,7 +65,7 @@ export function PublicOfferContent(props: Props) {
         </dl>
       )}
       {isRichTextMeaningful(description) && (
-        <EventBlock title="О предложении">
+        <EventBlock title={props.classSections ? "Что будет" : "О предложении"}>
           <EventRichDescription htmlContent={description} collapsedHeight={264} appearance="plain" />
         </EventBlock>
       )}
@@ -124,10 +127,10 @@ export function PublicOfferContent(props: Props) {
           </div>
         </EventBlock>
       )}
-      {priceItems.length > 0 ||
+      {!(props.classSections && data.classInfo?.groups.some((group) => group.tariffs.length)) && (priceItems.length > 0 ||
       isRichTextMeaningful(priceDetails) ||
       priceData.note.trim() ||
-      (showTariffs && data.pricing.discounts?.length) ? (
+      (showTariffs && data.pricing.discounts?.length)) ? (
         <EventBlock title="Сколько стоит">
           <PriceListBlock items={priceItems} note={priceData.note} showHeader={false} />
           {isRichTextMeaningful(priceDetails) && <RichContentRenderer html={priceDetails} />}
@@ -143,7 +146,7 @@ export function PublicOfferContent(props: Props) {
           )}
         </EventBlock>
       ) : null}
-      {data.schedule && data.schedule.items.length > 0 && (
+      {!props.classSections && data.schedule && data.schedule.items.length > 0 && (
         <EventBlock title={data.schedule.type === "shifts" ? "Выберите удобную смену" : "Выберите подходящую группу"}>
           <OfferSchedule
             showHeading={false}
@@ -155,7 +158,7 @@ export function PublicOfferContent(props: Props) {
           />
         </EventBlock>
       )}
-      {hours && (hours.lines.length > 0 || hours.closedDates.length > 0) && (
+      {!data.classInfo?.groups.length && hours && (hours.lines.length > 0 || hours.closedDates.length > 0) && (
         <EventBlock title="Режим работы">
           <div className="flex flex-wrap gap-x-6 gap-y-2 text-[15px] text-[#141210]">
             {hours.lines.map((line) => (

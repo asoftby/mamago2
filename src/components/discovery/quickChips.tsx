@@ -18,17 +18,18 @@ export const festiveChipClass = `${FESTIVE_CHIP_CLASS} ${BASE} text-sm`;
 export const QUICK_CHIP_ROW_CLASS = "no-scrollbar -mx-6 flex gap-1.5 overflow-x-auto overflow-y-hidden px-6 py-6 -my-[18px] [scrollbar-width:none] lg:-mx-4 lg:gap-2 lg:px-4";
 
 /** Чип-переключатель: выбранный показывает крестик, повторное нажатие снимает выбор. */
-export function ToggleChip({ active, occasionSlug, icon, expanded, onClick, children }: {
+export function ToggleChip({ active, occasionSlug, icon, expanded, disabled, onClick, children }: {
   active: boolean;
   /** Праздничный стиль (например, «Новый год»). */
   occasionSlug?: string;
   icon?: ReactNode;
   expanded?: boolean;
+  disabled?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
   return (
-    <button type="button" aria-pressed={active} aria-expanded={expanded} onClick={onClick}
+    <button type="button" aria-pressed={active} aria-expanded={expanded} disabled={disabled} onClick={onClick}
       className={occasionSlug ? festiveChipClass : quickChipClass(active)}>
       {occasionSlug ? <FestiveOccasionIcon slug={occasionSlug} /> : icon}
       {children}

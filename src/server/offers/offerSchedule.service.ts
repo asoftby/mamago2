@@ -271,8 +271,8 @@ async function applyClassSchedule(db: Db, offerId: string, schedule: ClassSchedu
       }
       await db.offerClassGroup.upsert({
         where: { id: group.id },
-        create: { id: group.id, offerId, title: group.title?.trim() || `Группа ${position + 1}`, position },
-        update: { title: group.title?.trim() || `Группа ${position + 1}`, position, active: true },
+        create: { id: group.id, offerId, title: group.title?.trim() || `Группа ${position + 1}`, position, ageGroups: group.ageGroups ?? [] },
+        update: { title: group.title?.trim() || `Группа ${position + 1}`, position, active: true, ageGroups: group.ageGroups },
       });
       const tariffs = group.tariffs ?? [];
       for (const [tariffPosition, tariff] of tariffs.entries()) {

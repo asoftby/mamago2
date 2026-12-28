@@ -1,5 +1,8 @@
 "use client";
 
+import { ClassPrice, ClassSchedule, ClassTeachers, classStartLabel, type ClassPick } from "./ClassSections";
+import { nextClassStarts } from "@/lib/offer/classInfo";
+import { dateKeyInZone } from "@/server/offers/slotTime";
 import "@/styles/event-page.css";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -18,6 +21,7 @@ import { OfferPlace } from "./OfferPlace";
 import { OfferPromoCta } from "./OfferPromoCta";
 import { CampShiftBookingOverlay } from "./CampShiftBookingOverlay";
 import { ClassBookingOverlay } from "./ClassBookingOverlay";
+import { ClassRequestModal } from "./ClassRequestModal";
 import { EventStickyActionBar } from "@/components/event-page/EventStickyActionBar";
 import { hasReachableOfferPrimaryAction, offerStickyPriceSuffix } from "./offerPrimaryAction";
 import type { OfferPageData, OfferScheduleItem, ShiftCtaContext } from "@/lib/offer/offerPageTypes";
@@ -40,7 +44,9 @@ import { useAuthMe } from "@/features/birthday/builder/hooks/useAuthMe";
 import { useRegisterHeaderSaveAction } from "@/contexts/PublicationIntentContext";
 import { shouldFetchOwnSaveStatus } from "@/features/save/saveStatusFetchGuard";
 import { parsePriceData } from "@/lib/priceItems";
-import { RelatedOffersCarousel } from "./RelatedOffersCarousel";
+import { RelatedOffersCarousel, type RelatedOffer } from "./RelatedOffersCarousel";
+import { DiscussionsSection } from "@/features/discussions/DiscussionsSection";
+import { DISCUSSIONS_ENABLED } from "@/features/discussions/enabled";
 
 export interface OfferDirectCtaInfo {
   offerId: string;
@@ -53,7 +59,7 @@ export interface OfferPageViewProps {
   presentation?: "preview" | "public";
   /** Show "В список желаний" on the public page (wishlist feature flag, resolved on the server). */
   wishlistEnabled?: boolean;
-  otherOffers?: Array<{ id: string; title: string; href: string; image: string | null; price: string | null }>;
+  otherOffers?: RelatedOffer[];
   data: OfferPageData;
   publicReviews?: React.ReactNode;
   isPrimaryLoading?: boolean;
@@ -140,6 +146,10 @@ export function OfferPageView({
   const [bookingShift, setBookingShift] = useState<ShiftCtaContext | null>(null);
   const [classBookingOpen, setClassBookingOpen] = useState(false);
   const [classRequestOpen, setClassRequestOpen] = useState(false);
+  const [classPick, setClassPick] = useState<ClassPick>({ groupId: data.classInfo?.groups[0]?.id ?? null, start: null });
+  // Расписание считается от часов посетителя, поэтому появляется после монтирования.
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => { queueMicrotask(() => setNow(new Date())); }, []);
   const router = useRouter();
   // A party offer with a builder link is ordered there, never as a class or a Direct
   // request. Without the link (builder off, or an add-on) its own settings apply.
@@ -204,6 +214,12 @@ export function OfferPageView({
     const fallback = (p.singlePrice || p.priceFrom || "").replace(/^от\s+/i, "").trim();
     return normalizeUiCurrencyText(fallback);
   }, [data.pricing]);
+
+  const classInfo = isClassOffer ? data.classInfo : undefined;
+  const classStarts = classInfo && now ? nextClassStarts(classInfo, classPick.groupId, now) : [];
+  const classStart = classStarts.find((start) => start.getTime() === classPick.start?.getTime()) ?? classStarts[0];
+  const classStartText = classStart && classInfo ? classStartLabel(classStart, classInfo.timezone) : null;
+  const classTariffs = classInfo?.groups.find((group) => group.id === classPick.groupId)?.tariffs ?? [];
 
   const stickySessionLine = useMemo(() => {
     const nearest = shiftOptions[0];
@@ -273,7 +289,7 @@ export function OfferPageView({
       if (url && typeof window !== "undefined") window.open(url, "_blank", "noopener,noreferrer");
       return;
     }
-    if (isClassOffer && direct) {
+    if (isClassOffer && direct && data.classRequestEnabled) {
       setClassRequestOpen(true);
       return;
     }
@@ -434,7 +450,7 @@ export function OfferPageView({
   // A primary button must lead somewhere. Without slots, a link, a request form, shifts or a
   // phone the click could only show an error, so the button is not offered at all.
   const hasReachablePrimaryAction = hasReachableOfferPrimaryAction({
-    data, partyHref, isClassOffer, hasDirectRequest: Boolean(direct),
+    data, partyHref, isClassOffer, hasDirectRequest: Boolean(direct) && Boolean(data.classRequestEnabled),
     hasCustomPrimary: Boolean(onPrimary), shiftCount: shiftOptions.length,
   });
   const actionData = hasReachablePrimaryAction || data.hasPrimaryAction === false
@@ -480,7 +496,7 @@ export function OfferPageView({
             isPrimaryLoading={isPrimaryLoading}
             isSaved={isSaved}
             priceLabel={stickyPriceLabel}
-            sessionLine={stickySessionLine}
+            sessionLine={classStartText ? `${classStartText.day}, ${classStartText.time}` : stickySessionLine}
             onPrimary={handlePrimary}
             onSave={handleSave}
             onShiftCta={handleShiftCta}
@@ -489,10 +505,20 @@ export function OfferPageView({
             ctaRef={ctaRef}
             directSlot={directSlot}
             ownerEditSlot={canEditOffer ? <OwnerOfferEditDropdown offerId={data.id} offerType={data.offerType} productType={data.productType} /> : undefined}
-            afterAbout={<>
+            classSections={classInfo ? <>
+              <ClassSchedule info={classInfo} now={now} pick={classPick} onPick={setClassPick} />
+              <ClassPrice tariffs={classTariffs} />
               {placeBlock}
+              <ClassTeachers teachers={classInfo.teachers} />
+            </> : undefined}
+            afterAbout={<>
+              {classInfo ? null : placeBlock}
               {publicReviews}
               {data.reviews?.length ? <OfferReviews reviews={data.reviews} averageRating={data.averageRating} totalCount={data.reviews.length} /> : null}
+              {isClassOffer && DISCUSSIONS_ENABLED ? (
+                <DiscussionsSection embedded guest={!isAuthenticated}
+                  place={{ name: data.title, caption: data.place?.name ?? null, rating: null }} />
+              ) : null}
             </>}
           />
           </>
@@ -566,7 +592,7 @@ export function OfferPageView({
         {!isPublicPage && placeBlock}
 
         {otherOffers.length > 0 && (
-          <RelatedOffersCarousel offers={otherOffers} citySlug={data.citySlug} />
+          <RelatedOffersCarousel offers={otherOffers} citySlug={data.citySlug} title={isClassOffer ? "Другие занятия" : undefined} />
         )}
 
         {hasReachablePrimaryAction && data.promoCta && <OfferPromoCta {...data.promoCta} onPrimary={handlePrimary} />}
@@ -575,7 +601,7 @@ export function OfferPageView({
 
       <EventStickyActionBar
         ctaRef={ctaRef}
-        sessionLine={stickySessionLine}
+        sessionLine={classStartText ? `${classStartText.day}, ${classStartText.time}` : stickySessionLine}
         priceLabel={presentation === "public" ? publicOfferPriceLabel(data.pricing, stickyPriceLabel) : stickyPriceLabel}
         primaryLabel={data.cta.primaryLabel}
         primaryHref={!partyHref && !data.classSlotBookingEnabled && data.resolvedCta?.actionKind === "EXTERNAL"
@@ -588,14 +614,19 @@ export function OfferPageView({
         isPlanned={isSaved}
       />
 
-      {isClassOffer && direct && (
-        <DirectRequestCta
-          publicationRef={{ publicationType: "OFFER", offerId: direct.offerId }}
-          publicationTitle={direct.publicationTitle}
-          brandName={direct.brandName}
+      {isClassOffer && direct && data.classRequestEnabled && (
+        <ClassRequestModal
           open={classRequestOpen}
           onOpenChange={setClassRequestOpen}
-          bookingIntent
+          offerId={data.id}
+          title={data.title}
+          imageUrl={data.media.posterUrl || data.media.gallery[0]?.url}
+          venue={data.place?.name}
+          address={data.place?.address}
+          priceLabel={stickyPriceLabel}
+          audience={data.classInfo?.audience}
+          initialDate={classStart && classInfo ? dateKeyInZone(classStart, classInfo.timezone) : null}
+          isAuthenticated={Boolean(isAuthenticated)}
         />
       )}
       <ClassBookingOverlay
@@ -603,7 +634,6 @@ export function OfferPageView({
         onOpenChange={setClassBookingOpen}
         offerId={data.id}
         offerTitle={data.title}
-        onRequestInstead={isClassOffer && direct ? () => { setClassBookingOpen(false); setClassRequestOpen(true); } : undefined}
         tariffs={parsePriceData(data.pricing.rawPriceItems).items}
       />
 

@@ -1,3 +1,4 @@
+import { CLASS_TAXONOMY_LIMIT, CLASS_TAXONOMY_TEXT } from "@/lib/offers/classTaxonomy";
 import { packageComponentInputSchema, PackageComponentsError, savePackageComponents } from "@/server/offers/packageComponents";
 import { sanitizePartyCategoryFields } from "@/lib/offers/partyCategoryDetails";
 import { NextRequest, NextResponse } from "next/server";
@@ -134,6 +135,9 @@ const createOfferSchema = z.object({
   status: z.enum(["DRAFT", "PENDING", "PUBLISHED"]).default("DRAFT"),
   discoverySignalIds: z.array(z.string()).default([]),
   classChipSlugs: z.array(z.string()).default([]),
+  activityFormat: z.enum(["OFFLINE", "ONLINE", "HYBRID"]).optional(),
+  classLanguages: z.array(z.string().trim().min(1).max(CLASS_TAXONOMY_TEXT)).max(CLASS_TAXONOMY_LIMIT).optional(),
+  classDirections: z.array(z.string().trim().min(1).max(CLASS_TAXONOMY_TEXT)).max(CLASS_TAXONOMY_LIMIT).optional(),
   /** Шаги мастера, явно завершённые пользователем */
   wizardCompletedSteps: z.array(offerWizardStepKeySchema).optional(),
   productType: offerProductTypeSchema.optional(),
@@ -438,6 +442,9 @@ export async function POST(request: NextRequest) {
             })(),
             discoverySignalIds: data.discoverySignalIds,
             classChipSlugs: data.classChipSlugs,
+            activityFormat: data.activityFormat,
+            classLanguages: data.classLanguages,
+            classDirections: data.classDirections,
             wizardCompletedSteps: data.wizardCompletedSteps ?? [],
             faqItems: faqItems as unknown as Prisma.InputJsonValue,
             details: data.details as Prisma.InputJsonValue | undefined,

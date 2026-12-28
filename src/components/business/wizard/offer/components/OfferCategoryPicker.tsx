@@ -16,10 +16,12 @@ interface OfferCategoryPickerProps {
   maxSelected?: number;
   /** Hide retired options; a selected one always stays visible. */
   isOptionHidden?: (option: CategoryOption) => boolean;
+  /** Поля, зависящие от выбранных категорий (язык, направление). */
+  renderExtra?: (selectedSlugs: string[]) => React.ReactNode;
 }
 
 /** Категории предложения: до 3, справочник зависит от формата (шаг «Что предлагаете»). */
-export function OfferCategoryPicker({ productType, value, onChange, isEditable, maxSelected = MAX_OFFER_CATEGORIES, isOptionHidden }: OfferCategoryPickerProps) {
+export function OfferCategoryPicker({ productType, value, onChange, isEditable, maxSelected = MAX_OFFER_CATEGORIES, isOptionHidden, renderExtra }: OfferCategoryPickerProps) {
   const [loaded, setLoaded] = useState<{ productType: OfferProductType; options: CategoryOption[] } | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -86,6 +88,7 @@ export function OfferCategoryPicker({ productType, value, onChange, isEditable, 
       ) : (
         <ChipsRow layout="wrap" aria-label="Категория предложения" items={items} />
       )}
+      {renderExtra?.((options ?? []).filter((option) => value.includes(option.id)).map((option) => option.slug.replace(/^class-/, "")))}
     </section>
   );
 }

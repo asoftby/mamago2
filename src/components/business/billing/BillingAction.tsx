@@ -5,13 +5,14 @@ import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { cn } from "@/lib/utils";
 
 /** Кнопка «Подключить PRO» / «Пополнить»: открывает одно окно с заявкой на счёт. */
-export function BillingAction({ label, title, primary, children }: {
+export function BillingAction({ label, title, primary, initiallyOpen = false, children }: {
   label: string;
   title: string;
   primary?: boolean;
+  initiallyOpen?: boolean;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}

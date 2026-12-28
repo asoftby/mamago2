@@ -1,6 +1,7 @@
 // Event Wizard Validation
 
 import type { EventFormData } from "./types";
+import { eventGroupOfStep, eventGroupStepIds, getEventGroup } from "./groups";
 import { getEventBookingCapacityIssues } from "./eventBookingCapacityValidation";
 import { isValidE164Phone } from "@/lib/phone/e164";
 import { isRichTextMeaningful, getRichTextLength } from "@/lib/richtext/utils";
@@ -56,6 +57,21 @@ export function validateForDraft(data: EventFormData): ValidationResult {
 /**
  * Validate a specific step
  */
+/** Проверка экрана: все его разделы вместе. */
+export function validateEventGroup(
+  groupId: number,
+  data: EventFormData,
+  context: EventValidationContext = {},
+): ValidationResult {
+  const results = eventGroupStepIds(groupId).map((id) => validateStep(id, data, context));
+  return {
+    isValid: results.every((r) => r.isValid),
+    isComplete: results.every((r) => r.isComplete),
+    errors: results.flatMap((r) => r.errors),
+    warnings: results.flatMap((r) => r.warnings),
+  };
+}
+
 export function validateStep(
   step: number,
   data: EventFormData,
@@ -511,7 +527,7 @@ export function validateForSubmit(
   for (let step = 1; step <= 9; step++) {
     const result = validateStep(step, data, context);
     if (!result.isComplete) {
-      allErrors.push(`Шаг ${step}: не заполнены обязательные поля`);
+      allErrors.push(`${getEventGroup(eventGroupOfStep(step))?.title}: не заполнены обязательные поля`);
     }
     allErrors.push(...result.errors);
     allWarnings.push(...result.warnings);
@@ -520,7 +536,7 @@ export function validateForSubmit(
   return {
     isValid: allErrors.length === 0,
     isComplete: allErrors.length === 0,
-    errors: allErrors,
+    errors: [...new Set(allErrors)],
     warnings: allWarnings,
   };
 }

@@ -579,19 +579,3 @@ export function getStepConfig(stepId: number): WizardStepConfig<EventFormData> |
 export function getStepConfigByKey(key: string): WizardStepConfig<EventFormData> | undefined {
   return EVENT_WIZARD_STEPS.find(step => step.key === key);
 }
-
-/**
- * Get total number of content steps (excluding review)
- */
-export const TOTAL_CONTENT_STEPS = EVENT_WIZARD_STEPS.length;
-
-/** Контентные шаги + шаг «Проверка и отправка» */
-export const TOTAL_EVENT_WIZARD_STEPS = EVENT_WIZARD_STEPS.length + 1;
-
-/**
- * Get step label
- */
-export function getStepLabel(stepId: number): string {
-  const step = getStepConfig(stepId);
-  return step ? step.title : `Шаг ${stepId}`;
-}

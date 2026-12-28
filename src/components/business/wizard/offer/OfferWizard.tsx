@@ -1,5 +1,6 @@
 "use client";
 
+import { LeaveEditorDialog } from "@/components/business/wizard/LeaveEditorDialog";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/lib/toast";
@@ -13,16 +14,6 @@ import {
   formWizardPhaseFromFlags,
 } from "@/components/form-shell";
 import { Button } from "@/components/ui/button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { MobileWizardProgress } from "@/components/ui/mobile-wizard-progress";
 import { getBusinessFormActionLabels, businessFormCopy } from "../businessFormLabels";
 import { canPublishContentDirectly } from "@/lib/auth/businessContentAccess";
@@ -1140,7 +1131,7 @@ export function OfferWizard({
   );
 
   return (
-    <FormWizardShell>
+    <FormWizardShell surface={surface}>
       <FormWizardHeader
         title={displayTitle}
         subtitle={subtitle}
@@ -1234,21 +1225,13 @@ export function OfferWizard({
         }
       />
 
-      <AlertDialog open={leaveDialogOpen} onOpenChange={onLeaveDialogOpenChange}>
-        <AlertDialogContent mobileSheet={false}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Уйти со страницы?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Изменения не сохранены на сервере. Черновик остаётся на этом
-              устройстве — вы сможете продолжить позже.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Остаться</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmLeave}>Уйти</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <LeaveEditorDialog
+        open={leaveDialogOpen}
+        onOpenChange={onLeaveDialogOpenChange}
+        title="Уйти со страницы?"
+        description="Изменения не сохранены на сервере. Черновик остаётся на этом устройстве — вы сможете продолжить позже."
+        onLeave={confirmLeave}
+      />
 
       <ContentSuccessModal
         open={successModalOpen}

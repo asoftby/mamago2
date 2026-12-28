@@ -1,5 +1,6 @@
 "use client";
 
+import { renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { useEffect, useState } from "react";
 import {
   formatDateTime,
@@ -125,7 +126,7 @@ export default function BillingTransactionsPage() {
                 </p>
               </div>
               <p className={cn("shrink-0 text-[16px] font-semibold tabular-nums", transaction.amount > 0 ? "text-[#1E7A46]" : "text-[#141210]")}>
-                {transaction.amount > 0 ? "+" : "−"}{formatPrice(Math.abs(transaction.amount))}
+                {transaction.amount > 0 ? "+" : "−"}{renderCurrencyText(formatPrice(Math.abs(transaction.amount), { hideZero: true }), { iconSize: "digit" })}
               </p>
             </li>
           ))}

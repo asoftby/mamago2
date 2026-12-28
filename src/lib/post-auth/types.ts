@@ -50,7 +50,7 @@ export interface PostAuthContext {
 }
 
 /** Обязательные шаги (сервер подсказывает resume). */
-export type ProfileMandatoryStepId = "adult" | "child" | "child_interests";
+export type ProfileMandatoryStepId = "adult" | "child";
 
 /** Полный flow = обязательные + опциональный add_more (только на клиенте после интересов). */
 export type ProfileCompletionStepId =

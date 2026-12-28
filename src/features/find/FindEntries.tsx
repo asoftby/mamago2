@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BookIcon, BrushIcon, CakeIcon, TicketIcon } from "@/components/icons/solar";
 import { COMING_SOON_TILE, ComingSoonBadge } from "@/components/city/ComingSoonBadge";
 import { PRIMARY_NAVIGATION_ITEMS } from "@/lib/discovery/discoveryIntentConfig";
+import { JOURNAL_TONE } from "@/features/city-home/components/HomeTiles";
 import { appendCityQuery } from "@/lib/city/appendCityQuery";
 import { cn } from "@/lib/utils";
 
@@ -10,7 +11,7 @@ const ENTRIES = [
   { id: "classes", Icon: BrushIcon, text: "Каждую неделю", className: "bg-[#F7E3B0]", color: "text-[#6B4A08]" },
   { id: "birthday", Icon: CakeIcon, text: "День рождения", className: "bg-[#FFE0C9]", color: "text-[#A84A22]" },
   // Иконка Журнала — та же, что на главной.
-  { id: "journal", Icon: BookIcon, text: "Обзоры, статьи и приключения", className: "col-span-2 bg-[#FFE0C9]", color: "text-[#A84A22]" },
+  { id: "journal", Icon: BookIcon, text: "Обзоры, статьи и приключения", className: `col-span-2 ${JOURNAL_TONE.background}`, color: JOURNAL_TONE.color },
 ] as const;
 
 /** Входы в разделы. Названия, ссылки и доступность — из общей конфигурации навигации. */

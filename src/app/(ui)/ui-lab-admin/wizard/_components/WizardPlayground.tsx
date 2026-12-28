@@ -121,7 +121,7 @@ export function WizardPlayground() {
   }
 
   return (
-    <FormWizardShell>
+    <FormWizardShell surface="admin">
       <FormWizardHeader
         title="Новое предложение"
         subtitle={`Шаг ${step} из ${TOTAL}: ${currentStepMeta.title}`}

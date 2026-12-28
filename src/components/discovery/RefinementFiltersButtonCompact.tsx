@@ -20,6 +20,8 @@ import { useBudgetFilter } from "@/features/filters/discovery/useBudgetFilter";
 import { useOptionalDiscoveryBudgetConfig } from "@/features/filters/discovery/discoveryBudgetContext";
 import { useDiscoveryFilters } from "@/features/filters/discovery/filters.store";
 import { useEventListingCitySlug } from "@/lib/city/useEventListingCitySlug";
+import { BirthdayFilters } from "./BirthdayFilters";
+import { ClassesFilters } from "@/components/discovery/ClassesFilters";
 import { EventAdvancedFilters, getEventRefinementCount } from "@/components/discovery/EventAdvancedFilters";
 
 interface RefinementFiltersButtonCompactProps {
@@ -44,7 +46,7 @@ export function RefinementFiltersButtonCompact({
     Boolean(budgetConfig) &&
     budget !== null &&
     budget < (budgetConfig?.max ?? Number.POSITIVE_INFINITY);
-  const activeCount = safeIntent === "kuda"
+  const activeCount = safeIntent === "kuda" || safeIntent === "classes" || safeIntent === "birthday"
     ? getEventRefinementCount(applied)
     : secondaryActiveCount + (budgetActive ? 1 : 0);
 
@@ -101,9 +103,13 @@ export function RefinementFiltersButtonCompact({
             <ModalCloseButton aria-label="Закрыть фильтры" />
           </DialogClose>
         </DialogHeader>
-        <div className={cn("min-h-0 min-w-0 w-full flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 sm:px-5", safeIntent === "kuda" ? "pb-0" : "pb-4")}>
+        <div className={cn("min-h-0 min-w-0 w-full flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 sm:px-5", safeIntent === "kuda" || safeIntent === "classes" || safeIntent === "birthday" ? "pb-0" : "pb-4")}>
           {safeIntent === "kuda" ? (
             <EventAdvancedFilters citySlug={citySlug} onApply={() => setOpen(false)} />
+          ) : safeIntent === "classes" ? (
+              <ClassesFilters citySlug={citySlug} onApply={() => setOpen(false)} />
+            ) : safeIntent === "birthday" ? (
+            <BirthdayFilters citySlug={citySlug} onApply={() => setOpen(false)} />
           ) : (
             <SecondaryFiltersForm intent={safeIntent} compact onApply={() => setOpen(false)} />
           )}

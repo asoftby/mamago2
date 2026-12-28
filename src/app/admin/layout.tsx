@@ -1,3 +1,4 @@
+import { ProfileUserProvider } from "@/components/account/ProfileUserContext";
 import type { Metadata } from "next";
 import React from "react";
 import { AdminHeader } from "@/components/admin/AdminHeader";
@@ -95,7 +96,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <BackofficeProviders>
       <NotificationSurfaceBootstrap surface="admin" />
-      <div className="min-h-screen bg-gray-50 font-sans antialiased">
+      <div data-admin-cabinet className="biz-cabinet min-h-screen bg-gray-50 font-sans antialiased">
         {/* Global Header */}
         <AdminHeader
           userEmail={user.email || undefined}
@@ -125,7 +126,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
           {/* Right Content Area — min-w-0 чтобы flex не раздувал ширину по таблице; скролл остаётся внутри страниц */}
           <main className="min-w-0 flex-1 w-full lg:w-auto">
-            <div className="mx-auto w-full min-w-0 max-w-[1400px]">{children}</div>
+            <div className="mx-auto w-full min-w-0 max-w-[1400px]">
+              <ProfileUserProvider
+                user={{ id: user.id, email: user.email ?? "", role: user.role, displayName: user.displayName, hasApprovedBusinessProfile }}
+              >
+                {children}
+              </ProfileUserProvider>
+            </div>
           </main>
         </div>
       </div>

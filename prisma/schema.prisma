@@ -2798,6 +2798,8 @@ model Offer {
   kind                     OfferKind
   title                    String
   description              String?
+  /// Формат занятия: офлайн, онлайн или микс.
+  activityFormat           ActivityFormat       @default(OFFLINE)
   coverImage               String?
   /// Видео URL (YouTube, YouTube Shorts, Instagram Reels)
   videoUrl                 String?
@@ -2857,6 +2859,9 @@ model Offer {
   discoverySignalIds       String[]             @default([])
   /// Чипы публичной витрины /[city]/classes
   classChipSlugs           String[]             @default([])
+  /// Языки и направления занятия (подписи из classTaxonomy или свой вариант).
+  classLanguages           String[]             @default([])
+  classDirections          String[]             @default([])
   /// Интересы ребёнка (до 5): slug из SYSTEM_INTERESTS (src/lib/config/interests.ts).
   interestSlugs            String[]             @default([])
   /// Шаги мастера, явно завершённые пользователем через «Далее» (OfferWizardStepKey)
@@ -3139,6 +3144,8 @@ model OfferClassGroup {
   offerId String
   offer Offer @relation(fields: [offerId], references: [id], onDelete: Cascade)
   title String
+  /// Возраст группы: id из AGE_RANGES.
+  ageGroups String[] @default([])
   active Boolean @default(true)
   position Int @default(0)
   tariffs OfferClassTariff[]
@@ -3450,6 +3457,19 @@ model BillingTransaction {
   @@index([idempotencyKey])
   @@index([parentTransactionId])
   @@index([subscriptionId])
+}
+
+/// The recipient of every invoice: one row, edited in the admin panel.
+model BillingSeller {
+  id          String   @id @default("singleton")
+  name        String
+  unp         String
+  address     String
+  email       String
+  bankAccount String
+  bankName    String
+  bankCode    String
+  updatedAt   DateTime @updatedAt
 }
 
 model BillingDispute {

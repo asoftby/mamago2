@@ -1,6 +1,8 @@
 "use client";
 
 import { ContentEmojiRating } from "@/components/content/ContentEmojiRating";
+import { PublicationDiscussions } from "@/features/discussions/PublicationDiscussions";
+import { articleRatingTitle } from "@/lib/article/articleRatingTitle";
 import {
   ArticleTelegramInvitation,
   type ArticleTelegramInvitationAnalytics,
@@ -12,6 +14,8 @@ import { cn } from "@/lib/utils";
 export type ArticleIntermissionArticle = {
   id: string;
   slug: string;
+  title: string;
+  categoryLabel?: string | null;
 };
 
 export type ArticleIntermissionProps = {
@@ -20,7 +24,7 @@ export type ArticleIntermissionProps = {
   className?: string;
   /** Показать подпись перед следующей статьёй */
   showNextLabel?: boolean;
-  /** Вопрос над оценкой; по умолчанию «Была полезна статья?». */
+  /** Вопрос рядом с оценкой; по умолчанию «Полезно?». */
   ratingTitle?: string;
 };
 
@@ -29,7 +33,7 @@ export function ArticleIntermission({
   analytics,
   className,
   showNextLabel = true,
-  ratingTitle = "Была полезна статья?",
+  ratingTitle = articleRatingTitle(),
 }: ArticleIntermissionProps) {
   const onRate = (type: EmojiRatingType) => {
     void postProductTelemetryEvent({
@@ -60,8 +64,6 @@ export function ArticleIntermission({
       )}
       data-article-intermission={article.id}
     >
-      <ArticleTelegramInvitation analytics={analytics} />
-
       <ContentEmojiRating
         entityType="ARTICLE"
         entityId={article.id}
@@ -72,10 +74,20 @@ export function ArticleIntermission({
         onRate={onRate}
       />
 
+      {/* Только первая статья отвечает на ссылку на комментарий. */}
+      <PublicationDiscussions
+        articleId={article.id}
+        title={article.title}
+        caption={article.categoryLabel}
+        primary={analytics.sessionPosition === 1}
+      />
+
+      <ArticleTelegramInvitation analytics={analytics} className="mt-8" />
+
       <div
         className={cn(
           "pb-12 md:pb-20",
-          showNextLabel && "pt-2",
+          showNextLabel && "pt-8",
         )}
         aria-hidden={!showNextLabel}
       >

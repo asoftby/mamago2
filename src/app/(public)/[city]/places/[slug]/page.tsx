@@ -834,6 +834,7 @@ export default async function PlacePage({ params }: PlacePageProps) {
         offers={formattedOffers}
         reviews={combinedReviews}
         allowReviewSubmission
+        viewerIsGuest={!currentUser}
         ownerEditPlaceId={canShowPlaceEditor ? place.id : undefined}
         relatedPlaces={relatedPlaces}
       />

@@ -23,6 +23,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export interface ClassSessionGroup {
   id: string;
   title?: string;
+  ageGroups?: string[];
   tariffs?: Array<{ id: string; title: string; price: string; unit: string; periodDays?: number | null; visitsCount?: number | null }>;
   days: number[];
   time: string;
@@ -86,6 +87,7 @@ const classPricingDraftGroupSchema = z.object({
   // Drafts are intentionally more permissive than publication checks.
   // The user may save a group mid-edit, including temporarily invalid fields.
   title: z.string().max(4096).optional(),
+  ageGroups: z.array(z.string().max(16)).max(12).optional(),
   days: z.array(z.number().finite()).max(7),
   time: z.string().max(32),
   seats: z.string().max(4096),
@@ -168,6 +170,7 @@ export const classScheduleInputSchema = z
         z.object({
           id: z.string().min(1).max(128),
           title: z.string().trim().max(120).optional(),
+          ageGroups: z.array(z.string().max(16)).max(12).optional(),
           tariffs: z.array(z.object({
             id: z.string().min(1).max(128),
             title: z.string().trim().min(1).max(120),
@@ -249,7 +252,7 @@ export function buildClassScheduleInput(
         ? form.groups
             .filter((group) => group.days.length > 0 && TIME_RE.test(group.time))
             .map((group) => ({
-              id: group.id, ...(group.title !== undefined ? { title: group.title } : {}), tariffs: group.tariffs ?? [], days: [...new Set(group.days)].sort(), time: group.time, seats: parseSeats(group.seats),
+              id: group.id, ...(group.title !== undefined ? { title: group.title } : {}), ...(group.ageGroups !== undefined ? { ageGroups: group.ageGroups } : {}), tariffs: group.tariffs ?? [], days: [...new Set(group.days)].sort(), time: group.time, seats: parseSeats(group.seats),
               ...(group.period !== undefined ? { period: group.period } : {}),
             }))
         : [],
@@ -281,6 +284,7 @@ export function getClassScheduleMissingFields(
   if (productType === "REGULAR_ACTIVITY") {
     const valid = form.groups.filter((group) => group.days.length > 0 && TIME_RE.test(group.time));
     if (valid.length === 0) missing.push("Дни и время занятий");
+    if (form.groups.some((group) => !group.ageGroups?.length)) missing.push("Возраст каждой группы");
     // Every priced group must survive serialization. Otherwise publication
     // silently drops tariffs belonging to unscheduled groups.
     if (form.groups.some((group) =>

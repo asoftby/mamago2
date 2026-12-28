@@ -175,7 +175,7 @@ assert.match(
 );
 assert.match(
   navigationSource,
-  /validateStep\(step, data, context\)/,
+  /validateEventGroup\(step, data, context\)/,
   "shared navigation must validate using the forwarded imported schedule context",
 );
 assert.match(

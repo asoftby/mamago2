@@ -31,7 +31,6 @@ export default async function MePage() {
   const childrenRaw = await prisma.child.findMany({
     where: await childScopeFor(user.id),
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    include: { systemInterests: true, customInterests: true },
   });
 
   const preferenceDisplayLine = await buildAdultPreferenceDisplayLine({
@@ -49,14 +48,6 @@ export default async function MePage() {
       return {
         key: child.id,
         kind: "child",
-        childData: {
-          id: child.id,
-          name: child.name,
-          birthDate: child.birthDate,
-          birthPrecision: child.birthPrecision,
-          systemInterests: child.systemInterests.map(({ interestSlug }) => ({ interestSlug })),
-          customInterests: child.customInterests.map(({ label }) => ({ label })),
-        },
         initial: name.charAt(0).toUpperCase(),
         name,
         hint: childLine(child),
