@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ChevronRightIcon } from "@/components/icons/solar";
 
 /** Строка-переход в кабинете: «Профиль» и «Настройки». */
-export const ACCOUNT_ROW = "flex min-h-[60px] w-full items-center justify-between gap-3 rounded-2xl text-left text-[17px] font-semibold text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]";
+export const ACCOUNT_ROW = "flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl text-left text-[15px] font-semibold text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-[#EF8759]";
 export const ACCOUNT_ROW_LABEL = "flex min-w-0 items-center gap-4";
 
 export function AccountRow({ href, label, Icon, note, done, value }: {
@@ -21,7 +21,7 @@ export function AccountRow({ href, label, Icon, note, done, value }: {
     <Link href={href} className={ACCOUNT_ROW}
       {...(href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : null)}>
       <span className={ACCOUNT_ROW_LABEL}>
-        <Icon className="h-6 w-6 shrink-0" />
+        <Icon className="h-5 w-5 shrink-0" />
         <span className="truncate">
           {label}
           {note ? <span className={`ml-2 text-[14px] font-medium ${done ? "text-[#1E7A46]" : "text-[#9B1C31]"}`}>{note}</span> : null}

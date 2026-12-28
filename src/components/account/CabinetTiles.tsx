@@ -1,4 +1,3 @@
-import { cn } from "@/lib/utils";
 import { AccountIcon, ArrowRightIcon, BuildingsIcon, ShieldUserIcon } from "@/components/icons/solar";
 
 export type Cabinet = "public" | "business" | "admin";
@@ -11,18 +10,16 @@ const CABINETS = {
 };
 
 export const CABINET_TILE =
-  "flex min-h-[60px] w-full items-center gap-4 rounded-2xl px-4 text-left text-[17px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-current";
+  "flex min-h-[52px] w-full items-center gap-3 rounded-2xl px-4 text-left text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-current";
 
-/** Размер как у строк рядом: на странице «Профиль» крупнее, в выпадающем меню (`compact`) мельче. */
-export function CabinetTiles({ targets, onOpen, compact }: { targets: Cabinet[]; onOpen: (target: Cabinet) => void; compact?: boolean }) {
-  const icon = compact ? "h-5 w-5 shrink-0" : "h-6 w-6 shrink-0";
+export function CabinetTiles({ targets, onOpen }: { targets: Cabinet[]; onOpen: (target: Cabinet) => void }) {
   return (
     <div className="space-y-2">
       {targets.map((target) => {
         const { label, Icon, tone } = CABINETS[target];
         return (
-          <button key={target} type="button" className={cn(CABINET_TILE, compact && "min-h-[52px] gap-3 text-[15px]", tone)} onClick={() => onOpen(target)}>
-            <Icon className={icon} aria-hidden />
+          <button key={target} type="button" className={`${CABINET_TILE} ${tone}`} onClick={() => onOpen(target)}>
+            <Icon className="h-5 w-5 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1">{label}</span>
             <ArrowRightIcon className="h-5 w-5 shrink-0" aria-hidden />
           </button>
