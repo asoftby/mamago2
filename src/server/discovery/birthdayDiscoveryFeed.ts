@@ -4,7 +4,7 @@ import prisma from "@/lib/prisma";
 import { getOfferPublicPath } from "@/lib/offers/offerPublicUrl";
 import type { ActivityMock } from "@/types/activity";
 import type { Prisma } from "@prisma/client";
-import { buildCanonicalOfferPriceWhere, buildClassesAgeWhere } from "@/server/discovery/classesDiscoveryFeed";
+import { buildCanonicalOfferPriceWhere, buildClassesAgeWhere } from "@/server/discovery/offerFilterWhere";
 import { buildPriceDistribution } from "@/server/discovery/priceDistribution";
 import { getPublicBirthdayOfferWhere } from "@/server/birthday/birthdayOfferVisibility";
 
