@@ -6,7 +6,7 @@ import { BoltIcon, GalleryIcon } from "@/components/icons/solar";
 import { ResponsiveOverlay } from "@/components/ui/responsive-overlay";
 import { BoostLauncher } from "@/components/business/promotion/BoostLauncher";
 import { PublicationBoostActiveButton } from "@/components/business/shared/PublicationBoostActiveUi";
-import { DASHBOARD_PILL } from "@/components/business/dashboard/dashboardPill";
+import { BOOST_PILL } from "@/components/business/dashboard/dashboardPill";
 
 const FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-[#0369A1]";
 /** Невидимый слой на всю строку: нажатие открывает главное, кнопки лежат выше него. */
@@ -88,7 +88,7 @@ export function PublicationPromote({
   if (endsAt) return <PublicationBoostActiveButton endsAt={endsAt} className="h-9 min-h-9 flex-none rounded-full sm:min-h-9" />;
   if (!available) return null;
   return (
-    <BoostLauncher target={target} className={`relative z-10 gap-1.5 ${DASHBOARD_PILL}`}>
+    <BoostLauncher target={target} className={`relative z-10 gap-1.5 ${BOOST_PILL}`}>
       <BoltIcon className="h-4 w-4" />
       Продвигать
     </BoostLauncher>

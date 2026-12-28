@@ -1,5 +1,6 @@
 "use client";
 
+import { BOOST_TONE } from "@/components/business/dashboard/dashboardPill";
 import { useEffect, useState } from "react";
 import { ArrowLeftIcon, BoltIcon, CalendarIcon, ChevronRightIcon, CloseIcon } from "@/components/icons/solar";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -134,7 +135,7 @@ function PromotionHistory({ entityType, entityId, viewer, version = 0, onPromote
         : !page ? <p aria-busy="true" className="text-sm text-[#6F675F]">Загрузка…</p>
         : <>
           <PromotionResultsSection periods={page.periods.map(p => ({ ...p, startAt: new Date(p.startAt), endAt: new Date(p.endAt), measuredUntil: new Date(p.measuredUntil) }))} repeatPromotionHref={viewer === "business" ? "/dashboard" : undefined} startIndex={(cursors.length - 1) * page.pageSize} hideHeading
-            emptyAction={onPromote && <button type="button" onClick={onPromote} className="mt-4 h-12 w-full rounded-full bg-[#0369A1] text-[16px] font-semibold text-white">Продвигать</button>}/>
+            emptyAction={onPromote && <button type="button" onClick={onPromote} className={`mt-4 h-12 w-full rounded-full text-[16px] font-semibold ${BOOST_TONE}`}>Продвигать</button>}/>
           {(cursors.length > 1 || page.nextCursor) && <div className="flex justify-between gap-3 text-sm">
             <button type="button" className="underline disabled:opacity-40" disabled={cursors.length === 1} onClick={() => setCursors(prev => prev.slice(0, -1))}>Новее</button>
             <button type="button" className="underline disabled:opacity-40" disabled={!page.nextCursor} onClick={() => { if (page.nextCursor) setCursors(prev => [...prev, page.nextCursor]); }}>Старше</button>

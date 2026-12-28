@@ -1,5 +1,6 @@
 "use client";
 
+import { BOOST_TONE } from "@/components/business/dashboard/dashboardPill";
 import { useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
@@ -20,7 +21,7 @@ export const BUSINESS_PUBLICATION_ACTION_NEUTRAL =
   "border border-[#ECE6DD] bg-white text-[#3A342E] hover:border-[#CFC8BF] hover:bg-[#FBF8F4] hover:text-[#141210]";
 
 export const BUSINESS_PUBLICATION_ACTION_PROMOTE =
-  "bg-[#3D7A3D] text-white shadow-[0_4px_14px_rgba(61,122,61,0.28)] hover:bg-[#2f6b2f] px-4 font-semibold";
+  `${BOOST_TONE} px-4 font-semibold`;
 
 /** Active Boost: muted stone slot + outer amber glow (see animate-mg-boost-amber-glow). No grey stroke. */
 export const BUSINESS_PUBLICATION_ACTION_PROMOTE_ACTIVE =
