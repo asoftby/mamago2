@@ -22,6 +22,7 @@ import {
   Edit,
   CheckCircle2,
 } from "lucide-react";
+import { useBackLink } from "@/components/ui/back-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -281,6 +282,7 @@ function StopCard({
 }
 
 export function RouteDetailClient({ route, canEdit }: Props) {
+  const goBack = useBackLink();
   const [shareOpen, setShareOpen] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [inPlan, setInPlan] = useState(false);
@@ -445,10 +447,11 @@ export function RouteDetailClient({ route, canEdit }: Props) {
             <div className="flex items-center justify-between h-12 pt-[20px]">
               <Link
                 href="/routes"
+                onClick={goBack}
                 className="hidden items-center gap-1.5 text-sm font-medium text-neutral-600 transition-colors hover:text-neutral-900 md:inline-flex"
               >
                 <ArrowLeft className="w-4 h-4" />
-                Маршруты
+                Назад
               </Link>
               <div className="flex items-center gap-2">
                 {route.isEditorial && (

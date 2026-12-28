@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowLeftIcon } from "@/components/icons/solar";
+import { canUseHistoryBack } from "@/hooks/useSmartBack";
 import { cn } from "@/lib/utils";
 
 /**
@@ -26,6 +27,20 @@ export function BackButtonIcon({ className }: { className?: string }) {
   return (
     <ArrowLeftIcon className={cn("h-5 w-5", className)} />
   );
+}
+
+/**
+ * «Назад» возвращает туда, откуда пришли. `href` остаётся запасным адресом:
+ * прямой заход по ссылке, открытие в новой вкладке, работа без JavaScript.
+ */
+export function useBackLink(onClick?: React.MouseEventHandler<HTMLAnchorElement>) {
+  return (event: React.MouseEvent<HTMLAnchorElement>) => {
+    onClick?.(event);
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!canUseHistoryBack()) return;
+    event.preventDefault();
+    window.history.back();
+  };
 }
 
 type SharedProps = {
@@ -58,11 +73,11 @@ export function BackButton({
   const label = ariaLabelFromProps(ariaLabel);
   const classes = getBackButtonClassName(className);
   const icon = <BackButtonIcon />;
+  const backLink = useBackLink(typeof href === "string" ? (props as AsLinkProps).onClick : undefined);
 
   if (typeof href === "string") {
-    const { onClick } = props as AsLinkProps;
     return (
-      <Link href={href} aria-label={label} className={classes} onClick={onClick}>
+      <Link href={href} aria-label={label} className={classes} onClick={backLink}>
         {icon}
       </Link>
     );

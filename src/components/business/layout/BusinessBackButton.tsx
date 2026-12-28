@@ -1,23 +1,11 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { BackButton } from "@/components/ui/back-button";
 import { buildBusinessCabinetNavModel } from "@/lib/business/cabinetCrumbs";
 
-/**
- * «Назад» кабинета: всегда на уровень выше (раздел → главная, вложенный экран → раздел).
- * Если родитель и есть предыдущая запись истории, возвращаемся в неё — с вкладкой и прокруткой.
- */
+/** «Назад» кабинета: туда, откуда пришли; при прямом заходе на уровень выше. */
 export function BusinessBackButton() {
-  const router = useRouter();
   const { showBack, parentHref } = buildBusinessCabinetNavModel(usePathname() ?? "");
-  if (!showBack) return null;
-
-  const goUp = () => {
-    const previous: unknown = window.history.state?.__mamagoPreviousPath;
-    if (typeof previous === "string" && previous.split("?")[0] === parentHref) router.back();
-    else router.push(parentHref);
-  };
-
-  return <BackButton aria-label="Назад" onClick={goUp} />;
+  return showBack ? <BackButton aria-label="Назад" href={parentHref} /> : null;
 }

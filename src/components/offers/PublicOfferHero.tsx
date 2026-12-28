@@ -68,7 +68,7 @@ export function PublicOfferHero({
   );
   return (
     <>
-    <EventTopBar backHref={`/${data.citySlug}/${isClass ? "classes" : "offers"}`} backLabel={label} title={data.title} isSaved={isSaved} onSave={onSave} />
+    <EventTopBar backHref={`/${data.citySlug}/${isClass ? "classes" : "offers"}`} title={data.title} isSaved={isSaved} onSave={onSave} />
     <PublicationHeroLayout
       details={details}
       media={

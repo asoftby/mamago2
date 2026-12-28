@@ -63,22 +63,6 @@ export function InvoiceRequest({ businessId, offers, payer, invoicing }: { busin
     } catch { setStatus("failed"); }
   }
 
-  const steps = [
-    "Получаете счёт и пересылаете бухгалтеру",
-    "Оплачиваете с расчётного счёта",
-    pro ? "Включаем PRO" : "Зачисляем деньги на баланс",
-  ];
-  const stepList = (
-    <ol className="space-y-2">
-      {steps.map((step, i) => (
-        <li key={step} className="flex items-center gap-3 text-[14px] text-[#141210]">
-          <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[12px] font-semibold text-[#0369A1]">{i + 1}</span>
-          {step}
-        </li>
-      ))}
-    </ol>
-  );
-
   return (
     <div className="space-y-4">
       {offers ? (
@@ -129,8 +113,6 @@ export function InvoiceRequest({ businessId, offers, payer, invoicing }: { busin
           {!valid && <p className="text-[13px] text-[#9B1C31]">Введите сумму от {MIN_TOP_UP} BYN</p>}
         </fieldset>
       )}
-
-      {stepList}
 
       <p className="text-[14px] text-[#6F675F]">
         {payer ? <>Плательщик: <span className="font-medium text-[#141210]">{payer.name}</span>. </> : "Чтобы выставить счёт, обязательно заполните реквизиты. "}
