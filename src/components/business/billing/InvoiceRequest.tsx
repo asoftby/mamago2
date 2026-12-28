@@ -20,10 +20,7 @@ const CHOICE = "cursor-pointer rounded-2xl bg-white ring-[#0369A1] has-[:checked
 const PRESETS = [20, 50, 100];
 const MIN_TOP_UP = 5;
 /** Only what the paid plan really lifts from the free one. */
-const PRO_BENEFITS = [
-  { title: "Предложения без ограничений", free: "на бесплатном — одно" },
-  { title: "Онлайн-запись на все события", free: "на бесплатном — на одно" },
-];
+const PRO_BENEFITS = ["Предложения без ограничений", "Онлайн-запись на все события"];
 
 const money = (value: number | string) => renderCurrencyText(formatPrice(value, { hideZero: true }), { iconSize: "digit" });
 
@@ -89,10 +86,10 @@ export function InvoiceRequest({ businessId, offers, payer, invoicing }: { busin
           <div>
             <p className="text-[22px] font-semibold leading-tight text-[#141210]">Больше записей без ограничений</p>
             <ul className="mt-3 space-y-2">
-              {PRO_BENEFITS.map(item => (
-                <li key={item.title} className="flex items-start gap-3">
+              {PRO_BENEFITS.map(title => (
+                <li key={title} className="flex items-start gap-3">
                   <CheckIcon className="mt-0.5 h-5 w-5 shrink-0 text-[#0369A1]" />
-                  <span className="text-[16px] font-medium text-[#141210]">{item.title}<span className="block text-[13px] font-normal text-[#6F675F]">{item.free}</span></span>
+                  <span className="text-[16px] font-medium text-[#141210]">{title}</span>
                 </li>
               ))}
             </ul>
