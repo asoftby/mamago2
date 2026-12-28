@@ -199,7 +199,7 @@ export function AccountDropdownContent({
 
         {otherCabinets.length ? (
           <div className="border-t border-[#EDE9E3] py-3">
-            <CabinetTiles targets={otherCabinets} onOpen={openCabinet} />
+            <CabinetTiles compact targets={otherCabinets} onOpen={openCabinet} />
           </div>
         ) : null}
 

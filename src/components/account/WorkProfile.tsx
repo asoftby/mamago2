@@ -50,7 +50,7 @@ export function WorkProfile({ surface }: { surface: "business" | "admin" }) {
       <div className={PROFILE_GROUP}>
         {business && typeof balance === "number" ? (
           <button type="button" className={`${CABINET_TILE} mb-2 bg-[#E0F2FE] text-[#075985]`} onClick={handlers.onGoToBusinessBilling}>
-            <WalletIcon className="h-5 w-5 shrink-0" aria-hidden />
+            <WalletIcon className="h-6 w-6 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1">
               Баланс {renderCurrencyText(formatPrice(balance, { hideZero: false }), { iconSize: "sm" })}
             </span>
