@@ -102,7 +102,7 @@ export function InvoiceRequest({ businessId, offers, payer, invoicing }: { busin
                 <input type="radio" name="period" checked={code === item.code} onChange={() => choose(() => setCode(item.code))} className="h-4 w-4 accent-[#0369A1]" />
                 <span className="min-w-0 flex-1">
                   <strong className="block text-[16px] text-[#141210]">{item.period}</strong>
-                  {item === yearly && <span className="block text-[13px] font-medium text-[#1E7A46]">{giftMonths > 0 ? `${giftMonths} мес. в подарок и ` : ""}+{money(50)} на продвижение</span>}
+                  {item === yearly && giftMonths > 0 && <span className="block text-[13px] font-medium text-[#1E7A46]">{giftMonths} мес. в подарок</span>}
                 </span>
                 <strong className="shrink-0 text-[18px] tabular-nums text-[#141210]">{money(item.price)}</strong>
               </label>

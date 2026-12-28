@@ -52,13 +52,13 @@ test("administrators confirm bank payments and grant PRO outside the advertising
   // The same code must work on DEV and PROD, not only in the test environment.
   process.env.APP_ENV = "production";
   try {
-    await t.test("migration creates approved plans, hidden from businesses", async () => {
+    await t.test("migrations create approved plans, offered to businesses", async () => {
       assert.deepEqual([monthly.price.toFixed(2), monthly.interval], ["59.00", "MONTH"]);
       assert.deepEqual([yearly.price.toFixed(2), yearly.interval], ["590.00", "YEAR"]);
       for (const plan of [monthly, yearly]) {
-        assert.deepEqual([plan.isActive, plan.isVisible, plan.hasPriorityBoost], [true, false, false]);
+        assert.deepEqual([plan.isActive, plan.isVisible, plan.hasPriorityBoost], [true, true, false]);
       }
-      assert.deepEqual(await proOffers(), []);
+      assert.deepEqual((await proOffers()).map(offer => offer.code), ["business_pro", "business_pro_yearly"]);
     });
 
     await t.test("routes reject anonymous, non-admin, cross-site and malformed requests", async () => {

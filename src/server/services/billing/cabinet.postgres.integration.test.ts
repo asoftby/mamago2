@@ -38,7 +38,8 @@ test("verified owners can ask for an invoice without activating PRO or moving mo
     members: { create: { userId: owner.id, role: "OWNER" } },
   } });
   const businessId = business.id;
-  // Migrated PRO plans stay hidden until launch.
+  // Migrated PRO plans are offered; a hidden one disappears from the cabinet.
+  await prisma.plan.updateMany({ where: { code: { in: ["business_pro", "business_pro_yearly"] } }, data: { isVisible: false } });
   assert.deepEqual(await proOffers(), []);
   await prisma.plan.update({ where: { code: "business_pro" }, data: { isVisible: true } });
   await prisma.plan.update({ where: { code: "business_pro_yearly" }, data: { isVisible: true, price: "490.00" } });
