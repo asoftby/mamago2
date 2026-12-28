@@ -1,3 +1,4 @@
+import { planMonths } from "@/lib/billing/proTerms";
 import { BillingTransactionType } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { countPendingReviews } from "@/lib/admin/getReviewsPendingCount";
@@ -113,13 +114,13 @@ export async function getRevenueSnapshot(
         }),
         prisma.subscription.findMany({
           where: { status: "ACTIVE" },
-          select: { plan: { select: { price: true, interval: true } } },
+          select: { plan: { select: { code: true, price: true, interval: true } } },
         }),
       ]);
 
     const mrr = activeSubs.reduce((sum, sub) => {
       const price = Number(sub.plan.price);
-      return sum + (sub.plan.interval === "MONTH" ? price : price / 12);
+      return sum + price / planMonths(sub.plan.code, sub.plan.interval);
     }, 0);
 
     return {

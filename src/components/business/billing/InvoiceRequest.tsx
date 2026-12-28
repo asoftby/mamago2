@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { BelarusianRubleIcon, renderCurrencyText } from "@/components/icons/BelarusianRubleIcon";
 import { CheckIcon } from "@/components/icons/solar";
 import { FIELD, LABEL, SUBMIT } from "@/components/business/shared/modalFields";
+import { PRO_TERMS } from "@/lib/billing/proTerms";
 import { formatPrice } from "@/lib/formatters/format-price";
 import { BUSINESS_BILLING_REQUISITES_HREF } from "@/lib/business/navigation";
 import { buildBusinessPath } from "@/lib/routing/surface";
@@ -29,10 +30,11 @@ const money = (value: number | string) => renderCurrencyText(formatPrice(value, 
 /** One invoice request for both purchases: PRO (with offers) and an advertising top-up. */
 export function InvoiceRequest({ businessId, offers, payer, invoicing }: { businessId: string; offers?: Offer[]; payer: InvoicePayer; invoicing: boolean }) {
   const pro = Boolean(offers);
-  const monthly = offers?.find(item => item.code === "business_pro");
   const yearly = offers?.find(item => item.code === "business_pro_yearly");
-  const giftMonths = monthly && yearly ? Math.floor(12 - Number(yearly.price) / Number(monthly.price)) : 0;
-  const [code, setCode] = useState((yearly ?? monthly)?.code);
+  const quarter = offers?.find(item => item.code === "business_pro_quarter");
+  const giftMonths = quarter && yearly ? Math.floor(12 - Number(yearly.price) / (Number(quarter.price) / 3)) : 0;
+  const bonus = PRO_TERMS.business_pro_yearly.adBonus;
+  const [code, setCode] = useState((yearly ?? quarter)?.code);
   const [amount, setAmount] = useState("50");
   const router = useRouter();
   const [status, setStatus] = useState<"idle" | "sending" | "failed">("idle");
@@ -97,12 +99,12 @@ export function InvoiceRequest({ businessId, offers, payer, invoicing }: { busin
           </div>
           <fieldset disabled={pending} className="space-y-2">
             <legend className="sr-only">Срок PRO</legend>
-            {[yearly, monthly].map(item => item && (
+            {[yearly, quarter].map(item => item && (
               <label key={item.code} className={cn(CHOICE, "flex items-center gap-3 p-4")}>
                 <input type="radio" name="period" checked={code === item.code} onChange={() => choose(() => setCode(item.code))} className="h-4 w-4 accent-[#0369A1]" />
                 <span className="min-w-0 flex-1">
                   <strong className="block text-[16px] text-[#141210]">{item.period}</strong>
-                  {item === yearly && giftMonths > 0 && <span className="block text-[13px] font-medium text-[#1E7A46]">{giftMonths} мес. в подарок</span>}
+                  {item === yearly && <span className="block text-[13px] font-medium text-[#1E7A46]">{giftMonths > 0 ? `${giftMonths} мес. в подарок и ` : ""}+{money(bonus)} на продвижение</span>}
                 </span>
                 <strong className="shrink-0 text-[18px] tabular-nums text-[#141210]">{money(item.price)}</strong>
               </label>

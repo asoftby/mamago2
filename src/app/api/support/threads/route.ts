@@ -12,11 +12,12 @@ import { INVOICE_SUBJECT, writeInvoice } from "@/lib/billing/invoice";
 import { invoicePayer } from "@/lib/billing/payer";
 import { getSeller } from "@/server/billing/seller";
 import { isSupportStaff, requireSupportBusinessAccess, requireSupportMessageActor, SupportAccessError } from "@/server/support/supportAccess";
+import { PRO_SALE_CODES } from "@/lib/billing/proTerms";
 
 const invoiceInput = z.object({
   businessId: z.string().min(1),
   requestKey: z.string().uuid(),
-  invoice: z.object({ code: z.enum(["advertising", "business_pro", "business_pro_yearly"]), price: z.string().optional() }),
+  invoice: z.object({ code: z.enum(["advertising", ...PRO_SALE_CODES]), price: z.string().optional() }),
 });
 
 const createInput = z.object({

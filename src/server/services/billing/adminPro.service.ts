@@ -8,6 +8,7 @@ import { BILLING_CURRENCY, normalizeFinancialAmount } from "@/lib/billing/money"
 import { getLocalDateKey } from "@/lib/date/localDateKey";
 import { logAdminAudit } from "@/server/services/adminAuditLog.service";
 import { PRO_PRICING_CODES } from "./adminProPricing.service";
+import { proTerm } from "@/lib/billing/proTerms";
 import { ensureBillingAccountForBusiness } from "./billingAccount.service";
 import { findActiveProTerm, lockBusinessForAdmin, settleProPayment } from "./proPeriod";
 
@@ -165,14 +166,14 @@ export async function getAdminProState(businessId: string, now = new Date()) {
     prisma.billingAccount.findUnique({ where: { businessId }, select: { id: true } }),
     prisma.plan.findMany({
       where: { code: { in: [...PRO_PRICING_CODES] }, isActive: true, currency: BILLING_CURRENCY },
-      orderBy: { code: "asc" }, select: { id: true, interval: true, price: true },
+      orderBy: { code: "desc" }, select: { id: true, code: true, price: true },
     }),
   ]);
   const term = account && await findActiveProTerm(prisma, account.id, now);
   return {
     term: term ? { trial: term.status === "TRIALING", until: term.currentPeriodEnd.toISOString() } : null,
     plans: plans.map(plan => ({
-      id: plan.id, label: plan.interval === "YEAR" ? "PRO на год" : "PRO на месяц", price: plan.price.toFixed(2),
+      id: plan.id, label: "PRO на " + proTerm(plan.code)!.period.toLowerCase(), price: plan.price.toFixed(2),
     })),
   };
 }

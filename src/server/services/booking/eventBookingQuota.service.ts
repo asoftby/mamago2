@@ -31,6 +31,7 @@ const PAID_PLAN_CODES = [
   "business_basic",
   "business_pro",
   "business_pro_yearly",
+  "business_pro_quarter",
   "business_premium",
 ];
 

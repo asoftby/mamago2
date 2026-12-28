@@ -1,5 +1,6 @@
 "use client";
 
+import { proTerm } from "@/lib/billing/proTerms";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -23,7 +24,7 @@ function PriceForm({ plan }: { plan: ProPricePlan }) {
   const [refreshing, startTransition] = useTransition();
   const busy = pending || refreshing;
   const [conflict, setConflict] = useState(false);
-  const label = plan.code === "business_pro_yearly" ? "Годовой PRO" : "Ежемесячный PRO";
+  const label = "PRO на " + (proTerm(plan.code)?.period.toLowerCase() ?? plan.code);
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

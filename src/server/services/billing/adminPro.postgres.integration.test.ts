@@ -47,23 +47,25 @@ test("administrators confirm bank payments and grant PRO outside the advertising
     businesses.push(business.id);
     return business.id;
   }
-  const monthly = await prisma.plan.findUniqueOrThrow({ where: { code: "business_pro" } });
+  const quarter = await prisma.plan.findUniqueOrThrow({ where: { code: "business_pro_quarter" } });
+  const retired = await prisma.plan.findUniqueOrThrow({ where: { code: "business_pro" } });
   const yearly = await prisma.plan.findUniqueOrThrow({ where: { code: "business_pro_yearly" } });
   // The same code must work on DEV and PROD, not only in the test environment.
   process.env.APP_ENV = "production";
   try {
     await t.test("migrations create approved plans, offered to businesses", async () => {
-      assert.deepEqual([monthly.price.toFixed(2), monthly.interval], ["59.00", "MONTH"]);
+      assert.deepEqual([quarter.price.toFixed(2), quarter.interval], ["177.00", "MONTH"]);
       assert.deepEqual([yearly.price.toFixed(2), yearly.interval], ["590.00", "YEAR"]);
-      for (const plan of [monthly, yearly]) {
+      assert.equal(retired.isVisible, false);
+      for (const plan of [quarter, yearly]) {
         assert.deepEqual([plan.isActive, plan.isVisible, plan.hasPriorityBoost], [true, true, false]);
       }
-      assert.deepEqual((await proOffers()).map(offer => offer.code), ["business_pro", "business_pro_yearly"]);
+      assert.deepEqual((await proOffers()).map(offer => offer.code), ["business_pro_yearly", "business_pro_quarter"]);
     });
 
     await t.test("routes reject anonymous, non-admin, cross-site and malformed requests", async () => {
       const businessId = await newBusiness();
-      const payment = { businessId, planId: monthly.id, amount: "59.00", documentNumber: "17", documentDate: "2026-12-01" };
+      const payment = { businessId, planId: quarter.id, amount: "177.00", documentNumber: "17", documentDate: "2026-12-01" };
       const grant = { businessId, requestId: randomUUID(), days: 5, reason: "Synthetic" };
       for (const [handler, path, body] of [
         [postPayment, "/api/admin/billing/pro-payment", payment], [postGrant, "/api/admin/billing/pro-grant", grant],
@@ -80,7 +82,7 @@ test("administrators confirm bank payments and grant PRO outside the advertising
       for (const bad of [{ days: 0 }, { days: 366 }, { days: 1.5 }, { reason: " " }]) {
         assert.equal((await postAs(postGrant, "/pro-grant", admin.id, { ...grant, ...bad })).status, 400);
       }
-      assert.equal((await postAs(postPayment, "/pro-payment", admin.id, { ...payment, amount: "58.99" })).status, 409);
+      assert.equal((await postAs(postPayment, "/pro-payment", admin.id, { ...payment, amount: "176.99" })).status, 409);
       assert.equal((await postAs(postPayment, "/pro-payment", admin.id, { ...payment, businessId: "missing" })).status, 404);
       await assert.rejects(confirmProPayment(payment, owners[0]), /NOT_FOUND/);
       await assert.rejects(grantPro(grant, owners[0]), /NOT_FOUND/);
@@ -94,11 +96,11 @@ test("administrators confirm bank payments and grant PRO outside the advertising
     await t.test("one bank document pays once, and paid time is never lost", async () => {
       const businessId = await newBusiness();
       const start = new Date("2027-01-15T10:00:00Z");
-      const payment = { businessId, planId: monthly.id, amount: "59", documentNumber: "ab 12", documentDate: "2027-01-14" };
+      const payment = { businessId, planId: quarter.id, amount: "177", documentNumber: "ab 12", documentDate: "2027-01-14" };
       const results = await Promise.all([1, 2, 3].map(() => confirmProPayment(payment, admin.id, start)));
       assert.equal(results.filter(result => !result.replay).length, 1);
       assert.equal(new Set(results.map(result => result.paidUntil)).size, 1);
-      assert.equal(results[0].paidUntil, "2027-02-15T10:00:00.000Z");
+      assert.equal(results[0].paidUntil, "2027-04-15T10:00:00.000Z");
       // Spacing and case do not turn one document into two.
       assert.equal((await confirmProPayment({ ...payment, documentNumber: " AB  12 " }, admin.id, start)).replay, true);
       await assert.rejects(confirmProPayment({ ...payment, planId: yearly.id, amount: "590.00" }, admin.id, start), /CONFLICT/);
@@ -111,40 +113,40 @@ test("administrators confirm bank payments and grant PRO outside the advertising
       await Promise.all(["13", "14"].map(documentNumber =>
         confirmProPayment({ ...payment, documentNumber }, admin.id, later)));
       const subscription = await prisma.subscription.findFirstOrThrow({ where: { billingAccountId: account.id } });
-      assert.equal(subscription.currentPeriodEnd.toISOString(), "2027-04-15T10:00:00.000Z");
+      assert.equal(subscription.currentPeriodEnd.toISOString(), "2027-10-15T10:00:00.000Z");
 
       // Moving to the annual plan adds a year after the paid months.
       const annual = await confirmProPayment(
         { ...payment, planId: yearly.id, amount: "590.00", documentNumber: "15" }, admin.id, later);
       assert.equal(annual.subscriptionId, subscription.id);
-      assert.equal(annual.paidUntil, "2028-04-15T10:00:00.000Z");
+      assert.equal(annual.paidUntil, "2028-10-15T10:00:00.000Z");
       assert.equal((await prisma.subscription.findUniqueOrThrow({ where: { id: subscription.id } })).planId, yearly.id);
 
       const entries = await prisma.billingTransaction.findMany({
-        where: { billingAccountId: account.id, type: { not: "DEPOSIT_TOPUP" } }, orderBy: { createdAt: "asc" },
+        where: { billingAccountId: account.id, type: { notIn: ["DEPOSIT_TOPUP", "BONUS_CREDIT"] } }, orderBy: { createdAt: "asc" },
       });
       assert.deepEqual(entries.map(entry => entry.type),
         ["SUBSCRIPTION_CHARGE", "SUBSCRIPTION_RENEWAL", "SUBSCRIPTION_RENEWAL", "SUBSCRIPTION_RENEWAL"]);
       assert.ok(entries.every(entry => !entry.affectsAdvertisingDeposit));
       assert.equal(entries[0].description, "Оплата mamaGo PRO, платёж № AB 12 от 14.01.2027");
-      assert.equal(await recalculateDepositBalance(account.id), 17.5);
+      assert.equal(await recalculateDepositBalance(account.id), 67.5);
       const summary = await getBillingTransactionsSummary({ businessId });
-      assert.deepEqual([summary.totalTopups, summary.totalCharges, summary.netChange, summary.transactionsCount], [17.5, 0, 17.5, 5]);
+      assert.deepEqual([summary.totalTopups, summary.totalCharges, summary.netChange, summary.transactionsCount], [17.5, 0, 67.5, 6]);
       assert.equal(await prisma.adminAuditLog.count({
         where: { action: "PRO_PAYMENT_CONFIRMED", entityId: { in: entries.map(entry => entry.id) } },
       }), 4);
 
       // After expiry a new payment starts from its confirmation, not from the old end.
-      const late = await confirmProPayment({ ...payment, documentNumber: "16" }, admin.id, new Date("2028-05-01T10:00:00Z"));
+      const late = await confirmProPayment({ ...payment, documentNumber: "16" }, admin.id, new Date("2028-11-01T10:00:00Z"));
       assert.notEqual(late.subscriptionId, subscription.id);
-      assert.equal(late.paidUntil, "2028-06-01T10:00:00.000Z");
+      assert.equal(late.paidUntil, "2029-02-01T10:00:00.000Z");
     });
 
     await t.test("another business may pay with the same document number", async () => {
       const [first, second] = [await newBusiness(), await newBusiness()];
       const now = new Date("2027-01-15T10:00:00Z");
       const results = await Promise.all([first, second].map(businessId => confirmProPayment(
-        { businessId, planId: monthly.id, amount: "59.00", documentNumber: "1", documentDate: "2027-01-15" }, admin.id, now)));
+        { businessId, planId: quarter.id, amount: "177.00", documentNumber: "1", documentDate: "2027-01-15" }, admin.id, now)));
       assert.ok(results.every(result => !result.replay));
       assert.notEqual(results[0].transactionId, results[1].transactionId);
     });
@@ -166,11 +168,11 @@ test("administrators confirm bank payments and grant PRO outside the advertising
       assert.equal(extended.until, new Date(now.getTime() + 15 * DAY).toISOString());
 
       const paid = await confirmProPayment(
-        { businessId, planId: monthly.id, amount: "59.00", documentNumber: "9", documentDate: "2027-01-15" }, admin.id, now);
+        { businessId, planId: quarter.id, amount: "177.00", documentNumber: "9", documentDate: "2027-01-15" }, admin.id, now);
       assert.equal(paid.subscriptionId, extended.subscriptionId);
-      assert.equal(paid.paidUntil, "2027-02-28T10:00:00.000Z");
+      assert.equal(paid.paidUntil, "2027-04-30T10:00:00.000Z");
       const paidMore = await grantPro({ ...grant, requestId: randomUUID(), days: 1 }, admin.id, now);
-      assert.equal(paidMore.until, "2027-03-01T10:00:00.000Z");
+      assert.equal(paidMore.until, "2027-05-01T10:00:00.000Z");
       assert.deepEqual((await getAdminProState(businessId, now)).term, { trial: false, until: paidMore.until });
       assert.equal(await prisma.billingTransaction.count({ where: { billingAccountId: account.id } }), 1);
       const audits = await prisma.adminAuditLog.findMany({

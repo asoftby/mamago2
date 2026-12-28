@@ -30,7 +30,7 @@ test("synthetic PRO confirmation is admin-only, idempotent and outside the adver
   for (let i = 0; i < 3; i++) owners.push(await prisma.user.create({ data: { email: `${randomUUID()}@example.test` } }));
   const businesses = await Promise.all(owners.map(owner =>
     prisma.business.create({ data: { ownerUserId: owner.id, name: "Synthetic PRO confirmation" } })));
-  const monthly = await prisma.plan.update({ where: { code: "business_pro" }, data: { price: "59.00" } });
+  const monthly = await prisma.plan.update({ where: { code: "business_pro_quarter" }, data: { price: "59.00" } });
   const yearly = await prisma.plan.update({ where: { code: "business_pro_yearly" }, data: { price: "566.00" } });
   try {
     const first = { businessId: businesses[0].id, planId: monthly.id, amount: "59.00", paymentReference: reference() };
@@ -46,7 +46,7 @@ test("synthetic PRO confirmation is admin-only, idempotent and outside the adver
     ]);
     assert.equal(confirmations.filter(result => result.replay).length, 1);
     assert.equal(confirmations[0].transactionId, confirmations[1].transactionId);
-    assert.equal(confirmations[0].paidUntil, "2027-02-27T22:30:45.123Z");
+    assert.equal(confirmations[0].paidUntil, "2027-04-29T22:30:45.123Z");
     const account = await prisma.billingAccount.findUniqueOrThrow({ where: { businessId: first.businessId } });
     assert.equal(account.depositBalance.toFixed(2), "0.00");
     assert.equal(await prisma.subscription.count({ where: { billingAccountId: account.id } }), 1);
@@ -63,10 +63,10 @@ test("synthetic PRO confirmation is admin-only, idempotent and outside the adver
 
     const renewal = await confirmTestProPayment({ ...first, amount: "64.00", paymentReference: reference() }, actor.id, new Date("2027-02-15T10:00:00Z"));
     assert.equal(renewal.subscriptionId, confirmations[0].subscriptionId);
-    assert.equal(renewal.paidUntil, "2027-03-27T22:30:45.123Z");
-    const late = await confirmTestProPayment({ ...first, amount: "64.00", paymentReference: reference() }, actor.id, new Date("2027-04-04T10:00:00Z"));
+    assert.equal(renewal.paidUntil, "2027-07-29T22:30:45.123Z");
+    const late = await confirmTestProPayment({ ...first, amount: "64.00", paymentReference: reference() }, actor.id, new Date("2027-09-04T10:00:00Z"));
     assert.notEqual(late.subscriptionId, renewal.subscriptionId);
-    assert.equal(late.paidUntil, "2027-05-04T10:00:00.000Z");
+    assert.equal(late.paidUntil, "2027-12-04T10:00:00.000Z");
 
     assert.equal(await prisma.billingTransaction.count({
       where: { billingAccountId: account.id, type: "BONUS_CREDIT" },
@@ -90,9 +90,9 @@ test("synthetic PRO confirmation is admin-only, idempotent and outside the adver
     assert.equal(bonuses[0].currency, "BYN");
     assert.equal(bonuses[0].status, "SUCCEEDED");
     assert.equal(bonuses[0].parentTransactionId, leap.transactionId);
-    assert.equal(bonuses[0].affectsAdvertisingDeposit, false);
-    assert.equal(annualAccount.depositBalance.toFixed(2), "0.00");
-    assert.equal(await recalculateDepositBalance(annualAccount.id), 0);
+    assert.equal(bonuses[0].affectsAdvertisingDeposit, true);
+    assert.equal(annualAccount.depositBalance.toFixed(2), "50.00");
+    assert.equal(await recalculateDepositBalance(annualAccount.id), 50);
     const originalEnv = process.env.APP_ENV;
     process.env.APP_ENV = "prod";
     try { assert.equal((await postAs(actor.id, { ...annual, currency: "BYN" })).status, 404); }
