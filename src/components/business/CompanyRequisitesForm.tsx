@@ -84,10 +84,12 @@ export function CompanyRequisitesForm() {
   return (
     <section className="space-y-4">
       <div className="space-y-1">
-        <h2 className="!m-0 !text-[20px] font-semibold text-[#141210]">Для счетов и актов</h2>
-        <p className="text-[14px] text-[#8a8179]">
-          {own ? `${businessIdentity.legalName || "Тип деятельности не уточнён"} · УНП ${businessIdentity.unp || "не указан"}` : "Оплачивает другое лицо"}
-        </p>
+        <h2 className="t-section !m-0 text-[#141210]">Для счетов и актов</h2>
+        {loading || loadFailed ? null : (
+          <p className="text-[14px] text-[#8a8179]">
+            {own ? `${businessIdentity.legalName || "Тип деятельности не уточнён"} · УНП ${businessIdentity.unp || "не указан"}` : "Оплачивает другое лицо"}
+          </p>
+        )}
       </div>
       {loading ? <p role="status">Загрузка реквизитов…</p> : (
         <form onSubmit={save} className="space-y-3">

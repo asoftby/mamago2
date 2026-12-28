@@ -3,46 +3,28 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ContentStatus } from "@prisma/client";
-import { format } from "date-fns";
-import { ru } from "date-fns/locale";
-import { Button } from "@/components/ui/button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Trash2, MapPin, Archive, ArchiveRestore, AlertTriangle, Eye, Pencil, BarChart3 } from "lucide-react";
-import { toast } from "@/lib/toast";
-import { Badge } from "@/components/ui/badge";
-import { getPlaceSearchAddressMetaLine } from "@/lib/placeLocationString";
-import { calculateUrgency } from "@/lib/improvementRequest/urgency";
-import { PublicationStatusChip } from "@/components/business/shared/PublicationStatusChip";
-import { cn } from "@/lib/utils";
-import { resolvePlaceLogoImage } from "@/lib/place/resolvePlaceLogoImage";
-import { getAbsolutePlacePublicUrl } from "@/lib/placePublicUrl";
-import { getPlacePreviewPath } from "@/lib/content-preview/paths";
+import { ArchiveIcon, EyeIcon, PencilIcon, TrashIcon, UnarchiveIcon } from "@/components/icons/solar";
+import { DASHBOARD_PILL } from "@/components/business/dashboard/dashboardPill";
 import { PublicationStatisticsDialog } from "@/components/business/shared/PublicationStatisticsDialog";
 import {
-  BusinessPublicationCard,
-  BUSINESS_PUBLICATION_ACTION_BUTTON,
-  BUSINESS_PUBLICATION_ACTION_DANGER_ICON,
-  BUSINESS_PUBLICATION_ACTION_ICON,
-  BUSINESS_PUBLICATION_ACTION_NEUTRAL,
-  BUSINESS_PUBLICATION_ACTIONS_ICON_ROW,
-  BUSINESS_PUBLICATION_ACTIONS_PRIMARY_ROW,
-} from "@/components/business/shared/BusinessPublicationCard";
-import { formatUpdatedAgo } from "@/lib/date/formatUpdatedAgo";
+  PublicationMenu,
+  PublicationRow,
+  PublicationStatusLine,
+  type PublicationMenuItem,
+  type PublicationRowStatus,
+} from "@/components/business/shared/PublicationRow";
+import { needsPublicationEdit } from "@/lib/business/dashboardPublications";
+import { getPlacePreviewPath } from "@/lib/content-preview/paths";
+import { resolvePlaceLogoImage } from "@/lib/place/resolvePlaceLogoImage";
+import { getPlaceSearchAddressMetaLine } from "@/lib/placeLocationString";
+import { getAbsolutePlacePublicUrl } from "@/lib/placePublicUrl";
+import { resolvePublicationDisplayStatus } from "@/lib/publication/displayStatus";
+import { toast } from "@/lib/toast";
 
 interface PlaceCardData {
   id: string;
   title: string;
   shortAddress?: string | null;
-  displayTitle?: string; // Optional pre-computed display title
   status: ContentStatus;
   formattedAddr: string | null;
   customAddress: string | null;
@@ -50,95 +32,38 @@ interface PlaceCardData {
   floor?: string | null;
   unit?: string | null;
   unitLabel?: string | null;
-  moderatorComment: string | null;
-  revisionRequestedAt: Date | null;
   archivedAt?: Date | null;
   logoImageId?: string | null;
-  hasActiveImprovementRequests?: boolean;
-  city?: {
-    name: string;
-    hasMetro: boolean;
-    metroMaxDistanceM: number | null;
-  } | null;
-  images: Array<{
-    id: string;
-    url: string;
-    kind: string;
-  }>;
-  activeRevision?: {
-    id: string;
-    status: string;
-    moderatorComment: string | null;
-    revisionRequestedAt: Date | null;
-  } | null;
-  improvementRequests?: Array<{
-    id: string;
-    status: string;
-    severity: string;
-    title: string;
-    dueAt: Date | null;
-  }>;
-  updatedAt: Date;
-  createdAt: Date;
+  city?: { name: string } | null;
+  images: Array<{ id: string; url: string; kind: string }>;
+  activeRevision?: { status: string } | null;
+  improvementRequests?: Array<{ status: string }>;
 }
 
 interface PlaceCardHorizontalProps {
   place: PlaceCardData;
   onDelete?: (placeId: string) => void;
-  onArchive?: (placeId: string) => void;
-  onUnarchive?: (placeId: string) => void;
+  onArchive?: (placeId: string) => Promise<void> | void;
+  onUnarchive?: (placeId: string) => Promise<void> | void;
 }
 
+/** Место в той же строке, что и событие. */
 export function PlaceCardHorizontal({ place, onDelete, onArchive, onUnarchive }: PlaceCardHorizontalProps) {
-  const [showArchiveDialog, setShowArchiveDialog] = useState(false);
-  const [isArchiving, setIsArchiving] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [statisticsOpen, setStatisticsOpen] = useState(false);
 
-  
-  // Determine effective status (revision takes precedence for display)
-  const hasActiveRevision = place.activeRevision && 
-    ["DRAFT", "PENDING", "NEEDS_REVISION"].includes(place.activeRevision.status);
-  
-  const displayStatus = hasActiveRevision && place.status === "PUBLISHED"
-    ? place.activeRevision!.status
-    : place.status;
-  
-  // Check for active improvement requests
-  const activeImprovementRequests = place.improvementRequests?.filter(
-    req => req.status === "OPEN" || req.status === "IN_PROGRESS"
-  ) || [];
-  
-  const hasActiveImprovementRequest = activeImprovementRequests.length > 0 || place.hasActiveImprovementRequests;
-  
-  // Calculate most urgent improvement request
-  let mostUrgentRequest = null;
-  let mostUrgentUrgency = null;
-  
-  if (activeImprovementRequests.length > 0) {
-    // Sort by urgency and severity
-    const sorted = [...activeImprovementRequests].sort((a, b) => {
-      const urgencyA = calculateUrgency(a.dueAt);
-      const urgencyB = calculateUrgency(b.dueAt);
-      
-      if (urgencyA?.level === "overdue" && urgencyB?.level !== "overdue") return -1;
-      if (urgencyA?.level !== "overdue" && urgencyB?.level === "overdue") return 1;
-      if (urgencyA?.urgent && !urgencyB?.urgent) return -1;
-      if (!urgencyA?.urgent && urgencyB?.urgent) return 1;
-      
-      const severityOrder = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
-      const severityA = severityOrder[a.severity as keyof typeof severityOrder] ?? 4;
-      const severityB = severityOrder[b.severity as keyof typeof severityOrder] ?? 4;
-      
-      return severityA - severityB;
-    });
-    
-    mostUrgentRequest = sorted[0];
-    mostUrgentUrgency = calculateUrgency(mostUrgentRequest.dueAt);
-  }
-  
-  // Get display values
-  const displayTitle = place.displayTitle || place.title || "Без названия";
-  const addressFormatted = getPlaceSearchAddressMetaLine({
+  // Правка опубликованного места живёт отдельной ревизией — показываем её статус.
+  const revision = place.activeRevision && ["DRAFT", "PENDING", "NEEDS_REVISION"].includes(place.activeRevision.status)
+    ? (place.activeRevision.status as ContentStatus)
+    : null;
+  const effective = revision && place.status === "PUBLISHED" ? revision : place.status;
+  const display = resolvePublicationDisplayStatus({ status: effective, archivedAt: place.archivedAt });
+  const needsFix = !place.archivedAt && (needsPublicationEdit(effective) || Boolean(place.improvementRequests?.length));
+  const status: PublicationRowStatus = needsFix
+    ? { label: "Требует правок", tone: "alert" }
+    : { label: display.label, tone: display.tone === "success" ? "success" : display.tone === "muted" ? "muted" : "alert" };
+
+  const address = getPlaceSearchAddressMetaLine({
     city: place.city ? { name: place.city.name } : null,
     shortAddress: place.shortAddress,
     formattedAddr: place.formattedAddr,
@@ -147,243 +72,55 @@ export function PlaceCardHorizontal({ place, onDelete, onArchive, onUnarchive }:
     unit: place.unit,
     unitLabel: place.unitLabel,
   });
-  const displayAddress =
-    addressFormatted !== "Место"
-      ? addressFormatted
-      : place.formattedAddr?.trim() ||
-        place.customAddress?.trim() ||
-        "Локация не задана";
-  
-  // Calculate days since revision request
-  let daysSinceRevision: number | null = null;
-  if (hasActiveRevision && place.activeRevision!.status === "NEEDS_REVISION" && place.activeRevision!.revisionRequestedAt) {
-    const now = new Date();
-    const requestedAt = new Date(place.activeRevision!.revisionRequestedAt);
-    const diffMs = now.getTime() - requestedAt.getTime();
-    daysSinceRevision = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  } else if (place.status === "NEEDS_REVISION" && place.revisionRequestedAt) {
-    const now = new Date();
-    const requestedAt = new Date(place.revisionRequestedAt);
-    const diffMs = now.getTime() - requestedAt.getTime();
-    daysSinceRevision = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  }
-  
-  // Обложка: лого по logoImageId / kind LOGO, иначе первое фото
-  const logoResolved = resolvePlaceLogoImage(place.images, place.logoImageId);
-  const coverImage = logoResolved ?? place.images[0];
+  const meta = address !== "Место" ? address : place.formattedAddr?.trim() || place.customAddress?.trim() || "Локация не задана";
+  const title = place.title || "Без названия";
+  const editHref = `/business/places/${place.id}/edit`;
+  const preview = getPlacePreviewPath(place.id);
+  const viewHref = place.archivedAt || place.status !== "PUBLISHED" || revision
+    ? preview
+    : getAbsolutePlacePublicUrl({ slug: place.slug, id: place.id }) ?? preview;
 
-  const handleArchive = async () => {
-    if (!onArchive) return;
-    
-    setIsArchiving(true);
+  const run = async (action: (id: string) => Promise<void> | void, fallback: string) => {
+    setBusy(true);
     try {
-      await onArchive(place.id);
-      toast.success("Место перемещено в архив");
-      setShowArchiveDialog(false);
-    } catch (error) {
-      console.error("Archive error:", error);
-      toast.error("Ошибка архивации");
-    } finally {
-      setIsArchiving(false);
+      await action(place.id);
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : fallback);
+      setBusy(false);
     }
   };
 
-  const handleUnarchive = async () => {
-    if (!onUnarchive) return;
-    
-    setIsArchiving(true);
-    try {
-      await onUnarchive(place.id);
-      toast.success("Место восстановлено из архива");
-    } catch (error) {
-      console.error("Unarchive error:", error);
-      toast.error("Ошибка восстановления");
-    } finally {
-      setIsArchiving(false);
-    }
-  };
-
-  const shouldUsePreview =
-    Boolean(place.archivedAt) ||
-    place.status !== "PUBLISHED" ||
-    hasActiveRevision;
-  const publicPlaceHref = getAbsolutePlacePublicUrl({ slug: place.slug, id: place.id });
-  const viewPlaceHref = shouldUsePreview
-    ? getPlacePreviewPath(place.id)
-    : (publicPlaceHref ?? getPlacePreviewPath(place.id));
-  const coverImageUrl = coverImage?.url ?? null;
-  const updatedLine = formatUpdatedAgo(place.updatedAt, place.createdAt);
-  const createdLine = `Создано: ${format(new Date(place.createdAt), "d MMMM yyyy", { locale: ru })}`;
-
-  const statusRow = (
-      <>
-        <PublicationStatusChip status={place.status} archivedAt={place.archivedAt} />
-        {!place.archivedAt && hasActiveImprovementRequest && mostUrgentUrgency ? (
-          <Badge
-            variant="outline"
-            className={`rounded-full px-3 py-1.5 text-xs ${
-              mostUrgentUrgency.level === "overdue"
-                ? "border-red-300 bg-red-50 text-red-700"
-                : mostUrgentUrgency.urgent
-                  ? "border-orange-300 bg-orange-50 text-orange-700"
-                  : "border-amber-300 bg-amber-50 text-amber-700"
-            } flex items-center gap-1`}
-          >
-            <AlertTriangle className="h-3 w-3" />
-            {mostUrgentUrgency.level === "overdue"
-              ? "Просрочено"
-              : mostUrgentUrgency.urgent
-                ? "Требуются исправления"
-                : "Нужны правки"}
-          </Badge>
-        ) : null}
-      </>
-    );
-
-  const revisionFootnote =
-    daysSinceRevision !== null ? (
-      <p className="text-xs text-amber-700">
-        Отправлено на доработку {daysSinceRevision}{" "}
-        {daysSinceRevision === 1
-          ? "день"
-          : daysSinceRevision < 5
-            ? "дня"
-            : "дней"}{" "}
-        назад
-      </p>
-    ) : undefined;
-
+  const menu: PublicationMenuItem[] = [
+    { label: "Посмотреть", icon: EyeIcon, href: viewHref, newTab: true },
+    ...(!place.archivedAt && effective !== "PENDING" ? [{ label: "Изменить", icon: PencilIcon, href: editHref }] : []),
+    ...(!place.archivedAt && onArchive && place.status !== "DRAFT"
+      ? [{ label: "В архив", icon: ArchiveIcon, disabled: busy, onClick: () => void run(onArchive, "Не удалось архивировать место") }]
+      : []),
+    ...(place.archivedAt && onUnarchive
+      ? [{ label: "Восстановить", icon: UnarchiveIcon, disabled: busy, onClick: () => void run(onUnarchive, "Не удалось восстановить место") }]
+      : []),
+    ...(place.status === "DRAFT" && onDelete && !place.archivedAt
+      ? [{ label: "Удалить черновик", icon: TrashIcon, danger: true, onClick: () => onDelete(place.id) }]
+      : []),
+  ];
 
   return (
     <>
-      <BusinessPublicationCard
-        type="place"
-        imageUrl={coverImageUrl}
-        imageAlt={displayTitle}
-        imageHref={viewPlaceHref}
-        placeholderIcon={MapPin}
-        title={displayTitle}
-        titleHref={viewPlaceHref}
-        subtitle={displayAddress}
-        statusRow={statusRow}
-        updatedLine={updatedLine}
-        createdLine={createdLine}
-        metrics={null}
-        footnote={revisionFootnote}
-        actions={
-          <>
-            <div className={BUSINESS_PUBLICATION_ACTIONS_PRIMARY_ROW}>
-              {place.archivedAt ? (
-                <span className="inline-flex h-10 shrink-0 items-center rounded-[22px] bg-[#F6F1E9] px-3 text-xs font-medium text-[#6F675F]">
-                  Архив
-                </span>
-              ) : null}
+      <PublicationRow
+        id={`place-${place.id}`}
+        title={title}
+        coverUrl={(resolvePlaceLogoImage(place.images, place.logoImageId) ?? place.images[0])?.url ?? null}
+        status={status}
+        meta={meta}
+        open={{ label: `Открыть страницу: ${title}`, href: viewHref, newTab: true }}
+        menu={<PublicationMenu title={title} subtitle={<PublicationStatusLine status={status} meta={meta} />} items={menu} />}
+      >
+        {needsFix && effective !== "PENDING"
+          ? <Link href={editHref} className={`relative z-10 ${DASHBOARD_PILL}`}>Исправить</Link>
+          : <button type="button" onClick={() => setStatisticsOpen(true)} className={`relative z-10 ${DASHBOARD_PILL}`}>Статистика</button>}
+      </PublicationRow>
 
-              <button
-                type="button"
-                onClick={() => setStatisticsOpen(true)}
-                className={cn(
-                  BUSINESS_PUBLICATION_ACTION_BUTTON,
-                  BUSINESS_PUBLICATION_ACTION_NEUTRAL,
-                )}
-              >
-                <BarChart3 className="h-4 w-4 shrink-0" />
-                Статистика
-              </button>
-            </div>
-
-            <div className={BUSINESS_PUBLICATION_ACTIONS_ICON_ROW}>
-              <Link
-                href={viewPlaceHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={BUSINESS_PUBLICATION_ACTION_ICON}
-                title="Просмотр"
-                aria-label="Просмотр"
-              >
-                <Eye className="h-4 w-4" />
-              </Link>
-
-              {!place.archivedAt && displayStatus !== "PENDING" ? (
-                <Link
-                  href={`/business/places/${place.id}/edit`}
-                  className={BUSINESS_PUBLICATION_ACTION_ICON}
-                  title="Редактировать"
-                  aria-label="Редактировать"
-                >
-                  <Pencil className="h-4 w-4" />
-                </Link>
-              ) : null}
-
-              {place.archivedAt && onUnarchive ? (
-                <Button
-                  variant="ghost"
-                  onClick={handleUnarchive}
-                  disabled={isArchiving}
-                  className={BUSINESS_PUBLICATION_ACTION_ICON}
-                  title="Восстановить"
-                  aria-label="Восстановить"
-                >
-                  <ArchiveRestore className="h-4 w-4" />
-                </Button>
-              ) : null}
-
-              {!place.archivedAt && onArchive && place.status !== "DRAFT" ? (
-                <Button
-                  variant="ghost"
-                  onClick={() => setShowArchiveDialog(true)}
-                  className={BUSINESS_PUBLICATION_ACTION_ICON}
-                  title="В архив"
-                  aria-label="В архив"
-                >
-                  <Archive className="h-4 w-4" />
-                </Button>
-              ) : null}
-
-              {place.status === "DRAFT" && onDelete && !place.archivedAt ? (
-                <Button
-                  variant="ghost"
-                  onClick={() => onDelete(place.id)}
-                  className={BUSINESS_PUBLICATION_ACTION_DANGER_ICON}
-                  title="Удалить черновик"
-                  aria-label="Удалить черновик"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              ) : null}
-            </div>
-          </>
-        }
-      />
-
-      <PublicationStatisticsDialog
-        open={statisticsOpen}
-        onOpenChange={setStatisticsOpen}
-        title={displayTitle}
-        entityType="PLACE"
-        entityId={place.id}
-      />
-
-      {/* Archive Confirmation Dialog */}
-      <AlertDialog open={showArchiveDialog} onOpenChange={setShowArchiveDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Переместить в архив?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Место &quot;{displayTitle}&quot; будет скрыто от публичного доступа. Вы сможете восстановить его в любое время.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isArchiving}>Отмена</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleArchive}
-              disabled={isArchiving}
-            >
-              {isArchiving ? "Архивация..." : "В архив"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <PublicationStatisticsDialog open={statisticsOpen} onOpenChange={setStatisticsOpen} title={title} entityType="PLACE" entityId={place.id} />
     </>
   );
 }

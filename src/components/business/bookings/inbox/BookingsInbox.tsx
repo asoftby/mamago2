@@ -224,9 +224,12 @@ function InboxCard({
   const action = item.nextAction;
   // Обещаем автоотмену только если срок сохранён на сервере (его проверяет cron) и ещё не прошёл.
   const autoCancelAt = formatInboxAutoCancel(item.responseDueAt);
+  const overdue = (action === "RESPOND" || action === "RECONFIRM") && Boolean(item.deadline) && new Date(item.deadline!).getTime() <= Date.now();
   const hint =
     item.bucket === "ARCHIVE"
       ? archiveLabel(item)
+      : overdue
+        ? action === "RESPOND" ? "Срок ответа истёк" : "Срок подтверждения истёк"
       : action === "WAIT_CUSTOMER" && deadline
         ? `Ждём ответ клиента до ${deadline}`
         : action === "EXTEND_OR_CLOSE"
@@ -301,7 +304,7 @@ function EmptyInbox({ tab, data }: { tab: string; data: InboxResponse }) {
   return (
     <div className="py-8 text-center" data-testid="inbox-empty">
       <CheckCircleIcon className="mx-auto h-10 w-10 text-[#1E7A46]" />
-      <h2 className="mt-3 text-xl font-semibold text-[#141210]">Всё обработано</h2>
+      <h2 className="t-section mt-3 text-[#141210]">Всё обработано</h2>
       <p className="mt-1 text-sm text-[#6F675F]">Новых заявок, требующих ответа, нет.</p>
       {data.nearestUpcoming.length > 0 ? (
         <div className="mt-6 text-left">

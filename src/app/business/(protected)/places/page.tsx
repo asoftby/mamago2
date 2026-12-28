@@ -132,11 +132,7 @@ export default async function PlacesPage({
 
   return (
     <div className="space-y-6">
-      <BusinessSectionHeader
-        eyebrow="ИНФРАСТРУКТУРА"
-        title="Места"
-        description="Места — инфраструктура бизнеса: какие площадки готовы к работе и сколько публикаций на них опирается."
-      />
+      <BusinessSectionHeader title="Места" />
 
       <PlacesList places={placesWithRevisions} currentView={view} />
     </div>

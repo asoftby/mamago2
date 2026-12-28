@@ -98,6 +98,7 @@ export function PlacesList({ places, currentView }: PlacesListProps) {
   return (
     <BusinessContentList
       items={places}
+      itemsClassName="divide-y divide-[#ECE6DD]"
       currentView={currentView}
       emptyIcon={<MapPin className="w-8 h-8 text-[#8B837A]" />}
       emptyTitle="Мест пока нет"
