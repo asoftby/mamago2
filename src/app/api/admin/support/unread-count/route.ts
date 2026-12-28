@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/server";
-import { prisma } from "@/lib/prisma";
+import { getSupportUnreadCount } from "@/lib/admin/getSupportUnreadCount";
 
 /** Per-administrator unread support messages; never exposes another account's data. */
 export async function GET() {
@@ -10,15 +10,7 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   try {
-    const unreadCount = await prisma.notification.count({
-      where: {
-        userId: user.id,
-        audience: "ADMIN",
-        type: "SUPPORT_STAFF_MESSAGE",
-        readAt: null,
-        archivedAt: null,
-      },
-    });
+    const unreadCount = await getSupportUnreadCount(user.id);
     return NextResponse.json({ unreadCount }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("[support] admin unread count failed", error);

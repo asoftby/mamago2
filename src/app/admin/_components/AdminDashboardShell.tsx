@@ -7,13 +7,12 @@ import { Button } from "@/components/ui/button";
 import type { NodeKey, NodeState } from "@/server/ops/types";
 import { formatFreshness } from "../_lib/operationsSignalPresentation";
 import { OperationsBlock, type DashboardSignal } from "./OperationsBlock";
-import { OperationalLoadBlock } from "./blocks/OperationalLoadBlock";
 import { DataQualityBlock } from "./blocks/DataQualityBlock";
 import { OrganicRecoveryBlock } from "./growth/OrganicRecoveryBlock";
 import { GrowthKpiTiles } from "./growth/GrowthKpiTiles";
 import { ValuePathBlock } from "./growth/ValuePathBlock";
 import { SupplyPartnersBlock } from "./growth/SupplyPartnersBlock";
-import type { DataQualityViewModel, WorkloadViewModel } from "@/lib/admin/dashboardViewModels";
+import type { DataQualityViewModel } from "@/lib/admin/dashboardViewModels";
 import type { GrowthOverviewViewModel, OrganicRecoveryViewModel } from "@/lib/admin/growthDashboardViewModel";
 
 const AUTO_REFRESH_MS = 60_000;
@@ -30,8 +29,9 @@ export interface AdminDashboardShellProps {
   isDev: boolean;
   organic: OrganicRecoveryViewModel;
   growth: GrowthOverviewViewModel;
-  workload: WorkloadViewModel;
   dataQuality: DataQualityViewModel;
+  /** Очереди, ждущие решения: первыми на экране. */
+  today?: React.ReactNode;
 }
 
 export function AdminDashboardShell({
@@ -46,8 +46,8 @@ export function AdminDashboardShell({
   isDev,
   organic,
   growth,
-  workload,
   dataQuality,
+  today,
 }: AdminDashboardShellProps) {
   const router = useRouter();
   const [now, setNow] = useState(serverNow);
@@ -76,8 +76,8 @@ export function AdminDashboardShell({
     <div className="p-4 sm:p-6 space-y-6">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold">Панель управления</h1>
-          <p className="text-sm text-gray-600 mt-1">Работает ли система и растёт ли продукт</p>
+          <h1 className="text-2xl md:text-xl font-bold">Сегодня</h1>
+          <p className="text-sm text-gray-600 mt-1">Что ждёт решения, работает ли система и растёт ли продукт</p>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-gray-500">
@@ -94,6 +94,8 @@ export function AdminDashboardShell({
           </Button>
         </div>
       </div>
+
+      {today}
 
       <OperationsBlock
         stale={stale}
@@ -117,11 +119,8 @@ export function AdminDashboardShell({
       </div>
 
       <div>
-        <h2 className="text-base font-semibold text-gray-700 mb-3">Операционная работа</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <OperationalLoadBlock model={workload} />
-          <DataQualityBlock model={dataQuality} />
-        </div>
+        <h2 className="text-base font-semibold text-gray-700 mb-3">Качество данных</h2>
+        <DataQualityBlock model={dataQuality} />
       </div>
     </div>
   );

@@ -10,10 +10,15 @@ export async function loadInvoice(id: string, owner?: { businessId: string; crea
   return request && { createdAt: request.createdAt, body: request.messages[0]?.body ?? "" };
 }
 
+const invoiceWhere = (closed: boolean) =>
+  ({ subject: { startsWith: INVOICE_SUBJECT }, status: closed ? ("CLOSED" as const) : { not: "CLOSED" as const } });
+
+export const countOpenInvoices = () => prisma.supportThread.count({ where: invoiceWhere(false) });
+
 /** The admin queue: invoices still waiting for money, or the closed ones. */
 export function listInvoices(closed: boolean) {
   return prisma.supportThread.findMany({
-    where: { subject: { startsWith: INVOICE_SUBJECT }, status: closed ? "CLOSED" : { not: "CLOSED" } },
+    where: invoiceWhere(closed),
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 100,
     select: {

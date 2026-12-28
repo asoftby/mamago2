@@ -4,11 +4,12 @@ import Link from "next/link";
 import { getOperationsView } from "@/server/ops/read/getOperationsView";
 import type { OperationsSyntheticSignal, OperationsView } from "@/server/ops/read/getOperationsView";
 import type { OperationalSignal } from "@prisma/client";
-import { deriveDataQuality, deriveWorkload } from "@/lib/admin/dashboardViewModels";
+import { deriveDataQuality } from "@/lib/admin/dashboardViewModels";
 import { deriveGrowthOverview, deriveOrganicRecovery } from "@/lib/admin/growthDashboardViewModel";
 import { AdminDashboardShell } from "./_components/AdminDashboardShell";
 import type { DashboardSignal } from "./_components/OperationsBlock";
 import { OperationsLoadErrorState } from "./_components/OperationsLoadErrorState";
+import { TodayBlock } from "./_components/TodayBlock";
 import { isProductionAppEnv } from "@/lib/config/productionEnvGuard";
 
 function toDashboardSignal(signal: OperationalSignal, view: OperationsView): DashboardSignal {
@@ -74,7 +75,6 @@ export default async function AdminDashboardPage() {
   const signals = view.signals.map((signal) => toDashboardSignal(signal, view));
   const organic = deriveOrganicRecovery(view.kpis);
   const growth = deriveGrowthOverview(view.kpis);
-  const workload = deriveWorkload(view.queues, view.kpis);
   const dataQuality = deriveDataQuality(view.stale, view.kpis);
 
   return (
@@ -100,8 +100,9 @@ export default async function AdminDashboardPage() {
       isDev={!isProductionAppEnv()}
       organic={organic}
       growth={growth}
-      workload={workload}
       dataQuality={dataQuality}
+      today={<TodayBlock userId={user.id} isAdmin={user.role === "ADMIN"}
+        deliveryErrors={view.kpis["comms.failed_deliveries_1h"]} />}
       />
     </>
   );
