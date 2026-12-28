@@ -91,7 +91,7 @@ export function DashboardClient({ data, verification, reputation }: {
           {data.billing ? <DashboardBillingBlock billing={data.billing} planHref={hrefs.plan} balanceHref={hrefs.billing} /> : null}
 
           {/* Всегда под рукой: кнопка держится у нижнего края экрана. */}
-          <div className="sticky bottom-0 z-10 -mx-4 bg-gradient-to-t from-white via-white/95 to-transparent px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-3 sm:-mx-6 sm:px-6">
+          <div className="sticky bottom-[var(--biz-bar,0px)] z-10 -mx-4 bg-gradient-to-t from-white via-white/95 to-transparent px-4 pb-3 pt-3 sm:-mx-6 sm:px-6">
             <AddPublicationButton />
           </div>
         </>

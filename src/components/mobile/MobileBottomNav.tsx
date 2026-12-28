@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AccountIcon, CalendarIcon, HomeIcon, SearchIcon } from "@/components/icons/solar";
+import { BOTTOM_BAR, BOTTOM_ICON, BOTTOM_TAB } from "@/components/mobile/bottomBar";
 import { MobileProfileSheet } from "@/components/mobile/MobileProfileSheet";
 import { useCity } from "@/contexts/CityContext";
 import { useFamilyPersona } from "@/contexts/FamilyPersonaContext";
@@ -12,9 +13,9 @@ import { MY_PLAN_FULL_PAGE_HREF } from "@/features/my-plan/lib/upcomingPlanItems
 import { isCityHubPath } from "@/lib/intent";
 import { cn } from "@/lib/utils";
 
-const TAB = "flex h-[60px] flex-1 flex-col items-center justify-center gap-1 text-[13px] font-medium text-[#141210] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#EF8759]";
+const TAB = cn(BOTTOM_TAB, "focus-visible:ring-[#EF8759]");
 const ACTIVE = "text-[#A84A22]";
-const ICON = "h-[25px] w-[25px]";
+const ICON = BOTTOM_ICON;
 
 /** The only bottom bar below `lg`: Главная · Найти · Мой план · Профиль. */
 export function MobileBottomNav() {
@@ -35,7 +36,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Основные разделы"
-      className="fixed inset-x-0 bottom-0 z-40 flex border-t border-[#ECE6DD] bg-white px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1 lg:hidden"
+      className={BOTTOM_BAR}
     >
       <Link href={`/${citySlug}`} aria-current={isHome ? "page" : undefined} className={cn(TAB, isHome && ACTIVE)}>
         <HomeIcon className={ICON} />

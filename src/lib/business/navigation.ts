@@ -133,3 +133,21 @@ export const businessQuickActions = {
   billingHistory: BUSINESS_BILLING_HISTORY_HREF,
   settings: BUSINESS_SETTINGS_HREF,
 };
+
+/** На поддомене кабинета путь приходит без `/business`. */
+export function toBusinessPathname(pathname: string) {
+  if (pathname === "/business" || pathname.startsWith("/business/")) return pathname;
+  return pathname === "/" ? "/business/" : `/business${pathname}`;
+}
+
+export function matchesBusinessPath(pathname: string, patterns: string[]) {
+  const path = toBusinessPathname(pathname);
+  return patterns.some((pattern) => path === pattern || path.startsWith(`${pattern}/`));
+}
+
+export const BUSINESS_TAB_HREFS = [BUSINESS_DASHBOARD_HREF, BUSINESS_BOOKINGS_HREF, BUSINESS_DIRECT_HREF];
+
+/** В мастерах, редакторах и открытом диалоге внизу уже есть своя кнопка или поле ввода. */
+export function hidesBusinessBottomBar(pathname: string) {
+  return /\/(new|edit)$|\/direct\/[^/]+$/.test(pathname);
+}

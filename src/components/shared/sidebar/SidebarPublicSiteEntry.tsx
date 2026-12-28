@@ -53,24 +53,13 @@ export function SidebarPublicSiteEntry({
           "text-gray-600 hover:bg-gray-50 hover:text-gray-900",
         )}
       >
-        <span
-          className={cn(
-            "flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full",
-            "border border-gray-200 bg-white text-gray-700 shadow-sm",
-          )}
-          aria-hidden
-        >
-          <span
-            className={cn(
-              "flex h-full w-full items-center justify-center rounded-full",
-              chromeTone === "business"
-                ? "bg-sky-100 text-sky-900"
-                : "bg-gray-100 text-gray-700",
-            )}
-          >
-            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden strokeWidth={2} />
+        {chromeTone === "business" ? (
+          <ExternalLink className="h-5 w-5 shrink-0" aria-hidden />
+        ) : (
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-100 text-gray-700" aria-hidden>
+            <ExternalLink className="h-4 w-4 shrink-0" strokeWidth={2} />
           </span>
-        </span>
+        )}
         <span>Перейти на сайт</span>
       </Link>
     </div>

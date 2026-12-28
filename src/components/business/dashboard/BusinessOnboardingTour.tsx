@@ -194,7 +194,7 @@ export function BusinessOnboardingTour({
       role="dialog"
       aria-label="Знакомство с бизнес-кабинетом mamaGo"
       aria-modal="false"
-      className="fixed bottom-4 right-4 z-[110] w-[calc(100%-2rem)] max-w-[440px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[22px] border border-[#ECE6DD] bg-white p-5 shadow-2xl sm:bottom-7 sm:right-7"
+      className="fixed bottom-[calc(var(--biz-bar,0px)+1rem)] right-4 z-[110] w-[calc(100%-2rem)] max-w-[440px] max-h-[calc(100dvh-var(--biz-bar,0px)-2rem)] overflow-y-auto rounded-[22px] border border-[#ECE6DD] bg-white p-5 shadow-2xl sm:bottom-7 sm:right-7"
     >
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs font-semibold uppercase tracking-wider text-[#6F675F]">
