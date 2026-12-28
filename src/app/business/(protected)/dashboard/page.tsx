@@ -14,7 +14,8 @@ import type { DashboardData } from "@/components/business/dashboard/DashboardCli
 import { loadBusinessReviews } from "@/server/services/feedback/businessPlaceReviews.service";
 import { getDashboardBookings } from "@/server/services/business/businessDashboardBookings";
 import { VerificationBanner } from "@/components/business/VerificationBanner";
-import { RecommendationsPanel } from "@/components/business/dashboard/RecommendationsPanel";
+import { ReputationCard } from "@/components/business/dashboard/ReputationCard";
+import { getBusinessReputation } from "@/server/services/business/businessReputation";
 import { getBusinessContentAssistant } from "@/server/services/business/businessContentAssistant.service";
 import { getFreeBoostDialogState } from "@/server/services/promotion/dailyFreeBoost.service";
 import { buildBusinessOnboardingSnapshot } from "@/lib/business/onboardingProgress";
@@ -22,8 +23,9 @@ import { shouldAutoOpenBusinessTour } from "@/lib/business/shouldAutoOpenBusines
 import { parseDashboardPeriod } from "@/lib/business/dashboardPeriod";
 import { getDashboardPublications } from "@/server/services/business/businessDashboardPublications";
 
-async function BusinessAssistant({ businessId }: { businessId: string }) {
-  return <RecommendationsPanel snapshot={await getBusinessContentAssistant(businessId)} />;
+async function Reputation({ businessId, requestsHref }: { businessId: string; requestsHref: string }) {
+  const [reputation, snapshot] = await Promise.all([getBusinessReputation(businessId), getBusinessContentAssistant(businessId)]);
+  return <ReputationCard reputation={reputation} snapshot={snapshot} requestsHref={requestsHref} />;
 }
 
 export default async function BusinessDashboardPage({
@@ -129,7 +131,7 @@ export default async function BusinessDashboardPage({
     <DashboardClient
       data={dashboardData}
       verification={<VerificationBanner status={business.verificationStatus === "NEEDS_INFO" ? "DRAFT" : business.verificationStatus} reviewNote={business.reviewNote} />}
-      assistant={<Suspense fallback={null}><BusinessAssistant businessId={business.id} /></Suspense>}
+      reputation={<Suspense fallback={null}><Reputation businessId={business.id} requestsHref={dashboardData.hrefs.inquiries} /></Suspense>}
     />
   );
 }

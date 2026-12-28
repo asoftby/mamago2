@@ -8,11 +8,9 @@ import { DashboardBookings, type DashboardBooking } from "@/components/business/
 import { NewBusinessDashboard } from "@/components/business/dashboard/NewBusinessDashboard";
 import { DashboardPublications } from "@/components/business/dashboard/DashboardPublications";
 import { BoostLauncher } from "@/components/business/promotion/BoostLauncher";
-import { BusinessReputationBlock } from "@/components/business/dashboard/BusinessReputationBlock";
 import { DashboardLearning } from "@/components/business/dashboard/DashboardLearning";
 import { DashboardResults, type DashboardResultsData } from "@/components/business/dashboard/DashboardResults";
 import { DASHBOARD_PILL } from "@/components/business/dashboard/dashboardPill";
-import { BUSINESS_DASHBOARD_MVP } from "@/config/businessDashboardMvp";
 import type { DashboardPublication } from "@/lib/business/dashboardPublications";
 
 export type DashboardData = {
@@ -43,12 +41,12 @@ export type DashboardData = {
 };
 
 /** Главная кабинета: что ждёт ответа и куда перейти. Подробности живут в самих разделах. */
-export function DashboardClient({ data, verification, assistant }: {
+export function DashboardClient({ data, verification, reputation }: {
   data: DashboardData;
   /** Напоминание, пока бизнес не подтверждён. */
   verification?: ReactNode;
-  /** Рекомендации по публикациям; загружаются отдельно от страницы. */
-  assistant?: ReactNode;
+  /** Репутация и что её поднимет; загружается отдельно от страницы. */
+  reputation?: ReactNode;
 }) {
   const { hrefs, newBookingCount } = data;
 
@@ -86,11 +84,9 @@ export function DashboardClient({ data, verification, assistant }: {
             </section>
           ) : null}
 
-          {assistant}
+          {reputation}
 
           <DashboardReviews data={data.reviews} href={hrefs.reviews} />
-
-          {BUSINESS_DASHBOARD_MVP.businessReputationUiEnabled ? <BusinessReputationBlock /> : null}
 
           {data.billing ? <DashboardBillingBlock billing={data.billing} planHref={hrefs.plan} balanceHref={hrefs.billing} /> : null}
 
