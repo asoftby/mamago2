@@ -38,7 +38,7 @@ test("PRO price editor authorizes, serializes and audits both tariff periods wit
   assert.ok(["localhost", "127.0.0.1"].includes(url.hostname));
   assert.equal(url.pathname, "/billing_test");
   const fixtures = [
-    { code: "business_pro_quarter", interval: "MONTH", price: "177.00", competing: ["192.00", "195.00"], next: "198.00", until: "2027-04-15T10:00:00.000Z", renewedUntil: "2027-07-15T10:00:00.000Z", paidBalance: "17.50", renewedBalance: "17.50" },
+    { code: "business_pro_quarter", interval: "MONTH", price: "199.00", competing: ["209.00", "215.00"], next: "219.00", until: "2027-04-15T10:00:00.000Z", renewedUntil: "2027-07-15T10:00:00.000Z", paidBalance: "17.50", renewedBalance: "17.50" },
     { code: "business_pro_yearly", interval: "YEAR", price: "590.00", competing: ["640.00", "650.00"], next: "660.00", until: "2028-01-15T10:00:00.000Z", renewedUntil: "2029-01-15T10:00:00.000Z", paidBalance: "67.50", renewedBalance: "117.50" },
   ] as const;
   try {

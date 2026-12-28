@@ -54,7 +54,7 @@ test("administrators confirm bank payments and grant PRO outside the advertising
   process.env.APP_ENV = "production";
   try {
     await t.test("migrations create approved plans, offered to businesses", async () => {
-      assert.deepEqual([quarter.price.toFixed(2), quarter.interval], ["177.00", "MONTH"]);
+      assert.deepEqual([quarter.price.toFixed(2), quarter.interval], ["190.00", "MONTH"]);
       assert.deepEqual([yearly.price.toFixed(2), yearly.interval], ["590.00", "YEAR"]);
       assert.equal(retired.isVisible, false);
       for (const plan of [quarter, yearly]) {
@@ -65,7 +65,7 @@ test("administrators confirm bank payments and grant PRO outside the advertising
 
     await t.test("routes reject anonymous, non-admin, cross-site and malformed requests", async () => {
       const businessId = await newBusiness();
-      const payment = { businessId, planId: quarter.id, amount: "177.00", documentNumber: "17", documentDate: "2026-12-01" };
+      const payment = { businessId, planId: quarter.id, amount: "190.00", documentNumber: "17", documentDate: "2026-12-01" };
       const grant = { businessId, requestId: randomUUID(), days: 5, reason: "Synthetic" };
       for (const [handler, path, body] of [
         [postPayment, "/api/admin/billing/pro-payment", payment], [postGrant, "/api/admin/billing/pro-grant", grant],
@@ -82,7 +82,7 @@ test("administrators confirm bank payments and grant PRO outside the advertising
       for (const bad of [{ days: 0 }, { days: 366 }, { days: 1.5 }, { reason: " " }]) {
         assert.equal((await postAs(postGrant, "/pro-grant", admin.id, { ...grant, ...bad })).status, 400);
       }
-      assert.equal((await postAs(postPayment, "/pro-payment", admin.id, { ...payment, amount: "176.99" })).status, 409);
+      assert.equal((await postAs(postPayment, "/pro-payment", admin.id, { ...payment, amount: "189.99" })).status, 409);
       assert.equal((await postAs(postPayment, "/pro-payment", admin.id, { ...payment, businessId: "missing" })).status, 404);
       await assert.rejects(confirmProPayment(payment, owners[0]), /NOT_FOUND/);
       await assert.rejects(grantPro(grant, owners[0]), /NOT_FOUND/);
@@ -96,7 +96,7 @@ test("administrators confirm bank payments and grant PRO outside the advertising
     await t.test("one bank document pays once, and paid time is never lost", async () => {
       const businessId = await newBusiness();
       const start = new Date("2027-01-15T10:00:00Z");
-      const payment = { businessId, planId: quarter.id, amount: "177", documentNumber: "ab 12", documentDate: "2027-01-14" };
+      const payment = { businessId, planId: quarter.id, amount: "190", documentNumber: "ab 12", documentDate: "2027-01-14" };
       const results = await Promise.all([1, 2, 3].map(() => confirmProPayment(payment, admin.id, start)));
       assert.equal(results.filter(result => !result.replay).length, 1);
       assert.equal(new Set(results.map(result => result.paidUntil)).size, 1);
@@ -146,7 +146,7 @@ test("administrators confirm bank payments and grant PRO outside the advertising
       const [first, second] = [await newBusiness(), await newBusiness()];
       const now = new Date("2027-01-15T10:00:00Z");
       const results = await Promise.all([first, second].map(businessId => confirmProPayment(
-        { businessId, planId: quarter.id, amount: "177.00", documentNumber: "1", documentDate: "2027-01-15" }, admin.id, now)));
+        { businessId, planId: quarter.id, amount: "190.00", documentNumber: "1", documentDate: "2027-01-15" }, admin.id, now)));
       assert.ok(results.every(result => !result.replay));
       assert.notEqual(results[0].transactionId, results[1].transactionId);
     });
@@ -168,7 +168,7 @@ test("administrators confirm bank payments and grant PRO outside the advertising
       assert.equal(extended.until, new Date(now.getTime() + 15 * DAY).toISOString());
 
       const paid = await confirmProPayment(
-        { businessId, planId: quarter.id, amount: "177.00", documentNumber: "9", documentDate: "2027-01-15" }, admin.id, now);
+        { businessId, planId: quarter.id, amount: "190.00", documentNumber: "9", documentDate: "2027-01-15" }, admin.id, now);
       assert.equal(paid.subscriptionId, extended.subscriptionId);
       assert.equal(paid.paidUntil, "2027-04-30T10:00:00.000Z");
       const paidMore = await grantPro({ ...grant, requestId: randomUUID(), days: 1 }, admin.id, now);

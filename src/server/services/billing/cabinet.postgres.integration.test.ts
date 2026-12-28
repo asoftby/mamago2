@@ -44,8 +44,8 @@ test("verified owners can ask for an invoice without activating PRO or moving mo
   await prisma.plan.update({ where: { code: "business_pro_quarter" }, data: { isVisible: true } });
   await prisma.plan.update({ where: { code: "business_pro_yearly" }, data: { isVisible: true, price: "490.00" } });
   assert.equal((await currentPlan(businessId)).name, "FREE");
-  assert.deepEqual((await proOffers()).map(o => o.price), ["490.00", "177.00"]);
-  const payload = { businessId, requestKey: randomUUID(), invoice: { code: "business_pro_quarter", price: "177.00" } };
+  assert.deepEqual((await proOffers()).map(o => o.price), ["490.00", "190.00"]);
+  const payload = { businessId, requestKey: randomUUID(), invoice: { code: "business_pro_quarter", price: "190.00" } };
   assert.equal((await postAs(owner.id, { ...payload, businessId: "other" })).status, 403);
   // Nothing is issued until the recipient's bank details are filled in.
   assert.equal((await postAs(owner.id, payload)).status, 409);
