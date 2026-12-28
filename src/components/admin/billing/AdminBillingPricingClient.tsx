@@ -6,7 +6,6 @@ import type {
   BillingActionRate,
   BillingActionType,
   BillingRateScopeType,
-  Plan,
 } from "@prisma/client";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -104,13 +103,11 @@ export function AdminBillingPricingClient({
   initialBusinessRates,
   initialResolvedPrices,
   businessContext,
-  legacyPlans,
 }: {
   initialGlobalRates: RateWithNumbers[];
   initialBusinessRates: RateWithNumbers[];
   initialResolvedPrices: ResolvedPrice[];
   businessContext: { id: string; name: string } | null;
-  legacyPlans: Array<Plan & { _count: { subscriptions: number } }>;
 }) {
   const [globalForm, setGlobalForm] = useState<GlobalFormState>(() => buildGlobalFormState(initialGlobalRates));
   const [businessRates, setBusinessRates] = useState(initialBusinessRates);
@@ -243,7 +240,7 @@ export function AdminBillingPricingClient({
       <div className="rounded-lg border border-gray-200 bg-white p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl md:text-xl font-bold text-gray-900">Тарификация</h1>
+            <h1 className="t-page text-gray-900">Тарификация</h1>
             <p className="mt-1 text-sm text-gray-600">
               Правила списаний за полезные действия бизнеса
             </p>
@@ -256,7 +253,7 @@ export function AdminBillingPricingClient({
 
       <section className="rounded-lg border border-gray-200 bg-white p-6">
         <div className="mb-5">
-          <h2 className="text-lg font-semibold text-gray-900">Глобальные цены действий</h2>
+          <h2 className="t-section text-gray-900">Глобальные цены действий</h2>
           <p className="mt-1 text-sm text-gray-600">
             Системные дефолты, которые применяются, если для бизнеса нет индивидуального правила.
           </p>
@@ -269,7 +266,7 @@ export function AdminBillingPricingClient({
               <div key={actionType} className="rounded-lg border border-gray-200 p-4">
                 <div className="mb-4 flex items-start justify-between gap-4">
                   <div>
-                    <h3 className="text-sm font-semibold text-gray-900">{BILLING_ACTION_TITLES[actionType]}</h3>
+                    <h3 className="t-card text-gray-900">{BILLING_ACTION_TITLES[actionType]}</h3>
                     <p className="mt-1 text-xs text-gray-500">
                       {form.pricingType === "FREE"
                         ? "Бесплатно"
@@ -431,7 +428,7 @@ export function AdminBillingPricingClient({
 
       <section className="rounded-lg border border-gray-200 bg-white p-6">
         <div className="mb-5">
-          <h2 className="text-lg font-semibold text-gray-900">Индивидуальные цены бизнеса</h2>
+          <h2 className="t-section text-gray-900">Индивидуальные цены бизнеса</h2>
           <p className="mt-1 text-sm text-gray-600">
             Если у бизнеса есть активное индивидуальное правило, оно имеет приоритет над глобальным.
           </p>
@@ -449,7 +446,7 @@ export function AdminBillingPricingClient({
             </div>
 
             <div className="rounded-lg border border-gray-200 p-4">
-              <h3 className="text-sm font-semibold text-gray-900">Добавить индивидуальное правило</h3>
+              <h3 className="t-card text-gray-900">Добавить индивидуальное правило</h3>
               <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                 <label className="space-y-1 text-xs text-gray-600">
                   <span>Действие</span>
@@ -564,7 +561,7 @@ export function AdminBillingPricingClient({
 
             <div className="rounded-lg border border-gray-200 overflow-hidden">
               <div className="border-b border-gray-100 px-4 py-3">
-                <h3 className="text-sm font-semibold text-gray-900">Применяемые цены</h3>
+                <h3 className="t-card text-gray-900">Применяемые цены</h3>
               </div>
               <div className="divide-y divide-gray-100">
                 {resolvedPrices.length === 0 ? (
@@ -603,7 +600,7 @@ export function AdminBillingPricingClient({
 
             <div className="rounded-lg border border-gray-200 overflow-hidden">
               <div className="border-b border-gray-100 px-4 py-3">
-                <h3 className="text-sm font-semibold text-gray-900">Сохранённые индивидуальные правила</h3>
+                <h3 className="t-card text-gray-900">Сохранённые индивидуальные правила</h3>
               </div>
               {sortedBusinessRates.length === 0 ? (
                 <div className="px-4 py-6 text-sm text-gray-600">
@@ -649,31 +646,6 @@ export function AdminBillingPricingClient({
             </div>
           </div>
         )}
-      </section>
-
-      <section className="rounded-lg border border-gray-200 bg-white p-6">
-        <div className="mb-4">
-          <h2 className="text-lg font-semibold text-gray-900">Планы доступа</h2>
-          <p className="mt-1 text-sm text-gray-600">
-            Legacy-раздел. Планы не удалены, но не являются основным сценарием депозитной модели.
-          </p>
-        </div>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {legacyPlans.map((plan) => (
-            <div key={plan.id} className="rounded-lg border border-gray-200 p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-gray-900">{plan.name}</h3>
-                  <p className="mt-1 text-xs text-gray-500">{plan.code}</p>
-                </div>
-                <Badge variant="outline" className="border-gray-200 text-gray-700">
-                  {plan._count.subscriptions} подписок
-                </Badge>
-              </div>
-              <p className="mt-4 text-lg font-semibold text-gray-900">{renderCurrencyText(formatPrice(plan.price.toNumber()))}</p>
-            </div>
-          ))}
-        </div>
       </section>
     </div>
   );

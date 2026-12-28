@@ -214,7 +214,7 @@ export default function EditEventCategoryPage() {
           >
             ← К списку категорий
           </Link>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900 mt-2">Редактирование категории</h1>
+          <h1 className="t-page text-gray-900 mt-2">Редактирование категории</h1>
           <p className="text-sm text-gray-600 mt-1 font-mono break-all">{category.slug}</p>
         </div>
       </div>
@@ -372,7 +372,7 @@ function EventCategoryEditor({
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
-        <CardTitle className="text-base font-semibold font-mono text-gray-600 break-all">
+        <CardTitle className="t-card font-mono text-gray-600 break-all">
           {nameSlug.slug}
         </CardTitle>
         <div className="flex items-center gap-1 shrink-0">

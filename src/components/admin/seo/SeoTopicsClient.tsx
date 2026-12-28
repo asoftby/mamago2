@@ -59,7 +59,7 @@ export function SeoTopicsClient(props: Props) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-gray-900">Темы и тренды</h1>
+        <h1 className="t-page text-gray-900">Темы и тренды</h1>
         <p className="mt-1 text-sm text-gray-500">{props.marketLabel}</p>
         <p className="mt-2 text-xs text-gray-500">
           Источник: поиск внутри mamaGo · период: последние {props.windowDays} дней

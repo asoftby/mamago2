@@ -262,7 +262,7 @@ export function PlaceLinkedContactsEditor({ placeId }: { placeId: string }) {
 
       <div className="space-y-4">
         <div>
-          <h3 className="text-base font-semibold text-foreground">Контакты</h3>
+          <h3 className="t-card text-foreground">Контакты</h3>
           <p className="text-sm text-muted-foreground">Как с вами связаться</p>
         </div>
         <div className="space-y-6 pt-1">
@@ -271,7 +271,7 @@ export function PlaceLinkedContactsEditor({ placeId }: { placeId: string }) {
       </div>
 
       <div className="space-y-4">
-        <h3 className="text-base font-semibold text-foreground">Соцсети</h3>
+        <h3 className="t-card text-foreground">Соцсети</h3>
         <div className="space-y-6 pt-1">
           <PlaceInstagramField data={formData} onChange={onChange} isEditable={editable} />
         </div>

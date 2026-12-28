@@ -37,7 +37,7 @@ export async function TodayBlock({ userId, isAdmin, deliveryErrors }: {
 
   return (
     <section aria-labelledby="admin-today">
-      <h2 id="admin-today" className="t-section mb-3 text-[#141210]">Сделать сегодня</h2>
+      <h2 id="admin-today" className="t-section t-section mb-3 text-[#141210]">Сделать сегодня</h2>
       {queues.length === 0 ? (
         <p className="rounded-2xl bg-[#F6F1E9] p-4 text-sm font-semibold text-[#141210]">Всё разобрано.</p>
       ) : (

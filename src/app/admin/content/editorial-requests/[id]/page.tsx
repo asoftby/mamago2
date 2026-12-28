@@ -42,7 +42,6 @@ export default async function AdminEditorialRequestDetailPage({
     <div className="space-y-6 p-4 sm:p-6">
       <AdminPageHeader
         title={request.title}
-        subtitle="Редактор критериев и preview matched businesses для Phase 1."
         showBackButton
       />
 

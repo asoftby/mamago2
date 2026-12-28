@@ -84,7 +84,7 @@ export default function RankingPage() {
       <div className="space-y-6">
         {/* Header */}
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Настройки ранжирования</h2>
+          <h2 className="t-section text-gray-900">Настройки ранжирования</h2>
           <p className="text-gray-600 mt-1">
             Веса ранжирования поиска и рекомендаций
           </p>
@@ -97,7 +97,7 @@ export default function RankingPage() {
               <Award className="w-5 h-5 text-amber-700" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-amber-900">
+              <h3 className="t-card text-amber-900">
                 Только для чтения
               </h3>
               <p className="text-sm text-amber-800 mt-1">
@@ -129,7 +129,7 @@ export default function RankingPage() {
                     <Icon className="w-6 h-6 text-white" />
                   </div>
                   <div className="flex-1">
-                    <h3 className="text-lg font-semibold text-gray-900">
+                    <h3 className="t-card text-gray-900">
                       {boost.label}
                     </h3>
                     <p className="text-sm text-gray-600 mt-1">{boost.description}</p>

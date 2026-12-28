@@ -256,7 +256,7 @@ export function BusinessVerificationSidePanel({
 
         {/* Header */}
         <div className="sticky top-0 z-10 flex flex-shrink-0 items-center justify-between border-b bg-white px-6 py-4">
-          <h2 className="text-xl font-bold">Детали заявки</h2>
+          <h2 className="t-section">Детали заявки</h2>
           <button
             onClick={onClose}
             className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-gray-100"
@@ -286,7 +286,7 @@ export function BusinessVerificationSidePanel({
             <div className="space-y-6">
               {/* Business Name & Status */}
               <div>
-                <h3 className="text-2xl font-bold text-gray-900">{business.name}</h3>
+                <h3 className="t-card text-gray-900">{business.name}</h3>
                 <p className="text-gray-600 mt-1">
                   Статус верификации:{" "}
                   {STATUS_LABELS[business.verificationStatus]}

@@ -10,7 +10,7 @@ export function DiscoveryCreateCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base font-semibold">{title}</CardTitle>
+        <CardTitle className="t-card">{title}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">{children}</CardContent>
     </Card>

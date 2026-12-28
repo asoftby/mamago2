@@ -140,7 +140,7 @@ export function AdminNotificationPoliciesClient() {
               <Bell className="h-6 w-6" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-lg font-semibold text-stone-950">Политики ещё не созданы</h3>
+              <h3 className="t-card text-stone-950">Политики ещё не созданы</h3>
               <p className="max-w-xl text-sm text-stone-500">
                 Для MVP достаточно засидить дефолтные сценарии и затем подстроить каналы,
                 cooldown и reminder offsets.

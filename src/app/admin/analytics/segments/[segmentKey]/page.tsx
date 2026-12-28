@@ -13,7 +13,6 @@ export default async function AdminSegmentDetailPage({
     <div className="space-y-6 p-4 sm:p-6">
       <AdminPageHeader
         title="Segment"
-        subtitle="Audience behaviour and value signals"
         backHref="/admin/analytics"
       />
       <Suspense fallback={<p className="text-sm text-gray-500">Loading…</p>}>

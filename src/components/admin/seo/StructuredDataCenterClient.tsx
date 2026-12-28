@@ -218,7 +218,7 @@ export function StructuredDataCenterClient({
               >
                 <CardHeader className="border-b border-border/60 pb-3 pt-4">
                   <div className="flex items-start justify-between gap-2">
-                    <CardTitle className="text-base leading-snug">
+                    <CardTitle className="t-card leading-snug">
                       {card.title}
                     </CardTitle>
                     <Badge variant={metrics.active ? "default" : "secondary"}>
@@ -349,7 +349,7 @@ export function StructuredDataCenterClient({
             if (items.length === 0) return null;
             return (
               <section key={cat} className="space-y-2">
-                <h3 className="text-sm font-semibold text-gray-900">
+                <h3 className="t-card text-gray-900">
                   {VALIDATION_CATEGORY_TITLE[cat]}
                 </h3>
                 <ul className="space-y-2">

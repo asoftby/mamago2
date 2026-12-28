@@ -4,17 +4,16 @@ import { DIRECT_SECTION_NAV_CONFIG } from "@/lib/admin/directSectionNavConfig";
 
 export default function AdminDirectLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="space-y-6">
-      <div className="p-6 pb-0 md:p-4 md:pb-0">
+    <div className="space-y-4">
+      <div className="px-4 pt-4 sm:px-6 sm:pt-6">
         <AdminPageHeader
-          title="Direct"
-          subtitle="Операционный центр переписки клиентов и бизнесов: диалоги, поводы обращения, жалобы и модерация."
+          title="Переписка"
           showBackButton
           backHref="/admin/communications"
         />
       </div>
       <AdminSectionTabs config={DIRECT_SECTION_NAV_CONFIG} />
-      <div className="p-6 pt-0 md:p-4 md:pt-0">{children}</div>
+      <div className="px-4 pb-4 sm:px-6 sm:pb-6">{children}</div>
     </div>
   );
 }

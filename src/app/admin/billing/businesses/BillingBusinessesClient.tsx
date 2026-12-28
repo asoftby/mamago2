@@ -76,7 +76,7 @@ export function BillingBusinessesClient({ accounts: initialAccounts }: Props) {
         {/* Header */}
         <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div>
-            <h1 className="text-2xl md:text-xl font-bold text-gray-900">Балансы бизнесов</h1>
+            <h1 className="t-page text-gray-900">Балансы бизнесов</h1>
             <p className="text-sm text-gray-600 mt-1">Обзор billing-аккаунтов и проблемных состояний</p>
           </div>
           <button

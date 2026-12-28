@@ -81,8 +81,7 @@ export default async function AdminBusinessCommercialPage({
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">{business.name}</h1>
-          <p className="text-gray-600 mt-1">Коммерческий контроль</p>
+          <h1 className="t-page text-gray-900">{business.name}</h1>
           <p className="text-sm text-gray-500">{business.owner?.email || "—"}</p>
         </div>
         <button className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium">
@@ -182,7 +181,7 @@ export default async function AdminBusinessCommercialPage({
 
       {/* Contracts Section */}
       <div className="bg-white rounded-lg shadow p-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">Договоры</h2>
+        <h2 className="t-section text-gray-900 mb-4">Договоры</h2>
         {contracts.length > 0 ? (
           <div className="space-y-3">
             {contracts.map((contract) => (
@@ -227,7 +226,7 @@ export default async function AdminBusinessCommercialPage({
 
       {/* Placement Section */}
       <div className="bg-white rounded-lg shadow p-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">Размещение</h2>
+        <h2 className="t-section text-gray-900 mb-4">Размещение</h2>
         {placements.length > 0 ? (
           <div className="space-y-3">
             {placements.map((placement) => (
@@ -264,7 +263,7 @@ export default async function AdminBusinessCommercialPage({
 
       {/* Service Placements Section */}
       <div className="bg-white rounded-lg shadow p-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">Коммерческие услуги</h2>
+        <h2 className="t-section text-gray-900 mb-4">Коммерческие услуги</h2>
         {servicePlacements.length > 0 ? (
           <div className="space-y-3">
             {servicePlacements.map((service) => (
@@ -292,7 +291,7 @@ export default async function AdminBusinessCommercialPage({
 
       {/* Notifications Section */}
       <div className="bg-white rounded-lg shadow p-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">Уведомления</h2>
+        <h2 className="t-section text-gray-900 mb-4">Уведомления</h2>
         {notifications.length > 0 ? (
           <div className="space-y-2">
             {notifications.slice(0, 5).map((notification) => (
@@ -335,7 +334,7 @@ export default async function AdminBusinessCommercialPage({
 
       {/* Access Summary */}
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-6">
-        <h3 className="text-lg font-semibold text-blue-900 mb-3">Текущий статус доступа</h3>
+        <h3 className="t-card text-blue-900 mb-3">Текущий статус доступа</h3>
         <div className="space-y-2 text-sm text-blue-800">
           {activeContract?.status === "ACTIVE" && (
             <p>

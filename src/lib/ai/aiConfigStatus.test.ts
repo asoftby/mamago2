@@ -105,6 +105,7 @@ assert.equal(canSeeAiConfig(undefined), false);
 // The runs page gates the block with it.
 const runsPage = readFileSync("src/app/admin/import/runs/page.tsx", "utf8");
 assert.match(runsPage, /canSeeAiConfig\(await getCurrentUser\(\)\) \? getAiConfigStatus\(\) : null/);
-assert.match(runsPage, /\{aiConfig && <AiConfigBlock status=\{aiConfig\} \/>\}/);
+assert.match(runsPage, /\{aiConfig && \(/);
+assert.match(runsPage, /<AiConfigBlock status=\{aiConfig\} \/>/);
 
 console.log("aiConfigStatus tests: OK");

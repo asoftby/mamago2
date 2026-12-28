@@ -24,7 +24,6 @@ export default async function AdminCommunicationsOverviewPage() {
     <div className="space-y-6 p-4 sm:p-6">
       <AdminPageHeader
         title="Коммуникации"
-        subtitle="Сообщения, уведомления и каналы доставки для пользователей и бизнес-партнёров."
         showBackButton={false}
       />
 
@@ -85,7 +84,7 @@ export default async function AdminCommunicationsOverviewPage() {
         <div className="grid gap-4">
           <Card className="rounded-3xl border-stone-200/90">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
+              <CardTitle className="t-card flex items-center gap-2">
                 <MessageSquareText className="h-4 w-4 text-stone-500" />
                 Сообщения
               </CardTitle>
@@ -105,7 +104,7 @@ export default async function AdminCommunicationsOverviewPage() {
 
           <Card className="rounded-3xl border-stone-200/90">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
+              <CardTitle className="t-card flex items-center gap-2">
                 <Bell className="h-4 w-4 text-stone-500" />
                 Notifications
               </CardTitle>
@@ -125,7 +124,7 @@ export default async function AdminCommunicationsOverviewPage() {
 
           <Card className="rounded-3xl border-stone-200/90">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
+              <CardTitle className="t-card flex items-center gap-2">
                 <Send className="h-4 w-4 text-stone-500" />
                 Telegram
               </CardTitle>
@@ -145,7 +144,7 @@ export default async function AdminCommunicationsOverviewPage() {
 
           <Card className="rounded-3xl border-stone-200/90">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
+              <CardTitle className="t-card flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-stone-500" />
                 Deliveries
               </CardTitle>

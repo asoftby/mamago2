@@ -60,7 +60,7 @@ export default async function AdminBusinessBillingPage({
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">{account.business.name}</h1>
+          <h1 className="t-page text-gray-900">{account.business.name}</h1>
           <p className="text-gray-600 mt-1">Billing & Subscriptions</p>
           <p className="text-sm text-gray-500">{account.business.owner?.email || "—"}</p>
         </div>
@@ -145,7 +145,7 @@ export default async function AdminBusinessBillingPage({
       {/* Payment Method */}
       {defaultPaymentMethod && (
         <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Способ оплаты</h2>
+          <h2 className="t-section text-gray-900 mb-4">Способ оплаты</h2>
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-lg bg-gray-100 flex items-center justify-center">
               <CreditCard className="w-6 h-6 text-gray-600" />
@@ -170,7 +170,7 @@ export default async function AdminBusinessBillingPage({
       {/* Recent Transactions */}
       <div className="bg-white rounded-lg shadow p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-gray-900">Последние транзакции</h2>
+          <h2 className="t-section text-gray-900">Последние транзакции</h2>
           <Link 
             href={`/admin/billing/transactions?business=${businessId}`}
             className="text-sm text-blue-600 hover:text-blue-700"

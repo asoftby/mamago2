@@ -62,7 +62,7 @@ export default async function BusinessAccessRequestDetailPage({
       )}
 
       <div>
-        <h1 className="text-2xl md:text-xl font-bold">Заявка на доступ к бизнесу</h1>
+        <h1 className="t-page">Заявка на доступ к бизнесу</h1>
         <p className="text-gray-500 text-sm mt-1">
           {request.createdAt.toLocaleString("ru-RU")}
         </p>

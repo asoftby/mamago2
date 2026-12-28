@@ -333,7 +333,7 @@ function Section({
 }) {
   return (
     <div className="rounded-2xl border border-gray-200 bg-gray-50 p-6 space-y-4">
-      <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+      <h2 className="t-section text-gray-900">{title}</h2>
       {children}
     </div>
   );

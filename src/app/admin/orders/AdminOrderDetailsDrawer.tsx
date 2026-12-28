@@ -71,7 +71,7 @@ function dayLabel(value: string | null | undefined) {
 function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
-      <h3 className="font-semibold text-stone-950">{title}</h3>
+      <h3 className="t-card text-stone-950">{title}</h3>
       {children}
     </section>
   );

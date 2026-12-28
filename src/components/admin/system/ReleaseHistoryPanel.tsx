@@ -461,7 +461,7 @@ export function ReleaseHistoryPanel({
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">
-              <CardTitle className="text-base">История версий</CardTitle>
+              <CardTitle className="t-card">История версий</CardTitle>
               <CardDescription>
                 Продуктовая история релизов и список изменений
               </CardDescription>
@@ -495,7 +495,7 @@ export function ReleaseHistoryPanel({
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div className="min-w-0 flex-1 space-y-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-semibold text-foreground">
+                        <h3 className="t-card text-foreground">
                           v{release.version}
                         </h3>
                         <ReleaseStatusBadges release={release} />

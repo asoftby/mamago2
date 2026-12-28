@@ -6,7 +6,6 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { FileText, CheckCircle } from "lucide-react";
-import { CommercialToolbarFilterSelects } from "@/components/admin/commercial/CommercialToolbarFilterSelects";
 import { TableContainer } from "@/components/ui/table";
 import { CreateContractWizard } from "./CreateContractWizard";
 
@@ -32,8 +31,7 @@ export default async function AdminContractsPage() {
       <div className="p-4 sm:p-6 space-y-6">
         {/* AdminPageHeader */}
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Договоры</h1>
-          <p className="text-sm text-gray-600 mt-1">Управление коммерческими договорами</p>
+          <h1 className="t-page text-gray-900">Договоры</h1>
         </div>
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
           <p className="text-sm text-red-800">Ошибка загрузки данных. Выполните: <code className="bg-red-100 px-2 py-1 rounded text-xs">npx prisma generate && npm run dev</code></p>
@@ -55,43 +53,9 @@ export default async function AdminContractsPage() {
       {/* AdminPageHeader */}
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Договоры</h1>
-          <p className="text-sm text-gray-600 mt-1">Управление коммерческими договорами</p>
+          <h1 className="t-page text-gray-900">Договоры</h1>
         </div>
         <CreateContractWizard />
-      </div>
-
-      {/* AdminPageToolbar */}
-      <div className="flex flex-col md:flex-row gap-3">
-        <CommercialToolbarFilterSelects
-          filters={[
-            {
-              placeholder: "Все статусы",
-              options: [
-                { value: "ACTIVE", label: "Активные" },
-                { value: "EXPIRING", label: "Истекающие" },
-                { value: "EXPIRED", label: "Истекшие" },
-                { value: "DRAFT", label: "Черновики" },
-                { value: "TERMINATED", label: "Расторгнутые" },
-              ],
-            },
-            {
-              placeholder: "Все типы",
-              options: [
-                { value: "MASTER", label: "Основной" },
-                { value: "ADDENDUM", label: "Дополнение" },
-                { value: "OFFER", label: "Оферта" },
-                { value: "APPENDIX", label: "Приложение" },
-              ],
-            },
-          ]}
-        />
-        <button className="h-10 w-full md:w-auto px-4 border border-gray-300 rounded-lg text-sm hover:bg-gray-50">
-          Истекают в течение 30 дней
-        </button>
-        <button className="h-10 w-full md:w-auto px-4 border border-gray-300 rounded-lg text-sm hover:bg-gray-50">
-          Истекают в течение 7 дней
-        </button>
       </div>
 
       {/* AdminPageContent */}

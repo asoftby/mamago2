@@ -73,7 +73,7 @@ export function ArticleInfoBlockEditor({ value, onChange }: { value: ArticleInfo
   const contacts: SharedContactsData = { phones: value.phones, email: value.email, website: value.website, socials: value.socials };
   return <div className="space-y-6">
     <section className="space-y-3">
-      <h3 className="text-sm font-semibold">Адреса и контакты</h3>
+      <h3 className="t-card">Адреса и контакты</h3>
       {value.locations.map((location, index) => <ArticleInfoLocationEditor key={location.id} value={location} index={index} onChange={(locationValue) => onChange({ ...value, locations: value.locations.map((item, itemIndex) => itemIndex === index ? locationValue : item) })} onRemove={() => onChange({ ...value, locations: value.locations.filter((_, itemIndex) => itemIndex !== index) })} />)}
       <Add onClick={() => onChange({ ...value, locations: [...value.locations, { id: randomId() }] })}>Добавить адрес</Add>
       <ArticleContactsBlockEditor value={contacts} onChange={(next) => onChange({ ...value, phones: next.phones, email: next.email, website: next.website, socials: next.socials })} hideAddress />

@@ -99,7 +99,7 @@ export function EventScheduleCard({
     <div className="bg-white border border-gray-200 rounded-xl min-w-0 w-full overflow-hidden">
       {/* Шапка нужна, только когда дат несколько */}
       {canRemove && <div className="flex items-center justify-between px-3 py-4 sm:px-6 border-b border-gray-100">
-        <h3 className="text-base font-medium text-gray-900">Дата</h3>
+        <h3 className="t-card text-gray-900">Дата</h3>
         <div className="flex items-center gap-2">
           {canRemove && (hasMultipleSessions ? (
             <AlertDialog>

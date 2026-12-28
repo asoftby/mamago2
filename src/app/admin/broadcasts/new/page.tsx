@@ -10,7 +10,6 @@ export default async function NewBroadcastPage() {
     <div className="p-4 sm:p-6 space-y-6">
       <AdminPageHeader
         title="Новое сообщение"
-        subtitle="Создание новости, объявления или системного уведомления"
         backHref="/admin/broadcasts"
       />
       <BroadcastForm mode="create" />

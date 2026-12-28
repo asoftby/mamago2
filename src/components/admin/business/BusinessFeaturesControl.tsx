@@ -48,7 +48,7 @@ export function BusinessFeaturesControl({
       className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm"
       aria-labelledby="business-features-title"
     >
-      <h3 id="business-features-title" className="text-base font-semibold text-gray-900">
+      <h3 id="business-features-title" className="t-card text-gray-900">
         Функции бизнеса
       </h3>
       <ul className="mt-4 space-y-4">

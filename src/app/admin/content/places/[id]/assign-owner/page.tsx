@@ -53,7 +53,7 @@ export default async function AssignPlaceOwnerPage({
   return (
     <div className="max-w-xl space-y-6 p-4 sm:p-6">
       <Link href={placePath} className="text-sm text-primary hover:underline">← К карточке места</Link>
-      <h1 className="text-2xl font-bold md:text-xl">Назначить владельца</h1>
+      <h1 className="t-page">Назначить владельца</h1>
       <p className="text-sm text-muted-foreground">{place.title}</p>
       {place.ownerBusinessId ? (
         <p role="status">У места уже есть владелец.</p>

@@ -1038,7 +1038,7 @@ export function ArticleEditorClient({
           <p className="text-xs font-medium text-muted-foreground mb-1">
             {PUBLICATION_TYPE_OPTIONS.find((option) => option.value === publicationType)?.label ?? "Статья"}
           </p>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900 line-clamp-3 break-words">
+          <h1 className="t-page text-gray-900 line-clamp-3 break-words">
             {displayTitle}
           </h1>
         </div>
@@ -1059,7 +1059,7 @@ export function ArticleEditorClient({
       {/* Основная информация */}
       <Card className="border-gray-200 shadow-sm">
         <CardHeader className="px-4 sm:px-6">
-          <CardTitle className="text-lg">Основная информация</CardTitle>
+          <CardTitle className="t-card">Основная информация</CardTitle>
           <CardDescription>
             Заголовок, категория, адрес страницы, обложка, автор и городской контекст
           </CardDescription>
@@ -1469,7 +1469,7 @@ export function ArticleEditorClient({
       {/* Тип публикации журнала */}
       <Card className="border-gray-200 shadow-sm">
         <CardHeader className="px-4 sm:px-6">
-          <CardTitle className="text-lg">Тип публикации</CardTitle>
+          <CardTitle className="t-card">Тип публикации</CardTitle>
           <CardDescription>
             Формат материала в журнале. Не зависит от рубрики (раздела) и не меняет адрес страницы.
           </CardDescription>
@@ -1548,7 +1548,7 @@ export function ArticleEditorClient({
       {/* Контент */}
       <Card className="border-gray-200 shadow-sm">
         <CardHeader className="px-4 sm:px-6">
-          <CardTitle className="text-lg">Контент статьи</CardTitle>
+          <CardTitle className="t-card">Контент статьи</CardTitle>
           <CardDescription>Блоки в фиксированном порядке</CardDescription>
         </CardHeader>
         <CardContent className="px-3 sm:px-6">

@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminFilters } from "@/components/admin/AdminFilters";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -441,10 +443,7 @@ export function PublicationsIndexClient({
     <div className="p-4 sm:p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Статьи и новости</h1>
-          <p className="text-sm text-gray-600 mt-1">
-            Материалы редакции: статьи, новости и подборки
-          </p>
+          <h1 className="t-page text-gray-900">Статьи и новости</h1>
         </div>
       </div>
 
@@ -497,7 +496,8 @@ export function PublicationsIndexClient({
             className="w-full min-w-0"
           />
         </div>
-        <div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto overscroll-x-contain pb-1 sm:pb-0 sm:overflow-visible [scrollbar-width:thin]">
+        <AdminFilters>
+<div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto overscroll-x-contain pb-1 sm:pb-0 sm:overflow-visible [scrollbar-width:thin]">
           <Button
             type="button"
             variant={quickNoCover ? "secondary" : "outline"}
@@ -696,6 +696,7 @@ export function PublicationsIndexClient({
             />
           </div>
         </div>
+</AdminFilters>
         {tab !== PublicationTabFilter.ALL ? (
           <p className="text-xs text-muted-foreground">
             Быстрый фильтр «Только статьи» доступен на вкладке «Все».

@@ -411,10 +411,7 @@ export default async function ModerationOffersPage({
     <div className="p-4 sm:p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Предложения</h1>
-          <p className="text-sm text-gray-600 mt-1">
-            Предложения (OfferStatus) — те же фильтры по городу; статусы как у мест по смыслу
-          </p>
+          <h1 className="t-page text-gray-900">Предложения</h1>
         </div>
         <Link
           href="/admin/content/offers/revisions"

@@ -74,7 +74,7 @@ export function InvoicePayment({ id, businessId, amount, closed, pro }: Props) {
         <AdminProControl businessId={businessId} term={pro.term} plans={pro.plans} defaultPlanId={pro.planId} onPaid={close} />
       ) : (
         <form onSubmit={submit} className="space-y-3 rounded-2xl border border-[#ECE6DD] bg-white p-4">
-          <h2 className="t-card text-[#141210]">Зачислить {amount} BYN на баланс</h2>
+          <h2 className="t-section t-card text-[#141210]">Зачислить {amount} BYN на баланс</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1 text-sm">
               <span>Номер платёжного документа</span>

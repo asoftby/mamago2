@@ -79,7 +79,7 @@ export function AdminNotificationTestButtons({ canCheckSmsDelivery, channelStatu
           <Card key={kind} className="min-w-0 gap-3 p-4 sm:p-5">
             <div className="flex items-center gap-2">
               <Icon className="size-5 shrink-0 text-stone-600" aria-hidden="true" />
-              <h2 className="font-semibold">{title}</h2>
+              <h2 className="t-section">{title}</h2>
             </div>
             <p className="text-sm text-stone-600">{channelStatus[kind]}</p>
             <div className="mt-auto flex flex-col gap-2">

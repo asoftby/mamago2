@@ -6,7 +6,6 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { Star, MapPin, Calendar, Gift, Megaphone, BookOpen } from "lucide-react";
-import { CommercialToolbarFilterSelects } from "@/components/admin/commercial/CommercialToolbarFilterSelects";
 import { TableContainer } from "@/components/ui/table";
 
 export default async function AdminServicePlacementsPage() {
@@ -31,8 +30,7 @@ export default async function AdminServicePlacementsPage() {
       <div className="p-4 sm:p-6 space-y-6">
         {/* AdminPageHeader */}
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Коммерческие услуги</h1>
-          <p className="text-sm text-gray-600 mt-1">Временные коммерческие услуги для конкретных сущностей</p>
+          <h1 className="t-page text-gray-900">Коммерческие услуги</h1>
         </div>
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
           <p className="text-sm text-red-800">Ошибка загрузки данных. Выполните: <code className="bg-red-100 px-2 py-1 rounded text-xs">npx prisma generate && npm run dev</code></p>
@@ -63,50 +61,8 @@ export default async function AdminServicePlacementsPage() {
       {/* AdminPageHeader */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Коммерческие услуги</h1>
-          <p className="text-sm text-gray-600 mt-1">Временные коммерческие услуги для конкретных сущностей</p>
+          <h1 className="t-page text-gray-900">Коммерческие услуги</h1>
         </div>
-        <button className="h-10 px-4 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium text-sm">
-          + Создать услугу
-        </button>
-      </div>
-
-      {/* Info Banner */}
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-        <p className="text-sm text-blue-800">
-          <strong>Важно:</strong> Коммерческие услуги — это временные функции для конкретных сущностей 
-          (промо-размещение, пакет сторис, продвижение мероприятия). Они отличаются от общего размещения бизнеса.
-        </p>
-      </div>
-
-      {/* AdminPageToolbar */}
-      <div className="flex flex-col md:flex-row gap-3">
-        <CommercialToolbarFilterSelects
-          filters={[
-            {
-              placeholder: "Все статусы",
-              options: [
-                { value: "ACTIVE", label: "Активные" },
-                { value: "EXPIRING", label: "Заканчиваются" },
-                { value: "EXPIRED", label: "Завершенные" },
-                { value: "CANCELED", label: "Отмененные" },
-              ],
-            },
-            {
-              placeholder: "Все типы",
-              options: [
-                { value: "PLACE", label: "Место" },
-                { value: "EVENT", label: "Мероприятие" },
-                { value: "OFFER", label: "Предложение" },
-                { value: "STORY", label: "История" },
-                { value: "PROMO", label: "Промо" },
-              ],
-            },
-          ]}
-        />
-        <button className="h-10 w-full md:w-auto px-4 border border-gray-300 rounded-lg text-sm hover:bg-gray-50">
-          Заканчиваются в течение 7 дней
-        </button>
       </div>
 
       {/* AdminPageContent */}

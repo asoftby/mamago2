@@ -45,8 +45,7 @@ export function CrmClientRegistry({ initial }: { initial: CrmClientRegistryResul
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
           <div className="text-xs font-medium text-emerald-700">CRM / Клиенты</div>
-          <h1 className="mt-1 text-[28px] font-semibold tracking-tight text-gray-950">Клиенты</h1>
-          <p className="mt-1 text-sm text-gray-500">Реальные бизнес-аккаунты mamaGo, без повторного ввода данных.</p>
+          <h1 className="t-page mt-1 text-gray-950">Клиенты</h1>
         </div>
         <div className="text-sm text-gray-500">Найдено: <strong className="text-gray-900">{formatAdminNumber(total, 0)}</strong></div>
       </div>

@@ -188,7 +188,7 @@ export default async function CrmClientDetailPage({
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-600"><Building2 className="h-6 w-6" /></div>
           <div>
             <div className="text-xs font-medium text-emerald-700">CRM / Карточка клиента</div>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-gray-950 sm:text-[28px]">{client.name}</h1>
+            <h1 className="t-page mt-1 text-gray-950">{client.name}</h1>
             {client.legalName && client.legalName !== client.name && <p className="mt-1 text-sm text-gray-500">{client.legalName}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className={client.verificationStatus === "APPROVED"
@@ -242,7 +242,7 @@ export default async function CrmClientDetailPage({
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.78fr)]">
         <div className="space-y-5">
           <section className={panel}>
-            <div className="flex items-center gap-2"><UsersRound className="h-5 w-5 text-gray-500" /><h2 className="font-semibold text-gray-900">Контакты</h2></div>
+            <div className="flex items-center gap-2"><UsersRound className="h-5 w-5 text-gray-500" /><h2 className="t-section text-gray-900">Контакты</h2></div>
             <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
               <div><dt className={muted}>Владелец</dt><dd className="mt-1 font-medium text-gray-900">{client.owner.displayName || client.owner.email}</dd><dd className="mt-0.5 break-all text-gray-500">{client.owner.email}</dd></div>
               <div><dt className={muted}>Контакт бизнеса</dt><dd className="mt-1 text-gray-900">{client.phone || "—"}</dd>
@@ -270,7 +270,7 @@ export default async function CrmClientDetailPage({
 
           <section className={panel}>
             <div className="flex items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2 font-semibold text-gray-900"><MapPin className="h-5 w-5 text-gray-500" /> Объекты и публикации</h2>
+              <h2 className="t-section flex items-center gap-2 text-gray-900"><MapPin className="h-5 w-5 text-gray-500" /> Объекты и публикации</h2>
               <Shortcut href={adminPath("/content/places")}>Весь контент</Shortcut>
             </div>
             {places.length === 0 && events.length === 0 ? (
@@ -298,7 +298,7 @@ export default async function CrmClientDetailPage({
 
           <section className={panel}>
             <div className="flex items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2 font-semibold text-gray-900"><FileText className="h-5 w-5 text-gray-500" /> Договоры и размещения</h2>
+              <h2 className="t-section flex items-center gap-2 text-gray-900"><FileText className="h-5 w-5 text-gray-500" /> Договоры и размещения</h2>
               <Shortcut href={adminPath("/commercial/contracts")}>Все договоры</Shortcut>
             </div>
             {contracts.length === 0 ? <Empty>Договоров, связанных с этим бизнесом, пока нет.</Empty> : (
@@ -331,7 +331,7 @@ export default async function CrmClientDetailPage({
         <div className="space-y-5">
           <section className={panel}>
             <div className="flex items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2 font-semibold text-gray-900"><Headset className="h-5 w-5 text-gray-500" /> Обращения</h2>
+              <h2 className="t-section flex items-center gap-2 text-gray-900"><Headset className="h-5 w-5 text-gray-500" /> Обращения</h2>
               <Shortcut href={adminPath("/support")}>Все обращения</Shortcut>
             </div>
             {supportThreads.length === 0 ? <Empty>Обращений пока не было.</Empty> : (
@@ -353,7 +353,7 @@ export default async function CrmClientDetailPage({
 
           <section className={panel}>
             <div className="flex items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2 font-semibold text-gray-900"><CreditCard className="h-5 w-5 text-gray-500" /> Последние транзакции</h2>
+              <h2 className="t-section flex items-center gap-2 text-gray-900"><CreditCard className="h-5 w-5 text-gray-500" /> Последние транзакции</h2>
               <Shortcut href={adminPath("/businesses/" + client.id + "/billing")}>Открыть биллинг</Shortcut>
             </div>
             {!client.billingAccount?.transactions.length ? <Empty>Транзакций пока нет.</Empty> : (
@@ -370,7 +370,7 @@ export default async function CrmClientDetailPage({
           </section>
 
           <section className={panel}>
-            <div className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-gray-500" /><h2 className="font-semibold text-gray-900">История верификации</h2></div>
+            <div className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-gray-500" /><h2 className="t-section text-gray-900">История верификации</h2></div>
             <p className="mt-2 text-xs text-gray-500">Заявка: {formatAdminDate(client.submittedAt)} · Создан: {formatAdminDate(client.createdAt)}</p>
             {client.verificationLogs.length === 0 ? <Empty>Изменений статуса пока нет.</Empty> : (
               <div className="mt-3 divide-y divide-gray-100">

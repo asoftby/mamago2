@@ -120,7 +120,7 @@ export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid
   return (
     <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-6" aria-labelledby="admin-pro-title">
       <div>
-        <h2 id="admin-pro-title" className="text-lg font-semibold">Тариф PRO</h2>
+        <h2 id="admin-pro-title" className="t-section">Тариф PRO</h2>
         <p className="mt-1 text-sm text-gray-600">
           {term ? `${term.trial ? "Бесплатный доступ" : "Оплаченный доступ"} до ${formatAdminDateTime(term.until)}` : "Сейчас действует FREE."}
         </p>
@@ -137,7 +137,7 @@ export function AdminProControl({ businessId, term, plans, defaultPlanId, onPaid
         </div>
       ) : confirmation ? (
         <div className="space-y-3 rounded-lg border p-4">
-          <h3 className="font-semibold">Проверьте данные</h3>
+          <h3 className="t-card">Проверьте данные</h3>
           <ul className="space-y-1 break-words text-sm">{confirmation.lines.map(line => <li key={line}>{line}</li>)}</ul>
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <div className="flex flex-wrap gap-2">

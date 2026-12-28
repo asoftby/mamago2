@@ -143,7 +143,7 @@ export default function EditSignalPage() {
         >
           ← К списку сигналов
         </Link>
-        <h1 className="text-2xl md:text-xl font-bold text-gray-900 mt-2">Редактирование сигнала</h1>
+        <h1 className="t-page text-gray-900 mt-2">Редактирование сигнала</h1>
         <p className="text-sm text-gray-600 mt-1 font-mono break-all">{signal.slug}</p>
       </div>
 
@@ -390,7 +390,7 @@ function SignalEditor({
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
-        <CardTitle className="text-base font-semibold font-mono text-gray-600 break-all">
+        <CardTitle className="t-card font-mono text-gray-600 break-all">
           {titleSlug.slug}
         </CardTitle>
         <div className="flex items-center gap-1 shrink-0">
@@ -543,7 +543,7 @@ function SignalEditor({
         </p>
 
         <div className="border border-gray-200 rounded-lg p-4 bg-gray-50 space-y-4">
-          <h3 className="text-sm font-semibold text-gray-700">Options</h3>
+          <h3 className="t-card text-gray-700">Options</h3>
 
           <div className="space-y-2">
             {options.map((opt) => (

@@ -126,13 +126,13 @@ export function EventApplyPanel({
           <div>
             {uiState === "ready_to_create" && (
               <>
-                <h2 className="text-base font-semibold text-stone-900">Готово к добавлению</h2>
+                <h2 className="t-section text-stone-900">Готово к добавлению</h2>
                 <p className="mt-0.5 text-sm text-stone-700">Событие будет создано в каталоге</p>
               </>
             )}
             {uiState === "created" && (
               <>
-                <h2 className="text-base font-semibold text-emerald-900">Событие создано</h2>
+                <h2 className="t-section text-emerald-900">Событие создано</h2>
                 <p className="mt-0.5 text-sm text-emerald-800/90">
                   Событие добавлено в каталог и готово к публикации
                 </p>
@@ -140,7 +140,7 @@ export function EventApplyPanel({
             )}
             {uiState === "published" && (
               <>
-                <h2 className="text-base font-semibold text-emerald-900">Событие опубликовано</h2>
+                <h2 className="t-section text-emerald-900">Событие опубликовано</h2>
                 <p className="mt-0.5 text-sm text-emerald-800/90">Публикация завершена успешно</p>
               </>
             )}
@@ -150,7 +150,7 @@ export function EventApplyPanel({
 
       <div className="space-y-5 p-5">
         <div className="rounded-2xl border border-stone-200 bg-stone-50/80 p-4">
-          <h3 className="text-sm font-semibold text-stone-900">Что будет создано</h3>
+          <h3 className="t-card text-stone-900">Что будет создано</h3>
           <div className="mt-3 space-y-2 text-sm text-stone-700">
             <p>
               <span className="font-medium text-stone-900">Тип:</span> Событие

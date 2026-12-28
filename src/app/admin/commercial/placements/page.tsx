@@ -6,7 +6,6 @@ import Link from "next/link";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 import { MapPin, Shield } from "lucide-react";
-import { CommercialToolbarFilterSelects } from "@/components/admin/commercial/CommercialToolbarFilterSelects";
 import { TableContainer } from "@/components/ui/table";
 
 export default async function AdminPlacementsPage() {
@@ -31,8 +30,7 @@ export default async function AdminPlacementsPage() {
       <div className="p-4 sm:p-6 space-y-6">
         {/* AdminPageHeader */}
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Размещения</h1>
-          <p className="text-sm text-gray-600 mt-1">Коммерческий доступ бизнесов к платформе</p>
+          <h1 className="t-page text-gray-900">Размещения</h1>
         </div>
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
           <p className="text-sm text-red-800">Ошибка загрузки данных. Выполните: <code className="bg-red-100 px-2 py-1 rounded text-xs">npx prisma generate && npm run dev</code></p>
@@ -54,42 +52,8 @@ export default async function AdminPlacementsPage() {
       {/* AdminPageHeader */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Размещения</h1>
-          <p className="text-sm text-gray-600 mt-1">Коммерческий доступ бизнесов к платформе</p>
+          <h1 className="t-page text-gray-900">Размещения</h1>
         </div>
-        <button className="h-10 px-4 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium text-sm">
-          + Создать размещение
-        </button>
-      </div>
-
-      {/* AdminPageToolbar */}
-      <div className="flex flex-col md:flex-row gap-3">
-        <CommercialToolbarFilterSelects
-          filters={[
-            {
-              placeholder: "Все статусы",
-              options: [
-                { value: "ACTIVE", label: "Активные" },
-                { value: "EXPIRING", label: "Заканчиваются" },
-                { value: "EXPIRED", label: "Завершенные" },
-                { value: "PAUSED", label: "Приостановленные" },
-                { value: "CANCELED", label: "Отмененные" },
-              ],
-            },
-            {
-              placeholder: "Все источники",
-              options: [
-                { value: "SUBSCRIPTION", label: "Подписка" },
-                { value: "MANUAL", label: "Вручную" },
-                { value: "PROMO_PACKAGE", label: "Промо-пакет" },
-                { value: "BONUS", label: "Бонус" },
-              ],
-            },
-          ]}
-        />
-        <button className="h-10 w-full md:w-auto px-4 border border-gray-300 rounded-lg text-sm hover:bg-gray-50">
-          Заканчиваются на этой неделе
-        </button>
       </div>
 
       {/* AdminPageContent */}

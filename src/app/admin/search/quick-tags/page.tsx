@@ -154,7 +154,7 @@ export default function QuickTagsPage() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-2xl font-bold text-gray-900">Быстрые теги</h2>
+            <h2 className="t-section text-gray-900">Быстрые теги</h2>
             <p className="text-gray-600 mt-1">
               Управление быстрыми тегами под строкой поиска
             </p>
@@ -225,7 +225,7 @@ export default function QuickTagsPage() {
         {/* Preview Area */}
         {activeTags.length > 0 && (
           <div className="bg-white rounded-2xl border border-gray-200 p-6">
-            <h3 className="text-sm font-semibold text-gray-900 mb-4">
+            <h3 className="t-card text-gray-900 mb-4">
               Предпросмотр (когда подключение появится)
             </h3>
             <div className="flex flex-wrap gap-2">
@@ -244,7 +244,7 @@ export default function QuickTagsPage() {
         {/* Tags Table */}
         <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
           <div className="px-6 py-5 border-b border-gray-200">
-            <h3 className="text-lg font-semibold text-gray-900">Все теги</h3>
+            <h3 className="t-card text-gray-900">Все теги</h3>
             <p className="text-sm text-gray-600 mt-1">
               Перетащите строку, чтобы изменить порядок
             </p>

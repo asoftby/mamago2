@@ -145,7 +145,7 @@ export function OccasionEditPage({
         >
           {listLabel}
         </Link>
-        <h1 className="text-2xl md:text-xl font-bold text-gray-900 mt-2">Редактирование</h1>
+        <h1 className="t-page text-gray-900 mt-2">Редактирование</h1>
         <p className="text-sm text-gray-600 mt-1 font-mono break-all">{entry.slug}</p>
       </div>
 
@@ -239,7 +239,7 @@ function OccasionEditor({
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-base font-semibold font-mono text-gray-600 break-all">
+        <CardTitle className="t-card font-mono text-gray-600 break-all">
           {nameSlug.slug}
         </CardTitle>
         <Button variant="ghost" size="icon" onClick={onDelete}>

@@ -65,11 +65,11 @@ export function OperationsBlock({
   const visibleSignalTypes = signals.map((s) => s.type);
 
   return (
-    <section className="rounded-lg border border-gray-200 bg-white p-4 md:p-6 space-y-6">
-      <h2 className="text-lg font-semibold text-gray-900">Состояние системы</h2>
+    <section className="space-y-3">
+      <h2 className="t-section text-gray-900">Состояние системы</h2>
 
       {/* Four-node status strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {!stale && <div className="flex flex-wrap gap-2">
         {nodes.map((node) => {
           const devExpected = isIndexabilityDevExpected(node.key, node.state, isDev, visibleSignalTypes);
           const style = devExpected ? DEV_EXPECTED_NODE_STYLE : NODE_STATE_STYLE[node.state];
@@ -78,22 +78,20 @@ export function OperationsBlock({
           return (
             <div
               key={node.key}
-              className={`flex items-center justify-between gap-2 rounded-lg border px-4 py-3 ${style.bg} ${style.border}`}
+              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 ${style.bg} ${style.border}`}
             >
-              <span className="text-sm font-semibold text-gray-800">{NODE_KEY_DISPLAY_LABEL[node.key]}</span>
-              <span className={`inline-flex items-center gap-1.5 text-sm font-medium ${style.text}`}>
+              <span className="text-[13px] font-semibold text-gray-800">{NODE_KEY_DISPLAY_LABEL[node.key]}</span>
+              <span className={`inline-flex items-center gap-1 text-[13px] ${style.text}`}>
                 <Icon className="w-4 h-4" aria-hidden="true" />
                 {label}
               </span>
             </div>
           );
         })}
-      </div>
+      </div>}
 
       {/* Active incidents */}
       <div>
-        <h3 className="text-base font-semibold text-gray-900 mb-4">Требует внимания</h3>
-
         {staleSyntheticTitle && (
           <div className="mb-3 rounded-lg border border-red-300 bg-red-50 p-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-red-700">
@@ -101,18 +99,15 @@ export function OperationsBlock({
               Критическая ошибка
             </div>
             <p className="mt-2 text-sm font-medium text-red-900">{staleSyntheticTitle}</p>
-            <p className="mt-1 text-sm text-red-700">
-              Данные мониторинга устарели. Состояние узлов недостоверно, пока снимок не обновится.
-            </p>
+            <p className="mt-1 text-sm text-red-700">Состояние узлов неизвестно, пока снимок не обновится.</p>
           </div>
         )}
 
         {isEmpty ? (
-          <div className="rounded-lg border border-green-200 bg-green-50 p-6 text-center">
-            <CheckCircle2 className="w-6 h-6 text-green-600 mx-auto mb-2" aria-hidden="true" />
-            <p className="text-sm font-medium text-green-900">Всё работает</p>
-            <p className="text-sm text-green-700 mt-1">Сейчас активных проблем нет.</p>
-          </div>
+          <p className="flex items-center gap-2 text-sm text-green-800">
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            Всё работает
+          </p>
         ) : (
           <div className="space-y-3">
             {sortedSignals.map((signal) => (

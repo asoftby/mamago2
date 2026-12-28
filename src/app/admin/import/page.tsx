@@ -6,6 +6,8 @@ import { formatDistanceToNow } from "date-fns";
 import { ru } from "date-fns/locale";
 import { formatImportEntity, importEntityBadgeClasses, runStatusClasses, runStatusLabels } from "./_lib/import-admin-ui";
 import { TableContainer } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { AdminStats } from "@/components/admin/AdminStats";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -171,24 +173,8 @@ export default async function ImportDashboardPage() {
   const dashboard = await getDashboardData();
 
   return (
-    <div className="space-y-6 px-6 py-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-        <div className="max-w-3xl">
-          <h2 className="text-2xl font-semibold text-gray-950">Обзор импорта</h2>
-          <p className="mt-1 text-sm text-gray-600">
-            Раздел больше не смешивает всё в одну очередь. Здесь отдельно видно, что настроено, что уже запускалось,
-            какие импортированные объекты требуют разбора и сколько из них уже превратились в итоговые сущности.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/admin/import/sources" className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-gray-700">
-            Добавить источник
-          </Link>
-          <Link href="/admin/import/debug/parser" className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50">
-            Debug parser
-          </Link>
-        </div>
-      </div>
+    <div className="space-y-4 p-4 sm:p-6">
+      <Button asChild className="w-fit"><Link href="/admin/import/sources">Добавить источник</Link></Button>
 
       {!dashboard.importRuntimeReady && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
@@ -201,62 +187,18 @@ export default async function ImportDashboardPage() {
         </div>
       )}
 
-      <div className="grid gap-3 md:grid-cols-4">
-        <KpiCard label="Активные источники" value={dashboard.activeSources} helper={`${dashboard.inactiveSources} отключено`} tone="blue" href="/admin/import/sources" />
-        <KpiCard label="Прогоны сегодня" value={dashboard.runsToday} helper={dashboard.failedRunsToday > 0 ? `${dashboard.failedRunsToday} с ошибкой` : "Без ошибок"} tone={dashboard.failedRunsToday > 0 ? "rose" : "emerald"} href="/admin/import/runs" />
-        <KpiCard label="Нужно проверить" value={dashboard.pendingReview} helper="Импортированные объекты" tone="amber" href="/admin/import/review" />
-        <KpiCard label="Создано сегодня" value={dashboard.appliedToday} helper="Place/Event после разбора" tone="emerald" href="/admin/import/review" />
-      </div>
+      <AdminStats items={[
+        { label: "Нужно проверить", value: dashboard.pendingReview, href: "/admin/import/review", alert: dashboard.pendingReview > 0 },
+        { label: "Активные источники", value: dashboard.activeSources, href: "/admin/import/sources" },
+        { label: "Прогоны сегодня", value: dashboard.runsToday, href: "/admin/import/runs" },
+        { label: "С ошибкой сегодня", value: dashboard.failedRunsToday, href: "/admin/import/runs", alert: dashboard.failedRunsToday > 0 },
+      ]} />
 
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5">
-          <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">Пользовательский сценарий</div>
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            <ScenarioCard
-              step="1"
-              title="Настроить источник"
-              description="Источник описывает, откуда берем данные и какой парсер использовать."
-              href="/admin/import/sources"
-            />
-            <ScenarioCard
-              step="2"
-              title="Запустить прогон"
-              description="Прогон фиксирует один конкретный импорт и его технический результат."
-              href="/admin/import/runs"
-            />
-            <ScenarioCard
-              step="3"
-              title="Разобрать импортированные объекты"
-              description="Здесь лежит сырой импорт, а не готовые карточки каталога."
-              href="/admin/import/review"
-            />
-            <ScenarioCard
-              step="4"
-              title="Создать или связать Place/Event"
-              description="Итоговая сущность появляется только после решения и публикации."
-              href="/admin/import/review"
-            />
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
-          <div className="text-sm font-medium text-amber-950">Что теперь читается явно</div>
-          <ul className="mt-3 space-y-2 text-sm text-amber-900">
-            <li>Источник не равен прогону.</li>
-            <li>Прогон не равен импортированному объекту.</li>
-            <li>Импортированный объект не равен Place/Event.</li>
-            <li>Отключённые источники вынесены из рабочего списка.</li>
-          </ul>
-        </div>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
         <section className="rounded-2xl border border-gray-200 bg-white">
           <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
             <div>
               <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-700">Последние прогоны</h3>
-              <p className="mt-1 text-xs text-gray-500">Здесь только история запусков, без смешения с ревью и публикацией.</p>
-            </div>
+                          </div>
             <Link href="/admin/import/runs" className="text-sm font-medium text-blue-600 hover:underline">
               Все прогоны
             </Link>
@@ -314,77 +256,6 @@ export default async function ImportDashboardPage() {
             </TableContainer>
           )}
         </section>
-
-        <section className="rounded-2xl border border-gray-200 bg-white p-5">
-          <div className="text-sm font-semibold uppercase tracking-wide text-gray-700">Структура данных</div>
-          <div className="mt-4 space-y-3">
-            <FlowCard title="Источник" helper={`${dashboard.allSources} настроено, ${dashboard.activeSources} активно`} />
-            <FlowCard title="Прогон" helper="Один запуск импорта по одному источнику" />
-            <FlowCard title="Импортированный объект" helper="Сырая запись после нормализации и матчинга" />
-            <FlowCard title="Place / Event" helper="Итоговая сущность каталога после ручного решения" accent />
-          </div>
-        </section>
-      </div>
-    </div>
-  );
-}
-
-function KpiCard({
-  label,
-  value,
-  helper,
-  tone,
-  href,
-}: {
-  label: string;
-  value: number;
-  helper: string;
-  tone: "blue" | "amber" | "emerald" | "rose";
-  href: string;
-}) {
-  const classes =
-    tone === "blue"
-      ? "border-blue-200 bg-blue-50 text-blue-950"
-      : tone === "amber"
-      ? "border-amber-200 bg-amber-50 text-amber-950"
-      : tone === "emerald"
-      ? "border-emerald-200 bg-emerald-50 text-emerald-950"
-      : "border-rose-200 bg-rose-50 text-rose-950";
-
-  return (
-    <Link href={href} className={`rounded-2xl border p-4 transition hover:shadow-sm ${classes}`}>
-      <div className="text-sm font-medium">{label}</div>
-      <div className="mt-2 text-3xl font-semibold">{value}</div>
-      <div className="mt-2 text-xs opacity-80">{helper}</div>
-    </Link>
-  );
-}
-
-function ScenarioCard({
-  step,
-  title,
-  description,
-  href,
-}: {
-  step: string;
-  title: string;
-  description: string;
-  href: string;
-}) {
-  return (
-    <Link href={href} className="rounded-2xl border border-gray-200 bg-gray-50 p-4 transition hover:bg-gray-100">
-      <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">Шаг {step}</div>
-      <div className="mt-2 text-sm font-semibold text-gray-900">{title}</div>
-      <p className="mt-2 text-sm leading-6 text-gray-600">{description}</p>
-    </Link>
-  );
-}
-
-function FlowCard({ title, helper, accent }: { title: string; helper: string; accent?: boolean }) {
-  return (
-    <div className={`rounded-2xl border p-4 ${accent ? "border-emerald-200 bg-emerald-50" : "border-gray-200 bg-gray-50"}`}>
-      <div className="text-sm font-medium text-gray-900">{title}</div>
-      <div className="mt-1 text-sm text-gray-600">{helper}</div>
     </div>
   );
 }

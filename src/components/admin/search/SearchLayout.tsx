@@ -40,10 +40,7 @@ export function SearchLayout({ children }: SearchLayoutProps) {
         <div className="mx-auto w-full max-w-7xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
           <div className="flex min-w-0 items-center justify-between">
             <div className="min-w-0">
-              <h1 className="text-3xl font-bold text-gray-900">Поиск</h1>
-              <p className="mt-1 text-gray-600">
-                Управление поиском, аналитика и оптимизация
-              </p>
+              <h1 className="t-page text-gray-900">Поиск</h1>
             </div>
           </div>
 

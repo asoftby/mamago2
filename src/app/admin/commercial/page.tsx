@@ -11,7 +11,7 @@ import {
   TrendingUp,
   ChevronRight,
 } from "lucide-react";
-import { CommercialKpiCard } from "@/components/admin/commercial/CommercialKpiCard";
+import { AdminStats } from "@/components/admin/AdminStats";
 import Link from "next/link";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 
@@ -37,7 +37,6 @@ export default async function AdminCommercialPage() {
       <div className="p-6">
         <AdminPageHeader
           title="Коммерческий контроль"
-          subtitle="Договоры, размещение и сроки действия коммерческих услуг"
         />
         <div className="mt-6 bg-red-50 border border-red-200 rounded-lg p-6">
           <div className="flex items-start gap-3">
@@ -59,7 +58,6 @@ export default async function AdminCommercialPage() {
     <div className="p-4 sm:p-6 space-y-6">
       <AdminPageHeader
         title="Коммерческий контроль"
-        subtitle="Договоры, размещение и сроки действия коммерческих услуг"
       />
 
       {/* Alert strips — render only when count > 0 */}
@@ -105,55 +103,14 @@ export default async function AdminCommercialPage() {
         </div>
       )}
 
-      {/* KPI grid 3×2 */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <CommercialKpiCard
-          icon={FileText}
-          label="Активные договоры"
-          value={overview.contracts.active}
-          context={
-            overview.contracts.newThisMonth > 0
-              ? `+${overview.contracts.newThisMonth} за этот месяц`
-              : "Без изменений в этом месяце"
-          }
-          accent={overview.contracts.newThisMonth > 0 ? "green" : "default"}
-        />
-        <CommercialKpiCard
-          icon={Clock}
-          label="Истекающие договоры"
-          value={expiringContracts}
-          context="≤ 30 дней до окончания"
-          accent={expiringContracts > 0 ? "yellow" : "default"}
-        />
-        <CommercialKpiCard
-          icon={XCircle}
-          label="Истекшие договоры"
-          value={expiredContracts}
-          context="Требуют продления"
-          accent={expiredContracts > 0 ? "red" : "default"}
-        />
-        <CommercialKpiCard
-          icon={MapPin}
-          label="Активные размещения"
-          value={overview.placements.active}
-          context="Мест на платформе"
-          accent="default"
-        />
-        <CommercialKpiCard
-          icon={AlertTriangle}
-          label="Заканчиваются на неделе"
-          value={overview.placements.expiring}
-          context="Размещений истекает ≤ 7 дней"
-          accent={overview.placements.expiring > 0 ? "yellow" : "default"}
-        />
-        <CommercialKpiCard
-          icon={Star}
-          label="Активные услуги"
-          value={overview.servicePlacements.active}
-          context="Коммерческих услуг"
-          accent="default"
-        />
-      </div>
+      <AdminStats items={[
+        { label: "Активные договоры", value: overview.contracts.active, href: "/admin/commercial/contracts" },
+        { label: "Истекают за 30 дней", value: expiringContracts, href: "/admin/commercial/contracts?status=EXPIRING", alert: expiringContracts > 0 },
+        { label: "Истекли", value: expiredContracts, href: "/admin/commercial/contracts?status=EXPIRED", alert: expiredContracts > 0 },
+        { label: "Активные размещения", value: overview.placements.active },
+        { label: "Заканчиваются за 7 дней", value: overview.placements.expiring, alert: overview.placements.expiring > 0 },
+        { label: "Активные услуги", value: overview.servicePlacements.active },
+      ]} />
 
       {/* Section cards */}
       <div className="grid md:grid-cols-3 gap-4">
@@ -283,7 +240,7 @@ export default async function AdminCommercialPage() {
         <div className="bg-white border border-gray-200 rounded-lg p-5">
           <div className="flex items-center gap-2 mb-4">
             <TrendingUp className="w-4 h-4 text-orange-600" />
-            <h2 className="text-sm font-semibold text-gray-900">
+            <h2 className="t-card text-gray-900">
               Требуют внимания ({overview.businessesNeedingAttention.length})
             </h2>
           </div>

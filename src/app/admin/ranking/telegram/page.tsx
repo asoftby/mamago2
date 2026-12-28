@@ -245,11 +245,7 @@ export default function TelegramRankingPage() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-stone-400">Ranking → Telegram</p>
-          <h1 className="mt-1 text-2xl font-semibold text-stone-950">Telegram surface policy</h1>
-          <p className="mt-2 max-w-3xl text-sm text-stone-500">
-            Telegram использует общий EVENT ranking. Здесь настраивается только composition policy:
-            горизонт, количество, diversity, cooldown и no-send gate. Весов поведения здесь нет.
-          </p>
+          <h1 className="t-page mt-1 text-stone-950">Telegram surface policy</h1>
         </div>
         <Button asChild variant="outline" className="rounded-2xl">
           <Link href={adminPath("/communications/telegram")}>
@@ -263,19 +259,19 @@ export default function TelegramRankingPage() {
         <Card className="rounded-3xl border-stone-200/90">
           <CardHeader className="pb-3">
             <CardDescription>Shared algorithm</CardDescription>
-            <CardTitle className="text-lg">{state.algorithmVersion}</CardTitle>
+            <CardTitle className="t-card">{state.algorithmVersion}</CardTitle>
           </CardHeader>
         </Card>
         <Card className="rounded-3xl border-stone-200/90">
           <CardHeader className="pb-3">
             <CardDescription>Policy state</CardDescription>
-            <CardTitle className="text-lg">{policySource}</CardTitle>
+            <CardTitle className="t-card">{policySource}</CardTitle>
           </CardHeader>
         </Card>
         <Card className="rounded-3xl border-amber-200 bg-amber-50/60">
           <CardHeader className="pb-3">
             <CardDescription className="text-amber-700">Delivery</CardDescription>
-            <CardTitle className="text-lg text-amber-950">Выключен</CardTitle>
+            <CardTitle className="t-card text-amber-950">Выключен</CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-amber-800">
             Публикация policy не отправляет сообщения и не включает Telegram delivery.

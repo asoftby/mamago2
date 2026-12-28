@@ -13,7 +13,7 @@ export function SeoSectionFields({
 }) {
   return (
     <section className="rounded-xl border border-gray-200 bg-gray-50/50 p-4 space-y-4">
-      <h3 className="text-sm font-semibold text-gray-900">SEO</h3>
+      <h3 className="t-card text-gray-900">SEO</h3>
       <div className="space-y-2">
         <Label htmlFor={titleId} className="text-xs text-gray-600">
           Meta title

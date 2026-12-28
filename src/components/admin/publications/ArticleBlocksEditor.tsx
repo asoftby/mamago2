@@ -374,7 +374,7 @@ export function ArticleBlocksEditor() {
     <section className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h3 className="text-sm font-semibold text-gray-900">Блоки</h3>
+          <h3 className="t-card text-gray-900">Блоки</h3>
           <p className="text-xs text-gray-500 mt-0.5">
             Базовая структура; полноценный билдер — позже.
           </p>

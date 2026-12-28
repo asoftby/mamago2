@@ -30,7 +30,7 @@ export default async function AssignEventBusinessPage({
   return (
     <main className="max-w-xl space-y-5 p-6">
       <Link href={adminPath("/content/events")} className="text-sm underline">← К событиям</Link>
-      <h1 className="text-2xl font-bold">Назначить событие бизнесу</h1>
+      <h1 className="t-page">Назначить событие бизнесу</h1>
       <p>{event.title}</p>
       <p className="text-sm text-muted-foreground">Текущий бизнес: {event.business?.name ?? "Не назначен"}</p>
       <form method="get" action={path} className="space-y-2">

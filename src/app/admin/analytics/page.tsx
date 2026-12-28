@@ -20,7 +20,6 @@ export default async function AdminAnalyticsPage() {
     <div className="space-y-6 p-4 sm:p-6">
       <AdminPageHeader
         title="Аналитика"
-        subtitle="Аудитория, поведение и эффективность публикаций"
         backHref="/admin"
       />
       <AdminAnalyticsPageContent cityOptions={cities.map(city => ({ value: city.slug, label: city.name }))} productKpis={productKpis} />

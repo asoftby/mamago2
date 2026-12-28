@@ -58,7 +58,7 @@ export function PlaceModerationSidebar({
       {/* Status Card */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Статус</CardTitle>
+          <CardTitle className="t-card">Статус</CardTitle>
         </CardHeader>
         <CardContent>
           <Badge className={statusInfo.color}>
@@ -71,7 +71,7 @@ export function PlaceModerationSidebar({
       {completion && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Полнота заполнения</CardTitle>
+            <CardTitle className="t-card">Полнота заполнения</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
@@ -113,7 +113,7 @@ export function PlaceModerationSidebar({
       {/* Info Card */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Информация</CardTitle>
+          <CardTitle className="t-card">Информация</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <div className="flex items-start gap-2">
@@ -157,7 +157,7 @@ export function PlaceModerationSidebar({
       {/* Actions Card */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Действия</CardTitle>
+          <CardTitle className="t-card">Действия</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
           {publicUrl ? (

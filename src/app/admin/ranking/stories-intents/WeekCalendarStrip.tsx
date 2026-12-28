@@ -112,7 +112,7 @@ export function WeekCalendarStrip({
       }}
     >
       {/* Strip: arrows + days в одной строке */}
-      <div style={{ display: "grid", gridTemplateColumns: "28px 1fr 28px", gap: 8, alignItems: "center" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "28px minmax(0,1fr) 28px", gap: 8, alignItems: "center" }}>
         <button
           type="button"
           onClick={() => shiftWeek(-1)}
@@ -128,12 +128,12 @@ export function WeekCalendarStrip({
           }}
         ><ChevronLeft /></button>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
           {/* Month + year + quick jump to today */}
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "1fr auto 1fr",
+              gridTemplateColumns: "minmax(0,1fr) auto minmax(0,1fr)",
               alignItems: "center",
               gap: 8,
             }}

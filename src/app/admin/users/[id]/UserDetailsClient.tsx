@@ -408,7 +408,7 @@ export function UserDetailsClient({ userId }: { userId: string }) {
   return (
     <div className="space-y-6 p-4 sm:p-6">
       <div className="min-w-0">
-        <h1 className="truncate text-xl font-bold sm:text-2xl">
+        <h1 className="t-page truncate">
           {user.displayName || "Пользователь"}
         </h1>
       </div>
@@ -635,7 +635,7 @@ export function UserDetailsClient({ userId }: { userId: string }) {
         <CardContent className="space-y-6">
           <section>
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-semibold">События</h3>
+              <h3 className="t-card">События</h3>
               <span className="text-sm text-gray-500">{overview.publications.events.total}</span>
             </div>
             <div className="space-y-2">
@@ -672,7 +672,7 @@ export function UserDetailsClient({ userId }: { userId: string }) {
 
           <section>
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-semibold">Офферы бизнеса</h3>
+              <h3 className="t-card">Офферы бизнеса</h3>
               <span className="text-sm text-gray-500">{overview.publications.offers.total}</span>
             </div>
             <div className="space-y-2">
@@ -709,7 +709,7 @@ export function UserDetailsClient({ userId }: { userId: string }) {
 
           <section>
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-semibold">Статьи</h3>
+              <h3 className="t-card">Статьи</h3>
               <span className="text-sm text-gray-500">{overview.publications.articles.total}</span>
             </div>
             <div className="space-y-2">

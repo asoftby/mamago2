@@ -14,7 +14,6 @@ export default function AdminCommunicationsTelegramPage() {
     <div className="space-y-6 p-4 sm:p-6">
       <AdminPageHeader
         title="Telegram"
-        subtitle="MVP-поверхность для Telegram-канала в домене коммуникаций."
         showBackButton
       />
 

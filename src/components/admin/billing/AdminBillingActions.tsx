@@ -109,7 +109,7 @@ export function AdminBillingActions({
   return (
     <>
       <div className="bg-white rounded-lg shadow p-6">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">Ручные операции</h2>
+        <h2 className="t-section text-gray-900 mb-4">Ручные операции</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <button
             onClick={() => openModal("credit")}
@@ -159,7 +159,7 @@ export function AdminBillingActions({
       {activeModal === "credit" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
           <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">
+            <h3 className="t-card text-gray-900 mb-4">
               Начислить депозит
             </h3>
             <div className="space-y-4">
@@ -222,7 +222,7 @@ export function AdminBillingActions({
       {activeModal === "debit" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
           <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">
+            <h3 className="t-card text-gray-900 mb-4">
               Списать вручную
             </h3>
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 mb-4">
@@ -302,7 +302,7 @@ export function AdminBillingActions({
       {activeModal === "suspend" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
           <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">
+            <h3 className="t-card text-gray-900 mb-4">
               Приостановить аккаунт
             </h3>
             <div className="bg-red-50 border border-red-200 rounded-lg p-3 mb-4">
@@ -347,7 +347,7 @@ export function AdminBillingActions({
       {activeModal === "reactivate" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
           <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">
+            <h3 className="t-card text-gray-900 mb-4">
               Восстановить аккаунт
             </h3>
             <p className="text-sm text-gray-600 mb-6">
@@ -377,7 +377,7 @@ export function AdminBillingActions({
       {activeModal === "recalculate" && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
           <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">
+            <h3 className="t-card text-gray-900 mb-4">
               Пересчитать баланс
             </h3>
             <p className="text-sm text-gray-600 mb-6">

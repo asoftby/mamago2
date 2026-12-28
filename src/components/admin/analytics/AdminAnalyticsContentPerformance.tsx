@@ -154,7 +154,7 @@ export function AdminAnalyticsContentPerformance({
       </p>
 
       <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-gray-900">
+        <h2 className="t-card text-gray-900">
           Статистика публикаций
         </h2>
         <p className="mt-1 text-xs text-gray-500">
@@ -338,7 +338,7 @@ function ComparisonBlock({
   const maxV = Math.max(1, ...rows.map((r) => r.views));
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-      <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
+      <h2 className="t-card text-gray-900">{title}</h2>
       <div className="mt-3 space-y-3">
         {rows.length === 0 ? (
           <p className="text-xs text-gray-500">Нет данных</p>

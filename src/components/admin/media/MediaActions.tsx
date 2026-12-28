@@ -127,7 +127,7 @@ export function MediaActions({ mediaId, status, usageCount }: MediaActionsProps)
 
   return (
     <div className="bg-white border border-gray-200 rounded-lg p-6 md:p-4">
-      <h2 className="text-lg md:text-base font-semibold text-gray-900 mb-4">Действия</h2>
+      <h2 className="t-section text-gray-900 mb-4">Действия</h2>
       <div className="space-y-2">
         {status === "ACTIVE" && (
           <button

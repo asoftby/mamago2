@@ -31,11 +31,5 @@ export const IMPORT_SECTION_NAV_CONFIG: AdminSectionNavConfig = {
       matchers: [{ type: "prefix", value: adminPath("/import/review") }],
       badgeCountKey: "importPendingReviewCount",
     },
-    {
-      id: "debug",
-      label: "Отладка",
-      href: adminPath("/import/debug/parser"),
-      matchers: [{ type: "prefix", value: adminPath("/import/debug") }],
-    },
   ],
 };

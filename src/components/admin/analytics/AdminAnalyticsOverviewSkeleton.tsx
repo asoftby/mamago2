@@ -6,7 +6,7 @@ export function AdminAnalyticsOverviewSkeleton() {
     <div className="space-y-6">
       {/* KPI grid */}
       <div>
-        <h2 className="mb-3 text-sm font-semibold text-gray-900">Key metrics</h2>
+        <h2 className="t-card mb-3 text-gray-900">Key metrics</h2>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => (
             <div

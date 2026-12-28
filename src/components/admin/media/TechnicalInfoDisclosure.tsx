@@ -24,7 +24,7 @@ export function TechnicalInfoDisclosure({
         onClick={() => setIsOpen(!isOpen)}
         className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-gray-50 transition-colors"
       >
-        <h2 className="text-sm font-medium text-gray-700">Техническая информация</h2>
+        <h2 className="t-card text-gray-700">Техническая информация</h2>
         {isOpen ? (
           <ChevronUp className="w-4 h-4 text-gray-500" />
         ) : (

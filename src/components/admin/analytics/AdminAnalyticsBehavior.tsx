@@ -63,7 +63,7 @@ function Section({
 }) {
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-      <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
+      <h2 className="t-card text-gray-900">{title}</h2>
       {subtitle ? (
         <p className="mt-1 text-xs text-gray-500">{subtitle}</p>
       ) : null}

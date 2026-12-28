@@ -10,8 +10,7 @@ export default async function AdminUsersPage() {
       {/* AdminPageHeader */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold">Пользователи</h1>
-          <p className="text-sm text-gray-600 mt-1">Управление пользователями и модерация</p>
+          <h1 className="t-page">Пользователи</h1>
         </div>
       </div>
 

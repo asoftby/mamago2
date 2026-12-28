@@ -115,7 +115,7 @@ export default function SynonymsPage() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-2xl font-bold text-gray-900">Синонимы поиска</h2>
+            <h2 className="t-section text-gray-900">Синонимы поиска</h2>
             <p className="text-gray-600 mt-1">
               Управление группами синонимов
             </p>
@@ -150,7 +150,7 @@ export default function SynonymsPage() {
 
         {/* Honest disclosure: NOT actually applied to the live search query today */}
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-6">
-          <h3 className="text-sm font-semibold text-amber-900">
+          <h3 className="t-card text-amber-900">
             Сейчас не влияет на живой поиск
           </h3>
           <p className="text-sm text-amber-800 mt-1">

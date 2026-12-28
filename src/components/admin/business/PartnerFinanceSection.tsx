@@ -321,7 +321,7 @@ export function PartnerFinanceSection({
           </div>
           <div className="space-y-3">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">Финансы</h2>
+              <h2 className="t-section text-gray-900">Финансы</h2>
               <p className="mt-1 text-sm text-gray-600">
                 Биллинг для этого контрагента ещё не настроен.
               </p>
@@ -343,7 +343,7 @@ export function PartnerFinanceSection({
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <Landmark className="h-5 w-5 text-gray-500" />
-            <h2 className="text-lg font-semibold text-gray-900">Финансы</h2>
+            <h2 className="t-section text-gray-900">Финансы</h2>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <div>
@@ -415,7 +415,7 @@ export function PartnerFinanceSection({
       <div className="mt-6 grid gap-4 xl:grid-cols-2">
         <div className="rounded-lg border border-gray-200">
           <div className="border-b border-gray-100 px-4 py-3">
-            <h3 className="text-sm font-semibold text-gray-900">Применяемые цены</h3>
+            <h3 className="t-card text-gray-900">Применяемые цены</h3>
           </div>
           <div className="divide-y divide-gray-100">
             {data.pricing.resolvedPrices.length === 0 ? (
@@ -467,7 +467,7 @@ export function PartnerFinanceSection({
 
         <div className="rounded-lg border border-gray-200">
           <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
-            <h3 className="text-sm font-semibold text-gray-900">Индивидуальные условия</h3>
+            <h3 className="t-card text-gray-900">Индивидуальные условия</h3>
             <Button asChild variant="outline" size="sm">
               <Link href={`/admin/billing/plans?businessId=${businessId}`}>
                 Настроить индивидуальные цены
@@ -608,7 +608,7 @@ export function PartnerFinanceSection({
         <div className="rounded-lg border border-gray-200">
           <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
             <div>
-              <h3 className="text-sm font-semibold text-gray-900">История операций</h3>
+              <h3 className="t-card text-gray-900">История операций</h3>
               <p className="mt-1 text-xs text-gray-500">
                 {summary?.transactionsCount ?? 0} операций за выбранный период
               </p>

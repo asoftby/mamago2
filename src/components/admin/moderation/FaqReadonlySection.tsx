@@ -14,7 +14,7 @@ export function FaqReadonlySection({ items, className }: FaqReadonlySectionProps
 
   return (
     <section className={className}>
-      <h3 className="mb-3 text-lg font-semibold text-gray-900">Частые вопросы</h3>
+      <h3 className="t-card mb-3 text-gray-900">Частые вопросы</h3>
       <div className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
         {faqItems.map((item) => (
           <div

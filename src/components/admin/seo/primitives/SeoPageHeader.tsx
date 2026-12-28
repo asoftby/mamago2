@@ -34,7 +34,7 @@ export function SeoPageHeader({
           </div>
         ) : null}
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 md:text-[26px]">
+          <h1 className="t-page text-gray-900">
             {title}
           </h1>
           {subtitle ? (

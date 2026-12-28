@@ -258,7 +258,7 @@ export default function MetroStationsPage() {
       {/* AdminPageHeader */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">Metro Stations</h1>
+          <h1 className="t-page text-gray-900">Metro Stations</h1>
         </div>
         <div className="flex flex-col md:flex-row gap-3">
           <div className="min-w-[200px]">
@@ -285,7 +285,7 @@ export default function MetroStationsPage() {
       {/* AdminPageContent */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg md:text-base font-semibold">Станции метро ({stations.length})</CardTitle>
+          <CardTitle className="t-card">Станции метро ({stations.length})</CardTitle>
         </CardHeader>
         <CardContent>
           {isLoadingStations ? (

@@ -100,7 +100,7 @@ export function ArticlePerformanceStatsView({ data }: { data: ArticlePerformance
       ) : null}
 
       <section>
-        <h3 className="mb-2 text-sm font-semibold text-gray-900">Результат публикации</h3>
+        <h3 className="t-card mb-2 text-gray-900">Результат публикации</h3>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           <Metric label="Просмотры" value={n(data.metrics.views)} note="статья видима ≥ 1 сек." />
           <Metric label="Уникальные читатели" value={n(data.metrics.uniqueReaders)} note="уникальные сессии" />
@@ -117,7 +117,7 @@ export function ArticlePerformanceStatsView({ data }: { data: ArticlePerformance
       </section>
 
       <section className="rounded-xl border border-gray-100 bg-white p-4">
-        <h3 className="text-sm font-semibold text-gray-900">Поделились статьёй</h3>
+        <h3 className="t-card text-gray-900">Поделились статьёй</h3>
         <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-2 text-sm">
           <div className="flex justify-between gap-3"><span>Telegram</span><strong>{n(data.shares.telegram)}</strong></div>
           <div className="flex justify-between gap-3"><span>WhatsApp</span><strong>{n(data.shares.whatsapp)}</strong></div>
@@ -128,7 +128,7 @@ export function ArticlePerformanceStatsView({ data }: { data: ArticlePerformance
 
       <section className="rounded-xl border border-gray-100 bg-white p-4">
         <div className="flex items-baseline justify-between gap-3">
-          <h3 className="text-sm font-semibold text-gray-900">Оценка читателей</h3>
+          <h3 className="t-card text-gray-900">Оценка читателей</h3>
           <span className="text-xs text-gray-400">{n(data.ratings.total)} оценок</span>
         </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -140,7 +140,7 @@ export function ArticlePerformanceStatsView({ data }: { data: ArticlePerformance
 
       <section>
         <div className="mb-2 flex items-baseline justify-between gap-3">
-          <h3 className="text-sm font-semibold text-gray-900">Объекты и блоки в статье</h3>
+          <h3 className="t-card text-gray-900">Объекты и блоки в статье</h3>
           <span className="text-[11px] text-gray-400">показы → точные действия</span>
         </div>
         {data.subjects.length === 0 ? (

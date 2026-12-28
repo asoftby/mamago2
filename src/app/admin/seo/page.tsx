@@ -1,3 +1,4 @@
+import { AdminStats } from "@/components/admin/AdminStats";
 import Link from "next/link";
 import prisma from "@/lib/prisma";
 import { getGscAnalytics } from "@/lib/admin/seo/data/gscAnalytics";
@@ -48,23 +49,6 @@ export default async function AdminSeoOverviewPage() {
     published: planItems.filter((i) => i.status === "PUBLISHED").length,
   };
 
-  const quickLinks = [
-    {
-      href: buildAdminPath("/seo/pages"),
-      label: "Страницы",
-      description: "SEO существующих страниц по SEO-рынку",
-    },
-    {
-      href: buildAdminPath("/seo/plan"),
-      label: "План контента",
-      description: "Что запланировано к публикации",
-    },
-    {
-      href: buildAdminPath("/seo/topics"),
-      label: "Темы и тренды",
-      description: "Внутренний спрос mamaGo",
-    },
-  ];
 
   return (
     <div className="space-y-10 pb-8">
@@ -75,7 +59,6 @@ export default async function AdminSeoOverviewPage() {
 
       <SeoDashboardSection
         title="Состояние"
-        description="Реальные сигналы по страницам в выбранном SEO-рынке"
       >
         {summary.stats.every((s) => s.value === 0) ? (
           <SeoEmptyState
@@ -83,29 +66,13 @@ export default async function AdminSeoOverviewPage() {
             description="Смените SEO-рынок или дождитесь появления сущностей в разделе «Страницы»."
           />
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            {summary.stats.map((stat) => (
-              <Link
-                key={stat.id}
-                href={stat.href ?? buildAdminPath("/seo/pages")}
-                className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-gray-300"
-              >
-                <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
-                  {stat.label}
-                </p>
-                <p className="mt-2 text-2xl font-semibold tabular-nums text-gray-900">
-                  {stat.value}
-                </p>
-                <p className="mt-1 text-xs text-gray-500">{stat.hint}</p>
-              </Link>
-            ))}
-          </div>
+          <AdminStats items={summary.stats.map((stat) => ({ label: stat.label, value: stat.value, href: stat.href ?? buildAdminPath("/seo/pages") }))} />
         )}
       </SeoDashboardSection>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-          <h2 className="text-sm font-semibold text-gray-900">План контента</h2>
+          <h2 className="t-card text-gray-900">План контента</h2>
           <p className="mt-2 text-sm text-gray-600">
             На этой неделе: {mix.plannedTotal}
           </p>
@@ -121,7 +88,7 @@ export default async function AdminSeoOverviewPage() {
           </Link>
         </section>
         <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-          <h2 className="text-sm font-semibold text-gray-900">Темы</h2>
+          <h2 className="t-card text-gray-900">Темы</h2>
           <p className="mt-2 text-sm text-gray-600">
             Растущих запросов: {trends.risingCount}
           </p>
@@ -142,7 +109,6 @@ export default async function AdminSeoOverviewPage() {
 
       <SeoDashboardSection
         title="Требует внимания"
-        description="Очередь по локальным диагностикам"
       >
         {summary.attentionItems.length === 0 ? (
           <SeoEmptyState
@@ -214,28 +180,6 @@ export default async function AdminSeoOverviewPage() {
           <ul className="text-sm text-gray-600">{[...gsc.metrics.rising, ...gsc.metrics.falling].map((row) =>
             <li key={row.page} className="break-all">{row.page}: {row.deltaClicks > 0 ? "+" : ""}{row.deltaClicks}</li>)}</ul>
         </> : <p className="text-sm text-gray-500">Данные ещё не получены. Нулевые значения не подставляются.</p>}
-      </SeoDashboardSection>
-
-      <SeoDashboardSection title="Быстрый доступ" description="Рабочие разделы">
-        <div className="grid gap-3 sm:grid-cols-3">
-          {quickLinks.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="group flex flex-col rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition-all hover:border-gray-300 hover:shadow-md"
-            >
-              <span className="text-sm font-semibold text-gray-900">
-                {item.label}
-              </span>
-              <span className="mt-1.5 text-xs leading-snug text-gray-500">
-                {item.description}
-              </span>
-              <span className="mt-3 text-xs font-medium text-primary">
-                Открыть →
-              </span>
-            </Link>
-          ))}
-        </div>
       </SeoDashboardSection>
     </div>
   );

@@ -193,7 +193,6 @@ export default async function AdminSystemNotificationsPage({
     <div className="min-w-0 space-y-6 p-4 sm:p-6">
       <AdminPageHeader
         title="Уведомления"
-        subtitle="Мониторинг каналов, тестовые отправки и журнал доставки"
       />
 
       <section aria-label="Каналы уведомлений">
@@ -208,7 +207,7 @@ export default async function AdminSystemNotificationsPage({
       </section>
 
       <section aria-labelledby="system-health" className="space-y-3">
-        <h2 id="system-health" className="text-lg font-semibold">Состояние системы <span className="text-sm font-normal text-stone-600">· без фильтров</span></h2>
+        <h2 id="system-health" className="t-section">Состояние системы <span className="text-sm font-normal text-stone-600">· без фильтров</span></h2>
         <Card className="min-w-0 gap-3 p-4 sm:p-5">
           <dl className="grid min-w-0 gap-4 text-sm sm:grid-cols-2">
             <div className="min-w-0">
@@ -237,7 +236,7 @@ export default async function AdminSystemNotificationsPage({
       </section>
 
       <section aria-labelledby="delivery-summary" className="space-y-3">
-        <h2 id="delivery-summary" className="text-lg font-semibold">Статистика показанных доставок</h2>
+        <h2 id="delivery-summary" className="t-section">Статистика показанных доставок</h2>
         <p className="text-sm text-stone-600">Последние {deliveries.length} записей (не более 80, с фильтрами типа, канала и статуса). Пропущено: {deliverySummary.SKIPPED}.</p>
         <div className="grid min-w-0 gap-3 xl:grid-cols-3">
           <Metric title="Отправлено" value={deliverySummary.SENT} />
@@ -248,7 +247,7 @@ export default async function AdminSystemNotificationsPage({
       </section>
 
       <section aria-labelledby="notification-journal" className="min-w-0 space-y-3">
-        <h2 id="notification-journal" className="text-lg font-semibold">Журнал уведомлений</h2>
+        <h2 id="notification-journal" className="t-section">Журнал уведомлений</h2>
         <Card className="min-w-0 gap-3 p-4 sm:p-5">
           <form className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <FilterSelect label="Тип (код)" name="type" value={type}>
@@ -291,7 +290,7 @@ export default async function AdminSystemNotificationsPage({
         </Card>
 
         <Card className="min-w-0 gap-3 p-4 sm:p-5">
-          <h2 className="text-lg font-semibold text-stone-950">Последние уведомления</h2>
+          <h2 className="t-section text-stone-950">Последние уведомления</h2>
           <div className="mt-4">
             <TableContainer
               minWidthClassName="min-w-[720px]"
@@ -340,7 +339,7 @@ export default async function AdminSystemNotificationsPage({
         </Card>
 
         <Card className="min-w-0 gap-3 p-4 sm:p-5">
-          <h2 className="text-lg font-semibold text-stone-950">История доставки</h2>
+          <h2 className="t-section text-stone-950">История доставки</h2>
           <div className="mt-4">
             <TableContainer
               minWidthClassName="min-w-[820px]"
@@ -470,7 +469,7 @@ export default async function AdminSystemNotificationsPage({
 function Metric({ title, value }: { title: string; value: number }) {
   return (
     <Card className="min-w-0 gap-2 p-4">
-      <h3 className="text-sm font-medium text-stone-700">{title}</h3>
+      <h3 className="t-card text-stone-700">{title}</h3>
       <div className="text-2xl font-semibold tabular-nums">{value}</div>
     </Card>
   );
@@ -479,7 +478,7 @@ function Metric({ title, value }: { title: string; value: number }) {
 function HealthCard({ title, lines }: { title: string; lines: string[] }) {
   return (
     <Card className="min-w-0 gap-2 p-4">
-      <h3 className="text-sm font-semibold text-stone-950">{title}</h3>
+      <h3 className="t-card text-stone-950">{title}</h3>
       <div className="space-y-1 text-sm text-stone-600 [overflow-wrap:anywhere]">
         {lines.map((line) => (
           <div key={line}>{line}</div>

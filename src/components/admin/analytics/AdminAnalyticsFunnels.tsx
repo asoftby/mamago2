@@ -36,7 +36,7 @@ function Section({
 }) {
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
-      <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
+      <h2 className="t-card text-gray-900">{title}</h2>
       {subtitle ? (
         <p className="mt-1 text-xs text-gray-500">{subtitle}</p>
       ) : null}
@@ -382,7 +382,7 @@ export function AdminAnalyticsFunnels({
       >
         <div className="space-y-6">
           <div>
-            <h3 className="text-xs font-semibold text-gray-800">
+            <h3 className="t-card text-gray-800">
               Наибольшие потери
             </h3>
             <ul className="mt-2 space-y-1.5 text-xs">
@@ -426,7 +426,7 @@ export function AdminAnalyticsFunnels({
           </div>
 
           <div>
-            <h3 className="text-xs font-semibold text-gray-800">
+            <h3 className="t-card text-gray-800">
               Потери по разделам
             </h3>
             <p className="mt-1 text-[11px] text-gray-500">

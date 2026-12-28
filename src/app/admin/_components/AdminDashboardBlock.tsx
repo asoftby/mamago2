@@ -18,7 +18,7 @@ export function AdminDashboardBlock({ title, href, size, children }: AdminDashbo
   return (
     <section className={`rounded-lg border border-gray-200 bg-white p-4 ${size === "wide" ? "col-span-full" : ""}`}>
       <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
+        <h3 className="t-card text-gray-900">{title}</h3>
         {href && (
           <Link href={href} className="text-xs text-gray-500 hover:text-gray-800 hover:underline">
             Подробнее →

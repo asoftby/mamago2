@@ -224,7 +224,7 @@ export function PlaceModerationView({
             </Link>
           </Button>
         </div>
-        <h1 className="text-2xl font-bold text-gray-900">Модерация места</h1>
+        <h1 className="t-page text-gray-900">Модерация места</h1>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -250,7 +250,7 @@ export function PlaceModerationView({
 
           {/* Title and Basic Info */}
           <div>
-            <h2 className="text-3xl font-bold text-gray-900 mb-2">{place.title}</h2>
+            <h2 className="t-section text-gray-900 mb-2">{place.title}</h2>
             {place.shortDesc ? <p className="text-lg text-gray-600">{place.shortDesc}</p> : null}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {place.placeKind ? (
@@ -275,7 +275,7 @@ export function PlaceModerationView({
           {/* Description */}
           {place.description && (
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">Описание</h3>
+              <h3 className="t-card text-gray-900 mb-2">Описание</h3>
               <RichContentRenderer
                 html={place.description}
                 className="prose-gray max-w-none text-base leading-relaxed text-gray-700 prose-p:text-base prose-p:leading-relaxed prose-p:text-gray-700 prose-p:my-5 [&>p:last-child]:mb-0 prose-headings:text-gray-900 prose-strong:text-gray-900 [&>p:first-child]:mt-0"
@@ -287,7 +287,7 @@ export function PlaceModerationView({
 
           {/* Location */}
           <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-3">Местоположение</h3>
+            <h3 className="t-card text-gray-900 mb-3">Местоположение</h3>
             <div className="space-y-2">
               <p className="text-gray-700">{displayAddress}</p>
               {locationMeta.length > 0 && (
@@ -333,7 +333,7 @@ export function PlaceModerationView({
           {/* Contacts */}
           {(place.phone || place.website || place.instagramHandle || place.instagramUrl) && (
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Контакты</h3>
+              <h3 className="t-card text-gray-900 mb-3">Контакты</h3>
               <div className="space-y-2">
                 {place.phone && (
                   <div className="flex items-center gap-2 text-gray-700">
@@ -379,7 +379,7 @@ export function PlaceModerationView({
             <div>
               <div className="mb-3 flex items-center gap-2">
                 <Clock className="h-5 w-5 text-gray-700" />
-                <h3 className="text-lg font-semibold text-gray-900">Режим работы</h3>
+                <h3 className="t-card text-gray-900">Режим работы</h3>
               </div>
               <div className="rounded-lg border border-gray-200 bg-white p-4">
                 {formatOpeningHours(place.openingHours)}
@@ -390,7 +390,7 @@ export function PlaceModerationView({
           {/* Gallery */}
           {galleryImages.length > 0 && (
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Галерея</h3>
+              <h3 className="t-card text-gray-900 mb-3">Галерея</h3>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                 {galleryImages.map((image) => (
                   <div
@@ -413,7 +413,7 @@ export function PlaceModerationView({
           {/* Tags */}
           {(place.agePolicy || place.ageTags.length > 0 || place.visitFormats.length > 0 || place.activityTypes.length > 0) && (
             <div>
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">Теги</h3>
+              <h3 className="t-card text-gray-900 mb-3">Теги</h3>
               <div className="space-y-2">
                 {place.agePolicy && place.agePolicy !== "SPECIFIC" && <div><span className="text-sm font-medium text-gray-600">Возраст: </span><span className="text-sm text-gray-700">{place.agePolicy === "ADULT_ONLY" ? "Только 18+" : place.agePolicy === "UNRESTRICTED" ? "Любой возраст" : "Возраст не указан"}</span></div>}
                 {place.ageTags.length > 0 && (
@@ -444,7 +444,7 @@ export function PlaceModerationView({
         {/* RIGHT COLUMN: Moderation Panel (Sticky) */}
         <div className="lg:col-span-1">
           <div className="sticky top-6 border border-gray-200 rounded-lg p-6 bg-white shadow-sm">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Модерация</h3>
+            <h3 className="t-card text-gray-900 mb-4">Модерация</h3>
 
             {/* Place Info */}
             <div className="space-y-3 mb-6 pb-6 border-b">

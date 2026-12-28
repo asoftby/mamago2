@@ -78,7 +78,7 @@ export function StoryIntentRulesPanel() {
   return (
     <div className="max-w-5xl space-y-6">
       <div>
-        <h2 className="text-xl font-semibold text-gray-900">Правила ранжирования</h2>
+        <h2 className="t-section text-gray-900">Правила ранжирования</h2>
         <p className="text-sm text-gray-500 mt-1">
           Canonical-источники Stories. Серийные программы — внутренний источник для «Сегодня»; контекстные круги вроде «Бесплатно» выводятся отдельно.
         </p>

@@ -121,7 +121,7 @@ export function SeoTemplatesClient({ initialTemplates }: SeoTemplatesClientProps
           return (
             <section key={scope} className="space-y-3">
               <div className="flex items-baseline gap-2">
-                <h3 className="text-base font-semibold text-gray-900">
+                <h3 className="t-card text-gray-900">
                   {SEO_TEMPLATE_SCOPE_LABEL[scope]}
                 </h3>
                 <span className="text-xs text-gray-500">
@@ -141,7 +141,7 @@ export function SeoTemplatesClient({ initialTemplates }: SeoTemplatesClientProps
                     <CardHeader className="gap-2 border-b border-border/60 pb-4 pt-5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 space-y-1">
-                          <CardTitle className="text-base leading-snug">
+                          <CardTitle className="t-card leading-snug">
                             {tpl.name}
                           </CardTitle>
                           <CardDescription className="text-xs leading-relaxed">

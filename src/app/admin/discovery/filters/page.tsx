@@ -10,11 +10,7 @@ export default function FiltersPage() {
   return (
     <DiscoveryTaxonomyPageShell>
       <div className="space-y-1">
-        <h1 className="text-xl font-semibold text-gray-900">Фильтры подбора</h1>
-        <p className="text-sm text-gray-500 max-w-2xl">
-          Настройте фильтры, которые пользователь видит в разделах и категориях каталога.
-          Фильтры управляют интерфейсом подбора и не являются бизнес-данными.
-        </p>
+        <h1 className="t-page text-gray-900">Фильтры подбора</h1>
       </div>
 
       <Tabs defaultValue="sections">

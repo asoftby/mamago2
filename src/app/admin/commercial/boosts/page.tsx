@@ -1,13 +1,13 @@
+import { AdminFilters } from "@/components/admin/AdminFilters";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Calendar, Building2, Zap, History } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/server";
 import { adminPath } from "@/lib/routing/surface";
 import { getModerationFilterCities } from "@/lib/admin/moderationAdminQueries";
 import { getAdminBoostRegistry, parseBoostRegistryFilters } from "@/server/services/promotion/adminBoostRegistry.service";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { AdminPagination } from "@/components/admin/AdminPagination";
-import { CommercialKpiCard } from "@/components/admin/commercial/CommercialKpiCard";
+import { AdminStats } from "@/components/admin/AdminStats";
 import { TableContainer } from "@/components/ui/table";
 import { DataCardList, DataCard, DataCardHeader, DataCardBody, DataCardRow, DataCardActions } from "@/components/ui/data-card-list";
 import { Input } from "@/components/ui/input";
@@ -76,7 +76,7 @@ export default async function AdminBoostRegistryPage({ searchParams }: {
   } catch (error) {
     console.error("[admin boost registry] failed", error);
     return <div className="space-y-4 p-4 sm:p-6">
-      <AdminPageHeader title="Продвижение" subtitle="Активность Boost" />
+      <AdminPageHeader title="Продвижение" />
       <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-800">Не удалось загрузить данные. Попробуйте обновить страницу.</p>
     </div>;
   }
@@ -98,16 +98,16 @@ export default async function AdminBoostRegistryPage({ searchParams }: {
   const detailRow = detail && rows.find(row => row.id === detail.id);
 
   return <div className="space-y-5 p-4 sm:p-6">
-    <AdminPageHeader title="Продвижение" subtitle="Реестр Boost — активность, история и состояние публикаций" />
+    <AdminPageHeader title="Продвижение" />
     <section aria-label="Общая активность Boost" className="space-y-2">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <CommercialKpiCard icon={Zap} label="Активные сейчас" value={summary.active} context="По сроку действия" />
-        <CommercialKpiCard icon={Building2} label="Бизнесы с активным Boost" value={summary.activeBusinesses} context="Уникальные" />
-        <CommercialKpiCard icon={History} label="Активации за 30 дней" value={summary.started} context={"Бесплатных: " + summary.free + " · платных: " + summary.paid + " · иных: " + summary.legacy} />
-        <CommercialKpiCard icon={Calendar} label="Бизнесы за 30 дней" value={summary.businesses} context="Уникальные участники" />
-      </div>
+      <AdminStats items={[
+        { label: "Активные сейчас", value: summary.active },
+        { label: "Бизнесы с бустом", value: summary.activeBusinesses },
+        { label: "Активации за 30 дней", value: summary.started },
+        { label: "Из них платных", value: summary.paid },
+      ]} />
       <p className="text-xs text-gray-500">Общая сводка не зависит от фильтров. Срок действия Boost не гарантирует показ или позицию. </p>
-      <h2 className="font-semibold">Денежные покупки Boost за 30 дней, BYN</h2>
+      <h2 className="t-section">Денежные покупки Boost за 30 дней, BYN</h2>
       <dl className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-3">
         <div><dt>Списано</dt><dd>{revenue.debited}</dd></div>
         <div><dt>Возвращено</dt><dd>{revenue.returned}</dd></div>
@@ -127,7 +127,8 @@ export default async function AdminBoostRegistryPage({ searchParams }: {
       </div>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <label className="space-y-1 text-sm"><span>Поиск</span><Input name="q" maxLength={100} defaultValue={filters.q} placeholder="Бизнес или публикация" /></label>
-        <label className="space-y-1 text-sm"><span>Статус</span><select name="status" defaultValue={filters.status} className={selectClass}>
+        <AdminFilters>
+<label className="space-y-1 text-sm"><span>Статус</span><select name="status" defaultValue={filters.status} className={selectClass}>
           <option value="active">Активные</option><option value="completed">Завершённые</option><option value="scheduled">Запланированные</option><option value="all">Все</option>
         </select></label>
         <label className="space-y-1 text-sm"><span>Тип продвижения</span><select name="kind" defaultValue={filters.kind} className={selectClass}>
@@ -143,7 +144,8 @@ export default async function AdminBoostRegistryPage({ searchParams }: {
           <option value="">Все города</option>{cities.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}
           {filters.cityId && !cityNames.has(filters.cityId) && <option value={filters.cityId}>Неизвестный город</option>}
         </select></label>
-      </div>
+      
+</AdminFilters></div>
       <div className="flex flex-wrap gap-2">
         <Button type="submit">Применить</Button><Button asChild variant="outline"><Link href={basePath}>Сбросить</Link></Button>
       </div>
@@ -151,12 +153,12 @@ export default async function AdminBoostRegistryPage({ searchParams }: {
 
     {detailRow && detail && <section aria-label="Активность публикации" className="space-y-3 rounded-lg border border-gray-200 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div><h2 className="font-semibold">{detailRow.publication?.title ?? "Публикация"}</h2><p className="text-sm text-gray-500">Активность за период Boost. Органические действия включены; это не атрибуция рекламы.</p></div>
+        <div><h2 className="t-section">{detailRow.publication?.title ?? "Публикация"}</h2><p className="text-sm text-gray-500">Активность за период Boost. Органические действия включены; это не атрибуция рекламы.</p></div>
         <Link href={returnTo} prefetch={false} className="text-sm underline">Закрыть</Link>
       </div>
       <p className="text-xs text-gray-500">{dateFormatter.format(detailRow.startAt)} — {dateFormatter.format(detailRow.endAt)} (Минск)</p>
       {detailRow.debit && <div className="space-y-1 text-sm">
-        <h3 className="font-medium">Списание и последние 20 возвратов</h3>
+        <h3 className="t-card">Списание и последние 20 возвратов</h3>
         <p>{dateFormatter.format(detailRow.debit.at)} · Списано {detailRow.debit.amount} BYN</p>
         {detail.refunds.map(refund => <p key={refund.id}>{dateFormatter.format(refund.at)} · Возвращено {refund.amount} BYN</p>)}
       </div>}

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { RefreshCw } from "lucide-react";
+import { ChevronDown, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { NodeKey, NodeState } from "@/server/ops/types";
 import { formatFreshness } from "../_lib/operationsSignalPresentation";
@@ -76,8 +76,7 @@ export function AdminDashboardShell({
     <div className="p-4 sm:p-6 space-y-6">
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl md:text-xl font-bold">Сегодня</h1>
-          <p className="text-sm text-gray-600 mt-1">Что ждёт решения, работает ли система и растёт ли продукт</p>
+          <h1 className="t-page">Сегодня</h1>
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs text-gray-500">
@@ -108,20 +107,21 @@ export function AdminDashboardShell({
         isDev={isDev}
       />
 
-      <div className="space-y-4">
-        <h2 className="text-base font-semibold text-gray-700">Рост</h2>
+      <details className="group">
+        <summary className="t-section flex min-h-11 cursor-pointer list-none items-center justify-between text-[#141210] [&::-webkit-details-marker]:hidden">
+          Рост и качество данных
+          <ChevronDown className="h-5 w-5 text-[#6F675F] transition group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="mt-3 space-y-4">
         <OrganicRecoveryBlock model={organic} />
         <GrowthKpiTiles model={growth} />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <ValuePathBlock model={growth} />
           <SupplyPartnersBlock model={growth} />
         </div>
-      </div>
-
-      <div>
-        <h2 className="text-base font-semibold text-gray-700 mb-3">Качество данных</h2>
         <DataQualityBlock model={dataQuality} />
-      </div>
+        </div>
+      </details>
     </div>
   );
 }

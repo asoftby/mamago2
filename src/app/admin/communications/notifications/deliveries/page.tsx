@@ -125,7 +125,6 @@ export default async function AdminNotificationDeliveriesPage({
     <div className="space-y-6 p-4 sm:p-6">
       <AdminPageHeader
         title="Notification Deliveries"
-        subtitle="Минимальная видимость по MVP уведомлениям: что отправилось, что не отправилось и почему."
         showBackButton
         backHref={adminPath("/communications")}
       />

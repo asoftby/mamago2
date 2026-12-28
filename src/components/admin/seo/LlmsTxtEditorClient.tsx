@@ -159,7 +159,7 @@ export function LlmsTxtEditorClient({
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_340px]">
         <Card className="shadow-sm">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Содержимое файла</CardTitle>
+            <CardTitle className="t-card">Содержимое файла</CardTitle>
             <CardDescription>
               Текст доступен публично по адресу `/llms.txt` и должен помогать LLM-краулерам понять структуру сайта.
             </CardDescription>
@@ -211,7 +211,7 @@ export function LlmsTxtEditorClient({
         <div className="space-y-4">
           <Card className="shadow-sm">
             <CardHeader className="pb-3">
-              <CardTitle className="text-base">Статус</CardTitle>
+              <CardTitle className="t-card">Статус</CardTitle>
               <CardDescription>Текущее состояние публичного файла.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -247,7 +247,7 @@ export function LlmsTxtEditorClient({
 
           <Card className="shadow-sm">
             <CardHeader className="pb-3">
-              <CardTitle className="text-base">Городские версии llms.txt</CardTitle>
+              <CardTitle className="t-card">Городские версии llms.txt</CardTitle>
               <CardDescription>
                 Позже здесь можно будет настроить отдельные инструкции для Минска, Гродно и других городов.
               </CardDescription>
@@ -261,7 +261,7 @@ export function LlmsTxtEditorClient({
 
           <Card className="shadow-sm">
             <CardHeader className="pb-3">
-              <CardTitle className="text-base">Подсказка</CardTitle>
+              <CardTitle className="t-card">Подсказка</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm text-gray-600">
               <div className="flex items-start gap-2">

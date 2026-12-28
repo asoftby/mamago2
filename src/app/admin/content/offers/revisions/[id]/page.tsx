@@ -86,7 +86,7 @@ export default async function OfferRevisionPage({ params }: { params: Promise<{ 
         <Link href="/admin/content/offers/revisions" className="text-sm underline underline-offset-4">
           ← К правкам
         </Link>
-        <h1 className="text-2xl font-semibold">{revision.offer.title}</h1>
+        <h1 className="t-page">{revision.offer.title}</h1>
         <p className="text-sm text-muted-foreground">
           Автор: {revision.author?.displayName ?? revision.author?.email ?? "неизвестен"} · статус: {revision.status}
           {revision.moderatorComment ? ` · комментарий: ${revision.moderatorComment}` : ""}
@@ -102,7 +102,7 @@ export default async function OfferRevisionPage({ params }: { params: Promise<{ 
       <div className="space-y-4">
         {rows.map((row) => (
           <section key={row.column} className="space-y-2 rounded-xl border bg-card p-4">
-            <h2 className="text-base font-semibold capitalize">{row.label}</h2>
+            <h2 className="t-section capitalize">{row.label}</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <p className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">Сейчас на сайте</p>

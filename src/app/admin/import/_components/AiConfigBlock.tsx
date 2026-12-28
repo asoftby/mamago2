@@ -20,7 +20,7 @@ function stateLabel(item: AiConfigItem): string {
 export function AiConfigBlock({ status }: { status: AiConfigStatus }) {
   return (
     <section className="rounded-2xl border border-gray-200 bg-white p-5" data-testid="ai-config-block" aria-labelledby="ai-config-title">
-      <h3 id="ai-config-title" className="text-base font-semibold text-gray-950">Конфигурация AI</h3>
+      <h3 id="ai-config-title" className="t-card text-gray-950">Конфигурация AI</h3>
       <p className="mt-1 max-w-3xl text-sm text-gray-600">
         Показывается только, что задано на сервере. Значения ключей не отображаются.
       </p>

@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminFilters } from "@/components/admin/AdminFilters";
+
 import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -233,7 +235,8 @@ export function SeoPagesClient({
             />
           </div>
         </div>
-        <div className="w-full min-w-[140px] sm:w-auto">
+        <AdminFilters>
+<div className="w-full min-w-[140px] sm:w-auto">
           <label className="mb-1.5 block text-xs font-medium text-gray-500">
             Тип
           </label>
@@ -281,7 +284,8 @@ export function SeoPagesClient({
             ))}
           </select>
         </div>
-        <Button type="submit" size="sm" className="h-9">
+        
+</AdminFilters><Button type="submit" size="sm" className="h-9">
           Применить
         </Button>
       </form>

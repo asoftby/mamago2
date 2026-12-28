@@ -395,7 +395,7 @@ export default async function PartnerDetailPage({
       {/* Header */}
       <div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-2xl md:text-xl font-bold text-gray-900">{business.name}</h1>
+          <h1 className="t-page text-gray-900">{business.name}</h1>
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={`px-3 py-1 rounded-full text-sm font-medium ${
@@ -425,7 +425,7 @@ export default async function PartnerDetailPage({
       </div>
         {/* Основная информация */}
         <div className="bg-white border rounded-lg p-6">
-          <h2 className="text-lg font-semibold mb-4">Основная информация</h2>
+          <h2 className="t-section mb-4">Основная информация</h2>
           <div className="grid grid-cols-2 gap-6">
             <div>
               <div className="text-sm font-medium text-gray-500 mb-1">УНП</div>
@@ -484,7 +484,7 @@ export default async function PartnerDetailPage({
 
         {/* Верификация */}
         <div className="bg-white border rounded-lg p-6">
-          <h2 className="text-lg font-semibold mb-4">Верификация</h2>
+          <h2 className="t-section mb-4">Верификация</h2>
           <div className="grid grid-cols-2 gap-6">
             <div>
               <div className="text-sm font-medium text-gray-500 mb-1">
@@ -560,7 +560,7 @@ export default async function PartnerDetailPage({
 
           {/* УНП: автоматическая сверка с ГРП */}
           <div className="mt-6 border-t pt-6">
-            <h3 className="text-sm font-semibold mb-3">Автоматическая сверка УНП</h3>
+            <h3 className="t-card mb-3">Автоматическая сверка УНП</h3>
             <UnpVerificationSection
               businessId={business.id}
               unp={business.unp}
@@ -578,7 +578,7 @@ export default async function PartnerDetailPage({
           {/* Verification Logs */}
           {business.verificationLogs.length > 0 && (
             <div className="mt-6">
-              <h3 className="text-sm font-semibold mb-3">История изменений</h3>
+              <h3 className="t-card mb-3">История изменений</h3>
               <div className="space-y-2">
                 {business.verificationLogs.map((log) => (
                   <div
@@ -623,7 +623,7 @@ export default async function PartnerDetailPage({
           />
         ) : (
           <div className="rounded-lg border border-dashed border-gray-200 bg-white p-6">
-            <h2 className="text-lg font-semibold text-gray-900">Финансы</h2>
+            <h2 className="t-section text-gray-900">Финансы</h2>
             <p className="mt-2 text-sm text-gray-600">
               Финансовые данные доступны только администраторам.
             </p>
@@ -632,7 +632,7 @@ export default async function PartnerDetailPage({
 
         {/* Places */}
         <div className="bg-white border border-gray-200 rounded-lg p-6">
-          <h2 className="text-lg font-semibold mb-4">
+          <h2 className="t-section mb-4">
             Места ({places.length})
           </h2>
           {places.length === 0 ? (
@@ -667,7 +667,7 @@ export default async function PartnerDetailPage({
 
         {/* Offers */}
         <div className="bg-white border border-gray-200 rounded-lg p-6">
-          <h2 className="text-lg font-semibold mb-4">
+          <h2 className="t-section mb-4">
             Предложения ({places.reduce((sum: number, place) => sum + place.activities.length, 0)})
           </h2>
           {places.every((place) => place.activities.length === 0) ? (
@@ -704,7 +704,7 @@ export default async function PartnerDetailPage({
 
         {/* Events */}
         <div className="bg-white border border-gray-200 rounded-lg p-6">
-          <h2 className="text-lg font-semibold mb-4">
+          <h2 className="t-section mb-4">
             События ({events.length})
           </h2>
           {events.length === 0 ? (

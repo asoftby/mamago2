@@ -94,7 +94,7 @@ export function HistoryModal({ account, onClose }: Props) {
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
           <div>
-            <h2 className="text-xl font-bold text-gray-900">История операций</h2>
+            <h2 className="t-section text-gray-900">История операций</h2>
             <p className="text-sm text-gray-600 mt-1">{account.business.name}</p>
           </div>
           <button

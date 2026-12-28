@@ -37,7 +37,7 @@ export function SeoContentFoundationClient({
       />
 
       <section className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
-        <h2 className="text-sm font-semibold text-gray-900">Баланс контента</h2>
+        <h2 className="t-card text-gray-900">Баланс контента</h2>
         <p className="mt-1 text-xs text-gray-500">
           Целевая пропорция будущего медиаплана (настраиваемая, не жёсткий
           алгоритм). NATIONAL = GeoScope.COUNTRY.

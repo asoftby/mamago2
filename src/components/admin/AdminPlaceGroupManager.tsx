@@ -209,7 +209,7 @@ export function AdminPlaceGroupManager({
   return (
     <section className="rounded-3xl border bg-white p-6 shadow-sm">
       <div className="space-y-1">
-        <h2 className="text-base font-semibold text-gray-900">Связанные места</h2>
+        <h2 className="t-section text-gray-900">Связанные места</h2>
         <p className="text-sm text-gray-600">
           Выберите места, которые нужно показать рядом с этой локацией.
         </p>

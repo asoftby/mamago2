@@ -180,7 +180,7 @@ export function PublicationPanel({
   return (
     <Card className="border-gray-200 shadow-sm">
       <CardHeader className="px-4 sm:px-6">
-        <CardTitle className="text-lg">Публикация</CardTitle>
+        <CardTitle className="t-card">Публикация</CardTitle>
         {metaParts.length > 0 ? (
           <CardDescription>{metaParts.join(" · ")}</CardDescription>
         ) : null}

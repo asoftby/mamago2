@@ -217,7 +217,7 @@ export default async function PlaceModerationPage({
               <div className="flex items-start justify-between">
                 <div className="flex-1">
                   <div className="flex items-center gap-3 mb-2">
-                    <h1 className="text-2xl font-bold text-gray-900">
+                    <h1 className="t-page text-gray-900">
                       {fullPlace.title}
                     </h1>
                     <Badge className={statusInfo.color}>
@@ -273,7 +273,7 @@ export default async function PlaceModerationPage({
 
             {/* Improvement Requests Section */}
             <div className="mt-8">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">
+              <h2 className="t-section text-gray-900 mb-4">
                 Запросы на доработку
               </h2>
               
@@ -418,7 +418,7 @@ export default async function PlaceModerationPage({
           <div className="flex items-start justify-between">
             <div className="flex-1">
               <div className="flex items-center gap-3 mb-2">
-                <h1 className="text-2xl font-bold text-gray-900">{fullPlace.title}</h1>
+                <h1 className="t-page text-gray-900">{fullPlace.title}</h1>
                 <Badge className={statusInfo.color}>{statusInfo.label}</Badge>
               </div>
               {fullPlace.formattedAddr && (
