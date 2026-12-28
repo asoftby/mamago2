@@ -40,5 +40,25 @@ export default defineConfig({
   splitting: false,
   dts: false,
   skipNodeModulesBundle: true,
+  // Next uses server-only to reject imports from the client module graph.
+  // These entrypoints run exclusively in plain Node, where the package's
+  // default export throws. Consume only this marker inside this bundle;
+  // Next.js and all other dependency resolution remain unchanged.
+  noExternal: ["server-only"],
+  esbuildPlugins: [
+    {
+      name: "standalone-node-server-only-marker",
+      setup(build) {
+        build.onResolve({ filter: /^server-only$/ }, () => ({
+          path: "server-only",
+          namespace: "standalone-node-server-only",
+        }));
+        build.onLoad({ filter: /.*/, namespace: "standalone-node-server-only" }, () => ({
+          contents: "",
+          loader: "js",
+        }));
+      },
+    },
+  ],
   tsconfig: "tsconfig.json",
 });
