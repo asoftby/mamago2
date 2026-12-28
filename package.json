@@ -63,7 +63,7 @@
     "email:preview": "react-email dev --dir ./emails --port 3011",
     "build": "NODE_OPTIONS=\"--max-old-space-size=8192 ${NODE_OPTIONS:-}\" next build --webpack && pnpm build:worker",
     "build:ci": "NODE_OPTIONS=\"--max-old-space-size=8192 ${NODE_OPTIONS:-}\" next build --webpack && pnpm build:worker",
-    "build:worker": "tsup --config tsup.worker.config.ts",
+    "build:worker": "tsup --config tsup.worker.config.ts && node scripts/verify-worker-bundle-startup.cjs",
     "start": "next start",
     "lint": "eslint",
     "check": "tsc --noEmit && eslint src --quiet && pnpm build",
