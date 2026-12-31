@@ -81,11 +81,11 @@ export function PlanStatusView({ items, onOpen }: { items: SerializedPlanItem[];
             aria-pressed={active === group.key}
             disabled={group.rows.length === 0}
             onClick={() => setPicked(active === group.key ? null : group.key)}
-            className="flex h-[72px] flex-col justify-center gap-0.5 rounded-[18px] px-3 text-left aria-pressed:ring-2 aria-pressed:ring-current disabled:opacity-50"
+            className="flex h-[72px] flex-col justify-center gap-0.5 rounded-[18px] px-2.5 text-left aria-pressed:ring-2 aria-pressed:ring-current disabled:opacity-50"
             style={{ background: PLAN_STATUS_TONE[group.key].bg, color: PLAN_STATUS_TONE[group.key].fg }}
           >
             <span className="text-2xl font-semibold leading-none">{group.rows.length}</span>
-            <span className="text-[13px] font-semibold">{group.tile}</span>
+            <span className="whitespace-nowrap text-[clamp(10px,3.2vw,12px)] font-semibold">{group.tile}</span>
           </button>
         ))}
       </div>
