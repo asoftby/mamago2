@@ -26,7 +26,7 @@ import { ClassRequestOverlay } from "./class-card/ClassRequestOverlay";
 import { Button } from "@/components/ui/button";
 import type { ClassCard, ClassCardGroup } from "@/lib/offers/classCard";
 import { EventStickyActionBar } from "@/components/event-page/EventStickyActionBar";
-import { hasReachableOfferPrimaryAction, offerStickyPriceSuffix, resolveClassRequestFallback } from "./offerPrimaryAction";
+import { hasReachableOfferPrimaryAction, offerStickyPriceSuffix } from "./offerPrimaryAction";
 import type { OfferPageData, OfferScheduleItem, ShiftCtaContext } from "@/lib/offer/offerPageTypes";
 import {
   SaveToPlanModal,
@@ -159,11 +159,8 @@ export function OfferPageView({
   const partyHref = isPartyOffer ? data.partyBuilderHref ?? null : null;
   const isClassOffer = !partyHref && (data.productType === "REGULAR_ACTIVITY" ||
     data.productType === "ONE_TIME_ACTIVITY" || data.offerType === "REGULAR");
-  // Онлайн-запись выключена: обычное обращение к бизнесу, не booking.
-  const classRequestFallback = resolveClassRequestFallback({ isClassOffer, hasDirectRequest: Boolean(direct), action: classCard?.action });
-  const takesRequestInstead = classRequestFallback === "BOOKING";
-  const takesDirectClassRequest = classRequestFallback === "DIRECT";
-  const [messageOpen, setMessageOpen] = useState(false);
+  // Занятие без онлайн-записи или без свободного времени: та же заявка.
+  const takesRequestInstead = Boolean(isClassOffer && direct && classCard && classCard.action !== "NONE");
   const stickyPriceSuffix = offerStickyPriceSuffix({ isPartyOffer, isClassOffer, priceUnit: data.pricing.priceUnit });
   const [saveTargetShift, setSaveTargetShift] = useState<ShiftCtaContext | null>(null);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
@@ -302,12 +299,8 @@ export function OfferPageView({
       if (url && typeof window !== "undefined") window.open(url, "_blank", "noopener,noreferrer");
       return;
     }
-    if (takesRequestInstead) {
+    if (isClassOffer && direct && classCard) {
       setClassFormOpen(true);
-      return;
-    }
-    if (takesDirectClassRequest) {
-      setMessageOpen(true);
       return;
     }
     if (onPrimary) {
@@ -330,7 +323,7 @@ export function OfferPageView({
       return;
     }
     toast.error("Организатор пока не подключил приём заявок. Попробуйте связаться с ним позже.");
-  }, [data.citySlug, data.cta.phone, data.cta.phones, data.hasPrimaryAction, data.classSlotBookingEnabled, data.id, data.resolvedCta, onPrimary, openBookingForShift, partyHref, takesClassRequests, takesRequestInstead, takesDirectClassRequest, router, shiftOptions]);
+  }, [data.citySlug, data.cta.phone, data.cta.phones, data.hasPrimaryAction, data.classSlotBookingEnabled, data.id, data.resolvedCta, direct, isClassOffer, onPrimary, openBookingForShift, partyHref, takesClassRequests, classCard, router, shiftOptions]);
 
   // Кнопка «Записаться» на карточке ведёт сюда с ?book=1: открываем то же окно, что и кнопка страницы.
   const primaryRef = useRef(handlePrimary);
@@ -482,12 +475,13 @@ export function OfferPageView({
   // A primary button must lead somewhere. Without slots, a link, a request form, shifts or a
   // phone the click could only show an error, so the button is not offered at all.
   const hasReachablePrimaryAction = hasReachableOfferPrimaryAction({
-    data, partyHref, isClassOffer, hasDirectRequest: classRequestFallback !== null,
+    data, partyHref, isClassOffer, hasDirectRequest: Boolean(direct),
     hasCustomPrimary: Boolean(onPrimary) || takesClassRequests, shiftCount: shiftOptions.length,
   });
   const actionData = hasReachablePrimaryAction || data.hasPrimaryAction === false
     ? data : { ...data, hasPrimaryAction: false };
 
+  const [messageOpen, setMessageOpen] = useState(false);
   const requestWindowOpen = classBookingOpen || classFormOpen || messageOpen || Boolean(bookingShift);
   const requestWindowWasOpen = useRef(false);
   useEffect(() => {
@@ -654,15 +648,6 @@ export function OfferPageView({
         isPlanned={isSaved}
       />
 
-      {takesDirectClassRequest && direct ? (
-        <DirectRequestCta
-          publicationRef={{ publicationType: "OFFER", offerId: direct.offerId }}
-          publicationTitle={direct.publicationTitle}
-          brandName={direct.brandName}
-          open={messageOpen}
-          onOpenChange={setMessageOpen}
-        />
-      ) : null}
       <ClassBookingOverlay
         open={classBookingOpen}
         onOpenChange={setClassBookingOpen}

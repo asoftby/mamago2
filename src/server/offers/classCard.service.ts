@@ -49,13 +49,13 @@ export function resolveClassCardAction(offer: {
 }): ClassCardAction {
   if (offer.bookingMode === "NONE") return "NONE";
   if (offer.bookingMode === "EXTERNAL") return offer.externalUrl ? "EXTERNAL" : "NONE";
-  // Способ записи не выбран, но есть кому ответить: обычная заявка со статусом.
-  if (offer.hasBusiness && offer.bookingMode === null) return "REQUEST";
-  if (offer.bookingEnabled && offer.hasBusiness) {
-    if (offer.bookingMode === "REQUEST_ONLY") return "REQUEST";
-    if (offer.bookingMode === "USE_PUBLICATION_DATES" || offer.bookingMode === "USE_PUBLICATION_SLOTS") return "SLOTS";
+  // Онлайн-выбор времени только при включённой записи. В остальных случаях, если есть
+  // кому ответить, это заявка со статусом: родитель видит её в «Записях».
+  if (offer.hasBusiness) {
+    if (offer.bookingEnabled && (offer.bookingMode === "USE_PUBLICATION_DATES" || offer.bookingMode === "USE_PUBLICATION_SLOTS")) return "SLOTS";
+    return "REQUEST";
   }
-  // Онлайн-запись выключена: решает страница предложения.
+  // Ответить некому: решает страница предложения.
   return "PAGE";
 }
 

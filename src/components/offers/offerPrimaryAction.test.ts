@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { hasReachableOfferPrimaryAction, offerStickyPriceSuffix, resolveClassRequestFallback } from "./offerPrimaryAction";
+import { hasReachableOfferPrimaryAction, offerStickyPriceSuffix } from "./offerPrimaryAction";
 import { resolveCanonicalCta } from "@/lib/cta-platform/resolver";
 
 const base = {
@@ -11,18 +11,6 @@ const base = {
 type Patch = Omit<Partial<typeof base>, "data"> & { data?: Record<string, unknown> };
 const reach = (patch: Patch) =>
   hasReachableOfferPrimaryAction({ ...base, ...patch, data: { ...base.data, ...(patch.data ?? {}) } } as typeof base);
-
-// Disabled explicit booking modes resolve to PAGE and must use the direct enquiry.
-const fallback = (action: Parameters<typeof resolveClassRequestFallback>[0]["action"], hasDirectRequest = true, isClassOffer = true) =>
-  resolveClassRequestFallback({ action, hasDirectRequest, isClassOffer });
-assert.equal(fallback("PAGE"), "DIRECT");
-assert.equal(fallback(null), "DIRECT");
-assert.equal(fallback("REQUEST"), "BOOKING");
-assert.equal(fallback("SLOTS"), "BOOKING");
-assert.equal(fallback("NONE"), null);
-assert.equal(fallback("EXTERNAL"), null);
-assert.equal(fallback("PAGE", false), null);
-assert.equal(fallback("PAGE", true, false), null);
 
 // No channel at all: the button would only show an error toast.
 assert.equal(reach({}), false);

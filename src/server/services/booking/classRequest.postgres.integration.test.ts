@@ -98,11 +98,13 @@ test("гость указывает возраст ребёнка вручную
   assert.deepEqual([saved.userId, saved.childName, saved.childAge], [null, "Лев", 5]);
 });
 
-test("без выбранного способа записи занятие принимает заявку, «без записи» — нет", async () => {
-  await db.offer.update({ where: { id: offerId }, data: { bookingEnabled: false, bookingMode: null } });
-  assert.equal((await loadClassCard(offerId))?.action, "REQUEST");
-  assert.equal((await createPublicClassRequest(input())).status, "NEW");
-  for (const bookingMode of ["NONE", "REQUEST_ONLY", "USE_PUBLICATION_DATES", "USE_PUBLICATION_SLOTS"] as const) {
+test("при выключенной онлайн-записи это заявка в «Записях»; «без записи» и чужой сайт — нет", async () => {
+  for (const bookingMode of [null, "REQUEST_ONLY", "USE_PUBLICATION_DATES", "USE_PUBLICATION_SLOTS"] as const) {
+    await db.offer.update({ where: { id: offerId }, data: { bookingEnabled: false, bookingMode } });
+    assert.equal((await loadClassCard(offerId))?.action, "REQUEST");
+    assert.equal((await createPublicClassRequest(input())).status, "NEW");
+  }
+  for (const bookingMode of ["NONE", "EXTERNAL"] as const) {
     await db.offer.update({ where: { id: offerId }, data: { bookingMode } });
     assert.notEqual((await loadClassCard(offerId))?.action, "REQUEST");
     await assert.rejects(createPublicClassRequest(input()), BookingNotFoundError);

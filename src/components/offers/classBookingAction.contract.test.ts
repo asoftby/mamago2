@@ -7,11 +7,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 test("class CTA always produces an actionable booking flow or visible error", () => {
   const page = read("./OfferPageView.tsx");
   assert.match(page, /if \(data\.classSlotBookingEnabled\) \{\s*setClassBookingOpen\(true\)/);
-  assert.match(page, /if \(takesClassRequests\) \{\s*setClassFormOpen\(true\)/);
-  assert.match(page, /if \(takesRequestInstead\) \{\s*setClassFormOpen\(true\)/);
-  assert.match(page, /if \(takesDirectClassRequest\) \{\s*setMessageOpen\(true\)/);
-  assert.match(page, /takesDirectClassRequest && direct \? \(\s*<DirectRequestCta[\s\S]*?open=\{messageOpen\}/);
-  assert.match(page, /hasDirectRequest: classRequestFallback !== null/);
+  assert.match(page, /if \(isClassOffer && direct && classCard\) \{\s*setClassFormOpen\(true\)/);
   assert.match(page, /open=\{classFormOpen\}/);
   assert.match(page, /onRequestInstead=\{takesRequestInstead/);
   assert.match(page, /toast\.error\("Организатор пока не подключил приём заявок/);

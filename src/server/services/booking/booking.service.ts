@@ -556,10 +556,10 @@ export async function createPublicClassRequest(input: {
     where: {
       id: input.offerId,
       productType: { in: ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] },
-      // Неявный старый режим принимает заявку; явный требует включённой записи.
+      // Заявку принимает всё, кроме «без записи» и сайта организатора — и при выключенной онлайн-записи.
       AND: [
         getPublicPublishedOfferWhere(),
-        { OR: [{ bookingMode: null }, { bookingEnabled: true, bookingMode: { in: ["REQUEST_ONLY", "USE_PUBLICATION_DATES", "USE_PUBLICATION_SLOTS"] } }] },
+        { OR: [{ bookingMode: null }, { bookingMode: { in: ["REQUEST_ONLY", "USE_PUBLICATION_DATES", "USE_PUBLICATION_SLOTS"] } }] },
       ],
     },
     select: {
