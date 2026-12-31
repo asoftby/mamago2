@@ -1,4 +1,17 @@
 import type { OfferPageData } from "@/lib/offer/offerPageTypes";
+import type { ClassCardAction } from "@/lib/offers/classCard";
+
+/** A class without online booking has an enquiry, not a booking request. */
+export function resolveClassRequestFallback(input: {
+  isClassOffer: boolean;
+  hasDirectRequest: boolean;
+  action?: ClassCardAction | null;
+}): "BOOKING" | "DIRECT" | null {
+  if (!input.isClassOffer || !input.hasDirectRequest) return null;
+  if (input.action === "SLOTS" || input.action === "REQUEST") return "BOOKING";
+  if (input.action === "PAGE" || input.action == null) return "DIRECT";
+  return null;
+}
 
 /**
  * A public offer offers its primary button only when the click leads somewhere:
