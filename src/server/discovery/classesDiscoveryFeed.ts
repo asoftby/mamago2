@@ -252,6 +252,8 @@ export async function getClassesDiscoveryFeed(
         (offer.campProgramType ? "Лагерь" : "Занятие"),
       engagementScore: finalEngagement,
       isPromoted,
+      // «Без записи» — без кнопки; у остальных занятий её ставит сама карточка.
+      ...(offer.bookingMode === "NONE" ? { cta: null } : {}),
       crossRegionReason: crossRegion && isPromoted ? "PAID_BOOST" : undefined,
     };
   });
@@ -366,6 +368,7 @@ async function runQuery({
       slug: true,
       kind: true,
       campProgramType: true,
+      bookingMode: true,
       title: true,
       description: true,
       coverImage: true,

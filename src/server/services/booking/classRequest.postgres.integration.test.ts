@@ -95,3 +95,12 @@ test("гость указывает возраст ребёнка вручную
   const saved = await db.bookingRequest.findUniqueOrThrow({ where: { id: result.bookingId } });
   assert.deepEqual([saved.userId, saved.childName, saved.childAge], [null, "Лев", 5]);
 });
+
+test("без выбранного способа записи занятие принимает заявку, «без записи» — нет", async () => {
+  await db.offer.update({ where: { id: offerId }, data: { bookingEnabled: false, bookingMode: null } });
+  assert.equal((await loadClassCard(offerId))?.action, "REQUEST");
+  assert.equal((await createPublicClassRequest(input())).status, "NEW");
+  await db.offer.update({ where: { id: offerId }, data: { bookingMode: "NONE" } });
+  await assert.rejects(createPublicClassRequest(input()), BookingNotFoundError);
+  await db.offer.update({ where: { id: offerId }, data: { bookingEnabled: true, bookingMode: "REQUEST_ONLY" } });
+});

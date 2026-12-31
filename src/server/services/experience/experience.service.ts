@@ -576,6 +576,8 @@ export async function submitExperienceFeedback(input: {
   userId: string;
   experienceId: string;
   sentiment: ExperienceSentiment;
+  /** Звёзды, которыми поставлена оценка. */
+  rating?: number | null;
   comment?: string | null;
   sessionId?: string | null;
   /** Feedback v1 only: support revising personal reactions. */
@@ -604,10 +606,11 @@ export async function submitExperienceFeedback(input: {
   }
 
   let experience = existing;
+  const stars = input.rating ? { feedbackRating: input.rating } : {};
   if (!existing.feedbackSentiment) {
     const updated = await prisma.experience.updateMany({
       where: { id: existing.id, attendance: "ATTENDED", feedbackSentiment: null },
-      data: { feedbackSentiment: input.sentiment, feedbackComment: nextComment, feedbackAt: new Date() },
+      data: { feedbackSentiment: input.sentiment, ...stars, feedbackComment: nextComment, feedbackAt: new Date() },
     });
     experience = await prisma.experience.findUniqueOrThrow({ where: { id: existing.id } });
     if (updated.count === 0 && experience.attendance !== "ATTENDED") {
@@ -616,10 +619,11 @@ export async function submitExperienceFeedback(input: {
     if (updated.count === 0 && !isSameExperienceFeedback(experience, { sentiment: input.sentiment, comment: nextComment })) {
       throw new ExperienceDomainError("feedback_conflict", "Feedback has already been submitted");
     }
-  } else if (canEdit && !isSameExperienceFeedback(existing, { sentiment: input.sentiment, comment: nextComment })) {
+  } else if (canEdit && (!isSameExperienceFeedback(existing, { sentiment: input.sentiment, comment: nextComment }) ||
+    (input.rating != null && input.rating !== existing.feedbackRating))) {
     const updated = await prisma.experience.updateMany({
       where: { id: existing.id, feedbackSentiment: existing.feedbackSentiment, feedbackComment: existing.feedbackComment },
-      data: { feedbackSentiment: input.sentiment, feedbackComment: nextComment, feedbackAt: new Date() },
+      data: { feedbackSentiment: input.sentiment, ...stars, feedbackComment: nextComment, feedbackAt: new Date() },
     });
     experience = await prisma.experience.findUniqueOrThrow({ where: { id: existing.id } });
     if (updated.count === 0 && !isSameExperienceFeedback(experience, { sentiment: input.sentiment, comment: nextComment })) {

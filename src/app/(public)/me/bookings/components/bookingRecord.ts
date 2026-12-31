@@ -5,16 +5,17 @@ import type { ParentBookingItem } from "@/server/services/booking/parentBookings
 export type StatusTone = {
   label: string;
   color: string;
+  background: string;
 };
 
-/** Статус брони → подпись и цвет текста. */
+/** Статус брони → подпись и цвета метки. */
 export const STATUS_TONE: Record<BookingStatus, StatusTone> = {
-  NEW: { label: "Ожидает подтверждения", color: "#8a4b00" },
-  CONFIRMED: { label: "Подтверждено", color: "#1b7a50" },
-  COMPLETED: { label: "Завершено", color: "#5c544b" },
-  EXPIRED: { label: "Организатор не ответил", color: "#5c544b" },
-  REJECTED: { label: "Отклонена", color: "#b42318" },
-  CANCELLED: { label: "Отменена", color: "#5c544b" },
+  NEW: { label: "Ожидает подтверждения", color: "#8a4b00", background: "#FFF0D9" },
+  CONFIRMED: { label: "Подтверждено", color: "#1b7a50", background: "#E1F3EA" },
+  COMPLETED: { label: "Завершено", color: "#5c544b", background: "#F0ECE5" },
+  EXPIRED: { label: "Организатор не ответил", color: "#5c544b", background: "#F0ECE5" },
+  REJECTED: { label: "Отклонена", color: "#b42318", background: "#FDE7E5" },
+  CANCELLED: { label: "Отменена", color: "#5c544b", background: "#F0ECE5" },
 };
 
 /** Основная дата брони: запрошенная дата, начало смены лагеря, иначе дата события. */

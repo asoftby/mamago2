@@ -185,6 +185,7 @@ export function DiscoveryActivitiesGrid({
           priceLabel={
             formatPublicCardPrice({ priceMode: activity.priceMode, priceFrom: activity.priceMin, priceTo: activity.priceMax, currency: activity.currency }) ?? undefined
           }
+          cta={activity.cta}
           saveDateISO={activity.dateStart ?? null}
           saveDateEndISO={activity.dateEnd ?? null}
           imagePriority={feedBucket === "primary" && position <= 4}

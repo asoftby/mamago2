@@ -1,5 +1,6 @@
 "use client";
 
+import { addDaysLocal, getLocalDateKey } from "@/lib/date/localDateKey";
 import { DayTiles, LABEL, PILL, PRIMARY, choice } from "@/components/activity/sheetUi";
 import { BookingWindow, CommentField, ContactFields, FIELD, FIELD_ERROR, NOTE, PHONE_ERROR, isBookingPhone } from "@/components/request/bookingForm";
 import { RequestSent } from "@/components/request/RequestSent";
@@ -18,8 +19,10 @@ type Prefill = {
   children: Child[];
 };
 const OTHER_CHILD = "other";
+/** На сколько дней вперёд можно выбрать, когда расписания нет. */
+const DAYS_AHEAD = 90;
 
-/** Окно записи для занятий «по заявке»: группа, тариф и ребёнок, без выбора времени. */
+/** Окно записи на занятие по заявке: день и сеанс, группа, тариф, ребёнок и контакты. */
 export function ClassRequestOverlay({ open, onOpenChange, card, groupId: initialGroupId, slot = null }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -30,7 +33,7 @@ export function ClassRequestOverlay({ open, onOpenChange, card, groupId: initial
   slot?: ClassSlot | null;
 }) {
   return (
-    <BookingWindow open={open} onOpenChange={onOpenChange} title="Запись на занятие" heading={card.groups.some((group) => group.upcoming.length > 0) ? "Когда идём?" : "Записаться"}
+    <BookingWindow open={open} onOpenChange={onOpenChange} title="Запись на занятие" heading="Когда идём?"
       ticket={{ title: card.title, imageUrl: card.imageUrl, venue: card.place?.name ?? null, address: card.place?.address ?? null }}>
       {open ? <RequestForm key={initialGroupId ?? ""} card={card} initialGroupId={initialGroupId} initialSlot={slot} onClose={() => onOpenChange(false)} /> : null}
     </BookingWindow>
@@ -51,6 +54,10 @@ function RequestForm({ card, initialGroupId, initialSlot, onClose }: {
   const slots = group?.upcoming ?? [];
   // Без явного выбора — ближайший день выбранной группы.
   const slot = slots.find((item) => pickedSlot && classSlotKey(item) === classSlotKey(pickedSlot)) ?? slots[0] ?? null;
+  // Без расписания родитель называет удобный день сам.
+  const today = getLocalDateKey();
+  const anyDays = Array.from({ length: DAYS_AHEAD }, (_, index) => addDaysLocal(today, index));
+  const [day, setDay] = useState<string | null>(null);
   const [children, setChildren] = useState<Child[]>([]);
   const [authenticated, setAuthenticated] = useState(false);
   const [childId, setChildId] = useState("");
@@ -88,21 +95,23 @@ function RequestForm({ card, initialGroupId, initialSlot, onClose }: {
   const manualChild = !adultOnly && (children.length === 0 || childId === OTHER_CHILD);
   const age = /^\d{1,2}$/.test(childAge) && Number(childAge) <= 18 ? Number(childAge) : null;
   const childReady = adultOnly || (manualChild ? age !== null : childId !== "");
-  const hint = !group ? "Выберите группу"
-    : group.tariffs.length > 0 && !tariffId ? "Выберите тариф"
+  const needsGroup = card.groups.length > 0 && !group;
+  const hint = needsGroup ? "Выберите группу"
+    : group && group.tariffs.length > 0 && !tariffId ? "Выберите тариф"
+      : !slot && !day ? "Выберите день"
       : !childReady ? (manualChild ? "Укажите возраст ребёнка" : "Выберите ребёнка")
         : !isBookingPhone(phone) ? PHONE_ERROR
           : null;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (hint || submitting || !group) return;
+    if (hint || submitting) return;
     setSubmitting(true);
     setError(null);
     const payload = {
-      ...(group.id ? { classGroupId: group.id } : {}),
+      ...(group?.id ? { classGroupId: group.id } : {}),
       ...(tariffId ? { classTariffId: tariffId } : {}),
-      ...(slot ? { requestedDate: slot.date, requestedTime: slot.time } : {}),
+      ...(slot ? { requestedDate: slot.date, requestedTime: slot.time } : { requestedDate: day! }),
       ...(adultOnly ? {} : manualChild
         ? { childAge: age!, ...(childName.trim() ? { childName: childName.trim() } : {}) }
         : { childId }),
@@ -162,7 +171,7 @@ function RequestForm({ card, initialGroupId, initialSlot, onClose }: {
             ))}
           </div>
         </div>
-      ) : null}
+      ) : <DayTiles options={anyDays} value={day} onPick={setDay} />}
       {group ? <ClassTariffChoice key={group.id} tariffs={group.tariffs} value={tariffId} onChange={setTariffId} /> : null}
       {!adultOnly && children.length > 0 ? (
         <fieldset className="space-y-2">

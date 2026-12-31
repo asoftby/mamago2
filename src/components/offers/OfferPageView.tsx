@@ -148,7 +148,6 @@ export function OfferPageView({
   const [planItemId, setPlanItemId] = useState<string | null>(null);
   const [bookingShift, setBookingShift] = useState<ShiftCtaContext | null>(null);
   const [classBookingOpen, setClassBookingOpen] = useState(false);
-  const [classRequestOpen, setClassRequestOpen] = useState(false);
   const [classBookingGroupId, setClassBookingGroupId] = useState<string | null>(null);
   const [classSlot, setClassSlot] = useState<ClassSlot | null>(null);
   const [classFormOpen, setClassFormOpen] = useState(false);
@@ -160,6 +159,8 @@ export function OfferPageView({
   const partyHref = isPartyOffer ? data.partyBuilderHref ?? null : null;
   const isClassOffer = !partyHref && (data.productType === "REGULAR_ACTIVITY" ||
     data.productType === "ONE_TIME_ACTIVITY" || data.offerType === "REGULAR");
+  // Занятие без онлайн-записи или без свободного времени: та же заявка.
+  const takesRequestInstead = Boolean(isClassOffer && direct && classCard && classCard.action !== "NONE");
   const stickyPriceSuffix = offerStickyPriceSuffix({ isPartyOffer, isClassOffer, priceUnit: data.pricing.priceUnit });
   const [saveTargetShift, setSaveTargetShift] = useState<ShiftCtaContext | null>(null);
   const [saveModalOpen, setSaveModalOpen] = useState(false);
@@ -298,8 +299,8 @@ export function OfferPageView({
       if (url && typeof window !== "undefined") window.open(url, "_blank", "noopener,noreferrer");
       return;
     }
-    if (isClassOffer && direct) {
-      setClassRequestOpen(true);
+    if (isClassOffer && direct && classCard) {
+      setClassFormOpen(true);
       return;
     }
     if (onPrimary) {
@@ -322,7 +323,22 @@ export function OfferPageView({
       return;
     }
     toast.error("Организатор пока не подключил приём заявок. Попробуйте связаться с ним позже.");
-  }, [data.citySlug, data.cta.phone, data.cta.phones, data.hasPrimaryAction, data.classSlotBookingEnabled, data.id, data.resolvedCta, direct, isClassOffer, onPrimary, openBookingForShift, partyHref, takesClassRequests, router, shiftOptions]);
+  }, [data.citySlug, data.cta.phone, data.cta.phones, data.hasPrimaryAction, data.classSlotBookingEnabled, data.id, data.resolvedCta, direct, isClassOffer, onPrimary, openBookingForShift, partyHref, takesClassRequests, classCard, router, shiftOptions]);
+
+  // Кнопка «Записаться» на карточке ведёт сюда с ?book=1: открываем то же окно, что и кнопка страницы.
+  const primaryRef = useRef(handlePrimary);
+  useEffect(() => { primaryRef.current = handlePrimary; }, [handlePrimary]);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("book") !== "1") return;
+    const timer = setTimeout(() => {
+      url.searchParams.delete("book");
+      window.history.replaceState(window.history.state, "", url);
+      // Внешнюю страницу без нажатия браузер не откроет.
+      if (data.resolvedCta?.actionKind !== "EXTERNAL") primaryRef.current();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [data.resolvedCta]);
 
   const handleStickyPrimary = useCallback(() => {
     // Sticky bar renders a real external anchor; the browser follows it.
@@ -466,7 +482,7 @@ export function OfferPageView({
     ? data : { ...data, hasPrimaryAction: false };
 
   const [messageOpen, setMessageOpen] = useState(false);
-  const requestWindowOpen = classBookingOpen || classFormOpen || classRequestOpen || messageOpen || Boolean(bookingShift);
+  const requestWindowOpen = classBookingOpen || classFormOpen || messageOpen || Boolean(bookingShift);
   const requestWindowWasOpen = useRef(false);
   useEffect(() => {
     if (requestWindowWasOpen.current && !requestWindowOpen) queueMicrotask(() => { void loadIdeaStatus(); });
@@ -632,27 +648,17 @@ export function OfferPageView({
         isPlanned={isSaved}
       />
 
-      {isClassOffer && direct && (
-        <DirectRequestCta
-          publicationRef={{ publicationType: "OFFER", offerId: direct.offerId }}
-          publicationTitle={direct.publicationTitle}
-          brandName={direct.brandName}
-          open={classRequestOpen}
-          onOpenChange={setClassRequestOpen}
-          bookingIntent
-        />
-      )}
       <ClassBookingOverlay
         open={classBookingOpen}
         onOpenChange={setClassBookingOpen}
         initialGroupId={classBookingGroupId ?? undefined}
         offerId={data.id}
         offerTitle={data.title}
-        onRequestInstead={isClassOffer && direct ? () => { setClassBookingOpen(false); setClassRequestOpen(true); } : undefined}
+        onRequestInstead={takesRequestInstead ? () => { setClassBookingOpen(false); setClassFormOpen(true); } : undefined}
         tariffs={parsePriceData(data.pricing.rawPriceItems).items}
       />
 
-      {classCard && takesClassRequests ? (
+      {classCard && (takesClassRequests || takesRequestInstead) ? (
         <ClassRequestOverlay
           open={classFormOpen}
           onOpenChange={setClassFormOpen}

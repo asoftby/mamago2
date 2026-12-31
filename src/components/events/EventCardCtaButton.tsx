@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useState } from "react";
 import type { HomePlanAttribution } from "@/features/save/planAttribution";
 import type { PlanBookingOccurrence } from "@/lib/event/planBookingOccurrence";
@@ -47,6 +48,13 @@ export function EventCardCtaButton({ eventId, eventTitle, cta, citySlug, planAtt
 }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
+  if (cta.kind === "page") {
+    return (
+      <Link href={cta.url} prefetch={false} className={BUTTON_CLASS[variant]} aria-label={`${cta.label}: ${eventTitle}`}>
+        {cta.label}
+      </Link>
+    );
+  }
   if (cta.kind === "link") {
     const label = externalConfirmed ? (cta.label === "Купить билет" ? "Купить ещё" : "Записаться ещё") : cta.label;
     return (

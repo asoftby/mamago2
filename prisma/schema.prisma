@@ -897,6 +897,8 @@ model Experience {
   sourceExposureId      String?
   feedbackSentiment     ExperienceSentiment?
   feedbackComment       String?              @db.Text
+  /// Звёзды 1–5; у оценок до 31.12.2026 пусто.
+  feedbackRating        Int?
   feedbackAt            DateTime?
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt

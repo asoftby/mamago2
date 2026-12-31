@@ -42,6 +42,10 @@ export function PublicCatalogCardCover({
   </div>;
 }
 
+/** Размеры названия и подписи карточки: те же в строках «Записей» и «Истории визитов». */
+export const CARD_TITLE_CLASS = "text-[15px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210]";
+export const CARD_META_CLASS = "text-[12px] leading-[1.5] text-[rgba(20,18,16,0.55)]";
+
 const ONLINE_SEGMENT = /^онлайн$/i;
 
 function OnlinePulseDot() {
@@ -75,7 +79,7 @@ export function PublicCatalogCardMeta({ label, priceLabel }: {
 }) {
   if (!label && !priceLabel) return null;
   const isFree = Boolean(priceLabel && /бесплатно|^free$/i.test(priceLabel.trim()));
-  return <div className="mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-1 text-[12px] leading-[1.5] text-[rgba(20,18,16,0.55)]">
+  return <div className={cn("mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-1", CARD_META_CLASS)}>
     {label && <span className="inline-flex items-center leading-[1.5]">{label}</span>}
     {label && priceLabel && <span className="inline-flex items-center leading-[1.5]" aria-hidden="true">·</span>}
     {priceLabel && <span className={cn("inline-flex items-center leading-[1.5]",
@@ -92,7 +96,7 @@ export function PublicCatalogCardDetails({ category, title, label, priceLabel, r
   const rated = reviewsCount != null && reviewsCount >= 5;
   return <div className="mt-3 flex flex-col gap-1 px-0.5">
     {category}
-    <div className="line-clamp-2 text-[15px] font-semibold leading-[1.3] tracking-[-0.01em] text-[#141210] transition-colors duration-150 group-hover:text-[#C24E22]">{title}</div>
+    <div className={cn("line-clamp-2 transition-colors duration-150 group-hover:text-[#C24E22]", CARD_TITLE_CLASS)}>{title}</div>
     <PublicCatalogCardMeta label={label} priceLabel={priceLabel} />
     <ReputationLine compact rating={rated ? rating : null} reviewsCount={reviewsCount} discussionsCount={discussionsCount} />
   </div>;

@@ -93,13 +93,14 @@ export async function postExperienceFeedback(
   experienceId: string,
   sentiment: PlanSentiment,
   comment: string,
+  rating?: number,
 ): Promise<FeedbackResult> {
   try {
     const res = await fetch(`/api/plan/experiences/${experienceId}/feedback`, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sentiment, comment: comment.trim() || null }),
+      body: JSON.stringify({ sentiment, comment: comment.trim() || null, rating }),
     });
     if (res.status === 403) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;

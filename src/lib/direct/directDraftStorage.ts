@@ -20,7 +20,6 @@ export interface DirectRequestDraft {
   placeId?: string;
   comment: string;
   date?: string;
-  childAge?: string;
   guestsCount?: string;
 }
 

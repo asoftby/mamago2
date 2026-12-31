@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { ru } from "date-fns/locale";
 import { AccountPage } from "@/components/account/AccountPage";
+import { CARD_META_CLASS, CARD_TITLE_CLASS } from "@/components/catalog/PublicCatalogCardCore";
+import { ReviewStars } from "@/components/ui/stars";
 import { CalendarIcon } from "@/components/icons/solar";
 import { FilterButton, FilterSheet, filterChipClass } from "@/components/shared/ListFilter";
 import type { PastPlanEntry } from "@/server/services/experience/pastPlanEntries.service";
@@ -63,9 +65,12 @@ export function VisitHistoryClient({ entries, page, hasNext, oldestFirst }: {
                   </span>
                 )}
                 <span className="flex min-w-0 flex-1 flex-col gap-[5px]">
-                  <span className="text-[19px] leading-[1.3] text-[#141210]">{entry.title}</span>
-                  <span className="text-[16px] leading-[1.45] text-[#5C544B]">{format(parseISO(entry.date), "d MMMM", { locale: ru })} · {entry.typeLabel}</span>
-                  <span className="text-[14px] text-[#5C544B]">{labelForStatus(entry)}</span>
+                  <span className={CARD_TITLE_CLASS}>{entry.title}</span>
+                  <span className={CARD_META_CLASS}>{format(parseISO(entry.date), "d MMMM", { locale: ru })} · {entry.typeLabel}</span>
+                  {entry.rating != null
+                    ? <ReviewStars rating={entry.rating} size="h-3.5 w-3.5" />
+                    : <span className={CARD_META_CLASS}>{labelForStatus(entry)}</span>}
+                  {entry.comment ? <span className={`${CARD_META_CLASS} line-clamp-2`}>{entry.comment}</span> : null}
                 </span>
               </Link>
             ))}

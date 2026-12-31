@@ -33,6 +33,8 @@ function isUnreadRow(notification: NotificationApiRow): boolean {
 /** Вид строки один на уведомления и сегодняшние дела из плана (по утверждённому макету). */
 export const NOTIFICATION_ROW = "px-6 py-3.5";
 export const NOTIFICATION_PILL = "min-h-11 rounded-full px-5 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60";
+/** Метка над заголовком: та же у уведомлений и статусов записей. */
+export const ROW_EYEBROW = "w-fit rounded-full px-2.5 py-0.5 text-xs leading-snug";
 export const NOTIFICATION_TILE = "flex h-14 w-14 items-center justify-center rounded-[18px]";
 
 /** `dot` — цвет точки непрочитанного; без него строка прочитана. `eyebrow` — метка над заголовком. */
@@ -124,7 +126,7 @@ export function NotificationListItem({
       title={notification.type === "WELCOME" ? displayWelcomeNotificationTitle(notification.title) : notification.title}
       dot={isUnread ? (business ? "bg-[#0369A1]" : "bg-brand") : undefined}
       eyebrow={audience !== "USER" ? (
-        <p className={cn("w-fit rounded-full px-2.5 py-0.5 text-xs leading-snug font-normal", business ? "bg-[#E0F2FE] text-[#0369A1]" : "bg-[#E5E5E5] text-[#141210]")} data-notification-audience={audience}>{audienceLabel}</p>
+        <p className={cn(ROW_EYEBROW, "font-normal", business ? "bg-[#E0F2FE] text-[#0369A1]" : "bg-[#E5E5E5] text-[#141210]")} data-notification-audience={audience}>{audienceLabel}</p>
       ) : null}
     >
       <div className={cn(compact && "line-clamp-2")}>

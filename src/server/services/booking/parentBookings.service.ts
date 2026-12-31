@@ -86,6 +86,7 @@ export interface ParentBookingItem {
   // Feedback
   hasFeedback: boolean;
   feedbackRating: number | null;
+  feedbackComment: string | null;
   /** Публичный отзыв о предложении: есть только у подтверждённой заявки, `status: null` — ещё не написан. */
   offerReview?: OwnOfferReview;
 
@@ -222,7 +223,7 @@ export const PARENT_BOOKING_SELECT = {
   startsAt: true,
 
   business: { select: { name: true, phone: true } },
-  feedback: { select: { rating: true } },
+  feedback: { select: { rating: true, comment: true } },
 } as const;
 
 /** Exclude resource IDs and internal booking metadata from the parent's price view. */
@@ -344,7 +345,7 @@ export function mapParentBookingRow(raw: {
   session: { id: string; startsAt: Date } | null;
   startsAt?: Date | null;
   business: { name: string; phone: string | null } | null;
-  feedback: { rating: number } | null;
+  feedback: { rating: number; comment?: string | null } | null;
 }): ParentBookingItem {
   const campShiftDateFrom = raw.campShiftDateFrom?.toISOString() ?? null;
   const campShiftDateTo = raw.campShiftDateTo?.toISOString() ?? null;
@@ -538,6 +539,7 @@ export function mapParentBookingRow(raw: {
     eventDate: session?.startsAt ?? null,
     hasFeedback: raw.feedback !== null,
     feedbackRating: raw.feedback?.rating ?? null,
+    feedbackComment: raw.feedback?.comment ?? null,
     directThreadId: null,
     directAvailable: false,
     directPublicationType: raw.offerId ? "OFFER" : raw.activityId ? "EVENT" : raw.placeId ? "PLACE" : null,

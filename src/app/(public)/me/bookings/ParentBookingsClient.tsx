@@ -1,6 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { PlanFeedbackCard } from "@/features/my-plan/components/v3/PlanFeedbackCard";
+import { MY_PLAN_V3_TOKENS } from "@/features/my-plan/components/v3/myPlanV3Tokens";
+import { fetchPlanExperienceFeed, type PlanExperienceFeed } from "@/features/my-plan/components/v3/planExperienceApi";
+import { todayKey } from "@/lib/date/dateKey";
 import { AccountPage } from "@/components/account/AccountPage";
 import { PlanTabs } from "@/components/account/PlanTabs";
 import { FilterButton, FilterSheet, filterChipClass } from "@/components/shared/ListFilter";
@@ -26,19 +31,39 @@ function Cards({ items }: { items: ParentBookingItem[] }) {
   return items.map((booking) => <BookingRecordCard key={booking.id} booking={booking} />);
 }
 
-/** «Мои записи»: что впереди, где спросить отзыв и свёрнутый архив. */
+/** Та же лента «Как вам …?», что в «Моём плане»: визиты из плана и завершённые записи. */
+function RateStrip({ completed }: { completed: ParentBookingItem[] }) {
+  const router = useRouter();
+  const [feed, setFeed] = useState<PlanExperienceFeed | null>(null);
+  const reload = useCallback(() => { void fetchPlanExperienceFeed().then(setFeed); }, []);
+  useEffect(reload, [reload]);
+  const bookings = completed.filter((booking) => !booking.hasFeedback).map((booking) => ({
+    id: booking.id,
+    title: booking.offer?.title ?? booking.activity?.title ?? booking.place?.title ?? booking.businessName ?? "занятие",
+    date: (booking.requestedDate ?? booking.eventDate ?? booking.completedAt ?? booking.createdAt).slice(0, 10),
+    imageUrl: booking.coverImageUrl,
+  }));
+  return (
+    <div style={MY_PLAN_V3_TOKENS} className="mt-4 min-w-0 empty:hidden">
+      <PlanFeedbackCard feed={feed} bookings={bookings} todayIso={todayKey()}
+        onChanged={() => { reload(); router.refresh(); }} onOpenVisits={() => router.push("/me/plan/history")} />
+    </div>
+  );
+}
+
+/** «Мои записи»: оценка прошедшего, что впереди и свёрнутый архив. */
 export function ParentBookingsClient({ bookings }: Props) {
   const { active, completed, cancelled } = bookings;
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>("all");
   const [filterOpen, setFilterOpen] = useState(false);
-  const toRate = completed.filter((b) => !b.hasFeedback);
-  const archive = [...completed.filter((b) => b.hasFeedback), ...cancelled];
+  const archive = [...completed, ...cancelled];
   const empty = active.length + completed.length + cancelled.length === 0;
 
   return (
     <AccountPage heading={<PlanTabs current="bookings" />} className="max-w-xl px-6 py-3 sm:px-6 lg:px-6 lg:py-10"
       actions={empty ? null : <FilterButton label="Отбор записей" active={filter !== "all"} onClick={() => setFilterOpen(true)} />}>
+      {filter === "all" ? <RateStrip completed={completed} /> : null}
       {empty ? (
         <div className="flex flex-col items-center px-2 py-10 text-center">
           <span className="flex h-20 w-20 items-center justify-center rounded-full bg-[#F6F1E9] text-[#141210]">
@@ -61,7 +86,6 @@ export function ParentBookingsClient({ bookings }: Props) {
       ) : (
         <>
           {active.length ? <><h2 className={TITLE}>Скоро</h2><Cards items={active} /></> : null}
-          {toRate.length ? <><h2 className={TITLE}>Как сходили?</h2><Cards items={toRate} /></> : null}
           {archive.length ? (
             <div className="-mx-3 mt-4 rounded-3xl bg-[#FAFAFA] px-3">
               <button type="button" aria-expanded={archiveOpen} onClick={() => setArchiveOpen(!archiveOpen)}

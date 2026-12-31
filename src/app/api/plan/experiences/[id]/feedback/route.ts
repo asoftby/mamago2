@@ -13,6 +13,7 @@ import {
 
 const requestSchema = z.object({
   sentiment: z.enum(["LIKE", "NEUTRAL", "DISLIKE"]),
+  rating: z.number().int().min(1).max(5).optional(),
   comment: z.string().trim().max(MAX_EXPERIENCE_FEEDBACK_COMMENT_LENGTH).nullable().optional(),
 }).strict();
 
@@ -38,6 +39,7 @@ export async function POST(
       userId: user.id,
       experienceId: id,
       sentiment: parsed.data.sentiment,
+      rating: parsed.data.rating,
       comment: parsed.data.comment,
       sessionId: await getSessionRowIdFromCookies(),
       allowEditing: v1,

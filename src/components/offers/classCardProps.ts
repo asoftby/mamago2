@@ -19,6 +19,7 @@ export function classCardProps(activity: ActivityMock, citySlug: string) {
     categoryLabel: activity.format === "ONLINE" ? getActivityFormatLabel(activity.format) : undefined,
     dateLabel: [formatCardAge(activity.ageFrom, activity.ageTo), dateRange].filter(Boolean).join(" · ") || undefined,
     priceLabel: formatPublicCardPrice({ priceMode: activity.priceMode, priceFrom: activity.priceMin, priceTo: activity.priceMax, currency: activity.currency }) ?? undefined,
+    cta: activity.cta,
     saveDateISO: activity.dateStart ?? null,
     saveDateEndISO: activity.dateEnd ?? null,
   };

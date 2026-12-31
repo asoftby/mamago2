@@ -2,7 +2,7 @@
 
 /**
  * Shared "Отправить заявку" form for Offer/Event/Place pages; it looks like
- * the class sign-up windows.
+ * the class sign-up windows. Classes themselves send a booking request.
  *
  * Unlike that booking form, Direct has no anonymous path: submitting
  * requires an authenticated customerUserId. If the user isn't logged in
@@ -30,7 +30,6 @@ import {
 const schema = z.object({
   comment: z.string().min(1, "Расскажите, что вас интересует").max(2000),
   date: z.string().max(60).optional(),
-  childAge: z.string().max(20).optional(),
   guestsCount: z.string().max(10).optional(),
 });
 type FormValues = z.infer<typeof schema>;
@@ -51,13 +50,12 @@ type Props = {
   brandName: string;
   /** Pre-fill on resume-after-login. */
   initialValues?: Partial<FormValues>;
-  bookingIntent?: boolean;
   /** Write to the organizer about the customer's own booking request (links the thread to it). */
   bookingRequestId?: string;
 };
 
 export function DirectRequestModal({
-  open, onOpenChange, publicationRef, publicationTitle, brandName, initialValues, bookingIntent = false, bookingRequestId,
+  open, onOpenChange, publicationRef, publicationTitle, brandName, initialValues, bookingRequestId,
 }: Props) {
   const router = useRouter();
   const currentPath = useCurrentPath();
@@ -68,9 +66,8 @@ export function DirectRequestModal({
   const { register, handleSubmit, formState: { errors }, reset } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      comment: initialValues?.comment ?? (bookingIntent ? "Хочу записаться на занятие" : ""),
+      comment: initialValues?.comment ?? "",
       date: initialValues?.date ?? "",
-      childAge: initialValues?.childAge ?? "",
       guestsCount: initialValues?.guestsCount ?? "",
     },
   });
@@ -79,12 +76,11 @@ export function DirectRequestModal({
   // defaultValues on first mount.
   useEffect(() => {
     if (initialValues) reset({
-      comment: initialValues.comment ?? (bookingIntent ? "Хочу записаться на занятие" : ""),
+      comment: initialValues.comment ?? "",
       date: initialValues.date ?? "",
-      childAge: initialValues.childAge ?? "",
       guestsCount: initialValues.guestsCount ?? "",
     });
-  }, [initialValues, bookingIntent, reset]);
+  }, [initialValues, reset]);
 
   async function onSubmit(values: FormValues) {
     setPhase("submitting");
@@ -130,7 +126,7 @@ export function DirectRequestModal({
     onOpenChange(val);
   }
 
-  const title = bookingIntent ? "Запись на занятие" : "Отправить заявку";
+  const title = "Отправить заявку";
 
   return (
     <BookingWindow open={open} onOpenChange={handleClose} title={title} heading={phase === "success" ? null : title}
@@ -141,14 +137,10 @@ export function DirectRequestModal({
       ) : (
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-2 pt-4">
           <textarea aria-label="Комментарий" rows={3} className={AREA}
-            placeholder={bookingIntent ? "Уточните пожелания по записи" : "Что вас интересует?"} {...register("comment")} />
+            placeholder="Что вас интересует?" {...register("comment")} />
           {errors.comment?.message ? <p className={FIELD_ERROR}>{errors.comment.message}</p> : null}
           <input aria-label="Когда удобно" className={FIELD} placeholder="Когда удобно (необязательно)" {...register("date")} />
-          {bookingIntent ? (
-            <input aria-label="Возраст ребёнка" className={FIELD} inputMode="numeric" placeholder="Возраст ребёнка (необязательно)" {...register("childAge")} />
-          ) : (
-            <input aria-label="Сколько человек" className={FIELD} inputMode="numeric" placeholder="Сколько человек (необязательно)" {...register("guestsCount")} />
-          )}
+          <input aria-label="Сколько человек" className={FIELD} inputMode="numeric" placeholder="Сколько человек (необязательно)" {...register("guestsCount")} />
           {phase === "error" && apiError ? <p role="alert" className={FIELD_ERROR}>{apiError}</p> : null}
           <button type="submit" className={PRIMARY} disabled={phase === "submitting"}>
             {phase === "submitting" ? "Отправляем…" : "Отправить заявку"}

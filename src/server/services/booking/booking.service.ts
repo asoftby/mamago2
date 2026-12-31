@@ -555,10 +555,12 @@ export async function createPublicClassRequest(input: {
   const offer = await prisma.offer.findFirst({
     where: {
       id: input.offerId,
-      ...getPublicPublishedOfferWhere(),
       productType: { in: ["REGULAR_ACTIVITY", "ONE_TIME_ACTIVITY"] },
-      bookingEnabled: true,
-      bookingMode: "REQUEST_ONLY",
+      // Заявку принимает любое занятие с владельцем, кроме «без записи» и «на сайте организатора».
+      AND: [
+        getPublicPublishedOfferWhere(),
+        { OR: [{ bookingMode: null }, { bookingMode: { in: ["REQUEST_ONLY", "USE_PUBLICATION_DATES", "USE_PUBLICATION_SLOTS"] } }] },
+      ],
     },
     select: {
       id: true, title: true, productType: true, classAgeGroups: true, classGroupProfiles: true,
@@ -620,12 +622,13 @@ export async function createPublicClassRequest(input: {
   const replay = await findReplay();
   if (replay) return replay;
 
-  // День берём только из расписания, которое видит родитель.
+  // Есть расписание — день и время берём только из него, нет — подойдёт любой будущий день.
   if (input.requestedDate || input.requestedTime) {
     const { loadClassCard } = await import("@/server/offers/classCard.service");
     const card = await loadClassCard(offer.id);
     const slots = card?.groups.find((item) => item.id === (group?.id ?? ""))?.upcoming ?? [];
-    if (!slots.some((slot) => slot.date === input.requestedDate && slot.time === input.requestedTime)) {
+    const anyDay = slots.length === 0 && !input.requestedTime && (input.requestedDate ?? "") >= getLocalDateKey(new Date());
+    if (!anyDay && !slots.some((slot) => slot.date === input.requestedDate && slot.time === input.requestedTime)) {
       throw new BookingValidationError("requestedDate", "Этот день уже недоступен. Выберите другой");
     }
   }
